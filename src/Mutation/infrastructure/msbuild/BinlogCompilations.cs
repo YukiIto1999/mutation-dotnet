@@ -1,6 +1,7 @@
 using Mutation.Domain;
 using Microsoft.Build.Logging.StructuredLogger;
 using Microsoft.CodeAnalysis;
+using System.Collections.Frozen;
 using StructuredTask = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace Mutation.Infrastructure.Msbuild;
@@ -9,10 +10,12 @@ namespace Mutation.Infrastructure.Msbuild;
 /// <param name="Compilations">project の評価ごとの compile。同じ project の target framework ごとに別の要素</param>
 /// <param name="Frameworks">project の絶対 path ごとの、build が評価した target framework の集合</param>
 /// <param name="References">MSBuild の評価から得た project 参照</param>
+/// <param name="UncapturedProjects">記録を補えなかった CoreCompile の評価を持つ project の絶対 path</param>
 internal sealed record RecordedBuild(
     IReadOnlyList<RecordedCompilation> Compilations,
     IReadOnlyDictionary<string, IReadOnlySet<string>> Frameworks,
-    ProjectReferenceGraph References
+    ProjectReferenceGraph References,
+    IReadOnlySet<string> UncapturedProjects
 );
 
 /// <summary>binlog に記録された compiler 呼出しと project 参照の回収</summary>
@@ -41,20 +44,38 @@ internal static class BinlogCompilations
                 }
             }
         });
+        HashSet<(int Evaluation, string Project)>? uncaptured = null;
         if (store is not null)
         {
             build.VisitAllChildren<Project>(project =>
             {
                 var key = (project.EvaluationId, project.ProjectFile);
-                if (!compiled.Contains(key) && CapturedCompilations.Recover(build, project, store) is { } recovered)
+                if (compiled.Contains(key) || project.FindTarget("CoreCompile") is not { } target)
+                {
+                    return;
+                }
+
+                if (CapturedCompilations.Recover(build, project, target, store) is { } recovered)
                 {
                     compiled.Add(key);
                     compilations.Add(Record(project, recovered, properties));
                 }
+                else
+                {
+                    (uncaptured ??= []).Add(key);
+                }
             });
         }
 
-        return new RecordedBuild(compilations, Frameworks(build, properties), new ProjectReferenceGraph(build));
+        uncaptured?.ExceptWith(compiled);
+        return new RecordedBuild(
+            compilations,
+            Frameworks(build, properties),
+            new ProjectReferenceGraph(build),
+            uncaptured is { Count: > 0 }
+                ? uncaptured.Select(key => Path.GetFullPath(key.Project)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : FrozenSet<string>.Empty
+        );
     }
 
     /// <summary>csc の task 一件の、評価の target framework と出力を添えた compile の記録。csc でないか参照専用なら不在</summary>

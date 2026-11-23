@@ -33,7 +33,8 @@ public static class TargetLocation
             pair.Sut.Invocation,
             pair.Test.Invocation,
             build.Compilations.Select(compilation => compilation.Invocation),
-            build.References
+            build.References,
+            build.UncapturedProjects
         );
         return Result.Succeeded(new LocatedTarget(pair.Sut.Invocation, pair.TestAssembly, graph));
     }

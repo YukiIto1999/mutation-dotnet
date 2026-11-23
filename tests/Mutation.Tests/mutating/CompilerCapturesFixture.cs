@@ -17,7 +17,7 @@ public sealed partial class CompilerCapturesFacts
         private readonly Dictionary<string, string> files;
 
         /// <summary>SDK の外の analyzer の絶対 path</summary>
-        private string analyzer;
+        private string? analyzer;
 
         /// <summary>build event を持つ評価か</summary>
         private bool buildEvents;
@@ -46,8 +46,6 @@ public sealed partial class CompilerCapturesFacts
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, name is "project" or "import" or "sdk-import" ? "<Project><!--a--></Project>" : $"initial {name}");
             }
-
-            analyzer = Emit("Plain", "public sealed class Plain { }");
         }
 
         /// <summary>記録と照合に渡す評価</summary>
@@ -77,7 +75,7 @@ public sealed partial class CompilerCapturesFacts
                     $"/out:{files["output"]}",
                     $"/refout:{files["reference-output"]}",
                     $"/reference:{files["reference"]}",
-                    $"/analyzer:{analyzer}",
+                    .. analyzer is null ? Array.Empty<string>() : new[] { $"/analyzer:{analyzer}" },
                     $"/additionalfile:{files["additional-file"]}",
                     $"/analyzerconfig:{files["analyzer-config"]}",
                     files["source"],
@@ -131,6 +129,12 @@ public sealed partial class CompilerCapturesFacts
             if (reason == "build-event")
             {
                 buildEvents = true;
+                return;
+            }
+
+            if (reason == "external-analyzer")
+            {
+                analyzer = Emit("Plain", "public sealed class Plain { }");
                 return;
             }
 

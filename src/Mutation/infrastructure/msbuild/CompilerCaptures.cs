@@ -10,13 +10,14 @@ namespace Mutation.Infrastructure.Msbuild;
 /// 記録は project と構成と platform と TFM ごとの一件 実際の csc 引数と 評価の指紋と 入力の閉包と成果物の内容 hash を持つ
 /// 照合は 現在の評価の指紋と 現在の入力の閉包と成果物の内容 hash が記録と一致する場合だけの成立 file の時刻は使わない
 /// 閉包は csc 引数が読む全 file と project file と全 import と assets file と compiler の directory の全 file
-/// SDK の外で閉じた範囲を示せない build や generator は記録対象外
+/// SDK 外の analyzer は generator の有無だけでは未宣言入力の不在を示せないため記録対象外
+/// SDK 外で閉じた範囲を示せない build も記録対象外
 /// 一致しない記録 無い記録 読めない記録 版の違う記録は 照合の不成立として呼び出し側の再 build へ戻す
 /// </remarks>
 public static partial class CompilerCaptures
 {
     /// <summary>記録の形式の版 形式か閉包の定義を変えたときの更新</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>作業 directory の中の記録の置き場</summary>
     /// <param name="workDirectory">binlog を置く作業 directory</param>

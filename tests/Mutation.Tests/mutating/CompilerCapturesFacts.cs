@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 public sealed partial class CompilerCapturesFacts
 {
     /// <summary>評価も入力も成果物も変わらない project の 記録した csc 呼出しによる補完</summary>
-    /// <returns>SDK の外の generator でない analyzer を持つ記録も補えることの検査</returns>
+    /// <returns>閉じた入力に対応する記録からの補完の検査</returns>
     [Test]
     public async Task An_unchanged_compile_is_recovered_from_its_record()
     {
@@ -95,7 +95,7 @@ public sealed partial class CompilerCapturesFacts
 
     /// <summary>範囲が閉じていると示せない project の compile を記録しないこと</summary>
     /// <param name="reason">範囲を閉じない理由</param>
-    /// <returns>custom task や command や SDK の外の generator を持つ project を常に再 build へ戻す検査</returns>
+    /// <returns>閉包を確認できない project を再 build へ戻す検査</returns>
     [Test]
     [Arguments("using-task")]
     [Arguments("exec")]
@@ -105,12 +105,14 @@ public sealed partial class CompilerCapturesFacts
     [Arguments("target-file-selection")]
     [Arguments("build-event")]
     [Arguments("generator")]
+    [Arguments("external-analyzer")]
     public async Task An_open_build_scope_is_never_recovered(string reason)
     {
         using var project = new CapturedProject();
         project.Open(reason);
         project.Save();
 
+        await Assert.That(project.RecordCount()).IsEqualTo(0);
         await Assert.That(project.Recover()).IsNull();
     }
 

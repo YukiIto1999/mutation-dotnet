@@ -45,7 +45,8 @@ cat > "$tree/src/Clamp.Tests/Clamp.Tests.csproj" <<'EOF'
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.core" Version="2.9.3" />
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageReference Include="Microsoft.CodeCoverage" Version="18.0.1" ExcludeAssets="build;buildTransitive" />
@@ -83,14 +84,19 @@ check() {
   fi
 }
 
-# 成果物の無い同じ内容の写しの走行は写しごとの出力に、作業木の走行は compile の記録を引き継ぐ共有の出力に書く
-run_cli() {
+invoke_cli() {
   local root="$1" output="$2" name="$3"
   rm -f "$output"/work/*.binlog
   dotnet "$cli" run \
     --project "$root/src/Clamp/Clamp.csproj" \
     --test-project "$root/src/Clamp.Tests/Clamp.Tests.csproj" \
-    --output "$output" > "$work/$name.log" 2>&1 \
+    --output "$output" > "$work/$name.log" 2>&1
+}
+
+# 成果物の無い写しとは別に作業木の走行間で compile の記録を共有
+run_cli() {
+  local root="$1" output="$2" name="$3"
+  invoke_cli "$root" "$output" "$name" \
     || { echo "FAIL run $name"; tail -20 "$work/$name.log"; exit 1; }
   mkdir -p "$work/state-$name"
   cp "$output/reports/mutation-report.json" "$output"/work/*.binlog "$work/state-$name/"
@@ -194,9 +200,11 @@ check "未宣言入力を読む target がある warm な走行は記録で補�
 check "未宣言入力を読む target がある場合も判定を保つ" "" "$(diff <(settled ref-normal-const) <(settled custom-warm) || true)"
 
 rm "$tree/src/Limits/Directory.Build.targets"
-mkdir -p "$work/Generator"
-cp "$tree/Directory.Build.props" "$work/Generator/"
-cat > "$work/Generator/Generator.csproj" <<'EOF'
+analyzer_project() {
+  local name="$1"
+  mkdir -p "$work/$name"
+  cp "$tree/Directory.Build.props" "$work/$name/"
+  cat > "$work/$name/$name.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Reference Include="Microsoft.CodeAnalysis">
@@ -205,6 +213,9 @@ cat > "$work/Generator/Generator.csproj" <<'EOF'
   </ItemGroup>
 </Project>
 EOF
+}
+
+analyzer_project Generator
 cat > "$work/Generator/MarkerGenerator.cs" <<'EOF'
 using Microsoft.CodeAnalysis;
 
@@ -229,5 +240,64 @@ run_tree generator
 run_tree generator-warm
 check "SDK 外の generator がある warm な走行は記録で補わない" present "$(has generator-warm rebuild.binlog)"
 check "SDK 外の generator がある場合も判定を保つ" "" "$(diff <(settled ref-normal-const) <(settled generator-warm) || true)"
+
+analyzer_project SideInputAnalyzer
+cat > "$work/SideInputAnalyzer/SideInputAnalyzer.cs" <<'EOF'
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class SideInputAnalyzer : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Rule = new(
+        "CAPTURE001", "Build input rejected", "The analyzer found reject in its side input",
+        "BuildInputs", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterSyntaxTreeAction(tree =>
+        {
+            if (Path.GetFileName(tree.Tree.FilePath) == "Bounds.cs"
+                && File.ReadAllText(Path.Combine(Path.GetDirectoryName(tree.Tree.FilePath)!, "analyzer-mode.txt")).Trim() == "reject")
+            {
+                tree.ReportDiagnostic(Diagnostic.Create(Rule, Location.None));
+            }
+        });
+    }
+}
+EOF
+dotnet build "$work/SideInputAnalyzer/SideInputAnalyzer.csproj" -c Debug --nologo -v:q
+cp "$work/SideInputAnalyzer/bin/Debug/net10.0/SideInputAnalyzer.dll" "$tree/src/Limits/"
+cat > "$tree/src/Limits/Limits.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Analyzer Include="SideInputAnalyzer.dll" Condition="'$(Configuration)' == 'Release'" />
+  </ItemGroup>
+</Project>
+EOF
+sed -i '/<ProjectReference Include="..\/Clamp\/Clamp.csproj" \/>/a\    <ProjectReference Include="../Limits/Limits.csproj" AdditionalProperties="Configuration=Release" ReferenceOutputAssembly="false" />' \
+  "$tree/src/Clamp.Tests/Clamp.Tests.csproj"
+rm -rf "$tree"/src/*/bin "$tree"/src/*/obj
+printf 'accept\n' > "$tree/src/Limits/analyzer-mode.txt"
+run_tree analyzer
+check "初回は上流の Debug と Release を含む全評価を compile する" 4 "$(compiled analyzer)"
+check "初回は外部 analyzer のない評価だけを記録する" 3 "$(records)"
+
+printf 'reject\n' > "$tree/src/Limits/analyzer-mode.txt"
+status=0
+invoke_cli "$tree" "$work/out" analyzer-changed || status=$?
+mkdir -p "$work/state-analyzer-changed"
+cp "$work/out"/work/*.binlog "$work/state-analyzer-changed/"
+check "analyzer の未宣言入力だけの変更を増分 build は compile しない" 0 "$(compiled analyzer-changed)"
+check "同じ上流 project の Debug の記録で Release の欠落を補わず再 build する" present "$(has analyzer-changed rebuild.binlog)"
+check "上流の analyzer の診断で走行を中断する" 1 "$status"
+check "再 build は変更した未宣言入力の診断を出す" present "$(
+  if grep -q 'error CAPTURE001: The analyzer found reject in its side input' "$work/analyzer-changed.log"; then echo present; else echo absent; fi
+)"
 
 exit "$fail"

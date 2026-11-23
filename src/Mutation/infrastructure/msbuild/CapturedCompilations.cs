@@ -16,7 +16,7 @@ internal static class CapturedCompilations
     /// <summary>通常の build で実行した一つの compiler 呼出しの保存</summary>
     public static void Save(Build build, Project project, CscInvocation invocation, string? compilerPath, string store)
     {
-        if (Evaluation(build, project) is not { } evaluation)
+        if (project.FindTarget("CoreCompile") is not { } target || Evaluation(build, project, target) is not { } evaluation)
         {
             return;
         }
@@ -30,17 +30,22 @@ internal static class CapturedCompilations
     /// <summary>compile を省かれた project 一件の 記録した csc 呼出しの照合</summary>
     /// <param name="build">現在の build の binlog</param>
     /// <param name="project">CoreCompile が省かれた project の node</param>
+    /// <param name="target">当該評価の CoreCompile の node</param>
     /// <param name="store">記録の置き場</param>
     /// <returns>現在の評価と閉包と成果物が記録と一致すれば記録した csc 呼出し 一致を示せなければ不在</returns>
-    public static CscInvocation? Recover(Build build, Project project, string store) =>
-        Evaluation(build, project) is { } evaluation
-        && project.FindTarget("CoreCompile") is { Succeeded: true } target
+    public static CscInvocation? Recover(Build build, Project project, Target target, string store) =>
+        target.Succeeded
         && target.FindFirstChild<StructuredTask>(_ => true) is null
+        && Evaluation(build, project, target) is { } evaluation
             ? CompilerCaptures.Recover(store, evaluation, path => IsUnderSdk(path, evaluation.SdkRoot) ? Identify(build, path) : null)
             : null;
 
     /// <summary>project の node の評価の記述 評価か property か item が binlog に無ければ不在</summary>
-    private static CompileEvaluation? Evaluation(Build build, Project project)
+    /// <param name="build">project の評価を収めた binlog</param>
+    /// <param name="project">評価を参照する project の node</param>
+    /// <param name="coreCompile">SDK の compiler 入口を判定する target の node</param>
+    /// <returns>記録に使える評価の記述 対応を示せなければ不在</returns>
+    private static CompileEvaluation? Evaluation(Build build, Project project, Target coreCompile)
     {
         if (build.FindEvaluation(project.EvaluationId) is not { } evaluation
             || evaluation.FindChild<Folder>("Items") is not { } items
@@ -49,7 +54,6 @@ internal static class CapturedCompilations
             || !properties.TryGetValue("NetCoreRoot", out var sdkRoot)
             || string.IsNullOrWhiteSpace(sdkRoot)
             || string.IsNullOrWhiteSpace(evaluation.TargetFramework)
-            || project.FindTarget("CoreCompile") is not { } coreCompile
             || !IsUnderSdk(coreCompile.SourceFilePath, sdkRoot))
         {
             return null;

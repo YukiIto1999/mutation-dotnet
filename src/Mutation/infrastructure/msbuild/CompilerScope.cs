@@ -1,6 +1,4 @@
 using Microsoft.CodeAnalysis.CSharp;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -32,6 +30,10 @@ public static partial class CompilerCaptures
     }
 
     /// <summary>静的に閉じた project だけを記録の候補にするための判定</summary>
+    /// <param name="evaluation">compile した project の評価</param>
+    /// <param name="arguments">実際に走った csc の引数</param>
+    /// <param name="baseDirectory">相対 path の基準となる project directory</param>
+    /// <returns>SDK 外の analyzer が無く build file が静的に閉じている場合だけの成立</returns>
     private static bool IsClosed(CompileEvaluation evaluation, CSharpCommandLineArguments arguments, string baseDirectory)
     {
         if (evaluation.BuildEvents || string.IsNullOrEmpty(evaluation.SdkRoot) || !Path.IsPathRooted(evaluation.SdkRoot))
@@ -41,11 +43,21 @@ public static partial class CompilerCaptures
 
         var sdkRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(evaluation.SdkRoot)) + Path.DirectorySeparatorChar;
         bool Outside(string path) => !Path.GetFullPath(path, baseDirectory).StartsWith(sdkRoot, StringComparison.Ordinal);
-        return evaluation.BuildFiles.Where(Outside).All(IsDeclarativeBuildFile)
-            && arguments
-                .AnalyzerReferences.Select(reference => Path.GetFullPath(reference.FilePath, baseDirectory))
-                .Where(Outside)
-                .All(path => DeclaresGenerator(path) == false);
+        if (arguments.AnalyzerReferences.Any(reference => Outside(reference.FilePath)))
+        {
+            return false;
+        }
+
+        for (var index = 0; index < evaluation.BuildFiles.Count; index++)
+        {
+            var path = evaluation.BuildFiles[index];
+            if (Outside(path) && !IsDeclarativeBuildFile(path))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>SDK 外の build file に未知の task または target 内での計算が無いことの確認</summary>
@@ -92,56 +104,4 @@ public static partial class CompilerCaptures
         expression.Contains("$([", StringComparison.Ordinal)
         || expression.Contains("Exists", StringComparison.OrdinalIgnoreCase)
         || expression.AsSpan().IndexOfAny('*', '?') >= 0;
-
-    /// <summary>assembly が Roslyn の generator の属性を持つ型を含むか 読めなければ不在</summary>
-    private static bool? DeclaresGenerator(string path)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            using var image = new PEReader(stream);
-            if (!image.HasMetadata)
-            {
-                return null;
-            }
-
-            var reader = image.GetMetadataReader();
-            return reader.CustomAttributes.Any(handle => IsGeneratorAttribute(reader, reader.GetCustomAttribute(handle)));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>属性の型が Microsoft.CodeAnalysis.GeneratorAttribute か</summary>
-    private static bool IsGeneratorAttribute(MetadataReader reader, CustomAttribute attribute)
-    {
-        var (name, ns) = attribute.Constructor.Kind switch
-        {
-            HandleKind.MemberReference => TypeNameOf(reader, reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent),
-            HandleKind.MethodDefinition => TypeNameOf(
-                reader,
-                reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType()
-            ),
-            _ => (null, null),
-        };
-        return name == "GeneratorAttribute" && ns == "Microsoft.CodeAnalysis";
-    }
-
-    /// <summary>型の参照か定義の名前と namespace</summary>
-    private static (string? Name, string? Namespace) TypeNameOf(MetadataReader reader, EntityHandle handle) =>
-        handle.Kind switch
-        {
-            HandleKind.TypeReference => (
-                reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Name),
-                reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Namespace)
-            ),
-            HandleKind.TypeDefinition => (
-                reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)handle).Name),
-                reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)handle).Namespace)
-            ),
-            _ => (null, null),
-        };
-
 }
