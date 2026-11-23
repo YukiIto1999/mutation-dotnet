@@ -16,6 +16,10 @@ public static class FailureLines
             PipelineFailure.BuildFailed failed => $"dotnet build が失敗した:\n{failed.Detail}",
             PipelineFailure.CompilerArgumentsNotFound notFound =>
                 $"binlog に {notFound.ProjectPath} の csc 呼び出しが見つからない",
+            PipelineFailure.TargetFrameworkUnresolved unresolved => Framework(unresolved),
+            PipelineFailure.CompilationUnresolved compilation =>
+                $"{compilation.ProjectPath} の compile を一つに決められない: {compilation.Reason}",
+            PipelineFailure.TargetsConflict conflict => $"対象の指定が一回の走行として成り立たない: {conflict.Reason}",
             PipelineFailure.CompileFailed compileFailed => $"変異コンパイルが失敗した:\n{compileFailed.Diagnostics}",
             PipelineFailure.WorkerFailed workerFailed => $"テスト worker が失敗した: {workerFailed.Reason}",
             PipelineFailure.SinceUnavailable since => $"--since の差分を解決できない: {since.Reason}",
@@ -38,6 +42,17 @@ public static class FailureLines
         return unjudged.Unanalysed.Count == 0
             ? headline
             : $"{headline}\n{ChangedLineSummary.OmittedImpact(unjudged.Unanalysed)}";
+    }
+
+    /// <summary>テスト project の target framework を決められなかった失敗の説明。build が評価した target framework と選び方を添える</summary>
+    private static string Framework(PipelineFailure.TargetFrameworkUnresolved unresolved)
+    {
+        var built = unresolved.Built.Count == 0
+            ? "binlog から target framework を読み取れない"
+            : $"build が評価した target framework: {string.Join(", ", unresolved.Built)}";
+        return unresolved.Requested is { } requested
+            ? $"{unresolved.TestProjectPath} は --framework {requested} を持たない({built})"
+            : $"{unresolved.TestProjectPath} は複数の target framework を持つ。--framework で選ぶ({built})";
     }
 
     /// <summary>根拠にならない報告の走行で、判定に至らなかった対象の添え書き。対象がなければ空</summary>

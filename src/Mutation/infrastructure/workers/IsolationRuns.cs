@@ -7,11 +7,16 @@ using Mutation.Protocol;
 namespace Mutation.Infrastructure.Workers;
 
 /// <summary>環境変数で事前活性化した新規 process での変異一件の検査</summary>
+/// <remarks>
+/// 新規 process には probe 上限を課さない。上限は共有 host で無限走行を早く打ち切るための推定で、新規 process では期限と対照の実行が時間切れを決める
+/// 判定は要求したテストの識別子の観測で裏付ける。裏付けの規則は RunEvidence が持つ。検出行列を求めない run は最初の失敗で打ち切る。対照の run は全テストの結果を求める
+/// 同時に起動する本数は、CPU から決めた本数で絞り、その内でも実測したメモリが host 一つ分に足りなければ起動を待たせる
+/// </remarks>
 /// <param name="launch">worker の起動情報</param>
 /// <param name="roster">連番順のテストの名簿</param>
 /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
 /// <param name="deadlines">run 応答を待つ上限の決め方</param>
-public sealed class IsolationRuns(
+public sealed partial class IsolationRuns(
     WorkerLaunchPlan launch,
     TestRoster roster,
     bool detectionMatrix,
@@ -24,8 +29,14 @@ public sealed class IsolationRuns(
     /// <summary>どの変異にも当たらない連番。活性化する変異のない対照の run が指す</summary>
     private const int NoMutant = -1;
 
+    /// <summary>probe 上限を課さないことを切替クラスへ伝える値。既に設定された環境変数も上書きする</summary>
+    private static readonly string Unlimited = long.MaxValue.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>隔離実行の同時本数の絞り</summary>
     private readonly SemaphoreSlim gate = new(ConcurrentIsolations, ConcurrentIsolations);
+
+    /// <summary>実測したメモリによる起動の待たせ</summary>
+    private readonly MemoryAdmission admission = new();
 
     /// <summary>一計画の隔離実行。同時実行は絞られる形</summary>
     /// <remarks>取り消しを受けたら、待っていた実行には取りかからず、実行中の process は止める。その結果は採らない</remarks>
@@ -35,36 +46,40 @@ public sealed class IsolationRuns(
     public async Task<IsolationOutcome> RunAsync(MutantPlan plan, CancellationToken cancellation)
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
-        var attempt = await AttemptAsync(plan.MutantId.Value, order, budget, detectionMatrix, cancellation).ConfigureAwait(false);
+        var request = new WorkerRequest.Run(plan.MutantId.Value, Requested(order), AllFailures: detectionMatrix);
+        var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
         return attempt is null
             ? new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, Row(order, null))
-            : Outcome(attempt, order);
+            : Outcome(plan, attempt, order, request.TestIds);
     }
 
     /// <summary>変異のない同じテスト列を新規 process で走らせる対照の実行。今の機が予算に収まるかを測る</summary>
-    /// <remarks>テストが落ちても結果は使わないので、途中で打ち切らず全テストを走らせ、所要時間を実行全体の長さにする</remarks>
+    /// <remarks>
+    /// 途中で打ち切らず全テストを走らせ、所要時間を実行全体の長さにする
+    /// 要求した全テストがちょうど一度ずつ成功したときだけ所要時間を採る。失敗や欠落のある対照は遅れの測定にならないので runner の失敗にする
+    /// </remarks>
     /// <param name="plan">対照にする変異計画。その隔離側のテスト列と予算を使う</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の所要時間。応答が無ければ不在</returns>
     public async Task<ControlRun> ControlAsync(MutantPlan plan, CancellationToken cancellation)
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
-        var attempt = await AttemptAsync(NoMutant, order, budget, allFailures: true, cancellation).ConfigureAwait(false);
-        var finished = attempt?.Exchange.Response is WorkerResponse.RunCompleted;
-        return new ControlRun(finished ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, ControlFailure(attempt));
+        var request = new WorkerRequest.Run(NoMutant, Requested(order), AllFailures: true);
+        var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
+        var failure = ControlFailure(attempt, request.TestIds);
+        var passed = failure is null && attempt?.Exchange is { DeadlineExpired: false, Response: WorkerResponse.RunCompleted };
+        return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure);
     }
 
     /// <inheritdoc />
-    public void Dispose() => gate.Dispose();
+    public void Dispose()
+    {
+        gate.Dispose();
+        admission.Dispose();
+    }
 
-    /// <summary>同時本数の絞りを待ってからの、新規 worker での一巡。取り消しで待ちを抜けたら不在</summary>
-    private async Task<Attempt?> AttemptAsync(
-        int activeId,
-        IReadOnlyList<TestIndex> order,
-        double budgetMs,
-        bool allFailures,
-        CancellationToken cancellation
-    )
+    /// <summary>同時本数の絞りとメモリの入場を待ってからの、新規 worker での一巡。取り消しで待ちを抜けたら不在</summary>
+    private async Task<Attempt?> AttemptAsync(WorkerRequest.Run request, double budgetMs, CancellationToken cancellation)
     {
         try
         {
@@ -77,7 +92,19 @@ public sealed class IsolationRuns(
 
         try
         {
-            return await StartAndRunAsync(activeId, order, budgetMs, allFailures, cancellation).ConfigureAwait(false);
+            if (!await admission.EnterAsync(cancellation).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            try
+            {
+                return await StartAndRunAsync(request, budgetMs, cancellation).ConfigureAwait(false);
+            }
+            finally
+            {
+                admission.Exit();
+            }
         }
         finally
         {
@@ -86,46 +113,41 @@ public sealed class IsolationRuns(
     }
 
     /// <summary>新規 worker の起動から run の応答までの一巡</summary>
-    private async Task<Attempt> StartAndRunAsync(
-        int activeId,
-        IReadOnlyList<TestIndex> order,
-        double budgetMs,
-        bool allFailures,
-        CancellationToken cancellation
-    )
+    private async Task<Attempt> StartAndRunAsync(WorkerRequest.Run request, double budgetMs, CancellationToken cancellation)
     {
         var total = Stopwatch.StartNew();
         var environment = new Dictionary<string, string>
         {
-            [InjectionContract.ActiveEnvironmentVariable] = activeId.ToString(CultureInfo.InvariantCulture),
-            [InjectionContract.HitLimitEnvironmentVariable] = HitLimits.For(roster, order).ToString(CultureInfo.InvariantCulture),
+            [InjectionContract.ActiveEnvironmentVariable] = request.MutantId.ToString(CultureInfo.InvariantCulture),
+            [InjectionContract.HitLimitEnvironmentVariable] = Unlimited,
+            [InjectionContract.CoverageEnvironmentVariable] = "0",
         };
         using var client = WorkerClient.Start(launch.Host, launch.ResultsDirectory, environment);
+        using var sampling = admission.Sample(client.ProcessId);
         var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
         if (init.Response is not WorkerResponse.Opened)
         {
             return new Attempt(init, false, total.Elapsed.TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));
         }
 
-        var request = new WorkerRequest.Run(activeId, order.Select(roster.Id).ToArray(), AllFailures: allFailures);
         var run = Stopwatch.StartNew();
         var exchange = await client.SendAsync(request, deadlines.For(budgetMs), cancellation).ConfigureAwait(false);
-        return new Attempt(exchange, client.HasExited, total.Elapsed.TotalMilliseconds, run.Elapsed.TotalMilliseconds, null);
+        var runMs = run.Elapsed.TotalMilliseconds;
+        if (exchange.Response is WorkerResponse.RunCompleted)
+        {
+            admission.Ran(client.ProcessId);
+        }
+
+        return new Attempt(exchange, client.HasExited, total.Elapsed.TotalMilliseconds, runMs, null);
     }
 
-    /// <summary>対照の実行の観測から、変異の判定と無関係な runner の失敗の取り出し。競合による遅れとは区別する</summary>
-    private static UnjudgedCause.RunnerFailure? ControlFailure(Attempt? attempt) =>
-        attempt switch
-        {
-            null => null,
-            { InitFailure: { } initFailure } => initFailure,
-            _ when VerdictInterpretation.Settle(attempt.Exchange, attempt.WorkerExited)
-                is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } => failure,
-            _ => null,
-        };
-
     /// <summary>一巡の結果からの確定結果と実行の記録</summary>
-    private IsolationOutcome Outcome(Attempt attempt, IReadOnlyList<TestIndex> order)
+    private IsolationOutcome Outcome(
+        MutantPlan plan,
+        Attempt attempt,
+        IReadOnlyList<TestIndex> order,
+        IReadOnlyList<string> requested
+    )
     {
         if (attempt.InitFailure is { } initFailure)
         {
@@ -134,9 +156,15 @@ public sealed class IsolationRuns(
 
         var exchange = attempt.Exchange;
 
-        var executed = exchange.Response is WorkerResponse.RunCompleted completed ? completed.ExecutedTests ?? order.Count : 0;
+        var executed = exchange.Response is WorkerResponse.RunCompleted completed
+            ? completed.ExecutedTests ?? completed.CompletedTestIds?.Count ?? 0
+            : 0;
         return new IsolationOutcome(
-            VerdictInterpretation.Settle(exchange, attempt.WorkerExited),
+            RunEvidence.Judge(
+                exchange,
+                attempt.WorkerExited,
+                new RunExpectation(requested, detectionMatrix, plan.NoCoverageIfUnreached)
+            ),
             executed,
             attempt.TotalMs,
             Row(order, exchange.Response),
@@ -144,41 +172,10 @@ public sealed class IsolationRuns(
         );
     }
 
+    /// <summary>テスト列の識別子の列</summary>
+    private string[] Requested(IReadOnlyList<TestIndex> order) => order.Select(roster.Id).ToArray();
+
     /// <summary>検出行列を求める実行での run の応答からの行</summary>
     private DetectionRow? Row(IReadOnlyList<TestIndex> order, WorkerResponse? response) =>
         detectionMatrix ? DetectionRows.From(order, roster, response) : null;
-
-    /// <summary>新規 worker での一巡の観測</summary>
-    /// <param name="Exchange">run の応答。worker を開けなかったときは init の応答</param>
-    /// <param name="WorkerExited">応答を得た後に worker が終了していたか</param>
-    /// <param name="TotalMs">起動から応答までの所要時間</param>
-    /// <param name="RunMs">run 指示を送ってから応答までの所要時間</param>
-    /// <param name="InitFailure">worker を開けなかったときの理由。開けたなら不在</param>
-    private sealed record Attempt(
-        WorkerExchange Exchange,
-        bool WorkerExited,
-        double TotalMs,
-        double RunMs,
-        UnjudgedCause.RunnerFailure? InitFailure
-    );
 }
-
-/// <summary>隔離実行一件の確定結果と実行の記録</summary>
-/// <param name="Verdict">変異の確定結果</param>
-/// <param name="ExecutedTests">実行を始めたテスト数</param>
-/// <param name="ElapsedMs">起動から確定までの所要時間</param>
-/// <param name="Detection">検出行列を求めた実行での検出行列の行</param>
-/// <param name="DeadlineExpired">応答の期限が尽きて止めたか</param>
-public sealed record IsolationOutcome(
-    MutantVerdict Verdict,
-    int ExecutedTests,
-    double ElapsedMs,
-    DetectionRow? Detection,
-    bool DeadlineExpired = false
-);
-
-/// <summary>変異のない対照の実行の観測</summary>
-/// <param name="CompletedMs">run の所要時間。応答を得なかったときは不在</param>
-/// <param name="ElapsedMs">起動から終わりまでの所要時間</param>
-/// <param name="Failure">worker を開けなかったか失敗を返した理由。競合による遅れではなく runner の失敗なら存在</param>
-public sealed record ControlRun(double? CompletedMs, double ElapsedMs, UnjudgedCause.RunnerFailure? Failure = null);

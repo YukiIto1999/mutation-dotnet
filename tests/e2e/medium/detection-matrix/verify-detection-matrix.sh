@@ -24,14 +24,15 @@ check() {
 # 行と置換で選んだ変異の killedBy の基盤ごとの修飾を除いた表示名の並べ替えた連結
 killers() {
   jq -r --argjson line "$2" --arg replacement "$3" \
-    '[.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement)]
-     | if length == 1 then .[0].killedBy | map(split(".") | last) | sort | join(",") else "変異が \(length) 件" end' "$1"
+    '([.testFiles[].tests[]] | INDEX(.id)) as $tests |
+     [.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement)]
+     | if length == 1 then .[0].killedBy | map($tests[.].name | split(".") | last) | sort | join(",") else "変異が \(length) 件" end' "$1"
 }
 
 # 実行した変異のうち計画したテストの結果がそろわないものの件数
 incomplete() {
   jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived")
-       | select((.coveredBy | length) == 0 or .testsCompleted != (.coveredBy | length) or has("statusReason"))] | length' "$1"
+       | select((.plannedTestIds | length) == 0 or .testsCompleted != (.plannedTestIds | length) or has("statusReason"))] | length' "$1"
 }
 
 run_matrix() {

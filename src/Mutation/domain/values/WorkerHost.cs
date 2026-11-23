@@ -7,4 +7,8 @@ namespace Mutation.Domain;
 /// </remarks>
 /// <param name="ExecutablePath">worker を起動する host 実行体の絶対 path</param>
 /// <param name="DllPath">worker assembly の絶対 path</param>
-public sealed record WorkerHost(string ExecutablePath, string DllPath);
+public sealed record WorkerHost(string ExecutablePath, string DllPath)
+{
+    /// <summary>指定された走行だけのプロトコル証跡の保存先</summary>
+    public string? EvidenceDirectory { get; init; }
+}

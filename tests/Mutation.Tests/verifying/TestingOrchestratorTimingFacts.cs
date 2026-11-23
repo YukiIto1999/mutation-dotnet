@@ -59,7 +59,7 @@ public sealed class TestingOrchestratorTimingFacts
     }
 
     /// <summary>検出行列を求める走行で 共有側の検出と隔離側の実行を合わせた記録が 両方の実行数の和になること</summary>
-    /// <remarks>共有側は二件を計画して一件を始め 隔離側は二件を始める</remarks>
+    /// <remarks>共有側は全一件を、隔離側は全二件を完了する</remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_detection_matrix_kill_counts_the_tests_started_by_both_executions()
@@ -116,9 +116,9 @@ public sealed class TestingOrchestratorTimingFacts
     private static MutantPlan Isolated(int mutantId, params int[] tests) =>
         new(new MutantId(mutantId), new MutantExecution.Isolated(Order(tests), BudgetMs));
 
-    /// <summary>共有 worker で先に試し 隔離 process でも実行する計画。どちらも同じテスト列</summary>
+    /// <summary>共有 worker は先頭のテスト、隔離 process は指定した全テストを実行する計画</summary>
     private static MutantPlan ResidentThenIsolated(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.ResidentThenIsolated(Order(tests), BudgetMs, Order(tests), BudgetMs));
+        new(new MutantId(mutantId), new MutantExecution.ResidentThenIsolated(Order(tests[0]), BudgetMs, Order(tests), BudgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
     private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();

@@ -205,6 +205,21 @@ internal sealed class ScriptedBehavior
         var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない run: {key}");
         polluted = answer is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, Reached: false };
         pendingOutput = lateOutputs.GetValueOrDefault(key) ?? [];
+        // 短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開する。
+        // 明示的に指定された不完全・矛盾した配列は変更しない。
+        if (answer is WorkerResponse.RunCompleted { FailedTestIds: null, CompletedTestIds: null } completed)
+        {
+            if (completed.Outcome == WorkerContract.OutcomeSurvived)
+            {
+                return completed with { FailedTestIds = [], CompletedTestIds = run.TestIds };
+            }
+
+            if (completed.Outcome == WorkerContract.OutcomeKilled && completed.KillerTest is { } failed)
+            {
+                return completed with { FailedTestIds = [failed], CompletedTestIds = run.AllFailures ? run.TestIds : [failed] };
+            }
+        }
+
         return answer;
     }
 

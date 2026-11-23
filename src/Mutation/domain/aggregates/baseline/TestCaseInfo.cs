@@ -7,4 +7,9 @@ namespace Mutation.Domain;
 /// <param name="DisplayName">テストの表示名</param>
 /// <param name="BaselineMs">変異なし実行での所要時間</param>
 /// <param name="BaselinePassed">変異なし実行で成功したか</param>
-public sealed record TestCaseInfo(TestIndex Index, string DisplayName, double BaselineMs, bool BaselinePassed);
+/// <param name="Id">報告内で一意なテストの識別子</param>
+public sealed record TestCaseInfo(TestIndex Index, string DisplayName, double BaselineMs, bool BaselinePassed, string? Id = null)
+{
+    /// <summary>報告用に名前空間を付ける前のテスト基盤が記録した識別子</summary>
+    public string? NativeId { get; init; }
+}

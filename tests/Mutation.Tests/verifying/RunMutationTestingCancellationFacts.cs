@@ -91,14 +91,15 @@ public sealed class RunMutationTestingCancellationFacts
     private static Result<BaselineProfile, PipelineFailure> Failing(string reason) =>
         Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason));
 
-    /// <summary>一回の走行と 成功したときの対象ごとの帰結</summary>
+    /// <summary>一回の review の走行と 成功したときの対象ごとの帰結</summary>
+    /// <remarks>前回の保存との照合は review でだけ行うので review で走らせる</remarks>
     private static async Task<IReadOnlyList<TargetOutcome>> RunAsync(
         FakePipeline pipeline,
         bool withBaseline,
         CancellationToken cancellation
     )
     {
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline), _ => { }, cancellation);
+        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline, FakePipeline.Review), _ => { }, cancellation);
         await Assert.That(run.IsFailed(out _, out var result)).IsFalse();
         return result!.Outcomes;
     }

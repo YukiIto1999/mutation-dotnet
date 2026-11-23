@@ -106,6 +106,38 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 
+    /// <summary>前回の検出テストの手がかりが、ファイルの内容や閉包が変わっても同じ演算子、範囲、置換の検出だけから得られること</summary>
+    [Test]
+    public async Task Prior_killers_come_from_matching_detections_even_after_the_file_changed()
+    {
+        var (sourcePath, testAssemblyPath) = Fixture();
+        var mutants = new[]
+        {
+            Mutant(0, sourcePath),
+            Mutant(1, sourcePath) with { Replacement = "a * b" },
+            Mutant(2, sourcePath) with { Replacement = "a / b" },
+        };
+        var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "test-1"), Saved("Survived", null, "a * b"));
+        await File.AppendAllTextAsync(sourcePath, "// changed\n");
+
+        var killers = SnapshotReuse.PriorKillers(document with { ClosureIdentity = "another-closure" }, mutants);
+
+        await Assert.That(killers.Keys.Select(id => id.Value).ToArray()).IsEquivalentTo([0]);
+        await Assert.That(killers[new MutantId(0)]).IsEqualTo("test-1");
+    }
+
+    /// <summary>同じファイルで二件以上の保存に当たる変異と、保存が無い場合は手がかりにしないこと</summary>
+    [Test]
+    public async Task Ambiguous_or_missing_prior_detections_give_no_hint()
+    {
+        var (sourcePath, testAssemblyPath) = Fixture();
+        var mutants = new[] { Mutant(0, sourcePath) };
+        var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "test-0"), Saved("Killed", "test-1"));
+
+        await Assert.That(SnapshotReuse.PriorKillers(document, mutants)).IsEmpty();
+        await Assert.That(SnapshotReuse.PriorKillers(null, mutants)).IsEmpty();
+    }
+
     /// <summary>今回の入力の閉包の同一性として保存に添える値</summary>
     private const string Closure = "closure";
 

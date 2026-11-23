@@ -10,7 +10,8 @@ using var requests = new AnonymousPipeClientStream(PipeDirection.In, ArgumentAft
 using var responses = new AnonymousPipeClientStream(PipeDirection.Out, ArgumentAfter("--response-handle"));
 using var reader = new StreamReader(requests, new UTF8Encoding(false));
 using var writer = new StreamWriter(responses, new UTF8Encoding(false)) { AutoFlush = true };
-var behavior = ScriptedBehavior.Load(ArgumentAfter("--results-directory"));
+var results = ArgumentAfter("--results-directory");
+var behavior = ScriptedBehavior.Load(results);
 var sequence = 0;
 while (await reader.ReadLineAsync() is { } line)
 {
@@ -18,6 +19,11 @@ while (await reader.ReadLineAsync() is { } line)
     var request = JsonSerializer.Deserialize<WorkerRequest>(line, serializer);
     var response = await behavior.AnswerAsync(request);
     await writer.WriteLineAsync(JsonSerializer.Serialize(response, serializer));
+    if (request is WorkerRequest.Run && File.Exists(Path.Combine(results, "hold-output-boundary")))
+    {
+        await File.WriteAllTextAsync(Path.Combine(results, "response-written"), "");
+        await Task.Delay(Timeout.InfiniteTimeSpan);
+    }
     foreach (var output in behavior.TakeLateOutput())
     {
         await Task.Delay(ScriptedBehavior.LateOutputGapMs);

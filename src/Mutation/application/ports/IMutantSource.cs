@@ -37,6 +37,9 @@ public abstract record PreparedTarget(
     CandidateSelection? Selection
 )
 {
+    /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
+    public CscInvocation? Subject { get; init; }
+
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>

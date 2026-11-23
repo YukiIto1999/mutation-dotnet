@@ -16,6 +16,9 @@ public sealed record RunRequest(
     bool WithBaseline
 )
 {
-    /// <summary>検出行列を要求せず、前回の判定の再利用を求めているか</summary>
-    public bool ReuseEnabled => WithBaseline && !Execution.DetectionMatrix;
+    /// <summary>worker の要求と応答をローカルの証拠ファイルにも記録するか</summary>
+    public bool RecordEvidence { get; init; }
+
+    /// <summary>元のテストと外部状態を再確認しない継承は、明示的な review でのみ許す</summary>
+    public bool ReuseEnabled => WithBaseline && !Execution.DetectionMatrix && Execution.Mode == VerificationMode.Review && !RecordEvidence;
 }

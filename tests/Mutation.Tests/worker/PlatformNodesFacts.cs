@@ -1,0 +1,54 @@
+extern alias mutationWorker;
+
+using System.Text.Json;
+using mutationWorker::Mutation.Worker;
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>Microsoft.Testing.Platform の server mode の testUpdates からのテスト実行状態の取り出しの検査</summary>
+public sealed class PlatformNodesFacts
+{
+    /// <summary>action の node の状態と失敗の内容を観測順に取り出し、group・発見だけ・置き換えられた再試行を除くこと</summary>
+    [Test]
+    public async Task Action_states_are_taken_in_order_without_groups_discoveries_or_superseded_retries()
+    {
+        using var notification = JsonDocument.Parse(
+            """
+            {"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"00000000-0000-0000-0000-000000000000","changes":[
+              {"node":{"uid":"g","display-name":"Group","node-type":"group","execution-state":"passed"}},
+              {"node":{"uid":"a","display-name":"A","node-type":"action","execution-state":"in-progress"}},
+              {"node":{"uid":"a","display-name":"A","node-type":"action","execution-state":"failed","error.message":"expected 5","error.stacktrace":"at A"}},
+              {"node":{"uid":"b","display-name":"B","node-type":"action","execution-state":"discovered"}},
+              {"node":{"uid":"c","display-name":"C","node-type":"action","execution-state":"failed","retry.is-superseded":true}},
+              {"node":{"uid":"c","display-name":"C","node-type":"action","execution-state":"passed"}}
+            ]}}
+            """
+        );
+
+        var events = PlatformNodes.Events(notification.RootElement);
+
+        await Assert.That(string.Join(',', events.Select(e => $"{e.Uid}:{e.State}"))).IsEqualTo("a:in-progress,a:failed,c:passed");
+        await Assert.That(events[1].Detail).IsEqualTo("expected 5\nat A");
+        await Assert.That(events[1].IsFailure).IsTrue();
+    }
+
+    /// <summary>テスト単位の時間切れと例外は失敗、skip と取り消しは失敗でないこと</summary>
+    [Test]
+    public async Task Timed_out_and_error_are_failures_but_skipped_and_canceled_are_not()
+    {
+        await Assert.That(new PlatformEvent("a", "A", "timed-out", "").IsFailure).IsTrue();
+        await Assert.That(new PlatformEvent("a", "A", "error", "").IsFailure).IsTrue();
+        await Assert.That(new PlatformEvent("a", "A", "skipped", "").IsFailure).IsFalse();
+        await Assert.That(new PlatformEvent("a", "A", "canceled", "").IsFailure).IsFalse();
+    }
+
+    /// <summary>testUpdates 以外の通知からは何も取り出さないこと</summary>
+    [Test]
+    public async Task Other_notifications_carry_no_states()
+    {
+        using var notification = JsonDocument.Parse("""{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x"}}""");
+
+        await Assert.That(PlatformNodes.Events(notification.RootElement)).IsEmpty();
+    }
+}

@@ -16,11 +16,47 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     public WorkerHost Host { get; } = host;
 
     /// <inheritdoc />
-    public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
+    public async Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,
         CancellationToken cancellation
-    ) => BaselineExecution.RunAsync(launch, concurrency, cancellation);
+    )
+    {
+        var original = launch with { MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)!, Original = true };
+        var control = await ObservePassingAsync(original, concurrency, cancellation).ConfigureAwait(false);
+        if (control.IsFailed(out var originalFailure, out var originalProfile))
+        {
+            return originalFailure;
+        }
+
+        var coverage = await ObservePassingAsync(launch, concurrency, cancellation, originalProfile.Roster.Ids).ConfigureAwait(false);
+        if (coverage.IsFailed(out var inactiveFailure, out var inactiveProfile))
+        {
+            return inactiveFailure;
+        }
+
+        return Result.Succeeded(inactiveProfile);
+    }
+
+    /// <summary>無変異で全テストの成功を確認できた基準観測</summary>
+    private static async Task<Result<BaselineProfile, PipelineFailure>> ObservePassingAsync(
+        WorkerLaunchPlan launch, int concurrency, CancellationToken cancellation, IReadOnlyList<string>? originalOrder = null)
+    {
+        var observed = await BaselineExecution.RunAsync(launch, concurrency, cancellation, originalOrder).ConfigureAwait(false);
+        if (observed.IsFailed(out var failure, out var baseline))
+        {
+            return failure;
+        }
+
+        if (baseline.Tests.FirstOrDefault(test => !test.BaselinePassed) is { } failed)
+        {
+            var phase = launch.Original ? "original" : "inactive";
+            return Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(
+                $"{phase} baseline did not pass: {baseline.Roster.Id(failed.Index)} ({failed.DisplayName})"));
+        }
+
+        return Result.Succeeded(baseline);
+    }
 
     /// <inheritdoc />
     public async Task<OrchestrationResult> ExecuteAsync(

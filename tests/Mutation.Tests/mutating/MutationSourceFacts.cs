@@ -56,7 +56,9 @@ public sealed class MutationSourceFacts
             throw new InvalidOperationException("完全な compile 記録に再 build は不要");
 
         /// <inheritdoc />
-        public Result<LocatedTarget, PipelineFailure> Locate(string binlogPath, TargetProjects projects)
+        public Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> FromBuild(string binlogPath, string workDirectory) => Locate;
+
+        private Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects)
         {
             var file = Path.Combine(Root, "Fixture.cs");
             File.WriteAllText(file, "public static class C { public static int Add(int left, int right) => left + right; }");

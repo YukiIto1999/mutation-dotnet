@@ -29,7 +29,8 @@ public static class BuildCore
                 new VerifyMutants(workerRuns, snapshots),
                 workerRuns,
                 snapshots,
-                new VerificationReports()
+                new VerificationReports(),
+                BuildReference.Create()
             ),
             new JudgeChangedLines(new RecordedReports(), new ChangedLinesFromGit())
         );

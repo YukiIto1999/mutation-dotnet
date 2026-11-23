@@ -26,7 +26,7 @@ public abstract record MutantExecution
     }
 
     /// <summary>常駐の共有ホストで判定を確定させる実行形</summary>
-    /// <param name="TestOrder">実行するテスト連番。所要時間の短い順</param>
+    /// <param name="TestOrder">実行するテスト連番。所要時間の短い順で、前回の検出テストを先に回す指定ではそれが先頭</param>
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
     public sealed record Resident(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
     {
@@ -38,7 +38,7 @@ public abstract record MutantExecution
     }
 
     /// <summary>環境変数で事前活性化した新規 process で判定を確定させる実行形</summary>
-    /// <param name="TestOrder">実行するテスト連番。所要時間の短い順</param>
+    /// <param name="TestOrder">実行するテスト連番。strict では発見した全テストの発見の順、review では所要時間の短い順</param>
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
     public sealed record Isolated(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
     {

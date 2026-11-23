@@ -10,5 +10,5 @@ public static class WorkerRequests
     /// <param name="launch">worker の起動情報</param>
     /// <returns>起動直後の worker へ送る指示</returns>
     public static WorkerRequest.Init Init(WorkerLaunchPlan launch) =>
-        new(launch.TestAssemblyPath, launch.MutatedDirectory, launch.TargetAssemblyName);
+        new(launch.TestAssemblyPath, launch.MutatedDirectory, launch.TargetAssemblyName, launch.Original);
 }

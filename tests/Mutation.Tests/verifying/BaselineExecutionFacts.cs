@@ -83,7 +83,8 @@ public sealed class BaselineExecutionFacts
         var mutant = new Mutant(
             new MutantId(SharedMutant), "op", Path.GetFullPath("subject.cs"),
             new SourceSpan(1, 1, 1, 6), "a + b", "a - b", false);
-        var planned = MutantScheduler.Plan([mutant], profile!.Coverage, profile.Tests, excludeStatic: false);
+        var baseline = profile ?? throw new InvalidOperationException("The baseline observation was not returned.");
+        var planned = MutantScheduler.Plan([mutant], baseline, new ExecutionSettings(Concurrency, false, false, false, VerificationMode.Review), new Dictionary<MutantId, string>());
         var (order, budget) = planned.Plans.Single().Execution.ResidentSlice;
         await Assert.That(order.Select(profile.Roster.Id).SequenceEqual(["suite-02", "suite-05", "suite-11", "suite-14"])).IsTrue();
         await Assert.That(budget).IsEqualTo(2256d);
@@ -161,6 +162,18 @@ public sealed class BaselineExecutionFacts
         await Assert.That(execution.BaselineRuns()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
+    /// <summary>同数の別テストを返す worker による被覆の誤帰属の拒否</summary>
+    [Test]
+    public async Task An_unrequested_test_cannot_replace_a_missing_baseline_result()
+    {
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered([IdOf(0)])),
+            ($"baseline:{IdOf(0)}", new WorkerResponse.Baselined([Observation(1)], []))
+        );
+        var execution = await run.BaselineAsync(SingleLane);
+        await Assert.That(execution.Outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.WorkerFailed).IsTrue();
+    }
+
 
     /// <summary>baseline の途中で取り消すと、worker を止め、完了した基準観測を返さないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>

@@ -6,6 +6,12 @@ namespace Mutation.Domain;
 /// <param name="Timings">実行全体の段階別所要時間</param>
 public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, PhaseTimings Timings)
 {
+    /// <summary>この走行の worker 証跡を指す報告からの相対 path</summary>
+    public string? EvidencePath { get; init; }
+
+    /// <summary>判定に用いた実行方式。review の選択結果は strict の全名簿の結果と区別する</summary>
+    public string? ExecutionPolicy { get; init; }
+
     /// <summary>判定まで到達した対象の結果</summary>
     public IEnumerable<TargetResult> Completed =>
         Outcomes.OfType<TargetOutcome.Completed>().Select(outcome => outcome.Result);
@@ -32,23 +38,36 @@ public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, Ph
     /// <summary>判定を確定できなかった変異の数。検出にも未検出にも数えない</summary>
     public int UnjudgedCount => Completed.Sum(t => t.UnjudgedCount);
 
+    /// <summary>束ねた判定が確定していても単独では判定が残る suite の列</summary>
+    public IEnumerable<TargetResult> IncompleteSuites =>
+        Completed.SelectMany(target => target.Suites).Where(suite => suite.UnjudgedCount > 0);
+
+    /// <summary>完全行列を求めたが、suite の実行証跡が欠けた対象</summary>
+    public IEnumerable<TargetResult> IncompleteSuiteMatrices => Completed.Where(
+        target => target.Suites.Count > 0 && target.Detections.Values.Any(row => !row.IsComplete));
+
+    /// <summary>未判定か suite の証拠の欠落がある走行</summary>
+    public bool HasIncompleteResults => UnjudgedCount > 0 || IncompleteSuites.Any() || IncompleteSuiteMatrices.Any();
+
     /// <summary>test runner の失敗で判定を確かめられなかった変異の数。検出にも未検出にも数えない</summary>
     public int RunnerFailureCount => Completed.Sum(t => t.RunnerFailureCount);
 
     /// <summary>取り消しを受けて止まった走行か。判定に至らなかった対象か、実行に至らなかった変異と実行の途中だった変異がある</summary>
     public bool IsInterrupted =>
-        Failures.Any(failure => failure.Failure is PipelineFailure.Interrupted) || Completed.Any(t => t.IsInterrupted);
+        Failures.Any(failure => failure.Failure is PipelineFailure.Interrupted)
+        || Completed.Any(t => t.IsInterrupted)
+        || IncompleteSuites.Any(suite => suite.IsInterrupted);
 
     /// <summary>全件の判定が確定した走行か。判定に至らなかった対象があれば、変異の未判定がなくても完了としない</summary>
-    public bool IsComplete => !IsInterrupted && !FailedTargets.Any() && UnjudgedCount == 0;
+    public bool IsComplete => !IsInterrupted && !FailedTargets.Any() && !HasIncompleteResults;
 
     /// <summary>報告に残す走行の状態。取り消しで止まった interrupted、対象が失敗で判定に至らなかった failed、競合による遅れか test runner の失敗で判定できない変異が残った unjudged、全件が確定した completed</summary>
     public string State =>
-        (IsInterrupted, FailedTargets.Any(), UnjudgedCount) switch
+        (IsInterrupted, FailedTargets.Any(), HasIncompleteResults) switch
         {
             (true, _, _) => "interrupted",
             (_, true, _) => "failed",
-            (_, _, > 0) => "unjudged",
+            (_, _, true) => "unjudged",
             _ => "completed",
         };
 

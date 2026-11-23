@@ -9,22 +9,19 @@ public static class VerdictInterpretation
 {
     /// <summary>run のやり取り全体からの確定結果の導出</summary>
     /// <remarks>
-    /// 検出に数えるのは、テストが失敗した結末と、probe 上限および期限という時間予算の超過と、変異で落ちた worker process の終了だけである
-    /// worker が失敗を返した場合と応答を得られなかった場合は、テストが変異を検出した事実がないので判定を確定しない
+    /// worker の終了や端末出力だけでは確定できない失敗テストの帰属
     /// </remarks>
     /// <param name="exchange">run 指示の応答と worker の出力</param>
     /// <param name="workerExited">worker process が終了していたか</param>
-    /// <returns>期限切れなら TimedOut、応答があれば結末の解釈、crash なら Killed、それ以外の応答の欠落と失敗は RunnerFailure の未判定</returns>
+    /// <returns>応答に基づく判定または応答の欠落理由を伴う未判定</returns>
     public static MutantVerdict Settle(WorkerExchange exchange, bool workerExited) =>
         exchange switch
         {
             { DeadlineExpired: true } => new MutantVerdict.TimedOut(),
             { Response: WorkerResponse.RunCompleted completed } => Interpret(
-                completed.Outcome,
-                completed.KillerTest ?? TerminalOutput.KillerTest(exchange.Output)
-            ),
+                completed.Outcome, completed.FailedTestIds is { Count: > 0 } ids ? ids[0] : completed.KillerTest),
             { Response: { } response } => RunnerFailed($"the worker answered the run with {Describe(response)}"),
-            { Response: null } when workerExited => new MutantVerdict.Killed("(process crash)"),
+            { Response: null } when workerExited => RunnerFailed("the worker exited before reporting a test result"),
             _ => RunnerFailed("the worker gave no answer to the run"),
         };
 
@@ -35,8 +32,9 @@ public static class VerdictInterpretation
     public static MutantVerdict Interpret(string outcome, string? killerTest) =>
         outcome switch
         {
-            WorkerContract.OutcomeKilled => new MutantVerdict.Killed(killerTest ?? "(unknown test)"),
-            WorkerContract.OutcomeHitLimit => new MutantVerdict.TimedOut(),
+            WorkerContract.OutcomeKilled when !string.IsNullOrWhiteSpace(killerTest) => new MutantVerdict.Killed(killerTest),
+            WorkerContract.OutcomeKilled => RunnerFailed("the worker reported a failure without identifying a failed test"),
+            WorkerContract.OutcomeHitLimit => RunnerFailed("the probe budget was exhausted without a confirmed test or deadline outcome"),
             WorkerContract.OutcomeSurvived => new MutantVerdict.Survived(),
             _ => RunnerFailed($"the worker reported an unknown run outcome '{outcome}'"),
         };

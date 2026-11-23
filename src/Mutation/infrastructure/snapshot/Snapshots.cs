@@ -43,5 +43,9 @@ public sealed class Snapshots : ISnapshots
         );
 
     /// <inheritdoc />
+    public IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants) =>
+        SnapshotReuse.PriorKillers(SnapshotStore.Load(snapshotPath), mutants);
+
+    /// <inheritdoc />
     public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SnapshotJournal(checkpoint);
 }

@@ -21,11 +21,16 @@ public static class MutationNumbering
                 var root = tree.GetRoot();
                 var model = target.OriginalCompilation.GetSemanticModel(tree);
                 var relative = Path.GetRelativePath(baseDirectory, tree.FilePath);
+                var source = new List<MutationCandidate>();
+                var candidates = policy.IncludesFile(tree.FilePath, relative)
+                    ? CandidateCollector.Collect(root, model, CandidateCollector.DefaultOperators, policy, source)
+                    : [];
                 return (
                     Tree: tree,
-                    Candidates: policy.IncludesFile(tree.FilePath, relative)
-                        ? CandidateCollector.Collect(root, model, CandidateCollector.DefaultOperators, policy)
-                        : [],
+                    Candidates: candidates,
+                    Source: source,
+                    SourceKeys: KeysOf(source, tree, baseDirectory),
+                    Keys: KeysOf(candidates, tree, baseDirectory),
                     StaticTypes: StaticInitializerIndex.Build(root, model)
                 );
             })
@@ -33,20 +38,41 @@ public static class MutationNumbering
         var mutants = new List<Mutant>();
         var numberedByTree = new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>();
         var nextId = 0;
-        foreach (var (tree, candidates, _) in collected)
+        foreach (var (tree, candidates, _, _, keys, _) in collected)
         {
             var numbered = new List<(int, MutationCandidate)>();
-            foreach (var candidate in candidates)
+            for (var index = 0; index < candidates.Count; index++)
             {
                 var id = nextId++;
-                numbered.Add((id, candidate));
-                mutants.Add(ToMutant(id, candidate, tree));
+                numbered.Add((id, candidates[index]));
+                mutants.Add(ToMutant(id, candidates[index], tree) with { ReferenceKey = keys[index] });
             }
 
             numberedByTree[tree] = numbered;
         }
 
-        return new CollectedMutations(numberedByTree, mutants, collected.ToDictionary(c => c.Tree, c => c.StaticTypes));
+        var sourceOnly = new List<Mutant>();
+        foreach (var (tree, _, candidates, keys, _, _) in collected)
+        {
+            for (var index = 0; index < candidates.Count; index++)
+            {
+                sourceOnly.Add(ToMutant(nextId++, candidates[index], tree) with { ReferenceKey = keys[index] });
+            }
+        }
+
+        return new CollectedMutations(numberedByTree, mutants, collected.ToDictionary(c => c.Tree, c => c.StaticTypes)) { SourceOnly = sourceOnly };
+    }
+
+    /// <summary>候補ごとの、正規化の前の候補から導いた単体変異の鍵。表せない候補は不在</summary>
+    private static string?[] KeysOf(IReadOnlyList<MutationCandidate> candidates, SyntaxTree tree, string baseDirectory)
+    {
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var document = SourceDocument.Read(tree, baseDirectory);
+        return [.. candidates.Select(candidate => ReferenceKeys.For(candidate.Origin ?? candidate, document))];
     }
 
     /// <summary>候補から報告用の変異の素性への写像。断片は 200 字で切る</summary>
@@ -79,4 +105,8 @@ public sealed record CollectedMutations(
     IReadOnlyDictionary<SyntaxTree, IReadOnlyList<(int Id, MutationCandidate Candidate)>> NumberedByTree,
     IReadOnlyList<Mutant> Mutants,
     IReadOnlyDictionary<SyntaxTree, IReadOnlyDictionary<string, string>> StaticTypesByTree
-);
+)
+{
+    /// <summary>高速経路で意味を保てず、単体で実行する候補。ID は高速経路と重ならない</summary>
+    public IReadOnlyList<Mutant> SourceOnly { get; init; } = [];
+}

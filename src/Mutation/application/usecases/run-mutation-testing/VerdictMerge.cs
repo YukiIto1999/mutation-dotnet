@@ -7,7 +7,7 @@ internal static class VerdictMerge
 {
     /// <summary>今回の分類を最優先にし、継承は今回の分類のない変異だけに、実行の判定は最後に置く合流</summary>
     /// <remarks>
-    /// 今回の無効化、未被覆、除外は今回の入力に対する分類なので、前回の判定で書き換えない
+    /// 今回の無効化、未被覆、除外、計画の前提を欠く未判定は今回の入力に対する分類なので、前回の判定で書き換えない
     /// 実行する変異は継承した変異を含まないので、実行の判定が継承を上書きすることはない
     /// </remarks>
     /// <param name="compileErrorIds">rollback で無効化された変異の連番</param>
@@ -36,6 +36,11 @@ internal static class VerdictMerge
         foreach (var id in schedule.ExcludedStaticMutants)
         {
             verdicts[id] = new MutantVerdict.Ignored();
+        }
+
+        foreach (var (id, cause) in schedule.UnjudgedMutants)
+        {
+            verdicts[id] = new MutantVerdict.Unjudged(cause);
         }
 
         foreach (var (id, verdict) in inherited)

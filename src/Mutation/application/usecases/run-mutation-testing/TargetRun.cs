@@ -7,10 +7,12 @@ namespace Mutation.Application;
 /// <param name="verifyMutants">対象の変異の判定と保存</param>
 /// <param name="workerRuns">worker 実行の port</param>
 /// <param name="snapshots">保存と継承の port</param>
+/// <param name="reference">元の source と単体変異を再ビルドして検査する経路</param>
 internal sealed class TargetRun(
     VerifyMutants verifyMutants,
     IWorkerRuns workerRuns,
-    ISnapshots snapshots
+    ISnapshots snapshots,
+    ReplayReference? reference
 )
 {
     /// <summary>継承の照合、変異生成、baseline 観測、判定確定の遂行</summary>
@@ -28,7 +30,7 @@ internal sealed class TargetRun(
         session.Clock.StartPhase();
         if (session.Request.ReuseEnabled && TryRebuild(session, layout, target) is { } reused)
         {
-            return Result.Succeeded(reused with { Selection = target.Selection });
+            return Result.Succeeded(reused with { Selection = target.Selection, Subject = target.Subject });
         }
 
         return await MutateAndTestAsync(session, layout, target).ConfigureAwait(false);
@@ -72,20 +74,36 @@ internal sealed class TargetRun(
 
         session.Progress(
             new RunProgress.MutantsGenerated(
-                artifact.Mutants.Count,
+                artifact.Mutants.Count + artifact.SourceOnly.Count,
                 artifact.CompileErrorIds.Count,
                 artifact.MutateMs,
                 artifact.CompileMs
             )
         );
+        if (artifact.SchemataFailure is not null)
+        {
+            var empty = new TargetResult(layout.TargetName, [], new Dictionary<MutantId, MutantVerdict>(), [],
+                new TargetTimings(artifact.MutateMs, artifact.CompileMs, 0, 0), [], 0, new Dictionary<MutantId, DetectionRow>(), target.Selection)
+            { Subject = target.Subject };
+            return Result.Succeeded(await SourceFallback.CompleteAsync(reference, session, target, empty, artifact).ConfigureAwait(false));
+        }
+
         var launch = new WorkerLaunchPlan(
-            session.Host,
+            session.Layout.EvidencePath is { } path
+                ? session.Host with { EvidenceDirectory = Path.Combine(session.Layout.ReportsDirectory, path, layout.TargetName) }
+                : session.Host,
             target.TestAssemblyPath,
             layout.MutatedDirectory,
             target.TargetAssemblyName,
             layout.TestResultsDirectory
         );
-        return await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
+        var fast = await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
+        if (fast.IsFailed(out var failure, out var result))
+        {
+            return failure;
+        }
+
+        return Result.Succeeded(await SourceFallback.CompleteAsync(reference, session, target, result, artifact).ConfigureAwait(false));
     }
 
     /// <summary>baseline 観測から判定確定までの遂行</summary>
@@ -99,7 +117,7 @@ internal sealed class TargetRun(
     {
         session.Clock.StartPhase();
         var observed = await workerRuns
-            .ObserveAsync(launch, session.Request.Execution.Concurrency, session.Cancellation)
+            .ObserveAsync(launch, session.Request.Execution.BaselineConcurrency, session.Cancellation)
             .ConfigureAwait(false);
         if (observed.IsFailed(out var baselineFailure, out var baseline))
         {
@@ -124,8 +142,8 @@ internal sealed class TargetRun(
                     baseline,
                     launch,
                     session.Request.Execution,
-                    session.Request.ReuseEnabled,
-                    target.Identity,
+                    session.Request.ReuseEnabled && artifact.SourceOnly.Count == 0 && artifact.CompileErrorIds.Count == 0,
+                    artifact.SourceOnly.Count == 0 && artifact.CompileErrorIds.Count == 0 ? target.Identity : null,
                     artifact.MutatedAssemblyPath,
                     layout.SnapshotPath,
                     session.Progress,
@@ -144,7 +162,7 @@ internal sealed class TargetRun(
                 verdicts.WorkerRestarts,
                 verdicts.Detections,
                 target.Selection
-            )
+            ) { Coverage = baseline.Coverage, Subject = target.Subject }
         );
     }
 }

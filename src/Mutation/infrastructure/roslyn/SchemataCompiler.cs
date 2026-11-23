@@ -46,7 +46,7 @@ public static class SchemataCompiler
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                return Failed($"emit が例外で失敗した: {exception.Message}", mutatedTrees.Values, outputDirectory);
+                return Fallback($"emit が例外で失敗した: {exception.Message}", mutatedTrees.Values, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
             }
 
             if (!emitted.IsFailed(out var emitFailure, out var outputPath))
@@ -58,7 +58,7 @@ public static class SchemataCompiler
                         outputPath,
                         mutateMs,
                         stopwatch.Elapsed.TotalMilliseconds
-                    )
+                    ) { SourceOnly = collected.SourceOnly }
                 );
             }
 
@@ -66,27 +66,38 @@ public static class SchemataCompiler
             var culprits = RollbackAnalysis.FindCulprits(errors);
             if (culprits.IsEmpty)
             {
-                return Failed(SchemataEmission.Render(errors), mutatedTrees.Values, outputDirectory);
+                return Fallback(SchemataEmission.Render(errors), mutatedTrees.Values, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
             }
 
             disabled.UnionWith(culprits.MutantIds);
             disabledStatics.UnionWith(culprits.StaticKeys);
         }
 
-        return Failed($"rollback を {MaxRollbackRounds} 回試しても emit が成功しない", mutatedTrees.Values, outputDirectory);
+        return Fallback($"rollback を {MaxRollbackRounds} 回試しても emit が成功しない", mutatedTrees.Values, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>書換後ソースを診断用に残した上でのコンパイル失敗</summary>
-    private static Failed<PipelineFailure> Failed(
+    private static Result<MutatedArtifact, PipelineFailure> Fallback(
         string message,
         IEnumerable<SyntaxTree> mutatedTrees,
-        string outputDirectory
+        string outputDirectory,
+        CollectedMutations collected,
+        double mutateMs,
+        double compileMs
     )
     {
         var dumped = SchemataEmission.DumpSources(mutatedTrees, Path.Combine(outputDirectory, "failed-sources"));
-        return Result.Failed<PipelineFailure>(
-            new PipelineFailure.CompileFailed($"{message}\n書換後のソース: {dumped}")
-        );
+        var reason = $"{message}\n書換後のソース: {dumped}";
+        if (collected.Mutants.Count == 0 && collected.SourceOnly.Count == 0)
+        {
+            return Result.Failed<PipelineFailure>(new PipelineFailure.CompileFailed(reason));
+        }
+
+        return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), "", mutateMs, compileMs)
+        {
+            SourceOnly = [.. collected.Mutants, .. collected.SourceOnly],
+            SchemataFailure = reason,
+        });
     }
 
     /// <summary>全構文木への schemata と static 追跡の織り込み</summary>

@@ -17,4 +17,9 @@ public sealed record Mutant(
     string Original,
     string Replacement,
     bool InStaticContext
-);
+)
+{
+    /// <summary>単体の source 編集として再現する変異の鍵。source 編集で表せない変異と、鍵を持たない保存から復元した変異は不在</summary>
+    /// <remarks>schemata の連番と違い、同じ文書への同じ byte 列の変更を同じ鍵で指す。`mutation reference --mutant` が受け取る</remarks>
+    public string? ReferenceKey { get; init; }
+}

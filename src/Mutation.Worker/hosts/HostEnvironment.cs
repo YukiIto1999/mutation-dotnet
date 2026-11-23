@@ -35,6 +35,31 @@ public static class HostEnvironment
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(mutatedPath);
     }
 
+    /// <summary>読み込んだ assembly の path と MVID</summary>
+    /// <remarks>実際に default の読込文脈へ載った差し替え対象の assembly を名前で探す。複数の版が載っていれば取り違えを避けて失敗させる</remarks>
+    /// <param name="simpleName">assembly の単純名</param>
+    /// <returns>読み込んだ assembly の素性</returns>
+    public static AssemblyIdentity Loaded(string simpleName)
+    {
+        var loaded = AssemblyLoadContext
+            .Default.Assemblies.Where(a => string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return loaded.Length == 1
+            ? new AssemblyIdentity(loaded[0].Location, loaded[0].ManifestModule.ModuleVersionId)
+            : throw new InvalidOperationException($"{simpleName} の読み込みが {loaded.Length} 件あり、使った assembly を一つに定められない");
+    }
+
+    /// <summary>assembly の file の path と MVID。読み込まずに metadata から読む</summary>
+    /// <param name="assemblyPath">assembly の絶対 path</param>
+    /// <returns>file の素性</returns>
+    public static AssemblyIdentity OfFile(string assemblyPath)
+    {
+        using var stream = File.OpenRead(assemblyPath);
+        using var reader = new System.Reflection.PortableExecutable.PEReader(stream);
+        var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(reader);
+        return new AssemblyIdentity(Path.GetFullPath(assemblyPath), metadata.GetGuid(metadata.GetModuleDefinition().Mvid));
+    }
+
     /// <summary>テスト assembly の directory から使うテスト基盤の判別</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <returns>Microsoft.Testing.Platform の実行体なら真</returns>

@@ -48,14 +48,14 @@ public static class SnapshotReconstruction
                         saved.Original ?? "",
                         saved.Replacement,
                         saved.InStaticContext
-                    )
+                    ) { ReferenceKey = saved.ReferenceKey }
                 );
                 verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy);
             }
         }
 
         var tests = (document.Tests ?? [])
-            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Passed))
+            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Passed, t.Id))
             .ToArray();
         return new TargetResult(targetName, mutants, verdicts, tests, TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>());
     }

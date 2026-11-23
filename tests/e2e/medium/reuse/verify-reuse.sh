@@ -25,7 +25,7 @@ check() {
 }
 
 run_cli() {
-  dotnet "$cli" run \
+  dotnet "$cli" run --mode review \
     --project "$work/src/Fixture.Target/Fixture.Target.csproj" \
     --test-project "$work/src/Fixture.Target.Tests/Fixture.Target.Tests.csproj" \
     "${baseline[@]}" --output "$work/out" "${@:2}" > "$work/$1.log" 2>&1 \

@@ -8,13 +8,10 @@ README の制約事項に加えて、source から確かめられるものを置
 
 ## 対象の特定
 
-- テスト assembly の実行時 path は、binlog の出力 path の `obj` の directory を `bin` に置き換えて得る。
-  出力 path に `obj` の directory が無いときは、置き換えずに出力 path をそのまま使う。
-  実行時の配置が `bin/` の標準の配置と食い違うテスト project は、解決できない可能性がある。
-  所在は `Mutation/infrastructure/msbuild/TargetLocation.cs` の `ToBinPath` である。
-- 同じ project の csc 呼び出しが binlog に複数あるとき、たとえば複数の target framework を build するときは、最後の一回だけを対象にする。
-  全ての target framework を検査する保証はない。
-  所在は `Mutation/infrastructure/msbuild/BinlogCompilations.cs` の `Read` である。
+- 複数の TFM があるテスト project では `--framework` で対象を指定する。
+  `TargetSelection` はテスト側が実際に参照した成果物から SUT の compile を選び、テスト assembly の配置には MSBuild の `TargetPath` を使う。
+  コンパイルは指定した TFM に絞るが、restore は SDK の依存関係に従うため、未選択の TFM が要求するパッケージや SDK がなくて失敗することがある。
+  `-p:TargetFramework` を依存 project まで一律に渡すと、異なる TFM 向けの参照用 assets を壊すため、この方法では restore を絞らない。
 - 対象の source generator を再実行するときに、analyzer config の option を渡していない。
   build property や `.editorconfig` の値に依存する生成結果は、実際の build と一致する保証がない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` である。
@@ -30,42 +27,26 @@ README の制約事項に加えて、source から確かめられるものを置
 
 ## テストの実行
 
-- 既定の実行は共有の worker で、テスト間の static 状態の汚染を排除しない。
-  活性の変異の枝への未到達を観測した生存・検出は新規 process で再判定するが、到達した場合の状態汚染は、この再判定の対象にならない。
-  `--validate-survivors` を指定すると、今回生存した隔離でない変異を新規 process で再検証する。
+- 既定の `strict` は変異ごとに新しい worker で全テストを要求する。プロセス外のファイル、サービス、時計や乱数は隔離しない。
+  `--mode review` は共有 worker と被覆による選択を許す。変異に到達しなかった検出・生存は新規 process で確かめ直すが、到達していても以前の static 状態により判定が変わることはある。
+  `--validate-survivors` は review の共有 worker で生存した変異も新規 process で再検証する。
 - Microsoft.Testing.Platform の baseline は、テストごとに実行体の entry point を呼ぶ。
   そのため baseline の所要時間は、テスト数に比例する呼び出しの固定費を含む。
   所在は `Mutation.Worker/platform/PlatformTestHost.cs` の `Baseline` である。
-- Microsoft.Testing.Platform の killer test の名前は、実行体の端末出力の `failed <名前> (<所要時間>)` の行から取り出す。
-  この形で出さない基盤では、検出の経緯が `(unknown test)` になる。
-  所在は `Mutation/infrastructure/workers/TerminalOutput.cs` である。
-- 最初の失敗での打ち切りは、xunit v2、TUnit、xunit v3 にある。
-  他の Microsoft.Testing.Platform 基盤には付けない。
+- 最初の失敗での打ち切りは、xunit v2 では sink、Microsoft.Testing.Platform では失敗した UID の通知後に送る取消要求を使う。取消が間に合う前に複数の結果が届く場合がある。
   VSTest adapter は `Cancel` を使わないので、残りの被覆テストを走らせ切る。
-  所在は `Mutation.Worker/platform/PlatformFlavor.cs` と `Mutation.Worker/vstest/VstestTestHost.cs` である。
-- `--detection-matrix` の Microsoft.Testing.Platform の run は、テストごとに実行体の entry point を呼ぶ。
-  そのため所要時間は、baseline と同じく、テスト数に比例する呼び出しの固定費を含む。
-  probe の回数もテストごとに数え直すので、全 uid を一度に渡す既定の run と、hit limit に達する境目が違い得る。
-  後者は source の読取りから導いた推論で、実行で確かめていない。
-  所在は `Mutation.Worker/platform/PlatformTestHost.cs` の `RunEach` である。
-- `--detection-matrix` の `killedBy` と `coveredBy` は、テストの一意識別子ではなく表示名を書く。
-  表示名が重なるテストは、報告の上で区別できない。
-  所在は `Mutation/infrastructure/reports/StrykerReport.cs` の `Describe` である。
+  所在は `Mutation.Worker/platform/PlatformSession.cs` と `Mutation.Worker/vstest/VstestTestHost.cs` である。
+- Microsoft.Testing.Platform の変異実行は、検出行列でも一つの run に要求した UID をまとめて渡す。baseline は被覆を分けるため UID ごとに session を開く。この二つでは fixture の寿命が一致するとは限らない。
 - VSTest adapter ホストは実行のたびに executor を作り直すので、共有ホストの利点は xunit v2 と Microsoft.Testing.Platform より小さい見込みである。
   現在の値は測定していない。
 - probe を通らないループと、hit limit の例外を握り潰す包括的な catch は、probe の上限で捕らえられない。
   実行時間の予算に応答の猶予を足した期限と、worker の終了で捕らえる。
-- probe の記録は、同期を持たない共有の配列と計数器に書く。
-  テストが複数の thread を使う場合の被覆と probe 回数の帰属が正確かは、確かめていない。
-  所在は `Mutation/infrastructure/roslyn/MutantSwitchSource.cs` の `Template` である。
+- 到達と被覆のビットは thread 間で同期する。終了を待たずにテストが残した background task は、次のテストの観測区間に入ることがある。review の被覆だけで、このようなテストの独立性は証明できない。
 - worker への各指示には応答の期限があり、期限を超えるか取り消しの要求を受けると worker process を終了する。
   実行全体を包む期限は持たず、外側の期限は SIGTERM などの信号で与える。
   build と変異の生成は取り消しの要求を受けても終えるまで走り、その後で対象は判定に至らなかったものとして止まる。
   所在は `Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
-- worker process が mutant の実行中に落ちた場合は `Killed`(`(process crash)`)で、score の検出に数える。
-  worker が `Failed` を返した場合、`killed`、`survived`、`hitlimit` 以外の結末の値、共有 worker と隔離 process の初期化の失敗、期限切れでも取り消しでもない応答の欠落は、`Killed` にも `TimedOut` にも `Survived` にも数えず、`UnjudgedCause.RunnerFailure` の未判定(報告の `Pending`、`unjudgedBy.runnerFailure`)にして score の母数に入れない。
-  worker が落ちた原因を、mutant によるものと環境によるもの(たとえば OOM killer)に区別する手段は持たないので、環境の理由で落ちた場合も `Killed` に数える。
-  この区別は実測しておらず、source の読取りから導いた推論である。
+- worker の異常終了だけでは変異が原因か環境の障害かを識別できないため、失敗したテストの記録がない場合は未判定にする。
   期限切れだけは、競合による遅れと区別して未判定にする。
   対照の実行が予算に収まり、再実行も期限を超えた場合に限って、期限切れを検出に数える。
   競合が一時で、対照の実行が収まった後に再び遅れた場合は、検出と区別できない。
@@ -76,8 +57,9 @@ README の制約事項に加えて、source から確かめられるものを置
 
 ## 判定と継承
 
-- 型付けの事前検査を通った変異でも emit に失敗することがあり、その変異は rollback で無効化されて `CompileError` になる。
-  README の「mostly excluded」は、事前検査で減らすことを指し、`CompileError` が発生しない保証ではない。
+- 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
+  `SourceFallback` は候補を一件ずつソースに適用し、利用側を含む通常のビルドでコンパイルエラーを確認する。
+  作業コピーを用意できない場合やランナーの終了を assertion に帰属できない場合は、未判定として記録する。
 - `--with-baseline` の再利用は、入力の閉包の同一性が前回と一致するときだけ許す。
   全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋と、テスト assembly と変異 assembly の hash を照合する。
   変異ごとの継承は、閉包の同一性、テスト assembly の hash、そのファイルの内容、変異列、被覆するテストの集合を照合する。
@@ -120,12 +102,9 @@ README の制約事項に加えて、source から確かめられるものを置
 - project 参照は StructuredLogger の `ProjectReferenceGraph` を使い、MSBuild の評価に記録された `ProjectReference` を推移的に辿る。
   評価後の target が追加した参照など、graph に現れない関係は project 参照として分類できない。ただし、関係が不明な file の変更を影響なしにはせず、対象全体へ広げる。
   所在は `Mutation/infrastructure/msbuild/TargetGraphs.cs` である。
-- 増分 build は、変更のない参照 project の compile を省き、その csc の呼び出しが binlog に残らない。
-  参照先 project の compiler 呼出しが binlog に無いときは、`--no-incremental` で再 build して入力の回収を試みる。
-  なお回収できない project の source は関係不明として全範囲へ広げる。再 build の追加時間は測定していない。
-  所在は `Mutation/application/usecases/run-mutation-testing/PrepareTarget.cs` の `NeedsRebuild` である。
-- 複数の target framework を build するとき、csc の呼び出しは最後の一回だけを使うので、分類もそのソースの一覧だけを見る。
-  他の framework でだけ compile されるソースも、関係不明なら対象全体を選ぶが、生成する mutant は最後の compilation の範囲に限られる。
+- 増分 build で省かれた compiler 呼出しは、先行 build の記録と現在の評価、入力および成果物の内容が一致した場合だけ再利用する。
+  `CapturedCompilations` が閉包を特定できない場合、`PrepareTarget` は該当の対象を `--no-incremental` で再 build する。
+  分類と変異生成の対象は選択した TFM の compilation に限られる。
 - project の外にある import や fixture は、compiler 入力に直接現れない場合がある。
   名前や配置で「入力ではない」と推測せず、関係不明の変更を全範囲へ広げる。このため文書だけの変更でも全範囲を分析しうる。
   `bin` と `obj` の下の file は、既知の compiler 入力なら先にその関係を採り、それ以外の build 成果物だけを除外する。

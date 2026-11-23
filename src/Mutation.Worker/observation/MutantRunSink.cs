@@ -3,44 +3,41 @@ using Xunit.Abstractions;
 
 namespace Mutation.Worker;
 
-/// <summary>変異検査の実行で失敗と完了を捉える受け口</summary>
+/// <summary>変異検査の実行で、要求したテストの開始・成功・失敗・skip とテスト結果の外の異常を捉える xunit v2 の受け口</summary>
 /// <param name="accessor">変異 assembly の切替クラスへの操作</param>
+/// <param name="observation">観測を記録する先</param>
 /// <param name="failFast">最初の失敗で実行を打ち切るか</param>
-public sealed class MutantRunSink(SwitchAccessor accessor, bool failFast) : IMessageSink
+public sealed class MutantRunSink(SwitchAccessor accessor, RunObservation observation, bool failFast) : IMessageSink
 {
     /// <summary>assembly 実行の完了を伝える合図</summary>
+    /// <remarks>打ち切りを求めた後も assembly の終了まで待ち、後片付けが次の変異の実行と重ならないようにする</remarks>
     public ManualResetEventSlim Finished { get; } = new(false);
-
-    /// <summary>実行を始めたテスト数</summary>
-    public int ExecutedTests { get; private set; }
-
-    /// <summary>観測した失敗と完了の記録</summary>
-    public RunObservation Observation { get; } = new();
 
     /// <inheritdoc />
     public bool OnMessage(IMessageSinkMessage message)
     {
         switch (message)
         {
-            case ITestStarting:
-                ExecutedTests++;
+            case ITestStarting starting:
+                observation.Start(starting.TestCase.UniqueID);
                 accessor.TakeHitCount();
                 break;
+            case ITestPassed passed:
+                observation.Pass(passed.TestCase.UniqueID);
+                break;
             case ITestFailed failed:
-                Observation.Fail(
+                observation.Fail(
                     failed.TestCase.UniqueID,
                     failed.Test.DisplayName,
                     failed.Messages.Any(m => m.Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal))
                 );
-                if (failFast)
-                {
-                    Finished.Set();
-                    return false;
-                }
-
+                // 偽を返すと xunit は以降のテストに取りかからず、assembly の終了を送る
+                return !failFast;
+            case ITestSkipped skipped:
+                observation.Skip(skipped.TestCase.UniqueID);
                 break;
-            case ITestCaseFinished finished when !failFast:
-                Observation.Complete(finished.TestCase.UniqueID);
+            case IFailureInformation failure:
+                observation.Fault(XunitFailures.Describe(message, failure));
                 break;
             case ITestAssemblyFinished:
                 Finished.Set();

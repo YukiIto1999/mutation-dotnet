@@ -19,6 +19,22 @@ public abstract record PipelineFailure
     /// <param name="ProjectPath">探した project の path</param>
     public sealed record CompilerArgumentsNotFound(string ProjectPath) : PipelineFailure;
 
+    /// <summary>テスト project の target framework を一つに決められなかった</summary>
+    /// <param name="TestProjectPath">テスト project の絶対 path</param>
+    /// <param name="Requested">指定された target framework。不在なら指定がなく、build が複数の target framework を持っていた</param>
+    /// <param name="Built">build がテスト project に評価した target framework の列。読み取れなければ空</param>
+    public sealed record TargetFrameworkUnresolved(string TestProjectPath, string? Requested, IReadOnlyList<string> Built)
+        : PipelineFailure;
+
+    /// <summary>binlog の compiler 呼出しから、対象一件に使う compile か出力を一つに決められなかった</summary>
+    /// <param name="ProjectPath">決められなかった project の絶対 path</param>
+    /// <param name="Reason">決められなかった理由</param>
+    public sealed record CompilationUnresolved(string ProjectPath, string Reason) : PipelineFailure;
+
+    /// <summary>対象の指定の組み合わせが一回の走行として成り立たない</summary>
+    /// <param name="Reason">成り立たない理由</param>
+    public sealed record TargetsConflict(string Reason) : PipelineFailure;
+
     /// <summary>schemata 込みの再コンパイルが rollback を尽くしても失敗した</summary>
     /// <param name="Diagnostics">残った compile error の説明</param>
     public sealed record CompileFailed(string Diagnostics) : PipelineFailure;

@@ -14,4 +14,11 @@ public sealed record MutatedArtifact(
     string MutatedAssemblyPath,
     double MutateMs,
     double CompileMs
-);
+)
+{
+    /// <summary>変異 assembly に織り込めず、単体で source と利用側をビルドする候補</summary>
+    public IReadOnlyList<Mutant> SourceOnly { get; init; } = [];
+
+    /// <summary>高速経路全体が失敗した理由。不在なら変異 assembly を使用できる</summary>
+    public string? SchemataFailure { get; init; }
+}

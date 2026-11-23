@@ -9,16 +9,18 @@ namespace Mutation.Application;
 /// <param name="workerRuns">worker 実行の port</param>
 /// <param name="snapshots">保存と継承の port</param>
 /// <param name="reports">報告書き出しの port</param>
+/// <param name="reference">schemata が注入できない候補を実行する単体経路</param>
 public sealed class RunMutationTesting(
     IMutantSource mutantSource,
     VerifyMutants verifyMutants,
     IWorkerRuns workerRuns,
     ISnapshots snapshots,
-    IVerificationReports reports
+    IVerificationReports reports,
+    ReplayReference? reference = null
 )
 {
     /// <summary>対象一件の遂行</summary>
-    private readonly TargetRun targetRun = new(verifyMutants, workerRuns, snapshots);
+    private readonly TargetRun targetRun = new(verifyMutants, workerRuns, snapshots, reference);
 
     /// <summary>全対象の全段階の実行による確定結果の算出。成功も失敗も報告を書き出す</summary>
     /// <remarks>
@@ -37,7 +39,16 @@ public sealed class RunMutationTesting(
     )
     {
         var clock = new PhaseClock();
-        var layout = new RunLayout(request.OutputDirectory, request.Selection);
+        var layout = new RunLayout(request.OutputDirectory, request.Selection)
+        {
+            EvidencePath = request.RecordEvidence ? $"evidence/{Guid.NewGuid():N}" : null,
+        };
+        if (RunTargets.Conflict(request.Targets) is { } conflict)
+        {
+            Record(request, layout, AbandonAll(request.Targets, conflict), 0, clock);
+            return Result.Failed<PipelineFailure>(conflict);
+        }
+
         var host = workerRuns.Host;
         var located = await mutantSource
             .PrepareAsync(request.Targets, request.Selection, layout.WorkDirectory, request.Execution, host)
@@ -58,7 +69,7 @@ public sealed class RunMutationTesting(
         }
 
         var session = new PipelineSession(request, layout, host, progress, clock, cancellation);
-        var outcomes = await RunEachAsync(session, targets, TargetNames(request.Targets)).ConfigureAwait(false);
+        var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets)).ConfigureAwait(false);
         return Result.Succeeded(Record(request, layout, outcomes, buildMs, clock));
     }
 
@@ -71,14 +82,19 @@ public sealed class RunMutationTesting(
         PhaseClock clock
     )
     {
-        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, clock.TotalMs));
+        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, clock.TotalMs))
+        {
+            EvidencePath = layout.EvidencePath,
+            ExecutionPolicy = request.Execution.Policy,
+        };
+        result = SuiteAggregation.Merge(result, RunTargets.Groups(request.Targets), request.Execution.DetectionMatrix);
         reports.Write(result, ReportRoot(request.Targets), layout.ReportsDirectory);
         return result;
     }
 
     /// <summary>全対象に及ぶ準備の失敗の、全対象が判定に至らなかった帰結の列への展開。理由は全対象で同じ</summary>
     private static IReadOnlyList<TargetOutcome> AbandonAll(IReadOnlyList<TargetProjects> targets, PipelineFailure cause) =>
-        [.. TargetNames(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
+        [.. RunTargets.Names(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
 
     /// <summary>対象を順に検査しての帰結の収集。一件の中断は残りの検査を妨げない形</summary>
     private async Task<IReadOnlyList<TargetOutcome>> RunEachAsync(
@@ -121,28 +137,6 @@ public sealed class RunMutationTesting(
         }
 
         return new TargetOutcome.Completed(completed);
-    }
-
-    /// <summary>置き場と報告で対象を指す名前の決定。重複は連番の付加による一意化</summary>
-    private static string[] TargetNames(IReadOnlyList<TargetProjects> targets)
-    {
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        var names = new string[targets.Count];
-        for (var index = 0; index < targets.Count; index++)
-        {
-            var stem = Path.GetFileNameWithoutExtension(targets[index].ProjectPath);
-            var name = stem;
-            var suffix = 1;
-            while (!used.Add(name))
-            {
-                suffix++;
-                name = $"{stem}-{suffix}";
-            }
-
-            names[index] = name;
-        }
-
-        return names;
     }
 
     /// <summary>対象一件の中断の記録。残る対象の検査への影響なし</summary>

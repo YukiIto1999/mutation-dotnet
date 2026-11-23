@@ -22,6 +22,7 @@ public static class StrykerReport
     /// <param name="outputPath">書き出す file の path</param>
     public static void Write(MutationRunResult result, string projectRoot, string outputPath)
     {
+        var qualify = result.Outcomes.Count > 1;
         var files = result
             .Completed.SelectMany(target => target.Mutants.Select(mutant => (target, mutant)))
             .GroupBy(pair => pair.mutant.FilePath)
@@ -31,7 +32,7 @@ public static class StrykerReport
                 {
                     language = "cs",
                     source = File.Exists(group.Key) ? File.ReadAllText(group.Key) : "",
-                    mutants = group.Select(pair => Describe(pair.target, pair.mutant)).ToArray(),
+                    mutants = group.Select(pair => Describe(pair.target, pair.mutant, qualify)).ToArray(),
                 }
             );
         var report = new
@@ -39,6 +40,15 @@ public static class StrykerReport
             schemaVersion = "2",
             thresholds = new { high = 80, low = 60 },
             projectRoot,
+            testFiles = result.Completed.ToDictionary(target => target.Name, target => new
+            {
+                tests = target.Tests.Select(test => new
+                {
+                    id = ReportId(target, test.Id ?? test.DisplayName, qualify),
+                    runtimeId = target.Suites.Count == 0 ? test.NativeId ?? test.Id : null,
+                    name = test.DisplayName,
+                }),
+            }),
             run = RunStateReport.Describe(result),
             files,
         };
@@ -48,15 +58,21 @@ public static class StrykerReport
 
     /// <summary>変異一件の互換 schema での記述。連番は対象名で修飾して一意にする</summary>
     /// <remarks>検出行列の行を持つ変異での killedBy と coveredBy と testsCompleted と statusReason への行の書き出し</remarks>
-    private static object Describe(TargetResult target, Mutant mutant)
+    private static object Describe(TargetResult target, Mutant mutant, bool qualify)
     {
         var verdict = target.Verdicts[mutant.Id];
-        var killer = verdict is MutantVerdict.Killed killed ? new[] { killed.KillerTest } : Array.Empty<string>();
+        var killer = verdict is MutantVerdict.Killed killed ? new[] { ReportId(target, killed.KillerTest, qualify) } : Array.Empty<string>();
         var row = target.Detections.GetValueOrDefault(mutant.Id);
+        var source = target.SourceMutantIds?.Contains(mutant.Id) == true;
+        var engine = source ? "source" : "schemata";
         return new
         {
             id = $"{target.Name}:{mutant.Id.Value.ToString(CultureInfo.InvariantCulture)}",
             mutatorName = mutant.OperatorName,
+            referenceKey = mutant.ReferenceKey,
+            engine = target.Suites.Count > 0 ? "per-suite" : engine,
+            sourceEvidence = target.SourceEvidence?.GetValueOrDefault(mutant.Id),
+            original = mutant.Original,
             replacement = mutant.Replacement,
             location = new
             {
@@ -64,8 +80,12 @@ public static class StrykerReport
                 end = new { line = mutant.Span.EndLine, column = mutant.Span.EndColumn },
             },
             status = VerdictNames.For(verdict),
-            killedBy = row is { Failed.Count: > 0 } ? Names(target, row.Failed) : killer,
-            coveredBy = row is null ? null : Names(target, row.Planned),
+            killedBy = Killers(target, row, killer, qualify),
+            coveredBy = !source && target.Coverage is { } coverage ? TestIds(target, coverage.CoveringTests(mutant.Id), qualify) : null,
+            plannedTestIds = row is null ? null : TestIds(target, row.Planned, qualify),
+            notRunTestIds = row is null ? null : TestIds(target, row.NotRun, qualify),
+            matrixComplete = row?.IsComplete,
+            matrixMissingSuites = row is { MissingSuites.Count: > 0 } ? row.MissingSuites : null,
             testsCompleted = row is null ? (int?)null : row.Planned.Count - row.NotRun.Count,
             statusReason = StatusReason(verdict, target, row),
             @static = mutant.InStaticContext,
@@ -77,10 +97,31 @@ public static class StrykerReport
         verdict switch
         {
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),
+            _ when row is { MissingSuites.Count: > 0 } =>
+                $"Detection matrix incomplete; missing rows from suites: {string.Join(", ", row.MissingSuites)}",
             _ when row is { IsComplete: false } =>
                 $"Detection matrix incomplete; not run: {string.Join(", ", Names(target, row.NotRun))}",
             _ => null,
         };
+
+    /// <summary>行に含まれない、別 suite が証明した検出も残す</summary>
+    private static string[] Killers(TargetResult target, DetectionRow? row, string[] witness, bool qualify)
+    {
+        if (row is not { Failed.Count: > 0 })
+        {
+            return witness;
+        }
+        var failures = TestIds(target, row.Failed, qualify);
+        return target.Suites.Count == 0 ? failures : [.. failures.Union(witness, StringComparer.Ordinal)];
+    }
+
+    /// <summary>テストの表示名が重なっても実行対象を識別できる報告用の列</summary>
+    private static string[] TestIds(TargetResult target, IReadOnlyList<TestIndex> indexes, bool qualify) =>
+        indexes.Select(index => ReportId(target, target.Tests[index.Value].Id ?? target.Tests[index.Value].DisplayName, qualify)).ToArray();
+
+    /// <summary>別のテスト project や TFM で同じ runner UID を返しても、報告内の参照が一つのテストを指すための名前</summary>
+    private static string ReportId(TargetResult target, string uid, bool qualify) =>
+        qualify ? $"{Uri.EscapeDataString(target.Name)}/{uid}" : uid;
 
     /// <summary>対象のテストの素性の並びと一致するテスト連番からの表示名の列</summary>
     private static string[] Names(TargetResult target, IReadOnlyList<TestIndex> indexes) =>

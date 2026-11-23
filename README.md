@@ -8,9 +8,8 @@ mutation-dotnet is a mutation testing tool for C# / .NET projects. It combines m
 
 Mutation testing can spend time compiling mutants, starting test hosts, and running unrelated tests. mutation-dotnet uses the following mechanisms to reduce repeated work:
 
-- **Mutant schemata** — generated mutants share a Roslyn compilation and are switched at run time, avoiding a full project build per mutant. Build preparation and rollback can still require additional compilation.
-- **Resident in-process test hosts** — worker processes keep the test framework loaded and run only the tests that cover the active mutant, with per-test coverage. xunit v2, TUnit, and xunit v3 stop at the first failing test.
-- **Semantic-aware generation** — operator-specific type checks reject some invalid candidates before emit. Invalid candidates identified during emit are rolled back and reported as CompileError; an unrecoverable compilation fails the target.
+- **Two compilation paths** — ordinary expressions share a Roslyn compilation and switch at run time. Source-only candidates such as public constants, and candidates rejected by schemata emit, are replayed as a single source edit with a normal build of the test project and its dependencies.
+- **Two execution modes** — strict runs the original and inactive controls and gives each active mutant a fresh process and the full test roster. Review mode can reuse a host and select tests by coverage; it does not provide the same isolation guarantee.
 - **RelationalPatternMutator** — swaps relational pattern operators while preserving compilable switch coverage.
 - **Snapshot inheritance** — previous verdicts are reused only when the whole input closure matches: the compiler arguments, every source, the referenced assemblies, analyzers and generators, additional files, analyzer config, resources, the test directory, the engine and compiler versions, and the settings. A matching fingerprint and matching test and mutated assembly hashes can skip generation, baseline and mutant execution after build and target preparation; any other difference re-judges the mutants. [docs/limitations.md](docs/limitations.md) lists what the closure leaves out.
 
@@ -19,7 +18,7 @@ Measured in August 2026 on earlier revisions, a full run over 2,921 mutants of a
 ## Requirements
 
 - .NET SDK 10 (`devenv shell` in this repository provides it)
-- A sibling checkout of [typemodeling-dotnet](../typemodeling-dotnet), referenced by relative `ProjectReference`
+- Only when **building the tool from source**: a sibling checkout of [typemodeling-dotnet](../typemodeling-dotnet). Tool consumers do not need either checkout.
 - Target projects: SDK-style .NET projects (verified on net8.0 and net10.0; .NET Framework is out of scope because the worker is a .NET 10 process)
 - Test frameworks: xunit v2 (in-process front controller), TUnit / xunit v3 (Microsoft.Testing.Platform 1.x / 2.x), NUnit / MSTest (VSTest adapter run in process)
 
@@ -32,6 +31,8 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
   --test-project path/to/Target.Tests.csproj \
   --output .mutation-output
 ```
+
+To use a locally packed build in another repository, run `dotnet pack src/Mutation.Cli -c Release -o <feed>` in the source checkout. In the consumer, create a local tool manifest (`dotnet new tool-manifest` if none exists), run `dotnet tool install --local mutation-dotnet --add-source <feed> --version 0.6.0-dev`, then `dotnet mutation run --project ... --test-project ...`. The package contains the engine and a private `worker/` payload; no service is installed.
 
 For a repository split into per-module projects, pass the pairs as comma-separated lists. The targets share one build and the reports are merged.
 
@@ -49,7 +50,10 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | Option | Meaning |
 |---|---|
 | `--project PATHS` | Projects to mutate. `,` separates several |
-| `--test-project PATHS` | Test projects. Same count and order as `--project` |
+| `--test-project PATHS` | One test project per `--project`, in the same order, or several suites for a single subject. A detected fault counts once across suites; the separate suite reports retain their evidence |
+| `--framework TFMS` | Test target frameworks, comma separated. Required for a multi-target test project. Limits compilation, not the SDK restore graph |
+| `--mode strict\|review` | Default `strict`: fresh process and full test roster. `review` permits coverage-based selection, host sharing and explicit reuse |
+| `--prior-killers-first` | Review only. Prioritize a previous killing test when the caller can attest that tests are order-independent |
 | `--concurrency N` | Number of workers. Defaults to half the logical cores |
 | `--configuration NAME` | Build configuration. Defaults to Debug |
 | `--mutate GLOBS` | Globs of files to mutate, relative to the project directory. `!` excludes, `,` separates |
@@ -59,9 +63,10 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--ignore-operators NAMES` | Exclude mutation operators (for example `LiteralMutator`). `,` separates |
 | `--ignore-methods NAMES` | Do not mutate inside calls to these methods (for example `ConfigureAwait`). `,` separates |
 | `--validate-survivors` | Re-verify surviving mutants in a fresh process |
-| `--exclude-static` | Ignore mutants in a static context, or that run outside a test or during static initialization, even when ordinary tests cover them. They are reported as Ignored |
-| `--with-baseline` | Reuse settled verdicts from the same output directory and run kind only when captured inputs and settings match. The current `CompileError`, `NoCoverage` and `Ignored` classification always wins. Interrupted runs retain settled verdicts and test the remaining mutants on resumption |
-| `--detection-matrix` | Do not stop at the first failing test: run every covering test of each mutant and record every failing test in the report. Verdicts are unchanged; previous verdicts are not inherited, so `--with-baseline` has no effect |
+| `--exclude-static` | In `strict`, ignore mutants in a source-level static initialization context. In `review`, also exclude mutants observed outside tests or during initialization |
+| `--with-baseline` | Review only. Reuse settled verdicts from the same output directory when captured inputs and settings match. Reports from older score policies are not inherited |
+| `--detection-matrix` | Run without stopping at the first failure. Record failing, planned and missing test IDs, without inheriting previous verdicts |
+| `--evidence` | Write the protocol requests, worker responses and stop reasons to per-worker JSON Lines files under `reports/evidence/`. The `run.evidencePath` value selects this invocation. Includes local paths and test IDs: review before sharing. |
 
 Reuse assumes that tests depend only on the captured compilation, test output and execution environment, with installed runtimes held fixed. Copy runtime fixture files into test output; omit `--with-baseline` for tests that read uncaptured external files, network state or time. Environment variables and the working directory participate in the identity as a hash, not as stored plaintext. Worker assets and test data, including files under `TestResults`, participate; only the engine-owned work directory is excluded. If that exclusion would hide the test assembly, reuse is disabled.
 
@@ -72,13 +77,20 @@ The run writes a console summary and two files under `<output>/reports/`:
 - `mutation-report.json` — the mutation-testing report schema, viewable with mutation-testing-elements
 - `timings.json` — per-phase and per-mutant timings for bottleneck analysis
 
-With `--detection-matrix`, each executed mutant in `mutation-report.json` lists every failing test in `killedBy`, the tests it ran in `coveredBy`, and the number of tests whose result was observed in `testsCompleted`. A mutant whose run lost some results, for example after a timeout or a crash, is incomplete: `testsCompleted` is smaller than `coveredBy`, and `statusReason` names the tests that did not run. Tests are identified by their display names. Microsoft.Testing.Platform runs each test as a separate invocation in this mode.
+Open an offline copy with `mutation html --report <output>/reports/mutation-report.json > report.html`. The viewer reads the saved JSON; it does not run tests or contact a server.
+
+`engine: source` marks candidates that cannot safely be switched in the compiled assembly, including expressions in consumer-inlined constants. The run rebuilds the consumer in an isolated copy and compares original and mutated native test results. `coveredBy` is omitted when no probe exists. Missing evidence produces `Pending`, not a fabricated coverage result. Keep source inputs in Git; ignored files and external project trees are not included implicitly.
+
+To replay a candidate, use `dotnet mutation reference --project Target.csproj --test-project Tests.csproj --list`, then replace `--list` with `--mutant '<referenceKey>'`. The key identifies the document bytes and exact edit, not just a line number. `reference/result.json` records the baseline and mutated native results. See `dotnet mutation reference --help` for explicit roots and runner-specific test UID selection.
+For `engine: source`, `sourceEvidence` identifies the individual result relative to the reports directory.
+
+`killedBy` and `coveredBy` contain runner test IDs; `testFiles` maps them to display names. Coverage is the observation made during the inactive baseline, not a list of tests requested. With `--detection-matrix`, `plannedTestIds` names the requested tests, `notRunTestIds` the missing results, and `testsCompleted` the number observed.
 
 Both files carry a `run` object that tells whether the run settled every mutant. `state` is `completed` when every target reached judgement and every mutant has a verdict, and `interrupted`, `failed` or `unjudged` otherwise (in that order of precedence): `interrupted` after a cancellation, `failed` when a target did not reach judgement for another reason (build, target location, generation or baseline failure), `unjudged` when some mutants have no verdict. `complete` is true only for `completed`; `unjudged` counts the mutants without a verdict and `unjudgedBy` splits them by cause (`notRun`, `interrupted`, `contendedTimeout`, `runnerFailure`); `interruptedTargets` names the targets a cancellation stopped and `failedTargets` the targets that failed before judgement. A mutant without a verdict has the status `Pending` and a `statusReason`. It counts neither as detected nor as undetected, so it stays out of the mutation score.
 
 A build failure also replaces the previous report with a failed run; an earlier successful report is not left as the result of the new invocation.
 
-A test runner failure is such a cause. When the worker cannot open its test host (shared or isolated), answers a run with a failure or with an outcome other than `killed`, `survived` or `hitlimit`, or gives no answer without being stopped for a deadline or cancellation, the mutant is `Pending` with `unjudgedBy.runnerFailure`, and no test is recorded as having detected it. Only a failing test, a probe-count or deadline `Timeout` (after the control run above), and a worker process that dies while the mutant runs are `Killed` or `Timeout`. `run` prints the number of runner failures and exits with 3.
+Score policy 2 (`run.scorePolicyVersion`) requires a passing original and inactive baseline with matching test identities. A failed baseline ends the target without a score (exit 1). A worker exit, lost response, or failure without an identified test is not evidence of detection: the mutant is `Pending`, `unjudgedBy.runnerFailure` increases and `run` exits with 3. Do not combine these scores with reports using the old crash-as-kill policy.
 
 For a `--since` run, `run.selection` has one entry per target: its `scope` (`full-production`, `changed-lines` or `no-impact`), the `reasons` (relation and files) that decided it, and the `unanalysed` relations an explicit `--changed-lines` subset left out.
 See [Selecting by change](#selecting-by-change).
@@ -87,7 +99,7 @@ See [Selecting by change](#selecting-by-change).
 
 `run` handles `SIGINT`, `SIGTERM` and `SIGHUP`. The first signal cancels the run: the running workers are stopped, no further mutant is started, and the verdicts settled so far are written to `mutation-report.json` and `timings.json` with `run.state` set to `interrupted`. The mutant that was being tested when the signal arrived and the mutants that were never started are `Pending` (`statusReason` tells which), and a target that was never reached is listed in `run.interruptedTargets`. A second signal ends the process at once. The build and the mutant generation run to their end before a cancellation takes effect.
 
-Each verdict is also appended to `<output>/work/<target>/snapshot.verdicts.jsonl` as it is settled, so a run killed with `SIGKILL`, which cannot be handled, keeps what it had settled. To continue, run the same command with `--with-baseline`: the settled verdicts are inherited and only the `Pending` mutants are tested. A `--detection-matrix` run does not inherit, so it cannot continue this way.
+For review runs, settled schemata verdicts are also appended to `<output>/work/<target>/snapshot.verdicts.jsonl`. Continue with `--mode review --with-baseline` to inherit compatible verdicts and execute those still pending. Strict and full-matrix runs do not inherit verdicts. Targets requiring independent source builds are rechecked rather than inheriting a partial schemata snapshot.
 
 | Exit code of `run` | Meaning |
 |---|---|
@@ -159,7 +171,7 @@ Branch, commit, and release conventions are described in [CONTRIBUTING.md](CONTR
 ## Limitations
 
 - Linux is the measured platform; Windows and macOS are not yet verified.
-- Mutants in a static context, or that execute outside a test or during static initialization, may require isolation. When ordinary covering tests exist, the shared worker runs them first; only survivors are checked again in a fresh process. `--exclude-static` reports these mutants as Ignored instead.
+- In `review`, static or ambient mutants may first run in a shared worker; survivors of this pass are rechecked in a fresh process. `strict` uses a fresh process from the start.
 - More limits, each with its source location, are in [docs/limitations.md](docs/limitations.md).
 
 ## Architecture standard

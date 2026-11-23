@@ -1,5 +1,4 @@
 
-
 using Mutation.Domain;
 using TypeModeling.Domain;
 
@@ -12,44 +11,30 @@ public static class TargetLocation
     /// <param name="binlogPath">読み取る binlog の path</param>
     /// <param name="projects">対象とテストの project の特定</param>
     /// <returns>成功なら対象の csc 呼び出しとテスト assembly の path と、対象とテストと参照する project の入力</returns>
-    public static Result<LocatedTarget, PipelineFailure> Locate(string binlogPath, TargetProjects projects)
+    public static Result<LocatedTarget, PipelineFailure> Locate(string binlogPath, TargetProjects projects) =>
+        Select(BinlogCompilations.Read(binlogPath), projects);
+
+    /// <summary>読み取った build の記録からの、対象一件の特定</summary>
+    /// <remarks>テスト assembly は、選んだテストの compile の評価が示す TargetPath。obj から bin への置換で推測しない</remarks>
+    internal static Result<LocatedTarget, PipelineFailure> Select(RecordedBuild build, TargetProjects projects)
     {
-        var (invocations, references) = BinlogCompilations.Read(binlogPath);
-        if (!invocations.TryGetValue(Path.GetFullPath(projects.ProjectPath), out var sut))
+        var selected = TargetSelection.Select(build.Compilations, build.Frameworks, projects);
+        if (selected.IsFailed(out var failure, out var pair))
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.CompilerArgumentsNotFound(projects.ProjectPath));
+            return failure;
         }
 
-        if (!invocations.TryGetValue(Path.GetFullPath(projects.TestProjectPath), out var test))
+        if (!File.Exists(pair.TestAssembly))
         {
-            return Result.Failed<PipelineFailure>(
-                new PipelineFailure.CompilerArgumentsNotFound(projects.TestProjectPath)
-            );
+            return Result.Failed<PipelineFailure>(new PipelineFailure.NoTestsFound(pair.TestAssembly));
         }
 
-        var testAssembly = ToBinPath(test.OutputPath);
-        if (!File.Exists(testAssembly))
-        {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.NoTestsFound(testAssembly));
-        }
-
-        return Result.Succeeded(new LocatedTarget(sut, testAssembly, TargetGraphs.Build(sut, test, invocations.Values, references)));
-    }
-
-    /// <summary>obj 配下の出力 path から実行時の bin 配下の path への写像</summary>
-    private static string ToBinPath(string objOutputPath)
-    {
-        var marker = $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}";
-        var index = objOutputPath.LastIndexOf(marker, StringComparison.Ordinal);
-        if (index < 0)
-        {
-            return objOutputPath;
-        }
-
-        return string.Concat(
-            objOutputPath.AsSpan(0, index),
-            $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
-            objOutputPath.AsSpan(index + marker.Length)
+        var graph = TargetGraphs.Build(
+            pair.Sut.Invocation,
+            pair.Test.Invocation,
+            build.Compilations.Select(compilation => compilation.Invocation),
+            build.References
         );
+        return Result.Succeeded(new LocatedTarget(pair.Sut.Invocation, pair.TestAssembly, graph));
     }
 }

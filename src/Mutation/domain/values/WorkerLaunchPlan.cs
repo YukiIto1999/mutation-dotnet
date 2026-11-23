@@ -7,10 +7,12 @@ namespace Mutation.Domain;
 /// <param name="MutatedDirectory">変異 assembly の置き場</param>
 /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
 /// <param name="ResultsDirectory">worker 内のテスト実行体が成果物を書く directory</param>
+/// <param name="Original">切替コードを持たない元の成果物での対照実行の指定</param>
 public sealed record WorkerLaunchPlan(
     WorkerHost Host,
     string TestAssemblyPath,
     string MutatedDirectory,
     string TargetAssemblyName,
-    string ResultsDirectory
+    string ResultsDirectory,
+    bool Original = false
 );

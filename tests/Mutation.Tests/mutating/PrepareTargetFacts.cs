@@ -108,15 +108,21 @@ public sealed class PrepareTargetFacts
     }
 
     /// <summary>初回と再 build 後のコンパイル記録を区別する特定の制御</summary>
+    /// <remarks>build と同じ作業 directory の compile の記録を照合に渡さない特定は 記録を補えないので失敗させる</remarks>
     /// <param name="missingRemainsUnavailable">再 build 後にもテスト assembly が見つからない状態</param>
     private sealed class Locations(bool missingRemainsUnavailable) : ILocateTargets
     {
         /// <inheritdoc />
-        public Result<LocatedTarget, PipelineFailure> Locate(
-            string binlogPath,
-            TargetProjects projects
-        )
+        public Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> FromBuild(string binlogPath, string workDirectory) =>
+            projects => Select(binlogPath, projects, workDirectory);
+
+        private Result<LocatedTarget, PipelineFailure> Select(string binlogPath, TargetProjects projects, string workDirectory)
         {
+            if (workDirectory != "work")
+            {
+                throw new InvalidOperationException($"build と異なる作業 directory での特定: {workDirectory}");
+            }
+
             if (projects == Ready)
             {
                 return Result.Succeeded(Located(Ready, "ready.dll", "ready.Tests.dll", []));

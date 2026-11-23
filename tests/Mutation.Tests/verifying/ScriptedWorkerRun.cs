@@ -99,6 +99,17 @@ internal sealed class ScriptedWorkerRun : IDisposable
         return run;
     }
 
+    /// <summary>run の応答を専用 pipe に書いた位置で stdout の完了を保留した worker</summary>
+    public static ScriptedWorkerRun HoldingOutputBoundary(params (string Key, WorkerResponse Answer)[] script)
+    {
+        var run = new ScriptedWorkerRun(script);
+        File.WriteAllText(Path.Combine(run.directory, "hold-output-boundary"), "");
+        return run;
+    }
+
+    /// <summary>stdout の完了を保留した worker が応答を書いた印</summary>
+    public bool AnswerWritten => File.Exists(Path.Combine(directory, "response-written"));
+
     /// <summary>共有の worker が変異の run に答える台本のキー</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <returns>台本のキー</returns>

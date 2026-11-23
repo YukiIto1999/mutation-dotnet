@@ -16,6 +16,13 @@ public static class SnapshotStore
     /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の拡張子</summary>
     private const string JournalExtension = ".verdicts.jsonl";
 
+    /// <summary>保存の書式と判定の意味の版</summary>
+    /// <remarks>
+    /// 版 2 で、strict と review の判定を検査の方式ごとの同一性へ分け、新規 host での到達の観測による未被覆を加えた。
+    /// 判定の意味が変わったので、版を持たない前の保存と違う版の保存は、再構築にも継承にも順序の手がかりにも使わず、捨てて走らせ直す
+    /// </remarks>
+    public const int SchemaVersion = 2;
+
     /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の path</summary>
     /// <param name="snapshotPath">保存 file の path</param>
     /// <returns>追記の記録の path</returns>
@@ -68,7 +75,8 @@ public static class SnapshotStore
                 .ToArray(),
             coverage.AmbientMutants.Select(id => id.Value).Order().ToArray(),
             files,
-            context.Identity?.Closure
+            context.Identity?.Closure,
+            SchemaVersion
         );
     }
 
@@ -84,13 +92,14 @@ public static class SnapshotStore
     }
 
     /// <summary>前回の保存を読み出す。保存の前に止まった走行の追記の記録があれば、それを優先する</summary>
+    /// <remarks>版が今回の SchemaVersion と違う保存は、読めても不在にする。止まった走行の記録の版が違うときも、それより古い保存へは戻らない</remarks>
     /// <param name="path">保存 file の path</param>
-    /// <returns>前回の判定一式。読めなければ不在</returns>
+    /// <returns>前回の判定一式。読めないか版が違えば不在</returns>
     public static SnapshotDocument? Load(string path)
     {
         if (SnapshotJournalReplay.Recover(JournalPathOf(path)) is { } recovered)
         {
-            return recovered;
+            return Current(recovered);
         }
 
         if (!File.Exists(path))
@@ -100,13 +109,17 @@ public static class SnapshotStore
 
         try
         {
-            return JsonSerializer.Deserialize<SnapshotDocument>(File.ReadAllText(path), Serializer);
+            return Current(JsonSerializer.Deserialize<SnapshotDocument>(File.ReadAllText(path), Serializer));
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    /// <summary>今回の版の保存だけの通過。違う版と版のない保存は不在</summary>
+    private static SnapshotDocument? Current(SnapshotDocument? document) =>
+        document?.SchemaVersion == SchemaVersion ? document : null;
 
     /// <summary>file 内容の SHA-256</summary>
     /// <param name="path">対象 file の path</param>
@@ -135,7 +148,8 @@ public static class SnapshotStore
             mutant.Original,
             mutant.InStaticContext,
             coverage.CoveringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
-            coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray()
+            coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
+            mutant.ReferenceKey
         );
 }
 

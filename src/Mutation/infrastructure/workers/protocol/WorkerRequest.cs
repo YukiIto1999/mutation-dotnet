@@ -20,7 +20,8 @@ public abstract record WorkerRequest
     /// <param name="TestAssembly">テスト assembly の絶対 path</param>
     /// <param name="MutatedDirectory">変異 assembly の置き場</param>
     /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
-    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName) : WorkerRequest;
+    /// <param name="Original">切替コードのない元の assembly を使う対照の指定</param>
+    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName, bool Original = false) : WorkerRequest;
 
     /// <summary>全テストの一意識別子を列挙する指示</summary>
     public sealed record Discover : WorkerRequest;

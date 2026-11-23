@@ -53,13 +53,13 @@ public sealed partial class ChangedLinesGateFacts
         await Assert.That(deleted.Failures.Single().Failure is PipelineFailure.SinceUnavailable).IsTrue();
     }
 
-    /// <summary>同じ出力先での差分運用の実行が全量の実行の保存を上書きせず、次の全量の実行が前回の結果を再利用すること</summary>
+    /// <summary>同じ出力先での差分運用の実行が全量の実行の保存を上書きせず、次の全量の review の実行が前回の結果を再利用すること</summary>
     [Test]
     public async Task Since_runs_keep_the_whole_run_snapshot_reusable()
     {
         using var repo = await TempRepository.CreateAsync();
         var baseRef = await CommitFixtureAsync(repo);
-        var whole = new RunRequest([FixtureTarget(repo)], new MutationSelection([], null, false, [], []), new ExecutionSettings(2, false, false, false), repo.PathOf("out/shared"), true);
+        var whole = new RunRequest([FixtureTarget(repo)], new MutationSelection([], null, false, [], []), new ExecutionSettings(2, false, false, false, VerificationMode.Review), repo.PathOf("out/shared"), true);
         var first = await RunAsync(whole);
         await RunAsync(whole with { Selection = whole.Selection with { SinceRef = baseRef } });
         await RunAsync(whole with { Selection = whole.Selection with { SinceRef = baseRef, ChangedLinesOnly = true } });

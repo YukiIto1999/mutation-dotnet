@@ -12,11 +12,13 @@ public static class BaselineExecution
     /// <param name="launch">worker の起動情報</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら worker を止めて失敗として返す</param>
+    /// <param name="originalOrder">元の DLL で発見した名簿。指定時はこの順序で要求し、不一致なら実行しない</param>
     /// <returns>成功なら被覆とテストの素性、失敗なら理由</returns>
     public static async Task<Result<BaselineProfile, PipelineFailure>> RunAsync(
         WorkerLaunchPlan launch,
         int concurrency,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        IReadOnlyList<string>? originalOrder = null
     )
     {
         var opened = await OpenAsync(launch, cancellation).ConfigureAwait(false);
@@ -27,6 +29,14 @@ public static class BaselineExecution
 
         var (first, allIds) = openedWorker;
         using var firstClient = first;
+        if (originalOrder is not null && !allIds.SequenceEqual(originalOrder, StringComparer.Ordinal))
+        {
+            if (!new HashSet<string>(allIds, StringComparer.Ordinal).SetEquals(originalOrder))
+            {
+                return Failure("original and inactive baseline test rosters differ");
+            }
+            allIds = originalOrder;
+        }
         var lanes = Math.Clamp(concurrency, 1, Math.Max(1, allIds.Count / 8));
         var shards = Shard(allIds, lanes);
         var collections = await Task.WhenAll(
@@ -44,7 +54,18 @@ public static class BaselineExecution
             responses.Add(baselined);
         }
 
-        var observed = responses.SelectMany(r => r.Tests).ToArray();
+        var observed = new WorkerTestResult[allIds.Count];
+        for (var lane = 0; lane < responses.Count; lane++)
+        {
+            var tests = responses[lane].Tests;
+            var shard = shards[lane];
+            var byId = tests.ToDictionary(test => test.Id, StringComparer.Ordinal);
+            for (var i = 0; i < shard.Count; i++)
+            {
+                observed[lane + i * lanes] = byId[shard[i]];
+            }
+        }
+
         var ambient = responses.SelectMany(r => r.Ambient).ToArray();
         return Result.Succeeded(BaselineMapping.Map(observed, ambient));
     }
@@ -69,6 +90,13 @@ public static class BaselineExecution
             .ConfigureAwait(false);
         if (discovered.Response is WorkerResponse.Discovered { TestIds.Count: > 0 } listed)
         {
+            if (listed.TestIds.Any(string.IsNullOrWhiteSpace) ||
+                new HashSet<string>(listed.TestIds, StringComparer.Ordinal).Count != listed.TestIds.Count)
+            {
+                client.Dispose();
+                return Failure("discovery returned empty or duplicate test identities");
+            }
+
             return Result.Succeeded<(WorkerClient, IReadOnlyList<string>)>((client, listed.TestIds));
         }
 
@@ -107,6 +135,12 @@ public static class BaselineExecution
             {
                 var reason = baseline.Response is WorkerResponse.Failed(var error) ? error : "baseline に応答がない";
                 return Failure(reason);
+            }
+
+            var expected = new HashSet<string>(shard, StringComparer.Ordinal);
+            if (baselined.Tests.Count != shard.Count || !baselined.Tests.All(test => expected.Remove(test.Id)))
+            {
+                return Failure("baseline results did not account for each requested test identity exactly once");
             }
 
             await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);

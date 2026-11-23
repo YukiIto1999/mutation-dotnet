@@ -21,7 +21,7 @@ public static class BaselineMapping
         var ambientSet = ambient.Select(id => new MutantId(id)).ToHashSet();
         foreach (var (result, index) in observed.Select((r, i) => (r, new TestIndex(i))))
         {
-            tests.Add(new TestCaseInfo(index, result.Name, result.Ms, result.Passed));
+            tests.Add(new TestCaseInfo(index, result.Name, result.Ms, result.Passed, result.Id));
             testIds.Add(result.Id);
             probeCounts.Add(result.ProbeCount);
             Attribute(testsByMutant, result.Hits, index);

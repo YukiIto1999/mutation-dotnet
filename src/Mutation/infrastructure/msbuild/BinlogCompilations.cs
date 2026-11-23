@@ -5,59 +5,149 @@ using StructuredTask = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace Mutation.Infrastructure.Msbuild;
 
+/// <summary>binlog に記録された compile と、project の評価と参照</summary>
+/// <param name="Compilations">project の評価ごとの compile。同じ project の target framework ごとに別の要素</param>
+/// <param name="Frameworks">project の絶対 path ごとの、build が評価した target framework の集合</param>
+/// <param name="References">MSBuild の評価から得た project 参照</param>
+internal sealed record RecordedBuild(
+    IReadOnlyList<RecordedCompilation> Compilations,
+    IReadOnlyDictionary<string, IReadOnlySet<string>> Frameworks,
+    ProjectReferenceGraph References
+);
+
 /// <summary>binlog に記録された compiler 呼出しと project 参照の回収</summary>
 internal static class BinlogCompilations
 {
-    /// <summary>binlog に記録された全 project の csc 呼び出しの列挙。参照専用 assembly の生成は除く</summary>
+    /// <summary>binlog に記録された全 project の csc 呼び出しと評価の列挙。参照専用 assembly の生成は除く</summary>
+    /// <remarks>同じ project を target framework ごとに compile した記録を一つに畳まず、評価が示す target framework と出力を添えて全て残す</remarks>
     /// <param name="binlogPath">読み取る binlog の path</param>
-    /// <returns>project ごとの最後の compiler 呼出しと、MSBuild の評価から得た project 参照</returns>
-    public static (IReadOnlyDictionary<string, CscInvocation> Invocations, ProjectReferenceGraph References) Read(string binlogPath)
+    /// <param name="store">通常の build で実際に走った compile の記録。外部から渡された binlog では不在</param>
+    /// <returns>評価ごとの compile と、project ごとの target framework と、project 参照</returns>
+    public static RecordedBuild Read(string binlogPath, string? store = null)
     {
         var build = BinaryLog.ReadBuild(binlogPath);
-        var invocations = new Dictionary<string, CscInvocation>(StringComparer.OrdinalIgnoreCase);
+        var properties = new EvaluatedProperties(build);
+        var compilations = new List<RecordedCompilation>();
+        var compiled = new HashSet<(int Evaluation, string Project)>();
         build.VisitAllChildren<StructuredTask>(task =>
         {
-            if (task.Name != "Csc" || string.IsNullOrEmpty(task.CommandLineArguments))
+            if (Compilation(task) is { } found)
             {
-                return;
+                compiled.Add((found.Project.EvaluationId, found.Project.ProjectFile));
+                compilations.Add(Record(found.Project, found.Invocation, properties));
+                if (store is not null)
+                {
+                    CapturedCompilations.Save(build, found.Project, found.Invocation, found.Compiler, store);
+                }
             }
-
-            var project = task.GetNearestParent<Project>();
-            if (project is null)
-            {
-                return;
-            }
-
-            var arguments = StripExecutable(
-                CommandLineParser.SplitCommandLineIntoArguments(task.CommandLineArguments, removeHashComments: false)
-            );
-            if (arguments.Any(a => a is "/refonly" or "-refonly" or "/refonly+" or "-refonly+"))
-            {
-                return;
-            }
-
-            var output = OutputArgument(arguments, Path.GetDirectoryName(project.ProjectFile) ?? "");
-            if (output is null)
-            {
-                return;
-            }
-
-            invocations[Path.GetFullPath(project.ProjectFile)] = new CscInvocation(
-                Path.GetFullPath(project.ProjectFile),
-                arguments,
-                output
-            );
         });
-        return (invocations, new ProjectReferenceGraph(build));
+        if (store is not null)
+        {
+            build.VisitAllChildren<Project>(project =>
+            {
+                var key = (project.EvaluationId, project.ProjectFile);
+                if (!compiled.Contains(key) && CapturedCompilations.Recover(build, project, store) is { } recovered)
+                {
+                    compiled.Add(key);
+                    compilations.Add(Record(project, recovered, properties));
+                }
+            });
+        }
+
+        return new RecordedBuild(compilations, Frameworks(build, properties), new ProjectReferenceGraph(build));
     }
 
-    /// <summary>先頭の csc 実行 file を除いた引数列の取り出し</summary>
-    private static List<string> StripExecutable(IEnumerable<string> tokens)
+    /// <summary>csc の task 一件の、評価の target framework と出力を添えた compile の記録。csc でないか参照専用なら不在</summary>
+    private static (Project Project, CscInvocation Invocation, string? Compiler)? Compilation(StructuredTask task)
     {
-        var list = tokens.ToList();
-        var firstOption = list.FindIndex(IsOptionLike);
-        return firstOption <= 0 ? list : list.Skip(firstOption).ToList();
+        if (task.Name != "Csc" || string.IsNullOrEmpty(task.CommandLineArguments))
+        {
+            return null;
+        }
+
+        var project = task.GetNearestParent<Project>();
+        if (project is null)
+        {
+            return null;
+        }
+
+        var tokens = CommandLineParser.SplitCommandLineIntoArguments(task.CommandLineArguments, removeHashComments: false).ToList();
+        var firstOption = tokens.FindIndex(IsOptionLike);
+        string? compiler = firstOption > 0 ? tokens[firstOption - 1] : null;
+        if (firstOption > 0)
+        {
+            tokens.RemoveRange(0, firstOption);
+        }
+        var arguments = tokens;
+        if (arguments.Any(a => a is "/refonly" or "-refonly" or "/refonly+" or "-refonly+"))
+        {
+            return null;
+        }
+
+        var projectDirectory = Path.GetDirectoryName(project.ProjectFile) ?? "";
+        var output = OutputArgument(arguments, projectDirectory);
+        if (output is null)
+        {
+            return null;
+        }
+
+        return (project, new CscInvocation(Path.GetFullPath(project.ProjectFile), arguments, output), compiler);
     }
+
+    /// <summary>実際の compile と、内容の一致を確かめた保存から同じ形式で評価ごとの出力を作る</summary>
+    private static RecordedCompilation Record(Project project, CscInvocation invocation, EvaluatedProperties properties)
+    {
+        var projectDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
+        var evaluated = properties.Of(project.EvaluationId);
+        return new RecordedCompilation(
+            invocation,
+            FrameworkOf(evaluated),
+            PathProperty(evaluated, "TargetPath", projectDirectory),
+            PathProperty(evaluated, "TargetRefPath", projectDirectory)
+        );
+    }
+
+    /// <summary>project ごとの、build が評価した target framework の集合。複数を持つ外側の評価は TargetFrameworks の各要素</summary>
+    private static Dictionary<string, IReadOnlySet<string>> Frameworks(Build build, EvaluatedProperties properties) =>
+        build
+            .EvaluationFolder.Children.OfType<ProjectEvaluation>()
+            .Where(evaluation => !string.IsNullOrEmpty(evaluation.ProjectFile))
+            .GroupBy(evaluation => Path.GetFullPath(evaluation.ProjectFile), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlySet<string>)group
+                    .SelectMany(evaluation => DeclaredFrameworks(properties.Of(evaluation.Id)))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+    /// <summary>評価一件が示す target framework の列。内側の評価は一つ、外側の評価は TargetFrameworks の全て</summary>
+    private static string[] DeclaredFrameworks(IReadOnlyDictionary<string, string> evaluated)
+    {
+        if (Value(evaluated, "TargetFramework") is { } single)
+        {
+            return [single];
+        }
+
+        if (Value(evaluated, "TargetFrameworks") is { } multiple)
+        {
+            return multiple.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+
+        return Value(evaluated, "TargetFrameworkVersion") is { } version ? [version] : [];
+    }
+
+    /// <summary>compile した評価の target framework。SDK 形式でなければ TargetFrameworkVersion、どちらも無ければ空</summary>
+    private static string FrameworkOf(IReadOnlyDictionary<string, string> evaluated) =>
+        Value(evaluated, "TargetFramework") ?? Value(evaluated, "TargetFrameworkVersion") ?? "";
+
+    /// <summary>空でない property の値。無ければ不在</summary>
+    private static string? Value(IReadOnlyDictionary<string, string> evaluated, string name) =>
+        evaluated.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+
+    /// <summary>path を表す property の、project directory を基準にした絶対 path。無ければ不在</summary>
+    private static string? PathProperty(IReadOnlyDictionary<string, string> evaluated, string name, string projectDirectory) =>
+        Value(evaluated, name) is { } value ? Path.GetFullPath(value, projectDirectory) : null;
 
     /// <summary>token が csc のオプションに見えるかの判定。Linux の絶対 path を誤認しない形</summary>
     private static bool IsOptionLike(string token) =>
@@ -81,5 +171,32 @@ internal static class BinlogCompilations
         }
 
         return null;
+    }
+
+    /// <summary>評価ごとの property を一度だけ読んで、名前の大小を区別せずに引く表</summary>
+    /// <param name="build">読み取った build</param>
+    private sealed class EvaluatedProperties(Build build)
+    {
+        /// <summary>評価が記録されていないときの空の表</summary>
+        private static readonly Dictionary<string, string> None = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>読んだ評価の表</summary>
+        private readonly Dictionary<int, Dictionary<string, string>> cache = [];
+
+        /// <summary>評価一件の property の表。評価が記録されていなければ空</summary>
+        /// <param name="evaluationId">評価の id</param>
+        /// <returns>名前の大小を区別しない property の表</returns>
+        public Dictionary<string, string> Of(int evaluationId)
+        {
+            if (!cache.TryGetValue(evaluationId, out var found))
+            {
+                found = build.FindEvaluation(evaluationId) is { } evaluation
+                    ? new Dictionary<string, string>(evaluation.GetProperties(), StringComparer.OrdinalIgnoreCase)
+                    : None;
+                cache[evaluationId] = found;
+            }
+
+            return found;
+        }
     }
 }

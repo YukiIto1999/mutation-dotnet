@@ -11,18 +11,13 @@ public sealed class BinlogBuilds : IBinlogBuilds
     public Task<Result<string, PipelineFailure>> BuildAsync(
         IReadOnlyList<TargetProjects> projects,
         string workDirectory
-    ) => BuildExecution.BuildWithBinlog(TestProjectsOf(projects), ConfigurationOf(projects), workDirectory);
+    ) =>
+        BuildExecution.BuildSelectedAsync(projects, workDirectory, forceRebuild: false);
 
     /// <inheritdoc />
     public Task<Result<string, PipelineFailure>> RebuildAsync(
         IReadOnlyList<TargetProjects> projects,
         string workDirectory
-    ) => BuildExecution.RebuildWithBinlog(TestProjectsOf(projects), ConfigurationOf(projects), workDirectory);
-
-    /// <summary>build するテスト project の path の取り出し</summary>
-    private static string[] TestProjectsOf(IReadOnlyList<TargetProjects> projects) =>
-        projects.Select(p => p.TestProjectPath).ToArray();
-
-    /// <summary>対象間で共通の build 構成の取り出し</summary>
-    private static string ConfigurationOf(IReadOnlyList<TargetProjects> projects) => projects[0].Configuration;
+    ) =>
+        BuildExecution.BuildSelectedAsync(projects, workDirectory, forceRebuild: true);
 }

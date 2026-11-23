@@ -17,6 +17,11 @@ internal static class RunStateReport
         var causes = result.Completed.SelectMany(t => t.Verdicts.Values).OfType<MutantVerdict.Unjudged>().Select(v => v.Cause).ToArray();
         return new
         {
+            scorePolicyVersion = 2,
+            executionPolicy = result.ExecutionPolicy,
+            evidencePath = result.EvidencePath,
+            failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure =>
+                failure.Failure is PipelineFailure.WorkerFailed worker ? Summary(worker.Reason) : failure.Failure.GetType().Name),
             state = result.State,
             complete = result.IsComplete,
             unjudged = causes.Length,
@@ -26,14 +31,21 @@ internal static class RunStateReport
                 interrupted = causes.OfType<UnjudgedCause.Interrupted>().Count(),
                 contendedTimeout = causes.OfType<UnjudgedCause.ContendedTimeout>().Count(),
                 runnerFailure = causes.OfType<UnjudgedCause.RunnerFailure>().Count(),
+                suitesIncomplete = causes.OfType<UnjudgedCause.SuitesIncomplete>().Count(),
             },
             interruptedTargets = result
                 .Failures.Where(failure => failure.Failure is PipelineFailure.Interrupted)
                 .Select(failure => failure.Name)
                 .ToArray(),
             failedTargets = result.FailedTargets.Select(failure => failure.Name).ToArray(),
+            suiteGroups = result.Completed.Where(target => target.Suites.Count > 0)
+                .Select(target => new { target = target.Name, members = target.Suites.Select(suite => suite.Name).ToArray() })
+                .ToArray(),
+            incompleteSuites = result.IncompleteSuites.Select(suite => suite.Name).ToArray(),
+            incompleteSuiteMatrices = result.IncompleteSuiteMatrices.Select(target => target.Name).ToArray(),
             selection = result
-                .Completed.Where(target => target.Selection is not null)
+                .Completed.SelectMany(target => target.Suites.Count > 0 ? target.Suites : [target])
+                .Where(target => target.Selection is not null)
                 .Select(target => Selection(target.Name, target.Selection!))
                 .ToArray(),
         };
@@ -67,6 +79,8 @@ internal static class RunStateReport
             ),
             UnjudgedCause.RunnerFailure failure =>
                 $"Unjudged: the test runner failed, so no test result exists for this mutant; it is not counted as detected ({Summary(failure.Detail)})",
+            UnjudgedCause.SuitesIncomplete incomplete =>
+                $"Unjudged: no test suite detected this mutant and these suites did not judge it: {string.Join(", ", incomplete.Suites)}",
         };
 
     /// <summary>worker が返した失敗の理由の、報告に残す先頭一行への切り詰め。stack trace 全体を変異ごとに書かない</summary>

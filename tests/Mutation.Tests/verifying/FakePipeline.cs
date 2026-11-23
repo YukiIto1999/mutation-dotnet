@@ -53,6 +53,18 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>変異の一覧から、前回の保存から継承する判定への対応。既定は継承なし</summary>
     public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>>? OnInherit { get; init; }
 
+    /// <summary>変異の一覧から、前回の保存が記す検出テストの表示名への対応。既定は記録なし</summary>
+    public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, string>>? OnPriorKillers { get; init; }
+
+    /// <summary>前回の検出テストを求められた回数</summary>
+    public int PriorKillersRead { get; private set; }
+
+    /// <summary>基準実行が受けた worker 数。呼び出しごとに一つ</summary>
+    public List<int> ObservedConcurrency { get; } = [];
+
+    /// <summary>被覆を推定で使い、保存を読める review の、一本の lane で再検証なしの制御</summary>
+    public static ExecutionSettings Review { get; } = new(1, false, false, false, VerificationMode.Review);
+
     /// <summary>準備が受けた実行の制御と worker の host。呼び出しごとに一つ</summary>
     public List<(ExecutionSettings Execution, WorkerHost Host)> Prepared { get; } = [];
 
@@ -165,6 +177,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     {
         Launches.Add(launch);
         Observed.Add(launch.TargetAssemblyName);
+        ObservedConcurrency.Add(concurrency);
         Result<BaselineProfile, PipelineFailure> observed = OnObserve is { } behavior
             ? behavior(launch.TargetAssemblyName)
             : Result.Succeeded(Baseline);
@@ -212,6 +225,13 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     {
         Inherited++;
         return OnInherit is { } behavior ? behavior(mutants) : new Dictionary<MutantId, MutantVerdict>();
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants)
+    {
+        PriorKillersRead++;
+        return OnPriorKillers is { } behavior ? behavior(mutants) : new Dictionary<MutantId, string>();
     }
 
     /// <inheritdoc />

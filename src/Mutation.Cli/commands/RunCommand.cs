@@ -15,7 +15,7 @@ public static class RunCommand
 
     /// <summary>対象 project の変異検査の、最初から最後までの実行</summary>
     /// <param name="project">-p, 変異対象 project の csproj の path。複数は `,` 区切り</param>
-    /// <param name="testProject">-t, テスト project の csproj の path。`--project` と同数を同じ順で並べる</param>
+    /// <param name="testProject">-t, テスト project の csproj。対象と同数を同じ順で並べるか、一つの対象に複数のテストを指定する</param>
     /// <param name="configuration">build 構成の名前</param>
     /// <param name="concurrency">同時に走らせる worker 数。0 なら論理コア数の半分</param>
     /// <param name="output">報告と中間物を置く directory</param>
@@ -26,9 +26,13 @@ public static class RunCommand
     /// <param name="breakAt">この値を下回る mutation score で終了コード 2 にする。0〜100</param>
     /// <param name="ignoreOperators">除外する変異演算子の名前。複数は `,` 区切り</param>
     /// <param name="ignoreMethods">その呼び出しの中を変異させない method 名。複数は `,` 区切り</param>
-    /// <param name="excludeStatic">static 初期化でしか実行されない変異を対象外にする(Ignored として報告)</param>
+    /// <param name="excludeStatic">static 初期化文脈の変異を Ignored にする。review ではテスト外での実行と初期化時の被覆も考慮する</param>
     /// <param name="withBaseline">前回実行の保存からの、変わっていない変異の判定の継承</param>
     /// <param name="detectionMatrix">前回の判定を継承せず変異ごとに被覆する全テストを実行する killedBy への全失敗の記録</param>
+    /// <param name="evidence">要求したテスト ID と実際の worker 応答を報告の隣に保存するか</param>
+    /// <param name="framework">-f, テスト project の target framework。複数は `,` 区切り</param>
+    /// <param name="mode">strict は変異ごとに新しい process で全名簿を検証、review は被覆による選択と host 再利用を許す</param>
+    /// <param name="priorKillersFirst">review でテスト間の独立性を利用者が保証し、前の検出テストを優先するか</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
         string[] project,
@@ -45,25 +49,37 @@ public static class RunCommand
         string[]? ignoreMethods = null,
         bool excludeStatic = false,
         bool withBaseline = false,
-        bool detectionMatrix = false
+        bool detectionMatrix = false,
+        bool evidence = false,
+        string[]? framework = null,
+        string mode = "strict",
+        bool priorKillersFirst = false
     )
     {
-        if (project.Length == 0 || project.Length != testProject.Length)
+        if (project.Length == 0 || testProject.Length == 0 || (project.Length != 1 && project.Length != testProject.Length))
         {
             await Console.Error.WriteLineAsync(
-                $"--project と --test-project は同数を同じ順で指定する (project {project.Length} 件、test-project {testProject.Length} 件)"
+                $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {project.Length} 件、test-project {testProject.Length} 件)"
             ).ConfigureAwait(false);
             return 1;
         }
 
         var resolved = concurrency > 0 ? concurrency : Math.Max(1, Environment.ProcessorCount / 2);
+        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || withBaseline)))
+        {
+            await Console.Error.WriteLineAsync("--mode は strict または review。--with-baseline と --prior-killers-first は --mode review 専用です。").ConfigureAwait(false);
+            return 1;
+        }
+
+        var verification = mode == "strict" ? VerificationMode.Strict : VerificationMode.Review;
+        var targets = Targets(project, testProject, configuration, framework ?? []);
         var request = new RunRequest(
-            [.. project.Zip(testProject, (p, t) => new TargetProjects(Path.GetFullPath(p), Path.GetFullPath(t), configuration))],
+            targets,
             new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []),
-            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix),
+            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst),
             Path.GetFullPath(output),
             withBaseline
-        );
+        ) { RecordEvidence = evidence };
         using var termination = new TerminationSignals();
         var outcome = await BuildCore
             .Create()
@@ -77,6 +93,17 @@ public static class RunCommand
 
         await Console.Out.WriteAsync(ConsoleSummary.Render(result)).ConfigureAwait(false);
         return await ExitCodeAsync(result, breakAt, termination.ExitCode).ConfigureAwait(false);
+    }
+
+    /// <summary>一つの対象と複数 suite、または一対一の対象と suite を、選ばれた各 framework で検査する指定</summary>
+    private static TargetProjects[] Targets(string[] projects, string[] tests, string configuration, string[] frameworks)
+    {
+        string?[] selected = frameworks.Length == 0 ? new string?[1] : frameworks;
+        return
+        [
+            .. tests.SelectMany((test, index) => selected.Select(tfm =>
+                new TargetProjects(Path.GetFullPath(projects.Length == 1 ? projects[0] : projects[index]), Path.GetFullPath(test), configuration, tfm))),
+        ];
     }
 
     /// <summary>取り消しと中断した対象と判定の残りと --break-at と score の突き合わせによる終了コードの決定</summary>
@@ -96,6 +123,13 @@ public static class RunCommand
                 $"{result.Failures.Count()} 件の対象が中断した: {string.Join(", ", result.Failures.Select(f => f.Name))}"
             ).ConfigureAwait(false);
             return 1;
+        }
+
+        if (result.IncompleteSuites.Any() || result.IncompleteSuiteMatrices.Any())
+        {
+            var names = result.IncompleteSuites.Concat(result.IncompleteSuiteMatrices).Select(suite => suite.Name);
+            await Console.Error.WriteLineAsync($"全ての判定・行列がそろわなかった対象: {string.Join(", ", names)}").ConfigureAwait(false);
+            return UnjudgedRemain;
         }
 
         if (result.UnjudgedCount > 0)

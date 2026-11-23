@@ -24,6 +24,7 @@ using var writer = new StreamWriter(responses, new UTF8Encoding(false)) { AutoFl
 var realOut = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
 Console.SetOut(Console.Error);
 ITestHost? host = null;
+var original = false;
 var sequence = 0;
 
 void Respond(WorkerResponse response)
@@ -71,7 +72,7 @@ while (await reader.ReadLineAsync() is { } line)
                 WorkerRequest.Init init => Open(init),
                 WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()),
                 WorkerRequest.Baseline baseline => Host().Baseline(baseline.TestIds),
-                WorkerRequest.Run run => Host().Run(run),
+                WorkerRequest.Run run => RunMutant(run),
                 _ => new WorkerResponse.Failed("未知の指示"),
             }
         );
@@ -89,9 +90,16 @@ ITestHost Host() => host ?? throw new InvalidOperationException("init が先に�
 
 WorkerResponse Open(WorkerRequest.Init init)
 {
-    host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory);
-    return new WorkerResponse.Opened();
+    host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original);
+    original = init.Original;
+    return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly));
 }
+
+// 元の assembly の対照には活性化する切替がないため、変異の run を生存に見せずに断る
+WorkerResponse RunMutant(WorkerRequest.Run run) =>
+    original
+        ? new WorkerResponse.Failed("元の assembly の対照として開いたホストでは変異を実行できない")
+        : Host().Run(run);
 
 string ArgumentAfter(string name)
 {

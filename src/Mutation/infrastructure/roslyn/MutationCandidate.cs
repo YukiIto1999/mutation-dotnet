@@ -20,6 +20,10 @@ public abstract record MutationCandidate(
     /// <summary>報告上の位置と元コードに使う構文 node</summary>
     public SyntaxNode ReportTarget { get; init; } = Target;
 
+    /// <summary>文脈への正規化の前に演算子が生成した候補。正規化で作り直していなければ不在</summary>
+    /// <remarks>単体の source 編集と鍵は、schemata の織り込み方によらないこの候補から導く</remarks>
+    public MutationCandidate? Origin { get; init; }
+
     /// <summary>式を別の式へ置き換える候補。三項演算子の schemata への織り込み</summary>
     /// <param name="Expression">変異元の式</param>
     /// <param name="Apply">変異元の式から変異後の式を作る変換</param>

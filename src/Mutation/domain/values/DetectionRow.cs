@@ -10,6 +10,9 @@ public sealed record DetectionRow(
     IReadOnlyList<TestIndex> NotRun
 )
 {
+    /// <summary>行の検出証拠を取得できなかった suite の名前</summary>
+    public IReadOnlyList<string> MissingSuites { get; init; } = [];
+
     /// <summary>実行を求めた全テストの結果を観測したか</summary>
-    public bool IsComplete => NotRun.Count == 0;
+    public bool IsComplete => NotRun.Count == 0 && MissingSuites.Count == 0;
 }

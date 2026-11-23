@@ -37,6 +37,16 @@ public interface ISnapshots
         TestRoster roster
     );
 
+    /// <summary>前回の保存が記す、今回の変異と同じファイル、演算子、範囲、置換の変異を検出したテストの記録の取得。記録は検出したテストの識別子か表示名</summary>
+    /// <remarks>
+    /// テストの実行順を決める手がかりだけに使い、判定の継承には使わない。入力の閉包が前回と違っても読む
+    /// 保存の版が今回と違うか、保存を読めなければ空。同じファイルで一件だけに当たる変異に限る
+    /// </remarks>
+    /// <param name="snapshotPath">保存 file の絶対 path</param>
+    /// <param name="mutants">今回の全変異</param>
+    /// <returns>変異の連番から前回の検出テストの記録への対応</returns>
+    IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants);
+
     /// <summary>判定の確定ごとの追記の開始。実行全体の判定は、返した記録の Commit で次回の継承元として保存する</summary>
     /// <param name="checkpoint">実行の前に分かっている判定を持つ、保存する内容。判定を確定していない変異は未判定で渡す</param>
     /// <returns>確定した判定を追記し、最後に保存へ畳む記録</returns>

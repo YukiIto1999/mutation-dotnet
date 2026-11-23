@@ -192,6 +192,11 @@ public sealed partial class TestingOrchestrator : IDisposable
             return null;
         }
 
+        if (!IsUnreached(completed, settled) && completed.Outcome != WorkerContract.OutcomeHitLimit)
+        {
+            settled = RunEvidence.Judge(exchange, client.HasExited, new RunExpectation(request.TestIds, detectionMatrix, false));
+        }
+
         return SettleCompleted(client, plan, completed, settled, stopwatch.Elapsed.TotalMilliseconds, isolated, tally);
     }
 
@@ -207,6 +212,14 @@ public sealed partial class TestingOrchestrator : IDisposable
     )
     {
         var order = plan.Execution.ResidentSlice.TestOrder;
+        if (completed.Outcome == WorkerContract.OutcomeHitLimit)
+        {
+            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
+            client.Dispose();
+            tally.CountRestart();
+            return null;
+        }
+
         if (IsUnreached(completed, settled))
         {
             isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });

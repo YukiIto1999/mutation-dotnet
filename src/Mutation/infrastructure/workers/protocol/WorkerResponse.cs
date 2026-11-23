@@ -22,7 +22,9 @@ public abstract record WorkerResponse
     public sealed record Failed(string Error) : WorkerResponse;
 
     /// <summary>init に応えるホストの開設完了</summary>
-    public sealed record Opened : WorkerResponse;
+    /// <param name="Target">読み込んだ差し替え対象 assembly の path と MVID</param>
+    /// <param name="Tests">テスト assembly の file の path と MVID</param>
+    public sealed record Opened(AssemblyIdentity? Target = null, AssemblyIdentity? Tests = null) : WorkerResponse;
 
     /// <summary>discover に応える全テストの列挙</summary>
     /// <param name="TestIds">全テストの一意識別子の列</param>
@@ -34,13 +36,17 @@ public abstract record WorkerResponse
     public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient) : WorkerResponse;
 
     /// <summary>run に応える検査の結末</summary>
+    /// <remarks>
+    /// テストの一意識別子は Discovered.TestIds と同じ文字列(xunit v2 は ITestCase.UniqueID、VSTest は TestCase.Id、MTP は node の uid)である
+    /// survived は要求した全テストの成功を観測した場合に限る。成功も失敗も観測しないテストが残れば、worker は RunCompleted でなく Failed を返す
+    /// </remarks>
     /// <param name="Outcome">結末。killed / survived / hitlimit</param>
-    /// <param name="KillerTest">最初に失敗したテストの表示名。なければ不在</param>
+    /// <param name="KillerTest">最初に失敗したテストの表示名。診断用であり、検出テストの同定には FailedTestIds の先頭を使う。なければ不在</param>
     /// <param name="ExecutedTests">実行を始めたテスト数。数えられないホストでは不在</param>
     /// <param name="Ms">実行の所要時間</param>
     /// <param name="Reached">活性の変異の枝へ実行が一度でも入ったか。観測しないホストでは不在</param>
-    /// <param name="FailedTestIds">全失敗の記録を求めた run で失敗した全テストの観測順の一意識別子</param>
-    /// <param name="CompletedTestIds">全失敗の記録を求めた run で結果まで観測した全テストの一意識別子</param>
+    /// <param name="FailedTestIds">失敗した全テストの観測順の一意識別子。先頭が検出テスト。最初の失敗で打ち切った run では観測した分だけ</param>
+    /// <param name="CompletedTestIds">成功か失敗の結果まで観測した全テストの観測順の一意識別子。skip や結果なしは含まない</param>
     public sealed record RunCompleted(
         string Outcome,
         string? KillerTest,

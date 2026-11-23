@@ -126,21 +126,22 @@ public sealed class TestingOrchestratorTimeoutFacts
         await Assert.That(settled.ToArray()).IsEquivalentTo([(1, (MutantVerdict)new MutantVerdict.Killed(AddTest))]);
     }
 
-    /// <summary>probe 上限の超過は時間によらない検出なので、対照の実行も再実行もせず、検出に数えること</summary>
+    /// <summary>probe 上限まで走っても新規 process で完走した変異を検出に数えないこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_probe_limit_timeout_is_not_re_examined()
+    public async Task A_finite_run_that_exhausted_the_probe_budget_is_not_a_timeout()
     {
         using var run = Scripted(
             [],
             BudgetOnly,
-            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 1, true))
+            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 1, true)),
+            ScriptedWorkerRun.IsolatedAnswer(1, Survived())
         );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.TimedOut());
-        await Assert.That(execution.Calls.Count(call => call.Request == WorkerCall.RunRequest)).IsEqualTo(1);
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
     }
 
     /// <summary>隔離 process の実行が期限を超えたときも、同じく対照の実行と再実行で確かめること</summary>

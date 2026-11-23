@@ -28,11 +28,13 @@ public sealed class MutationSource(
             return failure;
         }
 
-        var run = fingerprints.Capture(
-            new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic),
-            workDirectory,
-            host
-        );
+        var run = execution.Mode == VerificationMode.Review
+            ? fingerprints.Capture(
+                new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy),
+                workDirectory,
+                host
+            )
+            : null;
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
         foreach (var (target, project) in targets.Zip(projectResults))
         {
@@ -77,7 +79,7 @@ public sealed class MutationSource(
                 selection,
                 changes,
                 impact
-            )
+            ) { Subject = value.Sut }
         );
     }
 

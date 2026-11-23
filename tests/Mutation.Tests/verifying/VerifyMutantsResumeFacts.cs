@@ -7,7 +7,7 @@ using TypeModeling.Domain;
 namespace Mutation.Tests;
 
 /// <summary>止まった走行の確定済みの判定から、同じ入口で続きを実行できることの検査</summary>
-public sealed class VerifyMutantsResumeFacts
+public sealed partial class VerifyMutantsResumeFacts
 {
     /// <summary>判定を確定した後に落ちた走行の続きが、確定済みの変異を飛ばして残りだけを実行すること</summary>
     [Test]
@@ -136,7 +136,7 @@ public sealed class VerifyMutantsResumeFacts
             new HashSet<MutantId>(),
             fixture.Baseline,
             fixture.Launch,
-            new ExecutionSettings(1, false, false, false),
+            FakePipeline.Review,
             withBaseline,
             identity,
             fixture.MutatedAssemblyPath,

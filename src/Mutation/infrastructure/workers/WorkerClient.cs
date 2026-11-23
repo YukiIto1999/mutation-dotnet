@@ -31,6 +31,9 @@ public sealed class WorkerClient : IDisposable
     /// <summary>実 stdout の回収と目印の待ち合わせ</summary>
     private readonly WorkerOutputBuffer output = new();
 
+    /// <summary>有効にした走行だけに残す、この worker 専用の要求と応答の時系列</summary>
+    private StreamWriter? evidence;
+
     /// <summary>送った指示の連番。目印との突き合わせに使う値</summary>
     private int sequence;
 
@@ -49,6 +52,9 @@ public sealed class WorkerClient : IDisposable
 
     /// <summary>process が既に終了しているか</summary>
     public bool HasExited => process.HasExited;
+
+    /// <summary>子孫を含む負荷を観測する worker の process ID</summary>
+    internal int ProcessId => process.Id;
 
     /// <summary>worker process の起動</summary>
     /// <param name="host">worker を起動する host 実行体と worker assembly。環境を読み直さず、この値のとおりに起動する</param>
@@ -80,9 +86,12 @@ public sealed class WorkerClient : IDisposable
         startInfo.ArgumentList.Add(resultsDirectory);
         // 短命な run を繰り返す worker では PGO の計装が JIT の固定費を増やす側に働く(cold full-suite 実測 16.7s → 12.8s)
         startInfo.Environment["DOTNET_TieredPGO"] = "0";
-        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+        if (environment is not null)
         {
-            startInfo.Environment[key] = value;
+            foreach (var (key, value) in environment)
+            {
+                startInfo.Environment[key] = value;
+            }
         }
 
         var process = new Process { StartInfo = startInfo };
@@ -91,7 +100,21 @@ public sealed class WorkerClient : IDisposable
         requestPipe.DisposeLocalCopyOfClientHandle();
         responsePipe.DisposeLocalCopyOfClientHandle();
         var client = new WorkerClient(process, requestPipe, responsePipe);
-        client.StartDraining();
+        try
+        {
+            if (host.EvidenceDirectory is { } directory)
+            {
+                Directory.CreateDirectory(directory);
+                client.evidence = new StreamWriter(Path.Combine(directory, $"{process.Id}-{Guid.NewGuid():N}.jsonl")) { AutoFlush = true };
+            }
+
+            client.StartDraining();
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
         return client;
     }
 
@@ -103,33 +126,70 @@ public sealed class WorkerClient : IDisposable
     public async Task<WorkerExchange> SendAsync(WorkerRequest request, TimeSpan timeout, CancellationToken cancellation = default)
     {
         var mySequence = Interlocked.Increment(ref sequence);
+        var json = JsonSerializer.Serialize(request, Serializer);
+        await (evidence?.WriteLineAsync($"{{\"seq\":{mySequence},\"request\":{json}}}") ?? Task.CompletedTask).ConfigureAwait(false);
         try
         {
-            await requestWriter.WriteLineAsync(JsonSerializer.Serialize(request, Serializer)).ConfigureAwait(false);
+            await requestWriter.WriteLineAsync(json).ConfigureAwait(false);
         }
         catch (IOException)
         {
+            await RecordStopAsync(mySequence, "broken-pipe").ConfigureAwait(false);
             return new WorkerExchange(null, output.Take());
         }
 
-        var readTask = responseReader.ReadLineAsync(CancellationToken.None).AsTask();
-        var finished = await Task.WhenAny(readTask, Task.Delay(timeout, cancellation)).ConfigureAwait(false);
-        if (finished != readTask)
+        string? line;
+        try
         {
+            line = await responseReader.ReadLineAsync(CancellationToken.None).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
+        {
+            var expired = error is TimeoutException && !cancellation.IsCancellationRequested;
+            var reason = (expired, cancellation.IsCancellationRequested) switch
+            {
+                (true, _) => "deadline",
+                (_, true) => "cancelled",
+                _ => "broken-pipe",
+            };
+            await RecordStopAsync(mySequence, reason).ConfigureAwait(false);
             Kill();
-            return new WorkerExchange(null, output.Take(), DeadlineExpired: !cancellation.IsCancellationRequested);
+            return new WorkerExchange(null, output.Take(), DeadlineExpired: expired);
         }
 
-        var line = await readTask.ConfigureAwait(false);
         if (line is null)
         {
+            await RecordStopAsync(mySequence, "end-of-stream").ConfigureAwait(false);
             return new WorkerExchange(null, output.Take());
         }
 
-        await Task.WhenAny(output.Completion(mySequence), Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None)).ConfigureAwait(false);
+        try
+        {
+            await output.Completion(mySequence).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // stdout の区切りがなくても判定の根拠は専用 pipe のテスト結果に限る。
+        }
+        catch (OperationCanceledException)
+        {
+            Kill();
+            await RecordStopAsync(mySequence, "cancelled").ConfigureAwait(false);
+            return new WorkerExchange(null, output.Take());
+        }
         var response = Parse(line);
+        if (evidence is not null)
+        {
+            await evidence.WriteLineAsync(response is null
+                ? $"{{\"seq\":{mySequence},\"stop\":\"invalid-response\"}}"
+                : $"{{\"seq\":{mySequence},\"response\":{line}}}").ConfigureAwait(false);
+        }
         return new WorkerExchange(response, output.Take());
     }
+
+    /// <summary>実際の応答を得られなかった指示の停止理由</summary>
+    private Task RecordStopAsync(int seq, string reason) =>
+        evidence?.WriteLineAsync($"{{\"seq\":{seq},\"stop\":\"{reason}\"}}") ?? Task.CompletedTask;
 
     /// <summary>process の即時停止</summary>
     public void Kill()
@@ -151,6 +211,7 @@ public sealed class WorkerClient : IDisposable
     public void Dispose()
     {
         Kill();
+        evidence?.Dispose();
         requestWriter.Dispose();
         responseReader.Dispose();
         requestPipe.Dispose();
