@@ -63,10 +63,11 @@ internal static class InputClosure
         return Describe(files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>engine と compiler の assembly、worker の実体、runtime の版の記述</summary>
+    /// <summary>engine と compiler と binlog の解釈の assembly、worker の実体、runtime の版の記述</summary>
     /// <remarks>
     /// worker は host 実行体が worker assembly を開いて起動する。host は worker assembly の directory にある runtimeconfig と deps と依存 assembly から実行環境を決めるので、
     /// host 実行体と、その directory の全 file を worker の実体として含める。deployed output の持ち主である directory を使い、依存の一覧は組み直さない
+    /// 既定の worker は engine と別の worker/ に置くので、worker の directory は engine の依存を含まない。compile の入力を binlog から読む StructuredLogger と、engine が結果の型に使う TypeModeling は engine 側の assembly として名指しで含める
     /// </remarks>
     /// <param name="worker">worker を起動する host 実行体と worker assembly の所在</param>
     /// <returns>runtime の版と、実体の path と内容 hash の列の記述。一つでも読めなければ不在</returns>
@@ -77,6 +78,8 @@ internal static class InputClosure
             typeof(InputClosure).Assembly.Location,
             typeof(Microsoft.CodeAnalysis.SyntaxTree).Assembly.Location,
             typeof(CSharpCommandLineParser).Assembly.Location,
+            typeof(Microsoft.Build.Logging.StructuredLogger.BinaryLog).Assembly.Location,
+            typeof(TypeModeling.Domain.Result).Assembly.Location,
         ];
         var workerDirectory = Path.GetDirectoryName(worker.DllPath);
         if (

@@ -2,6 +2,22 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <!-- 一つの .NET tool package。SDK と外部 service は同梱せず、導入先の .NET 10 SDK で対象を build する -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>mutation-dotnet</PackageId>
+    <ToolCommandName>dotnet-mutation</ToolCommandName>
+    <Version>0.6.0-dev</Version>
+    <Authors>YukiIto1999</Authors>
+    <Description>Mutation testing tool for C# / .NET projects with mutant schemata and resident test workers.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/YukiIto1999/mutation-dotnet</RepositoryUrl>
+    <PackageTags>mutation-testing;testing;dotnet-tool</PackageTags>
+    <!-- package に入るのは起動に要る file だけ。doc comment の xml は入れない -->
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ConsoleAppFramework" PrivateAssets="all" />
   </ItemGroup>
@@ -11,7 +27,8 @@
     <ProjectReference Include="../../../typemodeling-dotnet/src/TypeModeling.Analyzers/TypeModeling.Analyzers.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false"
-                      SkipGetTargetFrameworkProperties="true" />
-    <ProjectReference Include="../Mutation.Worker/Mutation.Worker.csproj" />
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="TargetFramework" />
   </ItemGroup>
+  <Import Project="../Mutation.Worker/MutationWorkerPayload.targets" />
 </Project>

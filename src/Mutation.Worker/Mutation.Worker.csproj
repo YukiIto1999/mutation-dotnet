@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- worker は単独の package にせず、CLI の tool package の worker/ に入る -->
+    <IsPackable>false</IsPackable>
+    <!-- worker は常に dotnet host が worker assembly を開いて起動する。platform ごとの apphost は配置にも RID を持たない tool package にも要らない -->
+    <UseAppHost>false</UseAppHost>
+    <!-- 配置の file の組は publish と同じ計算で決める。doc comment の xml は起動に要らないので入れない -->
+    <PublishDocumentationFile>false</PublishDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.runner.utility" />
@@ -9,4 +15,20 @@
   <ItemGroup>
     <Compile Include="../Mutation/infrastructure/workers/protocol/*.cs" LinkBase="protocol" />
   </ItemGroup>
+
+  <!--
+    参照側の worker/ へ置く file の組。MutationWorkerPayload.targets の ProjectReference が Build の後にこの target を呼ぶ
+    publish と同じ ComputeFilesToPublish の結果で、RelativePath は publish の出力での相対 path
+    deps は publish の計算が選ぶもの。PrivateAssets の analyzer を publish から外すと build と別の deps を生成し、その場合も配置の file と一致する deps が入る
+    apphost と古い build の残りは publish の計算に入らないので含まない
+  -->
+  <Target Name="GetMutationWorkerPayload"
+          DependsOnTargets="ComputeFilesToPublish"
+          Returns="@(_MutationWorkerPayload)">
+    <ItemGroup>
+      <_MutationWorkerPayload Include="@(ResolvedFileToPublish->'%(FullPath)')">
+        <MutationWorkerFile>true</MutationWorkerFile>
+      </_MutationWorkerPayload>
+    </ItemGroup>
+  </Target>
 </Project>
