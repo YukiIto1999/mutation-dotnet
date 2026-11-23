@@ -48,6 +48,20 @@ public sealed class SourceReferenceFacts
         await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("!F", "F", StringComparison.Ordinal));
     }
 
+    /// <summary>条件付きコンパイルの内側にとどまる呼び出し文の除去</summary>
+    [Test]
+    public async Task Removing_a_conditional_call_preserves_both_directives()
+    {
+        const string source = "#define FEATURE\nclass C { void M() {\n#if FEATURE\nM();\n#endif\n} }";
+        var (tree, model) = Snippet.Parse(source);
+        var root = await tree.GetRootAsync();
+        var remover = new Mutation.Infrastructure.Roslyn.Operators.StatementRemover();
+        var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model)).Single();
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+
+        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("M();", "{}", StringComparison.Ordinal));
+    }
+
     /// <summary>トークン列が同じでも足し算の結合先が変わる編集には括弧が必要であること</summary>
     [Test]
     public async Task Substitution_keeps_the_multiplication_outside_the_sum()
