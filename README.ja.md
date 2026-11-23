@@ -29,6 +29,7 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 ## 動作要件
 
 - .NET SDK 10 が必要で、本リポジトリの `devenv shell` が用意する。
+- Linux の単体ソース経路には `setsid`、`/bin/sh`、`/proc` が必要である。同じプロセスグループに残る子孫は終了時に停止する。自ら別グループやセッションへ移るプロセスまでは隔離しない。
 - 隣接する [typemodeling-dotnet](../typemodeling-dotnet) の checkout は、ツール自体をソースからビルドするときだけ必要である。
 - 対象 project は SDK-style の .NET project で、net8.0 と net10.0 で実測確認済みである。
   worker が .NET 10 プロセスのため、.NET Framework は対象外である。
