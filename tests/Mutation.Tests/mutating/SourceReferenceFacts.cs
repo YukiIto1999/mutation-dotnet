@@ -32,6 +32,35 @@ public sealed class SourceReferenceFacts
         await Assert.That((int)field!.ConstantValue!).IsEqualTo(8);
     }
 
+    /// <summary>lock 内の out 変数付き呼び出しから否定だけを除いた単体変異を再現できること</summary>
+    [Test]
+    public async Task Negated_lookup_keeps_the_lock_and_out_variable()
+    {
+        const string source = "class C { bool F(out int n) { n = 1; return true; } int G() { lock(this) { if (!F(out var n)) { n = 0; } return n; } } }";
+        var (tree, model) = Snippet.Parse(source);
+        var root = await tree.GetRootAsync();
+        var unary = new Mutation.Infrastructure.Roslyn.Operators.UnaryMutator();
+        var candidate = root.DescendantNodes()
+            .SelectMany(node => unary.Candidates(node, model))
+            .Single();
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+
+        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("!F", "F", StringComparison.Ordinal));
+    }
+
+    /// <summary>トークン列が同じでも足し算の結合先が変わる編集には括弧が必要であること</summary>
+    [Test]
+    public async Task Substitution_keeps_the_multiplication_outside_the_sum()
+    {
+        const string source = "class C { int G(int a,int b,int c) => a * c; }";
+        var (tree, _) = Snippet.Parse(source);
+        var root = await tree.GetRootAsync();
+        var operand = root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BinaryExpressionSyntax>().Single().Left;
+        var candidate = new MutationCandidate.ExpressionSwap(operand, _ => SyntaxFactory.ParseExpression("a + b"), "Sum", "a + b", false);
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("a * c", "(a + b) * c", StringComparison.Ordinal));
+    }
+
     /// <summary>報告の同じ表示断片でも source patch が違えば同じ変異にならないこと</summary>
     [Test]
     public async Task Stable_identity_includes_the_exact_patch_bytes_and_document_hash()

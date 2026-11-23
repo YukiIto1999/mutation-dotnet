@@ -37,22 +37,25 @@ public sealed class SchemataRoundtripFacts
         var (assembly, mutantCount) = Snippet.EmitWithSchemata(Source);
         var math = assembly.GetType("Sample.Math2")!;
         var control = new SwitchControl(assembly);
-        var changed = 0;
+        var observed = new List<(int Add, bool Less, bool Equal, bool Greater)>();
         for (var id = 0; id < mutantCount; id++)
         {
             control.Activate(id);
-            var addChanged = Invoke<int>(math, "Add", 2, 3) != 5;
-            var belowChanged = !Invoke<bool>(math, "Below", 1, 2);
-            var boundaryChanged = Invoke<bool>(math, "Below", 2, 2);
-            if (addChanged || belowChanged || boundaryChanged)
-            {
-                changed++;
-            }
+            observed.Add((
+                Invoke<int>(math, "Add", 2, 3),
+                Invoke<bool>(math, "Below", 1, 2),
+                Invoke<bool>(math, "Below", 2, 2),
+                Invoke<bool>(math, "Below", 3, 2)
+            ));
         }
 
         control.Activate(-1);
-        await Assert.That(mutantCount).IsEqualTo(3);
-        await Assert.That(changed).IsEqualTo(3);
+        await Assert.That(observed.ToArray()).IsEquivalentTo([
+            (-1, true, false, false),
+            (5, true, true, false),
+            (5, false, true, true),
+            (5, false, false, true),
+        ]);
         await Assert.That(Invoke<int>(math, "Add", 2, 3)).IsEqualTo(5);
     }
 

@@ -46,13 +46,15 @@ run_matrix() {
 if run_matrix Xunit2 "$verification/Fixture.Target/Fixture.Target.csproj" "$verification/Fixture.Target.Tests/Fixture.Target.Tests.csproj"; then
   report="$output_root/Xunit2/reports/mutation-report.json"
   timings="$output_root/Xunit2/reports/timings.json"
-  check "Xunit2 mutants total" 17 "$(jq '.counters.mutants' "$timings")"
-  check "Xunit2 Killed" 13 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
+  check "Xunit2 mutants total" 19 "$(jq '.counters.mutants' "$timings")"
+  check "Xunit2 Killed" 15 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
   check "Xunit2 Survived" 1 "$(jq '.counters.byStatus.Survived // 0' "$timings")"
   check "Xunit2 NoCoverage" 1 "$(jq '.counters.byStatus.NoCoverage // 0' "$timings")"
   check "Xunit2 Timeout" 2 "$(jq '.counters.byStatus.Timeout // 0' "$timings")"
   check "Xunit2 killedBy (value <= 0)" "IsPositive_false_for_negative,IsPositive_false_for_zero,IsPositive_true_for_positive" "$(killers "$report" 7 "value <= 0")"
   check "Xunit2 killedBy (value >= 0)" "IsPositive_false_for_zero" "$(killers "$report" 7 "value >= 0")"
+  check "Xunit2 killedBy (value < 0)" "IsPositive_false_for_negative,IsPositive_true_for_positive" "$(killers "$report" 7 "value < 0")"
+  check "Xunit2 killedBy (i > n)" "SumTo_sums_integers_below" "$(killers "$report" 17 "i > n")"
   check "Xunit2 incomplete rows" 0 "$(incomplete "$report")"
 fi
 

@@ -61,7 +61,7 @@ unanalysed() { jq -r '[.run.selection[0].unanalysed[].relation] | sort | join(",
 printf 'documentation only\n' > "$work/guide.md"
 run_since unknown
 check "関係不明な変更の範囲" full-production "$(scope unknown)"
-check "関係不明な変更の候補" 17 "$(mutants unknown)"
+check "関係不明な変更の候補" 19 "$(mutants unknown)"
 check "関係不明な変更の関係" unknown-input "$(reasons unknown)"
 rm "$work/guide.md"
 
@@ -69,14 +69,14 @@ printf '\n// transitive dependency changed\n' >> "$work/src/Fixture.Transitive/M
 run_since dependency
 check "推移的な参照の変更の範囲" full-production "$(scope dependency)"
 check "推移的な参照の変更の関係" dependency-changed "$(reasons dependency)"
-check "推移的な参照の変更の候補" 17 "$(mutants dependency)"
+check "推移的な参照の変更の候補" 19 "$(mutants dependency)"
 git -C "$work" show "$base:src/Fixture.Transitive/Marker.cs" > "$work/src/Fixture.Transitive/Marker.cs"
 
 printf '\n// a test changed\n' >> "$work/src/Fixture.Target.Tests/CalculatorTests.cs"
 run_since test-only
 check "テストだけの変更の範囲" full-production "$(scope test-only)"
 check "テストだけの変更の関係" test-changed "$(reasons test-only)"
-check "テストだけの変更の候補は対象の全範囲" 17 "$(mutants test-only)"
+check "テストだけの変更の候補は対象の全範囲" 19 "$(mutants test-only)"
 check "テストだけの変更の要約" 1 "$(grep -c '^選別 Fixture.Target: full-production' "$work/out/test-only.log" || true)"
 
 run_since test-only-lines --changed-lines
@@ -97,6 +97,6 @@ rm "$work/src/Fixture.Target/Spare.cs"
 run_since removed
 check "消えたファイルの範囲" full-production "$(scope removed)"
 check "消えたファイルの関係" config-changed,file-removed,test-changed "$(reasons removed)"
-check "消えたファイルの候補は対象の全範囲" 17 "$(mutants removed)"
+check "消えたファイルの候補は対象の全範囲" 19 "$(mutants removed)"
 
 exit "$fail"

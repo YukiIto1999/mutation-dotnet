@@ -32,6 +32,7 @@ public abstract record MutationCandidate(
     /// <param name="InStaticContext">static 初期化文脈にあるか</param>
     /// <param name="AllowsExpressionHazard">式の三項化で束縛を壊す可能性の許容可否</param>
     /// <param name="UsesInlineBooleanToggle">式内の真偽反転による宣言束縛範囲の維持可否</param>
+    /// <param name="SourceOnlyReason">三項化が単体置換と異なる束縛を持ち得る場合の理由</param>
     public sealed record ExpressionSwap(
         ExpressionSyntax Expression,
         Func<ExpressionSyntax, ExpressionSyntax> Apply,
@@ -39,7 +40,8 @@ public abstract record MutationCandidate(
         string ReplacementText,
         bool InStaticContext,
         bool AllowsExpressionHazard = false,
-        bool UsesInlineBooleanToggle = false
+        bool UsesInlineBooleanToggle = false,
+        string? SourceOnlyReason = null
     ) : MutationCandidate(Expression, OperatorName, ReplacementText, InStaticContext);
 
     /// <summary>文を別の文へ置き換える候補。if の分岐の schemata への織り込み</summary>

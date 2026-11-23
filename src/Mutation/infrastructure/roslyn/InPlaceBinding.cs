@@ -12,12 +12,59 @@ internal static class InPlaceBinding
     /// <param name="original">元の構文木上の置換元 node</param>
     /// <param name="replacement">置換後の node</param>
     /// <returns>置換後に error がなく対象の switch 式が網羅的なら真</returns>
-    internal static bool IsValid(SemanticModel model, SyntaxNode original, SyntaxNode replacement)
+    internal static bool IsValid(SemanticModel model, SyntaxNode original, SyntaxNode replacement) =>
+        BindReplacement(model, original, replacement) is not null;
+
+    /// <summary>式の単体置換の成立と三項化による型の共有可否</summary>
+    /// <param name="model">元の構文木の意味解析</param>
+    /// <param name="original">元の構文木上の置換元の式</param>
+    /// <param name="replacement">単体置換後の式</param>
+    /// <param name="sourceOnlyReason">三項化で元の型や定数束縛を保てない場合の理由</param>
+    /// <returns>単体置換後の member に error がなければ真</returns>
+    internal static bool TryBindExpression(
+        SemanticModel model,
+        ExpressionSyntax original,
+        ExpressionSyntax replacement,
+        out string? sourceOnlyReason
+    )
+    {
+        sourceOnlyReason = null;
+        if (BindReplacement(model, original, replacement) is not { } bound)
+        {
+            return false;
+        }
+
+        var before = model.GetTypeInfo(original);
+        var after = bound.Model.GetTypeInfo((ExpressionSyntax)bound.Node);
+        var symbols = SymbolEqualityComparer.Default;
+        if (
+            !symbols.Equals(before.Type, after.Type)
+            || !symbols.Equals(before.ConvertedType, after.ConvertedType)
+            || model.GetConstantValue(original).HasValue
+            || bound.Model.GetConstantValue(bound.Node).HasValue
+        )
+        {
+            sourceOnlyReason = "expression-binding";
+        }
+
+        return true;
+    }
+
+    /// <summary>置換後の member が成立する意味解析の取得</summary>
+    /// <param name="model">元の構文木の意味解析</param>
+    /// <param name="original">元の構文木上の置換元 node</param>
+    /// <param name="replacement">置換後の node</param>
+    /// <returns>置換後の node と意味解析。不成立なら不在</returns>
+    private static (SemanticModel Model, SyntaxNode Node)? BindReplacement(
+        SemanticModel model,
+        SyntaxNode original,
+        SyntaxNode replacement
+    )
     {
         var tree = original.SyntaxTree;
         if (Owner(original) is null || !model.Compilation.ContainsSyntaxTree(tree))
         {
-            return false;
+            return null;
         }
 
         var marker = new SyntaxAnnotation();
@@ -27,7 +74,9 @@ internal static class InPlaceBinding
         var mutated = mutatedTree.GetRoot().GetAnnotatedNodes(marker).Single();
         return Owner(mutated) is { } owner
             && !mutatedModel.GetDiagnostics(owner.Span).Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
-            && KeepsSwitchCoverage(mutatedModel, mutated);
+            && KeepsSwitchCoverage(mutatedModel, mutated)
+            ? (mutatedModel, mutated)
+            : null;
     }
 
     /// <summary>switch 式の pattern を置換した後の網羅性</summary>

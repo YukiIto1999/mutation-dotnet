@@ -127,7 +127,7 @@ public static class CandidateCollector
     /// <remarks>選別方針と compile 後の rollback は含まない。理由を持つ候補も単体の source 編集では実行できる</remarks>
     /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
     /// <param name="model">対象ファイルの意味解析</param>
-    /// <returns>`forbidden-context`、`expression-hazard`、`statement-context` のいずれか、または不在</returns>
+    /// <returns>高速経路から外す理由。注入するなら不在</returns>
     public static string? SchemataExclusion(MutationCandidate candidate, SemanticModel model) =>
         AdmissionFailure(candidate, model)
         ?? (StatementContexts.Normalize(candidate, model) is null ? "statement-context" : null);
@@ -141,6 +141,7 @@ public static class CandidateCollector
             MutationCandidate.ExpressionSwap swap
                 when !swap.AllowsExpressionHazard && MutationContexts.HasExpressionHazard(swap.Expression) =>
                 "expression-hazard",
+            MutationCandidate.ExpressionSwap { SourceOnlyReason: { } reason } => reason,
             MutationCandidate.ExpressionSwap => null,
             MutationCandidate.StatementSwap swap when MutationContexts.IsForbidden(swap.Statement, model) =>
                 "forbidden-context",

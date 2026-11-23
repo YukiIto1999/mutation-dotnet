@@ -111,7 +111,7 @@ public static class SourceEdits
     private static IEnumerable<SourceForm> NodeForms(SyntaxNode root, SyntaxNode target, SyntaxNode replacement)
     {
         var bare = replacement.WithoutTrivia();
-        SyntaxNode Expected() => root.ReplaceNode(target, bare);
+        SyntaxNode Expected() => root.ReplaceNode(target, bare.WithTriviaFrom(target));
         yield return new SourceForm(target.Span, bare.ToFullString(), Expected);
         yield return new SourceForm(target.Span, bare.NormalizeWhitespace().ToFullString(), Expected);
     }
@@ -141,12 +141,11 @@ public static class SourceEdits
     /// <summary>再解析した構文木が期待する構文木と等価で、構文の誤りを増やしていないかの判定</summary>
     private static bool Faithful(SyntaxNode original, SyntaxNode reparsed, SyntaxNode expected)
     {
-        if (!SyntaxFactory.AreEquivalent(reparsed, expected, topLevel: false))
+        if (!SourceSyntax.Matches(reparsed, expected))
         {
             return false;
         }
 
-        // 誤りは trivia に退避した token として等価判定から漏れるため件数で塞ぐ
         if (!reparsed.ContainsDiagnostics)
         {
             return true;

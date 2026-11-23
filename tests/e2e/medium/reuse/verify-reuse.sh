@@ -45,7 +45,7 @@ baseline=()
 run_cli first
 settled > "$work/first.settled"
 check "最初の走行は再利用しない" 0 "$(matched first)"
-check "最初の走行の変異の数" 17 "$(jq '.counters.mutants' "$work/out/reports/timings.json")"
+check "最初の走行の変異の数" 19 "$(jq '.counters.mutants' "$work/out/reports/timings.json")"
 
 baseline=(--with-baseline)
 run_cli identical

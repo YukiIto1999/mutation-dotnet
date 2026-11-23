@@ -30,7 +30,7 @@ build そのものの失敗だけは全対象に及ぶ失敗として、実行�
 
 候補は構文木を走査して集め、各演算子の構文条件と semantic model による検査で選別する。
 `CandidateCollector.cs` が走査し、`MutationContexts.cs` の禁則と各演算子の条件が採否を決め、`MutationNumbering.cs` が文書順に連番を振る。
-一部の演算子は `SpeculativeBinding.cs` で置換後の型付けを確認するが、全演算子が全ての置換先を事前に型検査する保証ではない。
+組み込み演算子の型が保たれる場合は再束縛を省く。定数、ユーザー定義演算子、パターンなどは `InPlaceBinding.cs` が元の位置で置換した member を検査する。単体置換は成立しても三項式によって別のオーバーロードに束縛され得る候補は、ソース経路へ渡す。
 どこを変異させるかは、ファイルの glob、演算子名、呼び出し名、変更行の選別を `domain/aggregates/policy/MutationPolicy.cs` が一手に決める。
 振る舞いは `tests/Mutation.Tests/mutating/SemanticFilterFacts.cs` と `MutationPolicyFacts.cs` が固定する。
 

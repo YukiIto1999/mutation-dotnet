@@ -95,8 +95,8 @@ output_dir="$work/output"
   --output "$output_dir")
 
 timings="$output_dir/reports/timings.json"
-check "mutants total"   17 "$(jq '.counters.mutants' "$timings")"
-check "Killed"          13 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
+check "mutants total"   19 "$(jq '.counters.mutants' "$timings")"
+check "Killed"          15 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
 check "Survived"         1 "$(jq '.counters.byStatus.Survived // 0' "$timings")"
 check "NoCoverage"       1 "$(jq '.counters.byStatus.NoCoverage // 0' "$timings")"
 check "Timeout"          2 "$(jq '.counters.byStatus.Timeout // 0' "$timings")"

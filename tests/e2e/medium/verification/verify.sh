@@ -30,12 +30,13 @@ check() {
   fi
 }
 
-check "mutants total"   17 "$(jq '.counters.mutants' "$timings")"
-check "Killed"          13 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
+check "mutants total"   19 "$(jq '.counters.mutants' "$timings")"
+check "Killed"          15 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
 check "Survived"         1 "$(jq '.counters.byStatus.Survived // 0' "$timings")"
 check "NoCoverage"       1 "$(jq '.counters.byStatus.NoCoverage // 0' "$timings")"
 check "Timeout"          2 "$(jq '.counters.byStatus.Timeout // 0' "$timings")"
 check "CompileError"     0 "$(jq '.counters.byStatus.CompileError // 0' "$timings")"
+check "opposite boundary and loop both killed" 2 "$(jq '[.files[].mutants[] | select((.replacement == "value < 0" or .replacement == "i > n") and .status == "Killed")] | length' "$report")"
 
 survived_line=$(jq -r '[.files[].mutants[] | select(.status == "Survived")][0].location.start.line' "$report")
 check "Survived line (CoveredButUnasserted)" 11 "$survived_line"
