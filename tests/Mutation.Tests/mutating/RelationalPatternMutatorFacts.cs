@@ -128,4 +128,40 @@ public sealed class RelationalPatternMutatorFacts
             control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
         }
     }
+
+    /// <summary>先行する分岐本体の変異が複製されても、後続の case pattern だけを交換すること</summary>
+    [Test]
+    public async Task Later_case_swap_targets_its_own_label_after_body_mutations()
+    {
+        var source = """
+            public static class C
+            {
+                public static int M(int value, int other)
+                {
+                    switch (value)
+                    {
+                        case < 0:
+                            return other is > 3 ? 1 : 2;
+                        case > 10:
+                            return 3;
+                        default:
+                            return 4;
+                    }
+                }
+            }
+            """;
+        var id = Snippet.Collect(source)
+            .Select((candidate, index) => (candidate, index))
+            .Single(pair => pair.candidate.OperatorName == "RelationalPatternMutator" && pair.candidate.ReplacementText == ">= 10")
+            .index;
+        var (assembly, _) = Snippet.EmitWithSchemata(source);
+        var control = assembly.GetType("MutationInjected.MutantSwitch")!;
+        var method = assembly.GetType("C")!.GetMethod("M")!;
+
+        control.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
+        await Assert.That((int)method.Invoke(null, [10, 0])!).IsEqualTo(3);
+        await Assert.That((int)method.Invoke(null, [-1, 5])!).IsEqualTo(1);
+        control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
+        await Assert.That((int)method.Invoke(null, [10, 0])!).IsEqualTo(4);
+    }
 }

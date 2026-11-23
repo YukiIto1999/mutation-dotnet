@@ -14,9 +14,13 @@ public static class CandidateCollector
         [
             new BinaryOperatorMutator(),
             new RelationalPatternMutator(),
+            new BinaryPatternMutator(),
+            new IsPatternNegationMutator(),
             new AssignmentMutator(),
             new UnaryMutator(),
+            new CheckedMutator(),
             new LiteralMutator(),
+            new RegexMutator(),
             new ConditionMutator(),
             new LinqMethodMutator(),
             new StringMethodMutator(),

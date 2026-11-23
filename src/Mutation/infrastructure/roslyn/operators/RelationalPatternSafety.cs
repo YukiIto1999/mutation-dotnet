@@ -24,7 +24,7 @@ internal static class RelationalPatternSafety
         {
             return true;
         }
-        var target = context.DescendantNodesAndSelf().OfType<RelationalPatternSyntax>().ElementAt(patternIndex);
+        var target = PatternSites.Own<RelationalPatternSyntax>(context).ElementAt(patternIndex);
         var patterns = context switch
         {
             SwitchExpressionSyntax expression => expression.Arms

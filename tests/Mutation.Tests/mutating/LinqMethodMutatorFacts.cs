@@ -1,0 +1,85 @@
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>LINQ の入れ替え先と束縛による候補の制限の検査</summary>
+public sealed class LinqMethodMutatorFacts
+{
+    /// <summary>同じ型から同じ戻り値の型に解決する LINQ の入れ替え</summary>
+    [Test]
+    public async Task Missing_linq_swaps_have_exact_replacements()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            class C
+            {
+                int A(IEnumerable<int> a) => a.First();
+                int B(IEnumerable<int> b) => b.FirstOrDefault();
+                int C1(IEnumerable<int> c) => c.Single();
+                int D(IEnumerable<int> d) => d.SingleOrDefault();
+                int E(IEnumerable<int> e) => e.Sum();
+                int F(IQueryable<int> f) => f.Count();
+                double G(IEnumerable<double> g) => g.Average();
+                IEnumerable<int> H(IEnumerable<int> h) => h.Reverse();
+                IEnumerable<int> I(IEnumerable<int> i) => i.AsEnumerable();
+                int J(IEnumerable<int> j) => j.MinBy(x => x);
+                int K(IEnumerable<int> k) => k.MaxBy(x => x);
+                IEnumerable<int> L(IEnumerable<int> l) => l.Order();
+                IEnumerable<int> M(IEnumerable<int> m) => m.OrderDescending();
+                IEnumerable<int> N(IEnumerable<int> n, int[] xs) => n.UnionBy(xs, x => x);
+                IEnumerable<int> O(IEnumerable<int> o, int[] xs) => o.IntersectBy(xs, x => x);
+                IEnumerable<int> P(IEnumerable<int> p) => p.Append(0);
+                IEnumerable<int> Q(IEnumerable<int> q) => q.Prepend(0);
+                int R(IQueryable<int> r) => Queryable.Single<int>(r);
+            }
+            """;
+        var candidates = Snippet.Collect(source).Where(c => c.OperatorName == "LinqMethodMutator").ToArray();
+
+        await Assert.That(candidates.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo([
+            "a.Last()", "a.FirstOrDefault()", "b.LastOrDefault()", "b.First()", "c.SingleOrDefault()", "d.Single()",
+            "e.Max()", "f.Sum()", "g.Min()", "h.AsEnumerable()", "i.Reverse()", "j.MaxBy(x => x)", "k.MinBy(x => x)",
+            "l.OrderDescending()", "m.Order()", "n.IntersectBy(xs, x => x)", "o.UnionBy(xs, x => x)",
+            "p.Prepend(0)", "q.Append(0)", "Queryable.SingleOrDefault<int>(r)",
+        ]);
+        await Assert.That(candidates.All(CandidatePatch.ReparsesIdentically)).IsTrue();
+    }
+
+    /// <summary>既定値を受けない多重定義や別の型へ解決する置換の抑止</summary>
+    [Test]
+    public async Task Missing_overloads_foreign_methods_and_changed_result_types_are_excluded()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            static class Shadow
+            {
+                public static int Last(this int[] a) => a.Length;
+            }
+            class C
+            {
+                int A(int[] a) => a.First();
+                int B(int[] b) => b.SingleOrDefault(defaultValue: 42);
+                int C1(long[] c) => c.Count();
+                double D(int[] d) => d.Average();
+                IEnumerable<int> E(List<int> e) => e.AsEnumerable();
+                IQueryable<int> F(IQueryable<int> f) => f.Reverse();
+                bool G(int[] g) => Enumerable.Any(g);
+                int H(int[] h) => h.Count(i => i > 0);
+                int I(int[]? i) => i?.Single() ?? 0;
+                int J(Fake j) => j.Single();
+            }
+            class Fake
+            {
+                public int Single() => 1;
+                public int SingleOrDefault() => 0;
+            }
+            """;
+        var replacements = Snippet.Collect(source)
+            .Where(c => c.OperatorName == "LinqMethodMutator")
+            .Select(c => c.ReplacementText)
+            .ToArray();
+
+        await Assert.That(replacements).IsEquivalentTo(["a.FirstOrDefault()"]);
+    }
+}

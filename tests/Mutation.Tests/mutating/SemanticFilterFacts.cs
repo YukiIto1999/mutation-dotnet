@@ -23,14 +23,18 @@ public sealed class SemanticFilterFacts
         await Assert.That(candidates.Count).IsEqualTo(0);
     }
 
-    /// <summary>pattern 内の定数に対する既存変異の抑止</summary>
+    /// <summary>pattern 内の定数に対する既存変異の抑止と、pattern 演算子だけの生成</summary>
     [Test]
-    public async Task Patterns_yield_only_relational_pattern_candidates()
+    public async Task Patterns_yield_only_pattern_operator_candidates()
     {
         var candidates = Snippet.Collect("class C { bool M(int a) => a is > 5 or < -3; }");
 
-        await Assert.That(candidates.All(candidate => candidate.OperatorName == "RelationalPatternMutator")).IsTrue();
+        await Assert.That(
+            candidates.All(candidate => candidate.OperatorName is "RelationalPatternMutator" or "IsPatternNegationMutator")
+        ).IsTrue();
         await Assert.That(candidates.Any(candidate => candidate.ReplacementText == ">= 5")).IsTrue();
+        await Assert.That(candidates.Single(candidate => candidate.OperatorName == "IsPatternNegationMutator").ReplacementText)
+            .IsEqualTo("a is not (> 5 or < -3)");
     }
 
     /// <summary>式木に変換される lambda に対する変異の抑止</summary>
