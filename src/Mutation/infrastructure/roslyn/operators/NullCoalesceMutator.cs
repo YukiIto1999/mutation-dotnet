@@ -49,9 +49,7 @@ public sealed class NullCoalesceMutator : IMutationOperator
         var right = model.GetTypeInfo(coalesce.Right);
         if (right.Nullability.FlowState != NullableFlowState.MaybeNull
             || !SymbolEqualityComparer.Default.Equals(left, right.Type)
-            || (coalesce.Left is IdentifierNameSyntax first && coalesce.Right is IdentifierNameSyntax second
-                && first.Identifier.ValueText == second.Identifier.ValueText
-                && model.GetSymbolInfo(first).Symbol is ILocalSymbol or IParameterSymbol))
+            || SameOperand(coalesce.Left, coalesce.Right))
         {
             yield break;
         }
@@ -59,6 +57,37 @@ public sealed class NullCoalesceMutator : IMutationOperator
         yield return new MutationCandidate.ExpressionSwap(
             coalesce, Reverse, nameof(NullCoalesceMutator), Reverse(coalesce).NormalizeWhitespace().ToString(), inStatic
         );
+    }
+
+    /// <summary>逆転しても元のソースのままになるオペランドの一致</summary>
+    private static bool SameOperand(ExpressionSyntax left, ExpressionSyntax right)
+    {
+        if (left.ContainsDirectives || right.ContainsDirectives || left.RawKind != right.RawKind)
+        {
+            return false;
+        }
+        if (left is IdentifierNameSyntax first && right is IdentifierNameSyntax second)
+        {
+            return first.Identifier.ValueText == second.Identifier.ValueText;
+        }
+
+        var length = left.Span.Length;
+        if (length != right.Span.Length)
+        {
+            return false;
+        }
+        // 呼び出し側引数式には空白も含まれ得るため正規化した構文での比較は不可
+        var text = left.SyntaxTree.GetText();
+        var a = left.SpanStart;
+        var b = right.SpanStart;
+        for (var i = 0; i < length; i++)
+        {
+            if (text[a + i] != text[b + i])
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>右結合の入れ子を左辺として括った優先順位の逆転</summary>

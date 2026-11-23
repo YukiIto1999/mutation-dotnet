@@ -165,6 +165,29 @@ public sealed class SemanticFilterFacts
         await Assert.That(candidates.Any(c => c.ReplacementText is "x ?? x" or "o ?? s")).IsFalse();
     }
 
+    /// <summary>同じメンバーまたは呼び出しの順を入れ替えても検査にならないこと</summary>
+    [Test]
+    public async Task Identical_member_reads_and_calls_do_not_create_priority_mutants()
+    {
+        const string source = """
+            #nullable enable
+            class C {
+                string? field; string? P => field; string? Read() => P;
+                string? A() => P ?? P;
+                string? B() => field ?? field;
+                string? C1() => Read() ?? Read();
+                string? D() => this.P ?? this.P;
+                string? E() => Read() ?? P;
+                string? Capture(int n, [System.Runtime.CompilerServices.CallerArgumentExpression("n")] string? text = null) => text;
+                string? Spelling() => Capture(1 +2) ?? Capture(1+ 2);
+            }
+            """;
+        var reversals = Snippet.Collect(source)
+            .Where(c => c.OperatorName == nameof(NullCoalesceMutator) && c.ReplacementText.Contains("??", StringComparison.Ordinal))
+            .Select(c => c.Target.ToString()).ToArray();
+        await Assert.That(reversals).IsEquivalentTo(["Read() ?? P", "Capture(1 +2) ?? Capture(1+ 2)"]);
+    }
+
     /// <summary>out 引数を持つ呼び出し文に対する除去の抑止</summary>
     [Test]
     public async Task Invocation_statements_with_out_arguments_are_not_removed()
