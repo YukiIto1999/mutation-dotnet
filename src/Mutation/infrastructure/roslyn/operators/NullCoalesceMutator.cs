@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>null 合体演算子の片側を落とす変異の生成</summary>
+/// <summary>null 合体演算子の片側削除と優先順位の逆転</summary>
 public sealed class NullCoalesceMutator : IMutationOperator
 {
     /// <inheritdoc />
@@ -17,6 +17,7 @@ public sealed class NullCoalesceMutator : IMutationOperator
         }
 
         var inStatic = MutationContexts.IsStaticContext(coalesce);
+        var left = model.GetTypeInfo(coalesce.Left).Type;
         if (coalesce.Right is not ThrowExpressionSyntax)
         {
             yield return new MutationCandidate.ExpressionSwap(
@@ -28,7 +29,8 @@ public sealed class NullCoalesceMutator : IMutationOperator
             );
         }
 
-        if (LeftDroppable(coalesce, model))
+        if (left is not null && (left.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T
+            || SymbolEqualityComparer.Default.Equals(left, model.GetTypeInfo(coalesce).Type)))
         {
             yield return new MutationCandidate.ExpressionSwap(
                 coalesce,
@@ -38,11 +40,34 @@ public sealed class NullCoalesceMutator : IMutationOperator
                 inStatic
             );
         }
+
+        if (left is null or { TypeKind: TypeKind.Error or TypeKind.Dynamic } || coalesce.Right is ThrowExpressionSyntax)
+        {
+            yield break;
+        }
+
+        var right = model.GetTypeInfo(coalesce.Right);
+        if (right.Nullability.FlowState != NullableFlowState.MaybeNull
+            || !SymbolEqualityComparer.Default.Equals(left, right.Type)
+            || (coalesce.Left is IdentifierNameSyntax first && coalesce.Right is IdentifierNameSyntax second
+                && first.Identifier.ValueText == second.Identifier.ValueText
+                && model.GetSymbolInfo(first).Symbol is ILocalSymbol or IParameterSymbol))
+        {
+            yield break;
+        }
+
+        yield return new MutationCandidate.ExpressionSwap(
+            coalesce, Reverse, nameof(NullCoalesceMutator), Reverse(coalesce).NormalizeWhitespace().ToString(), inStatic
+        );
     }
 
-    /// <summary>左辺を落としても型が成立するかの判定</summary>
-    private static bool LeftDroppable(BinaryExpressionSyntax coalesce, SemanticModel model) =>
-        model.GetTypeInfo(coalesce.Left).Type
-            is ITypeSymbol left
-            && left.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T;
+    /// <summary>右結合の入れ子を左辺として括った優先順位の逆転</summary>
+    private static BinaryExpressionSyntax Reverse(ExpressionSyntax expression)
+    {
+        var node = (BinaryExpressionSyntax)expression;
+        var first = node.Right.IsKind(SyntaxKind.CoalesceExpression)
+            ? SyntaxFactory.ParenthesizedExpression(node.Right)
+            : node.Right;
+        return node.WithLeft(first).WithRight(node.Left);
+    }
 }

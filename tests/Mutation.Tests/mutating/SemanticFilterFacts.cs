@@ -137,6 +137,34 @@ public sealed class SemanticFilterFacts
         await Assert.That(candidates.Count(c => c.OperatorName == "NullCoalesceMutator")).IsEqualTo(2);
     }
 
+    /// <summary>両側に値がある入力ではじめて検出する優先順位の逆転</summary>
+    [Test]
+    public async Task Reversed_coalescing_preserves_the_fallback_and_changes_the_both_present_case()
+    {
+        const string source = "#nullable enable\npublic class C { public static string? Pick(string? a, string? b, string? c) => a ?? b ?? c; }";
+        var candidate = Snippet.Collect(source).Select((item, id) => (item, id)).Single(p =>
+            p.item.OperatorName == nameof(NullCoalesceMutator) && p.item.ReplacementText == "(b ?? c) ?? a");
+        await Assert.That(CandidatePatch.ReparsesIdentically(candidate.item)).IsTrue();
+        var (assembly, _) = Snippet.EmitWithSchemata(source);
+        var pick = assembly.GetType("C")!.GetMethod("Pick")!.CreateDelegate<Func<string?, string?, string?, string?>>();
+        await Assert.That(pick("left", "middle", "right")).IsEqualTo("left");
+        assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.Invoke(null, [candidate.id, long.MaxValue]);
+        await Assert.That(pick("left", null, null)).IsEqualTo("left");
+        await Assert.That(pick(null, null, "right")).IsEqualTo("right");
+        await Assert.That(pick("left", "middle", "right")).IsEqualTo("middle");
+    }
+
+    /// <summary>nullable 値型の選択で意味を変える候補への限定</summary>
+    [Test]
+    public async Task Nullable_coalescing_preserves_binding_and_skips_identity_reversal()
+    {
+        const string source = "#nullable enable\nclass C { int? M(int? a, int? b) => a ?? b; string? Id(string? x) => x ?? x; object? Wide(string? s, object? o) => s ?? o; }";
+        var candidates = Snippet.Collect(source).Where(c => c.OperatorName == nameof(NullCoalesceMutator)).ToArray();
+        await Assert.That(candidates.Where(c => c.Target.ToString() == "a ?? b").Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo(["a", "b", "b ?? a"]);
+        await Assert.That(candidates.Any(c => c.ReplacementText is "x ?? x" or "o ?? s")).IsFalse();
+    }
+
     /// <summary>out 引数を持つ呼び出し文に対する除去の抑止</summary>
     [Test]
     public async Task Invocation_statements_with_out_arguments_are_not_removed()

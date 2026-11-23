@@ -67,7 +67,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `ConditionMutator` | 分岐と繰り返しの条件式を定数または否定へ置き換える |
 | `LinqMethodMutator`、`StringMethodMutator`、`MathMethodMutator` | 署名が対称な method の対を入れ替える。仕様は `MethodPairSwaps.cs` の一機構が持つ |
 | `InitializerMutator` | 配列と collection の初期化子を空にする |
-| `NullCoalesceMutator` | null 合体演算子の片側を落とす |
+| `NullCoalesceMutator` | 片側を残す。両辺が同じ型で右辺が null になり得る場合は優先順位も逆転し、両方に値があるときの選択を検査する |
 | `StatementRemover` | 呼び出し文、代入文、増減文を取り除く |
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
 
