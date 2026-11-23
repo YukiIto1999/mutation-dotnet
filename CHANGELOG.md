@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `run --checkpoint` issues a token for explicit continuation with `--resume TOKEN`. It verifies the invocation and captured inputs, rejects finished runs, and preserves interrupted attempt journals. Strict continuation runs fresh controls and rejudges all mutants; it does not inherit verdicts.
+
 ### Changed
 
 - Score policy 2 distinguishes a failing baseline or worker crash from a mutant killed by an identified test. The report correlates runner test IDs with `testFiles`; use `plannedTestIds` rather than `coveredBy` for requested matrix tests.
 - `run` now defaults to `--mode strict`: original and inactive controls, fresh workers, and the full test roster. Use `--mode review` explicitly for coverage selection, resident hosts, or `--with-baseline`; prior-killer ordering is separately opt-in.
+- A full-roster isolated run refuses to report survival or lack of coverage when a mutant changes which test cases are discovered, including additional theory rows.
 - Source-only candidates and schemata emit failures use a single source edit and rebuild the consumer. `reference --list` and `reference --mutant KEY` expose that path directly, including native baseline and mutant test results.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
 - A successful normal build can supply compiler inputs for later incremental builds. An unrecognized evaluation, changed input or mismatched output falls back to a rebuild; this cache does not reuse verdicts.
@@ -28,7 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- A test runner failure is no longer counted as a detection. A worker `Failed` response to a run, a run outcome other than `killed`, `survived` or `hitlimit` (which used to count as a survival), a shared or isolated worker that cannot open its test host, and a missing response that is neither a deadline expiry nor a cancellation used to become `Survived`, `TimedOut` or `Killed`, which the mutation score counted as detected or undetected. They are now `Pending` mutants with `unjudgedBy.runnerFailure` and a `statusReason` that carries the worker's reason; they stay out of the score, `run` prints their count and exits with 3 (`run.state` is `unjudged`), and a changed-line mutant in that state keeps `changed-lines` from passing. A failing test, a probe-count or confirmed deadline `Timeout`, and a worker process that dies while the mutant runs are still `Killed` or `Timeout`, and a cancellation still discards the result of the mutant being tested. Library callers see the new `UnjudgedCause.RunnerFailure` case, `TargetResult.RunnerFailureCount` and `MutationRunResult.RunnerFailureCount`.
+- The native source oracle refuses to judge when a Git-ignored fixture or other ignored input cannot be accounted for. An ignored path under `bin` or `obj` is not assumed to be generated: it must be reproduced at an evaluated output location by the clean baseline build.
+- A failed worker, unknown outcome, failed host initialization or lost response without an attributable test failure leaves the mutant `Pending` with `unjudgedBy.runnerFailure` and a `statusReason`. Pending mutants do not enter the score. The CLI exits with 3 for an otherwise successful but unjudged run; `changed-lines` does not pass a pending changed-line mutant. An identified test failure can still establish `Killed`, and a confirmed deadline can establish `Timeout`. Cancellation discards the in-flight result.
+  Library callers handling all `UnjudgedCause` cases must handle `RunnerFailure`; `TargetResult.RunnerFailureCount` and `MutationRunResult.RunnerFailureCount` report the affected counts.
 - A run in which a target failed before judgement (build, target location, generation or baseline failure) is no longer reported as complete. `run.state` is the new value `failed`, `run.complete` is false, and `run.failedTargets` names the targets, even when no mutant is `Pending`; a cancellation still takes precedence (`interrupted`). The exit status was already 1. Scripts that read `run.state` must accept `failed`. Library callers see `MutationRunResult.FailedTargets`.
 - Both whole-result reconstruction and per-mutant inheritance require the same `ReuseIdentity`: compiler inputs, referenced assemblies, generators, resources, test runtime assets, dotnet host, the complete worker deployment, engine/compiler assemblies, runtime/environment description and structured settings.
   Worker runtimeconfig, deps and dependency files are included, as are test files under `TestResults`.

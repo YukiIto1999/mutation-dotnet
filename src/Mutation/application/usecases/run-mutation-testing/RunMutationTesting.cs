@@ -42,16 +42,25 @@ public sealed class RunMutationTesting(
         var layout = new RunLayout(request.OutputDirectory, request.Selection)
         {
             EvidencePath = request.RecordEvidence ? $"evidence/{Guid.NewGuid():N}" : null,
+            Checkpoint = request.Checkpoint,
         };
         if (RunTargets.Conflict(request.Targets) is { } conflict)
         {
-            Record(request, layout, AbandonAll(request.Targets, conflict), 0, clock);
+            if (request.Checkpoint?.IsResume != true
+                && Record(request, layout, AbandonAll(request.Targets, conflict), 0, clock).IsFailed(out var recordFailure, out _))
+            {
+                return recordFailure;
+            }
+
             return Result.Failed<PipelineFailure>(conflict);
         }
 
         var host = workerRuns.Host;
+        var execution = request.Checkpoint is null
+            ? request.Execution
+            : request.Execution with { CaptureCheckpointInputs = true };
         var located = await mutantSource
-            .PrepareAsync(request.Targets, request.Selection, layout.WorkDirectory, request.Execution, host)
+            .PrepareAsync(request.Targets, request.Selection, layout.WorkDirectory, execution, host)
             .ConfigureAwait(false);
         var buildMs = clock.EndPhase();
         progress(new RunProgress.BuildCompleted(buildMs));
@@ -59,22 +68,67 @@ public sealed class RunMutationTesting(
         {
             var cancelled = cancellation.IsCancellationRequested;
             PipelineFailure cause = cancelled ? new PipelineFailure.Interrupted() : preparationFailure.Failure;
-            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, clock);
-            if (cancelled)
+            if (request.Checkpoint?.IsResume == true)
             {
-                return Result.Succeeded(abandoned);
+                return Result.Failed<PipelineFailure>(cause);
             }
 
-            return preparationFailure;
+            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, clock);
+            return cancelled ? abandoned : preparationFailure;
+        }
+
+        if (AcceptCheckpoint(request.Checkpoint, targets, progress) is { } rejected)
+        {
+            return Result.Failed<PipelineFailure>(rejected);
         }
 
         var session = new PipelineSession(request, layout, host, progress, clock, cancellation);
         var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets)).ConfigureAwait(false);
-        return Result.Succeeded(Record(request, layout, outcomes, buildMs, clock));
+        return Record(request, layout, outcomes, buildMs, clock);
+    }
+
+    /// <summary>検証可能な入力が全対象でそろったときだけ行う再開記録の受理</summary>
+    /// <param name="checkpoint">占有済みの再開記録</param>
+    /// <param name="targets">実行順の準備結果</param>
+    /// <param name="progress">入力を照合してから token を提示する通知先</param>
+    /// <returns>受理できなかった理由。受理したなら不在</returns>
+    private static PipelineFailure? AcceptCheckpoint(
+        IRunCheckpoint? checkpoint,
+        IReadOnlyList<Result<PreparedTarget, PipelineFailure>> targets,
+        Action<RunProgress> progress
+    )
+    {
+        if (checkpoint is null)
+        {
+            return null;
+        }
+
+        var inputs = new string[targets.Count];
+        for (var index = 0; index < targets.Count; index++)
+        {
+            if (targets[index].IsFailed(out var failed, out var prepared))
+            {
+                return failed.Failure;
+            }
+
+            if (prepared.Identity is not { } identity)
+            {
+                return new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
+            }
+
+            inputs[index] = identity.Fingerprint;
+        }
+
+        var failure = checkpoint.AcceptInputs(inputs);
+        if (failure is null)
+        {
+            progress(new RunProgress.CheckpointReady(checkpoint.Token, checkpoint.IsResume, checkpoint.AttemptDirectory));
+        }
+        return failure;
     }
 
     /// <summary>対象ごとの帰結の確定結果への束ねと、報告への書き出し。前の走行の報告は、この走行の報告で置き換わる</summary>
-    private MutationRunResult Record(
+    private Result<MutationRunResult, PipelineFailure> Record(
         RunRequest request,
         RunLayout layout,
         IReadOnlyList<TargetOutcome> outcomes,
@@ -89,7 +143,12 @@ public sealed class RunMutationTesting(
         };
         result = SuiteAggregation.Merge(result, RunTargets.Groups(request.Targets), request.Execution.DetectionMatrix);
         reports.Write(result, ReportRoot(request.Targets), layout.ReportsDirectory);
-        return result;
+        if (request.Checkpoint is { } checkpoint && !result.IsInterrupted && checkpoint.Finish() is { } failure)
+        {
+            return Result.Failed<PipelineFailure>(failure);
+        }
+
+        return Result.Succeeded(result);
     }
 
     /// <summary>全対象に及ぶ準備の失敗の、全対象が判定に至らなかった帰結の列への展開。理由は全対象で同じ</summary>

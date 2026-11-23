@@ -5,11 +5,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>基準経路が複写する source の、git の作業木からの特定</summary>
-/// <remarks>
-/// 追跡中の file と、無視されていない未追跡の file を、作業木の現在の内容で写す。
-/// 無視された file(build の成果物を含む)と `.git` は写さない
-/// </remarks>
+/// <summary>基準経路の作業木における入力候補と無視された path の特定</summary>
 internal static class GitFiles
 {
     /// <summary>directory を含む git の作業木の root</summary>
@@ -29,27 +25,35 @@ internal static class GitFiles
             : Result.Failed(new ReferenceFailure("roots", $"{directory} を含む git の作業木を特定できない"));
     }
 
-    /// <summary>root の下の、追跡中の file と無視されていない未追跡の file の相対 path</summary>
-    /// <remarks>作業木から消した追跡中の file も列に残るので、存在の確認は複写側が行う</remarks>
+    /// <summary>複写候補の file と省略の根拠が必要な無視 path の列挙</summary>
+    /// <remarks>複写候補には作業木で削除済みの追跡 file も含まれる</remarks>
     /// <param name="root">git の作業木の中の directory</param>
-    /// <returns>root からの相対 path の列か、git の失敗</returns>
-    public static Result<IReadOnlyList<string>, ReferenceFailure> List(string root)
+    /// <returns>root 相対の複写候補と無視 path の組か git の失敗</returns>
+    public static Result<(string[] Files, string[] Ignored), ReferenceFailure> List(string root)
     {
-        // 作業木の root でない directory で実行した ls-files は、その directory の下だけを相対 path で返す
         var run = Run(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
         if (run.IsFailed(out var failed, out var output))
         {
             return failed;
         }
 
-        IReadOnlyList<string> files = output
+        // 照合できない directory の中身を列挙しないため無視対象は directory 単位
+        var ignoredRun = Run(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]);
+        return ignoredRun.IsFailed(out var ignoredFailed, out var ignored)
+            ? Result.Failed(ignoredFailed.Failure)
+            : Result.Succeeded((Paths(output), Paths(ignored)));
+    }
+
+    /// <summary>Git の出力から得た一意な相対 path の順序付き列</summary>
+    /// <param name="output">NUL で区切られた path の出力</param>
+    /// <returns>実行環境の区切りを使う path の列</returns>
+    private static string[] Paths(string output) =>
+        output
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(name => name.Replace('/', Path.DirectorySeparatorChar))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
-        return Result.Succeeded(files);
-    }
 
     /// <summary>git の一 command の実行と標準出力の取得</summary>
     private static Result<string, ReferenceFailure> Run(string workingDirectory, IReadOnlyList<string> arguments)

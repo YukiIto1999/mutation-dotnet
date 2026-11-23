@@ -40,18 +40,28 @@ public static class CompilationFingerprint
     /// <param name="testAssemblyPath">テスト assembly の絶対 path。その directory の内容を閉包に含める</param>
     /// <param name="changes">差分運用の基点から変わった行。差分運用でなければ不在</param>
     /// <param name="selection">差分運用で選んだ変異候補の範囲を見分ける鍵。差分運用でなければ空</param>
+    /// <param name="checkpointGraph">再開の照合で対象とテストと参照先の入力を全て確認するための graph。判定の継承には不在</param>
     /// <returns>閉包の同一性と全体の指紋の対。入力を読めなければ不在</returns>
     public static ReuseIdentity? Compute(
         RunClosure run,
         CscInvocation invocation,
         string testAssemblyPath,
         ChangedLines? changes,
-        string selection
+        string selection,
+        TargetGraph? checkpointGraph = null
     )
     {
+        if (checkpointGraph is { UnbuiltProjects.Count: > 0 })
+        {
+            return null;
+        }
+
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
-        var compile = InputClosure.Describe(InputClosure.CompileInputs(arguments, invocation.Arguments, baseDirectory));
+        var inputs = checkpointGraph is null
+            ? InputClosure.CompileInputs(arguments, invocation.Arguments, baseDirectory)
+            : CheckpointInputs(checkpointGraph);
+        var compile = InputClosure.Describe(inputs);
         var tests = InputClosure.TestClosure(testAssemblyPath, run.OwnedDirectory);
         if (compile is null || tests is null)
         {
@@ -64,6 +74,15 @@ public static class CompilationFingerprint
             InputClosure.Sha256Of(string.Join('\n', closure, ChangedRanges(arguments, changes), selection))
         );
     }
+
+    /// <summary>再開時に内容を照合する project graph の入力の昇順列挙</summary>
+    /// <param name="graph">全参照先の compiler 入力を確認できた graph</param>
+    /// <returns>対象とテストと参照先の既知の入力 file の重複のない列</returns>
+    private static IEnumerable<string> CheckpointInputs(TargetGraph graph) =>
+        graph.Upstream.Prepend(graph.Test).Prepend(graph.Target)
+            .SelectMany(project => project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
 
     /// <summary>対象のソースごとの変わった行の範囲の記述。内容が変わっていないソースは含めない</summary>
     private static string ChangedRanges(CSharpCommandLineArguments arguments, ChangedLines? changes) =>

@@ -76,7 +76,7 @@ public static class TimingsReport
         new
         {
             name = target.Name,
-            failed = false,
+            failed = target.BaselineFailure is not null || target.Suites.Any(suite => suite.BaselineFailure is not null),
             mutants = target.Mutants.Count,
             tests = target.Tests.Count,
             score = target.DetectedCount + target.UndetectedCount == 0

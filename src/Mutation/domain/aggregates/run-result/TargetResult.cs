@@ -26,6 +26,9 @@ public sealed record TargetResult(
     /// <summary>不活性な基準実行で変異を通過したテストの観測</summary>
     public CoverageMap? Coverage { get; init; }
 
+    /// <summary>単体検査の判定とは別に残す schemata の基準実行失敗</summary>
+    public PipelineFailure? BaselineFailure { get; init; }
+
     /// <summary>変異を生成した対象の compile の記録。別の compile の変異は集約しない</summary>
     public CscInvocation? Subject { get; init; }
 

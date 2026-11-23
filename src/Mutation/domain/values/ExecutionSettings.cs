@@ -34,6 +34,9 @@ public sealed record ExecutionSettings(
     /// <summary>基準実行に使う worker 数。strict は発見の順を一つの host で保つため 1</summary>
     public int BaselineConcurrency => Mode == VerificationMode.Strict ? 1 : Concurrency;
 
+    /// <summary>判定の継承でなく再開の照合に使う入力指紋の捕捉</summary>
+    internal bool CaptureCheckpointInputs { get; init; }
+
     /// <summary>判定を左右する検査の方式の、再利用の同一性へ畳む名前</summary>
     /// <remarks>方式の違う走行の判定を互いに継承しないよう、同一性の入力に含める</remarks>
     public string Policy => (Mode, PriorKillersFirst) switch

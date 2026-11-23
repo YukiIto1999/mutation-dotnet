@@ -72,15 +72,16 @@ public sealed class XunitTestHost : ITestHost
     public IReadOnlyList<string> Discover() => order;
 
     /// <inheritdoc />
-    public WorkerResponse Baseline(IReadOnlyList<string> testIds)
+    public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
+        var testIds = request.TestIds;
         if (TestSelection.Problem(testIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
         }
 
         accessor.StartCoverage();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName);
+        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage);
         var sink = new CoverageSink(ledger);
         controller.RunTests(testIds.Select(id => byId[id]).ToList(), sink, executionOptions);
         sink.Finished.Wait();

@@ -17,7 +17,14 @@ internal static class SuiteTestEvidence
             if (ids[index] is { } id && suite.Detections.TryGetValue(id, out var row))
             {
                 Append(planned, row.Planned, start);
-                Append(failed, row.Failed, start);
+                if (suite.Verdicts.GetValueOrDefault(id) is MutantVerdict.Killed)
+                {
+                    Append(failed, row.Failed, start);
+                }
+                else if (row.Failed.Count > 0)
+                {
+                    missingSuites.Add(suite.Name);
+                }
                 Append(notRun, row.NotRun, start);
                 missingSuites.AddRange(row.MissingSuites);
             }

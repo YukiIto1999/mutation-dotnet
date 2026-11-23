@@ -22,6 +22,13 @@ public interface IReferenceWorkspaces
     /// <returns>写し直した配置か失敗</returns>
     Result<ReferenceLayout, ReferenceFailure> Materialize(ReferenceLayout layout);
 
+    /// <summary>省略した無視対象が元の隔離 build で再生成されたかの照合</summary>
+    /// <param name="layout">元の作業木と成功した build の作業領域の対応</param>
+    /// <param name="binlog">隔離した元の build の評価を持つ binlog</param>
+    /// <param name="output">基準経路の報告の出力 directory</param>
+    /// <returns>無視対象を安全に省略できなければ入力の失敗</returns>
+    ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog, string output);
+
     /// <summary>作業領域の文書への単体変異の編集の適用。文書の内容が候補の列挙時と同じことを確かめる</summary>
     /// <param name="layout">作業領域の配置</param>
     /// <param name="mutant">適用する候補</param>

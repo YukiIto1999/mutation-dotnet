@@ -8,7 +8,7 @@ using Mutation.Domain;
 namespace Mutation.Infrastructure.Workers;
 
 /// <summary>worker process 一つとの一行 JSON のやり取り</summary>
-public sealed class WorkerClient : IDisposable
+public sealed partial class WorkerClient : IDisposable
 {
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
@@ -31,21 +31,31 @@ public sealed class WorkerClient : IDisposable
     /// <summary>実 stdout の回収と目印の待ち合わせ</summary>
     private readonly WorkerOutputBuffer output = new();
 
-    /// <summary>有効にした走行だけに残す、この worker 専用の要求と応答の時系列</summary>
-    private StreamWriter? evidence;
+    /// <summary>要求された走行だけのプロトコル証跡の保存先 directory</summary>
+    private readonly string? evidenceDirectory;
+
+    /// <summary>初回の要求で決めるこの worker 専用の証跡 file</summary>
+    private string? evidencePath;
 
     /// <summary>送った指示の連番。目印との突き合わせに使う値</summary>
     private int sequence;
 
+    /// <summary>専用 pipe での往復に必要な資源を引き取る構築</summary>
+    /// <param name="process">起動済みの worker</param>
+    /// <param name="requestPipe">要求を送る側の pipe</param>
+    /// <param name="responsePipe">応答を読む側の pipe</param>
+    /// <param name="evidenceDirectory">証跡を求める場合の保存先</param>
     private WorkerClient(
         Process process,
         AnonymousPipeServerStream requestPipe,
-        AnonymousPipeServerStream responsePipe
+        AnonymousPipeServerStream responsePipe,
+        string? evidenceDirectory
     )
     {
         this.process = process;
         this.requestPipe = requestPipe;
         this.responsePipe = responsePipe;
+        this.evidenceDirectory = evidenceDirectory;
         requestWriter = new StreamWriter(requestPipe, new UTF8Encoding(false)) { AutoFlush = true };
         responseReader = new StreamReader(responsePipe, new UTF8Encoding(false));
     }
@@ -99,15 +109,9 @@ public sealed class WorkerClient : IDisposable
 
         requestPipe.DisposeLocalCopyOfClientHandle();
         responsePipe.DisposeLocalCopyOfClientHandle();
-        var client = new WorkerClient(process, requestPipe, responsePipe);
+        var client = new WorkerClient(process, requestPipe, responsePipe, host.EvidenceDirectory);
         try
         {
-            if (host.EvidenceDirectory is { } directory)
-            {
-                Directory.CreateDirectory(directory);
-                client.evidence = new StreamWriter(Path.Combine(directory, $"{process.Id}-{Guid.NewGuid():N}.jsonl")) { AutoFlush = true };
-            }
-
             client.StartDraining();
         }
         catch
@@ -118,78 +122,95 @@ public sealed class WorkerClient : IDisposable
         return client;
     }
 
-    /// <summary>指示の送信と応答の待機。時間切れか取り消しなら process を殺した上での不在</summary>
+    /// <summary>一件の要求と応答の交換</summary>
     /// <param name="request">送る指示</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら応答を待たずに process を殺す</param>
-    /// <returns>応答と、その処理中に worker が実 stdout へ書いた行</returns>
-    public async Task<WorkerExchange> SendAsync(WorkerRequest request, TimeSpan timeout, CancellationToken cancellation = default)
+    /// <returns>応答の観測または証跡の保存失敗を伴う交換結果</returns>
+    public Task<WorkerExchange> SendAsync(WorkerRequest request, TimeSpan timeout, CancellationToken cancellation = default) =>
+        evidenceDirectory is { } directory
+            ? SendWithEvidenceAsync(directory, request, timeout, cancellation)
+            : ExchangeAsync(request, timeout, null, cancellation);
+
+    /// <summary>専用 pipe での要求と応答の交換</summary>
+    /// <param name="request">worker に送る指示</param>
+    /// <param name="timeout">応答を待つ上限</param>
+    /// <param name="cancellation">待つ間に process を止める取り消しの要求</param>
+    /// <param name="writer">この交換の証跡の書き込み口</param>
+    /// <returns>応答または停止の観測を含む交換結果</returns>
+    private async Task<WorkerExchange> ExchangeAsync(
+        WorkerRequest request,
+        TimeSpan timeout,
+        StreamWriter? writer,
+        CancellationToken cancellation
+    )
     {
-        var mySequence = Interlocked.Increment(ref sequence);
+        var seq = Interlocked.Increment(ref sequence);
         var json = JsonSerializer.Serialize(request, Serializer);
-        await (evidence?.WriteLineAsync($"{{\"seq\":{mySequence},\"request\":{json}}}") ?? Task.CompletedTask).ConfigureAwait(false);
+        if (
+            writer is not null
+            && await WriteEvidenceAsync(writer, $"{{\"seq\":{seq},\"request\":{json}}}", flush: true).ConfigureAwait(false) is { } writeFailure
+        )
+        {
+            return new WorkerExchange(null, output.Take()) { EvidenceFailure = writeFailure };
+        }
+
+        string? stop = null;
         try
         {
             await requestWriter.WriteLineAsync(json).ConfigureAwait(false);
         }
         catch (IOException)
         {
-            await RecordStopAsync(mySequence, "broken-pipe").ConfigureAwait(false);
-            return new WorkerExchange(null, output.Take());
+            stop = "broken-pipe";
         }
 
-        string? line;
-        try
+        string? line = null;
+        var expired = false;
+        if (stop is null)
         {
-            line = await responseReader.ReadLineAsync(CancellationToken.None).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
-        {
-            var expired = error is TimeoutException && !cancellation.IsCancellationRequested;
-            var reason = (expired, cancellation.IsCancellationRequested) switch
+            try
             {
-                (true, _) => "deadline",
-                (_, true) => "cancelled",
-                _ => "broken-pipe",
-            };
-            await RecordStopAsync(mySequence, reason).ConfigureAwait(false);
-            Kill();
-            return new WorkerExchange(null, output.Take(), DeadlineExpired: expired);
+                line = await responseReader.ReadLineAsync(CancellationToken.None).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
+                if (line is not null)
+                {
+                    await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
+                }
+            }
+            catch (TimeoutException) when (line is not null)
+            {
+                // stdout の区切りがなくても判定の根拠は専用 pipe のテスト結果に限る
+            }
+            catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
+            {
+                (stop, expired) = StopReason(error, cancellation.IsCancellationRequested);
+                Kill();
+            }
         }
 
-        if (line is null)
+        var response = stop is null && line is not null ? Parse(line) : null;
+        if (
+            writer is not null
+            && await WriteOutcomeAsync(writer, seq, response is not null, line, stop).ConfigureAwait(false) is { } recordFailure
+        )
         {
-            await RecordStopAsync(mySequence, "end-of-stream").ConfigureAwait(false);
-            return new WorkerExchange(null, output.Take());
+            return new WorkerExchange(null, output.Take()) { EvidenceFailure = recordFailure };
         }
 
-        try
-        {
-            await output.Completion(mySequence).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            // stdout の区切りがなくても判定の根拠は専用 pipe のテスト結果に限る。
-        }
-        catch (OperationCanceledException)
-        {
-            Kill();
-            await RecordStopAsync(mySequence, "cancelled").ConfigureAwait(false);
-            return new WorkerExchange(null, output.Take());
-        }
-        var response = Parse(line);
-        if (evidence is not null)
-        {
-            await evidence.WriteLineAsync(response is null
-                ? $"{{\"seq\":{mySequence},\"stop\":\"invalid-response\"}}"
-                : $"{{\"seq\":{mySequence},\"response\":{line}}}").ConfigureAwait(false);
-        }
-        return new WorkerExchange(response, output.Take());
+        return new WorkerExchange(response, output.Take(), DeadlineExpired: expired);
     }
 
-    /// <summary>実際の応答を得られなかった指示の停止理由</summary>
-    private Task RecordStopAsync(int seq, string reason) =>
-        evidence?.WriteLineAsync($"{{\"seq\":{seq},\"stop\":\"{reason}\"}}") ?? Task.CompletedTask;
+    /// <summary>応答を中断した原因を示す証跡の値</summary>
+    /// <param name="error">応答または stdout の待機の失敗</param>
+    /// <param name="cancelled">呼び出し側が取り消したか</param>
+    /// <returns>停止の理由と応答の期限切れの有無</returns>
+    private static (string Reason, bool Expired) StopReason(Exception error, bool cancelled) =>
+        (cancelled, error is TimeoutException) switch
+        {
+            (true, _) => ("cancelled", false),
+            (_, true) => ("deadline", true),
+            _ => ("broken-pipe", false),
+        };
 
     /// <summary>process の即時停止</summary>
     public void Kill()
@@ -211,8 +232,15 @@ public sealed class WorkerClient : IDisposable
     public void Dispose()
     {
         Kill();
-        evidence?.Dispose();
-        requestWriter.Dispose();
+        try
+        {
+            requestWriter.Dispose();
+        }
+        catch (IOException)
+        {
+            // 停止した worker の pipe は判定の根拠にならないため閉じる際の切断は無害
+        }
+
         responseReader.Dispose();
         requestPipe.Dispose();
         responsePipe.Dispose();

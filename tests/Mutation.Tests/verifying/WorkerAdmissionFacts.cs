@@ -18,7 +18,9 @@ public sealed class WorkerAdmissionFacts
     [Arguments(0, 1L, 100L, true)]
     [Arguments(1, -1L, -1L, true)]
     [Arguments(1, 100L, -1L, false)]
-    [Arguments(1, 100L, 100L, true)]
+    [Arguments(1, 150L, 100L, false)]
+    [Arguments(1, 200L, 100L, true)]
+    [Arguments(2, 250L, 100L, false)]
     [Arguments(1, 99L, 100L, false)]
     public async Task Lanes_overlap_only_with_measured_room(int running, long available, long peak, bool admits)
     {

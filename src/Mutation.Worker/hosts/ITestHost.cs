@@ -13,10 +13,10 @@ public interface ITestHost : IDisposable
     /// <returns>発見したテストの重複のない一意識別子</returns>
     IReadOnlyList<string> Discover();
 
-    /// <summary>被覆収集モードでのテスト実行</summary>
-    /// <param name="testIds">対象にするテストの一意識別子の列</param>
-    /// <returns>要求順の全テストの結果と、隔離が要る変異の連番。要求か観測に異常があれば失敗</returns>
-    WorkerResponse Baseline(IReadOnlyList<string> testIds);
+    /// <summary>テストの無変異対照の実行</summary>
+    /// <param name="request">対象テストの順序と被覆の帰属方法の指定</param>
+    /// <returns>要求順の全テストの結果。帰属させない被覆は実行全体の観測。不正な要求や観測では失敗</returns>
+    WorkerResponse Baseline(WorkerRequest.Baseline request);
 
     /// <summary>一変異を活性化した選択テストの実行</summary>
     /// <param name="request">変異と対象テストと打ち切り方の指示</param>

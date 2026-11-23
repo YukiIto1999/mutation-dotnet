@@ -7,7 +7,8 @@ namespace Mutation.Application;
 /// <param name="snapshots">保存と継承の port</param>
 public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
 {
-    /// <summary>全変異の判定の確定。判定の確定ごとに追記し、最後に次回の継承元として保存する</summary>
+    /// <summary>変異の判定の確定と確定ごとの追記</summary>
+    /// <remarks>後続の検査がある場合は追記を残し最終保存は呼び出し側の責務</remarks>
     /// <param name="request">判定確定に要る入力一式</param>
     /// <returns>変異ごとの判定と実行の記録</returns>
     public async Task<OrchestrationResult> ExecuteAsync(VerificationRequest request)
@@ -59,7 +60,11 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
         }
 
         var verdicts = VerdictMerge.Merge(request.CompileErrorIds, schedule, inherited, executed.Verdicts);
-        journal.Commit(SaveRequest(request, verdicts));
+        if (!request.DeferSnapshot)
+        {
+            journal.Commit(SaveRequest(request, verdicts));
+        }
+
         return new OrchestrationResult(verdicts, executed.Timings, executed.WorkerRestarts, executed.Detections);
     }
 
@@ -179,4 +184,8 @@ public sealed record VerificationRequest(
     string SnapshotPath,
     Action<RunProgress> Progress,
     CancellationToken Cancellation
-);
+)
+{
+    /// <summary>後続の検査が最終保存する場合の追記の保持</summary>
+    public bool DeferSnapshot { get; init; }
+}

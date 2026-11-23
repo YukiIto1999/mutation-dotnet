@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Protocol;
 
 namespace Mutation.Worker;
@@ -18,28 +19,38 @@ public sealed class BaselineLedger
     /// <summary>テストの一意識別子から観測の累積への対応</summary>
     private readonly Dictionary<string, Entry> entries;
 
-    /// <summary>テスト境界の外で観測した変異の連番</summary>
+    /// <summary>テストに帰属させない観測で得た変異の連番</summary>
     private readonly HashSet<int> ambient = [];
 
     /// <summary>テスト結果の外で観測した異常の理由</summary>
     private readonly List<string> faults = [];
 
+    /// <summary>対照の一括実行を測る起点。テストへの帰属を採る場合は不在</summary>
+    private readonly long? batchStarted;
+
     /// <summary>要求したテスト列に対する台帳の構築</summary>
     /// <param name="accessor">変異 assembly の切替クラスへの操作</param>
     /// <param name="requested">要求したテストの一意識別子の列。重複のない検査済みの列</param>
     /// <param name="displayName">一意識別子からテストの表示名への対応</param>
-    public BaselineLedger(SwitchAccessor accessor, IReadOnlyList<string> requested, Func<string, string> displayName)
+    /// <param name="attributeCoverage">開始と結果の境界を使ってテストへの被覆の帰属を採る指定</param>
+    public BaselineLedger(
+        SwitchAccessor accessor,
+        IReadOnlyList<string> requested,
+        Func<string, string> displayName,
+        bool attributeCoverage
+    )
     {
         this.accessor = accessor;
         this.requested = requested;
         entries = requested.ToDictionary(id => id, id => new Entry(displayName(id)), StringComparer.Ordinal);
+        batchStarted = attributeCoverage ? null : Stopwatch.GetTimestamp();
     }
 
     /// <summary>テスト一件の開始の記録。それまでの観測はテスト境界の外に帰属させる</summary>
     /// <param name="testId">開始したテストの一意識別子</param>
     public void Start(string testId)
     {
-        if (Lookup(testId) is null)
+        if (Lookup(testId) is null || batchStarted is not null)
         {
             return;
         }
@@ -60,11 +71,37 @@ public sealed class BaselineLedger
         }
 
         entry.Ms += ms;
-        entry.Hits.UnionWith(accessor.DrainHits());
-        var staticHits = accessor.DrainStaticHits();
-        entry.StaticHits.UnionWith(staticHits);
-        ambient.UnionWith(staticHits);
+        if (batchStarted is null)
+        {
+            AttributeCoverage(entry);
+        }
+
+        RecordOutcome(entry, state);
+    }
+
+    /// <summary>テスト境界内の観測の帰属</summary>
+    /// <param name="entry">観測したテストの集計先</param>
+    private void AttributeCoverage(Entry entry)
+    {
+        if (accessor.DrainHits() is { Length: > 0 } hits)
+        {
+            (entry.Hits ??= []).UnionWith(hits);
+        }
+
+        if (accessor.DrainStaticHits() is { Length: > 0 } staticHits)
+        {
+            (entry.StaticHits ??= []).UnionWith(staticHits);
+            ambient.UnionWith(staticHits);
+        }
+
         entry.ProbeCount += accessor.TakeHitCount();
+    }
+
+    /// <summary>既に得た結果を消さない完了状態の記録</summary>
+    /// <param name="entry">観測したテストの集計先</param>
+    /// <param name="state">終了時の状態。不在なら結果を得られなかった観測</param>
+    private static void RecordOutcome(Entry entry, TestResultKind? state)
+    {
         switch (state)
         {
             case TestResultKind.Passed:
@@ -76,6 +113,9 @@ public sealed class BaselineLedger
             case TestResultKind.Skipped:
                 entry.Skipped++;
                 break;
+            default:
+                entry.Incomplete = true;
+                break;
         }
     }
 
@@ -83,7 +123,7 @@ public sealed class BaselineLedger
     /// <param name="reason">異常の内容</param>
     public void Fault(string reason) => faults.Add(reason);
 
-    /// <summary>実行の終わりに残った観測のテスト境界の外への帰属</summary>
+    /// <summary>個々のテストへ帰属させなかった残りの被覆の取り込み</summary>
     public void Finish() => DrainAmbient();
 
     /// <summary>台帳からの baseline の応答の組み立て</summary>
@@ -97,6 +137,7 @@ public sealed class BaselineLedger
             );
         }
 
+        var batchMs = batchStarted is { } started ? Stopwatch.GetElapsedTime(started).TotalMilliseconds : (double?)null;
         var results = requested
             .Select(id =>
             {
@@ -107,14 +148,14 @@ public sealed class BaselineLedger
                     entry.Name,
                     entry.Ms,
                     status == WorkerContract.StatusPassed,
-                    entry.Hits.ToArray(),
+                    entry.Hits?.ToArray() ?? [],
                     entry.ProbeCount,
-                    entry.StaticHits.ToArray(),
+                    entry.StaticHits?.ToArray() ?? [],
                     status
                 );
             })
             .ToArray();
-        return new WorkerResponse.Baselined(results, ambient.ToArray());
+        return new WorkerResponse.Baselined(results, ambient.ToArray(), batchMs);
     }
 
     /// <summary>要求したテストの累積。要求外なら異常として記録して不在</summary>
@@ -129,7 +170,7 @@ public sealed class BaselineLedger
         return null;
     }
 
-    /// <summary>テスト境界の外の観測の取り込み</summary>
+    /// <summary>まだ帰属させていない被覆の取り込み</summary>
     private void DrainAmbient()
     {
         ambient.UnionWith(accessor.DrainHits());
@@ -150,19 +191,25 @@ public sealed class BaselineLedger
 
         public int Skipped { get; set; }
 
+        /// <summary>結果を得られなかった終了の観測</summary>
+        public bool Incomplete { get; set; }
+
         public long ProbeCount { get; set; }
 
-        public HashSet<int> Hits { get; } = [];
+        /// <summary>このテストの境界内で通った変異の連番</summary>
+        public HashSet<int>? Hits { get; set; }
 
-        public HashSet<int> StaticHits { get; } = [];
+        /// <summary>このテストに帰属する静的初期化で通った変異の連番</summary>
+        public HashSet<int>? StaticHits { get; set; }
 
-        /// <summary>累積した結果の種別。一件でも失敗なら失敗、失敗がなく skip があれば skip、成功だけなら成功、結果がなければ未実行</summary>
+        /// <summary>失敗や欠落を後続の成功で隠さない集計結果</summary>
         public string Status() =>
-            (Failed, Skipped, Passed) switch
+            (Failed, Skipped, Incomplete, Passed) switch
             {
-                ( > 0, _, _) => WorkerContract.StatusFailed,
-                (_, > 0, _) => WorkerContract.StatusSkipped,
-                (_, _, > 0) => WorkerContract.StatusPassed,
+                ( > 0, _, _, _) => WorkerContract.StatusFailed,
+                (_, > 0, _, _) => WorkerContract.StatusSkipped,
+                (_, _, true, _) => WorkerContract.StatusNotRun,
+                (_, _, _, > 0) => WorkerContract.StatusPassed,
                 _ => WorkerContract.StatusNotRun,
             };
     }

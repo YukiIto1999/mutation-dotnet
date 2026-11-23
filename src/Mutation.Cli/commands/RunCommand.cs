@@ -33,6 +33,8 @@ public static class RunCommand
     /// <param name="framework">-f, テスト project の target framework。複数は `,` 区切り</param>
     /// <param name="mode">strict は変異ごとに新しい process で全名簿を検証、review は被覆による選択と host 再利用を許す</param>
     /// <param name="priorKillersFirst">review でテスト間の独立性を利用者が保証し、前の検出テストを優先するか</param>
+    /// <param name="checkpoint">中断時に明示的に再開できる走行の開始</param>
+    /// <param name="resume">同じ引数で再開する未完了の走行の token。保存済みの判定は継承せず全件を再判定</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
         string[] project,
@@ -53,7 +55,9 @@ public static class RunCommand
         bool evidence = false,
         string[]? framework = null,
         string mode = "strict",
-        bool priorKillersFirst = false
+        bool priorKillersFirst = false,
+        bool checkpoint = false,
+        string? resume = null
     )
     {
         if (project.Length == 0 || testProject.Length == 0 || (project.Length != 1 && project.Length != testProject.Length))
@@ -71,6 +75,12 @@ public static class RunCommand
             return 1;
         }
 
+        if ((checkpoint && resume is not null) || (withBaseline && (checkpoint || resume is not null)))
+        {
+            await Console.Error.WriteLineAsync("--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。").ConfigureAwait(false);
+            return 1;
+        }
+
         var verification = mode == "strict" ? VerificationMode.Strict : VerificationMode.Review;
         var targets = Targets(project, testProject, configuration, framework ?? []);
         var request = new RunRequest(
@@ -80,6 +90,25 @@ public static class RunCommand
             Path.GetFullPath(output),
             withBaseline
         ) { RecordEvidence = evidence };
+        return await ExecuteAsync(request, breakAt, checkpoint, resume).ConfigureAwait(false);
+    }
+
+    private static async Task<int> ExecuteAsync(RunRequest request, double breakAt, bool checkpoint, string? resume)
+    {
+        IRunCheckpoint? opened = null;
+        if (checkpoint || resume is not null)
+        {
+            var opening = BuildCore.OpenCheckpoint(request, BitConverter.DoubleToInt64Bits(breakAt), resume);
+            if (opening.IsFailed(out var unavailable, out opened))
+            {
+                await Console.Error.WriteLineAsync(FailureLines.Describe(unavailable.Failure)).ConfigureAwait(false);
+                return 1;
+            }
+
+            request = request with { Checkpoint = opened };
+        }
+
+        using var runCheckpoint = opened;
         using var termination = new TerminationSignals();
         var outcome = await BuildCore
             .Create()
@@ -88,7 +117,7 @@ public static class RunCommand
         if (outcome.IsFailed(out var failed, out var result))
         {
             await Console.Error.WriteLineAsync(FailureLines.Describe(failed.Failure)).ConfigureAwait(false);
-            return 1;
+            return failed.Failure is PipelineFailure.Interrupted ? termination.ExitCode ?? InterruptedWithoutSignal : 1;
         }
 
         await Console.Out.WriteAsync(ConsoleSummary.Render(result)).ConfigureAwait(false);

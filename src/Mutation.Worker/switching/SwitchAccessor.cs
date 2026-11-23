@@ -40,7 +40,6 @@ public sealed class SwitchAccessor
         takeHitCount = Bind<Func<long>>(type, "TakeHitCount");
         takeHitLimitTripped = Bind<Func<bool>>(type, "TakeHitLimitTripped");
         takeReached = Bind<Func<bool>>(type, "TakeReached");
-        CanActivate = true;
     }
 
     /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>
@@ -54,9 +53,6 @@ public sealed class SwitchAccessor
         takeHitLimitTripped = () => false;
         takeReached = () => false;
     }
-
-    /// <summary>変異を活性化できるか。元の assembly の対照では偽</summary>
-    public bool CanActivate { get; }
 
     /// <summary>読み込んだ assembly に応じた切替クラスへの操作の束ね</summary>
     /// <remarks>

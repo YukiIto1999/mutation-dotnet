@@ -16,6 +16,7 @@ public sealed class Fingerprints : IFingerprints
         CscInvocation invocation,
         string testAssemblyPath,
         ChangedLines? changes,
-        string selection
-    ) => CompilationFingerprint.Compute(run, invocation, testAssemblyPath, changes, selection);
+        string selection,
+        TargetGraph? checkpointGraph = null
+    ) => CompilationFingerprint.Compute(run, invocation, testAssemblyPath, changes, selection, checkpointGraph);
 }

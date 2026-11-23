@@ -32,8 +32,10 @@ public abstract record WorkerResponse
 
     /// <summary>baseline に応える被覆収集の結果</summary>
     /// <param name="Tests">観測した全テストの結果</param>
-    /// <param name="Ambient">テスト境界の外に観測された変異の連番</param>
-    public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient) : WorkerResponse;
+    /// <param name="Ambient">テストに帰属させない観測で得た変異の連番</param>
+    /// <param name="BatchMs">対照の一括実行全体で観測した所要時間。テストごとの被覆収集では不在</param>
+    public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient, double? BatchMs = null)
+        : WorkerResponse;
 
     /// <summary>run に応える検査の結末</summary>
     /// <remarks>

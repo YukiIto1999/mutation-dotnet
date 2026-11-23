@@ -172,6 +172,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,
+        VerificationMode mode,
         CancellationToken cancellation
     )
     {
@@ -236,6 +237,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <inheritdoc />
     public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SilentJournal();
+
+    /// <summary>追記を使わない最終保存の要求</summary>
+    public List<SnapshotSaveRequest> Saved { get; } = [];
+
+    /// <inheritdoc />
+    public void Save(SnapshotSaveRequest final) => Saved.Add(final);
 
     /// <inheritdoc />
     public void Write(MutationRunResult result, string projectRoot, string reportsDirectory)

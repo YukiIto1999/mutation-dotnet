@@ -13,7 +13,7 @@ public sealed class BaselineLedgerFacts
     [Test]
     public async Task Every_requested_test_gets_exactly_one_qualified_result()
     {
-        var ledger = new BaselineLedger(Inert(), ["pass", "fail", "skip", "absent"], id => $"T.{id}");
+        var ledger = new BaselineLedger(Inert(), ["pass", "fail", "skip", "absent"], id => $"T.{id}", attributeCoverage: true);
 
         ledger.Start("fail");
         ledger.Settle("fail", 3, TestResultKind.Failed);
@@ -34,7 +34,7 @@ public sealed class BaselineLedgerFacts
     [Test]
     public async Task Failure_is_not_erased_by_a_later_pass()
     {
-        var ledger = new BaselineLedger(Inert(), ["row"], id => id);
+        var ledger = new BaselineLedger(Inert(), ["row"], id => id, attributeCoverage: true);
 
         ledger.Settle("row", 1, TestResultKind.Failed);
         ledger.Settle("row", 1, TestResultKind.Passed);
@@ -42,14 +42,31 @@ public sealed class BaselineLedgerFacts
         await Assert.That(((WorkerResponse.Baselined)ledger.Response()).Tests[0].Status).IsEqualTo(WorkerContract.StatusFailed);
     }
 
+    /// <summary>結果が欠けた実行を後続の成功で置き換えないことの検査</summary>
+    /// <returns>対照の結果の検査</returns>
+    [Test]
+    public async Task Incomplete_batch_result_is_not_erased_by_a_later_pass()
+    {
+        var ledger = new BaselineLedger(Inert(), ["row"], id => id, attributeCoverage: false);
+
+        ledger.Settle("row", 0, null);
+        ledger.Settle("row", 1, TestResultKind.Passed);
+        ledger.Finish();
+
+        var response = (WorkerResponse.Baselined)ledger.Response();
+        await Assert.That(response.Tests[0].Status).IsEqualTo(WorkerContract.StatusNotRun);
+        await Assert.That(response.Tests[0].Passed).IsFalse();
+        await Assert.That(response.BatchMs).IsNotNull();
+    }
+
     /// <summary>要求外のテストの結果やテスト結果の外の異常は baseline 全体の失敗になること</summary>
     [Test]
     public async Task Unrequested_result_or_fault_fails_the_baseline()
     {
-        var unrequested = new BaselineLedger(Inert(), ["a"], id => id);
+        var unrequested = new BaselineLedger(Inert(), ["a"], id => id, attributeCoverage: true);
         unrequested.Settle("a", 1, TestResultKind.Passed);
         unrequested.Settle("x", 1, TestResultKind.Passed);
-        var faulted = new BaselineLedger(Inert(), ["a"], id => id);
+        var faulted = new BaselineLedger(Inert(), ["a"], id => id, attributeCoverage: true);
         faulted.Settle("a", 1, TestResultKind.Passed);
         faulted.Fault("ITestCollectionCleanupFailure: boom");
 
@@ -73,7 +90,7 @@ public sealed class BaselineLedgerFacts
         }
 
         await Assert.That(ordinary).IsNotNull();
-        await Assert.That(SwitchAccessor.Bind(plain, original: true).CanActivate).IsFalse();
+        await Assert.That(SwitchAccessor.Bind(plain, original: true).TakeReached()).IsFalse();
     }
 
     /// <summary>元の assembly の対照に使う、何も観測しない切替への操作</summary>

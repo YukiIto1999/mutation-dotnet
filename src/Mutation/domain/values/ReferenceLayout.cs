@@ -19,6 +19,10 @@ public sealed record ReferenceLayout(
     IReadOnlyList<string> Links
 )
 {
+    /// <summary>複写しなかった無視対象の絶対 path の列</summary>
+    /// <value>全体が無視された directory を含む照合対象</value>
+    public IReadOnlyList<string> IgnoredPaths { get; init; } = [];
+
     /// <summary>元の path の作業領域での path</summary>
     /// <param name="original">元の root の中の絶対 path</param>
     /// <returns>作業領域での絶対 path</returns>

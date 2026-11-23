@@ -13,7 +13,7 @@ namespace Mutation.Application;
 /// <param name="mutants">候補の列挙</param>
 /// <param name="tests">新規 process でのテストの実行</param>
 /// <param name="reports">一覧と判定の書き出し</param>
-public sealed class ReplayReference(
+public sealed partial class ReplayReference(
     IReferenceWorkspaces workspaces,
     IReferenceBuilds builds,
     IReferenceMutants mutants,
@@ -82,7 +82,12 @@ public sealed class ReplayReference(
             .ConfigureAwait(false);
         if (built.IsFailed(out var failed, out var baseline))
         {
-            return failed;
+            return OriginalBuildFailure(layout, failed.Failure);
+        }
+
+        if (workspaces.CheckIgnoredInputs(layout, baseline.BinlogPath, request.Output) is { } inputFailure)
+        {
+            return Result.Failed(inputFailure);
         }
 
         var candidates = mutants.Enumerate(baseline.Sut, layout.WorkspaceFiles);
@@ -102,6 +107,24 @@ public sealed class ReplayReference(
 
         var judgement = new ReferenceTrial(request, layout, projects, mutant, baseline.Launch);
         return await JudgeAsync(judgement, progress, cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>元の build に失敗したため無視対象を照合できなかった場合の案内</summary>
+    /// <param name="layout">複写から除いた無視対象を持つ配置</param>
+    /// <param name="failure">元の build の失敗</param>
+    /// <returns>無視対象の照合不能を必要に応じて添えた元の build の失敗</returns>
+    private static Result<ReferenceOutcome, ReferenceFailure> OriginalBuildFailure(ReferenceLayout layout, ReferenceFailure failure)
+    {
+        if (layout.IgnoredPaths.Count == 0 || failure.Stage == "cancelled")
+        {
+            return Result.Failed(failure);
+        }
+
+        var first = Path.GetRelativePath(layout.Base, layout.IgnoredPaths[0]);
+        return Result.Failed(failure with
+        {
+            Detail = $"{failure.Detail}{Environment.NewLine}Git の無視対象 ('{first}' など) が隔離した build で再生成されるか照合できない。秘密でない fixture は Git の無視対象から外す",
+        });
     }
 
     /// <summary>元と変異の build の実行と判定の書き出し</summary>
@@ -179,37 +202,6 @@ public sealed class ReplayReference(
         progress("変異の build のテストを新規 process で実行");
         var run = await RunTestsAsync(judgement, mutated.Launch, "mutant", cancellation).ConfigureAwait(false);
         return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, expected));
-    }
-
-    /// <summary>原本からの作業領域の写し直し、変異の適用、build</summary>
-    private async Task<Result<ReferenceBuild, ReferenceFailure>> MaterializeAndBuildAsync(
-        ReferenceLayout layout,
-        ReferenceMutant? mutant,
-        TargetProjects projects,
-        string evidenceDirectory,
-        TimeSpan timeout,
-        CancellationToken cancellation
-    )
-    {
-        if (cancellation.IsCancellationRequested)
-        {
-            return Result.Failed(new ReferenceFailure("cancelled", "取り消しを受けて止めた"));
-        }
-
-        var materialized = workspaces.Materialize(layout);
-        if (mutant is not null && !materialized.IsFailed(out _, out var fresh))
-        {
-            materialized = workspaces.Apply(fresh, mutant);
-        }
-
-        if (materialized.IsFailed(out var failed, out _))
-        {
-            return failed;
-        }
-
-        return await builds
-            .BuildAsync(projects, evidenceDirectory, timeout, cancellation)
-            .ConfigureAwait(false);
     }
 
     /// <summary>テストの実行一回</summary>

@@ -16,10 +16,40 @@ public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, Ph
     public IEnumerable<TargetResult> Completed =>
         Outcomes.OfType<TargetOutcome.Completed>().Select(outcome => outcome.Result);
 
-    /// <summary>判定に至らなかった対象の帰結。取り消しによる中断も含む</summary>
-    public IEnumerable<TargetOutcome.Failed> Failures => Outcomes.OfType<TargetOutcome.Failed>();
+    /// <summary>対象単位の検査の失敗</summary>
+    /// <remarks>単体検査の判定が残る対象でも基準実行の失敗は対象単位の失敗</remarks>
+    public IEnumerable<TargetOutcome.Failed> Failures
+    {
+        get
+        {
+            foreach (var outcome in Outcomes)
+            {
+                if (outcome is TargetOutcome.Failed failed)
+                {
+                    yield return failed;
+                }
+                else if (outcome is TargetOutcome.Completed completed)
+                {
+                    if (BaselineFailureOf(completed.Result) is { } baseline)
+                    {
+                        yield return baseline;
+                    }
+                    foreach (var suiteBaseline in completed.Result.Suites.Select(BaselineFailureOf).OfType<TargetOutcome.Failed>())
+                    {
+                        yield return suiteBaseline;
+                    }
+                }
+            }
+        }
+    }
 
-    /// <summary>取り消しではない失敗で判定に至らなかった対象の帰結。build、対象の特定、生成、基準実行などの失敗</summary>
+    /// <summary>単体経路の判定を残した対象で起きた基準実行の失敗</summary>
+    /// <param name="target">対象固有の判定と基準実行の結果</param>
+    /// <returns>基準実行の失敗の帰結</returns>
+    private static TargetOutcome.Failed? BaselineFailureOf(TargetResult target) =>
+        target.BaselineFailure is { } failure ? new TargetOutcome.Failed(target.Name, failure, target.Timings.BaselineMs) : null;
+
+    /// <summary>取り消し以外の対象単位の失敗</summary>
     public IEnumerable<TargetOutcome.Failed> FailedTargets =>
         Failures.Where(failure => failure.Failure is not PipelineFailure.Interrupted);
 

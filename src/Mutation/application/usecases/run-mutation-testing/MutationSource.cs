@@ -28,7 +28,7 @@ public sealed class MutationSource(
             return failure;
         }
 
-        var run = execution.Mode == VerificationMode.Review
+        var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs
             ? fingerprints.Capture(
                 new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy),
                 workDirectory,
@@ -38,18 +38,25 @@ public sealed class MutationSource(
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
         foreach (var (target, project) in targets.Zip(projectResults))
         {
-            results.Add(Describe(target, project, selection, run));
+            results.Add(Describe(target, project, selection, run, execution.CaptureCheckpointInputs));
         }
 
         return Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(results);
     }
 
     /// <summary>対象一件の差分と候補の範囲の解決、同一性の算出、生成入力を保持した準備結果の作成</summary>
+    /// <param name="target">元の対象指定</param>
+    /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
+    /// <param name="selection">変異候補を選ぶ指定</param>
+    /// <param name="run">走行で共通の入力指紋の部分</param>
+    /// <param name="checkpoint">再開の照合にテストと参照先の compiler 入力も含めるか</param>
+    /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
         Result<PreparedProject, PipelineFailure> project,
         MutationSelection selection,
-        RunClosure? run
+        RunClosure? run,
+        bool checkpoint
     )
     {
         if (project.IsFailed(out var projectFailure, out var value))
@@ -64,9 +71,10 @@ public sealed class MutationSource(
         }
 
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
+        var capturedGraph = checkpoint ? value.Graph : null;
         var identity = run is null
             ? null
-            : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "");
+            : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "", capturedGraph);
         return Result.Succeeded<PreparedTarget>(
             new PreparedMutation(
                 target,

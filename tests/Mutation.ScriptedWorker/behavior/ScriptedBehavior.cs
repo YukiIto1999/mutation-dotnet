@@ -169,6 +169,11 @@ internal sealed class ScriptedBehavior
     private async Task<WorkerResponse> BaselineAsync(WorkerRequest.Baseline baseline)
     {
         await JournalAsync("baseline", NoValue, NoValue, baseline.TestIds, NoValue);
+        if (!baseline.AttributeCoverage && script.TryGetValue("batch-baseline", out var batch))
+        {
+            return batch;
+        }
+
         var observations = new List<WorkerResponse.Baselined>();
         foreach (var testId in baseline.TestIds)
         {

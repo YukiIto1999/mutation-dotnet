@@ -28,10 +28,12 @@
     verify
     bash tests/e2e/medium/verification/verify.sh
     bash tests/e2e/medium/verification/verify-evidence.sh
+    bash tests/e2e/medium/verification/verify-fixtures.sh
     bash tests/e2e/medium/packaging/verify-tool.sh
     bash tests/e2e/medium/frameworks/verify-frameworks.sh
     bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     bash tests/e2e/medium/reference/verify-reference.sh
+    bash tests/e2e/medium/reference/verify-reference-uid.sh
     bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
@@ -87,10 +89,12 @@
     stage "T1 の verify" verify
     stage "e2e の verification" bash tests/e2e/medium/verification/verify.sh
     stage "e2e の verdict evidence" bash tests/e2e/medium/verification/verify-evidence.sh
+    stage "e2e の strict fixture" bash tests/e2e/medium/verification/verify-fixtures.sh
     stage "e2e の local tool" bash tests/e2e/medium/packaging/verify-tool.sh
     stage "e2e の frameworks" bash tests/e2e/medium/frameworks/verify-frameworks.sh
     stage "e2e の target-frameworks" bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     stage "e2e の source fallback" bash tests/e2e/medium/reference/verify-reference.sh
+    stage "e2e の native test UID" bash tests/e2e/medium/reference/verify-reference-uid.sh
     stage "e2e の compiler inputs" bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
     stage "e2e の changed-lines" bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     stage "e2e の detection-matrix" bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh

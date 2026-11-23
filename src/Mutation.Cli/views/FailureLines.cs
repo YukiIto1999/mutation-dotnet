@@ -27,11 +27,12 @@ public static class FailureLines
             PipelineFailure.ReportUnreadable unreadable =>
                 $"{unreadable.ReportPath} を変異検査の報告として読めない: {unreadable.Reason}",
             PipelineFailure.Interrupted => "取り消しを受けて止まった",
+            PipelineFailure.ContinuationUnavailable unavailable => $"走行の再開記録を使用できません: {unavailable.Reason}",
             PipelineFailure.UnjudgedOnChangedLines unjudged => Unjudged(unjudged),
             PipelineFailure.ReportOfFailedRun failedRun =>
                 $"{failedRun.ReportPath} は判定に至らなかった対象を残して失敗した走行の報告で、変わった行の合否の根拠にならない{Targets(failedRun.Targets)}。失敗の原因を直して `run` をやり直す",
             PipelineFailure.ReportOfInterruptedRun interruptedRun =>
-                $"{interruptedRun.ReportPath} は取り消しを受けて止まった走行の報告で、変わった行の合否の根拠にならない{Targets(interruptedRun.Targets)}。`run --with-baseline` で全対象の判定を確定させる",
+                $"{interruptedRun.ReportPath} は取り消しを受けて止まった走行の報告で、変わった行の合否の根拠にならない{Targets(interruptedRun.Targets)}。再開記録があれば同じ引数に `--resume TOKEN` を指定し、なければ `run` をやり直す",
         };
 
     /// <summary>変わった行の判定を確定できなかった失敗の説明。未分析の影響範囲があれば、判定がそれを含まないことも添える</summary>

@@ -50,7 +50,7 @@ public sealed partial class TestingOrchestrator
         {
             tally.Record(
                 plan,
-                kill.Verdict,
+                outcome.EvidenceFailed ? outcome.Verdict : kill.Verdict,
                 kill.ExecutedTests + outcome.ExecutedTests,
                 kill.ElapsedMs + outcome.ElapsedMs,
                 isolated: true,

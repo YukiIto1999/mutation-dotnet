@@ -113,6 +113,18 @@ public sealed class SuiteAggregationFacts
         }
     }
 
+    /// <summary>ある suite の失敗を変異に帰属できなければ、別の suite の有効な検出と一緒に報告しないこと</summary>
+    [Test]
+    public async Task Unattributed_failures_are_not_killers_of_another_suites_mutant()
+    {
+        var failures = new DetectionRow([new(0)], [new(0)], []);
+        var actual = Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"), failures);
+        var unknown = Suite("Integration", 6, new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("unreached")), failures);
+        var row = Merge(actual, unknown, detectionMatrix: true).Completed.Single().Detections.Values.Single();
+        await Assert.That(row.Failed.Single()).IsEqualTo(new TestIndex(0));
+        await Assert.That(row.MissingSuites.Single()).IsEqualTo("Integration");
+    }
+
     /// <summary>既知の kill が未取得の行を完了にしない検査</summary>
     [Test]
     public async Task A_witness_does_not_invent_a_missing_matrix_row()

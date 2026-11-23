@@ -64,6 +64,7 @@ public static class StrykerReport
         var killer = verdict is MutantVerdict.Killed killed ? new[] { ReportId(target, killed.KillerTest, qualify) } : Array.Empty<string>();
         var row = target.Detections.GetValueOrDefault(mutant.Id);
         var source = target.SourceMutantIds?.Contains(mutant.Id) == true;
+        var covering = source ? null : target.Coverage?.ObservedCoveringTests(mutant.Id);
         var engine = source ? "source" : "schemata";
         return new
         {
@@ -80,8 +81,8 @@ public static class StrykerReport
                 end = new { line = mutant.Span.EndLine, column = mutant.Span.EndColumn },
             },
             status = VerdictNames.For(verdict),
-            killedBy = Killers(target, row, killer, qualify),
-            coveredBy = !source && target.Coverage is { } coverage ? TestIds(target, coverage.CoveringTests(mutant.Id), qualify) : null,
+            killedBy = verdict is MutantVerdict.Killed ? Killers(target, row, killer, qualify) : killer,
+            coveredBy = covering is null ? null : TestIds(target, covering, qualify),
             plannedTestIds = row is null ? null : TestIds(target, row.Planned, qualify),
             notRunTestIds = row is null ? null : TestIds(target, row.NotRun, qualify),
             matrixComplete = row?.IsComplete,

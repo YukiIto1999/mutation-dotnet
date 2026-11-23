@@ -23,6 +23,8 @@ build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.
 build そのものの失敗だけは全対象に及ぶ失敗として、実行全体を止める。
 報告は全対象を通して一つ書き、終了コードの決定は `RunCommand.cs` の `ExitCodeAsync` にある。
 
+`--checkpoint` と `--resume` を指定した走行だけが `IRunCheckpoint` を占有する。`RunMutationTesting` は build 後の対象順の入力指紋を確認してから実行に進み、中断せず報告を書き終えた走行を再開不可にする。`infrastructure/snapshot/RunCheckpoint.cs` はこの状態を token ごとに保持し、試行の directory を分けて中断時の判定記録を上書きしない。入力照合は過去の判定を再利用する根拠にせず、再開した `strict` の基準実行と判定は通常の `strict` と同じ経路で行う。
+
 ## 変異の生成
 
 対象のコンパイルは csc の引数から Roslyn で再構築し、対象が使う source generator も再実行して生成コードを含める。

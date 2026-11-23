@@ -10,14 +10,16 @@ public interface IWorkerRuns
     /// <remarks>走行は一度だけ読み、再利用の同一性の捕捉と、起動情報の両方へ同じ値を渡す。読むたびに変わらない値</remarks>
     WorkerHost Host { get; }
 
-    /// <summary>被覆収集モードでの基準実行の観測</summary>
+    /// <summary>元の成果物の対照に続く無変異の基準観測</summary>
     /// <param name="launch">worker の起動情報</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>
+    /// <param name="mode">strict では fixture を分割しない対照。review では選択に使うテストごとの被覆観測</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら worker を止める</param>
     /// <returns>成功なら基準実行の観測、失敗なら理由。取り消しで止めた場合も失敗</returns>
     Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,
+        VerificationMode mode,
         CancellationToken cancellation
     );
 

@@ -10,8 +10,11 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <summary>報告から、この一回の走行の worker 証跡を辿る相対 path</summary>
     public string? EvidencePath { get; init; }
 
+    /// <summary>別の試行の中間物と判定記録を保持する走行の再開記録</summary>
+    internal IRunCheckpoint? Checkpoint { get; init; }
+
     /// <summary>対象間で共有する build の中間物の置き場</summary>
-    public string WorkDirectory => Path.Combine(OutputDirectory, "work");
+    public string WorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
 
     /// <summary>報告の置き場。対象をまたいで一つ</summary>
     public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");
@@ -23,7 +26,8 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
 
     /// <summary>対象ごとの中間物の root。差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root</summary>
     private string TargetRoot =>
-        string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since");
+        Checkpoint?.AttemptDirectory
+        ?? (string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
 }
 
 /// <summary>対象一件の置き場の取り決め</summary>

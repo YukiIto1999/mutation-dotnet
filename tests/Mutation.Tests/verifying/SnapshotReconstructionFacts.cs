@@ -1,5 +1,7 @@
 
 
+using System.Text.Json;
+using Mutation.Infrastructure.Reports;
 using Mutation.Infrastructure;
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
@@ -35,6 +37,49 @@ public sealed class SnapshotReconstructionFacts
         await Assert.That(result.Verdicts[new MutantId(1)] is MutantVerdict.Survived).IsTrue();
         await Assert.That(result.Tests.Count).IsEqualTo(1);
         await Assert.That(result.Mutants[0].Span.Line).IsEqualTo(1);
+    }
+
+    /// <summary>完全一致した報告で保存済みの被覆だけが採番後の変異に帰属すること</summary>
+    [Test]
+    public async Task A_cache_hit_reports_only_persisted_coverage_on_the_rebuilt_mutant_ids()
+    {
+        using var fixture = new SnapshotFixture();
+        var root = Path.GetDirectoryName(fixture.SourcePath)!;
+        var covering = new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "test-0", CoveringTests: [1]);
+        var document = Document(fixture.TestAssemblyPath, fixture.MutatedAssemblyPath) with
+        {
+            CompilationFingerprint = SnapshotFixture.Fingerprint,
+            SchemaVersion = SnapshotStore.SchemaVersion,
+            Tests = [new SnapshotTest("test-0", "Same.Name", 1, true, 10), new SnapshotTest("test-1", "Same.Name", 1, true, 20)],
+            Files = new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
+            {
+                [Path.Combine(root, "z.cs")] = new(
+                    "hash",
+                    [covering, covering with { Line = 2, CoveringTests = null }, covering with { Line = 3, CoveringTests = [2] }]
+                ),
+                [Path.Combine(root, "a.cs")] = new("hash", [covering with { CoveringTests = [] }]),
+            },
+        };
+        SnapshotStore.Write(document, fixture.SnapshotPath);
+        var rebuilt = new Snapshots().TryRebuild(
+            fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T"
+        );
+        await Assert.That(rebuilt).IsNotNull();
+
+        var run = new MutationRunResult([new TargetOutcome.Completed(rebuilt!)], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        var path = Path.ChangeExtension(fixture.SnapshotPath, ".report.json");
+        StrykerReport.Write(run, root, path);
+        using var report = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        var files = report.RootElement.GetProperty("files");
+        var first = files.GetProperty("a.cs").GetProperty("mutants")[0];
+        var later = files.GetProperty("z.cs").GetProperty("mutants");
+        await Assert.That(first.GetProperty("id").GetString()).IsEqualTo("T:0");
+        await Assert.That(first.GetProperty("coveredBy").GetArrayLength()).IsEqualTo(0);
+        await Assert.That(later[0].GetProperty("id").GetString()).IsEqualTo("T:1");
+        await Assert.That(later[0].GetProperty("coveredBy")[0].GetString()).IsEqualTo("test-1");
+        await Assert.That(later[1].TryGetProperty("coveredBy", out _)).IsFalse();
+        await Assert.That(later[2].TryGetProperty("coveredBy", out _)).IsFalse();
+        await Assert.That(later[1].GetProperty("killedBy")[0].GetString()).IsEqualTo("test-0");
     }
 
     private static (string TestAssembly, string MutatedAssembly) Artifacts()

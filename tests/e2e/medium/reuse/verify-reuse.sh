@@ -41,9 +41,18 @@ settled() {
     "$work/out/reports/mutation-report.json"
 }
 
+covered() {
+  jq -S '[.files | to_entries[] | .key as $file | .value.mutants[] |
+    {file: $file, referenceKey, location, replacement, coveredBy: (.coveredBy | if . == null then null else sort end)}]
+    | sort_by(.file, .referenceKey, .location.start.line, .location.start.column, .replacement)' \
+    "$work/out/reports/mutation-report.json"
+}
+
 baseline=()
 run_cli first
 settled > "$work/first.settled"
+covered > "$work/first.covered"
+check "最初の走行で被覆したテストがある" true "$(jq 'any(.[]; (.coveredBy | length) > 0)' "$work/first.covered")"
 check "最初の走行は再利用しない" 0 "$(matched first)"
 check "最初の走行の変異の数" 19 "$(jq '.counters.mutants' "$work/out/reports/timings.json")"
 
@@ -51,6 +60,7 @@ baseline=(--with-baseline)
 run_cli identical
 check "継承を求めずに保存した同じ入力も全体を再利用する" 1 "$(matched identical)"
 check "再利用した判定は最初の走行と同じ" "" "$(diff "$work/first.settled" <(settled) || true)"
+check "再利用した被覆の証拠は最初の走行と同じ" "" "$(diff "$work/first.covered" <(covered) || true)"
 
 # shellcheck disable=SC2016
 sed -i 's|</PropertyGroup>|  <DefineConstants>$(DefineConstants);REUSE_PROBE</DefineConstants>\n  </PropertyGroup>|' "$work/Directory.Build.props"

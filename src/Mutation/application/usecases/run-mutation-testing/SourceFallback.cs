@@ -31,11 +31,12 @@ internal static class SourceFallback
             var start = Stopwatch.GetTimestamp();
             var relative = $"{batch}/{mutant.Id.Value.ToString(CultureInfo.InvariantCulture)}";
             var output = Path.Combine(session.Layout.ReportsDirectory, relative);
-            var (verdict, observation) = await RunAsync(engine, session, target, mutant, output).ConfigureAwait(false);
+            var (verdict, judged) = await RunAsync(engine, session, target, mutant, output).ConfigureAwait(false);
+            var observation = judged?.Observation;
             verdicts[mutant.Id] = verdict;
-            if (observation is not null)
+            if (judged is not null)
             {
-                evidence[mutant.Id] = $"{relative}/reference/result.json";
+                evidence[mutant.Id] = Path.GetRelativePath(session.Layout.ReportsDirectory, judged.ReportPath).Replace(Path.DirectorySeparatorChar, '/');
             }
             if (observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed)
             {
@@ -59,7 +60,7 @@ internal static class SourceFallback
     }
 
     /// <summary>単体の source から元と変異の build を作り直し、独立した実行の結果を採る</summary>
-    private static async Task<(MutantVerdict, ReferenceResult?)> RunAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, Mutant mutant, string output)
+    private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, Mutant mutant, string output)
     {
         if (session.Cancellation.IsCancellationRequested)
         {
@@ -84,11 +85,11 @@ internal static class SourceFallback
         {
             return (Unknown($"{failed.Failure.Stage}: {failed.Failure.Detail}"), null);
         }
-        if (value is not ReferenceOutcome.Judged { Observation: { } observation })
+        if (value is not ReferenceOutcome.Judged { Observation: { } observation } judged)
         {
             return (Unknown("単体実行の観測が無い"), null);
         }
-        return (Convert(observation.Verdict), observation);
+        return (Convert(observation.Verdict), judged);
     }
 
     /// <summary>ソース経路の TRX 識別子は worker の framework 固有 UID と別の名前空間に置く</summary>

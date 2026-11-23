@@ -60,15 +60,31 @@ cat > "$fixture/Tests/Tests.csproj" <<'EOF'
 EOF
 cat > "$fixture/Tests/ReferenceTests.cs" <<'EOF'
 using System;
+using System.IO;
 using Xunit;
 public sealed class ReferenceTests
 {
     [Fact] public void ConsumerUsesInlinedConst() => Assert.Equal(10, Consumer.Inlined());
     [Fact] public void RuntimeArithmetic() => Assert.Equal(6, Functions.Transform(4));
-    [Fact] public void SuiteControl() => Assert.False(Environment.GetEnvironmentVariable("MUTATION_REFERENCE_FAIL_CONTROL") == "1");
+    [Fact] public void SuiteControl()
+    {
+        Assert.False(Environment.GetEnvironmentVariable("MUTATION_REFERENCE_FAIL_CONTROL") == "1");
+        if (Environment.GetEnvironmentVariable("MUTATION_REFERENCE_FAIL_WORKER") == "1")
+        {
+            Assert.NotEqual("Mutation.Worker", System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name);
+        }
+    }
     [Fact] public void CrashOnMutatedInput()
     {
         if (Functions.Available(4) != 8) Environment.Exit(23);
+    }
+    [Fact] public void OptionalFixture()
+    {
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "../../../Data/fixture.txt"))
+            || File.Exists(Path.Combine(AppContext.BaseDirectory, "fixture.txt")))
+        {
+            Assert.Equal(7, Functions.Unused(4));
+        }
     }
 }
 EOF
@@ -84,7 +100,7 @@ invoke() {
     >"$output/$label/stdout" 2>"$output/$label/stderr" || status=$?
   echo "$status" >"$output/$label/exit"
   if [[ "$status" != "$expected" ]]; then
-    tail -20 "$output/$label/"{stdout,stderr}
+    tail -n 20 -- "$output/$label/"{stdout,stderr}
     echo "$label: expected $expected, got $status" >&2
     return 1
   fi
@@ -109,8 +125,11 @@ for pair in 'const ConsumerUsesInlinedConst' 'runtime RuntimeArithmetic'; do
   jq -e --arg killer "$killer" '
     .verdict.status == "Killed" and
     (.verdict.killedBy | length == 1 and (.[0].name | endswith($killer))) and
-    (.baseline.results | length == 4 and all(.outcome == "Passed")) and
-    (.mutant.results | length == 4) and
+    (.baseline.results | all(.outcome == "Passed")) and
+    ([.baseline.results[].name] | sort) ==
+      (["ConsumerUsesInlinedConst", "RuntimeArithmetic", "SuiteControl", "CrashOnMutatedInput", "OptionalFixture"]
+       | map("ReferenceTests." + .) | sort) and
+    ([.baseline.results[].name] | sort) == ([.mutant.results[].name] | sort) and
     (.candidate.sourceEdit.mutatedSpan.line > 0)
   ' "$output/$label/reference/result.json" >/dev/null
 done
@@ -133,12 +152,61 @@ status=$?
 set -e
 # Available の変異だけが exit 23。他の変異、とりわけ利用側に埋め込まれた const を巻き添えにしない。
 [[ $status == 3 ]] || { cat "$output/hybrid.log"; exit 1; }
+report="$output/hybrid/reports/mutation-report.json"
 jq -e --arg const "$const_key" --arg runtime "$runtime_key" --arg crash "$crash_key" '
   [.files[].mutants[]] as $mutants | [.testFiles[].tests[]] as $tests |
   ($mutants | any(.referenceKey == $runtime and .engine == "schemata" and .status == "Killed")) and
   ($mutants | any(.referenceKey == $crash and .status == "Pending")) and
   ($mutants | map(select(.referenceKey == $const and .engine == "source" and .matrixComplete == true and .status == "Killed")) |
     length == 1 and (.[0].killedBy[0] as $id | $tests | any(.id == $id and (.name | endswith("ConsumerUsesInlinedConst")))))
-' "$output/hybrid/reports/mutation-report.json" >/dev/null
+' "$report" >/dev/null
+target=$(jq -er '.testFiles | keys | select(length == 1) | .[0]' "$report")
+snapshot="$output/hybrid/work/$target/snapshot.json"
+jq -e --arg target "$target" --arg key "$const_key" --slurpfile report "$report" '
+  [.files[].mutants[]] as $saved |
+  [.tests[].id] as $ids |
+  [$report[0].files[].mutants[]] as $reported |
+  .compilationFingerprint == null and .closureIdentity == null and
+  ($ids | sort) == ([$report[0].testFiles[$target].tests[].id] | sort) and
+  ($saved | map({referenceKey, status}) | sort_by(.referenceKey, .status)) ==
+    ($reported | map({referenceKey, status}) | sort_by(.referenceKey, .status)) and
+  ($saved | map(select(.referenceKey == $key)) | length == 1 and
+    (.[0].killedBy as $id | ($id | startswith("reference/trx/")) and ($ids | index($id) != null)))
+' "$snapshot" >/dev/null
+[[ ! -e "${snapshot%.json}.verdicts.jsonl" ]]
 echo 'ok: strict run judges consumer-inlined const and runtime expression by their distinct engines'
+
+status=0
+MUTATION_REFERENCE_FAIL_WORKER=1 dotnet "$cli" run \
+  --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
+  --output "$output/worker-baseline-fails" --ignore-operators MethodBodyNullifier \
+  >"$output/worker-baseline-fails.log" 2>&1 || status=$?
+[[ $status == 1 ]] || { cat "$output/worker-baseline-fails.log"; exit 1; }
+jq -e --arg target "$target" --arg const "$const_key" --arg runtime "$runtime_key" '
+  [.files[].mutants[]] as $mutants |
+  .run.state == "failed" and .run.complete == false and
+  (.run.failureReasons[$target] | contains("baseline did not pass")) and
+  ($mutants | any(.referenceKey == $runtime and .engine == "schemata" and .status == "Pending" and
+    (.statusReason | contains("baseline did not pass")))) and
+  ($mutants | any(.referenceKey == $const and .engine == "source" and .status == "Killed"))
+' "$output/worker-baseline-fails/reports/mutation-report.json" >/dev/null
+echo 'ok: native fallback still judges the const when the worker baseline fails'
+
+invoke warm-list 0 --list
+jq -e --arg key "$unused_key" 'any(.candidates[]; .key == $key)' "$output/warm-list/reference/candidates.json" >/dev/null
+
+printf '/Tests/Data/\n' >> "$fixture/.gitignore"
+mkdir -p "$fixture/Tests/Data"
+printf 'fixture\n' > "$fixture/Tests/Data/fixture.txt"
+invoke ignored-source 1 --mutant "$unused_key"
+grep -Fq "(inputs): Git の無視対象 'Tests/Data'" "$output/ignored-source/stderr"
+[[ ! -e "$output/ignored-source/reference/result.json" ]]
+rm -- "$fixture/Tests/Data/fixture.txt"
+rmdir -- "$fixture/Tests/Data"
+
+printf 'fixture\n' > "$fixture/Tests/bin/Debug/net10.0/fixture.txt"
+invoke ignored-output 1 --mutant "$unused_key"
+grep -Fq "(inputs): Git の無視対象 'Tests/bin/Debug/net10.0/fixture.txt'" "$output/ignored-output/stderr"
+[[ ! -e "$output/ignored-output/reference/result.json" ]]
+echo 'ok: warm SDK outputs reproduced; ignored source and output-only fixtures refuse judgement'
 printf '%s\n' 'ok: const consumer rebuilt, runtime mutant killed, crash and existing failure unjudged, UID and stale key rejected'

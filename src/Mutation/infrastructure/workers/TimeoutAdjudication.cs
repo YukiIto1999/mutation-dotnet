@@ -30,7 +30,10 @@ internal sealed class TimeoutAdjudication(IsolationRuns isolationRuns, TestRoste
                 0,
                 control.ElapsedMs,
                 detectionMatrix ? DetectionRows.From(order, roster, null) : null
-            );
+            )
+            {
+                EvidenceFailed = control.EvidenceFailed,
+            };
         }
 
         if (TimeoutJudgement.Contention(control.CompletedMs, budgetMs) is { } contention)

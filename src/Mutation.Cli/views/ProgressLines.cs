@@ -14,6 +14,9 @@ public static class ProgressLines
         progress switch
         {
             RunProgress.BuildCompleted build => $"build 完了 {build.Ms:F0}ms",
+            RunProgress.CheckpointReady checkpoint =>
+                $"checkpoint token: {checkpoint.Token}; attempt: {checkpoint.AttemptDirectory}"
+                + (checkpoint.IsResume ? "\nresume: fresh-recheck — 外部状態の同一性を証明できないため、前の判定を継承せず全件を再判定します" : ""),
             RunProgress.TargetStarted target => $"[{target.Index}/{target.Total}] {target.Name}",
             RunProgress.TargetAbandoned abandoned =>
                 $"[中断] {abandoned.Name}: {FailureLines.Describe(abandoned.Failure)}",

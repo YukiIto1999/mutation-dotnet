@@ -17,6 +17,7 @@ public static class VerdictInterpretation
     public static MutantVerdict Settle(WorkerExchange exchange, bool workerExited) =>
         exchange switch
         {
+            { EvidenceFailure: { } failure } => RunnerFailed(failure),
             { DeadlineExpired: true } => new MutantVerdict.TimedOut(),
             { Response: WorkerResponse.RunCompleted completed } => Interpret(
                 completed.Outcome, completed.FailedTestIds is { Count: > 0 } ids ? ids[0] : completed.KillerTest),
@@ -45,6 +46,7 @@ public static class VerdictInterpretation
     public static UnjudgedCause.RunnerFailure InitFailure(WorkerExchange init) =>
         init switch
         {
+            { EvidenceFailure: { } failure } => new(failure),
             { Response: WorkerResponse.Failed failed } => new($"the test host did not open: {failed.Error}"),
             { Response: { } response } => new($"the worker answered init with {Describe(response)}"),
             { DeadlineExpired: true } => new("the test host did not open before its deadline"),

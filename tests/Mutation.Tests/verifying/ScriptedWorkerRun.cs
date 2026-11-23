@@ -124,6 +124,9 @@ internal sealed class ScriptedWorkerRun : IDisposable
     /// <value>worker の初期化へ渡すテスト実行体の path</value>
     public string TestAssemblyPath => launch.TestAssemblyPath;
 
+    /// <summary>worker 実行境界へ直接渡せる台本の起動情報</summary>
+    public WorkerLaunchPlan Launch => launch;
+
     /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <param name="answer">返す応答</param>
@@ -223,7 +226,7 @@ internal sealed class ScriptedWorkerRun : IDisposable
     public async Task<ScriptedBaseline> BaselineCancellingAsync(int concurrency, Func<IReadOnlyList<WorkerCall>, bool> reached)
     {
         using var cancellation = new CancellationTokenSource();
-        var running = BaselineExecution.RunAsync(launch, concurrency, cancellation.Token);
+        var running = BaselineExecution.RunAsync(launch, concurrency, attributeCoverage: true, cancellation.Token);
         await CancelWhenAsync(cancellation, reached);
         var outcome = await running;
         var calls = await ReadJournalAsync();
@@ -260,7 +263,7 @@ internal sealed class ScriptedWorkerRun : IDisposable
     /// <returns>基準観測の収集結果と操作の記録および終了後の process の状態</returns>
     public async Task<ScriptedBaseline> BaselineAsync(int concurrency)
     {
-        var outcome = await BaselineExecution.RunAsync(launch, concurrency, CancellationToken.None);
+        var outcome = await BaselineExecution.RunAsync(launch, concurrency, attributeCoverage: true, CancellationToken.None);
         var calls = await ReadJournalAsync();
         var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
         return new ScriptedBaseline(outcome, calls, surviving);

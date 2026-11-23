@@ -10,7 +10,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <remarks>
 /// 新規 process には probe 上限を課さない。上限は共有 host で無限走行を早く打ち切るための推定で、新規 process では期限と対照の実行が時間切れを決める
 /// 判定は要求したテストの識別子の観測で裏付ける。裏付けの規則は RunEvidence が持つ。検出行列を求めない run は最初の失敗で打ち切る。対照の run は全テストの結果を求める
-/// 同時に起動する本数は、CPU から決めた本数で絞り、その内でも実測したメモリが host 一つ分に足りなければ起動を待たせる
+/// テスト実行体の内部並列を考慮した隔離 process の同時起動上限は二つ
 /// </remarks>
 /// <param name="launch">worker の起動情報</param>
 /// <param name="roster">連番順のテストの名簿</param>
@@ -46,7 +46,7 @@ public sealed partial class IsolationRuns(
     public async Task<IsolationOutcome> RunAsync(MutantPlan plan, CancellationToken cancellation)
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
-        var request = new WorkerRequest.Run(plan.MutantId.Value, Requested(order), AllFailures: detectionMatrix);
+        var request = Request(plan.MutantId.Value, order, detectionMatrix);
         var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
         return attempt is null
             ? new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, Row(order, null))
@@ -64,11 +64,14 @@ public sealed partial class IsolationRuns(
     public async Task<ControlRun> ControlAsync(MutantPlan plan, CancellationToken cancellation)
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
-        var request = new WorkerRequest.Run(NoMutant, Requested(order), AllFailures: true);
+        var request = Request(NoMutant, order, allFailures: true);
         var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
         var failure = ControlFailure(attempt, request.TestIds);
         var passed = failure is null && attempt?.Exchange is { DeadlineExpired: false, Response: WorkerResponse.RunCompleted };
-        return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure);
+        return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure)
+        {
+            EvidenceFailed = attempt?.Exchange.EvidenceFailure is not null,
+        };
     }
 
     /// <inheritdoc />
@@ -151,7 +154,10 @@ public sealed partial class IsolationRuns(
     {
         if (attempt.InitFailure is { } initFailure)
         {
-            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, Row(order, null));
+            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, Row(order, null))
+            {
+                EvidenceFailed = attempt.Exchange.EvidenceFailure is not null,
+            };
         }
 
         var exchange = attempt.Exchange;
@@ -169,11 +175,18 @@ public sealed partial class IsolationRuns(
             attempt.TotalMs,
             Row(order, exchange.Response),
             exchange.DeadlineExpired
-        );
+        )
+        {
+            EvidenceFailed = exchange.EvidenceFailure is not null,
+        };
     }
 
-    /// <summary>テスト列の識別子の列</summary>
-    private string[] Requested(IReadOnlyList<TestIndex> order) => order.Select(roster.Id).ToArray();
+    /// <summary>全件を要求したときは変異をロードした後の追加のテストも見逃さない指示の構築</summary>
+    private WorkerRequest.Run Request(int mutantId, IReadOnlyList<TestIndex> order, bool allFailures) =>
+        new(mutantId, order.Select(roster.Id).ToArray(), AllFailures: allFailures)
+        {
+            RequireFullRoster = order.Count == roster.Ids.Count,
+        };
 
     /// <summary>検出行列を求める実行での run の応答からの行</summary>
     private DetectionRow? Row(IReadOnlyList<TestIndex> order, WorkerResponse? response) =>

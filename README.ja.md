@@ -2,8 +2,7 @@
 
 # mutation-dotnet
 
-mutation-dotnet は、C# / .NET project 向けの mutation testing ツールである。
-mutant schemata、被覆に基づくテスト選択、常駐テストホストを組み合わせ、コンパイルとホスト起動の繰り返しを減らす。
+mutation-dotnet は、C# のソースに変異を加え、どのテストがその変異を検出できるかを調べる .NET ツールである。通常の式は一括コンパイルし、個別のビルドが必要な変異はソースに直接適用する。既定では変異ごとにテストプロセスを分ける。
 
 ## mutation-dotnet が解決すること
 
@@ -15,7 +14,7 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 - 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行い、変異ごとに新規プロセスで全テストを要求する。
   `review` はホストの再利用と被覆による選択を許すため、同じ隔離性は保証しない。
 - RelationalPatternMutator が関係 pattern の演算子を交換し、compile 可能な switch の網羅性を維持する。
-- 過去の判定は、入力の閉包の全体が一致するときだけ再利用する。
+- 過去の判定を再利用するのは、`review --with-baseline` で記録対象の入力がすべて一致した場合に限る。
   閉包は、compiler の引数、全ソース、参照する assembly、analyzer と generator、additional file、analyzer config、resource、テストの directory、engine と compiler の版、実行環境、設定である。
   指紋と、テスト assembly と変異 assembly の hash が一致すると、build と対象の準備後に、生成、baseline、変異の実行を省ける。
   それ以外の差があれば、mutant を再判定する。
@@ -69,7 +68,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--framework TFMS` | テスト project の TFM を `,` 区切りで指定する。複数 TFM を持つテスト project では必須。コンパイルは絞るが、SDK の restore 対象は変えない |
 | `--mode strict\|review` | 既定の `strict` は新規 process と全テスト名簿を使う。`review` は被覆による選択、host の共有と過去の判定の再利用を許す |
 | `--prior-killers-first` | `review` 専用。順序によらず独立に実行できるテストで、前回の検出テストを先に試す |
-| `--concurrency N` | worker 数。既定は論理コア数の半分 |
+| `--concurrency N` | worker の並列数。既定は論理コア数の半分。より大きな値を指定しても、変異ごとの隔離プロセスは同時に最大2件 |
 | `--configuration NAME` | build 構成。既定 Debug |
 | `--mutate GLOBS` | 変異対象の glob。project directory 相対、`!` で除外、`,` 区切り |
 | `--since REF` | git の基点から変わったものを候補の選択に使う(作業木と `REF` の差分と、未追跡ファイル、削除、移動)。対象へ届く変更があれば、その対象の production の全範囲を候補にし、何にも届かない変更なら何も選ばない。[変更による選別](#変更による選別)を参照 |
@@ -80,6 +79,8 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--validate-survivors` | 生存 mutant を新規プロセスで再検証 |
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
 | `--with-baseline` | `--mode review` 専用。同じ出力先で入力・実行条件が一致する確定判定を再利用する。旧判定方針の結果は継承しない |
+| `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
+| `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
 | `--detection-matrix` | 最初の失敗で打ち切らず全失敗を記録し、過去の verdict は継承しない |
 | `--evidence` | `run.evidencePath` が指す報告内の directory に worker ごとの要求・応答・停止理由を JSON Lines で保存する。ローカル path とテスト ID を含むため共有前に内容を確認する |
 
@@ -100,10 +101,20 @@ console 要約に加え、`<output>/reports/` へ 2 ファイルを書き出す�
 
 `engine: source` の変異はソースを一か所だけ書き換え、利用側もビルドし直して判定する。`sourceEvidence` は報告ディレクトリから個別のテスト結果への相対パスである。被覆を計測していない経路では `coveredBy` を出さない。
 
-一件だけ再現するには `dotnet mutation reference --project Target.csproj --test-project Tests.csproj --list` で候補を確認し、`--list` を `--mutant '<referenceKey>'` に置き換える。鍵は行番号だけでなく文書内容と編集箇所を識別する。`reference/result.json` に元の結果と変異後の結果が残る。Git の無視ファイルはコピーしない。別の作業木も必要なら `--root`、MTP で特定のテストだけを再現するなら `--test-uid` を指定する。
+隔離した作業領域には、指定した Git の root にある追跡ファイルと無視されていない未追跡ファイルを複写する。
+無視対象は複写せず、指定の出力先に置く既知の `reference` 報告ファイルか、MSBuild が評価した生成先で元の隔離ビルドが再生成したパスかを確認する。
+`bin` や `obj` に置かれただけの fixture は生成物とみなさない。
+根拠のない無視対象があれば、パスを示して判定を拒む。
+秘密でない fixture は無視対象から外し、不要な無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
+この確認はテストをサンドボックス化せず、root の外のファイルに依存しないことも証明しない。
+
+一件だけ再現するには `dotnet mutation reference --project Target.csproj --test-project Tests.csproj --list` で候補を確認し、`--list` を `--mutant '<referenceKey>'` に置き換える。
+鍵は行番号だけでなく文書内容と編集箇所を識別する。
+`reference/result.json` に元の結果と変異後の結果が残る。
+別の作業木も必要なら `--root`、MTP で特定のテストだけを再現するなら `--test-uid` を指定する。
 
 `killedBy` と `coveredBy` は runner のテスト ID で、`testFiles` に表示名との対応がある。
-`coveredBy` に載るのは不活性な基準実行で観測した被覆である。
+`coveredBy` は不活性な基準実行で観測した被覆である。`strict` の一括対照で到達したが個々のテストには帰属できない場合、空配列ではなく項目自体を省く。
 `--detection-matrix` では `plannedTestIds` が要求したテスト、`notRunTestIds` が結果を得られなかったテスト、`testsCompleted` が完了した件数を表す。
 
 二つの報告は、走行が全 mutant の判定を確定したかを示す `run` を持つ。
@@ -134,10 +145,11 @@ worker の異常終了を検出に数えた旧版のスコアとは合算しな�
 二度目の信号は、process を直ちに終える。
 build と mutant の生成は、取り消しの要求を受けても終えるまで走る。
 
-判定は確定するたびに `<output>/work/<target>/snapshot.verdicts.jsonl` にも追記するので、受け取れない `SIGKILL` で殺された走行も、確定した判定を残す。
-続きは同じ command に `--with-baseline` を付けて実行する。
-確定した判定を継承し、`Pending` の mutant だけを検査する。
-`--detection-matrix` の走行は継承しないので、この方法で続きを実行できない。
+走行を `--checkpoint` 付きで始めると、ビルド後に `checkpoint token:` が表示される。中断したら、同じ出力先と引数で `--checkpoint` を `--resume TOKEN` に置き換える。使用中・終了済み・不明なトークン、引数や捕捉した入力の不一致は拒む。入力を捕捉する前の中断には使えない。
+
+`resume: fresh-recheck` は、走行の識別子は保つが、判定は継承しないという意味である。外部ファイルや時刻が以前と同じだとは証明できない。`strict` では対照とテスト名簿を取り直し、確定済みだった変異も再判定する。各試行の途中記録は `<output>/work/continuations/<token>/attempt-*/work/` に分けて残す。
+
+`review` で中断した場合は、同じ出力先で `--mode review --with-baseline` を指定すると、入力が一致した一括コンパイル経路の確定判定を継承し、残りを検査する。`--detection-matrix` と単体ソース経路を要する対象では判定を継承しない。
 
 | `run` の終了コード | 意味 |
 |---|---|
@@ -221,7 +233,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 - `devenv shell verify-full`(gate にしない、release の前)は、`regression-full` の後に `mutation-select` を、それぞれ [tiergate.json](tiergate.json) に宣言した上限で止まる別の走行で実行し、終了 status は `regression-full` のものにする。
 - `devenv shell regression-full`(15 分以内)は、`verify` と E2E 検証を変更で絞らず全て実行し、終了 status と失敗した段を `.mutation-output/regression-full/` へ残し、前回に無かった失敗した段を、追跡外の作業台帳 `work/backlog.md` へ追記する。
   上限で止まった段は失敗でなく未完了として残し、終了 status 124 で終える。
-- `devenv shell mutation-select`(30 分以内)は、前回完了した分析の commit(記録が無ければ upstream との merge-base、どちらも無ければ既定 branch まで遡らず導入時点の HEAD)を比較元にして、`run --since <比較元> --changed-lines --with-baseline` でエンジンの変わった行を分析し、`changed-lines --since <比較元>` で判定する。
+- `devenv shell mutation-select`(30 分以内)は前回完了した分析の commit を比較元にして、`run --since <比較元> --changed-lines --mode review --with-baseline` でエンジンの変更行を分析し、`changed-lines --since <比較元>` で判定する。記録がなければ upstream との merge-base、それもなければ導入時点の HEAD を使う。
   導入時点の HEAD を比較元にした走行は、それより前の source を選択型の分析の対象外として `.mutation-output/select/selection.json` に記録する。全量が要る問いは `mutation-full` を使う。
   `changed-lines` の生の終了 status(変わった行に未検出があれば 2)は、分析の不成立と上限での停止から分けて残す。
   比較元、参考の記録としての変わった file、変異した file、未分析の範囲(変わった file の変わっていない行、変異した file の依存先と逆依存と、ほかの変更入力の影響。[#1](https://github.com/YukiIto1999/mutation-dotnet/issues/1) が未対応)と生の終了 status を `.mutation-output/select/` へ残し、差分の取得の失敗、変更なし、変異 0 件、上限での停止を区別して報告する。

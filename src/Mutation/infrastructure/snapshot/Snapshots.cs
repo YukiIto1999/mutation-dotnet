@@ -48,4 +48,7 @@ public sealed class Snapshots : ISnapshots
 
     /// <inheritdoc />
     public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SnapshotJournal(checkpoint);
+
+    /// <inheritdoc />
+    public void Save(SnapshotSaveRequest final) => SnapshotStore.Save(final, final.SnapshotPath);
 }

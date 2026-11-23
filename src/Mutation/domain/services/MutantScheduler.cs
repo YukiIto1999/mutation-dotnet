@@ -49,7 +49,7 @@ public static partial class MutantScheduler
         }
 
         var roster = baseline.Tests.Select(t => t.Index).OrderBy(i => i.Value).ToArray();
-        var budget = (baseline.Tests.Sum(t => t.BaselineMs) * BudgetFactor) + BudgetFloorMs;
+        var budget = ((baseline.BatchMs ?? baseline.Tests.Sum(t => t.BaselineMs)) * BudgetFactor) + BudgetFloorMs;
         var isolation = new MutantExecution.Isolated(roster, budget);
         var plans = candidates
             .Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id)))

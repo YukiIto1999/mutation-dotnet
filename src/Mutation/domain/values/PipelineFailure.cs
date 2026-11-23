@@ -59,6 +59,10 @@ public abstract record PipelineFailure
     /// <summary>取り消しを受けて止まり、この対象は判定に至らなかった</summary>
     public sealed record Interrupted : PipelineFailure;
 
+    /// <summary>指定した走行の再開記録を確定または照合できなかった失敗</summary>
+    /// <param name="Reason">利用者が区別できる拒否理由</param>
+    public sealed record ContinuationUnavailable(string Reason) : PipelineFailure;
+
     /// <summary>変わった行に重なる変異に判定を確定できなかったものがあり、変わった行の合否を決められなかった</summary>
     /// <param name="Count">判定を確定できなかった変異の件数</param>
     /// <param name="Unanalysed">変更行の選別が未分析として残した影響の関係と件数。合否を決められなくても、判定がそれらを含まないことは変わらない</param>

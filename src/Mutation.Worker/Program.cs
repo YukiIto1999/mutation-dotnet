@@ -71,7 +71,7 @@ while (await reader.ReadLineAsync() is { } line)
             {
                 WorkerRequest.Init init => Open(init),
                 WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()),
-                WorkerRequest.Baseline baseline => Host().Baseline(baseline.TestIds),
+                WorkerRequest.Baseline baseline => Host().Baseline(baseline),
                 WorkerRequest.Run run => RunMutant(run),
                 _ => new WorkerResponse.Failed("未知の指示"),
             }
@@ -96,10 +96,19 @@ WorkerResponse Open(WorkerRequest.Init init)
 }
 
 // 元の assembly の対照には活性化する切替がないため、変異の run を生存に見せずに断る
-WorkerResponse RunMutant(WorkerRequest.Run run) =>
-    original
-        ? new WorkerResponse.Failed("元の assembly の対照として開いたホストでは変異を実行できない")
-        : Host().Run(run);
+WorkerResponse RunMutant(WorkerRequest.Run run)
+{
+    if (original)
+    {
+        return new WorkerResponse.Failed("元の assembly の対照として開いたホストでは変異を実行できない");
+    }
+    var target = Host();
+    if (run.RequireFullRoster && target.Discover().Count != run.TestIds.Count)
+    {
+        return new WorkerResponse.Failed("mutant test roster differs from the unmutated baseline");
+    }
+    return target.Run(run);
+}
 
 string ArgumentAfter(string name)
 {

@@ -10,7 +10,7 @@ namespace Mutation.Worker;
 /// テストの一意識別子は server mode の node の uid。成功・失敗は終了コードでなく node ごとの実行状態から決める
 /// 実行体が自 process に残ったまま戻らなければ、以後の指示を失敗にして worker の作り直しに委ねる
 /// </remarks>
-public sealed class PlatformTestHost : ITestHost
+public sealed partial class PlatformTestHost : ITestHost
 {
     /// <summary>テスト実行体の entry point</summary>
     private readonly MethodInfo entryPoint;
@@ -78,81 +78,6 @@ public sealed class PlatformTestHost : ITestHost
 
     /// <inheritdoc />
     public IReadOnlyList<string> Discover() => Index().Order;
-
-    /// <inheritdoc />
-    /// <remarks>元の対照は要求全体を一つの session で実行する。不活性版ではテストごとに session を開き、被覆を帰属させる</remarks>
-    public WorkerResponse Baseline(IReadOnlyList<string> testIds)
-    {
-        var byId = Index().ById;
-        if (Refusal(testIds, byId) is { } refusal)
-        {
-            return refusal;
-        }
-
-        accessor.StartCoverage();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName);
-        if (!accessor.CanActivate)
-        {
-            return OriginalBaseline(testIds, byId, ledger);
-        }
-
-        foreach (var id in testIds)
-        {
-            ledger.Start(id);
-            var stopwatch = Stopwatch.StartNew();
-            var run = Session([byId[id]], stopAtFirstFailure: false);
-            var elapsed = stopwatch.Elapsed.TotalMilliseconds;
-            var results = run.Events.Where(e => e.State != "in-progress").ToArray();
-            foreach (var other in run.Events.Where(e => e.Uid != id).Select(e => e.Uid).Distinct(StringComparer.Ordinal))
-            {
-                ledger.Fault($"要求していないテスト {other} の結果が届いた");
-            }
-
-            foreach (var fault in run.Faults)
-            {
-                ledger.Fault(fault);
-            }
-
-            var own = results.Where(e => e.Uid == id).ToArray();
-            if (own.Length == 0)
-            {
-                ledger.Settle(id, elapsed, null);
-            }
-
-            foreach (var result in own)
-            {
-                ledger.Settle(id, elapsed, State(result.State));
-                elapsed = 0;
-            }
-
-            if (stuck is not null)
-            {
-                break;
-            }
-        }
-
-        ledger.Finish();
-        accessor.Activate(-1, long.MaxValue);
-        return ledger.Response();
-    }
-
-    /// <summary>変異実行と同じ一つの session で、元の fixture の寿命を保った成功の確認</summary>
-    private WorkerResponse OriginalBaseline(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId, BaselineLedger ledger)
-    {
-        var original = Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
-        foreach (var fault in original.Faults)
-        {
-            ledger.Fault(fault);
-        }
-
-        foreach (var result in original.Events.Where(result => result.State != "in-progress"))
-        {
-            ledger.Settle(result.Uid, 0, State(result.State));
-        }
-
-        ledger.Finish();
-        return ledger.Response();
-    }
 
     /// <inheritdoc />
     public WorkerResponse Run(WorkerRequest.Run request)

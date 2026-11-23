@@ -83,20 +83,28 @@ public sealed class VstestTestHost : ITestHost
     public IReadOnlyList<string> Discover() => order;
 
     /// <inheritdoc />
-    public WorkerResponse Baseline(IReadOnlyList<string> testIds)
+    public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
+        var testIds = request.TestIds;
         if (TestSelection.Problem(testIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
         }
 
         accessor.StartCoverage();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName);
+        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage);
         var recorder = new VstestCoverageRecorder(ledger);
-        // adapter は RecordStart を一括で先送りし得るため、帰属はテスト 1 件ずつの実行で確保する
-        foreach (var id in testIds)
+        if (request.AttributeCoverage)
         {
-            executorFactory().RunTests([byId[id]], VstestSession.Context(), recorder);
+            // adapter の RecordStart の先送りによる誤帰属を防ぐため review の被覆収集に限った単独実行
+            foreach (var id in testIds)
+            {
+                Execute([byId[id]], recorder);
+            }
+        }
+        else
+        {
+            Execute(Cases(testIds), recorder);
         }
 
         ledger.Finish();
@@ -113,14 +121,14 @@ public sealed class VstestTestHost : ITestHost
         }
 
         var stopwatch = Stopwatch.StartNew();
-        var cases = request.TestIds.Select(id => byId[id]).ToList();
+        var cases = Cases(request.TestIds);
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
         }
 
         var observation = new RunObservation(request.TestIds);
-        executorFactory().RunTests(cases, VstestSession.Context(), new VstestRunRecorder(accessor, observation));
+        Execute(cases, new VstestRunRecorder(accessor, observation));
         var reached = accessor.TakeReached();
         if (!HostEnvironment.IsPreactivated)
         {
@@ -134,6 +142,17 @@ public sealed class VstestTestHost : ITestHost
     public void Dispose()
     {
     }
+
+    /// <summary>一つの executor による選択テストの一括実行</summary>
+    /// <param name="cases">一つの fixture 境界で実行するテストの列</param>
+    /// <param name="recorder">テストの進行を受け取る記録先</param>
+    private void Execute(IEnumerable<TestCase> cases, VstestRecorder recorder) =>
+        executorFactory().RunTests(cases, VstestSession.Context(), recorder);
+
+    /// <summary>一回の executor 呼び出しに渡すテストの準備</summary>
+    /// <param name="ids">選択済みテストの要求順の識別子</param>
+    /// <returns>fixture を分割しない選択の列</returns>
+    private List<TestCase> Cases(IReadOnlyList<string> ids) => ids.Select(id => byId[id]).ToList();
 
     /// <summary>adapter assembly からの契約実装の生成</summary>
     private static TContract Instantiate<TContract>(Assembly adapter)

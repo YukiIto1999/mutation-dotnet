@@ -56,3 +56,4 @@ for scenario in normal review original-fail crash; do
   if [[ "$scenario" == crash ]]; then jq -se 'any(.[]; .stop == "end-of-stream" or .stop == "broken-pipe")' "$evidence"/*/*.jsonl >/dev/null; fi
   echo "PASS $scenario exit=$status statuses=$(jq -c '[.files[].mutants[].status]' "$report")"
 done
+bash "$repo/tests/e2e/medium/verification/verify-roster.sh" "$root/out/changed-roster"

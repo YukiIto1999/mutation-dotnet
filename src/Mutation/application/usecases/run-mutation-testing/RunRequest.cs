@@ -19,6 +19,10 @@ public sealed record RunRequest(
     /// <summary>worker の要求と応答をローカルの証拠ファイルにも記録するか</summary>
     public bool RecordEvidence { get; init; }
 
+    /// <summary>呼び出し側が占有している明示的な再開記録</summary>
+    public IRunCheckpoint? Checkpoint { get; init; }
+
     /// <summary>元のテストと外部状態を再確認しない継承は、明示的な review でのみ許す</summary>
-    public bool ReuseEnabled => WithBaseline && !Execution.DetectionMatrix && Execution.Mode == VerificationMode.Review && !RecordEvidence;
+    public bool ReuseEnabled =>
+        Checkpoint is null && WithBaseline && !Execution.DetectionMatrix && Execution.Mode == VerificationMode.Review && !RecordEvidence;
 }

@@ -51,6 +51,11 @@ public interface ISnapshots
     /// <param name="checkpoint">実行の前に分かっている判定を持つ、保存する内容。判定を確定していない変異は未判定で渡す</param>
     /// <returns>確定した判定を追記し、最後に保存へ畳む記録</returns>
     IVerdictJournal Begin(SnapshotSaveRequest checkpoint);
+
+    /// <summary>追記を使わない最終結果による snapshot の置換</summary>
+    /// <remarks>保存の置換に成功した後に限り同じ対象の中断記録を除去</remarks>
+    /// <param name="final">報告と同じ確定判定を持つ保存内容</param>
+    void Save(SnapshotSaveRequest final);
 }
 
 /// <summary>保存する内容一式</summary>

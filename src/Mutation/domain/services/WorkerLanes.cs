@@ -13,7 +13,8 @@ public static class WorkerLanes
     /// <param name="running">今動いている、または起動を認めた新規 host の数</param>
     /// <param name="availableBytes">今使える物理メモリの実測。測れなければ不在</param>
     /// <param name="hostPeakBytes">この走行で終わった新規 host が子 process まで含めて使った常駐メモリの最大の実測。まだ終わった host が無ければ不在</param>
-    /// <returns>動く host が無いか、使えるメモリを測れないか、使えるメモリが host 一つ分以上あれば真</returns>
+    /// <returns>最初の一つ、空きを測れない場合、または起動を許した全 host と次の一つが同時に最大値まで使える場合に真</returns>
     public static bool Admits(int running, long? availableBytes, long? hostPeakBytes) =>
-        running == 0 || availableBytes is not { } available || (hostPeakBytes is { } peak && available >= peak);
+        running == 0 || availableBytes is not { } available
+        || (hostPeakBytes is > 0 and var peak && available / peak >= (long)running + 1);
 }

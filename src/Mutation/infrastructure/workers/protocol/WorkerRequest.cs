@@ -26,9 +26,10 @@ public abstract record WorkerRequest
     /// <summary>全テストの一意識別子を列挙する指示</summary>
     public sealed record Discover : WorkerRequest;
 
-    /// <summary>被覆収集モードでテストを実行する指示</summary>
+    /// <summary>無変異の対照としてテストを実行する指示</summary>
     /// <param name="TestIds">対象にするテストの一意識別子の列</param>
-    public sealed record Baseline(IReadOnlyList<string> TestIds) : WorkerRequest;
+    /// <param name="AttributeCoverage">review の選択用にテストごとの被覆を収集する指定。偽なら同じ fixture の寿命で要求全体を一括実行</param>
+    public sealed record Baseline(IReadOnlyList<string> TestIds, bool AttributeCoverage) : WorkerRequest;
 
     /// <summary>一変異を活性化して選択テストを実行する指示</summary>
     /// <param name="MutantId">活性化する変異の連番</param>
@@ -36,7 +37,11 @@ public abstract record WorkerRequest
     /// <param name="HitLimit">probe 呼び出し上限。環境変数で活性化済みの worker では不在</param>
     /// <param name="AllFailures">最初の失敗で打ち切らず全テストの失敗と完了を返す実行の指定</param>
     public sealed record Run(int MutantId, IReadOnlyList<string> TestIds, long? HitLimit = null, bool AllFailures = false)
-        : WorkerRequest;
+        : WorkerRequest
+    {
+        /// <summary>発見した全テストを要求した隔離実行での名簿照合</summary>
+        public bool RequireFullRoster { get; init; }
+    }
 
     /// <summary>worker を終了する指示</summary>
     public sealed record Shutdown : WorkerRequest;

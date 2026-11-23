@@ -30,13 +30,15 @@ README の制約事項に加えて、source から確かめられるものを置
 - 既定の `strict` は変異ごとに新しい worker で全テストを要求する。プロセス外のファイル、サービス、時計や乱数は隔離しない。
   `--mode review` は共有 worker と被覆による選択を許す。変異に到達しなかった検出・生存は新規 process で確かめ直すが、到達していても以前の static 状態により判定が変わることはある。
   `--validate-survivors` は review の共有 worker で生存した変異も新規 process で再検証する。
-- Microsoft.Testing.Platform の baseline は、テストごとに実行体の entry point を呼ぶ。
-  そのため baseline の所要時間は、テスト数に比例する呼び出しの固定費を含む。
-  所在は `Mutation.Worker/platform/PlatformTestHost.cs` の `Baseline` である。
+- 変異ごとに起動する隔離プロセスは同時に最大2件で、`--concurrency 1` なら1件。メモリが足りなければさらに起動を待つ。`--concurrency 4` は厳密検査で4変異の同時実行を保証しない。
+  所在は `Mutation/infrastructure/workers/IsolationRuns.cs` と `TestingOrchestrator.cs` である。
+- Microsoft.Testing.Platform では元の成果物の対照と strict の不活性対照が全 UID を一括実行する。review の不活性対照は被覆をテスト別に取得するため UID ごとに session を開く。
+  strict の一括対照では、到達しても UID に帰属できない被覆を `coveredBy: []` と報告しない。
+  所在は `Mutation.Worker/platform/PlatformTestHostBaseline.cs` と `Mutation/infrastructure/workers/BaselineExecution.cs` である。
 - 最初の失敗での打ち切りは、xunit v2 では sink、Microsoft.Testing.Platform では失敗した UID の通知後に送る取消要求を使う。取消が間に合う前に複数の結果が届く場合がある。
   VSTest adapter は `Cancel` を使わないので、残りの被覆テストを走らせ切る。
   所在は `Mutation.Worker/platform/PlatformSession.cs` と `Mutation.Worker/vstest/VstestTestHost.cs` である。
-- Microsoft.Testing.Platform の変異実行は、検出行列でも一つの run に要求した UID をまとめて渡す。baseline は被覆を分けるため UID ごとに session を開く。この二つでは fixture の寿命が一致するとは限らない。
+- Microsoft.Testing.Platform の変異実行は、検出行列でも一つの run に要求した UID をまとめて渡す。review のテスト別の被覆観測では、共有 fixture の寿命がこの実行と異なり得る。
 - VSTest adapter ホストは実行のたびに executor を作り直すので、共有ホストの利点は xunit v2 と Microsoft.Testing.Platform より小さい見込みである。
   現在の値は測定していない。
 - probe を通らないループと、hit limit の例外を握り潰す包括的な catch は、probe の上限で捕らえられない。
@@ -59,7 +61,12 @@ README の制約事項に加えて、source から確かめられるものを置
 
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
   `SourceFallback` は候補を一件ずつソースに適用し、利用側を含む通常のビルドでコンパイルエラーを確認する。
-  作業コピーを用意できない場合やランナーの終了を assertion に帰属できない場合は、未判定として記録する。
+  作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。
+- Git の無視対象を作業領域に複写しない。
+  `IgnoredInputs` は、指定の出力先に置く基準経路の既知の報告ファイルを除き、無視対象のパスが MSBuild の評価した生成先で元の隔離ビルドによって再生成された場合だけ省略を認める。
+  生成したファイルの所在と種別を確認するが、元の無視ファイルの内容は読まず、内容の一致は証明しない。
+  他の build 構成の生成物など、元の作業領域で再生成されない無視対象についても入力不明として拒む。
+  所在は `Mutation/infrastructure/reference/IgnoredInputs.cs` である。
 - `--with-baseline` の再利用は、入力の閉包の同一性が前回と一致するときだけ許す。
   全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋と、テスト assembly と変異 assembly の hash を照合する。
   変異ごとの継承は、閉包の同一性、テスト assembly の hash、そのファイルの内容、変異列、被覆するテストの集合を照合する。
@@ -80,9 +87,8 @@ README の制約事項に加えて、source から確かめられるものを置
   deterministic でない compile は、build のたびに内容が変わり、同一性が一致しないので再利用できない。
   再検査は強制されるので判定は壊れないが、再利用の利点を失う。
   `tests/e2e/medium/reuse/verify-reuse.sh` の fixture では、同じ入力の再利用と、設定を変えた後の同じ入力の再利用を実行して確かめている。
-- 同一性は、継承を求めない走行も求めて保存する。
-  参照する assembly とテストの directory の hash は、build の後の走行ごとに読むので、大きな directory では時間がかかる。
-  所要時間は測定していない。
+- review は継承を求めない走行でも次回のために入力を照合して保存する。通常の strict は前回判定を使わず、そのためだけの指紋を計算しない。明示的な `--checkpoint` と `--resume` は同じ入力の確認を別に行う。
+  内容照合では参照 assembly とテスト出力を読むため、保存を使う場合はこの I/O も再実行の費用に含める。
 - 設定(`--mutate`、`--ignore-operators`、`--ignore-methods`、`--exclude-static`、`--validate-survivors`、`--since` の基点と `--changed-lines`)は列の要素境界を保った JSON として閉包に入る。
   これらを切り替えた走行は、同じ出力先の保存を継承せず、保存を上書きする。
   `--validate-survivors` を求めなかった走行の `Survived` を、求めた走行が継承することはない。

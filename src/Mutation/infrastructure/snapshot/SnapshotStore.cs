@@ -1,3 +1,4 @@
+using Mutation.Application;
 using Mutation.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -80,6 +81,33 @@ public static class SnapshotStore
         );
     }
 
+    /// <summary>判定の保存要求から永続形への変換</summary>
+    /// <param name="request">観測した判定と再利用の同一性を持つ保存内容</param>
+    /// <returns>書き出す保存形</returns>
+    internal static SnapshotDocument Describe(SnapshotSaveRequest request) =>
+        Describe(
+            request.Mutants,
+            request.Verdicts,
+            request.Baseline.Tests,
+            request.Baseline.Coverage,
+            new SnapshotContext(
+                request.TestAssemblyPath,
+                request.Identity,
+                request.MutatedAssemblyPath,
+                request.CompileErrorIds,
+                request.Baseline.Roster
+            )
+        );
+
+    /// <summary>最終保存の置換と成功後の中断記録の除去</summary>
+    /// <param name="request">最終の判定を持つ保存要求</param>
+    /// <param name="snapshotPath">対象の保存先</param>
+    internal static void Save(SnapshotSaveRequest request, string snapshotPath)
+    {
+        Write(Describe(request), snapshotPath);
+        File.Delete(JournalPathOf(snapshotPath));
+    }
+
     /// <summary>保存の書き出し。途中で止まっても前の保存を壊さないよう、別 file へ書いてから置き換える</summary>
     /// <param name="document">保存する内容</param>
     /// <param name="path">書き出す file の path</param>
@@ -135,8 +163,10 @@ public static class SnapshotStore
         Mutant mutant,
         IReadOnlyDictionary<MutantId, MutantVerdict> verdicts,
         CoverageMap coverage
-    ) =>
-        new(
+    )
+    {
+        var covering = coverage.ObservedCoveringTests(mutant.Id);
+        return new(
             mutant.OperatorName,
             mutant.Span.Line,
             mutant.Span.Column,
@@ -147,10 +177,11 @@ public static class SnapshotStore
             verdicts[mutant.Id] is MutantVerdict.Killed killed ? killed.KillerTest : null,
             mutant.Original,
             mutant.InStaticContext,
-            coverage.CoveringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
-            coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
+            covering?.Select(t => t.Value).Order().ToArray(),
+            covering is null ? null : coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
             mutant.ReferenceKey
         );
+    }
 }
 
 /// <summary>保存に添える再利用の同一性と成果物の素性</summary>

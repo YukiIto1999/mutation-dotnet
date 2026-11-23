@@ -9,6 +9,7 @@ namespace Mutation.Infrastructure.Reference;
 /// root と project の path は symbolic link を含んではならず、作業 directory は root と重なってはならない。
 /// root の外の祖先 directory が暗黙に読む build 入力は、元と作業領域で同じ file でなければ拒む。
 /// 複写は git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す
+/// 無視対象を省略する根拠は元の隔離 build の後に照合
 /// </remarks>
 public sealed class ReferenceWorkspaces : IReferenceWorkspaces
 {
@@ -88,6 +89,10 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
             return Result.Failed(new ReferenceFailure("materialize", error.Message));
         }
     }
+
+    /// <inheritdoc />
+    public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog, string output) =>
+        IgnoredInputs.Check(layout, binlog, output);
 
     /// <inheritdoc />
     public Result<ReferenceLayout, ReferenceFailure> Apply(ReferenceLayout layout, ReferenceMutant mutant)
