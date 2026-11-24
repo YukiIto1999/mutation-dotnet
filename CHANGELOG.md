@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Strict runs on supported TUnit versions check the pre-filter roster in the active worker before accepting a first failure or a complete matrix. Unsupported runners keep independent discovery. When ordinary and explicit tests are mixed, the worker requests the missing explicit UIDs separately rather than treating absent results as passes.
 - Source-only candidates and schemata emit failures use a single source edit and rebuild the consumer. `reference --list` and `reference --mutant KEY` expose that path directly, including native baseline and mutant test results.
 - Instrumentation preserves compilation order across partial types. Source generators see the SDK's global and per-file analyzer options, including metadata on additional files.
+- Source generators can load dependencies listed later in the compiler arguments, including DLLs in other directories. Previously a normal SDK build could succeed while mutation compilation failed on a type supplied by the generator.
 - A failed emit now preserves compiler diagnostics and unnamed syntax trees in `failed-sources` instead of attempting to overwrite the directory.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
 - Explicit target framework selection runs inside the SDK build rather than starting a separate `dotnet msbuild` for each suite.

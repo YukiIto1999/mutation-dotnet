@@ -30,10 +30,8 @@ public static class GeneratorExecution
         try
         {
             var loader = new PathAnalyzerAssemblyLoader(context);
-            var generators = arguments
-                .AnalyzerReferences.Select(reference => LoadGenerators(reference.FilePath, loader))
-                .SelectMany(g => g)
-                .ToArray();
+            var references = arguments.ResolveAnalyzerReferences(loader).ToArray();
+            var generators = references.SelectMany(reference => LoadGenerators(reference)).ToArray();
             if (generators.Length == 0)
             {
                 return compilation;
@@ -54,14 +52,10 @@ public static class GeneratorExecution
     }
 
     /// <summary>一つの analyzer 参照からの generator の読込。読めなければ空</summary>
-    private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(
-        string path,
-        PathAnalyzerAssemblyLoader loader
-    )
+    private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(AnalyzerReference reference)
     {
         try
         {
-            var reference = new AnalyzerFileReference(Path.GetFullPath(path), loader);
             return reference.GetGenerators(LanguageNames.CSharp);
         }
         catch (IOException)

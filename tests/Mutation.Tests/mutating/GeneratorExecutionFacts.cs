@@ -14,7 +14,7 @@ public sealed class GeneratorExecutionFacts
         using Microsoft.CodeAnalysis;
 
         [Generator]
-        public sealed class MarkerGenerator : IIncrementalGenerator
+        public sealed class MarkerGenerator : MarkerBase, IIncrementalGenerator
         {
             public void Initialize(IncrementalGeneratorInitializationContext context)
             {
@@ -47,7 +47,9 @@ public sealed class GeneratorExecutionFacts
         try
         {
             var root = directory.FullName;
-            var generatorDll = EmitGenerator(root);
+            var dependencyDll = Emit(root, "MarkerDependency", "public class MarkerBase { }", GeneratorReferences);
+            var generatorDll = Emit(root, "MarkerGenerator", GeneratorSource,
+                [.. GeneratorReferences, MetadataReference.CreateFromFile(dependencyDll)]);
             var parseOptions = CSharpParseOptions.Default;
             var additional = Path.Combine(root, "marker.txt");
             await File.WriteAllTextAsync(additional, "");
@@ -56,7 +58,8 @@ public sealed class GeneratorExecutionFacts
             var local = Path.Combine(root, ".editorconfig");
             await File.WriteAllTextAsync(local, "root = true\n[*.cs]\nexample.name = GeneratedMarker\n");
             var arguments = CSharpCommandLineParser.Default.Parse(
-                [$"/analyzer:{generatorDll}", $"/analyzerconfig:{config}", $"/analyzerconfig:{local}", $"/additionalfile:{additional}", "dummy.cs"],
+                [$"/analyzer:{Path.GetRelativePath(root, generatorDll)}", $"/analyzer:{Path.GetRelativePath(root, dependencyDll)}",
+                    $"/analyzerconfig:{config}", $"/analyzerconfig:{local}", $"/additionalfile:{additional}", "dummy.cs"],
                 root, sdkDirectory: null);
             var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions, Path.Combine(root, "dummy.cs"));
             var compilation = CSharpCompilation.Create("GeneratorTarget", [tree], Snippet.References,
@@ -92,15 +95,15 @@ public sealed class GeneratorExecutionFacts
         await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
     }
 
-    private static string EmitGenerator(string directory)
+    private static string Emit(string root, string name, string source, IReadOnlyList<MetadataReference> references)
     {
         var compilation = CSharpCompilation.Create(
-            "MarkerGenerator",
-            [CSharpSyntaxTree.ParseText(GeneratorSource)],
-            GeneratorReferences,
+            name,
+            [CSharpSyntaxTree.ParseText(source)],
+            references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
-        var path = Path.Combine(directory, "MarkerGenerator.dll");
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, name)).FullName, name + ".dll");
         var emitted = compilation.Emit(path);
         if (!emitted.Success)
         {

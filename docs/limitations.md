@@ -16,6 +16,7 @@ README の制約事項に加えて、source から確かめられるものを置
   MTP ではその DLL を直接起動するが、VSTest の `dotnet test --no-build` はテスト project を改めて評価するため、実行時にも同じ DLL を選ぶ project 設定が必要である。
   所在は `Mutation/infrastructure/reference/ReferenceBuilds.cs` と `NativeTestRuns.cs` である。
 - source generator の再実行では、実際の csc 呼び出しに記録された analyzer config を読み、build property、ソースごとの `.editorconfig`、追加ファイルの metadata を渡す。
+  別のディレクトリにある依存 DLL も、csc の analyzer 参照に含まれていれば、generator より後に指定されていても読み込める。
   generator が時刻などコンパイル外の状態を読む場合まで、元と同じ生成結果になる保証はない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
 - worker は `Microsoft.NETCore.App` だけを framework として持つ。
