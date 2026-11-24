@@ -77,6 +77,12 @@ public sealed partial class TargetSelectionFacts
             var selected = TargetLocation.Select(build, Projects(null));
             await Assert.That(selected.IsFailed(out var failure, out _)
                 && failure.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path } && path == Sut).IsTrue();
+
+            File.Copy(output, deployment, overwrite: true);
+            var restored = TargetLocation.Select(build, Projects(null));
+            await Assert.That(restored.IsFailed(out _, out var located)).IsFalse();
+            await Assert.That(located!.Sut.OutputPath).IsEqualTo(output);
+            await Assert.That(located.TestAssembly).IsEqualTo(test.TargetPath);
         }
         finally
         {
