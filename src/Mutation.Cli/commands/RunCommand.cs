@@ -35,6 +35,7 @@ public static class RunCommand
     /// <param name="priorKillersFirst">review でテスト間の独立性を利用者が保証し、前の検出テストを優先するか</param>
     /// <param name="checkpoint">中断時に明示的に再開できる走行の開始</param>
     /// <param name="resume">同じ引数で再開する未完了の走行の token。保存済みの判定は継承せず全件を再判定</param>
+    /// <param name="operators">対象にする演算子名のカンマ区切りの列</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
         string[] project,
@@ -57,7 +58,8 @@ public static class RunCommand
         string mode = "strict",
         bool priorKillersFirst = false,
         bool checkpoint = false,
-        string? resume = null
+        string? resume = null,
+        string[]? operators = null
     )
     {
         if (project.Length == 0 || testProject.Length == 0 || (project.Length != 1 && project.Length != testProject.Length))
@@ -75,9 +77,10 @@ public static class RunCommand
             return 1;
         }
 
-        if ((checkpoint && resume is not null) || (withBaseline && (checkpoint || resume is not null)))
+        var optionError = OptionError(checkpoint, resume, withBaseline, operators);
+        if (optionError is not null)
         {
-            await Console.Error.WriteLineAsync("--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(optionError).ConfigureAwait(false);
             return 1;
         }
 
@@ -85,13 +88,18 @@ public static class RunCommand
         var targets = Targets(project, testProject, configuration, framework ?? []);
         var request = new RunRequest(
             targets,
-            new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []),
+            new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []) { Operators = operators },
             new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst),
             Path.GetFullPath(output),
             withBaseline
         ) { RecordEvidence = evidence };
         return await ExecuteAsync(request, breakAt, checkpoint, resume).ConfigureAwait(false);
     }
+
+    private static string? OptionError(bool checkpoint, string? resume, bool withBaseline, string[]? operators) =>
+        (checkpoint && resume is not null) || (withBaseline && (checkpoint || resume is not null))
+            ? "--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。"
+            : BuildCore.OperatorSelectionError(operators);
 
     private static async Task<int> ExecuteAsync(RunRequest request, double breakAt, bool checkpoint, string? resume)
     {

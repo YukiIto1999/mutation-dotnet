@@ -69,7 +69,7 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangeSet
             selection.IgnoredOperators.ToHashSet(StringComparer.OrdinalIgnoreCase),
             selection.IgnoredMethods.ToHashSet(StringComparer.Ordinal),
             selection.ChangedLinesOnly ? changes : null
-        );
+        ) { Operators = selection.Operators };
         return compilation.Compile(sut, mutatedDirectory, policy);
     }
 }

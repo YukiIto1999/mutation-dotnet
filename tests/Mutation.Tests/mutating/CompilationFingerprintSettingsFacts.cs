@@ -13,6 +13,7 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("since")]
     [Arguments("changed-lines")]
     [Arguments("ignore-operators")]
+    [Arguments("operators")]
     [Arguments("ignore-methods")]
     [Arguments("validate-survivors")]
     [Arguments("exclude-static")]
@@ -35,6 +36,7 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments("mutate")]
     [Arguments("ignore-operators")]
+    [Arguments("operators")]
     [Arguments("ignore-methods")]
     public async Task One_entry_holding_a_comma_and_two_entries_give_different_identities(string list)
     {
@@ -59,6 +61,7 @@ public sealed partial class CompilationFingerprintFacts
             "since" => Baseline with { Selection = Baseline.Selection with { SinceRef = "main" } },
             "changed-lines" => Baseline with { Selection = Baseline.Selection with { ChangedLinesOnly = true } },
             "ignore-operators" => Listing("ignore-operators", ["BinaryOperatorMutator"]),
+            "operators" => Listing("operators", ["CopyOmissionMutator"]),
             "ignore-methods" => Listing("ignore-methods", ["Log"]),
             "validate-survivors" => Baseline with { ValidateSurvivors = true },
             "exclude-static" => Baseline with { ExcludeStatic = true },
@@ -72,6 +75,7 @@ public sealed partial class CompilationFingerprintFacts
         {
             "mutate" => Baseline with { Selection = Baseline.Selection with { MutatePatterns = values } },
             "ignore-operators" => Baseline with { Selection = Baseline.Selection with { IgnoredOperators = values } },
+            "operators" => Baseline with { Selection = Baseline.Selection with { Operators = values } },
             "ignore-methods" => Baseline with { Selection = Baseline.Selection with { IgnoredMethods = values } },
             _ => throw new ArgumentOutOfRangeException(nameof(list), list, "未知の列の設定"),
         };

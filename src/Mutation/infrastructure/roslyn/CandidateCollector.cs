@@ -31,6 +31,18 @@ public static class CandidateCollector
             new MethodBodyNullifier(),
         ];
 
+    /// <summary>明示指定で利用できる演算子の全件</summary>
+    internal static IReadOnlyList<IMutationOperator> AvailableOperators { get; } =
+        [.. DefaultOperators, new CopyOmissionMutator()];
+
+    /// <summary>指定した名前に対応する演算子の登録順の列挙</summary>
+    /// <param name="names">明示した演算子の名前の列</param>
+    /// <returns>選ばれた演算子の集合または未指定時の既定の集合</returns>
+    internal static IReadOnlyList<IMutationOperator> OperatorsFor(IReadOnlyList<string>? names) =>
+        names is null
+            ? DefaultOperators
+            : AvailableOperators.Where(op => names.Contains(op.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
+
     /// <summary>構文木を一度走査して、選別方針が許す候補を文書順で列挙</summary>
     /// <param name="root">対象ファイルの構文木の根</param>
     /// <param name="model">対象ファイルの意味解析</param>

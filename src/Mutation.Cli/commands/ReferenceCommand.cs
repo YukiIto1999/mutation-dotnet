@@ -32,10 +32,11 @@ public static class ReferenceCommand
     /// <param name="testUid">MTP で選択する native test UID。複数はカンマ区切り</param>
     /// <param name="timeout">子 process ごとの期限の秒数</param>
     /// <param name="keepWorkspace">走行後の作業 directory の保持</param>
+    /// <param name="operators">列挙する演算子名のカンマ区切りの列</param>
     /// <returns>一覧と検出は 0、未検出は 2、未判定は 3、コンパイル不能は 4、不正な入力や準備失敗は 1</returns>
     public static async Task<int> Run(string project, string testProject, bool list = false, string? mutant = null,
         string configuration = "Debug", string? framework = null, string output = ".mutation-output", string[]? root = null,
-        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false)
+        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false, string[]? operators = null)
     {
         var problem = (list, mutant) switch
         {
@@ -43,7 +44,7 @@ public static class ReferenceCommand
             (true, _) when testUid is { Length: > 0 } => "--test-uid は --mutant と併せて指定する",
             _ when framework is not null && !FrameworkNames.IsValid(framework) => "target framework の名前が正しくない",
             _ when timeout <= 0 => "--timeout は正の整数の秒数を指定する",
-            _ => null,
+            _ => BuildCore.OperatorSelectionError(operators),
         };
         if (problem is not null)
         {
@@ -55,7 +56,7 @@ public static class ReferenceCommand
             new TargetProjects(Path.GetFullPath(project), Path.GetFullPath(testProject), configuration, framework),
             root is null ? [] : Array.ConvertAll(root, Path.GetFullPath),
             workspace is null ? null : Path.GetFullPath(workspace), Path.GetFullPath(output), mutant,
-            testUid ?? [], TimeSpan.FromSeconds(timeout), keepWorkspace)).ConfigureAwait(false);
+            testUid ?? [], TimeSpan.FromSeconds(timeout), keepWorkspace) { Operators = operators }).ConfigureAwait(false);
     }
 
     /// <summary>基準経路の実行と結果の表示</summary>

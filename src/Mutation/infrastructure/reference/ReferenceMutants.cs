@@ -12,11 +12,11 @@ public sealed class ReferenceMutants : IReferenceMutants
     private const int FragmentLimit = 200;
 
     /// <inheritdoc />
-    public IReadOnlyList<ReferenceMutant> Enumerate(CscInvocation sut, IReadOnlySet<string> documents)
+    public IReadOnlyList<ReferenceMutant> Enumerate(CscInvocation sut, IReadOnlySet<string> documents, IReadOnlyList<string>? operators = null)
     {
         var target = TargetCompilationLoader.Load(sut);
         var projectDirectory = Path.GetDirectoryName(sut.ProjectFile) ?? ".";
-        return [.. ReferenceCandidates.Enumerate(target, documents, projectDirectory).Select(ToMutant)];
+        return [.. ReferenceCandidates.Enumerate(target, documents, projectDirectory, operators).Select(ToMutant)];
     }
 
     /// <summary>Roslyn の候補から基準経路の候補への写像</summary>

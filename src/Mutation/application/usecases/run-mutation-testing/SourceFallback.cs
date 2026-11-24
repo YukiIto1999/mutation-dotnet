@@ -75,7 +75,10 @@ internal static class SourceFallback
             return (Unknown("単体の source でこの変異を再現できない"), null);
         }
 
-        var request = new ReferenceRequest(target.Request, [], null, output, key, [], TimeSpan.FromMinutes(10), false);
+        var request = new ReferenceRequest(target.Request, [], null, output, key, [], TimeSpan.FromMinutes(10), false)
+        {
+            Operators = session.Request.Selection.Operators,
+        };
         var result = await engine.ExecuteAsync(request, _ => { }, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested)
         {

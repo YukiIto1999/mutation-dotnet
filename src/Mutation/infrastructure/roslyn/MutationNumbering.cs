@@ -13,6 +13,7 @@ public static class MutationNumbering
     public static CollectedMutations Collect(LoadedTarget target, MutationPolicy policy)
     {
         var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath) ?? ".";
+        var operators = CandidateCollector.OperatorsFor(policy.Operators);
         var collected = target
             .SourceTrees.AsParallel()
             .AsOrdered()
@@ -23,7 +24,7 @@ public static class MutationNumbering
                 var relative = Path.GetRelativePath(baseDirectory, tree.FilePath);
                 var source = new List<MutationCandidate>();
                 var candidates = policy.IncludesFile(tree.FilePath, relative)
-                    ? CandidateCollector.Collect(root, model, CandidateCollector.DefaultOperators, policy, source)
+                    ? CandidateCollector.Collect(root, model, operators, policy, source)
                     : [];
                 return (
                     Tree: tree,

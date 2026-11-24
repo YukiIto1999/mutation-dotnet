@@ -90,7 +90,7 @@ public sealed partial class ReplayReference(
             return Result.Failed(inputFailure);
         }
 
-        var candidates = mutants.Enumerate(baseline.Sut, layout.WorkspaceFiles);
+        var candidates = mutants.Enumerate(baseline.Sut, layout.WorkspaceFiles, request.Operators);
         if (request.MutantKey is not { } key)
         {
             var path = reports.WriteCandidates(request.Output, new ReferenceCatalog(request.Projects, layout, candidates));

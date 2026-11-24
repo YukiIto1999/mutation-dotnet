@@ -51,6 +51,10 @@ public sealed class MutationPolicy
             new HashSet<string>(StringComparer.Ordinal)
         );
 
+    /// <summary>除外指定を適用する前の演算子の選択</summary>
+    /// <remarks>未指定時は既定の演算子集合</remarks>
+    public IReadOnlyList<string>? Operators { get; init; }
+
     /// <summary>呼出名の選別を使うかの判定。偽なら構文走査の省略が許される</summary>
     public bool HasIgnoredMethods => ignoredMethods.Count > 0;
 

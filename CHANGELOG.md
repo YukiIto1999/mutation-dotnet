@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `run --checkpoint` issues a token for explicit continuation with `--resume TOKEN`. It verifies the invocation and captured inputs, rejects finished runs, and preserves interrupted attempt journals. Strict continuation runs fresh controls and rejudges all mutants; it does not inherit verdicts.
+- `run` and `reference` accept `--operators NAMES`. The opt-in `CopyOmissionMutator` removes a single direct member copy while preserving construction and the other assignments.
 - `NullCoalesceMutator` can reverse `left ?? right` when both operands have the same type and the right operand may be null. This exposes missing tests for which value wins when both are present. Repeating the same member access or call on both sides does not produce a priority mutant.
 
 ### Changed

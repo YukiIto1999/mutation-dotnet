@@ -32,27 +32,32 @@ public static class ReferenceCandidates
     /// <param name="target">build の csc 引数から再構築した対象のコンパイル</param>
     /// <param name="documents">変異させてよい文書の絶対 path の集合。複写した source の外にある生成物を除くために使う</param>
     /// <param name="projectDirectory">相対 path の基点にする対象 project の directory</param>
+    /// <param name="operators">明示した演算子の名前の列</param>
     /// <returns>候補の列</returns>
     public static IReadOnlyList<ReferenceCandidate> Enumerate(
         LoadedTarget target,
         IReadOnlySet<string> documents,
-        string projectDirectory
-    ) =>
-        target
+        string projectDirectory,
+        IReadOnlyList<string>? operators = null
+    )
+    {
+        var selected = CandidateCollector.OperatorsFor(operators);
+        return target
             .SourceTrees.Where(tree => documents.Contains(Path.GetFullPath(tree.FilePath)))
             .AsParallel()
             .AsOrdered()
-            .SelectMany(tree => InDocument(tree, target.OriginalCompilation.GetSemanticModel(tree), projectDirectory))
+            .SelectMany(tree => InDocument(tree, target.OriginalCompilation.GetSemanticModel(tree), projectDirectory, selected))
             .ToList();
+    }
 
     /// <summary>一文書の全 node と全演算子からの候補の列挙</summary>
-    private static List<ReferenceCandidate> InDocument(SyntaxTree tree, SemanticModel model, string projectDirectory)
+    private static List<ReferenceCandidate> InDocument(SyntaxTree tree, SemanticModel model, string projectDirectory, IReadOnlyList<IMutationOperator> operators)
     {
         var document = SourceDocument.Read(tree, projectDirectory);
         return tree
             .GetRoot()
             .DescendantNodesAndSelf()
-            .SelectMany(node => CandidateCollector.DefaultOperators.SelectMany(o => o.Candidates(node, model)))
+            .SelectMany(node => operators.SelectMany(o => o.Candidates(node, model)))
             .Select(candidate => new ReferenceCandidate(
                 candidate,
                 document,

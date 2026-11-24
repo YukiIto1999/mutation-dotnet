@@ -89,7 +89,7 @@ README の制約事項に加えて、source から確かめられるものを置
   `tests/e2e/medium/reuse/verify-reuse.sh` の fixture では、同じ入力の再利用と、設定を変えた後の同じ入力の再利用を実行して確かめている。
 - review は継承を求めない走行でも次回のために入力を照合して保存する。通常の strict は前回判定を使わず、そのためだけの指紋を計算しない。明示的な `--checkpoint` と `--resume` は同じ入力の確認を別に行う。
   内容照合では参照 assembly とテスト出力を読むため、保存を使う場合はこの I/O も再実行の費用に含める。
-- 設定(`--mutate`、`--ignore-operators`、`--ignore-methods`、`--exclude-static`、`--validate-survivors`、`--since` の基点と `--changed-lines`)は列の要素境界を保った JSON として閉包に入る。
+- 設定(`--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods`、`--exclude-static`、`--validate-survivors`、`--since` の基点と `--changed-lines`)は列の要素境界を保った JSON として閉包に入る。
   これらを切り替えた走行は、同じ出力先の保存を継承せず、保存を上書きする。
   `--validate-survivors` を求めなかった走行の `Survived` を、求めた走行が継承することはない。
 - 今回の `CompileError`、`NoCoverage`、`Ignored` の分類は、継承した判定より常に優先する。

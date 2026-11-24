@@ -38,6 +38,22 @@ public static class BuildCore
         );
     }
 
+    /// <summary>明示した演算子集合を実行できない理由</summary>
+    /// <param name="names">CLI が受け取った演算子の名前の列</param>
+    /// <returns>空集合や未登録の名前に対する診断</returns>
+    public static string? OperatorSelectionError(IReadOnlyList<string>? names)
+    {
+        if (names is null)
+        {
+            return null;
+        }
+
+        var available = CandidateCollector.AvailableOperators;
+        return names.Count == 0 || names.Any(name => !available.Any(op => string.Equals(op.Name, name, StringComparison.OrdinalIgnoreCase)))
+            ? $"--operators には次の演算子名を指定してください: {string.Join(", ", available.Select(op => op.Name))}"
+            : null;
+    }
+
     /// <summary>同じ出力先にある明示的な走行の再開記録の占有</summary>
     /// <param name="request">再開の指定を除いた実効引数</param>
     /// <param name="scoreThresholdBits">終了判定の閾値のビット列</param>
