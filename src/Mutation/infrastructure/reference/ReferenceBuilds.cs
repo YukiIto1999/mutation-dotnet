@@ -32,8 +32,11 @@ public sealed class ReferenceBuilds : IReferenceBuilds
         var binlog = Path.Combine(evidenceDirectory, "build.binlog");
         File.Delete(binlog);
         var directory = Path.GetDirectoryName(projects.TestProjectPath) ?? ".";
+        var entry = projects.TargetFramework is null
+            ? projects.TestProjectPath
+            : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);
         var exit = await ChildProcesses
-            .RunDotnetAsync(BuildArguments(projects, binlog), directory, timeout, cancellation)
+            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, timeout, cancellation)
             .ConfigureAwait(false);
         var stage = exit is { ExitCode: 1, TimedOut: false, Cancelled: false } && ReferenceCompilerErrors.RecordedIn(binlog)
             ? IReferenceBuilds.BuildStage
@@ -58,17 +61,17 @@ public sealed class ReferenceBuilds : IReferenceBuilds
         return Result.Succeeded(new ReferenceBuild(sut, found, binlog));
     }
 
-    /// <summary>テスト project を入口にした build の引数</summary>
-    /// <param name="projects">作業領域での対象とテストの project</param>
+    /// <summary>選んだ build 入口を build server を残さず実行する引数</summary>
+    /// <param name="entry">テスト project または framework を選ぶ traversal project</param>
+    /// <param name="configuration">ビルド構成</param>
     /// <param name="binlog">binlog の path</param>
     /// <returns>dotnet へ渡す引数</returns>
-    public static IReadOnlyList<string> BuildArguments(TargetProjects projects, string binlog) =>
+    private static string[] BuildArguments(string entry, string configuration, string binlog) =>
         [
             "build",
-            projects.TestProjectPath,
+            entry,
             "-c",
-            projects.Configuration,
-            .. projects.TargetFramework is { } framework ? new[] { "-f", framework } : Array.Empty<string>(),
+            configuration,
             $"-bl:{binlog}",
             "--nologo",
             "-v:q",
@@ -94,24 +97,26 @@ public sealed class ReferenceBuilds : IReferenceBuilds
     )
     {
         var configuration = $"-p:Configuration={projects.Configuration}";
-        string[] selection = projects.TargetFramework is { } tfm
-            ? [configuration, $"-p:TargetFramework={tfm}"]
-            : [configuration];
-        var test = await PropertiesAsync(projects.TestProjectPath, selection, TestProperties, directory, timeout, cancellation)
+        var test = await PropertiesAsync(projects.TestProjectPath, [configuration], TestProperties, directory, timeout, cancellation)
             .ConfigureAwait(false);
         if (test.IsFailed(out var testFailure, out var values))
         {
             return testFailure;
         }
 
-        var framework = projects.TargetFramework ?? (Frameworks(values) is [var only] ? only : null);
+        var declared = Frameworks(values);
+        var framework = declared is [var only] ? only : null;
+        if (projects.TargetFramework is { } requested)
+        {
+            framework = Array.Find(declared, value => string.Equals(value, requested, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (framework is null)
         {
             return Result.Failed(new ReferenceFailure("locate", "テスト project の target framework を一つに決められない"));
         }
 
-        // TargetFrameworks に一つだけ並べた project は外側の評価に TargetPath を持たない
-        if (values.GetValueOrDefault("TargetFramework") is not { Length: > 0 })
+        if (!string.Equals(values.GetValueOrDefault("TargetFramework"), framework, StringComparison.Ordinal))
         {
             test = await PropertiesAsync(
                     projects.TestProjectPath,
@@ -128,7 +133,7 @@ public sealed class ReferenceBuilds : IReferenceBuilds
             }
         }
 
-        return Launch(projects, values);
+        return Launch(projects.TargetFramework is null ? projects : projects with { TargetFramework = framework }, values);
     }
 
     /// <summary>評価した property からのテストの起動の特定</summary>

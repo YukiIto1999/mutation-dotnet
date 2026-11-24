@@ -8,7 +8,7 @@ output=$(realpath -m "${1:-$here/.mutation-output}")
 mkdir -p "$output"
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
-mkdir -p "$fixture"/{Inputs,Target,Consumer,Tests}
+mkdir -p "$fixture"/{Inputs,Target,Consumer,Tests,Analyzer}
 git -C "$fixture" init -q
 
 cat > "$fixture/Directory.Build.props" <<'EOF'
@@ -48,6 +48,11 @@ cat > "$fixture/Consumer/Consumer.csproj" <<'EOF'
 </Project>
 EOF
 printf '%s\n' 'public static class Consumer { public static int Inlined() => Functions.Limit; }' > "$fixture/Consumer/Consumer.cs"
+cat > "$fixture/Analyzer/Analyzer.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup>
+</Project>
+EOF
 cat > "$fixture/Tests/Tests.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
@@ -55,6 +60,8 @@ cat > "$fixture/Tests/Tests.csproj" <<'EOF'
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <ProjectReference Include="../Consumer/Consumer.csproj" />
+    <ProjectReference Include="../Analyzer/Analyzer.csproj" OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 </Project>
 EOF
@@ -106,7 +113,7 @@ invoke() {
   fi
 }
 
-invoke list 0 --list
+invoke list 0 --list --framework NET10.0
 catalog="$output/list/reference/candidates.json"
 key() {
   jq -er --arg original "$1" --arg patch "$2" \
@@ -147,7 +154,7 @@ grep -q 'select' "$output/stale-key/stderr"
 printf 'bin/\nobj/\n' > "$fixture/.gitignore"
 set +e
 dotnet "$cli" run --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
-  --output "$output/hybrid" --ignore-operators MethodBodyNullifier --detection-matrix >"$output/hybrid.log" 2>&1
+  --framework net10.0 --output "$output/hybrid" --ignore-operators MethodBodyNullifier --detection-matrix >"$output/hybrid.log" 2>&1
 status=$?
 set -e
 # Available の変異だけが exit 23。他の変異、とりわけ利用側に埋め込まれた const を巻き添えにしない。

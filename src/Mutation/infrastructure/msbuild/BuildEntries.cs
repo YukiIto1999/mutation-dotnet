@@ -68,7 +68,9 @@ internal static class BuildEntries
         }
         items.Add(new XElement("BuildProject", new XAttribute("Include", path),
             new XAttribute("Condition", $"'%({selected}.Identity)' != ''"),
-            new XElement("AdditionalProperties", $"TargetFramework=%({selected}.Identity)")
+            new XElement("AdditionalProperties",
+                new XAttribute("Condition", $"'@({declared}->Count())' != '1'"),
+                $"TargetFramework=%({selected}.Identity)")
         ));
         select.Add(items, new XElement("Error",
             new XAttribute("Condition", $"'@({declared})' == ''"),
