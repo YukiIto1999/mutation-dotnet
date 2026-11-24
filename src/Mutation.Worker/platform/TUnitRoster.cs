@@ -1,0 +1,102 @@
+using System.Collections;
+using System.Reflection;
+
+namespace Mutation.Worker;
+
+/// <summary>実行フィルタで落ちるテストを含む TUnit の発見名簿との照合</summary>
+internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, PropertyInfo tests,
+    PropertyInfo metadata, PropertyInfo details, PropertyInfo id, PropertyInfo attributes, PropertyInfo classType, Type explicitType)
+{
+    private readonly Dictionary<Type, bool> explicitClasses = [];
+
+    /// <summary>テスト実行体自身が参照する TUnit の公開契約との束縛</summary>
+    /// <param name="assembly">実行するテスト assembly</param>
+    /// <returns>実行直前の発見名簿を読める場合の照合手段</returns>
+    internal static TUnitRoster? Bind(Assembly assembly)
+    {
+        var references = assembly.GetReferencedAssemblies();
+        if (Array.Find(references, reference => reference.Name == "TUnit.Engine") is not { } engine ||
+            Array.Find(references, reference => reference.Name == "TUnit.Core") is not { } coreName)
+        {
+            return null;
+        }
+        var core = Assembly.Load(coreName);
+        var release = Assembly.Load(engine).GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+        if (release is not ("1.53.0.0" or "1.76.0.0")
+            || core.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version != release)
+        {
+            return null;
+        }
+        var register = core.GetType("TUnit.Core.SourceRegistrar")?.GetMethod("RegisterGlobalInitializer", [typeof(Func<Task>)]);
+        var discovery = core.GetType("TUnit.Core.TestDiscoveryContext");
+        var current = discovery?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        var tests = discovery?.GetProperty("AllTests");
+        var metadata = core.GetType("TUnit.Core.TestContext")?.GetProperty("Metadata");
+        var details = metadata?.PropertyType.GetProperty("TestDetails");
+        var id = details?.PropertyType.GetProperty("TestId");
+        var attributes = details?.PropertyType.GetProperty("AttributesByType");
+        var classType = details?.PropertyType.GetProperty("ClassType");
+        var explicitType = core.GetType("TUnit.Core.ExplicitAttribute");
+        return register is { IsStatic: true } && current is not null && tests is not null && metadata is not null
+            && details is not null && id?.PropertyType == typeof(string)
+            && explicitType is not null && attributes?.PropertyType == typeof(IReadOnlyDictionary<Type, IReadOnlyList<Attribute>>)
+            && classType?.PropertyType == typeof(Type)
+            ? new TUnitRoster(register, current, tests, metadata, details, id, attributes, classType, explicitType) : null;
+    }
+
+    /// <summary>fixture 実行前の発見名簿と同じ session の結果を結び付けた走査</summary>
+    /// <param name="expected">元の対照で発見した名簿</param>
+    /// <param name="execute">照合する session の実行要求</param>
+    /// <param name="explicitTests">選別前に発見した明示テストの UID</param>
+    /// <returns>名簿の一致を確認した実行観測</returns>
+    internal PlatformRun Observe(IReadOnlyList<string> expected, Func<PlatformRun> execute, out HashSet<string>? explicitTests)
+    {
+        string? defect = "TUnit did not publish its pre-filter discovery roster";
+        HashSet<string>? explicitIds = null;
+        Func<Task> capture = () =>
+        {
+            if (current.GetValue(null) is { } context && tests.GetValue(context) is IEnumerable discovered)
+            {
+                defect = Compare(expected, discovered, ref explicitIds);
+            }
+            return Task.CompletedTask;
+        };
+        register.Invoke(null, [capture]);
+        var run = execute();
+        explicitTests = explicitIds;
+        return defect is null ? run : run with { Faults = [.. run.Faults, defect] };
+    }
+
+    /// <summary>実行対象の絞り込み前に確定した UID 集合の照合</summary>
+    /// <param name="expected">元の対照の名簿</param>
+    /// <param name="discovered">TUnit が現在の session で発見したテスト</param>
+    /// <param name="explicitIds">UID を指定しなければ実行されないテストの集合</param>
+    /// <returns>名簿不一致の理由。一致時は不在</returns>
+    private string? Compare(IReadOnlyList<string> expected, IEnumerable discovered, ref HashSet<string>? explicitIds)
+    {
+        var remaining = expected.ToHashSet(StringComparer.Ordinal);
+        foreach (var item in discovered)
+        {
+            var test = details.GetValue(metadata.GetValue(item));
+            if (id.GetValue(test) is not string uid || !remaining.Remove(uid))
+            {
+                return "unexpected or duplicate test UID in the TUnit discovery roster";
+            }
+            if ((attributes.GetValue(test) is IReadOnlyDictionary<Type, IReadOnlyList<Attribute>> byType && byType.ContainsKey(explicitType))
+                || (classType.GetValue(test) is Type type && IsExplicitClass(type)))
+            {
+                (explicitIds ??= new(StringComparer.Ordinal)).Add(uid);
+            }
+        }
+        return remaining.Count == 0 ? null : $"missing test UID '{remaining.First()}' in the TUnit discovery roster";
+    }
+
+    private bool IsExplicitClass(Type type)
+    {
+        if (!explicitClasses.TryGetValue(type, out var found))
+        {
+            explicitClasses[type] = found = type.IsDefined(explicitType, inherit: true);
+        }
+        return found;
+    }
+}

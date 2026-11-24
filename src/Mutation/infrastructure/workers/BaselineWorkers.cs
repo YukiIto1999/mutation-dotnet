@@ -1,0 +1,78 @@
+using Mutation.Domain;
+using Mutation.Protocol;
+using TypeModeling.Domain;
+
+namespace Mutation.Infrastructure.Workers;
+
+public static partial class BaselineExecution
+{
+    /// <summary>対照の名簿を実行時に照合できないホストでの事前発見を伴う起動</summary>
+    private static async Task<Result<(WorkerClient, IReadOnlyList<string>), PipelineFailure>> OpenAsync(
+        WorkerLaunchPlan launch,
+        IReadOnlyList<string>? originalOrder,
+        CancellationToken cancellation
+    )
+    {
+        var client = StartCoverageWorker(launch);
+
+        var init = await InitAsync(client, launch, cancellation).ConfigureAwait(false);
+        if (init.IsFailed(out var initFailure, out var capability))
+        {
+            client.Dispose();
+            return initFailure;
+        }
+        if (originalOrder is not null && capability.SupportsUnfilteredRoster)
+        {
+            return Result.Succeeded<(WorkerClient, IReadOnlyList<string>)>((client, originalOrder));
+        }
+
+        var discovered = await client
+            .SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMinutes(5), cancellation)
+            .ConfigureAwait(false);
+        if (discovered.Response is WorkerResponse.Discovered { TestIds.Count: > 0 } listed)
+        {
+            if (listed.TestIds.Any(string.IsNullOrWhiteSpace) ||
+                new HashSet<string>(listed.TestIds, StringComparer.Ordinal).Count != listed.TestIds.Count)
+            {
+                client.Dispose();
+                return Failure("discovery returned empty or duplicate test identities");
+            }
+
+            return Result.Succeeded<(WorkerClient, IReadOnlyList<string>)>((client, listed.TestIds));
+        }
+
+        client.Dispose();
+        return discovered.Response switch
+        {
+            _ when discovered.EvidenceFailure is { } evidenceFailure => Failure(evidenceFailure),
+            WorkerResponse.Discovered => Result.Failed<PipelineFailure>(
+                new PipelineFailure.NoTestsFound(launch.TestAssemblyPath)
+            ),
+            WorkerResponse.Failed(var error) => Failure(error),
+            _ => Failure($"discover に対する応答が不正: {discovered.Response}"),
+        };
+    }
+
+    /// <summary>被覆収集モードの worker の起動</summary>
+    /// <param name="launch">被覆を観測するテスト実行体の起動情報</param>
+    /// <returns>被覆収集モードで起動済みの worker</returns>
+    private static WorkerClient StartCoverageWorker(WorkerLaunchPlan launch) =>
+        WorkerClient.Start(
+            launch.Host,
+            launch.ResultsDirectory,
+            new Dictionary<string, string> { [InjectionContract.CoverageEnvironmentVariable] = "1" }
+        );
+
+    /// <summary>ホストが全件対照の方式を通知する初期化</summary>
+    private static async Task<Result<WorkerResponse.Opened, PipelineFailure>> InitAsync(WorkerClient client, WorkerLaunchPlan launch, CancellationToken cancellation)
+    {
+        var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+        return init.Response switch
+        {
+            _ when init.EvidenceFailure is { } evidenceFailure => Failure(evidenceFailure),
+            WorkerResponse.Opened opened => Result.Succeeded(opened),
+            WorkerResponse.Failed(var error) => Failure(error),
+            _ => Failure("init に応答がない"),
+        };
+    }
+}

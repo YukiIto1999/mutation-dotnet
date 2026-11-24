@@ -24,7 +24,11 @@ public abstract record WorkerResponse
     /// <summary>init に応えるホストの開設完了</summary>
     /// <param name="Target">読み込んだ差し替え対象 assembly の path と MVID</param>
     /// <param name="Tests">テスト assembly の file の path と MVID</param>
-    public sealed record Opened(AssemblyIdentity? Target = null, AssemblyIdentity? Tests = null) : WorkerResponse;
+    public sealed record Opened(AssemblyIdentity? Target = null, AssemblyIdentity? Tests = null) : WorkerResponse
+    {
+        /// <summary>全件走査の結果を対照の名簿と照合できるホスト</summary>
+        public bool SupportsUnfilteredRoster { get; init; }
+    }
 
     /// <summary>discover に応える全テストの列挙</summary>
     /// <param name="TestIds">全テストの一意識別子の列</param>

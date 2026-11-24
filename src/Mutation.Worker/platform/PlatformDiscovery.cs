@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,8 +14,9 @@ public static class PlatformDiscovery
     /// <summary>実行体を server mode の子 process で起動しての uid 付き一覧の取得</summary>
     /// <remarks>発見に対応しない実行体や、発見の要求が失敗した実行体は、一覧を空と見せずに失敗させる</remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
+    /// <param name="targetPath">実行する worker が読み込んだ対象 DLL の絶対 path</param>
     /// <returns>発見したテストの uid と表示名の発見順の列。group の node は含まない</returns>
-    public static IReadOnlyList<DiscoveredTest> List(string testAssembly)
+    public static IReadOnlyList<DiscoveredTest> List(string testAssembly, string targetPath)
     {
         var host = Environment.ProcessPath ?? throw new InvalidOperationException("dotnet host の path が分からない");
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -29,9 +31,11 @@ public static class PlatformDiscovery
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(testAssembly) ?? ".",
             };
+            startInfo.ArgumentList.Add(typeof(PlatformDiscovery).Assembly.Location);
+            startInfo.ArgumentList.Add("--mtp-discovery");
             startInfo.ArgumentList.Add(testAssembly);
-            startInfo.ArgumentList.Add("--server");
-            startInfo.ArgumentList.Add("--client-port");
+            startInfo.ArgumentList.Add(Path.GetDirectoryName(targetPath)!);
+            startInfo.ArgumentList.Add(Path.GetFileNameWithoutExtension(targetPath));
             startInfo.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
             startInfo.Environment["TESTINGPLATFORM_TELEMETRY_OPTOUT"] = "1";
             using var process = new Process { StartInfo = startInfo };
@@ -62,6 +66,21 @@ public static class PlatformDiscovery
         {
             listener.Stop();
         }
+    }
+
+    /// <summary>実行側と同じ DLL を読み込む発見専用の子 process の入口</summary>
+    /// <param name="assemblyPath">テスト assembly の絶対 path</param>
+    /// <param name="directory">差し替える対象 assembly の directory</param>
+    /// <param name="name">対象 assembly の単純名</param>
+    /// <param name="port">親 worker の接続先</param>
+    /// <returns>テスト実行体の終了コード</returns>
+    internal static int Serve(string assemblyPath, string directory, string name, string port)
+    {
+        HostEnvironment.Prepare(assemblyPath, directory, name);
+        var entry = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath).EntryPoint
+            ?? throw new InvalidOperationException($"{assemblyPath} に entry point がない");
+        string[] arguments = ["--server", "--client-port", port];
+        return entry.Invoke(null, [arguments]) as int? ?? 0;
     }
 
     /// <summary>接続済みの実行体への発見の要求と通知の取り込み</summary>

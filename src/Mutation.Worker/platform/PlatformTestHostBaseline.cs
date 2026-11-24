@@ -9,10 +9,23 @@ public sealed partial class PlatformTestHost
     public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
         var testIds = request.TestIds;
+        if (request is { RequireFullRoster: true, AttributeCoverage: false } && SupportsUnfilteredRoster)
+        {
+            return stuck is null ? FullBaseline(testIds, null) : new WorkerResponse.Failed(stuck);
+        }
+
         var byId = Index().ById;
+        if (request.RequireFullRoster && byId.Count != testIds.Count)
+        {
+            return new WorkerResponse.Failed("inactive test roster differs from the original baseline");
+        }
         if (Refusal(testIds, byId) is { } refusal)
         {
             return refusal;
+        }
+        if (!request.AttributeCoverage && request.RequireFullRoster)
+        {
+            return FullBaseline(testIds, testIds.Select(id => byId[id]).ToArray());
         }
 
         accessor.StartCoverage();
@@ -29,6 +42,30 @@ public sealed partial class PlatformTestHost
         ledger.Finish();
         accessor.Activate(-1, long.MaxValue);
         return ledger.Response();
+    }
+
+    /// <summary>全件の最終結果を一度ずつ求める一括対照</summary>
+    /// <param name="ids">観測した結果と照合する対照の名簿</param>
+    /// <param name="selection">明示選択の必要なテスト。選択のない走査では不在</param>
+    /// <returns>対照の順序に戻したテスト結果と実行全体の被覆</returns>
+    private WorkerResponse.Baselined FullBaseline(IReadOnlyList<string> ids, IReadOnlyList<DiscoveredTest>? selection)
+    {
+        accessor.StartCoverage();
+        var started = Stopwatch.GetTimestamp();
+        var run = nativeRoster is not null ? FullSession(ids, false) : Session(selection, stopAtFirstFailure: false);
+        var results = PlatformRoster.Results(ids, run);
+        var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        var tests = new WorkerTestResult[ids.Count];
+        for (var i = 0; i < tests.Length; i++)
+        {
+            var result = results[ids[i]];
+            var passed = result.State == "passed";
+            tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, 0, passed, [], 0, [],
+                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed);
+        }
+        var ambient = accessor.DrainHits().Union(accessor.DrainStaticHits()).ToArray();
+        accessor.Activate(-1, long.MaxValue);
+        return new WorkerResponse.Baselined(tests, ambient, elapsed);
     }
 
     /// <summary>review でテスト単位の帰属を採る個別 session の実行</summary>

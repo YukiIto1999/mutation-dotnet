@@ -35,6 +35,11 @@ README の制約事項に加えて、source から確かめられるものを置
 - Microsoft.Testing.Platform では元の成果物の対照と strict の不活性対照が全 UID を一括実行する。review の不活性対照は被覆をテスト別に取得するため UID ごとに session を開く。
   strict の一括対照では、到達しても UID に帰属できない被覆を `coveredBy: []` と報告しない。
   所在は `Mutation.Worker/platform/PlatformTestHostBaseline.cs` と `Mutation/infrastructure/workers/BaselineExecution.cs` である。
+- TUnit 1.53.0 / 1.76.0 の strict では、元 DLL の名簿を独立に採る。不活性対照と全件を要求した変異では、テストの選別前の名簿を同じ実行内で照合する。全件行列は全 UID の完了を要求し、通常検査は失敗 UID の通知を受けて初めて打ち切る。照合できない版では従来どおり発見を別に行う。
+  TUnit は通常テストと `[Explicit]` の UID を一緒に指定しても明示テストを実行しない。
+  通常テストがすべて完了し、明示テストだけに通知がない場合は、足りない UID を同じ worker の別の要求で実行する。
+  この要求では、選んだ UID と発見・完了した UID を照合し、通常テストを再実行しない。
+  fixture の寿命は二つの要求にまたがるとは限らない。
 - 最初の失敗での打ち切りは、xunit v2 では sink、Microsoft.Testing.Platform では失敗した UID の通知後に送る取消要求を使う。取消が間に合う前に複数の結果が届く場合がある。
   VSTest adapter は `Cancel` を使わないので、残りの被覆テストを走らせ切る。
   所在は `Mutation.Worker/platform/PlatformSession.cs` と `Mutation.Worker/vstest/VstestTestHost.cs` である。

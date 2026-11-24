@@ -13,6 +13,11 @@ using Mutation.Protocol;
     Justification = "S3776 の導入前からある複雑度 16 の既存違反。基線台帳 S3776-001 に記録し、15 以下へ分割した時点で抑止を外す"
 )]
 
+if (args is ["--mtp-discovery", var assembly, var directory, var name, var port])
+{
+    return PlatformDiscovery.Serve(assembly, directory, name, port);
+}
+
 var serializer = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 var requestHandle = ArgumentAfter("--request-handle");
 var responseHandle = ArgumentAfter("--response-handle");
@@ -92,7 +97,10 @@ WorkerResponse Open(WorkerRequest.Init init)
 {
     host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original);
     original = init.Original;
-    return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly));
+    return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
+    {
+        SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
+    };
 }
 
 // 元の assembly の対照には活性化する切替がないため、変異の run を生存に見せずに断る
@@ -103,6 +111,11 @@ WorkerResponse RunMutant(WorkerRequest.Run run)
         return new WorkerResponse.Failed("元の assembly の対照として開いたホストでは変異を実行できない");
     }
     var target = Host();
+    if (run.RequireFullRoster
+        && target is PlatformTestHost { SupportsUnfilteredRoster: true } platform)
+    {
+        return platform.RunAll(run);
+    }
     if (run.RequireFullRoster && target.Discover().Count != run.TestIds.Count)
     {
         return new WorkerResponse.Failed("mutant test roster differs from the unmutated baseline");

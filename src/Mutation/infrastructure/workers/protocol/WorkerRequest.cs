@@ -33,6 +33,9 @@ public abstract record WorkerRequest
     {
         /// <summary>全件対照でのテスト間の独立性の検査</summary>
         public bool CheckIndependence { get; init; }
+
+        /// <summary>選択ではなく名簿照合に使う全件対照の指定</summary>
+        public bool RequireFullRoster { get; init; }
     }
 
     /// <summary>一変異を活性化して選択テストを実行する指示</summary>

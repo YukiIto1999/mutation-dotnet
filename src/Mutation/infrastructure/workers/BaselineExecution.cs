@@ -6,7 +6,7 @@ using TypeModeling.Domain;
 namespace Mutation.Infrastructure.Workers;
 
 /// <summary>baseline 実行による被覆とテスト素性の収集</summary>
-public static class BaselineExecution
+public static partial class BaselineExecution
 {
     /// <summary>一括対照または review の分担による基準観測</summary>
     /// <param name="launch">worker の起動情報</param>
@@ -23,7 +23,7 @@ public static class BaselineExecution
         IReadOnlyList<string>? originalOrder = null
     )
     {
-        var opened = await OpenAsync(launch, cancellation).ConfigureAwait(false);
+        var opened = await OpenAsync(launch, attributeCoverage ? null : originalOrder, cancellation).ConfigureAwait(false);
         if (opened.IsFailed(out var openFailure, out var openedWorker))
         {
             return openFailure;
@@ -54,7 +54,11 @@ public static class BaselineExecution
     private static async Task<Result<BaselineProfile, PipelineFailure>> RunBatchAsync(
         WorkerLaunchPlan launch, WorkerClient client, IReadOnlyList<string> ids, CancellationToken cancellation)
     {
-        var request = new WorkerRequest.Baseline(ids, AttributeCoverage: false) { CheckIndependence = !launch.Original };
+        var request = new WorkerRequest.Baseline(ids, AttributeCoverage: false)
+        {
+            CheckIndependence = !launch.Original,
+            RequireFullRoster = true,
+        };
         var collected = await CollectAsync(launch, client, request, cancellation)
             .ConfigureAwait(false);
         if (collected.IsFailed(out var failure, out var batch))
@@ -117,48 +121,6 @@ public static class BaselineExecution
         return Result.Succeeded(BaselineMapping.Map(observed, ambient));
     }
 
-    /// <summary>先頭 worker の起動と全テストの一意識別子の発見</summary>
-    private static async Task<Result<(WorkerClient, IReadOnlyList<string>), PipelineFailure>> OpenAsync(
-        WorkerLaunchPlan launch,
-        CancellationToken cancellation
-    )
-    {
-        var client = StartCoverageWorker(launch);
-
-        var init = await InitAsync(client, launch, cancellation).ConfigureAwait(false);
-        if (init is not null)
-        {
-            client.Dispose();
-            return Result.Failed<PipelineFailure>(init);
-        }
-
-        var discovered = await client
-            .SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMinutes(5), cancellation)
-            .ConfigureAwait(false);
-        if (discovered.Response is WorkerResponse.Discovered { TestIds.Count: > 0 } listed)
-        {
-            if (listed.TestIds.Any(string.IsNullOrWhiteSpace) ||
-                new HashSet<string>(listed.TestIds, StringComparer.Ordinal).Count != listed.TestIds.Count)
-            {
-                client.Dispose();
-                return Failure("discovery returned empty or duplicate test identities");
-            }
-
-            return Result.Succeeded<(WorkerClient, IReadOnlyList<string>)>((client, listed.TestIds));
-        }
-
-        client.Dispose();
-        return discovered.Response switch
-        {
-            _ when discovered.EvidenceFailure is { } evidenceFailure => Failure(evidenceFailure),
-            WorkerResponse.Discovered => Result.Failed<PipelineFailure>(
-                new PipelineFailure.NoTestsFound(launch.TestAssemblyPath)
-            ),
-            WorkerResponse.Failed(var error) => Failure(error),
-            _ => Failure($"discover に対する応答が不正: {discovered.Response}"),
-        };
-    }
-
     /// <summary>一 shard の被覆収集。既存 worker がなければ起動して閉じる</summary>
     /// <param name="launch">基準実行の起動情報</param>
     /// <param name="existing">起動済みの worker。必要なら新規に起動するため不在</param>
@@ -176,9 +138,9 @@ public static class BaselineExecution
 
         try
         {
-            if (existing is null && await InitAsync(client, launch, cancellation).ConfigureAwait(false) is { } initFailure)
+            if (existing is null && (await InitAsync(client, launch, cancellation).ConfigureAwait(false)).IsFailed(out var initFailure, out _))
             {
-                return Result.Failed<PipelineFailure>(initFailure);
+                return initFailure;
             }
 
             var baseline = await client
@@ -212,6 +174,7 @@ public static class BaselineExecution
         }
     }
 
+
     /// <summary>基準応答が要求した各テストを一件ずつ含むことの照合</summary>
     /// <param name="request">要求した列。一括対照では要求順も維持</param>
     /// <param name="tests">観測した結果の列</param>
@@ -227,28 +190,6 @@ public static class BaselineExecution
         return tests.Count == expected.Count && tests.All(test => expected.Remove(test.Id));
     }
 
-    /// <summary>被覆収集モードの worker の起動</summary>
-    /// <param name="launch">被覆を観測するテスト実行体の起動情報</param>
-    /// <returns>被覆収集モードで起動済みの worker</returns>
-    private static WorkerClient StartCoverageWorker(WorkerLaunchPlan launch) =>
-        WorkerClient.Start(
-            launch.Host,
-            launch.ResultsDirectory,
-            new Dictionary<string, string> { [InjectionContract.CoverageEnvironmentVariable] = "1" }
-        );
-
-    /// <summary>init 指示の送信。成功なら不在、失敗なら理由</summary>
-    private static async Task<PipelineFailure?> InitAsync(WorkerClient client, WorkerLaunchPlan launch, CancellationToken cancellation)
-    {
-        var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
-        return init.Response switch
-        {
-            _ when init.EvidenceFailure is { } evidenceFailure => new PipelineFailure.WorkerFailed(evidenceFailure),
-            WorkerResponse.Opened => null,
-            WorkerResponse.Failed(var error) => new PipelineFailure.WorkerFailed(error),
-            _ => new PipelineFailure.WorkerFailed("init に応答がない"),
-        };
-    }
 
     /// <summary>worker 失敗の case の構築</summary>
     private static Failed<PipelineFailure> Failure(string reason) =>

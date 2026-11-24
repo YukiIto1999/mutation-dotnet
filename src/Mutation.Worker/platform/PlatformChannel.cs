@@ -30,6 +30,7 @@ public sealed class PlatformChannel : IDisposable
     private PlatformChannel(TcpClient client, Func<string?> serverGone)
     {
         this.client = client;
+        client.NoDelay = true;
         this.serverGone = serverGone;
         stream = client.GetStream();
     }
@@ -41,7 +42,7 @@ public sealed class PlatformChannel : IDisposable
     public static PlatformChannel Accept(TcpListener listener, Func<string?> serverGone)
     {
         var deadline = DateTime.UtcNow + ConnectTimeout;
-        while (!listener.Pending())
+        while (!listener.Server.Poll(PollInterval, SelectMode.SelectRead))
         {
             if (serverGone() is { } gone)
             {
@@ -52,8 +53,6 @@ public sealed class PlatformChannel : IDisposable
             {
                 throw new InvalidOperationException("テスト実行体が server mode で接続してこない");
             }
-
-            Thread.Sleep(PollInterval);
         }
 
         return new PlatformChannel(listener.AcceptTcpClient(), serverGone);

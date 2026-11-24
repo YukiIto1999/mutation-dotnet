@@ -21,8 +21,14 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>テスト assembly の絶対 path</summary>
     private readonly string testAssembly;
 
+    /// <summary>発見の子 process にも読み込ませる対象 DLL</summary>
+    private readonly string targetPath;
+
     /// <summary>毎回の実行に付ける共通引数</summary>
     private readonly string[] commonArguments;
+
+    /// <summary>選択前の発見名簿との照合に対応するテスト基盤</summary>
+    private readonly TUnitRoster? nativeRoster;
 
     /// <summary>発見順の uid と uid から発見したテストへの対応。初回の参照まで不在</summary>
     private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById)? index;
@@ -34,6 +40,7 @@ public sealed partial class PlatformTestHost : ITestHost
         MethodInfo entryPoint,
         SwitchAccessor accessor,
         string testAssembly,
+        string targetPath,
         PlatformFlavor flavor,
         string resultsDirectory
     )
@@ -41,6 +48,8 @@ public sealed partial class PlatformTestHost : ITestHost
         this.entryPoint = entryPoint;
         this.accessor = accessor;
         this.testAssembly = testAssembly;
+        this.targetPath = targetPath;
+        nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
         commonArguments =
         [
             "--no-ansi",
@@ -73,8 +82,11 @@ public sealed partial class PlatformTestHost : ITestHost
             assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, flavor, resultsDirectory);
+        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory);
     }
+
+    /// <summary>実行時の全テストを UID 付きで通知する TUnit ホスト</summary>
+    internal bool SupportsUnfilteredRoster => nativeRoster is not null;
 
     /// <inheritdoc />
     public IReadOnlyList<string> Discover() => Index().Order;
@@ -88,18 +100,41 @@ public sealed partial class PlatformTestHost : ITestHost
             return refusal;
         }
 
+        return Execute(request, request.TestIds.Select(id => byId[id]).ToArray());
+    }
+
+    /// <summary>全件の最終結果を対照の名簿で照合する新規ホストの走査</summary>
+    /// <param name="request">全テストの完了を求める隔離実行</param>
+    /// <returns>名簿の一致を確認した判定</returns>
+    internal WorkerResponse RunAll(WorkerRequest.Run request) => stuck is null
+        ? Execute(request, null)
+        : new WorkerResponse.Failed(stuck);
+
+    /// <summary>活性化した変異の実行観測</summary>
+    /// <param name="request">判定に必要な証拠の指定</param>
+    /// <param name="selection">テストの選択。全件走査では不在</param>
+    /// <returns>実行の判定</returns>
+    private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection)
+    {
         var stopwatch = Stopwatch.StartNew();
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
         }
 
-        var run = Session(request.TestIds.Select(id => byId[id]).ToArray(), stopAtFirstFailure: !request.AllFailures);
+        var run = nativeRoster is not null && request.RequireFullRoster
+            ? FullSession(request.TestIds, !request.AllFailures)
+            : Session(selection, stopAtFirstFailure: !request.AllFailures);
         var tripped = accessor.TakeHitLimitTripped();
         var reached = accessor.TakeReached();
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(-1, long.MaxValue);
+        }
+
+        if (request is { AllFailures: true, RequireFullRoster: true })
+        {
+            PlatformRoster.Results(request.TestIds, run);
         }
 
         var observation = new RunObservation(request.TestIds);
@@ -173,8 +208,43 @@ public sealed partial class PlatformTestHost : ITestHost
         return TestSelection.Problem(testIds, byId.ContainsKey) is { } problem ? new WorkerResponse.Failed(problem) : null;
     }
 
+    /// <summary>実行対象の絞り込み前の名簿を照合する全件 session</summary>
+    /// <param name="expected">元の対照の名簿</param>
+    /// <param name="stopAtFirstFailure">要求した UID の失敗を観測した時点で残りを打ち切るか</param>
+    /// <returns>発見と実行の双方で帰属を確認するための観測</returns>
+    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure)
+    {
+        var roster = nativeRoster!;
+        var run = roster.Observe(expected, () => Session(null, stopAtFirstFailure), out var missing);
+        if (missing is null || run.Stuck || run.Faults.Count != 0 || (stopAtFirstFailure && run.Events.Any(update => update.IsFailure)))
+        {
+            return run;
+        }
+        foreach (var update in run.Events)
+        {
+            missing.Remove(update.Uid);
+        }
+        if (missing.Count == 0)
+        {
+            return run;
+        }
+        if (missing.Count != expected.Count || run.Events.Count != 0)
+        {
+            PlatformRoster.Results(expected.Where(uid => !missing.Contains(uid)).ToArray(), run);
+        }
+        var byId = Index().ById;
+        var missingIds = expected.Where(missing.Contains).ToArray();
+        var selected = Array.ConvertAll(missingIds, uid => byId[uid]);
+        var second = roster.Observe(missingIds, () => Session(selected, stopAtFirstFailure), out _);
+        if (second.ExitCode is not (null or 0))
+        {
+            return second with { Faults = [.. second.Faults, $"platform server exited abnormally: {second.ExitCode}"] };
+        }
+        return new PlatformRun([.. run.Events, .. second.Events], [.. run.Faults, .. second.Faults], second.Stuck);
+    }
+
     /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
-    private PlatformRun Session(IReadOnlyList<DiscoveredTest> tests, bool stopAtFirstFailure)
+    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure)
     {
         var run = PlatformSession.Run(entryPoint, commonArguments, tests, stopAtFirstFailure);
         if (run.Stuck)
@@ -187,5 +257,5 @@ public sealed partial class PlatformTestHost : ITestHost
 
     /// <summary>発見済みテストの索引。初回だけ子 process で発見し、uid の重複があれば失敗させる</summary>
     private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById) Index() =>
-        index ??= TestSelection.Index(PlatformDiscovery.List(testAssembly), t => t.Uid);
+        index ??= TestSelection.Index(PlatformDiscovery.List(testAssembly, targetPath), t => t.Uid);
 }
