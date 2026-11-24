@@ -44,10 +44,14 @@ public static class SchemataEmission
         foreach (var tree in trees)
         {
             var name = Path.GetFileName(tree.FilePath);
+            if (name is "" or "." or "..")
+            {
+                name = "generated.cs";
+            }
             var stem = Path.GetFileNameWithoutExtension(name);
             var suffix = 0;
             var target = Path.Combine(directory, name);
-            while (File.Exists(target))
+            while (Path.Exists(target))
             {
                 suffix++;
                 target = Path.Combine(directory, $"{stem}.{suffix}.cs");

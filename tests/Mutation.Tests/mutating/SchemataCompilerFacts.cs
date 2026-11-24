@@ -73,6 +73,9 @@ public sealed class SchemataCompilerFacts
         try
         {
             var target = Target("public static class Broken { public static int Value() => missing; }", directory.FullName);
+            const string generatedSource = "internal class GeneratedHelper { }";
+            var generated = CSharpSyntaxTree.ParseText(generatedSource, target.ParseOptions);
+            target = target with { OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(generated) };
 
             var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
 
@@ -82,6 +85,9 @@ public sealed class SchemataCompilerFacts
             await Assert.That(diagnostics).Contains("CS0103");
             await Assert.That(diagnostics).Contains(Path.Combine(directory.FullName, "failed-sources"));
             await Assert.That(File.Exists(Path.Combine(directory.FullName, "failed-sources", "Subject.cs"))).IsTrue();
+            var sources = Directory.GetFiles(Path.Combine(directory.FullName, "failed-sources"))
+                .Select(File.ReadAllText);
+            await Assert.That(sources).Contains(generatedSource);
             await Assert.That(File.Exists(Path.Combine(directory.FullName, "Subject.dll"))).IsFalse();
         }
         finally
