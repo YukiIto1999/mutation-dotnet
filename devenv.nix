@@ -35,6 +35,7 @@
     bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     bash tests/e2e/medium/reference/verify-reference.sh
     bash tests/e2e/medium/reference/verify-reference-uid.sh
+    bash tests/e2e/medium/reference/verify-reference-build-failure.sh
     bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
@@ -97,6 +98,7 @@
     stage "e2e の target-frameworks" bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     stage "e2e の source fallback" bash tests/e2e/medium/reference/verify-reference.sh
     stage "e2e の native test UID" bash tests/e2e/medium/reference/verify-reference-uid.sh
+    stage "e2e の build 失敗の帰属" bash tests/e2e/medium/reference/verify-reference-build-failure.sh
     stage "e2e の compiler inputs" bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
     stage "e2e の changed-lines" bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     stage "e2e の detection-matrix" bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh

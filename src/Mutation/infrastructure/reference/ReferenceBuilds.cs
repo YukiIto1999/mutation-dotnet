@@ -13,6 +13,7 @@ public sealed class ReferenceBuilds : IReferenceBuilds
     public async Task<Result<ReferenceBuild, ReferenceFailure>> BuildAsync(
         TargetProjects projects,
         string evidenceDirectory,
+        string? control,
         TimeSpan timeout,
         CancellationToken cancellation
     )
@@ -27,10 +28,10 @@ public sealed class ReferenceBuilds : IReferenceBuilds
         var exit = await ChildProcesses
             .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, timeout, cancellation)
             .ConfigureAwait(false);
-        var stage = exit is { ExitCode: 1, TimedOut: false, Cancelled: false } && ReferenceCompilerErrors.RecordedIn(binlog)
-            ? IReferenceBuilds.BuildStage
-            : "build-infrastructure";
-        if (Failure(exit, stage) is { } failed)
+        var rejected = exit is { ExitCode: 1, TimedOut: false, Cancelled: false };
+        var unattributed = rejected ? ReferenceCompilerErrors.Unattributable(binlog, control) : null;
+        var stage = rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
+        if (Failure(exit, stage, unattributed) is { } failed)
         {
             return Result.Failed(failed);
         }
@@ -76,13 +77,18 @@ public sealed class ReferenceBuilds : IReferenceBuilds
         ];
 
     /// <summary>子 process の終わり方の失敗への写像。正常に終われば不在</summary>
-    private static ReferenceFailure? Failure(ChildExit exit, string stage) =>
+    /// <param name="exit">build の子 process の終わり方</param>
+    /// <param name="stage">失敗の段階の名前</param>
+    /// <param name="unattributed">非零終了を source の拒否に帰属できなかった理由。帰属できたか判定していなければ不在</param>
+    private static ReferenceFailure? Failure(ChildExit exit, string stage, string? unattributed) =>
         exit switch
         {
             { Cancelled: true } => new ReferenceFailure("cancelled", "取り消しを受けて止めた"),
             { TimedOut: true } => new ReferenceFailure($"{stage}-timeout", $"期限を超えて止めた: {exit.OutputTail}"),
             { StartFailure: { } reason } => new ReferenceFailure($"{stage}-start", reason),
             { ExitCode: 0 } => null,
+            _ when unattributed is not null =>
+                new ReferenceFailure(stage, $"{unattributed}。終了コード {exit.ExitCode}: {exit.OutputTail}"),
             _ => new ReferenceFailure(stage, $"終了コード {exit.ExitCode}: {exit.OutputTail}"),
         };
 }

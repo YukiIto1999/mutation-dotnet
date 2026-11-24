@@ -71,23 +71,10 @@ public sealed partial class ReplayReference(
     {
         var projects = InWorkspace(request.Projects, layout);
         progress("元の source の build");
-        var built = await MaterializeAndBuildAsync(
-                layout,
-                null,
-                projects,
-                BuildEvidence(request, "baseline"),
-                request.Timeout,
-                cancellation
-            )
-            .ConfigureAwait(false);
+        var built = await BuildOriginalAsync(request, layout, projects, cancellation).ConfigureAwait(false);
         if (built.IsFailed(out var failed, out var baseline))
         {
-            return OriginalBuildFailure(layout, failed.Failure);
-        }
-
-        if (workspaces.CheckIgnoredInputs(layout, baseline.BinlogPath, request.Output) is { } inputFailure)
-        {
-            return Result.Failed(inputFailure);
+            return failed;
         }
 
         IReadOnlySet<string> documents;
@@ -119,26 +106,8 @@ public sealed partial class ReplayReference(
             return Result.Failed(new ReferenceFailure("select", $"鍵 {key} の候補が現在の source で一意に決まらない"));
         }
 
-        var judgement = new ReferenceTrial(request, layout, projects, mutant, baseline.Launch);
+        var judgement = new ReferenceTrial(request, layout, projects, mutant, baseline.Launch, baseline.BinlogPath);
         return await JudgeAsync(judgement, progress, cancellation).ConfigureAwait(false);
-    }
-
-    /// <summary>元の build に失敗したため無視対象を照合できなかった場合の案内</summary>
-    /// <param name="layout">複写から除いた無視対象を持つ配置</param>
-    /// <param name="failure">元の build の失敗</param>
-    /// <returns>無視対象の照合不能を必要に応じて添えた元の build の失敗</returns>
-    private static Result<ReferenceOutcome, ReferenceFailure> OriginalBuildFailure(ReferenceLayout layout, ReferenceFailure failure)
-    {
-        if (layout.IgnoredPaths.Count == 0 || failure.Stage == "cancelled")
-        {
-            return Result.Failed(failure);
-        }
-
-        var first = Path.GetRelativePath(layout.Base, layout.IgnoredPaths[0]);
-        return Result.Failed(failure with
-        {
-            Detail = $"{failure.Detail}{Environment.NewLine}Git の無視対象 ('{first}' など) が隔離した build で再生成されるか照合できない。秘密でない fixture は Git の無視対象から外す",
-        });
     }
 
     /// <summary>元と変異の build の実行と判定の書き出し</summary>
@@ -191,6 +160,7 @@ public sealed partial class ReplayReference(
                 judgement.Mutant,
                 judgement.Projects,
                 BuildEvidence(judgement.Request, "mutant"),
+                judgement.Control,
                 judgement.Request.Timeout,
                 cancellation
             )

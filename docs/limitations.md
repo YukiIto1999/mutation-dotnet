@@ -74,6 +74,11 @@ README の制約事項に加えて、source から確かめられるものを置
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
   `SourceFallback` は候補を一件ずつソースに適用し、利用側を含む通常のビルドでコンパイルエラーを確認する。
   作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。
+- 変異の build の失敗を `CompileError` にする根拠は binlog の task、位置、元の build の csc 引数に限る。
+  error の code では区別しないので、`TreatWarningsAsErrors` などの方針で error にした analyzer の診断は、CS で始まらなくても数える。CS で始まっても source に位置の無い診断は数えない。
+  一つでも帰属できない error が混ざれば、方針による拒否が同じ build にあっても `Pending` にし、判定済みの件数は減る。`#line` で別の path へ写した位置や、csc に渡していない file の位置も帰属できない。
+  csc の引数は path と文字列の一致だけを照合し、同じ path の参照・analyzer・生成 source の内容が元の build と同じことは確かめない。
+  所在は `Mutation/infrastructure/reference/ReferenceCompilerErrors.cs` である。
 - Git の無視対象を作業領域に複写しない。
   `IgnoredInputs` は、指定の出力先に置く基準経路の既知の報告ファイルを除き、無視対象のパスが MSBuild の評価した生成先で元の隔離ビルドによって再生成された場合だけ省略を認める。
   生成したファイルの所在と種別を確認するが、元の無視ファイルの内容は読まず、内容の一致は証明しない。
