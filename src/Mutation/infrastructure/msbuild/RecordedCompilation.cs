@@ -12,4 +12,8 @@ public sealed record RecordedCompilation(
     string TargetFramework,
     string? TargetPath,
     string? TargetRefPath
-);
+)
+{
+    /// <summary>この評価で起動できるテスト基盤</summary>
+    internal NativeRunner? TestRunner { get; init; }
+}

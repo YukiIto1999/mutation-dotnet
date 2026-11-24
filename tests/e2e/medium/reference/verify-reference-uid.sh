@@ -23,12 +23,16 @@ cat > "$fixture/Tests/Tests.csproj" <<'EOF'
     <OutputType>Exe</OutputType>
     <EnableMSTestRunner>true</EnableMSTestRunner>
     <NuGetAudit>false</NuGetAudit>
+    <AssemblyName Condition="Exists('$(MSBuildProjectDirectory)/obj/native-build.marker')">NextEvaluation</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.1" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.1" />
     <ProjectReference Include="../Target/Target.csproj" />
   </ItemGroup>
+  <Target Name="MarkCompletedBuild" AfterTargets="Build">
+    <Touch Files="$(MSBuildProjectDirectory)/obj/native-build.marker" AlwaysCreate="true" />
+  </Target>
 </Project>
 EOF
 cat > "$fixture/Tests/CalcTests.cs" <<'EOF'

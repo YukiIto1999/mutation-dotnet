@@ -123,7 +123,22 @@ internal static partial class BinlogCompilations
             FrameworkOf(evaluated),
             PathProperty(evaluated, "TargetPath", projectDirectory),
             PathProperty(evaluated, "TargetRefPath", projectDirectory)
-        );
+        )
+        {
+            TestRunner = RunnerOf(evaluated),
+        };
+    }
+
+    /// <summary>テスト assembly を生成した評価による起動方式の識別</summary>
+    /// <param name="evaluated">選択した compiler 呼び出しに対応する property</param>
+    /// <returns>非テスト project では不在の起動方式</returns>
+    private static NativeRunner? RunnerOf(IReadOnlyDictionary<string, string> evaluated)
+    {
+        if (string.Equals(evaluated.GetValueOrDefault("IsTestingPlatformApplication"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return NativeRunner.TestingPlatformApplication;
+        }
+        return string.Equals(evaluated.GetValueOrDefault("IsTestProject"), "true", StringComparison.OrdinalIgnoreCase) ? NativeRunner.Vstest : null;
     }
 
     /// <summary>project ごとの、build が評価した target framework の集合。複数を持つ外側の評価は TargetFrameworks の各要素</summary>

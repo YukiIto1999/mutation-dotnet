@@ -12,6 +12,9 @@ README の制約事項に加えて、source から確かめられるものを置
   `TargetSelection` はテスト側が実際に参照した成果物から SUT の compile を選び、テスト assembly の配置には MSBuild の `TargetPath` を使う。
   コンパイルは指定した TFM に絞るが、restore は SDK の依存関係に従うため、未選択の TFM が要求するパッケージや SDK がなくて失敗することがある。
   `-p:TargetFramework` を依存 project まで一律に渡すと、異なる TFM 向けの参照用 assets を壊すため、この方法では restore を絞らない。
+- 単体ソースの再実行では、ビルドしたテストの評価から起動方式と `TargetPath` を読む。
+  MTP ではその DLL を直接起動するが、VSTest の `dotnet test --no-build` はテスト project を改めて評価するため、実行時にも同じ DLL を選ぶ project 設定が必要である。
+  所在は `Mutation/infrastructure/reference/ReferenceBuilds.cs` と `NativeTestRuns.cs` である。
 - source generator の再実行では、実際の csc 呼び出しに記録された analyzer config を読み、build property、ソースごとの `.editorconfig`、追加ファイルの metadata を渡す。
   generator が時刻などコンパイル外の状態を読む場合まで、元と同じ生成結果になる保証はない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。

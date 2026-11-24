@@ -171,6 +171,7 @@ public static class TargetSelection
         ReferenceEquals(left, right)
         || (SameFile(left.Invocation.ProjectFile, right.Invocation.ProjectFile)
             && string.Equals(left.TargetFramework, right.TargetFramework, StringComparison.OrdinalIgnoreCase)
+            && left.TestRunner == right.TestRunner
             && SameFile(left.TargetPath, right.TargetPath)
             && SameFile(left.TargetRefPath, right.TargetRefPath)
             && SameFile(left.Invocation.OutputPath, right.Invocation.OutputPath)
