@@ -36,7 +36,7 @@ public sealed partial class IsolationRuns(
     private readonly SemaphoreSlim gate = new(ConcurrentIsolations, ConcurrentIsolations);
 
     /// <summary>実測したメモリによる起動の待たせ</summary>
-    private readonly MemoryAdmission admission = new();
+    private readonly MemoryAdmission admission = new(HostMemory.AvailableBytes, HostMemory.TreeResidentBytes, launch.CompletedHostPeakBytes);
 
     /// <summary>一計画の隔離実行。同時実行は絞られる形</summary>
     /// <remarks>取り消しを受けたら、待っていた実行には取りかからず、実行中の process は止める。その結果は採らない</remarks>

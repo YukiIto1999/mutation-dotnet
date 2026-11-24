@@ -59,7 +59,8 @@ public static partial class BaselineExecution
             CheckIndependence = !launch.Original,
             RequireFullRoster = true,
         };
-        var collected = await CollectAsync(launch, client, request, cancellation)
+        using var observation = !launch.Original && OperatingSystem.IsLinux() ? new MemoryAdmission() : null;
+        var collected = await CollectAsync(launch, client, request, cancellation, observation)
             .ConfigureAwait(false);
         if (collected.IsFailed(out var failure, out var batch))
         {
@@ -74,7 +75,9 @@ public static partial class BaselineExecution
             return Failure("baseline response did not provide valid batch control evidence");
         }
 
-        return Result.Succeeded(BaselineMapping.Map(batch.Tests, batch.Ambient, batchMs, batch.IndependenceFingerprint));
+        var profile = BaselineMapping.Map(batch.Tests, batch.Ambient, batchMs, batch.IndependenceFingerprint);
+        profile.CompletedHostPeakBytes = observation?.HostPeakBytes;
+        return Result.Succeeded(profile);
     }
 
     /// <summary>review の実行選択に使うテストごとの被覆の分担観測</summary>
@@ -126,18 +129,21 @@ public static partial class BaselineExecution
     /// <param name="existing">起動済みの worker。必要なら新規に起動するため不在</param>
     /// <param name="request">対象テストと被覆の帰属方法の指定</param>
     /// <param name="cancellation">取り消しの要求</param>
+    /// <param name="observation">不活性対照のプロセス木を測る場合の記録先</param>
     /// <returns>要求した全テストの観測。欠落や不正な応答では失敗</returns>
     private static async Task<Result<WorkerResponse.Baselined, PipelineFailure>> CollectAsync(
         WorkerLaunchPlan launch,
         WorkerClient? existing,
         WorkerRequest.Baseline request,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        MemoryAdmission? observation = null
     )
     {
         var client = existing ?? StartCoverageWorker(launch);
 
         try
         {
+            using var sampling = observation?.Sample(client.ProcessId);
             if (existing is null && (await InitAsync(client, launch, cancellation).ConfigureAwait(false)).IsFailed(out var initFailure, out _))
             {
                 return initFailure;
@@ -162,6 +168,7 @@ public static partial class BaselineExecution
                 return Failure("baseline results did not account for each requested test identity exactly once");
             }
 
+            observation?.Ran(client.ProcessId);
             var shutdown = await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
             return shutdown.EvidenceFailure is { } evidenceFailure ? Failure(evidenceFailure) : Result.Succeeded(baselined);
         }

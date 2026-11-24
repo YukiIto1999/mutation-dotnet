@@ -67,6 +67,28 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(await admission.EnterAsync(cancellation.Token)).IsFalse();
     }
 
+    /// <summary>対照で測った必要量に基づく最初の二つの隔離ワーカーの入場判定</summary>
+    /// <param name="available">入場時の空きバイト数</param>
+    /// <param name="overlap">二つ目の起動の可否</param>
+    /// <returns>非同期検査の完了</returns>
+    [Test]
+    [Arguments(199L, false)]
+    [Arguments(200L, true)]
+    public async Task The_first_pair_uses_the_completed_baseline_without_bypassing_headroom(long available, bool overlap)
+    {
+        using var admission = new MemoryAdmission(() => available, _ => 130L, 100L);
+        await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
+        using var stop = new CancellationTokenSource();
+        var second = admission.EnterAsync(stop.Token);
+        if (!second.IsCompleted)
+        {
+            await stop.CancelAsync();
+        }
+        await Assert.That(await second).IsEqualTo(overlap);
+        admission.Ran(1);
+        await Assert.That(admission.HostPeakBytes).IsEqualTo(130L);
+    }
+
     /// <summary>使えるメモリを測れない機では、必要量が分からなくても同時に入場させること</summary>
     [Test]
     public async Task Without_a_memory_reading_entrants_are_not_held()

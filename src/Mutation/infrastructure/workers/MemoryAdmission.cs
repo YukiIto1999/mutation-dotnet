@@ -35,6 +35,20 @@ public sealed class MemoryAdmission(Func<long?> available, Func<int, long?> resi
     public MemoryAdmission()
         : this(HostMemory.AvailableBytes, HostMemory.TreeResidentBytes) { }
 
+    /// <summary>完走した不活性対照の実測に基づく隔離ワーカーの入場管理</summary>
+    /// <param name="available">入場時に使えるバイト数の測定</param>
+    /// <param name="resident">プロセス木の常駐バイト数の測定</param>
+    /// <param name="completedHostPeakBytes">同一ターゲットの不活性対照で測った最大常駐バイト数</param>
+    internal MemoryAdmission(Func<long?> available, Func<int, long?> resident, long? completedHostPeakBytes)
+        : this(available, resident)
+    {
+        if (completedHostPeakBytes is > 0)
+        {
+            observedPeakBytes = completedHostPeakBytes.Value;
+            measured = 1;
+        }
+    }
+
     /// <summary>この走行で run の応答まで終えた host の常駐メモリの最大の実測。そのような host が無ければ不在</summary>
     /// <remarks>起動直後や起動に失敗した host の小さな値で必要量を見積もらないよう、テストを走らせ終えた host が出るまでは値を示さない</remarks>
     public long? HostPeakBytes =>

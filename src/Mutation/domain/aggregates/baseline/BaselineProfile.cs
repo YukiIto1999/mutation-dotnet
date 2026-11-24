@@ -38,4 +38,7 @@ public sealed record BaselineProfile
 
     /// <summary>一括対照が確認したテスト間の独立性</summary>
     public string? IndependenceFingerprint { get; init; }
+
+    /// <summary>今回の不活性対照で実測したプロセス木の最大常駐バイト数</summary>
+    internal long? CompletedHostPeakBytes { get; set; }
 }

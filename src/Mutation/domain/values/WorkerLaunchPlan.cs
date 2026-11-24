@@ -15,4 +15,8 @@ public sealed record WorkerLaunchPlan(
     string TargetAssemblyName,
     string ResultsDirectory,
     bool Original = false
-);
+)
+{
+    /// <summary>同一ターゲットの不活性対照に基づく隔離ワーカーの初期メモリ見積もり</summary>
+    internal long? CompletedHostPeakBytes { get; init; }
+}
