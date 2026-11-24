@@ -13,6 +13,8 @@ README の制約事項に加えて、source から確かめられるものを置
   Unix では成果物のパスの大小文字を区別する。参照パスと一致しない別の DLL は、名前が同じでも検査対象にならない。
   コンパイルは指定した TFM に絞るが、restore は SDK の依存関係に従うため、未選択の TFM が要求するパッケージや SDK がなくて失敗することがある。
   `-p:TargetFramework` を依存 project まで一律に渡すと、異なる TFM 向けの参照用 assets を壊すため、この方法では restore を絞らない。
+- `run` はテストに配備した対象 DLL と、変異元のコンパイラが出力した実装 DLL の内容を照合する。ビルド後に別実装へ差し替わっている場合や、どちらかを読めない場合は、その対象の判定を出さない。
+  配備処理を含めて一件の編集を検査するには `reference` を使う。照合箇所は `Mutation/infrastructure/msbuild/TargetLocation.cs` で、実行中のファイルの書き換えを監視する機構ではない。
 - 単体ソースの再実行では、ビルドしたテストの評価から起動方式と `TargetPath` を読む。
   MTP ではその DLL を直接起動するが、VSTest の `dotnet test --no-build` はテスト project を改めて評価するため、実行時にも同じ DLL を選ぶ project 設定が必要である。
   所在は `Mutation/infrastructure/reference/ReferenceBuilds.cs` と `NativeTestRuns.cs` である。

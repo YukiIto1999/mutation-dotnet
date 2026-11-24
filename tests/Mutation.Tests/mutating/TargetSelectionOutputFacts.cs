@@ -47,4 +47,40 @@ public sealed partial class TargetSelectionFacts
                 && failure.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path } && path == Sut).IsTrue();
         }
     }
+
+    /// <summary>テストへの配備で置き換わった実装 DLL の判定拒否</summary>
+    [Test]
+    public async Task A_compile_reference_does_not_prove_that_the_same_implementation_was_deployed()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var output = Path.Combine(root.CreateSubdirectory("obj").FullName, "Calc.dll");
+            var sut = SutCompilation("net10.0");
+            sut = sut with { Invocation = sut.Invocation with { OutputPath = output } };
+            var test = TestCompilation("net10.0", sut, Path.Combine(root.FullName, "Calc.Tests.dll"));
+            File.Copy(typeof(TargetSelection).Assembly.Location, output);
+            File.Copy(typeof(TargetSelectionFacts).Assembly.Location, test.TargetPath!);
+            var deployment = Path.Combine(root.FullName, "Calc.dll");
+            File.Copy(output, deployment);
+            using (var deployed = File.OpenWrite(deployment))
+            {
+                deployed.Position = deployed.Length - 1;
+                using var emitted = File.OpenRead(output);
+                emitted.Position = deployed.Position;
+                deployed.WriteByte((byte)(emitted.ReadByte() ^ 0xff));
+            }
+
+            var build = new RecordedBuild([sut, test], Frameworks(["net10.0"], ["net10.0"]),
+                new Microsoft.Build.Logging.StructuredLogger.ProjectReferenceGraph(new Microsoft.Build.Logging.StructuredLogger.Build()),
+                new HashSet<string>(), [], true);
+            var selected = TargetLocation.Select(build, Projects(null));
+            await Assert.That(selected.IsFailed(out var failure, out _)
+                && failure.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path } && path == Sut).IsTrue();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
 }
