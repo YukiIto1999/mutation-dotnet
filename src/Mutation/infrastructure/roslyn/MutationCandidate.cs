@@ -56,7 +56,11 @@ public abstract record MutationCandidate(
         string OperatorName,
         string ReplacementText,
         bool InStaticContext
-    ) : MutationCandidate(Statement, OperatorName, ReplacementText, InStaticContext);
+    ) : MutationCandidate(Statement, OperatorName, ReplacementText, InStaticContext)
+    {
+        /// <summary>単体ソースでは制御用の空ブロックを置かず、文リストから取り除く変異</summary>
+        internal bool OmitFromSourceList { get; init; }
+    }
 
     /// <summary>member 本体の先頭で早期脱出させる候補</summary>
     /// <param name="Body">変異元の本体 block</param>

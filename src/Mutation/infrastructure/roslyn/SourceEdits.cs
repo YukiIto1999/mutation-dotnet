@@ -50,8 +50,8 @@ public abstract record SourceRendering
 
 /// <summary>Roslyn の変異候補から、同じ置換を元の文書へ当てる source 編集の導出</summary>
 /// <remarks>
-/// schemata が織り込む置換と同じ `Apply` の結果を text にし、再解析した構文木が置換後の構文木と等価な形だけを採る。
-/// 括弧を補った形は schemata が置換を括弧で包むことと同じ意味なので候補に含める
+/// 単体置換を適用した構文木と text を再解析した木を照合する。文リストからの削除は schemata の空分岐と区別し、
+/// 式は schemata と同じ括弧を補った形も試す
 /// </remarks>
 public static class SourceEdits
 {
@@ -85,12 +85,39 @@ public static class SourceEdits
         candidate switch
         {
             MutationCandidate.ExpressionSwap swap => ExpressionForms(root, swap.Expression, swap.Apply(swap.Expression)),
+            MutationCandidate.StatementSwap { OmitFromSourceList: true } swap => [RemoveForm(root, swap.Statement)],
             MutationCandidate.StatementSwap swap => NodeForms(root, swap.Statement, swap.Apply(swap.Statement)),
             MutationCandidate.BodyGuard guard => [GuardForm(root, guard)],
             MutationCandidate.VoidArrowSwap swap => ArrowBody(swap.Owner) is { } body
                 ? ExpressionForms(root, body, swap.Apply(body))
                 : [],
         };
+
+    /// <summary>独立した行の文は改行まで消し、同じ行のコメントや隣の文は残す</summary>
+    private static SourceForm RemoveForm(SyntaxNode root, StatementSyntax statement)
+    {
+        var text = statement.SyntaxTree.GetText();
+        var span = statement.Span;
+        var first = text.Lines.GetLineFromPosition(span.Start);
+        var last = text.Lines.GetLineFromPosition(span.End - 1);
+        if (OnlyIndentation(text, first.Start, span.Start) && OnlyIndentation(text, span.End, last.End))
+        {
+            span = TextSpan.FromBounds(first.Start, last.EndIncludingLineBreak);
+        }
+        return new SourceForm(span, "", () => root.RemoveNode(statement, SyntaxRemoveOptions.KeepExteriorTrivia)!);
+    }
+
+    private static bool OnlyIndentation(SourceText text, int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (text[i] is not (' ' or '\t'))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /// <summary>式の置換の、そのままの形と括弧で包んだ形</summary>
     private static IEnumerable<SourceForm> ExpressionForms(SyntaxNode root, ExpressionSyntax target, ExpressionSyntax replacement)

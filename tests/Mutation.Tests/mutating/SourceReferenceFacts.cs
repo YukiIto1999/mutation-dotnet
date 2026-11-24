@@ -59,7 +59,23 @@ public sealed class SourceReferenceFacts
         var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model)).Single();
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
 
-        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("M();", "{}", StringComparison.Ordinal));
+        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("M();\n", "", StringComparison.Ordinal));
+    }
+
+    /// <summary>if の一文だけを取り除いても else の呼び出しは残ること</summary>
+    [Test]
+    public async Task Removing_an_embedded_call_keeps_its_else_branch()
+    {
+        const string source = "class C { void G(bool flag) { if (flag) G(false); else G(true); } }";
+        var (tree, model) = Snippet.Parse(source);
+        var root = await tree.GetRootAsync();
+        var remover = new Mutation.Infrastructure.Roslyn.Operators.StatementRemover();
+        var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model))
+            .Single(c => c.Target.ToString() == "G(false);");
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+
+        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..])
+            .IsEqualTo(source.Replace("G(false);", "{}", StringComparison.Ordinal));
     }
 
     /// <summary>トークン列が同じでも足し算の結合先が変わる編集には括弧が必要であること</summary>

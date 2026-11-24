@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `StatementRemover` deletes statements from a block or switch section instead of inserting an empty block that analyzers can reject. Embedded statements retain a block to preserve `else` binding. Reference keys for list deletions change; generate them again with `reference --list`.
+
 - The native source oracle refuses to judge when a Git-ignored fixture or other ignored input cannot be accounted for. An ignored path under `bin` or `obj` is not assumed to be generated: it must be reproduced at an evaluated output location by the clean baseline build.
 - A failed worker, unknown outcome, failed host initialization or lost response without an attributable test failure leaves the mutant `Pending` with `unjudgedBy.runnerFailure` and a `statusReason`. Pending mutants do not enter the score. The CLI exits with 3 for an otherwise successful but unjudged run; `changed-lines` does not pass a pending changed-line mutant. An identified test failure can still establish `Killed`, and a confirmed deadline can establish `Timeout`. Cancellation discards the in-flight result.
   Library callers handling all `UnjudgedCause` cases must handle `RunnerFailure`; `TargetResult.RunnerFailureCount` and `MutationRunResult.RunnerFailureCount` report the affected counts.

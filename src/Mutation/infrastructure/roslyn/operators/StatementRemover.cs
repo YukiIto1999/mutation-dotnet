@@ -16,18 +16,20 @@ public sealed class StatementRemover : IMutationOperator
             yield break;
         }
 
-        if (HasBindingImpact(statement))
+        if (HasBindingImpact(statement)
+            || (statement.ContainsDirectives && statement.DescendantTrivia(statement.Span).Any(trivia => trivia.IsDirective)))
         {
             yield break;
         }
 
+        var omit = statement.Parent is BlockSyntax or SwitchSectionSyntax;
         yield return new MutationCandidate.StatementSwap(
             statement,
             _ => SyntaxFactory.Block(),
             nameof(StatementRemover),
-            "{}",
+            omit ? "" : "{}",
             MutationContexts.IsStaticContext(statement)
-        );
+        ) { OmitFromSourceList = omit };
     }
 
     /// <summary>取り除いても compile が成立する文の式かの判定</summary>
