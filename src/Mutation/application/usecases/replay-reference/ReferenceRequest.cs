@@ -29,6 +29,9 @@ public sealed record ReferenceRequest(
 
     /// <summary>集約走行で報告が参照しない中間物の置き場</summary>
     internal string? DiagnosticOutput { get; init; }
+
+    /// <summary>集約走行で選ばれた単体変異の元の文書の絶対パス</summary>
+    internal string? SelectedDocument { get; init; }
 }
 
 /// <summary>基準経路が列挙した候補の一覧</summary>

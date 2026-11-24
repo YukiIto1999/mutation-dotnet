@@ -90,7 +90,21 @@ public sealed partial class ReplayReference(
             return Result.Failed(inputFailure);
         }
 
-        var candidates = mutants.Enumerate(baseline.Sut, layout.WorkspaceFiles, request.Operators);
+        IReadOnlySet<string> documents;
+        if (request.SelectedDocument is { } document)
+        {
+            var relative = Path.GetRelativePath(layout.Base, document);
+            if (!layout.Files.Contains(relative, StringComparer.Ordinal))
+            {
+                return Result.Failed(new ReferenceFailure("select", $"単体変異の文書を作業領域に複写できていない: {relative}"));
+            }
+            documents = new HashSet<string>(StringComparer.Ordinal) { layout.ToWorkspace(document) };
+        }
+        else
+        {
+            documents = layout.WorkspaceFiles;
+        }
+        var candidates = mutants.Enumerate(baseline.Sut, documents, request.Operators);
         if (request.MutantKey is not { } key)
         {
             var path = reports.WriteCandidates(request.Output, new ReferenceCatalog(request.Projects, layout, candidates));

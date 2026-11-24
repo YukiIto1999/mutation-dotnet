@@ -88,6 +88,9 @@ static constructor と static 初期化子の実行区間は `StaticContextRewri
 emit に失敗したときは、`SchemataCompiler.cs` が rollback する。
 `RollbackAnalysis.cs` が compile error の位置から注入の目印 `mutation.id` と static 計装の目印を最内側へ遡って特定し、該当する変異を無効化して再 emit する。
 emit の試行は初回を含めて 5 回までで、位置を特定できないか上限に達したときは、書換後の source を `mutated/<対象名>/failed-sources/` に残して失敗する。
+`run` からの単体再検査では、既に選んだ文書と演算子に限って鍵を再計算する。
+他のプロジェクトやソースはビルドから外さない。
+直接指定する `reference --list` では従来どおり対象の候補を列挙する。
 巻き戻した候補は、それだけでは `CompileError` にしない。`SourceFallback` が `ReferenceKey` の示す一か所の編集を別の作業木に適用し、利用側も含めた build と元のテスト・変異後のテストを比較する。単体のコンパイルエラーと、作業木の準備や runner の失敗による `Pending` は別に記録する。
 型付けの事前検査は compile error を減らすための仕組みであり、`CompileError` の発生を無くす保証ではない。
 

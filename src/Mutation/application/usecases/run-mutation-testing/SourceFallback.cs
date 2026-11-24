@@ -79,7 +79,8 @@ internal static class SourceFallback
 
         var request = new ReferenceRequest(target.Request, [], null, output, key, [], TimeSpan.FromMinutes(10), false)
         {
-            Operators = session.Request.Selection.Operators,
+            Operators = [mutant.OperatorName],
+            SelectedDocument = mutant.FilePath,
             DiagnosticOutput = diagnostics,
         };
         var result = await engine.ExecuteAsync(request, _ => { }, session.Cancellation).ConfigureAwait(false);
