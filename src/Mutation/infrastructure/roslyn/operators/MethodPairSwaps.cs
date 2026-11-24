@@ -18,6 +18,8 @@ public sealed record MethodPairSpec(
 /// <summary>method の呼び出しを同じ型の別の method へ入れ替える変異の共通機構</summary>
 public static class MethodPairSwaps
 {
+    private static readonly SyntaxAnnotation Counterpart = new();
+
     /// <summary>呼び出しが仕様の型に解決するときの、名前を入れ替える候補の生成</summary>
     /// <param name="node">走査中 node</param>
     /// <param name="model">対象ファイルの意味解析</param>
@@ -25,20 +27,18 @@ public static class MethodPairSwaps
     /// <returns>入れ替え先ごとの候補。条件を満たさなければ空</returns>
     public static IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model, MethodPairSpec spec)
     {
-        if (
-            node is not InvocationExpressionSyntax
-            {
-                Expression: MemberAccessExpressionSyntax { Name: var name }
-            } invocation
-        )
+        if (node is not InvocationExpressionSyntax invocation)
         {
             yield break;
         }
 
-        if (
-            !spec.Pairs.TryGetValue(name.Identifier.ValueText, out var replacementNames)
-            || MutationContexts.HasExpressionHazard(invocation)
-        )
+        var name = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax access => access.Name,
+            MemberBindingExpressionSyntax binding => binding.Name,
+            _ => null,
+        };
+        if (name is null || !spec.Pairs.TryGetValue(name.Identifier.ValueText, out var replacementNames))
         {
             yield break;
         }
@@ -48,43 +48,84 @@ public static class MethodPairSwaps
             yield break;
         }
 
+        var target = ConditionalChain(invocation);
+        if (target == invocation && MutationContexts.HasExpressionHazard(invocation))
+        {
+            yield break;
+        }
+
+        SyntaxNode reportTarget = target == invocation ? invocation : name;
         var inStatic = MutationContexts.IsStaticContext(invocation);
         foreach (var replacementName in replacementNames)
         {
-            var renamed = Rename(invocation, replacementName);
-            if (BindsToCounterpart(model, invocation, renamed, method))
+            var identifier = SyntaxFactory.Identifier(replacementName).WithTriviaFrom(name.Identifier);
+            var renamedName = name.WithIdentifier(identifier);
+            var renamed = invocation.ReplaceNode(name, renamedName);
+            var (replacement, counterpart) = Bind(model, target, invocation, renamed);
+            if (!IsCounterpart(method, counterpart))
             {
-                yield return new MutationCandidate.ExpressionSwap(
-                    invocation,
-                    visited => Rename(visited, replacementName),
-                    spec.OperatorName,
-                    renamed.NormalizeWhitespace().ToString(),
-                    inStatic
-                );
+                continue;
             }
+
+            yield return new MutationCandidate.ExpressionSwap(
+                target,
+                _ => replacement,
+                spec.OperatorName,
+                target == invocation ? renamed.NormalizeWhitespace().ToString() : renamedName.ToString(),
+                inStatic
+            ) { ReportTarget = reportTarget };
         }
     }
 
-    /// <summary>名前を替えた呼び出しが、同じ型の method へ同じ戻り値の型で解決するかの判定</summary>
-    /// <remarks>引数の数や型の合わない多重定義、利用者の同名拡張 method、戻り値の型の変化による周囲の解決の変化を除く形</remarks>
-    private static bool BindsToCounterpart(
-        SemanticModel model,
-        InvocationExpressionSyntax original,
-        InvocationExpressionSyntax renamed,
-        IMethodSymbol method
-    ) =>
-        model.GetSpeculativeSymbolInfo(original.SpanStart, renamed, SpeculativeBindingOption.BindAsExpression).Symbol
-            is IMethodSymbol counterpart
-        && SymbolEqualityComparer.Default.Equals(counterpart.ContainingType, method.ContainingType)
-        && SymbolEqualityComparer.Default.Equals(counterpart.ReturnType, method.ReturnType);
-
-    /// <summary>member access の名前だけを替えた呼び出しの再構築</summary>
-    private static InvocationExpressionSyntax Rename(ExpressionSyntax visited, string replacementName)
+    /// <summary>呼び出しの受信側を切り離さずに分岐できる式</summary>
+    private static ExpressionSyntax ConditionalChain(InvocationExpressionSyntax invocation)
     {
-        var invocation = (InvocationExpressionSyntax)visited;
-        var access = (MemberAccessExpressionSyntax)invocation.Expression;
-        var name = access.Name;
-        var identifier = SyntaxFactory.Identifier(replacementName).WithTriviaFrom(name.Identifier);
-        return invocation.WithExpression(access.WithName(name.ReplaceToken(name.Identifier, identifier)));
+        ExpressionSyntax target = invocation;
+        for (ExpressionSyntax child = invocation; child.Parent is ExpressionSyntax parent; child = parent)
+        {
+            if (parent is ConditionalAccessExpressionSyntax conditional)
+            {
+                if (conditional.WhenNotNull == child)
+                {
+                    target = conditional;
+                }
+            }
+            else if (parent is not (MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax)
+                && !parent.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+            {
+                break;
+            }
+        }
+        return target;
+    }
+
+    /// <summary>元の呼び出しと同じ型から同じ戻り値の型へ解決した置換先の判定</summary>
+    private static bool IsCounterpart(IMethodSymbol original, ISymbol? counterpart) =>
+        counterpart is IMethodSymbol other
+        && SymbolEqualityComparer.Default.Equals(other.ContainingType, original.ContainingType)
+        && SymbolEqualityComparer.Default.Equals(other.ReturnType, original.ReturnType);
+
+    /// <summary>元の受信側の文脈を保った置換式とその呼び出し先</summary>
+    private static (ExpressionSyntax Replacement, ISymbol? Counterpart) Bind(
+        SemanticModel model, ExpressionSyntax target, InvocationExpressionSyntax invocation, InvocationExpressionSyntax renamed)
+    {
+        var position = target.SpanStart;
+        if (target == invocation)
+        {
+            return (renamed, model.GetSpeculativeSymbolInfo(position, renamed, SpeculativeBindingOption.BindAsExpression).Symbol);
+        }
+
+        var chain = target.ReplaceNode(invocation, renamed.WithAdditionalAnnotations(Counterpart));
+        var statement = SyntaxFactory.ExpressionStatement(chain);
+        if (model.TryGetSpeculativeSemanticModel(position, statement, out var bound))
+        {
+            return (chain, bound.GetSymbolInfo(statement.GetAnnotatedNodes(Counterpart).Single()).Symbol);
+        }
+
+        var initializer = SyntaxFactory.EqualsValueClause(chain);
+        var counterpart = model.TryGetSpeculativeSemanticModel(position, initializer, out bound)
+            ? bound.GetSymbolInfo(initializer.GetAnnotatedNodes(Counterpart).Single()).Symbol
+            : null;
+        return (chain, counterpart);
     }
 }

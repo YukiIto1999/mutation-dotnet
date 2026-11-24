@@ -92,9 +92,14 @@ internal static class InPlaceBinding
             || model.GetOperation(expression) is ISwitchExpressionOperation { IsExhaustive: true };
     }
 
-    /// <summary>束縛の単位になる型 member。型と namespace の宣言そのものは除く</summary>
-    private static MemberDeclarationSyntax? Owner(SyntaxNode node) =>
-        node.AncestorsAndSelf()
+    /// <summary>置換が診断へ影響し得る同じ束縛単位</summary>
+    /// <param name="node">置換位置を含む構文 node</param>
+    /// <returns>最も内側の member か最上位ステートメントを含む文書</returns>
+    private static SyntaxNode? Owner(SyntaxNode node)
+    {
+        var member = node.AncestorsAndSelf()
             .OfType<MemberDeclarationSyntax>()
             .FirstOrDefault(member => member is not (BaseTypeDeclarationSyntax or BaseNamespaceDeclarationSyntax));
+        return member is GlobalStatementSyntax global ? global.Parent : member;
+    }
 }

@@ -1,6 +1,7 @@
 using Mutation.Domain;
 using Mutation.Infrastructure.Roslyn;
 using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -90,6 +91,33 @@ public static class Snippet
         }
 
         return (System.Reflection.Assembly.Load(stream.ToArray()), candidates.Count);
+    }
+
+    /// <summary>元のソースか変異後のソースを実行して得る観測値</summary>
+    /// <typeparam name="T">読み込み文脈の外へ返す観測値の型</typeparam>
+    /// <param name="compilation">実際に実行する断片のコンパイル</param>
+    /// <param name="inspect">生成物に対する観測</param>
+    /// <returns>断片を実行して得た観測値</returns>
+    /// <exception cref="InvalidOperationException">検査対象のコンパイル失敗</exception>
+    internal static T Inspect<T>(Compilation compilation, Func<Assembly, T> inspect)
+    {
+        using var stream = new MemoryStream();
+        var emitted = compilation.Emit(stream);
+        if (!emitted.Success)
+        {
+            throw new InvalidOperationException(string.Join('\n', emitted.Diagnostics));
+        }
+
+        stream.Position = 0;
+        var context = new AssemblyLoadContext(null, isCollectible: true);
+        try
+        {
+            return inspect(context.LoadFromStream(stream));
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     private static CSharpCompilation Compile(IReadOnlyList<SyntaxTree> trees) =>

@@ -1,3 +1,5 @@
+using Mutation.Domain;
+using Mutation.Infrastructure.Roslyn;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -66,8 +68,11 @@ public sealed class LinqMethodMutatorFacts
                 IQueryable<int> F(IQueryable<int> f) => f.Reverse();
                 bool G(int[] g) => Enumerable.Any(g);
                 int H(int[] h) => h.Count(i => i > 0);
-                int I(int[]? i) => i?.Single() ?? 0;
-                int J(Fake j) => j.Single();
+                int? I(int[]? i) => i?.First();
+                int? J(Fake? j) => j?.Single();
+                int? K(int[]? k) => k?.SingleOrDefault(defaultValue: 42);
+                int? L(long[]? l) => l?.Count();
+                int M(Fake m) => m.Single();
             }
             class Fake
             {
@@ -80,6 +85,82 @@ public sealed class LinqMethodMutatorFacts
             .Select(c => c.ReplacementText)
             .ToArray();
 
-        await Assert.That(replacements).IsEquivalentTo(["a.FirstOrDefault()"]);
+        await Assert.That(replacements).IsEquivalentTo(["a.FirstOrDefault()", "FirstOrDefault"]);
+    }
+
+    /// <summary>条件付きアクセスの連鎖内で選んだ呼び出しだけの単体編集</summary>
+    [Test]
+    public async Task Chained_calls_bind_in_place_and_report_only_the_edited_name()
+    {
+        const string source = """
+            using System.Linq;
+            class C<T> where T : class
+            {
+                public IQueryable<T>? Rows { get; set; }
+                public T? Read(C<T>? c) => c?.Rows?.Skip(1).First<T>();
+                static readonly int[]? items;
+                static readonly int? Item = items?.Single();
+            }
+            """;
+        var swaps = Snippet.Collect(source).Where(c => c.OperatorName == "LinqMethodMutator").ToArray();
+        await Assert.That(swaps.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo(["Take", "Last<T>", "FirstOrDefault<T>", "SingleOrDefault"]);
+        foreach (var swap in swaps)
+        {
+            var edit = ((SourceRendering.Rendered)SourceEdits.Render(swap, swap.Target.SyntaxTree)).Patch;
+            var site = swap.ReportTarget.Span;
+            await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
+                .IsEqualTo(source[..site.Start] + swap.ReplacementText + source[site.End..]);
+        }
+
+        var policy = new MutationPolicy(MutationScope.FromPatterns([]), null,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.Ordinal) { "First" });
+        var allowed = Snippet.Collect(source, policy).Where(c => c.OperatorName == "LinqMethodMutator");
+        await Assert.That(allowed.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo(["SingleOrDefault"]);
+    }
+
+    /// <summary>活性化した変異でも受信側を一度だけ評価する条件付きアクセスの短絡</summary>
+    [Test]
+    public async Task Schemata_preserve_both_null_checks_and_evaluate_arguments_only_for_nonnull_receivers()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+            public static class Query
+            {
+                public static int? Read(Func<int[]?[]?> receiver, Func<Func<int, bool>> predicate)
+                    => receiver()?[0]?.First<int>(predicate());
+            }
+            """;
+        var candidates = Snippet.Collect(source);
+        var (assembly, _) = Snippet.EmitWithSchemata(source);
+        var read = assembly.GetType("Query")!.GetMethod("Read")!
+            .CreateDelegate<Func<Func<int[]?[]?>, Func<Func<int, bool>>, int?>>();
+        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!
+            .CreateDelegate<Action<int, long>>();
+        foreach (var (name, nonempty, throws) in new[] { ("", 2, true), ("Last<int>", 9, true), ("FirstOrDefault<int>", 2, false) })
+        {
+            var id = name.Length == 0 ? -1 : candidates.Select((c, i) => (c, i)).Single(p =>
+                p.c.OperatorName == "LinqMethodMutator" && p.c.ReplacementText == name).i;
+            activate(id, long.MaxValue);
+            await Assert.That(Observe(null)).IsEqualTo(((int?)null, false, 1, 0));
+            await Assert.That(Observe([null])).IsEqualTo(((int?)null, false, 1, 0));
+            await Assert.That(Observe([[2, 9]])).IsEqualTo(((int?)nonempty, false, 1, 1));
+            await Assert.That(Observe([[]])).IsEqualTo((throws ? (int?)null : 0, throws, 1, 1));
+        }
+
+        (int? Value, bool Threw, int Receivers, int Arguments) Observe(int[]?[]? items)
+        {
+            int receivers = 0, arguments = 0;
+            try
+            {
+                var value = read(() => { receivers++; return items; }, () => { arguments++; return _ => true; });
+                return (value, false, receivers, arguments);
+            }
+            catch (InvalidOperationException)
+            {
+                return (null, true, receivers, arguments);
+            }
+        }
     }
 }

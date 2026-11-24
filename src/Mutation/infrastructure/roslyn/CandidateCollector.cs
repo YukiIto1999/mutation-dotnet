@@ -111,7 +111,7 @@ public static class CandidateCollector
             return false;
         }
 
-        var start = candidate.Target is ExpressionStatementSyntax statement ? statement.Expression : candidate.Target;
+        var start = candidate.ReportTarget is ExpressionStatementSyntax statement ? statement.Expression : candidate.ReportTarget;
         return start
             .AncestorsAndSelf()
             .OfType<InvocationExpressionSyntax>()

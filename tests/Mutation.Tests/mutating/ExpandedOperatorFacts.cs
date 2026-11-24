@@ -71,7 +71,7 @@ public sealed class ExpandedOperatorFacts
         await Assert.That(inits.Any(c => c.ReplacementText.Contains("new[]"))).IsFalse();
     }
 
-    /// <summary>`?.` の連鎖の内側は包まず、連鎖全体を含む式は compile できること</summary>
+    /// <summary>文字列操作の置換でも条件付きアクセス全体が短絡し、受信側が存在する場合だけ結果が変わること</summary>
     [Test]
     public async Task Conditional_access_chains_are_not_wrapped_inside()
     {
@@ -85,9 +85,19 @@ public sealed class ExpandedOperatorFacts
             }
             """;
         var candidates = Snippet.Collect(source);
-        await Assert.That(candidates.Any(c => c.OperatorName == "StringMethodMutator")).IsFalse();
+        var id = candidates.Select((c, i) => (c, i)).Single(p =>
+            p.c.OperatorName == "StringMethodMutator" && p.c.ReplacementText == "EndsWith").i;
         var (assembly, _) = Snippet.EmitWithSchemata(source);
-        await Assert.That(assembly.GetType("Sample.Holder")).IsNotNull();
+        var holder = assembly.GetType("Sample.Holder")!;
+        var instance = Activator.CreateInstance(holder)!;
+        holder.GetProperty("Name")!.SetValue(instance, "x-ray");
+        var check = holder.GetMethod("Check")!;
+        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
+        activate(-1, long.MaxValue);
+        await Assert.That((bool)check.Invoke(instance, [instance])!).IsTrue();
+        activate(id, long.MaxValue);
+        await Assert.That((bool)check.Invoke(instance, [null])!).IsFalse();
+        await Assert.That((bool)check.Invoke(instance, [instance])!).IsFalse();
     }
 
     /// <summary>空にした collection 初期化子が compile できること</summary>

@@ -66,9 +66,9 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `LiteralMutator` | 真偽値と文字列のリテラルを裏返す |
 | `ConditionMutator` | 分岐と繰り返しの条件式を定数または否定へ置き換える |
 | `LinqMethodMutator`、`StringMethodMutator`、`MathMethodMutator` | 署名が対称な method の対を入れ替える。仕様は `MethodPairSwaps.cs` の一機構が持つ |
-| `InitializerMutator` | 配列と collection の初期化子を空にする |
+| `InitializerMutator` | 一次元配列の宣言・生成時の初期化子とコレクションを空にする。オブジェクト初期化子はコンストラクター引数を残して外す。必須メンバーや確定代入の条件を破る候補は生成しない |
 | `NullCoalesceMutator` | 片側を残す。両辺が同じ型で右辺が null になり得る場合は優先順位も逆転し、両方に値があるときの選択を検査する。同じ識別子や同じ表記の呼び出しを入れ替えただけの変異は生成しない |
-| `StatementRemover` | 呼び出し文、代入文、増減文を取り除く |
+| `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、末尾の `yield break`、必要な戻り値や確定代入を失う編集は対象外 |
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
 
 演算子ごとの振る舞いは `tests/Mutation.Tests/mutating/` の `BinaryOperatorMutatorFacts.cs`、`RelationalPatternMutatorFacts.cs`、`ExpandedOperatorFacts.cs`、`MethodBodyNullifierFacts.cs` などが固定する。
