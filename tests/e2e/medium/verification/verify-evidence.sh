@@ -56,4 +56,38 @@ for scenario in normal review original-fail crash; do
   if [[ "$scenario" == crash ]]; then jq -se 'any(.[]; .stop == "end-of-stream" or .stop == "broken-pipe")' "$evidence"/*/*.jsonl >/dev/null; fi
   echo "PASS $scenario exit=$status statuses=$(jq -c '[.files[].mutants[].status]' "$report")"
 done
+
+out=$(mktemp -d "$root/out/retention-XXXXXXXX")
+mkdir -p "$out"/{work/Oracle.Target,mutated/Oracle.Target,since/work,run-previous/work}
+sentinels=(work/build.binlog work/Oracle.Target/snapshot.json mutated/Oracle.Target/Oracle.Target.dll since/work/keep run-previous/work/keep)
+for path in "${sentinels[@]}"; do printf 'not engine-owned\n' > "$out/$path"; done
+strict=(dotnet "$cli" run --project "$root/Oracle.Target/Oracle.Target.csproj"
+  --test-project "$root/Oracle.Target.Tests/Oracle.Target.Tests.csproj" --operators BinaryOperatorMutator --concurrency 1 --output "$out")
+MUTATION_FIXTURE=normal "${strict[@]}"
+jq -e '.run.complete and (.run.evidencePath == null) and ([.files[].mutants[]] | length == 4)' "$out/reports/mutation-report.json" >/dev/null
+for path in "${sentinels[@]}"; do grep -Fxq 'not engine-owned' "$out/$path"; done
+diff -u <(printf '%s\n' "${sentinels[@]}" reports/{mutation-report,timings}.json | sort) \
+        <(find "$out" -type f ! -path "$out/work/compiler-captures/*.json" -printf '%P\n' | sort)
+[[ $(find "$out" -maxdepth 1 -type d -name 'run-*' -printf '%f\n') == run-previous ]]
+dotnet "$cli" html --report "$out/reports/mutation-report.json" > "$out.html"
+grep -qi '<html' "$out.html"
+
+status=0
+MUTATION_FIXTURE=original-fail "${strict[@]}" > "$out.baseline.log" 2>&1 || status=$?
+[[ "$status" == 1 ]]
+jq -e '.run.state == "failed"' "$out/reports/mutation-report.json" >/dev/null
+failed=$(sed -n 's/^診断用の作業先: //p' "$out.baseline.log")
+[[ "$failed" == "$out/run-"* && -s "$failed/work/build.binlog" ]]
+
+mv "$out/reports/timings.json" "$out/timings.before.json"
+mkdir "$out/reports/timings.json"
+status=0
+MUTATION_FIXTURE=normal "${strict[@]}" > "$out.report.log" 2>&1 || status=$?
+[[ "$status" != 0 ]]
+unpublished=$(sed -n 's/^診断用の作業先: //p' "$out.report.log")
+[[ "$unpublished" == "$out/run-"* && "$unpublished" != "$failed" ]]
+[[ -s "$unpublished/work/build.binlog" && -s "$unpublished/mutated/Oracle.Target/Oracle.Target.dll" ]]
+[[ -s "$failed/work/build.binlog" && -d "$out/reports/timings.json" ]]
+echo 'PASS strict success reclaims only its own work; baseline and report failures retain distinct diagnostics'
+
 bash "$repo/tests/e2e/medium/verification/verify-roster.sh" "$root/out/changed-roster"

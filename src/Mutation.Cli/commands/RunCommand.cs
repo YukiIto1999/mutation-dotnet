@@ -36,6 +36,7 @@ public static class RunCommand
     /// <param name="checkpoint">中断時に明示的に再開できる走行の開始</param>
     /// <param name="resume">同じ引数で再開する未完了の走行の token。保存済みの判定は継承せず全件を再判定</param>
     /// <param name="operators">対象にする演算子名のカンマ区切りの列</param>
+    /// <param name="keepWork">完了した走行の binlog や変異 assembly も出力先に保存する指定</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
         string[] project,
@@ -59,7 +60,8 @@ public static class RunCommand
         bool priorKillersFirst = false,
         bool checkpoint = false,
         string? resume = null,
-        string[]? operators = null
+        string[]? operators = null,
+        bool keepWork = false
     )
     {
         if (project.Length == 0 || testProject.Length == 0 || (project.Length != 1 && project.Length != testProject.Length))
@@ -93,6 +95,10 @@ public static class RunCommand
             Path.GetFullPath(output),
             withBaseline
         ) { RecordEvidence = evidence };
+        if (!keepWork && verification == VerificationMode.Strict && !evidence && since is null && !checkpoint && resume is null)
+        {
+            return await RunWithTemporaryWorkAsync(request, breakAt).ConfigureAwait(false);
+        }
         return await ExecuteAsync(request, breakAt, checkpoint, resume).ConfigureAwait(false);
     }
 
@@ -100,6 +106,40 @@ public static class RunCommand
         (checkpoint && resume is not null) || (withBaseline && (checkpoint || resume is not null))
             ? "--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。"
             : BuildCore.OperatorSelectionError(operators);
+
+    /// <summary>報告の公開と終了判定に成功した場合だけ回収する作業領域での走行</summary>
+    /// <param name="request">出力先を確定した strict 走行の入力</param>
+    /// <param name="breakAt">終了判定に使う score の下限</param>
+    /// <returns>報告を公開した走行の終了コード</returns>
+    private static async Task<int> RunWithTemporaryWorkAsync(RunRequest request, double breakAt)
+    {
+        var path = Path.Combine(request.OutputDirectory, $"run-{Guid.NewGuid():N}");
+        if (Path.Exists(path))
+        {
+            throw new IOException($"作業先が既に存在する: {path}");
+        }
+
+        var owned = Directory.CreateDirectory(path);
+        var cleaned = false;
+        try
+        {
+            var status = await ExecuteAsync(request with { ScratchDirectory = owned.FullName }, breakAt, false, null)
+                .ConfigureAwait(false);
+            if (status == 0)
+            {
+                owned.Delete(recursive: true);
+                cleaned = true;
+            }
+            return status;
+        }
+        finally
+        {
+            if (!cleaned)
+            {
+                await Console.Error.WriteLineAsync($"診断用の作業先: {owned.FullName}").ConfigureAwait(false);
+            }
+        }
+    }
 
     private static async Task<int> ExecuteAsync(RunRequest request, double breakAt, bool checkpoint, string? resume)
     {

@@ -84,6 +84,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
 | `--detection-matrix` | 最初の失敗で打ち切らず全失敗を記録し、過去の verdict は継承しない |
 | `--evidence` | `run.evidencePath` が指す報告内の directory に worker ごとの要求・応答・停止理由を JSON Lines で保存する。ローカル path とテスト ID を含むため共有前に内容を確認する |
+| `--keep-work` | strict の成功後も binlog、計装した DLL、テストホストの出力を残す。通常は報告、そこから参照する証跡、再利用可能なコンパイル入力だけが残る。失敗時は診断用の保存先を表示する。review、差分、再開対象、証跡を指定した走行では中間物を保持する |
 
 再利用は、installed runtime を固定し、捕捉した compilation、テスト出力、実行環境だけで判定が決まるテストに限って使う。
 実行時に読む fixture は test 出力へ含め、それ以外の file、network、時刻に依存するテストでは `--with-baseline` を付けず毎回判定する。

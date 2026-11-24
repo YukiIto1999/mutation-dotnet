@@ -19,6 +19,9 @@ public sealed record RunRequest(
     /// <summary>worker の要求と応答をローカルの証拠ファイルにも記録するか</summary>
     public bool RecordEvidence { get; init; }
 
+    /// <summary>呼び出し側が回収する今回専用の中間物の置き場</summary>
+    public string? ScratchDirectory { get; init; }
+
     /// <summary>呼び出し側が占有している明示的な再開記録</summary>
     public IRunCheckpoint? Checkpoint { get; init; }
 

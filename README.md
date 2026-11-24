@@ -71,6 +71,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--resume TOKEN` | Reopen an interrupted checkpointed run with the same arguments and captured inputs; rejudge every mutant without inheriting verdicts |
 | `--detection-matrix` | Run without stopping at the first failure. Record failing, planned and missing test IDs, without inheriting previous verdicts |
 | `--evidence` | Write the protocol requests, worker responses and stop reasons to per-worker JSON Lines files under `reports/evidence/`. The `run.evidencePath` value selects this invocation. Includes local paths and test IDs: review before sharing. |
+| `--keep-work` | Keep the build log, instrumented assembly and test-host output after a successful strict run. Otherwise only the reports, their linked evidence and reusable compiler inputs remain. Failures print the retained diagnostic directory. Review, diff, checkpoint and evidence runs keep their work. |
 
 Reuse assumes that tests depend only on the captured compilation, test output and execution environment, with installed runtimes held fixed. Copy runtime fixture files into test output; omit `--with-baseline` for tests that read uncaptured external files, network state or time. Environment variables and the working directory participate in the identity as a hash, not as stored plaintext. Worker assets and test data, including files under `TestResults`, participate; only the engine-owned work directory is excluded. If that exclusion would hide the test assembly, reuse is disabled.
 

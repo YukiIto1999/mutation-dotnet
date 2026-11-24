@@ -75,7 +75,7 @@ public sealed partial class ReplayReference(
                 layout,
                 null,
                 projects,
-                Evidence(request, "baseline"),
+                BuildEvidence(request, "baseline"),
                 request.Timeout,
                 cancellation
             )
@@ -176,7 +176,7 @@ public sealed partial class ReplayReference(
                 judgement.Layout,
                 judgement.Mutant,
                 judgement.Projects,
-                Evidence(judgement.Request, "mutant"),
+                BuildEvidence(judgement.Request, "mutant"),
                 judgement.Request.Timeout,
                 cancellation
             )
@@ -214,7 +214,9 @@ public sealed partial class ReplayReference(
         tests.RunAsync(
             launch,
             judgement.Request.TestUids,
-            Path.Combine(Evidence(judgement.Request, phase), "results"),
+            Path.Combine(BuildEvidence(judgement.Request, phase), "results"),
+            judgement.Request.DiagnosticOutput is null ? null
+                : Path.Combine(judgement.Request.Output, "reference", "evidence", phase, "results"),
             judgement.Request.Timeout,
             cancellation
         );
@@ -223,7 +225,7 @@ public sealed partial class ReplayReference(
     private static TargetProjects InWorkspace(TargetProjects projects, ReferenceLayout layout) =>
         projects with { ProjectPath = layout.ToWorkspace(projects.ProjectPath), TestProjectPath = layout.ToWorkspace(projects.TestProjectPath) };
 
-    /// <summary>段階ごとの binlog と結果 file を置く、出力 directory の下の directory</summary>
-    private static string Evidence(ReferenceRequest request, string phase) =>
-        Path.Combine(request.Output, "reference", "evidence", phase);
+    /// <summary>単体検査の build ごとの binlog の置き場</summary>
+    private static string BuildEvidence(ReferenceRequest request, string phase) =>
+        Path.Combine(request.DiagnosticOutput ?? Path.Combine(request.Output, "reference", "evidence"), phase);
 }

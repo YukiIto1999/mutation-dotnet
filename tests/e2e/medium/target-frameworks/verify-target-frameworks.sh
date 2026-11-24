@@ -48,7 +48,7 @@ else
 fi
 
 # 二つの target framework を一回の走行で検査する
-run both --framework net9.0,net10.0
+run both --framework net9.0,net10.0 --keep-work
 status="$(cat "$output_root/both.status")"
 timings="$output_root/both/reports/timings.json"
 if [ "$status" != 0 ] || [ ! -f "$timings" ]; then

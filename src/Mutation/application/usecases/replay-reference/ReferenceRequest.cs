@@ -26,6 +26,9 @@ public sealed record ReferenceRequest(
     /// <summary>一覧の作成や鍵の再現に用いる演算子の名前の列</summary>
     /// <remarks>未指定時は既定の演算子集合</remarks>
     public IReadOnlyList<string>? Operators { get; init; }
+
+    /// <summary>集約走行で報告が参照しない中間物の置き場</summary>
+    internal string? DiagnosticOutput { get; init; }
 }
 
 /// <summary>基準経路が列挙した候補の一覧</summary>

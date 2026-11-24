@@ -43,6 +43,7 @@ public sealed class RunMutationTesting(
         {
             EvidencePath = request.RecordEvidence ? $"evidence/{Guid.NewGuid():N}" : null,
             Checkpoint = request.Checkpoint,
+            ScratchDirectory = request.Checkpoint is null ? request.ScratchDirectory : null,
         };
         if (RunTargets.Conflict(request.Targets) is { } conflict)
         {

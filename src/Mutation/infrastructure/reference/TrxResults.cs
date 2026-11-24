@@ -7,7 +7,11 @@ namespace Mutation.Infrastructure.Reference;
 /// <summary>TRX の結果 file から読んだテストごとの結果と、走行全体の結末</summary>
 /// <param name="Results">識別子ごとに一件へ畳んだテストの結果</param>
 /// <param name="SummaryOutcome">`ResultSummary` の結末。無ければ不在</param>
-public sealed record TrxReport(IReadOnlyList<NativeTestResult> Results, string? SummaryOutcome);
+public sealed record TrxReport(IReadOnlyList<NativeTestResult> Results, string? SummaryOutcome)
+{
+    /// <summary>結果 directory 内で TRX と一緒に保持する添付ファイルの有無</summary>
+    internal bool HasAttachments { get; init; }
+}
 
 /// <summary>VSTest と Microsoft.Testing.Platform が書く TRX の読み取り</summary>
 /// <remarks>端末出力の文字列は読まず、テスト基盤が記録した識別子と結末だけを判定の根拠にする</remarks>
@@ -69,6 +73,9 @@ public static class TrxResults
         var summary = root.Element(ns + "ResultSummary");
         return summary is not null && Complete(summary, results)
             ? new TrxReport(results, summary.Attribute("outcome")?.Value)
+            {
+                HasAttachments = root.Descendants().Any(node => node.Name.LocalName is "ResultFile" or "UriAttachment"),
+            }
             : null;
     }
 

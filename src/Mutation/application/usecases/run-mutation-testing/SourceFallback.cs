@@ -31,7 +31,8 @@ internal static class SourceFallback
             var start = Stopwatch.GetTimestamp();
             var relative = $"{batch}/{mutant.Id.Value.ToString(CultureInfo.InvariantCulture)}";
             var output = Path.Combine(session.Layout.ReportsDirectory, relative);
-            var (verdict, judged) = await RunAsync(engine, session, target, mutant, output).ConfigureAwait(false);
+            var diagnostics = session.Layout.ScratchDirectory is { } scratch ? Path.Combine(scratch, relative) : null;
+            var (verdict, judged) = await RunAsync(engine, session, target, mutant, output, diagnostics).ConfigureAwait(false);
             var observation = judged?.Observation;
             verdicts[mutant.Id] = verdict;
             if (judged is not null)
@@ -60,7 +61,8 @@ internal static class SourceFallback
     }
 
     /// <summary>単体の source から元と変異の build を作り直し、独立した実行の結果を採る</summary>
-    private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, Mutant mutant, string output)
+    private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
+        ReplayReference? engine, PipelineSession session, PreparedTarget target, Mutant mutant, string output, string? diagnostics)
     {
         if (session.Cancellation.IsCancellationRequested)
         {
@@ -78,6 +80,7 @@ internal static class SourceFallback
         var request = new ReferenceRequest(target.Request, [], null, output, key, [], TimeSpan.FromMinutes(10), false)
         {
             Operators = session.Request.Selection.Operators,
+            DiagnosticOutput = diagnostics,
         };
         var result = await engine.ExecuteAsync(request, _ => { }, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested)

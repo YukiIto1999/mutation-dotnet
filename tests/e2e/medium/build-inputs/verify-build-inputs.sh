@@ -90,7 +90,7 @@ invoke_cli() {
   dotnet "$cli" run \
     --project "$root/src/Clamp/Clamp.csproj" \
     --test-project "$root/src/Clamp.Tests/Clamp.Tests.csproj" \
-    --output "$output" > "$work/$name.log" 2>&1
+    --output "$output" --keep-work > "$work/$name.log" 2>&1
 }
 
 # 成果物の無い写しとは別に作業木の走行間で compile の記録を共有

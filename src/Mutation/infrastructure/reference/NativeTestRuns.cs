@@ -21,6 +21,7 @@ public sealed class NativeTestRuns : INativeTestRuns
         NativeTestLaunch launch,
         IReadOnlyList<string> uids,
         string resultsDirectory,
+        string? publishedDirectory,
         TimeSpan timeout,
         CancellationToken cancellation
     )
@@ -51,6 +52,21 @@ public sealed class NativeTestRuns : INativeTestRuns
             .RunDotnetAsync(arguments, workingDirectory, timeout, cancellation, pipes?.EnvironmentEntry)
             .ConfigureAwait(false);
         var trx = exit.ExitCode is null ? null : TrxResults.Read(report);
+        if (publishedDirectory is not null && trx is not null)
+        {
+            var publishedReport = Path.Combine(publishedDirectory, ReportName);
+            if (trx.HasAttachments)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(publishedDirectory)!);
+                Directory.Move(resultsDirectory, publishedDirectory);
+            }
+            else
+            {
+                Directory.CreateDirectory(publishedDirectory);
+                File.Move(report, publishedReport);
+            }
+            report = publishedReport;
+        }
         return new NativeTestRun(
             Completion(exit, trx, launch.Runner, timeout),
             trx?.Results ?? [],

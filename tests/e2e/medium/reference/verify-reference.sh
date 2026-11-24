@@ -34,13 +34,15 @@ cat > "$fixture/Target/Target.csproj" <<'EOF'
 </Project>
 EOF
 cat > "$fixture/Target/Functions.cs" <<'EOF'
-public static class Functions
+public static partial class Functions
 {
-    public const int Limit = Operands.StartingValue + 1;
     public static int Transform(int value) => value + 2;
     public static int Unused(int value) => value + 3;
     public static int Available(int value) => value + 4;
 }
+EOF
+cat > "$fixture/Target/Constants.cs" <<'EOF'
+public static partial class Functions { public const int Limit = Operands.StartingValue + 1; }
 EOF
 cat > "$fixture/Consumer/Consumer.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
@@ -154,7 +156,7 @@ grep -q 'select' "$output/stale-key/stderr"
 printf 'bin/\nobj/\n' > "$fixture/.gitignore"
 set +e
 dotnet "$cli" run --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
-  --framework net10.0 --output "$output/hybrid" --ignore-operators MethodBodyNullifier --detection-matrix >"$output/hybrid.log" 2>&1
+  --framework net10.0 --output "$output/hybrid" --keep-work --ignore-operators MethodBodyNullifier --detection-matrix >"$output/hybrid.log" 2>&1
 status=$?
 set -e
 # Available の変異だけが exit 23。他の変異、とりわけ利用側に埋め込まれた const を巻き添えにしない。
@@ -182,6 +184,19 @@ jq -e --arg target "$target" --arg key "$const_key" --slurpfile report "$report"
 ' "$snapshot" >/dev/null
 [[ ! -e "${snapshot%.json}.verdicts.jsonl" ]]
 echo 'ok: strict run judges consumer-inlined const and runtime expression by their distinct engines'
+
+compact=$(mktemp -d "$output/source-retention-XXXXXXXX")
+dotnet "$cli" run --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
+  --mutate Constants.cs --operators BinaryOperatorMutator --detection-matrix --output "$compact"
+source_json=$(jq -er --arg key "$const_key" \
+  '[.files[].mutants[]] | select(length == 1) | .[0] | select(.referenceKey == $key and .status == "Killed" and .engine == "source") | .sourceEvidence' \
+  "$compact/reports/mutation-report.json")
+for phase in baseline mutant; do
+  trx=$(jq -er --arg phase "$phase" '.[$phase].reportPath' "$compact/reports/$source_json")
+  [[ -s "$trx" ]]
+done
+[[ -z $(find "$compact" -type f \( -name '*.binlog' -o -name '*.dll' -o -name '*.html' \) -print -quit) ]]
+echo 'ok: compact source replay retains the referenced JSON and native TRX reports'
 
 status=0
 MUTATION_REFERENCE_FAIL_WORKER=1 dotnet "$cli" run \

@@ -10,6 +10,7 @@ public interface INativeTestRuns
     /// <param name="launch">テストの起動の特定</param>
     /// <param name="uids">実行するテストの識別子。空なら全件</param>
     /// <param name="resultsDirectory">テスト基盤が結果 file を書く directory</param>
+    /// <param name="publishedDirectory">TRX の公開先。未指定時は実行先に全件を保存</param>
     /// <param name="timeout">process の期限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の観測</returns>
@@ -17,6 +18,7 @@ public interface INativeTestRuns
         NativeTestLaunch launch,
         IReadOnlyList<string> uids,
         string resultsDirectory,
+        string? publishedDirectory,
         TimeSpan timeout,
         CancellationToken cancellation
     );
