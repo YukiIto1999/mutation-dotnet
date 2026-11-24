@@ -34,11 +34,16 @@ public static class SchemataCompiler
         );
         var disabled = new HashSet<int>();
         var disabledStatics = new HashSet<string>();
-        Dictionary<SyntaxTree, SyntaxTree> mutatedTrees = [];
+        SyntaxTree[] mutatedTrees = [];
         for (var round = 0; round < MaxRollbackRounds; round++)
         {
             mutatedTrees = RewriteAll(target, collected, disabled, disabledStatics);
-            var compilation = BuildCompilation(target, mutatedTrees.Values, switchTree);
+            var compilation = CSharpCompilation.Create(
+                target.Arguments.CompilationName,
+                mutatedTrees.Append(switchTree),
+                target.OriginalCompilation.References,
+                target.OriginalCompilation.Options
+            );
             Result<string, IReadOnlyList<Diagnostic>> emitted;
             try
             {
@@ -46,7 +51,7 @@ public static class SchemataCompiler
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                return Fallback($"emit が例外で失敗した: {exception.Message}", mutatedTrees.Values, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
+                return Fallback($"emit が例外で失敗した: {exception.Message}", mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
             }
 
             if (!emitted.IsFailed(out var emitFailure, out var outputPath))
@@ -66,14 +71,14 @@ public static class SchemataCompiler
             var culprits = RollbackAnalysis.FindCulprits(errors);
             if (culprits.IsEmpty)
             {
-                return Fallback(SchemataEmission.Render(errors), mutatedTrees.Values, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
+                return Fallback(SchemataEmission.Render(errors), mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
             }
 
             disabled.UnionWith(culprits.MutantIds);
             disabledStatics.UnionWith(culprits.StaticKeys);
         }
 
-        return Fallback($"rollback を {MaxRollbackRounds} 回試しても emit が成功しない", mutatedTrees.Values, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
+        return Fallback($"rollback を {MaxRollbackRounds} 回試しても emit が成功しない", mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>書換後ソースを診断用に残した上でのコンパイル失敗</summary>
@@ -100,37 +105,35 @@ public static class SchemataCompiler
         });
     }
 
-    /// <summary>全構文木への schemata と static 追跡の織り込み</summary>
-    private static Dictionary<SyntaxTree, SyntaxTree> RewriteAll(
+    /// <summary>元のコンパイル順を保った計装済み構文木の列</summary>
+    /// <param name="target">生成ソースを含む元のコンパイル</param>
+    /// <param name="collected">手書きソースごとの計装対象</param>
+    /// <param name="disabled">rollback で除外する変異番号</param>
+    /// <param name="disabledStatics">rollback で除外する静的初期化の識別子</param>
+    /// <returns>不変の構文木を共有するコンパイル入力</returns>
+    private static SyntaxTree[] RewriteAll(
         LoadedTarget target,
         CollectedMutations collected,
         IReadOnlySet<int> disabled,
         IReadOnlySet<string> disabledStatics
     ) =>
         target
-            .SourceTrees.AsParallel()
+            .OriginalCompilation.SyntaxTrees.AsParallel().AsOrdered()
             .Select(tree =>
             {
-                var schemata = SchemataRewriter.Rewrite(tree.GetRoot(), collected.NumberedByTree[tree], disabled);
-                var tracked = StaticContextRewriter.Rewrite(schemata, collected.StaticTypesByTree[tree], disabledStatics);
-                return (Original: tree, Mutated: tree.WithRootAndOptions(tracked, target.ParseOptions));
-            })
-            .ToDictionary(pair => pair.Original, pair => pair.Mutated);
+                if (!collected.NumberedByTree.TryGetValue(tree, out var candidates))
+                {
+                    return tree;
+                }
 
-    /// <summary>書換後ソースと生成コードと切替クラスからのコンパイルの組み立て</summary>
-    private static CSharpCompilation BuildCompilation(
-        LoadedTarget target,
-        IEnumerable<SyntaxTree> mutatedTrees,
-        SyntaxTree switchTree
-    )
-    {
-        var sourceTrees = target.SourceTrees.ToHashSet();
-        var generatedTrees = target.OriginalCompilation.SyntaxTrees.Where(t => !sourceTrees.Contains(t));
-        return CSharpCompilation.Create(
-            target.Arguments.CompilationName,
-            mutatedTrees.Concat(generatedTrees).Append(switchTree),
-            target.OriginalCompilation.References,
-            target.OriginalCompilation.Options
-        );
-    }
+                var root = tree.GetRoot();
+                var rewritten = candidates.Count == 0 ? root : SchemataRewriter.Rewrite(root, candidates, disabled);
+                if (root.ContainsAnnotations)
+                {
+                    rewritten = StaticContextRewriter.Rewrite(rewritten, collected.StaticTypesByTree[tree], disabledStatics);
+                }
+
+                return ReferenceEquals(root, rewritten) ? tree : tree.WithRootAndOptions(rewritten, tree.Options);
+            })
+            .ToArray();
 }

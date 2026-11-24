@@ -34,6 +34,36 @@ public sealed class SchemataCompilerFacts
         }
     }
 
+    /// <summary>部分型の静的フィールドが元のコンパイル順で観測する値の検査</summary>
+    /// <returns>無変異の assembly から読み取った初期値の検査</returns>
+    [Test]
+    public async Task Partial_type_initialization_uses_compiler_order_not_candidate_order()
+    {
+        var directory = Directory.CreateTempSubdirectory("schemata-partial");
+        try
+        {
+            var target = Target("public partial class Pair { public static readonly int Copy = Seed; }", directory.FullName);
+            var copy = target.SourceTrees.Single();
+            var seed = CSharpSyntaxTree.ParseText(
+                "public partial class Pair { public static readonly int Seed = 7; }", target.ParseOptions,
+                path: Path.Combine(directory.FullName, "Seed.cs"));
+            target = target with
+            {
+                OriginalCompilation = target.OriginalCompilation.RemoveAllSyntaxTrees().AddSyntaxTrees(seed, copy),
+                SourceTrees = [copy, seed],
+            };
+
+            var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
+            await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
+            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath));
+            await Assert.That(assembly.GetType("Pair")!.GetField("Copy")!.GetValue(null)).IsEqualTo(7);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     /// <summary>解決できない元ソースから有効な成果物を装わず診断材料を返すことの検査</summary>
     /// <returns>コンパイラ診断とソースを参照できる失敗の検査</returns>
     [Test]

@@ -21,6 +21,11 @@ public static class GeneratorExecution
         CSharpParseOptions parseOptions
     )
     {
+        if (arguments.AnalyzerReferences.IsDefaultOrEmpty)
+        {
+            return compilation;
+        }
+
         var context = new GeneratorLoadContext();
         try
         {
@@ -37,7 +42,8 @@ public static class GeneratorExecution
             var additionalTexts = arguments
                 .AdditionalFiles.Select(file => (AdditionalText)new FileAdditionalText(file.Path))
                 .ToArray();
-            var driver = CSharpGeneratorDriver.Create(generators, additionalTexts, parseOptions);
+            var options = GeneratorOptions.Read(arguments.AnalyzerConfigPaths);
+            var driver = CSharpGeneratorDriver.Create(generators, additionalTexts, parseOptions, options);
             driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out _);
             return (CSharpCompilation)updated;
         }

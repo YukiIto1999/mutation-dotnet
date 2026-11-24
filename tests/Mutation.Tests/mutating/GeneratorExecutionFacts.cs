@@ -10,15 +10,25 @@ namespace Mutation.Tests;
 public sealed class GeneratorExecutionFacts
 {
     private const string GeneratorSource = """
+        using System.Linq;
         using Microsoft.CodeAnalysis;
 
         [Generator]
         public sealed class MarkerGenerator : IIncrementalGenerator
         {
-            public void Initialize(IncrementalGeneratorInitializationContext context) =>
-                context.RegisterPostInitializationOutput(c =>
-                    c.AddSource("marker.g.cs", "public static class GeneratedMarker { }")
-                );
+            public void Initialize(IncrementalGeneratorInitializationContext context)
+            {
+                var input = context.AnalyzerConfigOptionsProvider.Combine(context.CompilationProvider)
+                    .Combine(context.AdditionalTextsProvider.Collect());
+                context.RegisterSourceOutput(input, (c, item) =>
+                {
+                    var (options, compilation) = item.Left;
+                    options.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
+                    options.GetOptions(compilation.SyntaxTrees.First()).TryGetValue("example.name", out var name);
+                    options.GetOptions(item.Right.Single()).TryGetValue("build_metadata.AdditionalFiles.Marker", out var suffix);
+                    c.AddSource("marker.g.cs", $"namespace {ns}; public static class {name}{suffix} {{ }}");
+                });
+            }
         }
         """;
 
@@ -29,27 +39,36 @@ public sealed class GeneratorExecutionFacts
         .DistinctBy(reference => reference.FilePath, StringComparer.Ordinal)
         .ToArray();
 
-    /// <summary>analyzer 参照の generator が生成コードをコンパイルへ足すこと</summary>
+    /// <summary>build property とファイル別の設定に依存する生成型の復元</summary>
     [Test]
-    public async Task Generator_output_is_appended()
+    public async Task Generator_restores_the_type_selected_by_compiler_configuration()
     {
-        var generatorDll = EmitGenerator();
-        var parseOptions = CSharpParseOptions.Default;
-        var arguments = CSharpCommandLineParser.Default.Parse(
-            [$"/analyzer:{generatorDll}", "dummy.cs"],
-            Path.GetDirectoryName(generatorDll),
-            sdkDirectory: null
-        );
-        var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
-        var compilation = CSharpCompilation.Create(
-            "GeneratorTarget",
-            [tree],
-            Snippet.References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
-        var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
-        await Assert.That(updated.SyntaxTrees.Length).IsEqualTo(2);
-        await Assert.That(updated.GetTypeByMetadataName("GeneratedMarker")).IsNotNull();
+        var directory = Directory.CreateTempSubdirectory("generator-facts");
+        try
+        {
+            var root = directory.FullName;
+            var generatorDll = EmitGenerator(root);
+            var parseOptions = CSharpParseOptions.Default;
+            var additional = Path.Combine(root, "marker.txt");
+            await File.WriteAllTextAsync(additional, "");
+            var config = Path.Combine(root, ".globalconfig");
+            await File.WriteAllTextAsync(config, $"is_global = true\nbuild_property.RootNamespace = Product\n[{additional.Replace('\\', '/')}]\nbuild_metadata.AdditionalFiles.Marker = Suffix\n");
+            var local = Path.Combine(root, ".editorconfig");
+            await File.WriteAllTextAsync(local, "root = true\n[*.cs]\nexample.name = GeneratedMarker\n");
+            var arguments = CSharpCommandLineParser.Default.Parse(
+                [$"/analyzer:{generatorDll}", $"/analyzerconfig:{config}", $"/analyzerconfig:{local}", $"/additionalfile:{additional}", "dummy.cs"],
+                root, sdkDirectory: null);
+            var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions, Path.Combine(root, "dummy.cs"));
+            var compilation = CSharpCompilation.Create("GeneratorTarget", [tree], Snippet.References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+            var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
+            await Assert.That(updated.GetTypeByMetadataName("Product.GeneratedMarkerSuffix")).IsNotNull();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>generator のない analyzer 参照ではコンパイルが変わらないこと</summary>
@@ -73,7 +92,7 @@ public sealed class GeneratorExecutionFacts
         await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
     }
 
-    private static string EmitGenerator()
+    private static string EmitGenerator(string directory)
     {
         var compilation = CSharpCompilation.Create(
             "MarkerGenerator",
@@ -81,7 +100,6 @@ public sealed class GeneratorExecutionFacts
             GeneratorReferences,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
-        var directory = Directory.CreateTempSubdirectory("generator-facts").FullName;
         var path = Path.Combine(directory, "MarkerGenerator.dll");
         var emitted = compilation.Emit(path);
         if (!emitted.Success)

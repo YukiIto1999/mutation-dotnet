@@ -30,7 +30,7 @@ public static class SchemataEmission
             return Result.Failed<IReadOnlyList<Diagnostic>>(errors);
         }
 
-        File.WriteAllBytes(outputPath, stream.ToArray());
+        File.WriteAllBytes(outputPath, stream.GetBuffer().AsSpan(0, checked((int)stream.Length)));
         return Result.Succeeded(outputPath);
     }
 
