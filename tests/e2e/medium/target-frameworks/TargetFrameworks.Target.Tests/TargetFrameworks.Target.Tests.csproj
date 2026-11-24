@@ -17,4 +17,8 @@
           Condition="'$(MutationRejectNet10)' == 'yes' and '$(TargetFramework)' == 'net10.0'">
     <Error Text="The unselected net10.0 compile must not run." />
   </Target>
+  <Target Name="RequireDeclaredFrameworkSpelling" BeforeTargets="CoreCompile"
+          Condition="'$(MutationRejectNet10)' == 'yes' and !$([System.String]::Copy('$(TargetFramework)').Equals('net9.0'))">
+    <Error Text="The selected compile must receive the project's declared framework spelling." />
+  </Target>
 </Project>

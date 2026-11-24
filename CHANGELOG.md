@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A full-roster isolated run refuses to report survival or lack of coverage when a mutant changes which test cases are discovered, including additional theory rows.
 - Source-only candidates and schemata emit failures use a single source edit and rebuild the consumer. `reference --list` and `reference --mutant KEY` expose that path directly, including native baseline and mutant test results.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
+- Explicit target framework selection runs inside the SDK build rather than starting a separate `dotnet msbuild` for each suite.
 - A successful normal build can supply compiler inputs for later incremental builds. An unrecognized evaluation, changed input or mismatched output falls back to a rebuild; this cache does not reuse verdicts.
   Build capture refuses non-SDK analyzers even if they supply no generator. A capture for one evaluation of a referenced project cannot stand in for a missing capture for a different configuration of that project.
 - Added semantic LINQ substitutions, pattern negation and combinator mutations, checked-expression removal, and regex literal mutations.

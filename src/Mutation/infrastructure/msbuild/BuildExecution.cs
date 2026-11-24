@@ -49,12 +49,7 @@ public static class BuildExecution
         }
 
         Directory.CreateDirectory(workDirectory);
-        var written = await BuildEntries.WriteAsync(projects, workDirectory).ConfigureAwait(false);
-        if (written.IsFailed(out var failure, out var entry))
-        {
-            return failure;
-        }
-
+        var entry = await BuildEntries.WriteAsync(projects, workDirectory).ConfigureAwait(false);
         return await RunEntryAsync(entry, configuration, workDirectory, forceRebuild).ConfigureAwait(false);
     }
 

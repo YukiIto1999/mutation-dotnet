@@ -1,9 +1,5 @@
-using System.Diagnostics;
-using System.Text.Json;
 using System.Xml.Linq;
 using Mutation.Domain;
-using Mutation.Infrastructure.Dotnet;
-using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Msbuild;
 
@@ -11,11 +7,14 @@ namespace Mutation.Infrastructure.Msbuild;
 internal static class BuildEntries
 {
     /// <summary>framework 指定のある走行の traversal project の生成</summary>
-    /// <remarks>restore では project 本来の対象を残し compile の入口だけを絞る。要求が宣言されていなければその組を build せず、評価記録から対象単位の失敗にする</remarks>
-    public static async Task<Result<string, PipelineFailure>> WriteAsync(IReadOnlyList<TargetProjects> projects, string workDirectory)
+    /// <param name="projects">検査対象のテスト project と要求した framework の組</param>
+    /// <param name="workDirectory">traversal project の置き場</param>
+    /// <returns>生成した traversal project の path</returns>
+    public static async Task<string> WriteAsync(IReadOnlyList<TargetProjects> projects, string workDirectory)
     {
         var restore = new List<XElement>();
         var build = new List<XElement>();
+        var select = new XElement("Target", new XAttribute("Name", "SelectFrameworks"));
         foreach (var project in projects.GroupBy(p => p.TestProjectPath, StringComparer.Ordinal))
         {
             var path = EscapeItem(project.Key);
@@ -26,103 +25,67 @@ internal static class BuildEntries
                 continue;
             }
 
-            var frameworks = await FrameworksAsync(project.Key, projects[0].Configuration).ConfigureAwait(false);
-            if (frameworks is null)
-            {
-                return Result.Failed<PipelineFailure>(new PipelineFailure.BuildFailed(
-                    $"{project.Key} の評価から TargetFramework または TargetFrameworks を読み取れない"
-                ));
-            }
-
-            AddBuildItems(build, path, project, frameworks);
+            AddFrameworkSelection(select, path, restore.Count, project);
         }
 
         var entry = new XElement(
             "Project",
             new XAttribute("DefaultTargets", "Build"),
             new XElement("ItemGroup", restore, build),
+            select,
             Target("Restore", "@(RestoreProject)"),
-            Target("Build", "@(BuildProject)"),
-            Target("Rebuild", "@(BuildProject)")
+            Target("Build", "@(BuildProject)", "SelectFrameworks"),
+            Target("Rebuild", "@(BuildProject)", "SelectFrameworks")
         );
         var file = Path.Combine(workDirectory, "build-targets.proj");
         await File.WriteAllTextAsync(file, entry.ToString()).ConfigureAwait(false);
-        return Result.Succeeded(file);
+        return file;
     }
 
-    /// <summary>要求した framework を project の綴りで渡す build item の生成</summary>
-    private static void AddBuildItems(
-        List<XElement> items,
-        string path,
-        IEnumerable<TargetProjects> project,
-        string[] frameworks
-    )
+    /// <summary>SDK が返す framework のうち要求に一致するものに限った build 入口の選択</summary>
+    /// <param name="select">build 時に入口を選ぶ target</param>
+    /// <param name="path">MSBuild の item 用に escape したテスト project の path</param>
+    /// <param name="index">別のテスト project の応答と区別する番号</param>
+    /// <param name="projects">同じテスト project への要求</param>
+    private static void AddFrameworkSelection(XElement select, string path, int index, IEnumerable<TargetProjects> projects)
     {
-        var requested = project.Select(p => p.TargetFramework).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        foreach (var framework in requested)
+        var response = $"FrameworkInfo{index}";
+        var declared = $"DeclaredFramework{index}";
+        var selected = $"SelectedFramework{index}";
+        select.Add(new XElement("MSBuild",
+            new XAttribute("Projects", path),
+            new XAttribute("Targets", "GetTargetFrameworks"),
+            new XElement("Output", new XAttribute("TaskParameter", "TargetOutputs"), new XAttribute("ItemName", response))
+        ));
+        var items = new XElement("ItemGroup",
+            new XElement(declared, new XAttribute("Include", $"%({response}.TargetFrameworks)"))
+        );
+        foreach (var framework in projects.Select(p => p.TargetFramework).OfType<string>().Where(FrameworkNames.IsValid).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var match = Array.Find(frameworks, value => string.Equals(value, framework, StringComparison.OrdinalIgnoreCase));
-            if (match is not null && FrameworkNames.IsValid(match))
-            {
-                items.Add(new XElement(
-                    "BuildProject",
-                    new XAttribute("Include", path),
-                    new XElement("AdditionalProperties", $"TargetFramework={match}")
-                ));
-            }
+            items.Add(new XElement(selected,
+                new XAttribute("Include", $"@({declared}->WithMetadataValue('Identity', '{framework}')->Distinct())")
+            ));
         }
-    }
-
-    /// <summary>framework を上書きしない project 評価からの宣言の取得。取得に失敗した場合は不在</summary>
-    private static async Task<string[]?> FrameworksAsync(string project, string configuration)
-    {
-        var start = new ProcessStartInfo
-        {
-            FileName = DotnetHost.Resolve(),
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in new[] { "msbuild", project, "-nologo", $"-p:Configuration={configuration}", "-getProperty:TargetFramework,TargetFrameworks" })
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = start };
-        process.Start();
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().ConfigureAwait(false);
-        await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-        return process.ExitCode == 0 ? ReadFrameworks(await stdout.ConfigureAwait(false)) : null;
-    }
-
-    /// <summary>評価の JSON が示す framework の列</summary>
-    private static string[]? ReadFrameworks(string output)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(output);
-            var properties = json.RootElement.GetProperty("Properties");
-            var single = properties.GetProperty("TargetFramework").GetString();
-            var multiple = properties.GetProperty("TargetFrameworks").GetString();
-            if (!string.IsNullOrWhiteSpace(multiple))
-            {
-                return multiple.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            }
-
-            return string.IsNullOrWhiteSpace(single) ? null : [single.Trim()];
-        }
-        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            return null;
-        }
+        items.Add(new XElement("BuildProject", new XAttribute("Include", path),
+            new XAttribute("Condition", $"'%({selected}.Identity)' != ''"),
+            new XElement("AdditionalProperties", $"TargetFramework=%({selected}.Identity)")
+        ));
+        select.Add(items, new XElement("Error",
+            new XAttribute("Condition", $"'@({declared})' == ''"),
+            new XAttribute("Text", $"{path} の評価から target framework を読み取れない")
+        ));
     }
 
     /// <summary>専用の対象を各テスト project に委譲する traversal target</summary>
-    private static XElement Target(string name, string projects) =>
+    /// <param name="name">各 project に委譲する target の名前</param>
+    /// <param name="projects">委譲先の project を持つ item 式</param>
+    /// <param name="dependsOn">委譲前に入口を選ぶ target の名前</param>
+    /// <returns>委譲する target の定義</returns>
+    private static XElement Target(string name, string projects, string? dependsOn = null) =>
         new(
             "Target",
             new XAttribute("Name", name),
+            dependsOn is null ? null : new XAttribute("DependsOnTargets", dependsOn),
             new XElement("MSBuild", new XAttribute("Projects", projects), new XAttribute("Targets", name))
         );
 

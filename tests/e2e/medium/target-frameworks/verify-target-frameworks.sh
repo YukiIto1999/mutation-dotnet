@@ -86,7 +86,7 @@ unique=$(jq '[.files[].mutants[].id] | unique | length' "$output_root/both/repor
 [ "$fail" = 0 ] && echo "ok   net9.0 と net10.0 をそれぞれの compile とテスト assembly で検査"
 
 # 一つの対象に二つの suite を指定したときの判定の和と選んでいない framework の非 compile
-MutationRejectNet10=yes test_projects="$test_project,$second_suite" run suites --framework net9.0 --detection-matrix
+MutationRejectNet10=yes test_projects="$test_project,$second_suite" run suites --framework NET9.0 --detection-matrix
 status="$(cat "$output_root/suites.status")"
 reports="$output_root/suites/reports"
 if [ "$status" != 0 ]; then
