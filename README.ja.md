@@ -66,7 +66,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--project PATHS` | 変異対象 project。`,` 区切りで複数 |
 | `--test-project PATHS` | 各対象に一つずつ同順に指定するか、一つの対象に複数のテスト project を指定する。後者は同一変異を一件に集約し、各 suite の結果も別に保存する |
 | `--framework TFMS` | テスト project の TFM を `,` 区切りで指定する。複数 TFM を持つテスト project では必須。コンパイルは絞るが、SDK の restore 対象は変えない |
-| `--mode strict\|review` | 既定の `strict` は新規 process と全テスト名簿を使う。`review` は被覆による選択、host の共有と過去の判定の再利用を許す |
+| `--mode strict\|review` | 既定の `strict` は二つの対照を実行し、独立性が不明なら新規プロセスで全テストを実行。`review` は被覆による選択、ホストの共有と過去の判定の再利用を許す |
 | `--prior-killers-first` | `review` 専用。順序によらず独立に実行できるテストで、前回の検出テストを先に試す |
 | `--concurrency N` | worker の並列数。既定は論理コア数の半分。より大きな値を指定しても、変異ごとの隔離プロセスは同時に最大2件 |
 | `--configuration NAME` | build 構成。既定 Debug |
