@@ -25,22 +25,22 @@ public static partial class MutantScheduler
     {
         if (execution.Mode == VerificationMode.Strict)
         {
-            return Strict(mutants, baseline, execution.ExcludeStatic);
+            return Strict(mutants, baseline, execution);
         }
 
         var history = execution.PriorKillersFirst ? priorKillers : System.Collections.Immutable.ImmutableDictionary<MutantId, string>.Empty;
         return Review(mutants, baseline, execution.ExcludeStatic, history);
     }
 
-    /// <summary>strict の計画。変異ごとに、事前活性化した新規 host で、発見した全テストを発見の順に実行する</summary>
+    /// <summary>独立性を確認できない対象を新規プロセスで全件検査する strict の計画</summary>
     /// <remarks>
-    /// 基準実行の被覆で実行を省かず、未被覆も即時には確定しない。被覆の観測は、取りこぼしても到達しなかった証拠にならないからである
-    /// 基準実行でどの観測もこの変異を通らなかったときだけ、新規 host でも到達しなかったことを確かめた上での未被覆を許す
+    /// 独立性を確認した全件対照だけが被覆による選択の根拠
     /// static 除外は source 上の static 初期化文脈にある変異にだけ効かせ、被覆の観測では対象外にしない。利用者が source から範囲を確かめられるようにするため
     /// 基準実行が発見した全テストに成功していなければ、変異のもとでの失敗を元からの失敗と見分けられないので、実行せず未判定にする
     /// </remarks>
-    private static SchedulingOutcome Strict(IReadOnlyList<Mutant> mutants, BaselineProfile baseline, bool excludeStatic)
+    private static SchedulingOutcome Strict(IReadOnlyList<Mutant> mutants, BaselineProfile baseline, ExecutionSettings settings)
     {
+        var excludeStatic = settings.ExcludeStatic;
         var excluded = mutants.Where(m => excludeStatic && m.InStaticContext).Select(m => m.Id).ToArray();
         var candidates = mutants.Where(m => !(excludeStatic && m.InStaticContext)).ToArray();
         if (StrictBlocker(baseline.Tests) is { } blocker)
@@ -51,10 +51,25 @@ public static partial class MutantScheduler
         var roster = baseline.Tests.Select(t => t.Index).OrderBy(i => i.Value).ToArray();
         var budget = ((baseline.BatchMs ?? baseline.Tests.Sum(t => t.BaselineMs)) * BudgetFactor) + BudgetFloorMs;
         var isolation = new MutantExecution.Isolated(roster, budget);
-        var plans = candidates
-            .Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id)))
-            .ToArray();
-        return new SchedulingOutcome(plans, [], excluded, new Dictionary<MutantId, UnjudgedCause>());
+        if (baseline.IndependenceFingerprint is not { } fingerprint || settings.DetectionMatrix)
+        {
+            return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(),
+                [], excluded, new Dictionary<MutantId, UnjudgedCause>());
+        }
+
+        var plans = new List<MutantPlan>();
+        var noCoverage = new List<MutantId>();
+        foreach (var candidate in candidates)
+        {
+            var tests = baseline.Coverage.CoveringTests(candidate.Id);
+            if (candidate.InStaticContext || baseline.Coverage.IsAmbient(candidate.Id))
+                plans.Add(new MutantPlan(candidate.Id, isolation, Unobserved(baseline.Coverage, candidate.Id)));
+            else if (tests.Count == 0)
+                noCoverage.Add(candidate.Id);
+            else
+                plans.Add(new MutantPlan(candidate.Id, new MutantExecution.Independent(tests, isolation, fingerprint)));
+        }
+        return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());
     }
 
     /// <summary>strict の計画を立てられない基準実行の理由。立てられれば不在</summary>

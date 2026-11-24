@@ -29,7 +29,11 @@ public abstract record WorkerRequest
     /// <summary>無変異の対照としてテストを実行する指示</summary>
     /// <param name="TestIds">対象にするテストの一意識別子の列</param>
     /// <param name="AttributeCoverage">review の選択用にテストごとの被覆を収集する指定。偽なら同じ fixture の寿命で要求全体を一括実行</param>
-    public sealed record Baseline(IReadOnlyList<string> TestIds, bool AttributeCoverage) : WorkerRequest;
+    public sealed record Baseline(IReadOnlyList<string> TestIds, bool AttributeCoverage) : WorkerRequest
+    {
+        /// <summary>全件対照でのテスト間の独立性の検査</summary>
+        public bool CheckIndependence { get; init; }
+    }
 
     /// <summary>一変異を活性化して選択テストを実行する指示</summary>
     /// <param name="MutantId">活性化する変異の連番</param>
@@ -41,6 +45,9 @@ public abstract record WorkerRequest
     {
         /// <summary>発見した全テストを要求した隔離実行での名簿照合</summary>
         public bool RequireFullRoster { get; init; }
+
+        /// <summary>同じ実行体で独立性を確認したテストだけを許す指定</summary>
+        public string? IndependenceFingerprint { get; init; }
     }
 
     /// <summary>worker を終了する指示</summary>

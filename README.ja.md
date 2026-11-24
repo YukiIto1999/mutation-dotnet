@@ -11,8 +11,8 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 
 - 通常の式は Roslyn compilation を共有し、実行時に変異を切り替える。
   公開定数などの単体ビルドが必要な候補と一括コンパイルに失敗した候補は、ソースを一か所だけ書き換え、テスト project とその依存関係を通常の手順でビルドする。
-- 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行い、変異ごとに新規プロセスで全テストを要求する。
-  `review` はホストの再利用と被覆による選択を許すため、同じ隔離性は保証しない。
+- 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行う。原則として変異ごとに新規プロセスで全テストを要求する。例外は、対象とテストの両 DLL が、共有状態のない同期的な整数演算と xUnit 2.9.3 の比較に閉じていると照合できた場合だけ。検出行列を要求した場合は例外を使わない。
+  `review` はこの照合なしにホストの再利用と被覆による選択を許す。
 - RelationalPatternMutator が関係 pattern の演算子を交換し、compile 可能な switch の網羅性を維持する。
 - 過去の判定を再利用するのは、`review --with-baseline` で記録対象の入力がすべて一致した場合に限る。
   閉包は、compiler の引数、全ソース、参照する assembly、analyzer と generator、additional file、analyzer config、resource、テストの directory、engine と compiler の版、実行環境、設定である。

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Mutation.Protocol;
 using Xunit;
 using Xunit.Abstractions;
+using System.Runtime.Loader;
 
 namespace Mutation.Worker;
 
@@ -24,12 +25,15 @@ public sealed class XunitTestHost : ITestHost
     /// <summary>並列無効を固定した実行設定</summary>
     private readonly ITestFrameworkExecutionOptions executionOptions;
 
+    private readonly Lazy<string?> independent;
+
     private XunitTestHost(
         XunitFrontController controller,
         SwitchAccessor accessor,
         IReadOnlyList<string> order,
         Dictionary<string, ITestCase> byId,
-        ITestFrameworkExecutionOptions executionOptions
+        ITestFrameworkExecutionOptions executionOptions,
+        Lazy<string?> independent
     )
     {
         this.controller = controller;
@@ -37,6 +41,7 @@ public sealed class XunitTestHost : ITestHost
         this.order = order;
         this.byId = byId;
         this.executionOptions = executionOptions;
+        this.independent = independent;
     }
 
     /// <summary>assembly の読込先の差し替えとテスト発見によるホストの開設</summary>
@@ -65,7 +70,10 @@ public sealed class XunitTestHost : ITestHost
         executionOptions.SetValue("xunit.execution.DisableParallelization", true);
         executionOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
         executionOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
-        return new XunitTestHost(controller, accessor, order, byId, executionOptions);
+        var independent = new Lazy<string?>(() => !original && AssemblyLoadContext.Default.Assemblies
+            .FirstOrDefault(a => !a.IsDynamic && a.Location == testAssembly) is { } tests
+                ? IndependentFacts.Fingerprint(mutatedAssembly, tests, order.Count) : null);
+        return new XunitTestHost(controller, accessor, order, byId, executionOptions, independent);
     }
 
     /// <inheritdoc />
@@ -81,17 +89,27 @@ public sealed class XunitTestHost : ITestHost
         }
 
         accessor.StartCoverage();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage);
+        var fingerprint = request.CheckIndependence ? independent.Value : null;
+        var started = Stopwatch.GetTimestamp();
+        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage || fingerprint is not null);
         var sink = new CoverageSink(ledger);
         controller.RunTests(testIds.Select(id => byId[id]).ToList(), sink, executionOptions);
         sink.Finished.Wait();
         accessor.Activate(-1, long.MaxValue);
-        return ledger.Response();
+        var response = ledger.Response();
+        return fingerprint is not null && response is WorkerResponse.Baselined result
+            ? result with { IndependenceFingerprint = fingerprint, BatchMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds }
+            : response;
     }
 
     /// <inheritdoc />
     public WorkerResponse Run(WorkerRequest.Run request)
     {
+        if (request.IndependenceFingerprint is { } fingerprint && fingerprint != independent.Value)
+        {
+            return new WorkerResponse.Failed("the loaded test and target assemblies do not qualify for independent execution");
+        }
+
         if (TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
@@ -114,7 +132,10 @@ public sealed class XunitTestHost : ITestHost
             accessor.Activate(-1, long.MaxValue);
         }
 
-        return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
+        var response = RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
+        return request.IndependenceFingerprint is not null && response is WorkerResponse.RunCompleted result
+            ? result with { IndependenceFingerprint = independent.Value }
+            : response;
     }
 
     /// <inheritdoc />

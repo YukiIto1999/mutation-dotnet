@@ -35,4 +35,7 @@ public sealed record BaselineProfile
 
     /// <summary>テスト境界外の時間を含む一括対照の所要時間。分担観測では不在</summary>
     public double? BatchMs { get; }
+
+    /// <summary>一括対照が確認したテスト間の独立性</summary>
+    public string? IndependenceFingerprint { get; init; }
 }

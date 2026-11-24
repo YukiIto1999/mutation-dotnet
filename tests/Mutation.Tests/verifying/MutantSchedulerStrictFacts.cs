@@ -29,6 +29,24 @@ public sealed partial class MutantSchedulerFacts
         });
     }
 
+    /// <summary>独立性を確認した場合も行列要求と隔離への復帰で欠けてはならないテスト名簿</summary>
+    [Test]
+    public async Task Independent_selection_keeps_the_full_roster_for_fallback_and_for_a_requested_matrix()
+    {
+        var mutants = new[] { Mutant(0, inStatic: false), Mutant(1, inStatic: false) };
+        var basis = Profile(Passing(3), Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [2] }))
+            with { IndependenceFingerprint = "verified-test-and-target" };
+        var selected = Plan(mutants, basis, Strict);
+        var execution = selected.Plans.Single().Execution;
+        await Assert.That(execution.ResidentSlice.TestOrder.SequenceEqual(Order(2))).IsTrue();
+        await Assert.That(execution.ToIsolated().IsolatedSlice.TestOrder.SequenceEqual(Order(0, 1, 2))).IsTrue();
+        await Assert.That(selected.NoCoverageMutants.Single().Value).IsEqualTo(1);
+        var matrix = Plan(mutants, basis, Strict with { DetectionMatrix = true });
+        await Assert.That(matrix.NoCoverageMutants).IsEmpty();
+        await Assert.That(matrix.Plans.Count).IsEqualTo(2);
+        await Assert.That(matrix.Plans.All(p => p.Execution is MutantExecution.Isolated i && i.TestOrder.SequenceEqual(Order(0, 1, 2)))).IsTrue();
+    }
+
     /// <summary>strict の予算が発見した全テストの所要時間の和から決まること</summary>
     [Test]
     public async Task Strict_budget_covers_the_whole_roster()

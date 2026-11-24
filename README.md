@@ -2,14 +2,14 @@
 
 # mutation-dotnet
 
-mutation-dotnet tests C# / .NET projects by introducing changes and checking which tests detect them. Ordinary expressions share a compilation; mutations that require a separate build are applied directly to the source. The default mode isolates each active mutant.
+mutation-dotnet tests C# / .NET projects by introducing changes and checking which tests detect them. Ordinary expressions share a compilation; mutations that require a separate build are applied directly to the source.
 
 ## Why mutation-dotnet
 
 Mutation testing can spend time compiling mutants, starting test hosts, and running unrelated tests. mutation-dotnet uses the following mechanisms to reduce repeated work:
 
 - **Two compilation paths** — ordinary expressions share a Roslyn compilation and switch at run time. Source-only candidates such as public constants, and candidates rejected by schemata emit, are replayed as a single source edit with a normal build of the test project and its dependencies.
-- **Two execution modes** — strict runs the original and inactive controls and gives each active mutant a fresh process and the full test roster. Review mode can reuse a host and select tests by coverage; it does not provide the same isolation guarantee.
+- **Two execution modes** — strict runs both the original and inactive controls. It uses fresh processes and the full roster unless the worker verifies that the entire loaded test and target assemblies are independent. The narrow exception covers synchronous xUnit 2.9.3 integer tests with no shared state; a requested detection matrix still runs every test. Review mode may use coverage and share workers without this proof.
 - **RelationalPatternMutator** — swaps relational pattern operators while preserving compilable switch coverage.
 - **Snapshot inheritance** — previous verdicts are reused only when the whole input closure matches: the compiler arguments, every source, the referenced assemblies, analyzers and generators, additional files, analyzer config, resources, the test directory, the engine and compiler versions, and the settings. A matching fingerprint and matching test and mutated assembly hashes can skip generation, baseline and mutant execution after build and target preparation; any other difference re-judges the mutants. [docs/limitations.md](docs/limitations.md) lists what the closure leaves out.
 
@@ -181,7 +181,7 @@ Branch, commit, and release conventions are described in [CONTRIBUTING.md](CONTR
 ## Limitations
 
 - Linux is the measured platform; Windows and macOS are not yet verified.
-- In `review`, static or ambient mutants may first run in a shared worker; survivors of this pass are rechecked in a fresh process. `strict` uses a fresh process from the start.
+- In `review`, static or ambient mutants may first run in a shared worker; survivors of this pass are rechecked in a fresh process. In `strict`, such mutants start in a fresh process.
 - More limits, each with its source location, are in [docs/limitations.md](docs/limitations.md).
 
 ## Architecture standard

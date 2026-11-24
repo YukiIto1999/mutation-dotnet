@@ -49,6 +49,19 @@ public abstract record MutantExecution
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (TestOrder, BudgetMs);
     }
 
+    /// <summary>独立性を実行体でも確認する被覆テストの検査</summary>
+    /// <param name="Observers">基準実行で変異を通ったテスト</param>
+    /// <param name="Fallback">証拠が欠けた場合の新規プロセスでの全件検査</param>
+    /// <param name="Fingerprint">全件対照で検査した二つの実行体のハッシュ</param>
+    public sealed record Independent(IReadOnlyList<TestIndex> Observers, Isolated Fallback, string Fingerprint) : MutantExecution
+    {
+        /// <inheritdoc />
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (Observers, Fallback.BudgetMs);
+
+        /// <inheritdoc />
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
+    }
+
     /// <summary>共有ホストで先に試し、生存したときだけ新規 process で確かめる実行形</summary>
     /// <param name="ResidentOrder">共有ホストで実行するテスト連番</param>
     /// <param name="ResidentBudgetMs">共有ホストでの実行時間予算</param>

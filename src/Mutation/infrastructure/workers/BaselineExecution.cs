@@ -54,7 +54,8 @@ public static class BaselineExecution
     private static async Task<Result<BaselineProfile, PipelineFailure>> RunBatchAsync(
         WorkerLaunchPlan launch, WorkerClient client, IReadOnlyList<string> ids, CancellationToken cancellation)
     {
-        var collected = await CollectAsync(launch, client, new WorkerRequest.Baseline(ids, AttributeCoverage: false), cancellation)
+        var request = new WorkerRequest.Baseline(ids, AttributeCoverage: false) { CheckIndependence = !launch.Original };
+        var collected = await CollectAsync(launch, client, request, cancellation)
             .ConfigureAwait(false);
         if (collected.IsFailed(out var failure, out var batch))
         {
@@ -62,13 +63,14 @@ public static class BaselineExecution
         }
 
         if (batch.BatchMs is not { } batchMs || !double.IsFinite(batchMs) || batchMs < 0
-            || batch.Tests.Any(test => test.Hits.Count != 0 || test.StaticHits is { Count: > 0 }
-                || test.ProbeCount != 0 || test.Passed != (test.Status == WorkerContract.StatusPassed)))
+            || (batch.IndependenceFingerprint is not null && !request.CheckIndependence)
+            || batch.Tests.Any(test => test.Passed != (test.Status == WorkerContract.StatusPassed)
+                || (batch.IndependenceFingerprint is null && (test.Hits.Count != 0 || test.StaticHits is { Count: > 0 } || test.ProbeCount != 0))))
         {
             return Failure("baseline response did not provide valid batch control evidence");
         }
 
-        return Result.Succeeded(BaselineMapping.Map(batch.Tests, batch.Ambient, batchMs));
+        return Result.Succeeded(BaselineMapping.Map(batch.Tests, batch.Ambient, batchMs, batch.IndependenceFingerprint));
     }
 
     /// <summary>review の実行選択に使うテストごとの被覆の分担観測</summary>

@@ -35,7 +35,11 @@ public abstract record WorkerResponse
     /// <param name="Ambient">テストに帰属させない観測で得た変異の連番</param>
     /// <param name="BatchMs">対照の一括実行全体で観測した所要時間。テストごとの被覆収集では不在</param>
     public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient, double? BatchMs = null)
-        : WorkerResponse;
+        : WorkerResponse
+    {
+        /// <summary>全件対照で確認したテスト間の独立性</summary>
+        public string? IndependenceFingerprint { get; init; }
+    }
 
     /// <summary>run に応える検査の結末</summary>
     /// <remarks>
@@ -57,7 +61,11 @@ public abstract record WorkerResponse
         bool? Reached = null,
         IReadOnlyList<string>? FailedTestIds = null,
         IReadOnlyList<string>? CompletedTestIds = null
-    ) : WorkerResponse;
+    ) : WorkerResponse
+    {
+        /// <summary>実際のテスト実行体による独立性の照合結果</summary>
+        public string? IndependenceFingerprint { get; init; }
+    }
 
     /// <summary>exit に応える終了の受理</summary>
     public sealed record Done : WorkerResponse;
