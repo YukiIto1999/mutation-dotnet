@@ -25,9 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Instrumentation preserves compilation order across partial types. Source generators see the SDK's global and per-file analyzer options, including metadata on additional files.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
 - Explicit target framework selection runs inside the SDK build rather than starting a separate `dotnet msbuild` for each suite.
+- Interrupting an SDK build stops its process tree rather than waiting for compilation to finish. The run reports an interruption, not a killed mutant.
 - Explicit selection leaves a single-target project's own framework in place, so it does not force a test framework onto an analyzer-only reference. For native source replay, call `IReferenceBuilds.BuildAsync` rather than the removed `ReferenceBuilds.BuildArguments` helper.
 - A successful normal build can supply compiler inputs for later incremental builds. An unrecognized evaluation, changed input or mismatched output falls back to a rebuild; this cache does not reuse verdicts.
   Build capture refuses non-SDK analyzers even if they supply no generator. A capture for one evaluation of a referenced project cannot stand in for a missing capture for a different configuration of that project.
+- For a single suite, an incremental build can use SDK `Clean` on a known missing reference and then rebuild from the original entry point. The new binlog must confirm every requested compiler invocation. Custom build steps and unconfirmed recovery retain full rebuild. `IBinlogBuilds` adds `RefreshAsync`; `ILocateTargets.FromBuild` returns a `BuildInspection`.
 - Added semantic LINQ substitutions, pattern negation and combinator mutations, checked-expression removal, and regex literal mutations.
 - Added null-coalescing assignment, shift and bitwise directions, signed unary operators and complement removal. A valid edit that changes the expression type can use a source build without changing overload resolution in the original program.
 - The CLI and isolated worker payload can be installed together as one local .NET tool. No registry publication is implied.

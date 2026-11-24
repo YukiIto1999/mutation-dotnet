@@ -60,7 +60,7 @@ public sealed class RunMutationTesting(
             ? request.Execution
             : request.Execution with { CaptureCheckpointInputs = true };
         var located = await mutantSource
-            .PrepareAsync(request.Targets, request.Selection, layout.WorkDirectory, execution, host)
+            .PrepareAsync(request.Targets, layout, execution, host, cancellation)
             .ConfigureAwait(false);
         var buildMs = clock.EndPhase();
         progress(new RunProgress.BuildCompleted(buildMs));

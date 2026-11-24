@@ -36,14 +36,23 @@ public static partial class CompilerCaptures
     /// <returns>SDK 外の analyzer が無く build file が静的に閉じている場合だけの成立</returns>
     private static bool IsClosed(CompileEvaluation evaluation, CSharpCommandLineArguments arguments, string baseDirectory)
     {
-        if (evaluation.BuildEvents || string.IsNullOrEmpty(evaluation.SdkRoot) || !Path.IsPathRooted(evaluation.SdkRoot))
+        if (!Path.IsPathFullyQualified(evaluation.SdkRoot))
         {
             return false;
         }
+        var sdk = SdkPrefix(evaluation.SdkRoot);
+        return !arguments.AnalyzerReferences.Any(reference => !Path.GetFullPath(reference.FilePath, baseDirectory).StartsWith(sdk, StringComparison.Ordinal))
+            && HasKnownBuildSteps(evaluation, sdk);
+    }
 
-        var sdkRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(evaluation.SdkRoot)) + Path.DirectorySeparatorChar;
-        bool Outside(string path) => !Path.GetFullPath(path, baseDirectory).StartsWith(sdkRoot, StringComparison.Ordinal);
-        if (arguments.AnalyzerReferences.Any(reference => Outside(reference.FilePath)))
+    /// <summary>SDK 外に未宣言の生成手順がない評価の識別</summary>
+    internal static bool HasKnownBuildSteps(CompileEvaluation evaluation) =>
+        Path.IsPathFullyQualified(evaluation.SdkRoot) && HasKnownBuildSteps(evaluation, SdkPrefix(evaluation.SdkRoot));
+
+    /// <summary>SDK の外に宣言的でない build 手順がないことの確認</summary>
+    private static bool HasKnownBuildSteps(CompileEvaluation evaluation, string sdk)
+    {
+        if (evaluation.BuildEvents)
         {
             return false;
         }
@@ -51,7 +60,7 @@ public static partial class CompilerCaptures
         for (var index = 0; index < evaluation.BuildFiles.Count; index++)
         {
             var path = evaluation.BuildFiles[index];
-            if (Outside(path) && !IsDeclarativeBuildFile(path))
+            if (!Path.IsPathFullyQualified(path) || (!Path.GetFullPath(path).StartsWith(sdk, StringComparison.Ordinal) && !IsDeclarativeBuildFile(path)))
             {
                 return false;
             }
@@ -59,6 +68,17 @@ public static partial class CompilerCaptures
 
         return true;
     }
+
+    /// <summary>評価した SDK に属する入力の識別</summary>
+    internal static bool IsUnderSdk(string? path, string sdkRoot) =>
+        path is not null
+        && Path.IsPathFullyQualified(path)
+        && Path.IsPathFullyQualified(sdkRoot)
+        && Path.GetFullPath(path).StartsWith(SdkPrefix(sdkRoot), StringComparison.Ordinal);
+
+    /// <summary>directory の境界を含む SDK の絶対 path</summary>
+    internal static string SdkPrefix(string sdkRoot) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(sdkRoot)) + Path.DirectorySeparatorChar;
 
     /// <summary>SDK 外の build file に未知の task または target 内での計算が無いことの確認</summary>
     private static bool IsDeclarativeBuildFile(string path)

@@ -1,3 +1,4 @@
+using Mutation.Application;
 using Mutation.Domain;
 using Microsoft.Build.Logging.StructuredLogger;
 using Microsoft.CodeAnalysis;
@@ -11,70 +12,67 @@ namespace Mutation.Infrastructure.Msbuild;
 /// <param name="Frameworks">project の絶対 path ごとの、build が評価した target framework の集合</param>
 /// <param name="References">MSBuild の評価から得た project 参照</param>
 /// <param name="UncapturedProjects">記録を補えなかった CoreCompile の評価を持つ project の絶対 path</param>
+/// <param name="Refresh">SDK の元の評価として限定した再 build が可能な欠落</param>
+/// <param name="CompiledRequired">要求された全評価について実行した通常の SDK compiler の記録があるか</param>
 internal sealed record RecordedBuild(
     IReadOnlyList<RecordedCompilation> Compilations,
     IReadOnlyDictionary<string, IReadOnlySet<string>> Frameworks,
     ProjectReferenceGraph References,
-    IReadOnlySet<string> UncapturedProjects
+    IReadOnlySet<string> UncapturedProjects,
+    IReadOnlyList<ProjectRefresh> Refresh,
+    bool CompiledRequired
 );
 
 /// <summary>binlog に記録された compiler 呼出しと project 参照の回収</summary>
-internal static class BinlogCompilations
+internal static partial class BinlogCompilations
 {
     /// <summary>binlog に記録された全 project の csc 呼び出しと評価の列挙。参照専用 assembly の生成は除く</summary>
     /// <remarks>同じ project を target framework ごとに compile した記録を一つに畳まず、評価が示す target framework と出力を添えて全て残す</remarks>
     /// <param name="binlogPath">読み取る binlog の path</param>
     /// <param name="store">通常の build で実際に走った compile の記録。外部から渡された binlog では不在</param>
+    /// <param name="required">今回の実 compile を必要とする評価</param>
     /// <returns>評価ごとの compile と、project ごとの target framework と、project 参照</returns>
-    public static RecordedBuild Read(string binlogPath, string? store = null)
+    public static RecordedBuild Read(string binlogPath, string? store = null, IReadOnlyList<ProjectRefresh>? required = null)
     {
         var build = BinaryLog.ReadBuild(binlogPath);
         var properties = new EvaluatedProperties(build);
         var compilations = new List<RecordedCompilation>();
         var compiled = new HashSet<(int Evaluation, string Project)>();
+        var pending = required?.ToList();
         build.VisitAllChildren<StructuredTask>(task =>
         {
-            if (Compilation(task) is { } found)
+            if (Compilation(task) is not { } found)
             {
-                compiled.Add((found.Project.EvaluationId, found.Project.ProjectFile));
-                compilations.Add(Record(found.Project, found.Invocation, properties));
-                if (store is not null)
-                {
-                    CapturedCompilations.Save(build, found.Project, found.Invocation, found.Compiler, store);
-                }
+                return;
+            }
+            var evaluated = properties.Of(found.Project.EvaluationId);
+            if (!CapturedCompilations.IsOrdinaryCompiler(evaluated))
+            {
+                return;
+            }
+            if (pending is { Count: > 0 })
+            {
+                ConfirmCompile(pending, found.Project, task, found.Compiler, found.Invocation, evaluated);
+            }
+            compiled.Add((found.Project.EvaluationId, found.Project.ProjectFile));
+            compilations.Add(Record(found.Project, found.Invocation, properties));
+            if (store is not null)
+            {
+                CapturedCompilations.Save(build, found.Project, found.Invocation, found.Compiler, store);
             }
         });
-        HashSet<(int Evaluation, string Project)>? uncaptured = null;
-        if (store is not null)
-        {
-            build.VisitAllChildren<Project>(project =>
-            {
-                var key = (project.EvaluationId, project.ProjectFile);
-                if (compiled.Contains(key) || project.FindTarget("CoreCompile") is not { } target)
-                {
-                    return;
-                }
-
-                if (CapturedCompilations.Recover(build, project, target, store) is { } recovered)
-                {
-                    compiled.Add(key);
-                    compilations.Add(Record(project, recovered, properties));
-                }
-                else
-                {
-                    (uncaptured ??= []).Add(key);
-                }
-            });
-        }
-
-        uncaptured?.ExceptWith(compiled);
+        var uncaptured = store is null ? null : RecoverSkipped(build, store, properties, compiled, compilations);
         return new RecordedBuild(
             compilations,
             Frameworks(build, properties),
             new ProjectReferenceGraph(build),
             uncaptured is { Count: > 0 }
-                ? uncaptured.Select(key => Path.GetFullPath(key.Project)).ToHashSet(StringComparer.OrdinalIgnoreCase)
-                : FrozenSet<string>.Empty
+                ? uncaptured.Keys.Select(key => Path.GetFullPath(key.Project)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : FrozenSet<string>.Empty,
+            compiled.Count > 0 && uncaptured is { Count: > 0 } && uncaptured.Values.All(refresh => refresh is not null)
+                ? [.. uncaptured.Values.OfType<ProjectRefresh>()]
+                : [],
+            pending is not { Count: > 0 } && (required is null || uncaptured is not { Count: > 0 })
         );
     }
 

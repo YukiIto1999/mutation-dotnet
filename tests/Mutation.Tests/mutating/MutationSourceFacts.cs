@@ -24,9 +24,9 @@ public sealed class MutationSourceFacts
         var selection = new MutationSelection([], null, false, [], []);
         var execution = new ExecutionSettings(1, false, false, false);
         var host = new WorkerHost("/missing/dotnet", "/missing/worker.dll");
-        var first = await source.PrepareAsync([fixture.Projects], selection, fixture.Root, execution, host);
+        var first = await source.PrepareAsync([fixture.Projects], new RunLayout(fixture.Root, selection), execution, host);
         var later = await source.PrepareAsync(
-            [fixture.Projects], selection with { IgnoredOperators = ["BinaryOperatorMutator"] }, fixture.Root, execution, host
+            [fixture.Projects], new RunLayout(fixture.Root, selection with { IgnoredOperators = ["BinaryOperatorMutator"] }), execution, host
         );
         await Assert.That(later.IsFailed(out _, out _)).IsFalse();
         await Assert.That(first.IsFailed(out _, out var prepared)).IsFalse();
@@ -48,15 +48,21 @@ public sealed class MutationSourceFacts
         public TargetProjects Projects => new(Path.Combine(Root, "Fixture.csproj"), Path.Combine(Root, "Tests.csproj"), "Debug");
 
         /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> BuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory) =>
+        public Task<Result<string, PipelineFailure>> BuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation) =>
             Task.FromResult<Result<string, PipelineFailure>>(Result.Succeeded("prepared.binlog"));
 
         /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RebuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory) =>
+        public Task<Result<string, PipelineFailure>> RefreshAsync(
+            IReadOnlyList<TargetProjects> projects, string workDirectory, IReadOnlyList<ProjectRefresh> refresh, CancellationToken cancellation
+        ) => throw new InvalidOperationException("完全な compile 記録に補完は不要");
+
+        /// <inheritdoc />
+        public Task<Result<string, PipelineFailure>> RebuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation) =>
             throw new InvalidOperationException("完全な compile 記録に再 build は不要");
 
         /// <inheritdoc />
-        public Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> FromBuild(string binlogPath, string workDirectory) => Locate;
+        public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null) =>
+            new(Locate, [], true);
 
         private Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects)
         {

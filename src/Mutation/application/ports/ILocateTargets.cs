@@ -13,6 +13,21 @@ public interface ILocateTargets
     /// </remarks>
     /// <param name="binlogPath">読み取る binlog の path</param>
     /// <param name="workDirectory">compile の記録を置く作業 directory</param>
-    /// <returns>同じ build の記録から各対象の compile とテスト配置を特定する関数</returns>
-    Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> FromBuild(string binlogPath, string workDirectory);
+    /// <param name="required">この build 自身の compiler 呼び出しを必要とする評価</param>
+    /// <returns>対象特定と限定した再 build に使える評価</returns>
+    BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null);
 }
+
+/// <summary>一つの build の対象特定と補完可能な欠落</summary>
+/// <param name="Locate">同じ build から対象を特定する関数</param>
+/// <param name="Refresh">実際の SDK 評価で Clean できる欠落の集合。限定できなければ空</param>
+/// <param name="CompiledRequired">要求した全評価に今回の実 compile があったか</param>
+public sealed record BuildInspection(
+    Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> Locate, IReadOnlyList<ProjectRefresh> Refresh, bool CompiledRequired
+);
+
+/// <summary>強制的に compile を取り直す SDK project instance</summary>
+/// <param name="ProjectFile">実際に評価された project の絶対 path</param>
+/// <param name="TargetFramework">当該 compile の評価が選んだ TFM</param>
+/// <param name="GlobalProperties">当該 instance の global property</param>
+public sealed record ProjectRefresh(string ProjectFile, string TargetFramework, IReadOnlyDictionary<string, string> GlobalProperties);

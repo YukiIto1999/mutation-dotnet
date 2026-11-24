@@ -150,11 +150,20 @@ public static partial class CompilerCaptures
 
     /// <summary>記録を見分ける project と構成と platform と TFM</summary>
     private static string KeyOf(CompileEvaluation evaluation) =>
-        string.Join('\n', evaluation.ProjectFile, evaluation.Configuration, evaluation.Platform, evaluation.TargetFramework);
+        KeyOf(evaluation.ProjectFile, evaluation.Configuration, evaluation.Platform, evaluation.TargetFramework);
+
+    /// <summary>SDK 評価に対応する保存先の識別子</summary>
+    internal static string KeyOf(string project, string configuration, string platform, string framework) =>
+        string.Join('\n', project, configuration, platform, framework);
+
+    /// <summary>閉包を確認できなくなった評価の古い記録の無効化</summary>
+    internal static void Discard(string store, string key) => Delete(PathOf(store, key));
 
     /// <summary>記録一件の file の path</summary>
-    private static string PathOf(string store, CompileEvaluation evaluation) =>
-        Path.Combine(store, InputClosure.Sha256Of(KeyOf(evaluation)) + ".json");
+    private static string PathOf(string store, CompileEvaluation evaluation) => PathOf(store, KeyOf(evaluation));
+
+    /// <summary>識別子に対応する記録の path</summary>
+    private static string PathOf(string store, string key) => Path.Combine(store, InputClosure.Sha256Of(key) + ".json");
 
     /// <summary>記録の読込 無いか読めないか解釈できなければ不在</summary>
     private static CompileCapture? Load(string path)

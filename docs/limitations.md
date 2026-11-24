@@ -51,8 +51,8 @@ README の制約事項に加えて、source から確かめられるものを置
 - 到達と被覆のビットは thread 間で同期する。終了を待たずにテストが残した background task は、次のテストの観測区間に入ることがある。review の被覆だけで、このようなテストの独立性は証明できない。
 - worker への各指示には応答の期限があり、期限を超えるか取り消しの要求を受けると worker process を終了する。
   実行全体を包む期限は持たず、外側の期限は SIGTERM などの信号で与える。
-  build と変異の生成は取り消しの要求を受けても終えるまで走り、その後で対象は判定に至らなかったものとして止まる。
-  所在は `Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
+  SDK build の途中では、起動した build のプロセスツリーを終了して中断を報告する。Roslyn による変異生成の途中では、生成を終えてから止まる。
+  所在は `Mutation/infrastructure/msbuild/BuildExecution.cs`、`Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
 - worker の異常終了だけでは変異が原因か環境の障害かを識別できないため、失敗したテストの記録がない場合は未判定にする。
   期限切れだけは、競合による遅れと区別して未判定にする。
   対照の実行が予算に収まり、再実行も期限を超えた場合に限って、期限切れを検出に数える。
@@ -114,7 +114,7 @@ README の制約事項に加えて、source から確かめられるものを置
   評価後の target が追加した参照など、graph に現れない関係は project 参照として分類できない。ただし、関係が不明な file の変更を影響なしにはせず、対象全体へ広げる。
   所在は `Mutation/infrastructure/msbuild/TargetGraphs.cs` である。
 - 増分 build で省かれた compiler 呼出しは、先行 build の記録と現在の評価、入力および成果物の内容が一致した場合だけ再利用する。
-  `CapturedCompilations` が閉包を特定できない場合、`PrepareTarget` は該当の対象を `--no-incremental` で再 build する。
+  単一 suite で欠落した参照の評価を特定できれば、その評価を SDK の `Clean` に渡し、元の入口から build する。指定した `Csc` の再実行と依存 graph を確認できなければ、全体を `--no-incremental` で再 build する。
   分類と変異生成の対象は選択した TFM の compilation に限られる。
 - project の外にある import や fixture は、compiler 入力に直接現れない場合がある。
   名前や配置で「入力ではない」と推測せず、関係不明の変更を全範囲へ広げる。このため文書だけの変更でも全範囲を分析しうる。

@@ -16,13 +16,14 @@ public sealed class MutationSource(
     /// <inheritdoc />
     public async Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
         IReadOnlyList<TargetProjects> targets,
-        MutationSelection selection,
-        string workDirectory,
+        RunLayout layout,
         ExecutionSettings execution,
-        WorkerHost host
+        WorkerHost host,
+        CancellationToken cancellation = default
     )
     {
-        var located = await prepareTarget.ExecuteAsync(targets, workDirectory).ConfigureAwait(false);
+        var selection = layout.Selection;
+        var located = await prepareTarget.ExecuteAsync(targets, layout.WorkDirectory, layout.CaptureWorkDirectory, cancellation).ConfigureAwait(false);
         if (located.IsFailed(out var failure, out var projectResults))
         {
             return failure;
@@ -31,7 +32,7 @@ public sealed class MutationSource(
         var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs
             ? fingerprints.Capture(
                 new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy),
-                workDirectory,
+                layout.WorkDirectory,
                 host
             )
             : null;

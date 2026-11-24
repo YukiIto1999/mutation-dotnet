@@ -1,6 +1,4 @@
 using Mutation.Application;
-using Mutation.Domain;
-using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Msbuild;
 
@@ -8,9 +6,9 @@ namespace Mutation.Infrastructure.Msbuild;
 public sealed class TargetLocations : ILocateTargets
 {
     /// <inheritdoc />
-    public Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> FromBuild(string binlogPath, string workDirectory)
+    public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null)
     {
-        var build = BinlogCompilations.Read(binlogPath, CompilerCaptures.StoreIn(workDirectory));
-        return projects => TargetLocation.Select(build, projects);
+        var build = BinlogCompilations.Read(binlogPath, CompilerCaptures.StoreIn(workDirectory), required);
+        return new BuildInspection(projects => TargetLocation.Select(build, projects), build.Refresh, build.CompiledRequired);
     }
 }

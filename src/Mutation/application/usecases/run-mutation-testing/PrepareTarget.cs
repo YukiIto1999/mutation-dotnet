@@ -12,23 +12,29 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
     /// <remarks>
     /// build の失敗は全対象に及ぶ失敗 特定の失敗は対象ごとの失敗
     /// 増分 build で compile を省かれた project は binlog に compiler 呼出しが現れず その変更を見落とすので 特定が前回までの実際の compile の記録との内容の一致で補う
-    /// 記録で補えない対象だけを --no-incremental の再 build で補い その compile も記録する
+    /// 欠落した参照先を限定できる場合は SDK の Clean 後に同じ入口で通常 build
+    /// 要求した実 compile と依存関係の照合が揃わない場合は全体再 build
     /// </remarks>
     /// <param name="projects">対象とテストの project の特定の列</param>
     /// <param name="workDirectory">binlog を置く作業 directory</param>
+    /// <param name="captureWorkDirectory">走行間で compiler 入力の記録を共有する作業 directory</param>
+    /// <param name="cancellation">実行中の SDK build を中断する要求</param>
     /// <returns>成功なら入力と同じ順の対象ごとの準備の結果</returns>
     public async Task<Result<IReadOnlyList<Result<PreparedProject, PipelineFailure>>, PipelineFailure>> ExecuteAsync(
         IReadOnlyList<TargetProjects> projects,
-        string workDirectory
+        string workDirectory,
+        string captureWorkDirectory,
+        CancellationToken cancellation = default
     )
     {
-        var built = await builds.BuildAsync(projects, workDirectory).ConfigureAwait(false);
+        var built = await builds.BuildAsync(projects, workDirectory, cancellation).ConfigureAwait(false);
         if (built.IsFailed(out var buildFailure, out var binlogPath))
         {
             return buildFailure;
         }
 
-        var located = Locate(binlogPath, projects, workDirectory);
+        var inspection = locations.FromBuild(binlogPath, captureWorkDirectory);
+        var located = Locate(inspection, projects);
         var missing = projects
             .Where(project => NeedsRebuild(located[project]))
             .ToArray();
@@ -37,13 +43,30 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
             return Assemble(projects, located);
         }
 
-        var rebuilt = await builds.RebuildAsync(missing, workDirectory).ConfigureAwait(false);
+        if (projects.Count == 1 && inspection.Refresh.Count > 0
+            && inspection.Refresh.All(instance => !string.Equals(instance.ProjectFile, missing[0].TestProjectPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            var refreshed = await builds.RefreshAsync(missing, workDirectory, inspection.Refresh, cancellation).ConfigureAwait(false);
+            if (refreshed.IsFailed(out var refreshFailure, out var refreshedPath))
+            {
+                return refreshFailure;
+            }
+
+            var retry = locations.FromBuild(refreshedPath, captureWorkDirectory, inspection.Refresh);
+            var current = Locate(retry, missing);
+            if (retry.CompiledRequired && !current[missing[0]].IsFailed(out _, out var prepared) && prepared.Graph.UnbuiltProjects.Count == 0)
+            {
+                return Assemble(projects, current);
+            }
+        }
+
+        var rebuilt = await builds.RebuildAsync(missing, workDirectory, cancellation).ConfigureAwait(false);
         if (rebuilt.IsFailed(out var rebuildFailure, out var rebuiltBinlogPath))
         {
             return rebuildFailure;
         }
 
-        foreach (var (project, result) in Locate(rebuiltBinlogPath, missing, workDirectory))
+        foreach (var (project, result) in Locate(locations.FromBuild(rebuiltBinlogPath, captureWorkDirectory), missing))
         {
             located[project] = result;
         }
@@ -58,17 +81,15 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
             : prepared.Graph.UnbuiltProjects.Count > 0;
 
     /// <summary>一つの binlog からの対象ごとの特定</summary>
-    private Dictionary<TargetProjects, Result<PreparedProject, PipelineFailure>> Locate(
-        string binlogPath,
-        IReadOnlyList<TargetProjects> projects,
-        string workDirectory
+    private static Dictionary<TargetProjects, Result<PreparedProject, PipelineFailure>> Locate(
+        BuildInspection inspection,
+        IReadOnlyList<TargetProjects> projects
     )
     {
         var located = new Dictionary<TargetProjects, Result<PreparedProject, PipelineFailure>>();
-        var locate = locations.FromBuild(binlogPath, workDirectory);
         foreach (var project in projects)
         {
-            var location = locate(project);
+            var location = inspection.Locate(project);
             located[project] = location.IsFailed(out var failed, out var found)
                 ? failed
                 : Result.Succeeded(new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph));

@@ -86,10 +86,10 @@ public sealed class RunMutationTestingPreparationFailureFacts
         /// <inheritdoc />
         public Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
             IReadOnlyList<TargetProjects> targets,
-            MutationSelection selection,
-            string workDirectory,
+            RunLayout layout,
             ExecutionSettings execution,
-            WorkerHost host
+            WorkerHost host,
+            CancellationToken cancellation = default
         )
         {
             whilePreparing?.Invoke();

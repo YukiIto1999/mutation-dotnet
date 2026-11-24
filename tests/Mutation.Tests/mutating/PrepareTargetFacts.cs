@@ -24,7 +24,7 @@ public sealed class PrepareTargetFacts
     {
         var preparation = new PrepareTarget(new Builds(), new Locations(false));
 
-        var outcome = await preparation.ExecuteAsync([Ready], "work");
+        var outcome = await preparation.ExecuteAsync([Ready], "attempt", "work");
 
         await Assert.That(outcome.IsFailed(out _, out var prepared)).IsFalse();
         await Assert.That(prepared![0].IsFailed(out _, out var target)).IsFalse();
@@ -38,7 +38,7 @@ public sealed class PrepareTargetFacts
     {
         var preparation = new PrepareTarget(new Builds(), new Locations(false));
 
-        var outcome = await preparation.ExecuteAsync([Missing, Ready], "work");
+        var outcome = await preparation.ExecuteAsync([Missing, Ready], "attempt", "work");
 
         await Assert.That(outcome.IsFailed(out _, out var prepared)).IsFalse();
         await Assert.That(prepared![0].IsFailed(out _, out var recovered)).IsFalse();
@@ -56,7 +56,7 @@ public sealed class PrepareTargetFacts
     {
         var preparation = new PrepareTarget(new Builds(), new Locations(true));
 
-        var outcome = await preparation.ExecuteAsync([Missing, Ready], "work");
+        var outcome = await preparation.ExecuteAsync([Missing, Ready], "attempt", "work");
 
         await Assert.That(outcome.IsFailed(out _, out var prepared)).IsFalse();
         await Assert.That(prepared![0].IsFailed(out var unavailable, out _)).IsTrue();
@@ -73,12 +73,30 @@ public sealed class PrepareTargetFacts
         var builds = new Builds();
         var preparation = new PrepareTarget(builds, new Locations(false));
 
-        var outcome = await preparation.ExecuteAsync([Stale, Ready], "work");
+        var outcome = await preparation.ExecuteAsync([Stale, Ready], "attempt", "work");
 
         await Assert.That(outcome.IsFailed(out _, out var prepared)).IsFalse();
         await Assert.That(builds.Rebuilt.Select(project => project.ProjectPath).ToArray()).IsEquivalentTo([Stale.ProjectPath]);
         await Assert.That(prepared![0].IsFailed(out _, out var stale)).IsFalse();
         await Assert.That(stale!.Graph.UnbuiltProjects).IsEmpty();
+    }
+
+    /// <summary>限定した build に要求した実 compile が無い場合の全体再 build</summary>
+    /// <param name="confirmed">限定 build に要求した compile が存在するか</param>
+    /// <returns>照合結果に応じた全体再 build の有無の検査</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_scoped_refresh_requires_an_actual_compile_before_accepting_its_result(bool confirmed)
+    {
+        var builds = new Builds();
+        var preparation = new PrepareTarget(builds, new Locations(false, confirmed));
+
+        var outcome = await preparation.ExecuteAsync([Stale], "scratch", "work");
+
+        await Assert.That(outcome.IsFailed(out _, out _)).IsFalse();
+        await Assert.That(builds.Refreshed).IsTrue();
+        await Assert.That(builds.Rebuilt.Count).IsEqualTo(confirmed ? 0 : 1);
     }
 
     /// <summary>不足した一件と参照の記録が欠けた一件以外の再 build を失敗させ、再 build の対象を記録する build の制御</summary>
@@ -87,16 +105,30 @@ public sealed class PrepareTargetFacts
         /// <summary>再 build を求められた対象</summary>
         public List<TargetProjects> Rebuilt { get; } = [];
 
+        /// <summary>限定した再 build の実行記録</summary>
+        public bool Refreshed { get; private set; }
+
         /// <inheritdoc />
         public Task<Result<string, PipelineFailure>> BuildAsync(
             IReadOnlyList<TargetProjects> projects,
-            string workDirectory
+            string workDirectory,
+            CancellationToken cancellation
         ) => Task.FromResult<Result<string, PipelineFailure>>(Result.Succeeded("initial.binlog"));
+
+        /// <inheritdoc />
+        public Task<Result<string, PipelineFailure>> RefreshAsync(
+            IReadOnlyList<TargetProjects> projects, string workDirectory, IReadOnlyList<ProjectRefresh> refresh, CancellationToken cancellation
+        )
+        {
+            Refreshed = true;
+            return Task.FromResult<Result<string, PipelineFailure>>(Result.Succeeded("refresh.binlog"));
+        }
 
         /// <inheritdoc />
         public Task<Result<string, PipelineFailure>> RebuildAsync(
             IReadOnlyList<TargetProjects> projects,
-            string workDirectory
+            string workDirectory,
+            CancellationToken cancellation
         )
         {
             Rebuilt.AddRange(projects);
@@ -108,19 +140,22 @@ public sealed class PrepareTargetFacts
     }
 
     /// <summary>初回と再 build 後のコンパイル記録を区別する特定の制御</summary>
-    /// <remarks>build と同じ作業 directory の compile の記録を照合に渡さない特定は 記録を補えないので失敗させる</remarks>
+    /// <remarks>走行ごとの binlog と独立した同一の置き場での compiler 入力の照合</remarks>
     /// <param name="missingRemainsUnavailable">再 build 後にもテスト assembly が見つからない状態</param>
-    private sealed class Locations(bool missingRemainsUnavailable) : ILocateTargets
+    /// <param name="confirmed">限定した評価の実 compile の有無。未指定なら全体再 build</param>
+    private sealed class Locations(bool missingRemainsUnavailable, bool? confirmed = null) : ILocateTargets
     {
         /// <inheritdoc />
-        public Func<TargetProjects, Result<LocatedTarget, PipelineFailure>> FromBuild(string binlogPath, string workDirectory) =>
-            projects => Select(binlogPath, projects, workDirectory);
+        public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null) =>
+            new(projects => Select(binlogPath, projects, workDirectory),
+                confirmed.HasValue ? [new ProjectRefresh(Path.GetFullPath("Library.csproj"), "net10.0", new Dictionary<string, string>())] : [],
+                required is null || confirmed == true);
 
         private Result<LocatedTarget, PipelineFailure> Select(string binlogPath, TargetProjects projects, string workDirectory)
         {
             if (workDirectory != "work")
             {
-                throw new InvalidOperationException($"build と異なる作業 directory での特定: {workDirectory}");
+                throw new InvalidOperationException($"compiler 入力の記録の置き場が異なる: {workDirectory}");
             }
 
             if (projects == Ready)

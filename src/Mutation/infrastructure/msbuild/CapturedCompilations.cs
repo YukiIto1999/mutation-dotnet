@@ -1,4 +1,5 @@
 using Microsoft.Build.Logging.StructuredLogger;
+using Mutation.Application;
 using Mutation.Domain;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -16,12 +17,12 @@ internal static class CapturedCompilations
     /// <summary>通常の build で実行した一つの compiler 呼出しの保存</summary>
     public static void Save(Build build, Project project, CscInvocation invocation, string? compilerPath, string store)
     {
-        if (project.FindTarget("CoreCompile") is not { } target || Evaluation(build, project, target) is not { } evaluation)
+        if (project.FindTarget("CoreCompile") is not { } target || Evaluation(build, project, target, store, invocation) is not { } evaluation)
         {
             return;
         }
 
-        var compiler = compilerPath is not null && IsUnderSdk(compilerPath, evaluation.SdkRoot)
+        var compiler = compilerPath is not null && CompilerCaptures.IsUnderSdk(compilerPath, evaluation.SdkRoot)
             ? Identify(build, compilerPath)
             : null;
         CompilerCaptures.Save(store, evaluation, compiler, invocation);
@@ -32,20 +33,41 @@ internal static class CapturedCompilations
     /// <param name="project">CoreCompile が省かれた project の node</param>
     /// <param name="target">当該評価の CoreCompile の node</param>
     /// <param name="store">記録の置き場</param>
+    /// <param name="refresh">通常の SDK 評価として個別に Clean できる欠落</param>
     /// <returns>現在の評価と閉包と成果物が記録と一致すれば記録した csc 呼出し 一致を示せなければ不在</returns>
-    public static CscInvocation? Recover(Build build, Project project, Target target, string store) =>
-        target.Succeeded
-        && target.FindFirstChild<StructuredTask>(_ => true) is null
-        && Evaluation(build, project, target) is { } evaluation
-            ? CompilerCaptures.Recover(store, evaluation, path => IsUnderSdk(path, evaluation.SdkRoot) ? Identify(build, path) : null)
-            : null;
+    public static CscInvocation? Recover(Build build, Project project, Target target, string store, out ProjectRefresh? refresh)
+    {
+        refresh = null;
+        if (!target.Succeeded || target.FindFirstChild<StructuredTask>(_ => true) is not null
+            || Evaluation(build, project, target, store) is not { } evaluation)
+        {
+            return null;
+        }
+
+        var recovered = CompilerCaptures.Recover(store, evaluation,
+            path => CompilerCaptures.IsUnderSdk(path, evaluation.SdkRoot) ? Identify(build, path) : null);
+        if (recovered is null && project.GlobalProperties is { Count: > 0 } globals
+            && globals.All(pair => IsSupportedGlobal(pair.Key, pair.Value))
+            && CompilerCaptures.HasKnownBuildSteps(evaluation))
+        {
+            refresh = new ProjectRefresh(evaluation.ProjectFile, evaluation.TargetFramework, new Dictionary<string, string>(globals, StringComparer.OrdinalIgnoreCase));
+        }
+        return recovered;
+    }
+
+    /// <summary>個別 Clean の同じ評価へリテラルとして渡せる global property の識別</summary>
+    private static bool IsSupportedGlobal(string key, string value) =>
+        key is "Configuration" or "Platform" or "TargetFramework" or "NuGetInteractive" or "UseSharedCompilation" or "UseRazorBuildServer"
+        && value.Length > 0 && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
 
     /// <summary>project の node の評価の記述 評価か property か item が binlog に無ければ不在</summary>
     /// <param name="build">project の評価を収めた binlog</param>
     /// <param name="project">評価を参照する project の node</param>
     /// <param name="coreCompile">SDK の compiler 入口を判定する target の node</param>
+    /// <param name="store">SDK 外の analyzer が無効にした記録の置き場</param>
+    /// <param name="saving">今回の実 compiler 呼び出し。照合時は不在</param>
     /// <returns>記録に使える評価の記述 対応を示せなければ不在</returns>
-    private static CompileEvaluation? Evaluation(Build build, Project project, Target coreCompile)
+    private static CompileEvaluation? Evaluation(Build build, Project project, Target coreCompile, string store, CscInvocation? saving = null)
     {
         if (build.FindEvaluation(project.EvaluationId) is not { } evaluation
             || evaluation.FindChild<Folder>("Items") is not { } items
@@ -54,12 +76,18 @@ internal static class CapturedCompilations
             || !properties.TryGetValue("NetCoreRoot", out var sdkRoot)
             || string.IsNullOrWhiteSpace(sdkRoot)
             || string.IsNullOrWhiteSpace(evaluation.TargetFramework)
-            || !IsUnderSdk(coreCompile.SourceFilePath, sdkRoot))
+            || !CompilerCaptures.IsUnderSdk(coreCompile.SourceFilePath, sdkRoot))
         {
             return null;
         }
 
         var projectFile = Path.GetFullPath(project.ProjectFile);
+        if (saving is not null && HasExternalAnalyzer(saving.Arguments, sdkRoot))
+        {
+            CompilerCaptures.Discard(store, CompilerCaptures.KeyOf(projectFile, evaluation.Configuration ?? "", evaluation.Platform ?? "", evaluation.TargetFramework));
+            return null;
+        }
+
         var directory = Path.GetDirectoryName(projectFile) ?? "";
         if (PathProperty(properties, "IntermediateOutputPath", directory) is not { } intermediate)
         {
@@ -98,6 +126,26 @@ internal static class CapturedCompilations
             PathProperty(properties, "TargetRefPath", directory),
             Path.Combine(intermediate, $"{Path.GetFileName(projectFile)}.CoreCompileInputs.cache")
         );
+    }
+
+    /// <summary>全評価項目を指紋化する前に外部 analyzer の存在が確定する実引数の識別</summary>
+    private static bool HasExternalAnalyzer(IReadOnlyList<string> arguments, string sdkRoot)
+    {
+        var sdk = CompilerCaptures.SdkPrefix(sdkRoot);
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var argument = arguments[index];
+            if (argument.StartsWith("/analyzer:", StringComparison.OrdinalIgnoreCase)
+                || argument.StartsWith("-analyzer:", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = argument[10..].Trim('"');
+                if (Path.IsPathFullyQualified(path) && !Path.GetFullPath(path).StartsWith(sdk, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>binlog ごとに一度だけの compiler の実体の記述</summary>
@@ -157,22 +205,12 @@ internal static class CapturedCompilations
         properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value);
 
     /// <summary>設計時 build や compiler の実行を止める評価を記録に使わないための条件</summary>
-    private static bool IsOrdinaryCompiler(Dictionary<string, string> properties) =>
+    internal static bool IsOrdinaryCompiler(Dictionary<string, string> properties) =>
         IsUnsetOrFalse(properties, "DesignTimeBuild") && IsUnsetOrFalse(properties, "SkipCompilerExecution");
 
     /// <summary>明示的に無効か未指定の評価 property の判定</summary>
     private static bool IsUnsetOrFalse(Dictionary<string, string> properties, string name) =>
         !HasValue(properties, name) || string.Equals(properties[name], "false", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>SDK の入口から得た root に属する絶対 path の判定</summary>
-    private static bool IsUnderSdk(string? path, string sdkRoot) =>
-        path is not null
-        && Path.IsPathFullyQualified(path)
-        && Path.IsPathFullyQualified(sdkRoot)
-        && Path.GetFullPath(path).StartsWith(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(sdkRoot)) + Path.DirectorySeparatorChar,
-            StringComparison.Ordinal
-        );
 }
 
 /// <summary>評価の指紋の元になる構造</summary>

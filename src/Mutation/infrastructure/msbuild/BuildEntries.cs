@@ -1,3 +1,4 @@
+using Mutation.Application;
 using System.Xml.Linq;
 using Mutation.Domain;
 
@@ -38,6 +39,24 @@ internal static class BuildEntries
             Target("Rebuild", "@(BuildProject)", "SelectFrameworks")
         );
         var file = Path.Combine(workDirectory, "build-targets.proj");
+        await File.WriteAllTextAsync(file, entry.ToString()).ConfigureAwait(false);
+        return file;
+    }
+
+    /// <summary>最初の build が評価した instance だけを SDK の Clean に渡す入口の生成</summary>
+    public static async Task<string> WriteCleanAsync(IReadOnlyList<ProjectRefresh> refresh, string workDirectory)
+    {
+        var clean = new XElement("Target", new XAttribute("Name", "Clean"));
+        foreach (var instance in refresh)
+        {
+            var task = new XElement("MSBuild",
+                new XAttribute("Projects", EscapeItem(instance.ProjectFile)),
+                new XAttribute("Targets", "Clean"),
+                new XAttribute("Properties", string.Join(';', instance.GlobalProperties.Select(pair => $"{pair.Key}={pair.Value}"))));
+            clean.Add(task);
+        }
+        var entry = new XElement("Project", new XAttribute("DefaultTargets", "Clean"), clean);
+        var file = Path.Combine(workDirectory, "refresh-projects.proj");
         await File.WriteAllTextAsync(file, entry.ToString()).ConfigureAwait(false);
         return file;
     }

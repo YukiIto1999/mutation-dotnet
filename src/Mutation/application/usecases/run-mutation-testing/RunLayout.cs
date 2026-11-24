@@ -13,8 +13,14 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <summary>別の試行の中間物と判定記録を保持する走行の再開記録</summary>
     internal IRunCheckpoint? Checkpoint { get; init; }
 
+    /// <summary>今回専用の中間物の置き場</summary>
+    internal string? ScratchDirectory { get; init; }
+
+    /// <summary>同じ出力先の次の build に引き継ぐ compiler 入力の記録の親 directory</summary>
+    public string CaptureWorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
+
     /// <summary>対象間で共有する build の中間物の置き場</summary>
-    public string WorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
+    public string WorkDirectory => ScratchDirectory is { } scratch ? Path.Combine(scratch, "work") : CaptureWorkDirectory;
 
     /// <summary>報告の置き場。対象をまたいで一つ</summary>
     public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");
@@ -27,6 +33,7 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <summary>対象ごとの中間物の root。差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root</summary>
     private string TargetRoot =>
         Checkpoint?.AttemptDirectory
+        ?? ScratchDirectory
         ?? (string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
 }
 
