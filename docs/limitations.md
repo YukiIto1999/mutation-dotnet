@@ -10,6 +10,7 @@ README の制約事項に加えて、source から確かめられるものを置
 
 - 複数の TFM があるテスト project では `--framework` で対象を指定する。
   `TargetSelection` はテスト側が実際に参照した成果物から SUT の compile を選び、テスト assembly の配置には MSBuild の `TargetPath` を使う。
+  Unix では成果物のパスの大小文字を区別する。参照パスと一致しない別の DLL は、名前が同じでも検査対象にならない。
   コンパイルは指定した TFM に絞るが、restore は SDK の依存関係に従うため、未選択の TFM が要求するパッケージや SDK がなくて失敗することがある。
   `-p:TargetFramework` を依存 project まで一律に渡すと、異なる TFM 向けの参照用 assets を壊すため、この方法では restore を絞らない。
 - 単体ソースの再実行では、ビルドしたテストの評価から起動方式と `TargetPath` を読む。

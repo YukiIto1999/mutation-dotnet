@@ -64,7 +64,7 @@ internal static class TargetGraphs
     /// <returns>対象とテスト自身を除く参照先 project の絶対 path</returns>
     private static HashSet<string> ReferencedProjects(ProjectReferenceGraph references, string sut, string test)
     {
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(RecordedBuild.Paths);
         var pending = new Stack<string>([sut, test]);
         while (pending.TryPop(out var path))
         {

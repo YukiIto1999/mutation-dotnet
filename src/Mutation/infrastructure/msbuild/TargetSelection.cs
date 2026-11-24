@@ -200,12 +200,12 @@ public static class TargetSelection
         var parsed = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
         return parsed
             .MetadataReferences.Select(reference => Path.GetFullPath(reference.Reference, baseDirectory))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(RecordedBuild.Paths);
     }
 
     /// <summary>OS の大文字小文字の扱いを使う絶対 path の比較</summary>
     private static bool SameFile(string? left, string? right) =>
-        string.Equals(left, right, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        RecordedBuild.Paths.Equals(left, right);
 
     /// <summary>同一の compiler 記録の照合</summary>
     private sealed class CompilationComparer : IEqualityComparer<RecordedCompilation>
@@ -219,7 +219,6 @@ public static class TargetSelection
 
         /// <inheritdoc />
         public int GetHashCode(RecordedCompilation obj) =>
-            (OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-                .GetHashCode(obj.Invocation.OutputPath);
+            RecordedBuild.Paths.GetHashCode(obj.Invocation.OutputPath);
     }
 }

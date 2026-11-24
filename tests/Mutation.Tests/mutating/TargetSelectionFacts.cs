@@ -227,7 +227,7 @@ public sealed partial class TargetSelectionFacts
     /// <summary>対象とテストの project が評価した target framework の表</summary>
     private static Dictionary<string, IReadOnlySet<string>> Frameworks(string[] sut, string[] test)
     {
-        var frameworks = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase)
+        var frameworks = new Dictionary<string, IReadOnlySet<string>>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
         {
             [Tests] = test.ToHashSet(StringComparer.OrdinalIgnoreCase),
         };

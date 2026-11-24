@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On Unix, target selection no longer treats compiler reference paths that differ by case as the same DLL. A project built alongside the test but not referenced by it can no longer receive another assembly's kills through that path match.
 - Source generators can load dependencies listed later in the compiler arguments, including DLLs in other directories. Previously a normal SDK build could succeed while mutation compilation failed on a type supplied by the generator.
 - `StatementRemover` deletes statements from a block or switch section instead of inserting an empty block that analyzers can reject. Embedded statements retain a block to preserve `else` binding. Reference keys for list deletions change; generate them again with `reference --list`.
 

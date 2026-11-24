@@ -21,7 +21,11 @@ internal sealed record RecordedBuild(
     IReadOnlySet<string> UncapturedProjects,
     IReadOnlyList<ProjectRefresh> Refresh,
     bool CompiledRequired
-);
+)
+{
+    /// <summary>評価した project やコンパイラ出力の絶対パスを照合する比較器</summary>
+    internal static StringComparer Paths { get; } = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+}
 
 /// <summary>binlog に記録された compiler 呼出しと project 参照の回収</summary>
 internal static partial class BinlogCompilations
@@ -67,7 +71,7 @@ internal static partial class BinlogCompilations
             Frameworks(build, properties),
             new ProjectReferenceGraph(build),
             uncaptured is { Count: > 0 }
-                ? uncaptured.Keys.Select(key => Path.GetFullPath(key.Project)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                ? uncaptured.Keys.Select(key => Path.GetFullPath(key.Project)).ToHashSet(RecordedBuild.Paths)
                 : FrozenSet<string>.Empty,
             compiled.Count > 0 && uncaptured is { Count: > 0 } && uncaptured.Values.All(refresh => refresh is not null)
                 ? [.. uncaptured.Values.OfType<ProjectRefresh>()]
@@ -146,13 +150,13 @@ internal static partial class BinlogCompilations
         build
             .EvaluationFolder.Children.OfType<ProjectEvaluation>()
             .Where(evaluation => !string.IsNullOrEmpty(evaluation.ProjectFile))
-            .GroupBy(evaluation => Path.GetFullPath(evaluation.ProjectFile), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(evaluation => Path.GetFullPath(evaluation.ProjectFile), RecordedBuild.Paths)
             .ToDictionary(
                 group => group.Key,
                 group => (IReadOnlySet<string>)group
                     .SelectMany(evaluation => DeclaredFrameworks(properties.Of(evaluation.Id)))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase),
-                StringComparer.OrdinalIgnoreCase
+                RecordedBuild.Paths
             );
 
     /// <summary>評価一件が示す target framework の列。内側の評価は一つ、外側の評価は TargetFrameworks の全て</summary>
