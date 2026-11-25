@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Source-only candidates and schemata emit failures use a single source edit and rebuild the consumer. `reference --list` and `reference --mutant KEY` expose that path directly, including native baseline and mutant test results.
 - `reference --test-uid` accepts textual MTP test IDs with the verified 2.2.3 and 2.5.1 TRX reporters, without matching tests by display name.
 - When `run` sends a single edit to source replay, it re-enumerates only the selected document and operator. It still verifies the exact candidate key and rebuilds all consumer dependencies; `reference --list` remains a full catalog.
+- `run --mode review` builds and tests the original once for multiple source-only edits of one target. Each edited build still starts from pristine sources in the original working path, without retaining outputs or test state from another mutant.
+- When `run` also has a worker baseline, a source replay with a different native baseline count cannot establish a verdict. With MTP the verified TRX reporter must also establish equality of the test IDs; a missing or unrecognized mapping leaves the mutant pending.
 - Instrumentation preserves compilation order across partial types. Source generators see the SDK's global and per-file analyzer options, including metadata on additional files.
 - Source replay reads MSBuild evaluation events instead of constructing a second full binlog tree to verify ignored inputs. Truncated or ambiguous output-path evidence cannot authorize an omission.
 - A failed emit now preserves compiler diagnostics and unnamed syntax trees in `failed-sources` instead of attempting to overwrite the directory.

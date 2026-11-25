@@ -5,8 +5,15 @@ using Mutation.Domain;
 namespace Mutation.Application;
 
 /// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
+/// <remarks>
+/// strict は候補ごとに元の build と元のテストをやり直す。review で対象外でない鍵付きの候補が二件以上あれば、
+/// 対象の元の build と全テストの実行を一度だけ行い、各候補は同じ作業領域を原本から写し直して判定する
+/// </remarks>
 internal static class SourceFallback
 {
+    /// <summary>単体検査の子 process 一つの期限</summary>
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+
     /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
     public static async Task<TargetResult> CompleteAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact)
     {
@@ -24,15 +31,14 @@ internal static class SourceFallback
         var evidence = new Dictionary<MutantId, string>();
         var batch = $"source/{Guid.NewGuid():N}";
         var roster = new Dictionary<string, TestIndex>(StringComparer.Ordinal);
-        var candidates = artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly);
+        IEnumerable<Mutant> candidates = artifact.CompileErrorIds.Count == 0 ? artifact.SourceOnly
+            : artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly);
+        using var shared = Share(engine, session, target, candidates, batch, fast.Tests);
         foreach (var mutant in candidates)
         {
             sourceIds.Add(mutant.Id);
             var start = Stopwatch.GetTimestamp();
-            var relative = $"{batch}/{mutant.Id.Value.ToString(CultureInfo.InvariantCulture)}";
-            var output = Path.Combine(session.Layout.ReportsDirectory, relative);
-            var diagnostics = session.Layout.ScratchDirectory is { } scratch ? Path.Combine(scratch, relative) : null;
-            var (verdict, judged) = await RunAsync(engine, session, target, mutant, output, diagnostics).ConfigureAwait(false);
+            var (verdict, judged) = await RunAsync(engine, shared, session, target, mutant, batch, fast.Tests).ConfigureAwait(false);
             var observation = judged?.Observation;
             verdicts[mutant.Id] = verdict;
             if (judged is not null)
@@ -60,15 +66,92 @@ internal static class SourceFallback
         };
     }
 
-    /// <summary>単体の source から元と変異の build を作り直し、独立した実行の結果を採る</summary>
+    /// <summary>review で、対象外でない鍵付きの候補が二件以上あれば、それらが共有する元の build の遅延の持ち主</summary>
+    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="candidates">単体の source で判定する候補</param>
+    /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
+    /// <param name="observed">元の worker で観測した名簿</param>
+    /// <returns>候補群か、strict・基準経路なし・候補一件以下で不在</returns>
+    private static SourceCohort? Share(ReplayReference? engine, PipelineSession session, PreparedTarget target, IEnumerable<Mutant> candidates, string batch, IReadOnlyList<TestCaseInfo> observed)
+    {
+        if (engine is null || session.Request.Execution.Mode != VerificationMode.Review)
+        {
+            return null;
+        }
+
+        var members = new List<ReferenceRequest>();
+        var positions = new Dictionary<MutantId, int>();
+        foreach (var mutant in candidates)
+        {
+            if (Excluded(session, mutant) || mutant.ReferenceKey is not { } key)
+            {
+                continue;
+            }
+            positions.Add(mutant.Id, members.Count);
+            members.Add(Request(session, batch, target, mutant, key, observed));
+        }
+        if (members.Count < 2)
+        {
+            return null;
+        }
+
+        var (output, diagnostics) = Placement(session, batch, "baseline");
+        var request = new ReferenceRequest(target.Request, [], null, output, null, [], Timeout, false)
+        {
+            DiagnosticOutput = diagnostics, ObservedTests = observed,
+        };
+        return new SourceCohort(engine, request, members, positions);
+    }
+
+    /// <summary>単体検査一件か共有の元の build の、報告の出力先と報告が参照しない中間物の置き場</summary>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
+    /// <param name="name">変異の連番か共有の元の build の名前</param>
+    /// <returns>報告の置き場の下の出力先と、今回専用の中間物の置き場があればその下の置き場</returns>
+    private static (string Output, string? Diagnostics) Placement(PipelineSession session, string batch, string name)
+    {
+        var relative = $"{batch}/{name}";
+        return (
+            Path.Combine(session.Layout.ReportsDirectory, relative),
+            session.Layout.ScratchDirectory is { } scratch ? Path.Combine(scratch, relative) : null
+        );
+    }
+
+    /// <summary>変異の文書と演算子に絞った単体の基準経路の入力</summary>
+    private static ReferenceRequest Request(PipelineSession session, string batch, PreparedTarget target, Mutant mutant, string key, IReadOnlyList<TestCaseInfo> observed)
+    {
+        var (output, diagnostics) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
+        return new ReferenceRequest(target.Request, [], null, output, key, [], Timeout, false)
+        {
+            Operators = [mutant.OperatorName],
+            SelectedDocument = mutant.FilePath,
+            DiagnosticOutput = diagnostics,
+            ObservedTests = observed,
+        };
+    }
+
+    /// <summary>static 初期化文脈の除外を指定した走行で、判定から外す変異か</summary>
+    private static bool Excluded(PipelineSession session, Mutant mutant) =>
+        session.Request.Execution.ExcludeStatic && mutant.InStaticContext;
+
+    /// <summary>単体の source から変異の build を作り、元の build と独立した実行の結果を採る</summary>
+    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <param name="shared">review の候補群が共有する元の build。候補群に入らない変異と strict では元の build を変異ごとにやり直す</param>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="mutant">判定する変異</param>
+    /// <param name="batch">対象の単体検査を記録する相対 path</param>
+    /// <param name="observed">元の worker で観測した名簿</param>
     private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
-        ReplayReference? engine, PipelineSession session, PreparedTarget target, Mutant mutant, string output, string? diagnostics)
+        ReplayReference? engine, SourceCohort? shared, PipelineSession session, PreparedTarget target, Mutant mutant, string batch, IReadOnlyList<TestCaseInfo> observed)
     {
         if (session.Cancellation.IsCancellationRequested)
         {
             return (new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()), null);
         }
-        if (session.Request.Execution.ExcludeStatic && mutant.InStaticContext)
+        if (Excluded(session, mutant))
         {
             return (new MutantVerdict.Ignored(), null);
         }
@@ -77,13 +160,9 @@ internal static class SourceFallback
             return (Unknown("単体の source でこの変異を再現できない"), null);
         }
 
-        var request = new ReferenceRequest(target.Request, [], null, output, key, [], TimeSpan.FromMinutes(10), false)
-        {
-            Operators = [mutant.OperatorName],
-            SelectedDocument = mutant.FilePath,
-            DiagnosticOutput = diagnostics,
-        };
-        var result = await engine.ExecuteAsync(request, _ => { }, session.Cancellation).ConfigureAwait(false);
+        var result = shared is not null && shared.TryGetPosition(mutant.Id, out var index)
+            ? await shared.JudgeAsync(index, session.Cancellation).ConfigureAwait(false)
+            : await engine.ExecuteAsync(Request(session, batch, target, mutant, key, observed), _ => { }, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested)
         {
             return (new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), null);

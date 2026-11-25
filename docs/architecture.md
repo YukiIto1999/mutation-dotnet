@@ -93,6 +93,7 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 他のプロジェクトやソースはビルドから外さない。
 直接指定する `reference --list` では従来どおり対象の候補を列挙する。
 巻き戻した候補は、それだけでは `CompileError` にしない。`SourceFallback` が `ReferenceKey` の示す一か所の編集を別の作業木に適用し、利用側も含めた build と元のテスト・変異後のテストを比較する。単体のコンパイルエラーと、作業木の準備や runner の失敗による `Pending` は別に記録する。
+`run --mode review` では、同一対象の単体候補群で元ソースの複写、元版ビルド、全テストの結果を共有する。変異側は毎回その原本から同じ絶対パスに作業領域を作り直し、全テストを新規プロセスで実行する。元版実行後に変わる外部入力までは固定できない。`strict` と個別の `reference` は元版の実行を共有しない。
 変異の build の非零終了を `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
 各 error は Csc が記録し、その csc に渡した source の行を指す必要がある。error を記録した csc の project と引数の列は、同じ配置で成功した元の build の記録と一致する必要がある。
 code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で error にした診断も方針による拒否に数える。

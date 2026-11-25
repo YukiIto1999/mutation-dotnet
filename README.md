@@ -9,6 +9,7 @@ mutation-dotnet tests C# / .NET projects by introducing changes and checking whi
 Mutation testing can spend time compiling mutants, starting test hosts, and running unrelated tests. mutation-dotnet uses the following mechanisms to reduce repeated work:
 
 - **Two compilation paths** — ordinary expressions share a Roslyn compilation and switch at run time. Source-only candidates such as public constants, and candidates rejected by schemata emit, are replayed as a single source edit with a normal build of the test project and its dependencies.
+  Review mode shares the original build and test results across multiple source edits of the same target in one run; strict repeats the original control for each edit. Neither mode reuses an edited build for the next mutant.
 - **Two execution modes** — strict runs both the original and inactive controls. It uses fresh processes and the full roster unless the worker verifies that the entire loaded test and target assemblies are independent. The narrow exception covers synchronous xUnit 2.9.3 integer tests with no shared state; a requested detection matrix still runs every test. Review mode may use coverage and share workers without this proof.
   Strict also runs one mutant at a time when independence is unknown: a fresh process still shares files and services with its peers.
 - **RelationalPatternMutator** — swaps relational pattern operators while preserving compilable switch coverage.

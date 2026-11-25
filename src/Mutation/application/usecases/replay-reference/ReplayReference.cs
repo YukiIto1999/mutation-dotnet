@@ -80,12 +80,11 @@ public sealed partial class ReplayReference(
         IReadOnlySet<string> documents;
         if (request.SelectedDocument is { } document)
         {
-            var relative = Path.GetRelativePath(layout.Base, document);
-            if (!layout.Files.Contains(relative, StringComparer.Ordinal))
+            if (CopiedDocument(layout, document).IsFailed(out var uncopied, out var path))
             {
-                return Result.Failed(new ReferenceFailure("select", $"単体変異の文書を作業領域に複写できていない: {relative}"));
+                return uncopied;
             }
-            documents = new HashSet<string>(StringComparer.Ordinal) { layout.ToWorkspace(document) };
+            documents = new HashSet<string>(StringComparer.Ordinal) { path };
         }
         else
         {
@@ -137,8 +136,8 @@ public sealed partial class ReplayReference(
         }
 
         progress("元の build のテストを新規 process で実行");
-        var baseline = await RunTestsAsync(judgement, judgement.Launch, "baseline", cancellation).ConfigureAwait(false);
-        var result = ReferenceJudgement.BaselineProblem(baseline, expected) is { } problem
+        var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", cancellation).ConfigureAwait(false);
+        var result = BaselineProblem(request, judgement.Launch, baseline, expected) is { } problem
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, expected, progress, cancellation).ConfigureAwait(false);
         var path = reports.WriteResult(request.Output, result);
@@ -184,26 +183,9 @@ public sealed partial class ReplayReference(
         }
 
         progress("変異の build のテストを新規 process で実行");
-        var run = await RunTestsAsync(judgement, mutated.Launch, "mutant", cancellation).ConfigureAwait(false);
+        var run = await RunTestsAsync(judgement.Request, mutated.Launch, "mutant", cancellation).ConfigureAwait(false);
         return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, expected));
     }
-
-    /// <summary>テストの実行一回</summary>
-    private Task<NativeTestRun> RunTestsAsync(
-        ReferenceTrial judgement,
-        NativeTestLaunch launch,
-        string phase,
-        CancellationToken cancellation
-    ) =>
-        tests.RunAsync(
-            launch,
-            judgement.Request.TestUids,
-            Path.Combine(BuildEvidence(judgement.Request, phase), "results"),
-            judgement.Request.DiagnosticOutput is null ? null
-                : Path.Combine(judgement.Request.Output, "reference", "evidence", phase, "results"),
-            judgement.Request.Timeout,
-            cancellation
-        );
 
     /// <summary>元の project の作業領域での位置</summary>
     private static TargetProjects InWorkspace(TargetProjects projects, ReferenceLayout layout) =>
