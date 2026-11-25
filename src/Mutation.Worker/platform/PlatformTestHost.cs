@@ -74,6 +74,12 @@ public sealed partial class PlatformTestHost : ITestHost
     )
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
+        if (HostEnvironment.RunsInTestDeployment &&
+            (mutatedAssembly.Location != Path.Combine(Path.GetDirectoryName(testAssembly)!, targetAssemblyName + ".dll") ||
+             mutatedAssembly.ManifestModule.ModuleVersionId != HostEnvironment.OfFile(Path.Combine(mutatedDirectory, targetAssemblyName + ".dll")).Mvid))
+        {
+            throw new InvalidOperationException($"テストの配備先に指定した対象 DLL が読み込まれていない: {mutatedAssembly.Location}");
+        }
         var entryPoint = HostEnvironment.OpenPlatformEntry(testAssembly);
         var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");

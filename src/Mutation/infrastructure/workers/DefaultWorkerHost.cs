@@ -24,5 +24,8 @@ public static class DefaultWorkerHost
         new(
             DotnetHost.Resolve(),
             Path.Combine(AppContext.BaseDirectory, DirectoryName, DllFileName)
-        );
+        )
+        {
+            TestDeploymentMount = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("MUTATION_MTP_BWRAP") : null,
+        };
 }

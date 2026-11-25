@@ -2,7 +2,7 @@ namespace Mutation.Domain;
 
 /// <summary>worker process を起動する実体。host 実行体と worker assembly の組</summary>
 /// <remarks>
-/// worker は「host 実行体 worker assembly」の形で起動する。host は worker assembly の directory にある runtimeconfig と deps と依存 assembly から実行環境を決める
+/// MTP のテスト実行体ではテストの runtimeconfig を使い、その他の worker は自身の runtimeconfig を使う
 /// 走行は一度だけ決めた組を、再利用の同一性の捕捉と worker の起動の両方へ渡す。同じ値なので、捕捉した実体と実行した実体は一致する
 /// </remarks>
 /// <param name="ExecutablePath">worker を起動する host 実行体の絶対 path</param>
@@ -14,4 +14,7 @@ public sealed record WorkerHost(string ExecutablePath, string DllPath)
 
     /// <summary>子 process にだけ渡す MTP 通信用の一時設定</summary>
     internal KeyValuePair<string, string>? PipeEnvironment { get; init; }
+
+    /// <summary>Linux の strict MTP で対象 DLL を本来の配備先にマウントする bwrap の絶対 path</summary>
+    internal string? TestDeploymentMount { get; init; }
 }

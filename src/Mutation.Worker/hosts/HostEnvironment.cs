@@ -11,6 +11,10 @@ public static class HostEnvironment
     public static bool IsPreactivated { get; } =
         Environment.GetEnvironmentVariable(Mutation.Protocol.InjectionContract.ActiveEnvironmentVariable) is { Length: > 0 };
 
+    /// <summary>CLI がテストの deps を指定し、対象 DLL を配備先にマウントして起動した worker</summary>
+    internal static bool RunsInTestDeployment { get; } =
+        Array.IndexOf(Environment.GetCommandLineArgs(), "--test-deployment") >= 0;
+
     /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う、変異 assembly の読み込み</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>

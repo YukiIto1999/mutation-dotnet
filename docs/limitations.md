@@ -22,13 +22,18 @@ README の制約事項に加えて、source から確かめられるものを置
   別のディレクトリにある依存 DLL も、csc の analyzer 参照に含まれていれば、generator より後に指定されていても読み込める。
   generator が時刻などコンパイル外の状態を読む場合まで、元と同じ生成結果になる保証はない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
-- worker は `Microsoft.NETCore.App` だけを framework として持つ。
-  ASP.NET Core のような別の shared framework を参照するテスト assembly が動くかは、実測していない。
-  所在は `Mutation.Worker/Mutation.Worker.csproj` である。
-- worker process の `TRUSTED_PLATFORM_ASSEMBLIES` は、worker の依存だけを列挙し、テスト assembly の依存を含まない。
-  この値からメタデータ参照を作るテストは、通常の実行と違う参照の集合を得る。
-  この差で、Roslyn を参照する source generator を test 内でコンパイルするテストが baseline で失敗することを、自己 mutation の実行で確かめた。
-  所在は `Mutation.Worker/Mutation.Worker.csproj` と `Mutation.Worker/hosts/HostEnvironment.cs` の `Prepare` である。
+- MSBuild が MTP 実行体として記録したテストでは、worker もテストの `.runtimeconfig.json` で起動する。
+  Linux の .NET 10 では、`Microsoft.AspNetCore.App` を参照するテストでデータ行の発見と変異の検出を確認した。
+  テストが選ぶ CLR で worker 自身も実行できる必要があり、異なる major や self-contained 配備との互換性は確認していない。
+- Linux の `strict` では `MUTATION_MTP_BWRAP` に `bwrap` の絶対パスを指定すると、元版・不活性・活性の全 worker がテストの `.deps.json` を使う。
+  自分のマウント名前空間の中だけで対象 DLL をテストの配備先に読み取り専用で重ねるため、テストが CLR の `TRUSTED_PLATFORM_ASSEMBLIES` を列挙しても、本来のパスからその走行の DLL を読める。
+  テストの発見も同じマウントでテスト実行体を起動する。
+  プロジェクトの配備物は上書きしないが、テストが書き込む他のファイルや外部サービスは隔離しない。
+  Linux の user namespace と bind mount の利用が前提であり、失敗時に別の配備物で判定を続けない。
+- この指定がない場合や `review` では worker 自身の `.deps.json` を使う。
+  その場合にテストが `TRUSTED_PLATFORM_ASSEMBLIES` を列挙すると、テスト自身の依存が欠けることがある。
+  テストの中で Roslyn のメタデータ参照を組み立てる自己テストでは、この差で元版の対照が失敗する。
+  起動引数は `Mutation/infrastructure/workers/WorkerProcessStart.cs` で決める。
 - 変異を一件も生成しなかった対象でも、baseline のテストを全件実行する。
   所在は `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` の `MutateAndTestAsync` である。
 

@@ -67,47 +67,19 @@ public sealed partial class WorkerClient : IDisposable
     internal int ProcessId => process.Id;
 
     /// <summary>worker process の起動</summary>
-    /// <param name="host">worker を起動する host 実行体と worker assembly。環境を読み直さず、この値のとおりに起動する</param>
-    /// <param name="resultsDirectory">worker 内のテスト実行体が成果物を書く directory</param>
+    /// <param name="launch">テスト実行体の起動条件と結果の置き場</param>
     /// <param name="environment">worker へ渡す追加の環境変数</param>
     /// <returns>起動済みの worker</returns>
     /// <exception cref="System.ComponentModel.Win32Exception">host 実行体の起動失敗</exception>
     public static WorkerClient Start(
-        WorkerHost host,
-        string resultsDirectory,
+        WorkerLaunchPlan launch,
         IReadOnlyDictionary<string, string>? environment = null
     )
     {
+        var host = launch.Host;
         var requestPipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
         var responsePipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = host.ExecutablePath,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(host.DllPath);
-        startInfo.ArgumentList.Add("--request-handle");
-        startInfo.ArgumentList.Add(requestPipe.GetClientHandleAsString());
-        startInfo.ArgumentList.Add("--response-handle");
-        startInfo.ArgumentList.Add(responsePipe.GetClientHandleAsString());
-        startInfo.ArgumentList.Add("--results-directory");
-        startInfo.ArgumentList.Add(resultsDirectory);
-        // 短命な run を繰り返す worker では PGO の計装が JIT の固定費を増やす側に働く(cold full-suite 実測 16.7s → 12.8s)
-        startInfo.Environment["DOTNET_TieredPGO"] = "0";
-        if (host.PipeEnvironment is { } pipe)
-        {
-            startInfo.Environment[pipe.Key] = pipe.Value;
-        }
-        if (environment is not null)
-        {
-            foreach (var (key, value) in environment)
-            {
-                startInfo.Environment[key] = value;
-            }
-        }
-
+        var startInfo = WorkerProcessStart.Create(launch, requestPipe.GetClientHandleAsString(), responsePipe.GetClientHandleAsString(), environment);
         var process = new Process { StartInfo = startInfo };
         process.Start();
 

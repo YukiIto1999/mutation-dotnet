@@ -58,8 +58,7 @@ public static partial class BaselineExecution
     /// <returns>被覆収集モードで起動済みの worker</returns>
     private static WorkerClient StartCoverageWorker(WorkerLaunchPlan launch) =>
         WorkerClient.Start(
-            launch.Host,
-            launch.ResultsDirectory,
+            launch,
             new Dictionary<string, string> { [InjectionContract.CoverageEnvironmentVariable] = "1" }
         );
 

@@ -95,7 +95,7 @@ internal sealed partial class TargetRun(
             layout.MutatedDirectory,
             target.TargetAssemblyName,
             layout.TestResultsDirectory
-        ) { TestRunner = target.TestRunner };
+        ) { TestRunner = target.TestRunner, Strict = session.Request.Execution.Mode == VerificationMode.Strict };
         return await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
     }
 

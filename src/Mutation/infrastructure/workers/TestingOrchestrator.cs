@@ -126,7 +126,7 @@ public sealed partial class TestingOrchestrator : IDisposable
         CancellationToken cancellation
     )
     {
-        var client = WorkerClient.Start(launch.Host, launch.ResultsDirectory);
+        var client = WorkerClient.Start(launch);
         var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
         if (init.Response is not WorkerResponse.Opened)
         {

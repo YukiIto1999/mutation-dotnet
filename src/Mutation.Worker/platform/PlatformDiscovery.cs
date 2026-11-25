@@ -18,25 +18,12 @@ public static class PlatformDiscovery
     /// <returns>発見したテストの uid と表示名の発見順の列。group の node は含まない</returns>
     public static IReadOnlyList<DiscoveredTest> List(string testAssembly, string targetPath, params string[] arguments)
     {
-        var host = Environment.ProcessPath ?? throw new InvalidOperationException("dotnet host の path が分からない");
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         try
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = host,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(testAssembly) ?? ".",
-            };
-            startInfo.ArgumentList.Add(typeof(PlatformDiscovery).Assembly.Location);
-            startInfo.ArgumentList.Add("--mtp-discovery");
-            startInfo.ArgumentList.Add(testAssembly);
-            startInfo.ArgumentList.Add(Path.GetDirectoryName(targetPath)!);
-            startInfo.ArgumentList.Add(Path.GetFileNameWithoutExtension(targetPath));
-            startInfo.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+            var startInfo = Server(testAssembly, targetPath, port);
             foreach (var argument in arguments)
             {
                 startInfo.ArgumentList.Add(argument);
@@ -70,6 +57,35 @@ public static class PlatformDiscovery
         {
             listener.Stop();
         }
+    }
+
+    private static ProcessStartInfo Server(string testAssembly, string targetPath, int port)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException("dotnet host の path が分からない"))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(testAssembly) ?? ".",
+        };
+        if (HostEnvironment.RunsInTestDeployment)
+        {
+            start.ArgumentList.Add(testAssembly);
+            start.ArgumentList.Add("--server");
+            start.ArgumentList.Add("--client-port");
+        }
+        else
+        {
+            start.ArgumentList.Add("exec");
+            start.ArgumentList.Add("--runtimeconfig");
+            start.ArgumentList.Add(Path.ChangeExtension(testAssembly, ".runtimeconfig.json"));
+            start.ArgumentList.Add(typeof(PlatformDiscovery).Assembly.Location);
+            start.ArgumentList.Add("--mtp-discovery");
+            start.ArgumentList.Add(testAssembly);
+            start.ArgumentList.Add(Path.GetDirectoryName(targetPath)!);
+            start.ArgumentList.Add(Path.GetFileNameWithoutExtension(targetPath));
+        }
+        start.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+        return start;
     }
 
     /// <summary>実行側と同じ DLL を読み込む発見専用の子 process の入口</summary>

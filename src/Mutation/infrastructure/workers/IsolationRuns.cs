@@ -125,7 +125,7 @@ public sealed partial class IsolationRuns(
             [InjectionContract.HitLimitEnvironmentVariable] = Unlimited,
             [InjectionContract.CoverageEnvironmentVariable] = "0",
         };
-        using var client = WorkerClient.Start(launch.Host, launch.ResultsDirectory, environment);
+        using var client = WorkerClient.Start(launch, environment);
         using var sampling = admission.Sample(client.ProcessId);
         var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
         if (init.Response is not WorkerResponse.Opened)

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Conditional LINQ and string method calls such as `items?.First()` and `holder?.Name.StartsWith("x")` can now produce method-pair mutants. The replacement must bind to the same declaring and return types; null short-circuiting is preserved.
 - `InitializerMutator` can empty a declared array and omit an object initializer without dropping constructor arguments. `StatementRemover` can omit loop exits, iterator yields and standalone throws when the resulting control flow still compiles.
 - `IsPatternNegationMutator` now negates a qualified constant pattern such as `standing is AssigneeStanding.Unknown` without treating the enum member as a type.
+- Linux strict runs can use the MTP application's own dependency graph. Set `MUTATION_MTP_BWRAP` to the absolute path of `bwrap` to mount the selected target DLL at its original deployment path without writing to the test output. Declared MTP applications now use their own runtime configuration for worker execution and discovery.
 
 ### Changed
 
