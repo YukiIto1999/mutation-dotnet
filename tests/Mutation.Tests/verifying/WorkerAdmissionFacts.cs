@@ -37,16 +37,22 @@ public sealed class WorkerAdmissionFacts
         using var stop = new CancellationTokenSource();
 
         var entrants = Enumerable.Range(0, 4).Select(_ => admission.EnterAsync(stop.Token)).ToArray();
-        await Task.Delay(TimeSpan.FromMilliseconds(600));
-        var first = entrants.Count(entrant => entrant.IsCompleted);
-        admission.Exit();
-        await Task.Delay(TimeSpan.FromMilliseconds(600));
-        var second = entrants.Count(entrant => entrant.IsCompleted);
-        await stop.CancelAsync();
+        try
+        {
+            var first = await Task.WhenAny(entrants).WaitAsync(TimeSpan.FromSeconds(30));
+            var waiting = entrants.Where(entrant => !entrant.IsCompleted).ToArray();
+            await Assert.That(await first).IsTrue();
+            await Assert.That(waiting.Length).IsEqualTo(3);
+            admission.Exit();
+            var second = await Task.WhenAny(waiting).WaitAsync(TimeSpan.FromSeconds(30));
+            await Assert.That(await second).IsTrue();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+        }
         var outcomes = await Task.WhenAll(entrants);
 
-        await Assert.That(first).IsEqualTo(1);
-        await Assert.That(second).IsEqualTo(2);
         await Assert.That(outcomes.Count(entered => entered)).IsEqualTo(2);
     }
 
