@@ -287,6 +287,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 
 `reports/mutation-report.json` は mutation-testing-elements の report schema の書式で、`infrastructure/reports/StrykerReport.cs` が書き出す。
 変異の id は `<対象名>:<連番>` で修飾して対象をまたいで一意にする。
+`sourceEdit` があれば、元ファイルのバイト列の SHA-256 が `documentSha256` に一致することを確認し、BOM を除いて復号した文書の UTF-16 位置 `start` から `length` 単位を `text` に置換すると単体変異を再現できる。位置は0始まり。改行、元の符号化、BOM の有無を保つ。`location` と `replacement` は表示用で、本文先頭への挿入や長い編集の再現には使わない。元のバイト列と照合できない場合、このフィールドは出力しない。
 `killedBy` は失敗したテストの報告内 ID、`coveredBy` は実際に baseline で到達したテストの ID であり、実行を計画しただけのテストは含めない。`testFiles` で表示名と runner の `runtimeId` を引ける。複数対象の報告では同じ runner UID が重なり得るため、報告内 ID に対象名を加える。
 行列では `plannedTestIds`、`notRunTestIds`、`testsCompleted` で完了と欠落を区別する。失敗したテストを特定できない process 停止は `Pending` とし、検出テストを作らない。
 形式は `tests/Mutation.Tests/verifying/StrykerReportFacts.cs` が固定する。
