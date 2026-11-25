@@ -59,8 +59,16 @@ public static class SourceEdits
     /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
     /// <param name="tree">候補の対象 node を含む構文木</param>
     /// <returns>編集か、表せなかった理由</returns>
-    public static SourceRendering Render(MutationCandidate candidate, SyntaxTree tree)
+    public static SourceRendering Render(MutationCandidate candidate, SyntaxTree tree) => Render(candidate, tree, out _);
+
+    /// <summary>単体編集とその編集を再解析した構文木の取得</summary>
+    /// <param name="candidate">正規化前の候補</param>
+    /// <param name="tree">元の文書</param>
+    /// <param name="edited">単体編集を忠実に表せた場合の構文木</param>
+    /// <returns>文書への編集か表せなかった理由</returns>
+    internal static SourceRendering Render(MutationCandidate candidate, SyntaxTree tree, out SyntaxTree? edited)
     {
+        edited = null;
         if (candidate.Target.SyntaxTree != tree)
         {
             return new SourceRendering.Unrepresentable("target-outside-document");
@@ -70,9 +78,10 @@ public static class SourceEdits
         var text = tree.GetText();
         foreach (var form in Forms(candidate, root))
         {
-            var reparsed = tree.WithChangedText(text.WithChanges(new TextChange(form.Span, form.Text))).GetRoot();
-            if (Faithful(root, reparsed, form.Expected()))
+            var reparsed = tree.WithChangedText(text.WithChanges(new TextChange(form.Span, form.Text)));
+            if (Faithful(root, reparsed.GetRoot(), form.Expected()))
             {
+                edited = reparsed;
                 return new SourceRendering.Rendered(Minimal(text, form.Span, form.Text));
             }
         }

@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Mutation.Infrastructure.Roslyn;
 
@@ -14,6 +15,7 @@ public static class MutationNumbering
     {
         var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath) ?? ".";
         var operators = CandidateCollector.OperatorsFor(policy.Operators);
+        var ordinary = target.OriginalCompilation.WithOptions(target.Arguments.CompilationOptions);
         var collected = target
             .SourceTrees.AsParallel()
             .AsOrdered()
@@ -26,12 +28,11 @@ public static class MutationNumbering
                 var candidates = policy.IncludesFile(tree.FilePath, relative)
                     ? CandidateCollector.Collect(root, model, operators, policy, source)
                     : [];
+                var (fastRows, sourceRows) = Partition(candidates, source, ordinary, tree, baseDirectory);
                 return (
                     Tree: tree,
-                    Candidates: candidates,
-                    Source: source,
-                    SourceKeys: KeysOf(source, tree, baseDirectory),
-                    Keys: KeysOf(candidates, tree, baseDirectory),
+                    Candidates: fastRows,
+                    Source: sourceRows,
                     StaticTypes: StaticInitializerIndex.Build(root, model)
                 );
             })
@@ -39,42 +40,88 @@ public static class MutationNumbering
         var mutants = new List<Mutant>();
         var numberedByTree = new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>();
         var nextId = 0;
-        foreach (var (tree, candidates, _, _, keys, _) in collected)
+        foreach (var (tree, candidates, _, _) in collected)
         {
             var numbered = new List<(int, MutationCandidate)>();
-            for (var index = 0; index < candidates.Count; index++)
+            foreach (var (candidate, key) in candidates)
             {
                 var id = nextId++;
-                numbered.Add((id, candidates[index]));
-                mutants.Add(ToMutant(id, candidates[index], tree) with { ReferenceKey = keys[index] });
+                numbered.Add((id, candidate));
+                mutants.Add(ToMutant(id, candidate, tree) with { ReferenceKey = key });
             }
 
             numberedByTree[tree] = numbered;
         }
 
         var sourceOnly = new List<Mutant>();
-        foreach (var (tree, _, candidates, keys, _, _) in collected)
+        foreach (var (tree, _, candidates, _) in collected)
         {
-            for (var index = 0; index < candidates.Count; index++)
+            foreach (var (candidate, key) in candidates)
             {
-                sourceOnly.Add(ToMutant(nextId++, candidates[index], tree) with { ReferenceKey = keys[index] });
+                sourceOnly.Add(ToMutant(nextId++, candidate, tree) with { ReferenceKey = key });
             }
         }
 
         return new CollectedMutations(numberedByTree, mutants, collected.ToDictionary(c => c.Tree, c => c.StaticTypes)) { SourceOnly = sourceOnly };
     }
 
-    /// <summary>候補ごとの、正規化の前の候補から導いた単体変異の鍵。表せない候補は不在</summary>
-    private static string?[] KeysOf(IReadOnlyList<MutationCandidate> candidates, SyntaxTree tree, string baseDirectory)
+    /// <summary>単体編集のコンパイラ診断を踏まえた実行経路の選別</summary>
+    /// <param name="candidates">schemata に注入可能な候補</param>
+    /// <param name="source">構文の制約から単体ビルドする候補</param>
+    /// <param name="ordinary">対象のコンパイラ設定を持つ元コンパイル</param>
+    /// <param name="tree">元の文書</param>
+    /// <param name="baseDirectory">文書を識別する相対パスの基点</param>
+    /// <returns>実行経路ごとの候補と単体編集の鍵</returns>
+    private static (List<(MutationCandidate, string?)> Fast, List<(MutationCandidate, string?)> Source) Partition(
+        IReadOnlyList<MutationCandidate> candidates, List<MutationCandidate> source, CSharpCompilation ordinary, SyntaxTree tree, string baseDirectory)
     {
-        if (candidates.Count == 0)
+        var fastRows = new List<(MutationCandidate, string?)>(candidates.Count);
+        var sourceRows = new List<(MutationCandidate, string?)>(source.Count);
+        if (candidates.Count + source.Count == 0)
         {
-            return [];
+            return (fastRows, sourceRows);
         }
-
         var document = SourceDocument.Read(tree, baseDirectory);
-        return [.. candidates.Select(candidate => ReferenceKeys.For(candidate.Origin ?? candidate, document))];
+        foreach (var candidate in source)
+        {
+            sourceRows.Add((candidate, Identify(candidate, document, out _)));
+        }
+        foreach (var candidate in candidates)
+        {
+            var origin = candidate.Origin ?? candidate;
+            var key = Identify(origin, document, out var edited);
+            if (edited is null || HasSourceError(ordinary, tree, edited))
+            {
+                sourceRows.Add((origin, key));
+            }
+            else
+            {
+                fastRows.Add((candidate, key));
+            }
+        }
+        return (fastRows, sourceRows);
     }
+
+    /// <summary>元の候補の単体編集による識別</summary>
+    /// <param name="candidate">正規化前の候補</param>
+    /// <param name="document">元のソース文書</param>
+    /// <param name="edited">同じ編集を適用した構文木</param>
+    /// <returns>元のファイルと編集を照合できた場合の鍵</returns>
+    private static string? Identify(MutationCandidate candidate, SourceDocument document, out SyntaxTree? edited)
+    {
+        var rendering = SourceEdits.Render(candidate, document.Tree, out edited);
+        return document.Sha256 is { } sha && rendering is SourceRendering.Rendered rendered
+            ? ReferenceKeys.Of(document.RelativePath, sha, candidate.OperatorName, rendered.Patch)
+            : null;
+    }
+
+    /// <summary>対象のコンパイラ設定で単体編集を通常の SDK ビルドへ回すべきソース診断の有無</summary>
+    /// <param name="ordinary">schemata 用の警告抑制を使わない元コンパイル</param>
+    /// <param name="tree">編集前の文書</param>
+    /// <param name="edited">単体編集後の文書</param>
+    /// <returns>再構築したコンパイルがソースのエラーを報告した場合は真</returns>
+    private static bool HasSourceError(CSharpCompilation ordinary, SyntaxTree tree, SyntaxTree edited) =>
+        ordinary.ReplaceSyntaxTree(tree, edited).GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error && d.Location.IsInSource);
 
     /// <summary>候補から報告用の変異の素性への写像。断片は 200 字で切る</summary>
     private static Mutant ToMutant(int id, MutationCandidate candidate, SyntaxTree tree)

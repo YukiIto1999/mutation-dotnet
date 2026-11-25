@@ -21,14 +21,4 @@ public static class ReferenceKeys
             CultureInfo.InvariantCulture,
             $"{relativePath}@{documentSha256}:{patch.Start}-{patch.End}:{operatorName}:{patch.Sha256}"
         );
-
-    /// <summary>候補一件の鍵。source 編集で表せないか文書の識別がなければ不在</summary>
-    /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
-    /// <param name="document">候補を含む文書</param>
-    /// <returns>単体変異の鍵か不在</returns>
-    public static string? For(MutationCandidate candidate, SourceDocument document) =>
-        document.Sha256 is { } sha256
-        && SourceEdits.Render(candidate, document.Tree) is SourceRendering.Rendered rendered
-            ? Of(document.RelativePath, sha256, candidate.OperatorName, rendered.Patch)
-            : null;
 }

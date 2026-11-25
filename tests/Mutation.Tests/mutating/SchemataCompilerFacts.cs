@@ -96,6 +96,38 @@ public sealed class SchemataCompilerFacts
         }
     }
 
+    /// <summary>単体編集の後続行に生じる警告を対象 project の設定で判定する検査</summary>
+    /// <returns>同一の変異を警告とエラーに設定した場合の実行経路の検査</returns>
+    [Test]
+    public async Task A_body_guard_is_not_a_schema_kill_when_the_ordinary_project_rejects_its_unreachable_statement()
+    {
+        var directory = Directory.CreateTempSubdirectory("schemata-admission");
+        try
+        {
+            const string source = "public class Number { public static int Value(int n) { return n + 1; } }";
+            var target = Target(source, directory.FullName);
+            await File.WriteAllTextAsync(target.SourceTrees.Single().FilePath, source);
+            var policy = new MutationPolicy(MutationScope.FromPatterns([]), null, new HashSet<string>(), new HashSet<string>())
+            {
+                Operators = ["MethodBodyNullifier"],
+            };
+            var allowed = MutationNumbering.Collect(target, policy);
+            var key = allowed.Mutants.Single().ReferenceKey;
+            await Assert.That(key).IsNotNull();
+            await Assert.That(allowed.SourceOnly).IsEmpty();
+
+            var rejecting = CSharpCommandLineParser.Default.Parse(
+                ["/target:library", "/warnaserror:0162", "/out:Subject.dll"], directory.FullName, sdkDirectory: null);
+            var refused = MutationNumbering.Collect(target with { Arguments = rejecting }, policy);
+            await Assert.That(refused.Mutants).IsEmpty();
+            await Assert.That(refused.SourceOnly.Single().ReferenceKey).IsEqualTo(key);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     /// <summary>独立した出力先を持つコンパイル入力の組み立て</summary>
     /// <param name="source">成功またはコンパイラ診断を生じる対象ソース</param>
     /// <param name="directory">検査が所有する出力先</param>
