@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - When `run` also has a worker baseline, a source replay with a different native baseline count cannot establish a verdict. With MTP the verified TRX reporter must also establish equality of the test IDs; a missing or unrecognized mapping leaves the mutant pending.
 - Instrumentation preserves compilation order across partial types. Source generators see the SDK's global and per-file analyzer options, including metadata on additional files.
 - Source replay reads MSBuild evaluation events instead of constructing a second full binlog tree to verify ignored inputs. Truncated or ambiguous output-path evidence cannot authorize an omission.
+- For a successful single-source SDK build, `reference` and `run` select the target and test assemblies from evaluation and compiler events without loading the entire build log into memory. Both builds and their native tests still run; a missing successful build end is not evidence of a usable assembly.
 - A failed emit now preserves compiler diagnostics and unnamed syntax trees in `failed-sources` instead of attempting to overwrite the directory.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
 - Explicit target framework selection runs inside the SDK build rather than starting a separate `dotnet msbuild` for each suite.

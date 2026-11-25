@@ -88,18 +88,23 @@ internal static partial class BinlogCompilations
     /// <summary>csc の task 一件の、評価の target framework と出力を添えた compile の記録。csc でないか参照専用なら不在</summary>
     private static (Project Project, CscInvocation Invocation, string? Compiler)? Compilation(StructuredTask task)
     {
-        if (task.Name != "Csc" || string.IsNullOrEmpty(task.CommandLineArguments))
+        if (task.Name != "Csc" || string.IsNullOrEmpty(task.CommandLineArguments) || task.GetNearestParent<Project>() is not { } project)
         {
             return null;
         }
 
-        var project = task.GetNearestParent<Project>();
-        if (project is null)
-        {
-            return null;
-        }
+        return ParseInvocation(project.ProjectFile, task.CommandLineArguments) is { } parsed
+            ? (project, parsed.Invocation, parsed.Compiler)
+            : null;
+    }
 
-        var tokens = CommandLineParser.SplitCommandLineIntoArguments(task.CommandLineArguments, removeHashComments: false).ToList();
+    /// <summary>実装アセンブリを出力するコンパイラ呼び出しの復元</summary>
+    /// <param name="projectFile">記録されたプロジェクトのパス</param>
+    /// <param name="commandLine">Csc タスクが記録したコマンドライン</param>
+    /// <returns>出力を特定できた実コンパイルの引数とコンパイラ</returns>
+    private static (CscInvocation Invocation, string? Compiler)? ParseInvocation(string projectFile, string commandLine)
+    {
+        var tokens = CommandLineParser.SplitCommandLineIntoArguments(commandLine, removeHashComments: false).ToList();
         var firstOption = tokens.FindIndex(IsOptionLike);
         string? compiler = firstOption > 0 ? tokens[firstOption - 1] : null;
         if (firstOption > 0)
@@ -112,21 +117,24 @@ internal static partial class BinlogCompilations
             return null;
         }
 
-        var projectDirectory = Path.GetDirectoryName(project.ProjectFile) ?? "";
+        var projectDirectory = Path.GetDirectoryName(projectFile) ?? "";
         var output = OutputArgument(arguments, projectDirectory);
         if (output is null)
         {
             return null;
         }
 
-        return (project, new CscInvocation(Path.GetFullPath(project.ProjectFile), arguments, output), compiler);
+        return (new CscInvocation(Path.GetFullPath(projectFile), arguments, output), compiler);
     }
 
     /// <summary>実際の compile と、内容の一致を確かめた保存から同じ形式で評価ごとの出力を作る</summary>
-    private static RecordedCompilation Record(Project project, CscInvocation invocation, EvaluatedProperties properties)
+    private static RecordedCompilation Record(Project project, CscInvocation invocation, EvaluatedProperties properties) =>
+        Record(invocation, properties.Of(project.EvaluationId));
+
+    /// <summary>実コンパイルとその評価から決まる配備先の記録</summary>
+    private static RecordedCompilation Record(CscInvocation invocation, Dictionary<string, string> evaluated)
     {
         var projectDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
-        var evaluated = properties.Of(project.EvaluationId);
         return new RecordedCompilation(
             invocation,
             FrameworkOf(evaluated),

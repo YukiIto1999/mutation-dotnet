@@ -36,8 +36,7 @@ public sealed class ReferenceBuilds : IReferenceBuilds
             return Result.Failed(failed);
         }
 
-        var build = BinlogCompilations.Read(binlog);
-        var selected = TargetSelection.Select(build.Compilations, build.Frameworks, projects);
+        var selected = BinlogCompilations.Select(binlog, projects);
         if (selected.IsFailed(out var failure, out var pair))
         {
             return Result.Failed(new ReferenceFailure("locate", failure.Failure.ToString()));
