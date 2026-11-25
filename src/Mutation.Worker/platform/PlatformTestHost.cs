@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.Loader;
 using Mutation.Protocol;
 
 namespace Mutation.Worker;
@@ -75,11 +74,9 @@ public sealed partial class PlatformTestHost : ITestHost
     )
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
+        var entryPoint = HostEnvironment.OpenPlatformEntry(testAssembly);
         var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");
-        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
-        var entryPoint =
-            assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
         return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory);
@@ -257,5 +254,5 @@ public sealed partial class PlatformTestHost : ITestHost
 
     /// <summary>発見済みテストの索引。初回だけ子 process で発見し、uid の重複があれば失敗させる</summary>
     private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById) Index() =>
-        index ??= TestSelection.Index(PlatformDiscovery.List(testAssembly, targetPath), t => t.Uid);
+        index ??= TestSelection.Index(PlatformDiscovery.List(testAssembly, targetPath, commonArguments), t => t.Uid);
 }

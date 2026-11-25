@@ -78,6 +78,19 @@ invoke missing 3 --mutant "$key" --test-uid '11111111-2222-3333-4444-55555555555
 jq -e '.verdict.status == "Unjudged" and (.mutant | not)' "$output/missing/reference/result.json" >/dev/null
 printf '%s\n' 'ok: MTP executed exactly the requested GUID UID; missing UID stayed unjudged'
 
+# MSTest は entry assembly からテストを発見する。実行体の直接起動と変異 worker で UID と検出行が一致すること。
+dotnet "$cli" run --mode strict --detection-matrix --project "$project" --test-project "$tests" \
+  --mutate Calculator.cs --operators BinaryOperatorMutator --output "$output/worker" > "$output/worker.log" 2>&1
+jq -e --slurpfile native "$output/full/reference/result.json" '
+  ([$native[0].baseline.results[].testId] | sort) as $original |
+  ([$native[0].mutant.results[] | select(.outcome=="Failed") | .testId] | sort) as $failed |
+  ($original | length)==2 and $failed==$original and .run.complete and
+  ([.testFiles[].tests[].runtimeId] | sort)==$original and
+  ([.files[].mutants[] | select(.original=="value + 2")] | length==1 and
+    .[0].status=="Killed" and .[0].matrixComplete and (.[0].killedBy | sort)==$failed)
+' "$output/worker/reports/mutation-report.json" >/dev/null
+printf '%s\n' 'ok: MSTest worker discovery and both kills matched the native application UIDs'
+
 # TUnit の UID は GUID として読めず TRX 拡張は UID の UTF-16LE の XxHash128 から testId を導出
 # 表示名が同じ二件を製品の名簿の UID だけで選び分けた確認済みの二つの版の TRX 拡張での検出と生存の分岐
 tunit() {

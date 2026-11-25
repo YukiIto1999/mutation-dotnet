@@ -13,9 +13,9 @@ using Mutation.Protocol;
     Justification = "S3776 の導入前からある複雑度 16 の既存違反。基線台帳 S3776-001 に記録し、15 以下へ分割した時点で抑止を外す"
 )]
 
-if (args is ["--mtp-discovery", var assembly, var directory, var name, var port])
+if (args is ["--mtp-discovery", var assembly, var directory, var name, var port, .. var arguments])
 {
-    return PlatformDiscovery.Serve(assembly, directory, name, port);
+    return PlatformDiscovery.Serve(assembly, directory, name, port, arguments);
 }
 
 var serializer = new JsonSerializerOptions(JsonSerializerDefaults.Web);
@@ -95,7 +95,8 @@ ITestHost Host() => host ?? throw new InvalidOperationException("init が先に�
 
 WorkerResponse Open(WorkerRequest.Init init)
 {
-    host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original);
+    host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original,
+        init.TestingPlatformApplication);
     original = init.Original;
     return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
     {

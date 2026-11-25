@@ -35,6 +35,17 @@ public static class HostEnvironment
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(mutatedPath);
     }
 
+    /// <summary>専用 worker の managed entry assembly を本来の MTP テスト実行体に合わせる</summary>
+    /// <param name="testAssembly">実行するテスト DLL の絶対 path</param>
+    /// <returns>発見と検査に使う同じテスト実行体の入口</returns>
+    internal static MethodInfo OpenPlatformEntry(string testAssembly)
+    {
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
+        var entry = assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
+        Assembly.SetEntryAssembly(assembly);
+        return entry;
+    }
+
     /// <summary>読み込んだ assembly の path と MVID</summary>
     /// <remarks>実際に default の読込文脈へ載った差し替え対象の assembly を名前で探す。複数の版が載っていれば取り違えを避けて失敗させる</remarks>
     /// <param name="simpleName">assembly の単純名</param>

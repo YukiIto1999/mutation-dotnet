@@ -9,15 +9,22 @@ public static class HostSelection
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">テスト実行体が成果物を書く directory</param>
     /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="testingPlatformApplication">この assembly に対応するビルド評価が MTP 実行体と明示したか</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static ITestHost Open(
         string testAssembly,
         string mutatedDirectory,
         string targetAssemblyName,
         string resultsDirectory,
-        bool original
+        bool original,
+        bool testingPlatformApplication = false
     )
     {
+        if (testingPlatformApplication)
+        {
+            return PlatformTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, resultsDirectory, original);
+        }
+
         var directory = Path.GetDirectoryName(testAssembly) ?? ".";
         if (File.Exists(Path.Combine(directory, "xunit.core.dll")))
         {

@@ -21,7 +21,11 @@ public abstract record WorkerRequest
     /// <param name="MutatedDirectory">変異 assembly の置き場</param>
     /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="Original">切替コードのない元の assembly を使う対照の指定</param>
-    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName, bool Original = false) : WorkerRequest;
+    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName, bool Original = false) : WorkerRequest
+    {
+        /// <summary>このテスト assembly のビルドで MTP 実行体と宣言された場合の明示起動</summary>
+        public bool TestingPlatformApplication { get; init; }
+    }
 
     /// <summary>全テストの一意識別子を列挙する指示</summary>
     public sealed record Discover : WorkerRequest;
