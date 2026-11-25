@@ -28,4 +28,14 @@ public interface INativeTestRuns
     /// <param name="uids">テスト基盤に渡すテストの識別子</param>
     /// <returns>記録される識別子から入力 UID の位置への一対一対応か対応を証明できない失敗</returns>
     Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids);
+
+    /// <summary>worker が観測した元の名簿の識別子と、全件実行の結果 file に記録される識別子の対応の導出</summary>
+    /// <remarks>
+    /// MTP の起動は <see cref="ExpectedTestIds"/> と同じ導出。
+    /// VSTest の起動は worker が xunit v2 の UID を観測し、その UID から testId への導出を source で確認した adapter を配備したときだけ導出する
+    /// </remarks>
+    /// <param name="launch">テストの起動の特定</param>
+    /// <param name="uids">worker が観測したテストの識別子</param>
+    /// <returns>記録される識別子から入力 UID の位置への一対一対応か対応を証明できない失敗。導出を確認していない起動では不在</returns>
+    Result<Dictionary<string, int>, ReferenceFailure>? RosterTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids);
 }

@@ -99,6 +99,7 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 各単体検査の元版も、同じ UID に対応する TRX ID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
 配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めずに全候補を `Pending` にする。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
 `tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
+xUnit v2 と VSTest を併用する対象では、確認済みの adapter（`xunit.runner.visualstudio` の `2.4.5+1caef2f33e`）が一つだけ配備されているとき、worker の UID と adapter の executor URI から TRX の ID を導出する。全件が一対一に対応し、各 ID の表示名も一致したときだけ単体検査の結果を worker の名簿に載せる。ID の重複・欠落や表示名の不一致は `Pending` とし、表示名だけで同じテストにはしない。未確認の adapter では単体検査のテストを `reference/trx/` に分けて記録する。
 変異の build の非零終了を `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
 各 error は Csc が記録し、その csc に渡した source の行を指す必要がある。error を記録した csc の project と引数の列は、同じ配置で成功した元の build の記録と一致する必要がある。
 code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で error にした診断も方針による拒否に数える。

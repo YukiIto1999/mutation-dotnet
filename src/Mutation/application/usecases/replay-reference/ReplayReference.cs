@@ -137,7 +137,7 @@ public sealed partial class ReplayReference(
 
         progress("元の build のテストを新規 process で実行");
         var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", cancellation).ConfigureAwait(false);
-        var result = BaselineProblem(request, judgement.Launch, baseline, expected, out var positions) is { } problem
+        var result = BaselineProblem(tests, request.ObservedTests, judgement.Launch, baseline, expected, out var positions) is { } problem
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, expected, progress, cancellation).ConfigureAwait(false);
         var path = reports.WriteResult(request.Output, result);

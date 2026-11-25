@@ -85,6 +85,10 @@ public sealed class NativeTestRuns : INativeTestRuns
             ? MtpTestIds.Map(launch.TargetPath, uids)
             : Result.Failed(new ReferenceFailure("select", $"{launch.Runner} はテスト識別子による選択を受け付けない"));
 
+    /// <inheritdoc />
+    public Result<Dictionary<string, int>, ReferenceFailure>? RosterTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
+        launch.SelectsByUid ? ExpectedTestIds(launch, uids) : XunitVstestTestIds.Map(launch.TargetPath, uids);
+
     /// <summary>起動の形ごとの dotnet の引数</summary>
     /// <param name="launch">テストの起動の特定</param>
     /// <param name="uids">実行するテストの識別子。空なら全件</param>

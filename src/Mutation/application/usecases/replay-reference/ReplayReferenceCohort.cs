@@ -53,7 +53,7 @@ public sealed partial class ReplayReference
                 ? await RunTestsAsync(request, baseline.Launch, "baseline", cancellation).ConfigureAwait(false)
                 : null;
             IReadOnlyDictionary<string, int>? positions = null;
-            var problem = original is null ? null : BaselineProblem(request, baseline.Launch, original, null, out positions);
+            var problem = original is null ? null : BaselineProblem(tests, request.ObservedTests, baseline.Launch, original, null, out positions);
             var cohort = new ReferenceCohort(workspaces, request, layout, projects, baseline, members, selected, original)
             {
                 OriginalProblem = problem, RosterPositions = positions,

@@ -34,17 +34,30 @@ public sealed partial class ReplayReference
         tests.RunAsync(launch, [], resultsDirectory, publishedDirectory, timeout, cancellation);
 
     /// <summary>単体ソースの基準実行を同じ対象のテスト結果として使えない理由</summary>
-    /// <param name="request">集約する場合の元の名簿の観測を持つ入力</param>
+    /// <remarks>
+    /// 元の名簿との対応は、起動条件から導出を確認できた識別子の一対一の一致だけで決め、表示名では対応させない。
+    /// 配備済みの native の名簿と VSTest の adapter から導出した対応では、対応した組の表示名の一致も求める。MTP の worker の名簿は識別子だけを照合する。
+    /// 導出を確認できない起動では worker の名簿に対応させず、単体の結果を別のテストとして記録する。
+    /// 導出を確認できた起動で一致しなければ、最初の相違を示して未判定にする
+    /// </remarks>
+    /// <param name="runs">テストの識別子の導出</param>
+    /// <param name="observed">集約する場合の元の名簿の観測。集約しなければ空</param>
     /// <param name="launch">元のソースのビルドで得たテストの起動条件</param>
     /// <param name="baseline">元のソースから得た native テスト結果</param>
     /// <param name="expected">単独の reference で明示したテストの TRX 識別子</param>
     /// <param name="positions">元の名簿との一致を確認した TRX 識別子から元の名簿の位置への対応</param>
     /// <returns>未判定の理由か不在</returns>
-    private ReferenceVerdict.Unjudged? BaselineProblem(ReferenceRequest request, NativeTestLaunch launch, NativeTestRun baseline, IReadOnlyCollection<string>? expected, out IReadOnlyDictionary<string, int>? positions)
+    internal static ReferenceVerdict.Unjudged? BaselineProblem(
+        INativeTestRuns runs,
+        IReadOnlyList<TestCaseInfo> observed,
+        NativeTestLaunch launch,
+        NativeTestRun baseline,
+        IReadOnlyCollection<string>? expected,
+        out IReadOnlyDictionary<string, int>? positions
+    )
     {
         positions = null;
         var problem = ReferenceJudgement.BaselineProblem(baseline, expected);
-        var observed = request.ObservedTests;
         if (problem is not null || observed.Count == 0)
         {
             return problem;
@@ -59,36 +72,60 @@ public sealed partial class ReplayReference
                 $"元の名簿 {observed.Count} 件の成功記録と単体ビルドの成功 {baseline.Results.Count} 件が一致しない");
         }
 
-        if (!launch.SelectsByUid)
+        var uids = observed.TakeWhile(test => test.Id is not null).Select(test => test.Id!).ToArray();
+        var derived = runs.RosterTestIds(launch, uids);
+        if (!derived.HasValue)
         {
             return deployed ? new ReferenceVerdict.Unjudged("deployed-baseline-identity", "単体ビルドの起動条件で元の UID を検証できない") : null;
         }
-
-        var uids = new string[observed.Count];
-        for (var i = 0; i < uids.Length; i++)
+        if (uids.Length < observed.Count)
         {
-            if (observed[i].Id is not { } uid)
-            {
-                return new ReferenceVerdict.Unjudged("worker-baseline-identity", "worker のテスト識別子の欠落");
-            }
-            uids[i] = uid;
+            return new ReferenceVerdict.Unjudged("worker-baseline-identity", "worker のテスト識別子の欠落");
         }
-        if (tests.ExpectedTestIds(launch, uids).IsFailed(out var unmapped, out var ids))
+        if (derived.Value.IsFailed(out var unmapped, out var ids))
         {
             return new ReferenceVerdict.Unjudged("worker-baseline-identity", unmapped.Failure.Detail);
         }
-        if (!MatchesObserved(ids, baseline.Results, observed, deployed))
+        if (Divergence(ids, baseline.Results, observed, deployed || !launch.SelectsByUid) is { } divergence)
         {
-            return new ReferenceVerdict.Unjudged(mismatch, "元の名簿と単体ビルドのテスト識別子または名前が異なる");
+            return new ReferenceVerdict.Unjudged(mismatch, divergence);
         }
         positions = ids;
         return null;
     }
 
-    /// <summary>単体ビルドの結果が元の UID 集合と一致するか。元版同士がともに native なら表示名も照合する</summary>
-    private static bool MatchesObserved(Dictionary<string, int> ids, IReadOnlyList<NativeTestResult> results, IReadOnlyList<TestCaseInfo> observed, bool deployed) =>
-        ids.Count == results.Count && results.All(test =>
-            ids.TryGetValue(test.TestId, out var position) && (!deployed || observed[position].DisplayName == test.Name));
+    /// <summary>単体ビルドの結果と元の名簿の UID 集合の一対一の一致を妨げる最初の相違</summary>
+    /// <remarks>
+    /// 対応は識別子だけで決め、表示名は対応が決まった組の検証にだけ使う。
+    /// 同じ識別子を二度記録した結果は、件数が合っても別の UID の欠落を隠すので一致としない
+    /// </remarks>
+    /// <param name="ids">記録される識別子から元の名簿の位置への対応</param>
+    /// <param name="results">単体ビルドの記録</param>
+    /// <param name="observed">元の名簿</param>
+    /// <param name="names">対応した組の表示名も一致を求めるか。配備済みの native の名簿と、VSTest の adapter から導出した対応で真</param>
+    /// <returns>相違の説明か、一致すれば不在</returns>
+    private static string? Divergence(Dictionary<string, int> ids, IReadOnlyList<NativeTestResult> results, IReadOnlyList<TestCaseInfo> observed, bool names)
+    {
+        const string Identifiers = "元の名簿と単体ビルドのテスト識別子が異なる";
+        if (ids.Count != results.Count)
+        {
+            return Identifiers;
+        }
+
+        var recorded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var test in results)
+        {
+            if (!recorded.Add(test.TestId) || !ids.TryGetValue(test.TestId, out var position))
+            {
+                return Identifiers;
+            }
+            if (names && observed[position].DisplayName != test.Name)
+            {
+                return $"同じ識別子 {test.TestId} のテストの表示名が元の名簿の「{observed[position].DisplayName}」と単体ビルドの「{test.Name}」で異なる";
+            }
+        }
+        return null;
+    }
 
 
     /// <summary>テストの実行一回</summary>
