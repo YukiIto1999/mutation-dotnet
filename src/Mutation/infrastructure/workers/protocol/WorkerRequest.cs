@@ -53,6 +53,10 @@ public abstract record WorkerRequest
         /// <summary>発見した全テストを要求した隔離実行での名簿照合</summary>
         public bool RequireFullRoster { get; init; }
 
+        /// <summary>厳密な全件行列の途中報告を受け取る隔離実行の識別子</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? MatrixRunId { get; init; }
+
         /// <summary>同じ実行体で独立性を確認したテストだけを許す指定</summary>
         public string? IndependenceFingerprint { get; init; }
     }

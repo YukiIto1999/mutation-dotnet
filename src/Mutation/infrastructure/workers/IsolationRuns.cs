@@ -132,6 +132,11 @@ public sealed partial class IsolationRuns(
         {
             return new Attempt(init, false, total.Elapsed.TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));
         }
+        if (launch.Strict && detectionMatrix && request is { RequireFullRoster: true, AllFailures: true, MutantId: >= 0 }
+            && init.Response is WorkerResponse.Opened { SupportsUnfilteredRoster: true })
+        {
+            request = request with { MatrixRunId = Guid.NewGuid() };
+        }
 
         var run = Stopwatch.StartNew();
         var exchange = await client.SendAsync(request, deadlines.For(budgetMs), cancellation).ConfigureAwait(false);
@@ -164,16 +169,13 @@ public sealed partial class IsolationRuns(
 
         var executed = exchange.Response is WorkerResponse.RunCompleted completed
             ? completed.ExecutedTests ?? completed.CompletedTestIds?.Count ?? 0
-            : 0;
+            : exchange.Interrupted?.Count ?? 0;
+        var verdict = RunEvidence.Judge(exchange, attempt.WorkerExited, new RunExpectation(requested, detectionMatrix, plan.NoCoverageIfUnreached));
         return new IsolationOutcome(
-            RunEvidence.Judge(
-                exchange,
-                attempt.WorkerExited,
-                new RunExpectation(requested, detectionMatrix, plan.NoCoverageIfUnreached)
-            ),
+            verdict,
             executed,
             attempt.TotalMs,
-            Row(order, exchange.Response),
+            exchange.Interrupted?.Row(order, roster) ?? Row(order, verdict is MutantVerdict.Unjudged ? null : exchange.Response),
             exchange.DeadlineExpired
         )
         {

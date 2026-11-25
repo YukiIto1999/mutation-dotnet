@@ -10,6 +10,8 @@ internal static class SuiteTestEvidence
         var failed = new List<TestIndex>();
         var notRun = new List<TestIndex>();
         var missingSuites = new List<string>(missing);
+        var interrupted = new List<InterruptedMatrixRun>();
+        var missingFinal = false;
         var start = 0;
         for (var index = 0; index < suites.Length; index++)
         {
@@ -17,16 +19,18 @@ internal static class SuiteTestEvidence
             if (ids[index] is { } id && suite.Detections.TryGetValue(id, out var row))
             {
                 Append(planned, row.Planned, start);
-                if (suite.Verdicts.GetValueOrDefault(id) is MutantVerdict.Killed)
+                if (!row.MissingFinal && suite.Verdicts.GetValueOrDefault(id) is MutantVerdict.Killed)
                 {
                     Append(failed, row.Failed, start);
                 }
-                else if (row.Failed.Count > 0)
+                else if (!row.MissingFinal && row.Failed.Count > 0)
                 {
                     missingSuites.Add(suite.Name);
                 }
                 Append(notRun, row.NotRun, start);
                 missingSuites.AddRange(row.MissingSuites);
+                missingFinal |= row.MissingFinal;
+                Append(interrupted, row.InterruptedRuns, start);
             }
             else if (ids[index] is not { } observed || !NoRowRequired(suite.Verdicts.GetValueOrDefault(observed)))
             {
@@ -36,8 +40,16 @@ internal static class SuiteTestEvidence
             start += suite.Tests.Count;
         }
 
-        return new DetectionRow(planned, failed, notRun) { MissingSuites = missingSuites };
+        return new DetectionRow(planned, failed, notRun)
+        {
+            MissingSuites = missingSuites,
+            MissingFinal = missingFinal,
+            InterruptedRuns = interrupted,
+        };
     }
+
+    private static TestIndex[] Offset(IReadOnlyList<TestIndex> tests, int start) =>
+        tests.Select(test => new TestIndex(start + test.Value)).ToArray();
 
     /// <summary>実行が必要な全変異に欠落のない行が存在するか</summary>
     internal static bool Complete(TargetResult target)
@@ -61,6 +73,12 @@ internal static class SuiteTestEvidence
     /// <summary>個別 suite の連番を集約後のテスト連番に移した列の追加</summary>
     private static void Append(List<TestIndex> destination, IReadOnlyList<TestIndex> source, int start) =>
         destination.AddRange(source.Select(test => new TestIndex(start + test.Value)));
+
+    private static void Append(List<InterruptedMatrixRun> destination, IReadOnlyList<InterruptedMatrixRun> runs, int start)
+    {
+        foreach (var run in runs)
+            destination.Add(new InterruptedMatrixRun(run.RunId, Offset(run.Passed, start), Offset(run.Failed, start)));
+    }
 
     /// <summary>名前と識別子を suite で修飾した全テストの通し番号順の列</summary>
     public static List<TestCaseInfo> Tests(TargetResult[] suites)

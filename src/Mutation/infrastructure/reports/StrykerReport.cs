@@ -86,6 +86,12 @@ public static class StrykerReport
             plannedTestIds = row is null ? null : TestIds(target, row.Planned, qualify),
             notRunTestIds = row is null ? null : TestIds(target, row.NotRun, qualify),
             matrixComplete = row?.IsComplete,
+            interruptedMatrixRuns = row is not { InterruptedRuns.Count: > 0 } ? null : row.InterruptedRuns.Select(run => new
+            {
+                runId = run.RunId,
+                passedTestIds = TestIds(target, run.Passed, qualify),
+                failedTestIds = TestIds(target, run.Failed, qualify),
+            }),
             matrixMissingSuites = row is { MissingSuites.Count: > 0 } ? row.MissingSuites : null,
             testsCompleted = row is null ? (int?)null : row.Planned.Count - row.NotRun.Count,
             statusReason = StatusReason(verdict, target, row),
@@ -100,6 +106,7 @@ public static class StrykerReport
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),
             _ when row is { MissingSuites.Count: > 0 } =>
                 $"Detection matrix incomplete; missing rows from suites: {string.Join(", ", row.MissingSuites)}",
+            _ when row is { MissingFinal: true } => "Detection matrix incomplete; no final response from the isolated run",
             _ when row is { IsComplete: false } =>
                 $"Detection matrix incomplete; not run: {string.Join(", ", Names(target, row.NotRun))}",
             _ => null,
@@ -108,7 +115,7 @@ public static class StrykerReport
     /// <summary>行に含まれない、別 suite が証明した検出も残す</summary>
     private static string[] Killers(TargetResult target, DetectionRow? row, string[] witness, bool qualify)
     {
-        if (row is not { Failed.Count: > 0 })
+        if (row is not { Failed.Count: > 0 } || (row.MissingFinal && target.Suites.Count == 0))
         {
             return witness;
         }

@@ -68,8 +68,10 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
     /// <param name="expected">元の対照で発見した名簿</param>
     /// <param name="execute">照合する session の実行要求</param>
     /// <param name="explicitTests">選別前に発見した明示テストの UID</param>
+    /// <param name="stream">照合結果を待つ同じ実行の途中報告先</param>
     /// <returns>名簿の一致を確認した実行観測</returns>
-    internal PlatformRun Observe(IReadOnlyList<string> expected, Func<PlatformRun> execute, out HashSet<string>? explicitTests)
+    internal PlatformRun Observe(IReadOnlyList<string> expected, Func<PlatformRun> execute, out HashSet<string>? explicitTests,
+        PlatformMatrixStream? stream = null)
     {
         string? defect = "TUnit did not publish its pre-filter discovery roster";
         HashSet<string>? explicitIds = null;
@@ -79,10 +81,19 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
             {
                 defect = Compare(expected, discovered, ref explicitIds);
             }
+            Volatile.Read(ref stream)?.Roster(defect);
             return Task.CompletedTask;
         };
         register.Invoke(null, [capture]);
-        var run = execute();
+        PlatformRun run;
+        try
+        {
+            run = execute();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref stream, null);
+        }
         explicitTests = explicitIds;
         return defect is null ? run : run with { Faults = [.. run.Faults, defect] };
     }

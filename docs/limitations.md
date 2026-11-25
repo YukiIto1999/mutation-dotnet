@@ -56,6 +56,8 @@ README の制約事項に加えて、source から確かめられるものを置
   通常テストがすべて完了し、明示テストだけに通知がない場合は、足りない UID を同じ worker の別の要求で実行する。
   この要求では、選んだ UID と発見・完了した UID を照合し、通常テストを再実行しない。
   fixture の寿命は二つの要求にまたがるとは限らない。
+- 対応する TUnit で `strict --detection-matrix` の全件隔離実行が最終応答の前に止まると、`mutation-report.json` は、名簿を照合した後に受理できた成功・失敗を変異ごとの `interruptedMatrixRuns` に残す。`passedTestIds` と `failedTestIds` は `testFiles` の ID を参照する。失敗を載せるには、その実行で変異への到達を確認できている必要がある。
+  `runId` は隔離実行一回の識別子で、再試行は別の項目になる。ある項目にない UID の結果は不明であり、別の試行の結果で穴を埋めてはならない。途中で失敗を観測しても、それだけで `Timeout` が `Killed` に変わったり `killedBy` に加わったりはしない。全 UID の途中結果がそろっても、行列の完成には最終応答が必要である。
 - 最初の失敗での打ち切りは、xunit v2 では sink、Microsoft.Testing.Platform では失敗した UID の通知後に送る取消要求を使う。取消が間に合う前に複数の結果が届く場合がある。
   VSTest adapter は `Cancel` を使わないので、残りの被覆テストを走らせ切る。
   所在は `Mutation.Worker/platform/PlatformSession.cs` と `Mutation.Worker/vstest/VstestTestHost.cs` である。

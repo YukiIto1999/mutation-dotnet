@@ -25,28 +25,34 @@ public static class PlatformRoster
         HashSet<string>? discoveries = null;
         foreach (var update in run.Events)
         {
-            if (!roster.Contains(update.Uid))
-            {
-                throw new InvalidOperationException($"unexpected test UID '{update.Uid}' outside the baseline roster");
-            }
-            switch (update.State)
-            {
-                case "discovered" when !(discoveries ??= new(StringComparer.Ordinal)).Add(update.Uid):
-                    throw new InvalidOperationException($"duplicate test UID '{update.Uid}' in the platform roster");
-                case "discovered" or "in-progress" or "":
-                    break;
-                case "passed" or "failed" or "timed-out" or "error":
-                    AddResult(results, update);
-                    break;
-                default:
-                    throw new InvalidOperationException($"incomplete platform roster: '{update.Uid}' was '{update.State}'");
-            }
+            Record(roster, results, ref discoveries, update);
         }
         if (results.Count != expected.Count)
         {
             throw new InvalidOperationException($"missing terminal result for baseline roster UID '{expected.First(id => !results.ContainsKey(id))}'");
         }
         return results;
+    }
+
+    internal static void Record(HashSet<string> roster, Dictionary<string, PlatformEvent> results,
+        ref HashSet<string>? discoveries, PlatformEvent update)
+    {
+        if (!roster.Contains(update.Uid))
+        {
+            throw new InvalidOperationException($"unexpected test UID '{update.Uid}' outside the baseline roster");
+        }
+        switch (update.State)
+        {
+            case "discovered" when !(discoveries ??= new(StringComparer.Ordinal)).Add(update.Uid):
+                throw new InvalidOperationException($"duplicate test UID '{update.Uid}' in the platform roster");
+            case "discovered" or "in-progress" or "":
+                break;
+            case "passed" or "failed" or "timed-out" or "error":
+                AddResult(results, update);
+                break;
+            default:
+                throw new InvalidOperationException($"incomplete platform roster: '{update.Uid}' was '{update.State}'");
+        }
     }
 
     /// <summary>同じテストに二度の最終結果を許さない完了通知の記録</summary>

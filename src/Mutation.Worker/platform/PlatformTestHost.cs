@@ -108,16 +108,24 @@ public sealed partial class PlatformTestHost : ITestHost
 
     /// <summary>全件の最終結果を対照の名簿で照合する新規ホストの走査</summary>
     /// <param name="request">全テストの完了を求める隔離実行</param>
+    /// <param name="publish">専用 pipe への途中結果の通知</param>
     /// <returns>名簿の一致を確認した判定</returns>
-    internal WorkerResponse RunAll(WorkerRequest.Run request) => stuck is null
-        ? Execute(request, null)
-        : new WorkerResponse.Failed(stuck);
+    internal WorkerResponse RunAll(WorkerRequest.Run request, Action<WorkerResponse.MatrixBatch> publish)
+    {
+        if (stuck is not null) return new WorkerResponse.Failed(stuck);
+        if (request.MatrixRunId is not { } id) return Execute(request, null);
+        var active = Environment.GetEnvironmentVariable(InjectionContract.ActiveEnvironmentVariable);
+        if (!request.AllFailures || request.MutantId < 0 || active != request.MutantId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            return new WorkerResponse.Failed("matrix receipts require the requested preactivated mutant");
+        return Execute(request, null, new PlatformMatrixStream(id, request.TestIds, accessor, publish));
+    }
 
     /// <summary>活性化した変異の実行観測</summary>
     /// <param name="request">判定に必要な証拠の指定</param>
     /// <param name="selection">テストの選択。全件走査では不在</param>
+    /// <param name="stream">同じ活性化区間の途中結果の報告先</param>
     /// <returns>実行の判定</returns>
-    private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection)
+    private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection, PlatformMatrixStream? stream = null)
     {
         var stopwatch = Stopwatch.StartNew();
         if (!HostEnvironment.IsPreactivated)
@@ -126,10 +134,10 @@ public sealed partial class PlatformTestHost : ITestHost
         }
 
         var run = nativeRoster is not null && request.RequireFullRoster
-            ? FullSession(request.TestIds, !request.AllFailures)
+            ? FullSession(request.TestIds, !request.AllFailures, stream)
             : Session(selection, stopAtFirstFailure: !request.AllFailures);
         var tripped = accessor.TakeHitLimitTripped();
-        var reached = accessor.TakeReached();
+        var reached = accessor.TakeReached() || stream?.Reached == true;
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(-1, long.MaxValue);
@@ -151,7 +159,9 @@ public sealed partial class PlatformTestHost : ITestHost
             Observe(observation, platformEvent, tripped);
         }
 
-        return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
+        var response = RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
+        return stream is not null && response is WorkerResponse.RunCompleted final
+            ? final with { MatrixRunId = request.MatrixRunId } : response;
     }
 
     /// <inheritdoc />
@@ -214,11 +224,12 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>実行対象の絞り込み前の名簿を照合する全件 session</summary>
     /// <param name="expected">元の対照の名簿</param>
     /// <param name="stopAtFirstFailure">要求した UID の失敗を観測した時点で残りを打ち切るか</param>
+    /// <param name="stream">選択前の名簿を照合した最初の session の途中報告先</param>
     /// <returns>発見と実行の双方で帰属を確認するための観測</returns>
-    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure)
+    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure, PlatformMatrixStream? stream = null)
     {
         var roster = nativeRoster!;
-        var run = roster.Observe(expected, () => Session(null, stopAtFirstFailure), out var missing);
+        var run = roster.Observe(expected, () => Session(null, stopAtFirstFailure, stream), out var missing, stream);
         if (missing is null || run.Stuck || run.Faults.Count != 0 || (stopAtFirstFailure && run.Events.Any(update => update.IsFailure)))
         {
             return run;
@@ -247,9 +258,9 @@ public sealed partial class PlatformTestHost : ITestHost
     }
 
     /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
-    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure)
+    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null)
     {
-        var run = PlatformSession.Run(entryPoint, commonArguments, tests, stopAtFirstFailure);
+        var run = PlatformSession.Run(entryPoint, commonArguments, tests, stopAtFirstFailure, stream);
         if (run.Stuck)
         {
             stuck = "以前の実行でテスト実行体が終わらず自 process に残っているため、このホストでは実行できない";

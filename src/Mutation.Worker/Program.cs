@@ -115,7 +115,7 @@ WorkerResponse RunMutant(WorkerRequest.Run run)
     if (run.RequireFullRoster
         && target is PlatformTestHost { SupportsUnfilteredRoster: true } platform)
     {
-        return platform.RunAll(run);
+        return platform.RunAll(run, batch => writer.WriteLine(JsonSerializer.Serialize<WorkerResponse>(batch, serializer)));
     }
     if (run.RequireFullRoster && target.Discover().Count != run.TestIds.Count)
     {

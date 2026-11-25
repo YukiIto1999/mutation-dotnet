@@ -101,6 +101,32 @@ jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and (.[0].kill
 scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 4 ]]
 echo 'ok: first-failure used the pre-filter roster and attributed the actual failure without a separate mutant discovery'
 
+cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
+public class Suite {
+    [Test] public async Task Finished() => await Assert.That(Calc.Limit(4, 0)).IsEqualTo(4);
+    [Test, DependsOn(nameof(Finished))]
+    public async Task Early_failure() => await Assert.That(Calc.Limit(3, 1)).IsEqualTo(4);
+    [Test, DependsOn(nameof(Early_failure), ProceedOnFailure = true)]
+    public async Task Never_finishes_on_mutant() {
+        if (Calc.Limit(3, 1) != 4) await Task.Delay(Timeout.InfiniteTimeSpan);
+    }
+}
+CS
+rc=0; dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
+  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
+  --mode strict --detection-matrix --output "$out/interrupted" || rc=$?
+[[ $rc == 3 ]]
+jq -e '
+  ([.testFiles[].tests[]] | INDEX(.id)) as $tests |
+  def names: map($tests[.].name);
+  .run.complete==false and ([.files[].mutants[]] | length==1 and (.[0] |
+    .status=="Timeout" and .killedBy==[] and .matrixComplete==false and .testsCompleted==2 and
+    (.notRunTestIds | names)==["Never_finishes_on_mutant"] and
+    (.interruptedMatrixRuns | length==2 and (map(.runId) | unique | length)==2 and
+      all(.[]; (.passedTestIds | names)==["Finished"] and (.failedTestIds | names)==["Early_failure"]))
+  ))' "$out/interrupted/reports/mutation-report.json" >/dev/null
+echo 'ok: the failed UID and prior pass survived both worker deadlines without completing the stalled case'
+
 cat >"$root/Frameworks.Target/Calc.cs" <<'CS'
 public static class Calc
 {

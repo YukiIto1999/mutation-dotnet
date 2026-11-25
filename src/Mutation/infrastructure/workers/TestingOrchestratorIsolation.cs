@@ -31,7 +31,12 @@ public sealed partial class TestingOrchestrator
         var outcome = await isolationRuns.RunAsync(plan, cancellation).ConfigureAwait(false);
         if (outcome.DeadlineExpired && !cancellation.IsCancellationRequested)
         {
+            var first = outcome.Detection;
             outcome = await adjudication.AdjudicateAsync(plan, cancellation).ConfigureAwait(false);
+            if (first is { InterruptedRuns.Count: > 0 } && outcome.Detection is { } last)
+            {
+                outcome = outcome with { Detection = last with { InterruptedRuns = [.. first.InterruptedRuns, .. last.InterruptedRuns] } };
+            }
         }
 
         RecordIsolated(plan, outcome, tally, cancellation);
@@ -54,7 +59,7 @@ public sealed partial class TestingOrchestrator
                 kill.ExecutedTests + outcome.ExecutedTests,
                 kill.ElapsedMs + outcome.ElapsedMs,
                 isolated: true,
-                DetectionRows.Merge(kill.Row, outcome.Detection!)
+                outcome.Detection is { MissingFinal: true } partial ? partial : DetectionRows.Merge(kill.Row, outcome.Detection!)
             );
             return;
         }

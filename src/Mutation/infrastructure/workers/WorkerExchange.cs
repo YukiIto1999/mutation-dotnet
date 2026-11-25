@@ -10,4 +10,7 @@ public sealed record WorkerExchange(WorkerResponse? Response, IReadOnlyList<stri
 {
     /// <summary>要求された証跡を保存できなかった理由</summary>
     internal string? EvidenceFailure { get; init; }
+
+    /// <summary>最終応答のない一実行で受理済みの途中結果</summary>
+    internal MatrixReceipts? Interrupted { get; init; }
 }

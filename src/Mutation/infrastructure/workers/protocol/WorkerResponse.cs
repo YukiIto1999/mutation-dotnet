@@ -9,6 +9,7 @@ namespace Mutation.Protocol;
 [JsonDerivedType(typeof(Discovered), "discovered")]
 [JsonDerivedType(typeof(Baselined), "baselined")]
 [JsonDerivedType(typeof(RunCompleted), "run")]
+[JsonDerivedType(typeof(MatrixBatch), "matrix-batch")]
 [JsonDerivedType(typeof(Done), "done")]
 public abstract record WorkerResponse
 {
@@ -69,7 +70,20 @@ public abstract record WorkerResponse
     {
         /// <summary>実際のテスト実行体による独立性の照合結果</summary>
         public string? IndependenceFingerprint { get; init; }
+
+        /// <summary>途中結果との照合を要求された隔離実行の識別子</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? MatrixRunId { get; init; }
     }
+
+    /// <summary>照合済みの選別前名簿に属する一通知分の途中結果</summary>
+    /// <param name="RunId">要求した隔離実行の識別子</param>
+    /// <param name="PassedIds">成功した UID</param>
+    /// <param name="FailedIds">失敗した UID</param>
+    /// <param name="Reached">通知受理時までの変異への到達</param>
+    /// <param name="Fault">先行する途中結果の帰属を取り消す異常</param>
+    public sealed record MatrixBatch(Guid RunId, IReadOnlyList<string> PassedIds, IReadOnlyList<string> FailedIds,
+        bool? Reached, string? Fault = null) : WorkerResponse;
 
     /// <summary>exit に応える終了の受理</summary>
     public sealed record Done : WorkerResponse;

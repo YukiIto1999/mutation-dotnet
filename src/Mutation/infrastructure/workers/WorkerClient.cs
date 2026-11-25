@@ -154,6 +154,24 @@ public sealed partial class WorkerClient : IDisposable
             stop = "broken-pipe";
         }
 
+        if (stop is null && request is WorkerRequest.Run { MatrixRunId: { } runId } run)
+        {
+            return await ReadMatrixAsync(runId, run.TestIds, seq, timeout, writer, cancellation).ConfigureAwait(false);
+        }
+
+        return await ReadFinalAsync(seq, timeout, writer, stop, cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>途中通知を伴わない worker の最終応答</summary>
+    /// <param name="seq">要求完了の目印に対応する連番</param>
+    /// <param name="timeout">応答を待つ上限</param>
+    /// <param name="writer">証跡を保存する場合の書き込み口</param>
+    /// <param name="stop">送信時に接続を失った場合の停止理由</param>
+    /// <param name="cancellation">worker を停止する取り消しの要求</param>
+    /// <returns>応答または停止の観測を含む交換結果</returns>
+    private async Task<WorkerExchange> ReadFinalAsync(int seq, TimeSpan timeout, StreamWriter? writer, string? stop,
+        CancellationToken cancellation)
+    {
         string? line = null;
         var expired = false;
         if (stop is null)

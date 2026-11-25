@@ -31,7 +31,10 @@ public static class PlatformSession
         IReadOnlyList<string> arguments,
         IReadOnlyList<DiscoveredTest>? tests,
         bool stopAtFirstFailure
-    )
+    ) => Run(entryPoint, arguments, tests, stopAtFirstFailure, null);
+
+    internal static PlatformRun Run(MethodInfo entryPoint, IReadOnlyList<string> arguments,
+        IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream)
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -43,13 +46,14 @@ public static class PlatformSession
         {
             using var channel = PlatformChannel.Accept(listener, server.Gone);
             channel.Initialize();
-            Execute(channel, tests, stopAtFirstFailure, events, faults);
+            Execute(channel, tests, stopAtFirstFailure, events, faults, stream);
 
             channel.Notify("exit", null);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or SocketException or JsonException)
         {
             faults.Add(exception.Message);
+            stream?.Fault(exception.Message);
         }
         finally
         {
@@ -79,8 +83,9 @@ public static class PlatformSession
     /// <param name="stopAtFirstFailure">失敗の通知を受けた要求の打ち切り</param>
     /// <param name="events">実行時のテスト通知の記録先</param>
     /// <param name="faults">判定に使えない応答の記録先</param>
+    /// <param name="stream">全件行列を要求した隔離実行の途中報告先</param>
     private static void Execute(PlatformChannel channel, IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure,
-        List<PlatformEvent> events, List<string> faults)
+        List<PlatformEvent> events, List<string> faults, PlatformMatrixStream? stream)
     {
         var runId = Guid.NewGuid().ToString();
         var parameters = new JsonObject { ["runId"] = runId };
@@ -99,6 +104,7 @@ public static class PlatformSession
         if (reply.Error is { } error && !(canceled && IsCancellation(error)))
         {
             faults.Add($"server mode でのテストの実行の要求が失敗した: {error}");
+            stream?.Fault(faults[^1]);
         }
 
         void Receive(JsonElement notification)
@@ -106,8 +112,10 @@ public static class PlatformSession
             if (!PlatformNodes.MatchesRequest(notification, runId))
             {
                 faults.Add("test update does not belong to the active platform run");
+                stream?.Fault(faults[^1]);
                 return;
             }
+            var start = events.Count;
             foreach (var update in PlatformNodes.ReadEvents(notification, includeRoster: tests is null))
             {
                 events.Add(update);
@@ -117,6 +125,7 @@ public static class PlatformSession
                     canceled = true;
                 }
             }
+            stream?.Frame(events, start);
         }
     }
 
