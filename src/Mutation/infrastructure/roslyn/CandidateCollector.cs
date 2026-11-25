@@ -33,7 +33,7 @@ public static class CandidateCollector
 
     /// <summary>明示指定で利用できる演算子の全件</summary>
     internal static IReadOnlyList<IMutationOperator> AvailableOperators { get; } =
-        [.. DefaultOperators, new CopyOmissionMutator(), new KeySelectorMutator()];
+        [.. DefaultOperators, new CopyOmissionMutator(), new KeySelectorMutator(), new CancellationForwardingMutator()];
 
     /// <summary>指定した名前に対応する演算子の登録順の列挙</summary>
     /// <param name="names">明示した演算子の名前の列</param>

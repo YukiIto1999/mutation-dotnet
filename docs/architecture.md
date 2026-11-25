@@ -71,6 +71,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、末尾の `yield break`、必要な戻り値や確定代入を失う編集は対象外 |
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
 | `KeySelectorMutator`（明示指定） | `Enumerable.ToLookup`、`ToDictionary`、`GroupBy`、`OrderBy`、`ThenBy` と両降順版の `keySelector` で、`KeyValuePair` の `p.Value.Member` を `p.Key` に替える。nullable 注釈まで同じ型で、変換を伴わない場合に限る。要素選択、独自メソッド、`IQueryable` は対象外 |
+| `CancellationForwardingMutator`（明示指定） | メソッドや delegate の呼び出しで、`CancellationToken` 型の値引数を同じ型の値引数へ直接渡す位置だけを `global::System.Threading.CancellationToken.None` に替える。取消通知の転送漏れを検査し、参照渡しや getter 呼び出し、同名の独自型は変えない |
 
 演算子ごとの振る舞いは `tests/Mutation.Tests/mutating/` の `BinaryOperatorMutatorFacts.cs`、`RelationalPatternMutatorFacts.cs`、`ExpandedOperatorFacts.cs`、`MethodBodyNullifierFacts.cs` などが固定する。
 
