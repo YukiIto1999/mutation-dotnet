@@ -150,7 +150,7 @@ public sealed class XunitTestHost : ITestHost
     /// <summary>テストコレクション間の同期を増やさず、台帳への通知だけを直列化する</summary>
     private sealed class SerializedSink(IMessageSink target) : IMessageSink
     {
-        private readonly Lock gate = new();
+        private readonly object gate = new();
 
         public bool OnMessage(IMessageSinkMessage message)
         {

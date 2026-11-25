@@ -6,7 +6,7 @@ namespace Mutation.Worker;
 internal sealed class PlatformMatrixStream(Guid runId, IReadOnlyList<string> expected, SwitchAccessor accessor,
     Action<WorkerResponse.MatrixBatch> publish)
 {
-    private readonly Lock gate = new();
+    private readonly object gate = new();
     private readonly HashSet<string> roster = expected.ToHashSet(StringComparer.Ordinal);
     private readonly Dictionary<string, PlatformEvent> terminals = new(StringComparer.Ordinal);
     private HashSet<string>? discoveries;

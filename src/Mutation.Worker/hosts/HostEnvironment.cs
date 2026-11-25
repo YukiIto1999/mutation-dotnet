@@ -46,7 +46,11 @@ public static class HostEnvironment
     {
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
         var entry = assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
-        Assembly.SetEntryAssembly(assembly);
+        if (typeof(Assembly).GetMethod("SetEntryAssembly", BindingFlags.Public | BindingFlags.Static, [typeof(Assembly)]) is not { } setEntry)
+        {
+            throw new PlatformNotSupportedException("MTP worker execution requires a runtime with Assembly.SetEntryAssembly; the tool runtime cannot substitute for the test runtime");
+        }
+        setEntry.Invoke(null, [assembly]);
         return entry;
     }
 

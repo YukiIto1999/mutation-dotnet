@@ -10,7 +10,7 @@ cp "$fixture/Directory.Build.props" "$root/"; printf '<Project/>\n' >"$root/Dire
 for p in Oracle.Target Oracle.Target.Tests; do cp "$fixture/$p/$p.csproj" "$root/$p/"; done
 cd "$root"; git init -q
 printf 'bin/\nobj/\n' >.gitignore
-printf '<Project><ItemGroup><None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest"/></ItemGroup></Project>\n' > Directory.Build.targets
+printf '<Project><ItemGroup><None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest"/><RuntimeHostConfigurationOption Include="Oracle.CollectionGate" Value="true"/></ItemGroup></Project>\n' > Directory.Build.targets
 sut=Oracle.Target/Oracle.Target.csproj; suite=Oracle.Target.Tests/Oracle.Target.Tests.csproj
 original='public static class Calculator { public static int Combine(int a,int b) => a + b; }'
 printf '%s\n' "$original" >Oracle.Target/Calculator.cs
@@ -20,6 +20,7 @@ public static class Rendezvous {
     private static readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static int count;
     public static Task Meet() {
+        Assert.True(AppContext.TryGetSwitch("Oracle.CollectionGate", out var on) && on);
         if (Interlocked.Increment(ref count) == 2) ready.SetResult();
         return ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }

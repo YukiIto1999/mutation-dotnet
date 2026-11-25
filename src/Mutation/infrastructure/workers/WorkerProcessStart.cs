@@ -20,9 +20,10 @@ public sealed partial class WorkerClient
         {
             ConfigureMount(start, launch, mount);
         }
-        if (platform)
+        var runtimeConfig = Path.ChangeExtension(launch.TestAssemblyPath, ".runtimeconfig.json");
+        if (platform || File.Exists(runtimeConfig))
         {
-            Add(start, "exec", "--runtimeconfig", Path.ChangeExtension(launch.TestAssemblyPath, ".runtimeconfig.json"));
+            Add(start, "exec", "--runtimeconfig", runtimeConfig);
             if (mount is not null)
             {
                 Add(start, "--depsfile", Path.ChangeExtension(launch.TestAssemblyPath, ".deps.json"));
@@ -34,10 +35,6 @@ public sealed partial class WorkerClient
             start.ArgumentList.Add("--test-deployment");
         }
         Add(start, "--request-handle", requestHandle, "--response-handle", responseHandle, "--results-directory", launch.ResultsDirectory);
-        if (!platform)
-        {
-            start.Environment["DOTNET_TieredPGO"] = "0";
-        }
         if (host.PipeEnvironment is { } pipe)
         {
             start.Environment[pipe.Key] = pipe.Value;

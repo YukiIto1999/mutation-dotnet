@@ -134,7 +134,7 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
     /// <summary>同じテスト文脈を引き継いだ複数の task が通過した変異</summary>
     internal sealed class ContextHits
     {
-        private readonly Lock gate = new();
+        private readonly object gate = new();
         private HashSet<int>? hits;
         private HashSet<int>? statics;
         private long probes;
