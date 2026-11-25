@@ -154,6 +154,8 @@ public static class CandidateCollector
                 when !swap.AllowsExpressionHazard && MutationContexts.HasExpressionHazard(swap.Expression) =>
                 "expression-hazard",
             MutationCandidate.ExpressionSwap { SourceOnlyReason: { } reason } => reason,
+            MutationCandidate.ExpressionSwap swap when LiteralReadRemoval.RequiresSource(swap, model) =>
+                "last-variable-read",
             MutationCandidate.ExpressionSwap => null,
             MutationCandidate.StatementSwap swap when MutationContexts.IsForbidden(swap.Statement, model) =>
                 "forbidden-context",
