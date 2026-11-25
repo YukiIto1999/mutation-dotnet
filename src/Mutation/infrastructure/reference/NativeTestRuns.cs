@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Mutation.Application;
 using Mutation.Domain;
+using Mutation.Infrastructure.Dotnet;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
@@ -47,7 +48,7 @@ public sealed class NativeTestRuns : INativeTestRuns
         var workingDirectory = launch.Runner == NativeRunner.TestingPlatformApplication
             ? Path.GetDirectoryName(launch.TargetPath) ?? "."
             : Path.GetDirectoryName(launch.TestProject) ?? ".";
-        using var pipes = launch.Runner == NativeRunner.TestingPlatformApplication ? MtpPipeDirectory.CreateIfNeeded() : null;
+        using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.Runner);
         var exit = await ChildProcesses
             .RunDotnetAsync(arguments, workingDirectory, timeout, cancellation, pipes?.EnvironmentEntry)
             .ConfigureAwait(false);

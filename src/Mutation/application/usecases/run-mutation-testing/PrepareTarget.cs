@@ -92,7 +92,7 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
             var location = inspection.Locate(project);
             located[project] = location.IsFailed(out var failed, out var found)
                 ? failed
-                : Result.Succeeded(new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph));
+                : Result.Succeeded(new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph) { TestRunner = found.TestRunner });
         }
 
         return located;
@@ -113,4 +113,8 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
 /// <param name="Sut">対象 project の csc 呼び出し</param>
 /// <param name="TestAssembly">テスト assembly の実行時 path</param>
 /// <param name="Graph">対象とテストと、それらが参照する project の入力</param>
-public sealed record PreparedProject(TargetProjects Projects, CscInvocation Sut, string TestAssembly, TargetGraph Graph);
+public sealed record PreparedProject(TargetProjects Projects, CscInvocation Sut, string TestAssembly, TargetGraph Graph)
+{
+    /// <summary>テスト assembly を生成した評価の起動方式</summary>
+    internal NativeRunner? TestRunner { get; init; }
+}

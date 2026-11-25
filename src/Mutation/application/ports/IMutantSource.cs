@@ -37,6 +37,9 @@ public abstract record PreparedTarget(
     CandidateSelection? Selection
 )
 {
+    /// <summary>テスト assembly を生成した評価の起動方式</summary>
+    internal NativeRunner? TestRunner { get; init; }
+
     /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
     public CscInvocation? Subject { get; init; }
 

@@ -44,7 +44,7 @@ public static class TargetLocation
             build.References,
             build.UncapturedProjects
         );
-        return Result.Succeeded(new LocatedTarget(pair.Sut.Invocation, pair.TestAssembly, graph));
+        return Result.Succeeded(new LocatedTarget(pair.Sut.Invocation, pair.TestAssembly, graph) { TestRunner = pair.Test.TestRunner });
     }
 
     /// <summary>元の対照で読み込む DLL と変異を生成するコンパイラ出力との内容照合</summary>

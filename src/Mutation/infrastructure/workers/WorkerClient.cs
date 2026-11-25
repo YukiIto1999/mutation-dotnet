@@ -96,6 +96,10 @@ public sealed partial class WorkerClient : IDisposable
         startInfo.ArgumentList.Add(resultsDirectory);
         // 短命な run を繰り返す worker では PGO の計装が JIT の固定費を増やす側に働く(cold full-suite 実測 16.7s → 12.8s)
         startInfo.Environment["DOTNET_TieredPGO"] = "0";
+        if (host.PipeEnvironment is { } pipe)
+        {
+            startInfo.Environment[pipe.Key] = pipe.Value;
+        }
         if (environment is not null)
         {
             foreach (var (key, value) in environment)

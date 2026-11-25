@@ -17,6 +17,9 @@ public sealed record WorkerLaunchPlan(
     bool Original = false
 )
 {
+    /// <summary>テスト実行体に固有の起動環境を選ぶビルド時の起動方式</summary>
+    internal NativeRunner? TestRunner { get; init; }
+
     /// <summary>同一ターゲットの不活性対照に基づく隔離ワーカーの初期メモリ見積もり</summary>
     internal long? CompletedHostPeakBytes { get; init; }
 }

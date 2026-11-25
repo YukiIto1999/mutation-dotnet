@@ -1,6 +1,7 @@
 using System.Text;
+using Mutation.Domain;
 
-namespace Mutation.Infrastructure.Reference;
+namespace Mutation.Infrastructure.Dotnet;
 
 /// <summary>長い一時 path を使う環境で MTP の Unix domain socket だけを収める走行専用 directory</summary>
 internal sealed class MtpPipeDirectory : IDisposable
@@ -21,10 +22,11 @@ internal sealed class MtpPipeDirectory : IDisposable
 
     /// <summary>MTP の pipe の既定 path が長すぎる Unix でだけ専用 directory を作る</summary>
     /// <remarks>明示された MTP の pipe の directory とプロセスの TMPDIR は変更しない</remarks>
+    /// <param name="runner">テスト assembly を生成した評価で選んだ実行方式</param>
     /// <returns>走行終了時に除去する専用 directory</returns>
-    public static MtpPipeDirectory? CreateIfNeeded()
+    public static MtpPipeDirectory? CreateIfNeeded(NativeRunner? runner)
     {
-        if (OperatingSystem.IsWindows()
+        if (runner != NativeRunner.TestingPlatformApplication || OperatingSystem.IsWindows()
             || Environment.GetEnvironmentVariable(EnvironmentVariable) is not null
             || Encoding.UTF8.GetByteCount(Path.GetTempPath()) <= MaxTempDirectoryBytes)
         {

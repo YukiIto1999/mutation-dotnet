@@ -162,4 +162,20 @@ EOF
 }
 
 tunit 1.53.0 2.2.3
-tunit 1.76.0 2.5.1
+if [[ $(uname -s) == Linux ]]; then
+  (
+    export TMPDIR="$work/temporary-directory-for-testing-platform-where-the-default-unix-domain-socket-path-exceeds-the-platform-limit"
+    mkdir -p "$TMPDIR"
+    XDG_RUNTIME_DIR=$(mktemp -d /tmp/mtp.XXXXXXXX)
+    export XDG_RUNTIME_DIR
+    trap 'rm -rf -- "$XDG_RUNTIME_DIR"' EXIT
+    unset TESTINGPLATFORM_PIPE_DIRECTORY
+    tunit 1.76.0 2.5.1
+    if compgen -G "$XDG_RUNTIME_DIR/mtp-*" >/dev/null; then
+      echo "MTP socket directory survived its run" >&2
+      exit 1
+    fi
+  )
+else
+  tunit 1.76.0 2.5.1
+fi

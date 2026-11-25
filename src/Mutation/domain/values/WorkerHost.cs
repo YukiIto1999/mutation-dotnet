@@ -11,4 +11,7 @@ public sealed record WorkerHost(string ExecutablePath, string DllPath)
 {
     /// <summary>指定された走行だけのプロトコル証跡の保存先</summary>
     public string? EvidenceDirectory { get; init; }
+
+    /// <summary>子 process にだけ渡す MTP 通信用の一時設定</summary>
+    internal KeyValuePair<string, string>? PipeEnvironment { get; init; }
 }

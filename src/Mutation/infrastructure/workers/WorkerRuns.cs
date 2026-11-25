@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Infrastructure.Dotnet;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Workers;
@@ -23,6 +24,8 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
         CancellationToken cancellation
     )
     {
+        using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
+        launch = WithPipes(launch, pipes);
         var original = launch with { MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)!, Original = true };
         var control = await ObservePassingAsync(original, concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
         if (control.IsFailed(out var originalFailure, out var originalProfile))
@@ -79,7 +82,16 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
         ExecutionControl control
     )
     {
+        using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
+        launch = WithPipes(launch, pipes);
         using var orchestrator = new TestingOrchestrator(launch, roster, progress, detectionMatrix, RunDeadlines.Standard);
         return await orchestrator.ExecuteAsync(plans, concurrency, control).ConfigureAwait(false);
     }
+
+    /// <summary>指定のある場合だけ子 worker の起動に渡す MTP の通信先</summary>
+    /// <param name="launch">ビルド結果に対応する起動条件</param>
+    /// <param name="pipes">この基準観測か変異検査の間に限る通信先</param>
+    /// <returns>worker の子孫まで同じ通信先を使う起動条件</returns>
+    private static WorkerLaunchPlan WithPipes(WorkerLaunchPlan launch, MtpPipeDirectory? pipes) =>
+        pipes is null ? launch : launch with { Host = launch.Host with { PipeEnvironment = pipes.EnvironmentEntry } };
 }

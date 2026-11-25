@@ -88,7 +88,7 @@ public sealed class MutationSource(
                 selection,
                 changes,
                 impact
-            ) { Subject = value.Sut }
+            ) { Subject = value.Sut, TestRunner = value.TestRunner }
         );
     }
 
