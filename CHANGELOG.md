@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Instrumentation preserves compilation order across partial types. Source generators see the SDK's global and per-file analyzer options, including metadata on additional files.
 - Source replay reads MSBuild evaluation events instead of constructing a second full binlog tree to verify ignored inputs. Truncated or ambiguous output-path evidence cannot authorize an omission.
 - For a successful single-source SDK build, `reference` and `run` select the target and test assemblies from evaluation and compiler events without loading the entire build log into memory. Both builds and their native tests still run; a missing successful build end is not evidence of a usable assembly.
+- `reference --list` and `reference --mutant KEY` accept `--document PATH` to enumerate candidates in just one copied target source file, without restricting compilation or test execution.
 - A failed emit now preserves compiler diagnostics and unnamed syntax trees in `failed-sources` instead of attempting to overwrite the directory.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
 - Explicit target framework selection runs inside the SDK build rather than starting a separate `dotnet msbuild` for each suite.

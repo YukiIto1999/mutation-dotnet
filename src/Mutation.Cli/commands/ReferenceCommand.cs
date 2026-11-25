@@ -33,10 +33,11 @@ public static class ReferenceCommand
     /// <param name="timeout">子 process ごとの期限の秒数</param>
     /// <param name="keepWorkspace">走行後の作業 directory の保持</param>
     /// <param name="operators">列挙する演算子名のカンマ区切りの列</param>
+    /// <param name="document">候補を列挙する一つのソースファイル。相対パスの基点は変異対象 project の directory</param>
     /// <returns>一覧と検出は 0、未検出は 2、未判定は 3、コンパイル不能は 4、不正な入力や準備失敗は 1</returns>
     public static async Task<int> Run(string project, string testProject, bool list = false, string? mutant = null,
         string configuration = "Debug", string? framework = null, string output = ".mutation-output", string[]? root = null,
-        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false, string[]? operators = null)
+        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false, string[]? operators = null, string? document = null)
     {
         var problem = (list, mutant) switch
         {
@@ -52,11 +53,16 @@ public static class ReferenceCommand
             return 1;
         }
 
+        var projectPath = Path.GetFullPath(project);
         return await ExecuteAsync(new ReferenceRequest(
-            new TargetProjects(Path.GetFullPath(project), Path.GetFullPath(testProject), configuration, framework),
+            new TargetProjects(projectPath, Path.GetFullPath(testProject), configuration, framework),
             root is null ? [] : Array.ConvertAll(root, Path.GetFullPath),
             workspace is null ? null : Path.GetFullPath(workspace), Path.GetFullPath(output), mutant,
-            testUid ?? [], TimeSpan.FromSeconds(timeout), keepWorkspace) { Operators = operators }).ConfigureAwait(false);
+            testUid ?? [], TimeSpan.FromSeconds(timeout), keepWorkspace)
+        {
+            Operators = operators,
+            SelectedDocument = document is null ? null : Path.GetFullPath(document, Path.GetDirectoryName(projectPath)!),
+        }).ConfigureAwait(false);
     }
 
     /// <summary>基準経路の実行と結果の表示</summary>
