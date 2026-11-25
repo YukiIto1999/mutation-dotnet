@@ -141,8 +141,9 @@ public sealed class RunMutationTesting(
         {
             EvidencePath = layout.EvidencePath,
             ExecutionPolicy = request.Execution.Policy,
+            DetectionMatrixRequested = request.Execution.DetectionMatrix,
         };
-        result = SuiteAggregation.Merge(result, RunTargets.Groups(request.Targets), request.Execution.DetectionMatrix);
+        result = SuiteAggregation.Merge(result, RunTargets.Groups(request.Targets));
         reports.Write(result, ReportRoot(request.Targets), layout.ReportsDirectory);
         if (request.Checkpoint is { } checkpoint && !result.IsInterrupted && checkpoint.Finish() is { } failure)
         {

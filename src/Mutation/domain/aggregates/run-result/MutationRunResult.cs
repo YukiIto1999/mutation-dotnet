@@ -12,6 +12,9 @@ public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, Ph
     /// <summary>判定に用いた実行方式。review の選択結果は strict の全名簿の結果と区別する</summary>
     public string? ExecutionPolicy { get; init; }
 
+    /// <summary>変異の判定だけでなく、各テストの成否を求めた走行</summary>
+    public bool DetectionMatrixRequested { get; init; }
+
     /// <summary>判定まで到達した対象の結果</summary>
     public IEnumerable<TargetResult> Completed =>
         Outcomes.OfType<TargetOutcome.Completed>().Select(outcome => outcome.Result);
@@ -72,9 +75,9 @@ public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, Ph
     public IEnumerable<TargetResult> IncompleteSuites =>
         Completed.SelectMany(target => target.Suites).Where(suite => suite.UnjudgedCount > 0);
 
-    /// <summary>完全行列を求めたが、suite の実行証跡が欠けた対象</summary>
-    public IEnumerable<TargetResult> IncompleteSuiteMatrices => Completed.Where(
-        target => target.Suites.Count > 0 && target.Detections.Values.Any(row => !row.IsComplete));
+    /// <summary>要求した検出行列の証拠が欠けた対象。単独の suite も含む</summary>
+    public IEnumerable<TargetResult> IncompleteSuiteMatrices =>
+        DetectionMatrixRequested ? Completed.Where(target => !SuiteTestEvidence.Complete(target)) : [];
 
     /// <summary>未判定か suite の証拠の欠落がある走行</summary>
     public bool HasIncompleteResults => UnjudgedCount > 0 || IncompleteSuites.Any() || IncompleteSuiteMatrices.Any();

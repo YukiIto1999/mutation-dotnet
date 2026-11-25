@@ -53,9 +53,8 @@ public sealed class SuiteAggregationFacts
         var first = Suite("Unit", 4, new MutantVerdict.Survived());
         var failure = new TargetOutcome.Failed("Integration", new PipelineFailure.WorkerFailed("crash"), 0);
         var run = SuiteAggregation.Merge(
-            new MutationRunResult([new TargetOutcome.Completed(first), failure], new PhaseTimings(0, 0, 0, 0, 0, 0)),
-            [new SuiteGroup("Target", [0, 1])],
-            detectionMatrix: true
+            new MutationRunResult([new TargetOutcome.Completed(first), failure], new PhaseTimings(0, 0, 0, 0, 0, 0)) { DetectionMatrixRequested = true },
+            [new SuiteGroup("Target", [0, 1])]
         );
         var target = run.Completed.Single();
 
@@ -140,6 +139,24 @@ public sealed class SuiteAggregationFacts
         await Assert.That(run.IsComplete).IsFalse();
     }
 
+    /// <summary>単独の suite の時間超過は判定を確定しても、不在の行や未観測セルを確定しない検査</summary>
+    [Test]
+    public async Task Timeout_is_a_verdict_but_not_a_completed_detection_matrix()
+    {
+        var partial = new DetectionRow([new(0)], [], [new(0)]);
+        foreach (var row in new DetectionRow?[] { partial, null })
+        {
+            var target = Suite("Async", 1, new MutantVerdict.TimedOut(), row);
+            var verdictOnly = new MutationRunResult([new TargetOutcome.Completed(target)], new(0, 0, 0, 0, 0, 0));
+            var matrix = verdictOnly with { DetectionMatrixRequested = true };
+            await Assert.That(verdictOnly.IsComplete).IsTrue();
+            await Assert.That(matrix.IsComplete).IsFalse();
+            await Assert.That(matrix.IncompleteSuiteMatrices.Single().Name).IsEqualTo("Async");
+            await Assert.That(matrix.DetectedCount).IsEqualTo(1);
+            await Assert.That(matrix.UnjudgedCount).IsEqualTo(0);
+        }
+    }
+
     /// <summary>同じ変異を異なる連番で観測した一件の結果</summary>
     private static TargetResult Suite(string name, int id, MutantVerdict verdict, DetectionRow? row = null)
     {
@@ -156,8 +173,8 @@ public sealed class SuiteAggregationFacts
     /// <summary>二件の suite を同じ compile の候補として束ねる検査入口</summary>
     private static MutationRunResult Merge(TargetResult a, TargetResult b, bool detectionMatrix = false) =>
         SuiteAggregation.Merge(
-            new MutationRunResult([new TargetOutcome.Completed(a), new TargetOutcome.Completed(b)], new PhaseTimings(0, 0, 0, 0, 0, 0)),
-            [new SuiteGroup("Target", [0, 1])],
-            detectionMatrix
+            new MutationRunResult([new TargetOutcome.Completed(a), new TargetOutcome.Completed(b)], new PhaseTimings(0, 0, 0, 0, 0, 0))
+                { DetectionMatrixRequested = detectionMatrix },
+            [new SuiteGroup("Target", [0, 1])]
         );
 }

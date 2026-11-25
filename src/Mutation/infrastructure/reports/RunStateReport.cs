@@ -19,6 +19,7 @@ internal static class RunStateReport
         {
             scorePolicyVersion = 2,
             executionPolicy = result.ExecutionPolicy,
+            detectionMatrixRequested = result.DetectionMatrixRequested,
             evidencePath = result.EvidencePath,
             failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure => failure.Failure switch
             {

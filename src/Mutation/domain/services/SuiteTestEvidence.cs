@@ -39,6 +39,21 @@ internal static class SuiteTestEvidence
         return new DetectionRow(planned, failed, notRun) { MissingSuites = missingSuites };
     }
 
+    /// <summary>実行が必要な全変異に欠落のない行が存在するか</summary>
+    internal static bool Complete(TargetResult target)
+    {
+        for (var i = 0; i < target.Mutants.Count; i++)
+        {
+            var id = target.Mutants[i].Id;
+            if (target.Detections.TryGetValue(id, out var row))
+            {
+                if (!row.IsComplete) return false;
+            }
+            else if (!NoRowRequired(target.Verdicts.GetValueOrDefault(id))) return false;
+        }
+        return true;
+    }
+
     /// <summary>実行する行を持たない確定状態</summary>
     private static bool NoRowRequired(MutantVerdict? verdict) =>
         verdict is MutantVerdict.NoCoverage or MutantVerdict.Ignored or MutantVerdict.CompileError;

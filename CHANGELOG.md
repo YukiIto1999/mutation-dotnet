@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `--detection-matrix` returns exit 3 if any target lacks requested test outcomes, even for a single suite with a confirmed `Timeout`. The verdict and score remain available; `run.complete` no longer implies success for an incomplete matrix. Library callers set `MutationRunResult.DetectionMatrixRequested` rather than passing a separate flag to `SuiteAggregation.Merge`.
 - Before switching an edit at runtime, `run` checks its effective compiler and analyzer diagnostics, including project suppressors, additional files and per-file severity. If diagnostics reject the edit, generator output changes, or a compiler extension fails to load, the same edit goes to the ordinary SDK build. The preflight does not itself establish a compile verdict.
 - Library callers now await `WorkerClient.StartAsync` instead of calling `WorkerClient.Start`. On Linux, mounted MTP workers retain parent-death protection without being killed when a thread pool thread retires.
 - For source-only MTP targets with verified TRX reporters, the worker discovers the original UIDs but no longer executes the baseline tests. The deployed test application supplies the control; a failed or incomplete control stops source builds. The report retains the original runtime UIDs for replay.

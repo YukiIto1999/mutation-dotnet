@@ -15,9 +15,8 @@ public static class SuiteAggregation
     /// <remarks>組に入らない対象の帰結はそのまま残す。束ねた帰結は組の先頭の位置に置き、判定に至らなかった suite の帰結はその後ろに残す</remarks>
     /// <param name="result">対象ごとの帰結を持つ確定結果。帰結は走行の対象の列と同じ順</param>
     /// <param name="groups">束ねる対象の組</param>
-    /// <param name="detectionMatrix">全テストの検出行列を要求した走行の印</param>
     /// <returns>組ごとに束ねた確定結果。組がなければ元の結果</returns>
-    public static MutationRunResult Merge(MutationRunResult result, IReadOnlyList<SuiteGroup> groups, bool detectionMatrix)
+    public static MutationRunResult Merge(MutationRunResult result, IReadOnlyList<SuiteGroup> groups)
     {
         if (groups.Count == 0)
         {
@@ -36,7 +35,7 @@ public static class SuiteAggregation
             }
             else if (group.Members[0] == index)
             {
-                outcomes.AddRange(Combine(group, [.. group.Members.Select(member => result.Outcomes[member])], detectionMatrix));
+                outcomes.AddRange(Combine(group, [.. group.Members.Select(member => result.Outcomes[member])], result.DetectionMatrixRequested));
             }
         }
 
