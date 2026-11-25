@@ -11,13 +11,13 @@ public static partial class BaselineExecution
     {
         var opened = await OpenAsync(launch, null, cancellation).ConfigureAwait(false);
         if (opened.IsFailed(out var failure, out var ready)) return failure;
-        using var client = ready.Item1;
+        using var client = ready.Client;
         var shutdown = await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), cancellation).ConfigureAwait(false);
-        return shutdown.EvidenceFailure is { } reason ? Failure(reason) : Result.Succeeded(ready.Item2);
+        return shutdown.EvidenceFailure is { } reason ? Failure(reason) : Result.Succeeded(ready.Ids);
     }
 
     /// <summary>対照の名簿を実行時に照合できないホストでの事前発見を伴う起動</summary>
-    private static async Task<Result<(WorkerClient, IReadOnlyList<string>), PipelineFailure>> OpenAsync(
+    private static async Task<Result<(WorkerClient Client, IReadOnlyList<string> Ids, bool NativeRoster), PipelineFailure>> OpenAsync(
         WorkerLaunchPlan launch,
         IReadOnlyList<string>? originalOrder,
         CancellationToken cancellation
@@ -33,7 +33,7 @@ public static partial class BaselineExecution
         }
         if (originalOrder is not null && capability.SupportsUnfilteredRoster)
         {
-            return Result.Succeeded<(WorkerClient, IReadOnlyList<string>)>((client, originalOrder));
+            return Result.Succeeded((client, originalOrder, true));
         }
 
         var discovered = await client
@@ -48,7 +48,7 @@ public static partial class BaselineExecution
                 return Failure("discovery returned empty or duplicate test identities");
             }
 
-            return Result.Succeeded<(WorkerClient, IReadOnlyList<string>)>((client, listed.TestIds));
+            return Result.Succeeded((client, listed.TestIds, capability.SupportsUnfilteredRoster));
         }
 
         client.Dispose();

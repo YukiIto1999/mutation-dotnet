@@ -10,10 +10,7 @@ public sealed partial class PlatformTestHost
     public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
         var testIds = request.TestIds;
-        if (request is { RequireFullRoster: true, AttributeCoverage: false } && SupportsUnfilteredRoster)
-        {
-            return stuck is null ? FullBaseline(testIds, null) : new WorkerResponse.Failed(stuck);
-        }
+        if (request.RequireFullRoster && NativeBaseline(request) is { } full) return full;
 
         var byId = Index().ById;
         if (request.RequireFullRoster && byId.Count != testIds.Count)
@@ -49,6 +46,16 @@ public sealed partial class PlatformTestHost
         ledger.Finish();
         accessor.Activate(-1, long.MaxValue);
         return ledger.Response();
+    }
+
+    /// <summary>選別前の名簿を同じ実行内で照合できる場合の全件対照</summary>
+    private WorkerResponse? NativeBaseline(WorkerRequest.Baseline request)
+    {
+        if (nativeRoster is null) return null;
+        if (stuck is not null) return new WorkerResponse.Failed(stuck);
+        if (!request.AttributeCoverage) return FullBaseline(request.TestIds, null);
+        return accessor.ObserveHits is { } observe && nativeRoster.BindOwner() is { } owner
+            ? ContextBaseline(request.TestIds, null, observe, owner) : null;
     }
 
     /// <summary>全件の最終結果を一度ずつ求める一括対照</summary>
@@ -119,7 +126,7 @@ public sealed partial class PlatformTestHost
     }
 
     /// <summary>同じ session で実行した各テストの UID による被覆の帰属</summary>
-    private WorkerResponse ContextBaseline(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId,
+    private WorkerResponse ContextBaseline(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest>? byId,
         Action<Action<int, bool>?> observe, Func<string?> owner)
     {
         var entries = ids.ToDictionary(id => id, _ => new ContextHits(), StringComparer.Ordinal);
@@ -134,7 +141,7 @@ public sealed partial class PlatformTestHost
         });
         try
         {
-            run = Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
+            run = byId is null ? FullSession(ids, false) : Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
         }
         finally
         {
@@ -158,7 +165,7 @@ public sealed partial class PlatformTestHost
         {
             if (!entries.TryGetValue(update.Uid, out var entry))
                 return new WorkerResponse.Failed($"unexpected test UID '{update.Uid}' in attributed session");
-            if (update.State == "in-progress") continue;
+            if (update.State is "in-progress" or "discovered" or "") continue;
             var status = State(update.State) switch
             {
                 TestResultKind.Passed => WorkerContract.StatusPassed,

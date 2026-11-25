@@ -23,13 +23,13 @@ public static partial class BaselineExecution
         IReadOnlyList<string>? originalOrder = null
     )
     {
-        var opened = await OpenAsync(launch, attributeCoverage ? null : originalOrder, cancellation).ConfigureAwait(false);
+        var opened = await OpenAsync(launch, originalOrder, cancellation).ConfigureAwait(false);
         if (opened.IsFailed(out var openFailure, out var openedWorker))
         {
             return openFailure;
         }
 
-        var (first, allIds) = openedWorker;
+        var (first, allIds, nativeRoster) = openedWorker;
         using var firstClient = first;
         if (originalOrder is not null && !allIds.SequenceEqual(originalOrder, StringComparer.Ordinal))
         {
@@ -38,6 +38,14 @@ public static partial class BaselineExecution
                 return Failure("original and inactive baseline test rosters differ");
             }
             allIds = originalOrder;
+        }
+
+        if (attributeCoverage && originalOrder is not null && nativeRoster)
+        {
+            var request = new WorkerRequest.Baseline(allIds, AttributeCoverage: true) { RequireFullRoster = true };
+            var observed = await CollectAsync(launch, firstClient, request, cancellation).ConfigureAwait(false);
+            return observed.IsFailed(out var failure, out var batch)
+                ? failure : Result.Succeeded(BaselineMapping.Map(batch.Tests, batch.Ambient));
         }
 
         return attributeCoverage
@@ -188,7 +196,7 @@ public static partial class BaselineExecution
     /// <returns>対象の過不足がなく一括対照では要求と同じ列なら真</returns>
     private static bool MatchesRoster(WorkerRequest.Baseline request, IReadOnlyList<WorkerTestResult> tests)
     {
-        if (!request.AttributeCoverage)
+        if (request.RequireFullRoster || !request.AttributeCoverage)
         {
             return tests.Select(test => test.Id).SequenceEqual(request.TestIds, StringComparer.Ordinal);
         }

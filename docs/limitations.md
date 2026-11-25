@@ -48,7 +48,7 @@ README の制約事項に加えて、source から確かめられるものを置
   `--validate-survivors` は review の共有 worker で生存した変異も新規 process で再検証する。
 - `--concurrency` は上限で、独立性を確認できない `strict` は、同じファイル・ポートなどを複数の変異が取り合わないよう一度に一変異だけを実行する。ランナー自身のテスト並列設定は変えない。別のプログラムが同じ資源を書き換えることや、一つのテストが次の実行に残す外部状態までは防げない。独立性を確認できた場合と `review` の隔離プロセスは同時に最大2件で、メモリが足りなければさらに起動を待つ。
   同時実行を許すかは `Mutation/application/usecases/run-mutation-testing/VerifyMutants.cs` が決め、メモリによる入場制限は `Mutation/infrastructure/workers/IsolationRuns.cs` が行う。
-- Microsoft.Testing.Platform では元の成果物の対照と strict の不活性対照が全 UID を一括実行する。review の不活性対照では、対応する TUnit で非同期実行中の UID を取得できる場合、複数のテストを同じ session で実行して被覆を帰属させる。帰属できない到達は特定のテストに絞らない。実行文脈を取得できない版では UID ごとに session を開く。
+- Microsoft.Testing.Platform では元の成果物の対照と strict の不活性対照が全 UID を一括実行する。review の不活性対照では、対応する TUnit の選別前の名簿を元の名簿と照合し、通常テストを同じ session で走らせる。非同期実行中の UID に被覆を帰属させ、所有 UID が不明な到達は特定のテストに絞らない。非同期文脈を取得できない版では UID ごとに session を開く。
   strict の一括対照では、到達しても UID に帰属できない被覆を `coveredBy: []` と報告しない。
   所在は `Mutation.Worker/platform/PlatformTestHostBaseline.cs` と `Mutation/infrastructure/workers/BaselineExecution.cs` である。
 - TUnit 1.53.0 / 1.76.0 の strict では、元 DLL の名簿を独立に採る。不活性対照と全件を要求した変異では、テストの選別前の名簿を同じ実行内で照合する。全件行列は全 UID の完了を要求し、通常検査は失敗 UID の通知を受けて初めて打ち切る。照合できない版では従来どおり発見を別に行う。
