@@ -82,8 +82,8 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 
 注入する `MutantSwitch` の source は `MutantSwitchSource.cs` の `Template` が正本である。
 このクラスは、活性化する変異の連番、probe 呼び出し回数の上限、被覆収集の状態、probe ごとの hit の記録を持つ。
-static constructor と static 初期化子の実行区間は `StaticContextRewriter.cs` が `EnterStatic`、`ExitStatic`、`TrackStatic` で包み、この区間で観測した hit を static hit として別に記録する。
-`tests/Mutation.Tests/mutating/StaticContextTrackingFacts.cs` が固定する。
+テスト別の帰属を使う経路では、`StaticContextRewriter.cs` が static constructor と static 初期化子の区間を包み、そこから呼ばれた probe も static hit として記録する。`StaticContextTrackingFacts.cs` がその区別を検査する。
+ビルドで MTP 実行体と特定した `strict` では、全件対照が消費するのは走行全体の到達集合だけである。初期化子をラップせず、通過回数も加算しない。初期化中に実行した probe は通常の到達集合に残る。`--exclude-static` は従来どおり候補の構文上の位置で決まり、未到達の分類には活性化した新規 process の観測も必要である。単体ソースの候補列挙にも実行時の初期化計装は不要である。
 注入クラスを変えるときは、worker の `src/Mutation.Worker/switching/SwitchAccessor.cs` の反射による束縛を揃える。
 
 emit に失敗したときは、`SchemataCompiler.cs` が rollback する。
@@ -124,7 +124,7 @@ worker はテスト assembly の基盤を `src/Mutation.Worker/hosts/HostSelecti
 | 基盤 | ホスト | 実行の形 |
 |---|---|---|
 | xunit v2 | `xunit/XunitTestHost.cs` | `xunit.runner.utility` の in-process 実行で、最初の失敗で打ち切る |
-| Microsoft.Testing.Platform | `platform/PlatformTestHost.cs` | テスト実行体の entry point を同一 process で繰り返し呼び、`--filter-uid` で選ぶ。baseline は一テストずつ、判定の run は全 uid を一度に渡す |
+| Microsoft.Testing.Platform | `platform/PlatformTestHost.cs` | テスト実行体の entry point を server mode で起動する。`strict` の対照は全名簿、`review` の被覆帰属は個別 UID。各テストの成否には server の node 通知を使う |
 | NUnit と MSTest | `vstest/VstestTestHost.cs` | テスト出力に同梱された VSTest adapter を in-process で実行する |
 
 最初の失敗での打ち切りは基盤ごとに違う。

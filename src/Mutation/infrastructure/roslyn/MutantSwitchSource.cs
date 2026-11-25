@@ -37,13 +37,12 @@ public static class MutantSwitchSource
 
     /// <summary>変異数に合わせた切替クラスのソースの生成</summary>
     /// <param name="mutantCount">被覆記録表の大きさを決める変異の総数</param>
+    /// <param name="aggregateCoverageOnly">テスト別の通過回数と初期化区間を区別しない到達観測の指定</param>
     /// <returns>対象コンパイルへ追加する C# ソース</returns>
-    public static string Render(int mutantCount) =>
-        Template.Replace(
-            "__COUNT__",
-            mutantCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            StringComparison.Ordinal
-        );
+    public static string Render(int mutantCount, bool aggregateCoverageOnly = false) =>
+        Template.Replace("__COUNT__", mutantCount.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("__COVERAGE_PROBE__", aggregateCoverageOnly ? "Mark(hits, id);" :
+                "Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref hitCount);", StringComparison.Ordinal);
 
     /// <summary>対象へ注入する切替クラスの雛形。__COUNT__ を変異数で置く</summary>
     private const string Template = $$"""
@@ -68,8 +67,7 @@ public static class MutantSwitchSource
                 {
                     if (coverage)
                     {
-                        Mark(staticDepth > 0 ? staticHits : hits, id);
-                        global::System.Threading.Interlocked.Increment(ref hitCount);
+                        __COVERAGE_PROBE__
                         return false;
                     }
 

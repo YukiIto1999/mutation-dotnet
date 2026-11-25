@@ -39,7 +39,7 @@ public sealed class MutationSource(
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
         foreach (var (target, project) in targets.Zip(projectResults))
         {
-            results.Add(Describe(target, project, selection, run, execution.CaptureCheckpointInputs));
+            results.Add(Describe(target, project, selection, run, execution));
         }
 
         return Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(results);
@@ -50,14 +50,14 @@ public sealed class MutationSource(
     /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="run">走行で共通の入力指紋の部分</param>
-    /// <param name="checkpoint">再開の照合にテストと参照先の compiler 入力も含めるか</param>
+    /// <param name="execution">実行時の被覆の用途と再開記録の要求</param>
     /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
         Result<PreparedProject, PipelineFailure> project,
         MutationSelection selection,
         RunClosure? run,
-        bool checkpoint
+        ExecutionSettings execution
     )
     {
         if (project.IsFailed(out var projectFailure, out var value))
@@ -72,7 +72,7 @@ public sealed class MutationSource(
         }
 
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
-        var capturedGraph = checkpoint ? value.Graph : null;
+        var capturedGraph = execution.CaptureCheckpointInputs ? value.Graph : null;
         var identity = run is null
             ? null
             : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "", capturedGraph);
@@ -87,7 +87,8 @@ public sealed class MutationSource(
                 value.Sut,
                 selection,
                 changes,
-                impact
+                impact,
+                execution.Mode == VerificationMode.Strict && value.TestRunner == NativeRunner.TestingPlatformApplication
             ) { Subject = value.Sut, TestRunner = value.TestRunner }
         );
     }
@@ -103,6 +104,7 @@ public sealed class MutationSource(
     /// <param name="MutationSelection">変異対象の選別</param>
     /// <param name="Changes">解決済みの差分</param>
     /// <param name="Impact">変更の影響から選んだ候補の範囲</param>
+    /// <param name="AggregateCoverageOnly">全名簿の実行全体に対する到達の観測だけを使う指定</param>
     private sealed record PreparedMutation(
         TargetProjects Request,
         string TestAssemblyPath,
@@ -113,11 +115,12 @@ public sealed class MutationSource(
         CscInvocation Sut,
         MutationSelection MutationSelection,
         ChangedLines? Changes,
-        ImpactAssessment? Impact
+        ImpactAssessment? Impact,
+        bool AggregateCoverageOnly
     ) : PreparedTarget(Request, TestAssemblyPath, TargetAssemblyName, Identity, Selection)
     {
         /// <inheritdoc />
         public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
-            Generator.ExecuteAsync(Sut, MutationSelection, Changes, Impact, mutatedDirectory, cancellation);
+            Generator.ExecuteAsync(Sut, MutationSelection, Changes, Impact, AggregateCoverageOnly, mutatedDirectory, cancellation);
     }
 }

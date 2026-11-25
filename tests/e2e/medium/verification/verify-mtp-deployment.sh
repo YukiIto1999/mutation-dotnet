@@ -18,6 +18,12 @@ mkdir -p "$root/Target" "$root/Tests" "$out"
 git -C "$root" init -q; printf 'bin/\nobj/\n' >"$root/.gitignore"
 printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n' >"$root/Target/Calc.csproj"
 printf 'public static class Calc { public static int Add(int a, int b) => a + b; }\n' >"$root/Target/Calc.cs"
+cat >"$root/Target/Origin.cs" <<'CS'
+public static class Origin
+{
+    public static readonly string Initializer = System.Reflection.MethodBase.GetCurrentMethod()!.Name;
+}
+CS
 cat >"$root/Tests/Checks.csproj" <<'XML'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup>
@@ -30,6 +36,8 @@ public class Suite
     public static IEnumerable<int> Rows()
     {
         var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
+        if (Origin.Initializer != ".cctor")
+            throw new InvalidOperationException($"Static initialization moved to {Origin.Initializer}");
         var deployed = Path.Combine(AppContext.BaseDirectory, "Calc.dll");
         if (!Equals(AppContext.GetData("Fixture.MtpDeployment"), "enabled") || !paths.Contains(deployed) || typeof(Calc).Assembly.Location != deployed)
             throw new InvalidOperationException("Not running the application from its declared deployment");
@@ -41,7 +49,7 @@ public class Suite
     public async Task Combines(int a) => await Assert.That(Calc.Add(a, 2)).IsEqualTo(6);
 }
 CS
-dotnet "$cli" run --project "$root/Target/Calc.csproj" --test-project "$root/Tests/Checks.csproj" --configuration Debug --operators BinaryOperatorMutator --mode strict --detection-matrix --output "$out/run"
+dotnet "$cli" run --project "$root/Target/Calc.csproj" --test-project "$root/Tests/Checks.csproj" --configuration Debug --mutate Calc.cs --operators BinaryOperatorMutator --mode strict --detection-matrix --output "$out/run"
 jq -e '([.testFiles[].tests[]] | length == 1) and ([.files[].mutants[]] | length == 1 and .[0].status == "Killed" and .[0].testsCompleted == 1 and .[0].matrixComplete and (.[0].killedBy|length==1))' "$out/run/reports/mutation-report.json" >/dev/null
 dotnet "$root/Tests/bin/Debug/net10.0/Checks.dll" --no-ansi --no-progress --results-directory "$out/original"
 echo 'ok: the native deployment discovered the control UID, killed the edit and left the original application passing'

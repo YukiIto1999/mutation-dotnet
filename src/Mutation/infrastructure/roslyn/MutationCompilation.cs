@@ -12,6 +12,7 @@ public sealed class MutationCompilation : IMutationCompilation
         CscInvocation sut,
         string mutatedDirectory,
         MutationPolicy policy,
+        bool aggregateCoverageOnly,
         CancellationToken cancellation
-    ) => SchemataCompiler.CompileAsync(TargetCompilationLoader.Load(sut), mutatedDirectory, policy, cancellation);
+    ) => SchemataCompiler.CompileAsync(TargetCompilationLoader.Load(sut, aggregateCoverageOnly), mutatedDirectory, policy, cancellation);
 }

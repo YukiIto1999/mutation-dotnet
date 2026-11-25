@@ -51,7 +51,7 @@ public static class SchemataCompiler
 
         stopwatch.Restart();
         var switchTree = CSharpSyntaxTree.ParseText(
-            MutantSwitchSource.Render(collected.Mutants.Count),
+            MutantSwitchSource.Render(collected.Mutants.Count, target.AggregateCoverageOnly),
             target.ParseOptions,
             path: "MutantSwitch.g.cs"
         );

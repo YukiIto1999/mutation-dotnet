@@ -15,29 +15,38 @@ public static class MutationNumbering
     {
         var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath) ?? ".";
         var operators = CandidateCollector.OperatorsFor(policy.Operators);
-        var trees = target.SourceTrees;
-        var collected = new (SyntaxTree Tree, List<(MutationCandidate, string?)> Candidates, List<(MutationCandidate, string?)> Source, IReadOnlyDictionary<string, string> StaticTypes)[trees.Count];
-        using var admission = new SourceAdmission(target, cancellation);
-        for (var index = 0; index < trees.Count; index++)
+        var collected = new List<(SyntaxTree Tree, List<(MutationCandidate, string?)> Candidates, List<(MutationCandidate, string?)> Source)>();
+        var staticTypes = new Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>>();
+        SourceAdmission? admission = null;
+        Func<SourceAdmission> openAdmission = () => admission ??= new SourceAdmission(target, cancellation);
+        try
         {
-            cancellation.ThrowIfCancellationRequested();
-            var tree = trees[index];
-            var root = await tree.GetRootAsync(cancellation).ConfigureAwait(false);
-            var model = target.OriginalCompilation.GetSemanticModel(tree);
-            var relative = Path.GetRelativePath(baseDirectory, tree.FilePath);
-            var source = new List<MutationCandidate>();
-            var candidates = policy.IncludesFile(tree.FilePath, relative)
-                ? CandidateCollector.Collect(root, model, operators, policy, source)
-                : [];
-            var (fastRows, sourceRows) = await PartitionAsync(candidates, source, admission, tree, baseDirectory, cancellation).ConfigureAwait(false);
-            collected[index] = (tree, fastRows, sourceRows, StaticInitializerIndex.Build(root, model));
+            foreach (var tree in target.SourceTrees)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var selected = policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath));
+                if (!selected && target.AggregateCoverageOnly) continue;
+                var root = await tree.GetRootAsync(cancellation).ConfigureAwait(false);
+                if (!selected && !root.ContainsAnnotations) continue;
+                var model = target.OriginalCompilation.GetSemanticModel(tree);
+                if (root.ContainsAnnotations) staticTypes.Add(tree, StaticInitializerIndex.Build(root, model));
+                var source = new List<MutationCandidate>();
+                var candidates = selected ? CandidateCollector.Collect(root, model, operators, policy, source) : [];
+                if (candidates.Count == 0 && source.Count == 0 && !root.ContainsAnnotations) continue;
+                var (fastRows, sourceRows) = await PartitionAsync(candidates, source, openAdmission, tree, baseDirectory, cancellation).ConfigureAwait(false);
+                collected.Add((tree, fastRows, sourceRows));
+            }
+        }
+        finally
+        {
+            admission?.Dispose();
         }
         var mutants = new List<Mutant>();
-        var numberedByTree = new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>();
+        var numberedByTree = new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>(collected.Count);
         var nextId = 0;
-        foreach (var (tree, candidates, _, _) in collected)
+        foreach (var (tree, candidates, _) in collected)
         {
-            var numbered = new List<(int, MutationCandidate)>();
+            var numbered = new List<(int, MutationCandidate)>(candidates.Count);
             foreach (var (candidate, key) in candidates)
             {
                 var id = nextId++;
@@ -49,7 +58,7 @@ public static class MutationNumbering
         }
 
         var sourceOnly = new List<Mutant>();
-        foreach (var (tree, _, candidates, _) in collected)
+        foreach (var (tree, _, candidates) in collected)
         {
             foreach (var (candidate, key) in candidates)
             {
@@ -57,7 +66,7 @@ public static class MutationNumbering
             }
         }
 
-        return new CollectedMutations(numberedByTree, mutants, collected.ToDictionary(c => c.Tree, c => c.StaticTypes)) { SourceOnly = sourceOnly };
+        return new CollectedMutations(numberedByTree, mutants, staticTypes) { SourceOnly = sourceOnly };
     }
 
     /// <summary>単体編集のコンパイラ診断を踏まえた実行経路の選別</summary>
@@ -69,7 +78,7 @@ public static class MutationNumbering
     /// <param name="cancellation">診断を中断する要求</param>
     /// <returns>実行経路ごとの候補と単体編集の鍵</returns>
     private static async ValueTask<(List<(MutationCandidate, string?)> Fast, List<(MutationCandidate, string?)> Source)> PartitionAsync(
-        IReadOnlyList<MutationCandidate> candidates, List<MutationCandidate> source, SourceAdmission admission, SyntaxTree tree, string baseDirectory, CancellationToken cancellation)
+        IReadOnlyList<MutationCandidate> candidates, List<MutationCandidate> source, Func<SourceAdmission> admission, SyntaxTree tree, string baseDirectory, CancellationToken cancellation)
     {
         var fastRows = new List<(MutationCandidate, string?)>(candidates.Count);
         var sourceRows = new List<(MutationCandidate, string?)>(source.Count);
@@ -86,7 +95,7 @@ public static class MutationNumbering
         {
             var origin = candidate.Origin ?? candidate;
             var key = Identify(origin, document, out var edited);
-            if (edited is null || await admission.RequiresSourceAsync(tree, edited, cancellation).ConfigureAwait(false))
+            if (edited is null || await admission().RequiresSourceAsync(tree, edited, cancellation).ConfigureAwait(false))
             {
                 sourceRows.Add((origin, key));
             }

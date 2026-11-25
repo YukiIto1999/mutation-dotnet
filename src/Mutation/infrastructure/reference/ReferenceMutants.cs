@@ -14,7 +14,7 @@ public sealed class ReferenceMutants : IReferenceMutants
     /// <inheritdoc />
     public IReadOnlyList<ReferenceMutant> Enumerate(CscInvocation sut, IReadOnlySet<string> documents, IReadOnlyList<string>? operators = null)
     {
-        var target = TargetCompilationLoader.Load(sut);
+        var target = TargetCompilationLoader.Load(sut, aggregateCoverageOnly: true);
         var projectDirectory = Path.GetDirectoryName(sut.ProjectFile) ?? ".";
         return [.. ReferenceCandidates.Enumerate(target, documents, projectDirectory, operators).Select(ToMutant)];
     }
