@@ -70,6 +70,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `NullCoalesceMutator` | 片側を残す。両辺が同じ型で右辺が null になり得る場合は優先順位も逆転し、両方に値があるときの選択を検査する。同じ識別子や同じ表記の呼び出しを入れ替えただけの変異は生成しない |
 | `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、末尾の `yield break`、必要な戻り値や確定代入を失う編集は対象外 |
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
+| `KeySelectorMutator`（明示指定） | `Enumerable.ToLookup`、`ToDictionary`、`GroupBy`、`OrderBy`、`ThenBy` と両降順版の `keySelector` で、`KeyValuePair` の `p.Value.Member` を `p.Key` に替える。nullable 注釈まで同じ型で、変換を伴わない場合に限る。要素選択、独自メソッド、`IQueryable` は対象外 |
 
 演算子ごとの振る舞いは `tests/Mutation.Tests/mutating/` の `BinaryOperatorMutatorFacts.cs`、`RelationalPatternMutatorFacts.cs`、`ExpandedOperatorFacts.cs`、`MethodBodyNullifierFacts.cs` などが固定する。
 

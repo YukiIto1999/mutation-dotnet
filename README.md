@@ -61,7 +61,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--since REF` | Select candidates from what changed since the given git ref (working tree against `REF`, plus untracked files, deletions and moves). A change that reaches the target selects the whole production scope of that target; a change that reaches nothing selects nothing. See [Selecting by change](#selecting-by-change) |
 | `--changed-lines` | With `--since REF`, an explicit subset: generate only mutants whose reported line range intersects changed lines of changed production files, and record every other relation the change reaches as unanalysed. It is not an impact analysis. A diff failure fails the run; zero generated mutants pass a per-change run |
 | `--break-at SCORE` | Exit with code 2 when the mutation score is below this value |
-| `--operators NAMES` | Run only the named operators. `CopyOmissionMutator` is opt-in: omit one same-name member copy in an object initializer. Also available on `reference`. |
+| `--operators NAMES` | Run only the named operators; also available on `reference`. `CopyOmissionMutator` omits a member copy in an initializer. `KeySelectorMutator` substitutes a dictionary entry's key for a same-typed member of its value in a LINQ key selector. Both are opt-in. |
 | `--ignore-operators NAMES` | Exclude mutation operators (for example `LiteralMutator`). `,` separates |
 | `--ignore-methods NAMES` | Do not mutate inside calls to these methods (for example `ConfigureAwait`). `,` separates |
 | `--validate-survivors` | Re-verify surviving mutants in a fresh process |
