@@ -6,7 +6,7 @@
     pkgs.just
     pkgs.git
     pkgs.jq
-  ];
+  ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
 
   env = {
     DOTNET_CLI_TELEMETRY_OPTOUT = "1";
@@ -32,6 +32,7 @@
     bash tests/e2e/medium/packaging/verify-tool.sh
     bash tests/e2e/medium/frameworks/verify-frameworks.sh
     bash tests/e2e/medium/verification/verify-mtp-roster.sh
+    bash tests/e2e/medium/verification/verify-mtp-deployment.sh
     bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     bash tests/e2e/medium/reference/verify-reference.sh
     bash tests/e2e/medium/reference/verify-reference-uid.sh
@@ -97,6 +98,7 @@
     stage "e2e の local tool" bash tests/e2e/medium/packaging/verify-tool.sh
     stage "e2e の frameworks" bash tests/e2e/medium/frameworks/verify-frameworks.sh
     stage "e2e の TUnit 名簿" bash tests/e2e/medium/verification/verify-mtp-roster.sh
+    stage "e2e の Linux MTP 実配備" bash tests/e2e/medium/verification/verify-mtp-deployment.sh
     stage "e2e の target-frameworks" bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     stage "e2e の source fallback" bash tests/e2e/medium/reference/verify-reference.sh
     stage "e2e の native test UID" bash tests/e2e/medium/reference/verify-reference-uid.sh

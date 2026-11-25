@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 # Use the real MTP application's CLR setting and assembly table during both discovery and execution.
 set -euo pipefail
+if [[ $(uname -s) != Linux ]]; then
+    echo 'skip: the MTP deployment mount is Linux-only'
+    exit 0
+fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
-: "${MUTATION_MTP_BWRAP:=$(command -v bwrap)}"; export MUTATION_MTP_BWRAP
+if [[ ! -v MUTATION_MTP_BWRAP ]]; then
+    MUTATION_MTP_BWRAP=$(command -v bwrap) || { echo 'MTP deployment verification requires bubblewrap on Linux' >&2; exit 1; }
+fi
+[[ $MUTATION_MTP_BWRAP = /* && -f $MUTATION_MTP_BWRAP && -x $MUTATION_MTP_BWRAP ]] || { echo 'MUTATION_MTP_BWRAP must name an executable absolute path' >&2; exit 1; }
+export MUTATION_MTP_BWRAP
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 out=$(realpath -m "${1:-$root/output}")
 mkdir -p "$root/Target" "$root/Tests" "$out"
