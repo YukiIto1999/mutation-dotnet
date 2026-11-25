@@ -155,4 +155,26 @@ public sealed class PatternOperatorFacts
         control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
         await Assert.That((bool)method.Invoke(null, [null])!).IsTrue();
     }
+
+    /// <summary>修飾した列挙定数との一致を調べる式の反転</summary>
+    [Test]
+    public async Task Qualified_enum_member_negation_reverses_both_outcomes()
+    {
+        const string source = """
+            public enum Standing { Rostered, Unknown }
+            public static class Orders
+            {
+                public static bool Refused(int standing) => (Standing)standing is Standing.Unknown;
+            }
+            """;
+        var (candidate, id) = Snippet.Collect(source).Select((candidate, id) => (candidate, id))
+            .Single(pair => pair.candidate.OperatorName == "IsPatternNegationMutator");
+        await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
+        var (assembly, _) = Snippet.EmitWithSchemata(source);
+        var refused = assembly.GetType("Orders")!.GetMethod("Refused")!.CreateDelegate<Func<int, bool>>();
+        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
+        await Assert.That((refused(0), refused(1))).IsEqualTo((false, true));
+        activate(id, long.MaxValue);
+        await Assert.That((refused(0), refused(1))).IsEqualTo((true, false));
+    }
 }

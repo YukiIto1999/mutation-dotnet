@@ -2,6 +2,7 @@ using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -11,16 +12,12 @@ public sealed class IsPatternNegationMutator : IMutationOperator
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model)
     {
-        if (
-            GetIsPattern(node) is not { } expression
-            || node.ContainsDirectives
-            || MutationContexts.HasExpressionHazard(expression)
-        )
+        if (node is not ExpressionSyntax expression || node.ContainsDirectives)
         {
             return [];
         }
 
-        var replacement = Reverse(expression, (CSharpParseOptions)model.SyntaxTree.Options);
+        var replacement = NegatedExpression(expression, model);
         if (replacement is null || !InPlaceBinding.IsValid(model, node, replacement))
         {
             return [];
@@ -38,15 +35,27 @@ public sealed class IsPatternNegationMutator : IMutationOperator
         ];
     }
 
-    /// <summary>is 型構文も含む根の pattern の取り出し</summary>
-    private static IsPatternExpressionSyntax? GetIsPattern(SyntaxNode node) =>
-        node switch
+    /// <summary>型名としても解析できる定数名の束縛を保つ根の否定</summary>
+    /// <param name="expression">元の構文木に属する式</param>
+    /// <param name="model">元の構文木の意味解析</param>
+    /// <returns>反転する式か対象外を示す不在</returns>
+    private static ExpressionSyntax? NegatedExpression(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (expression is IsPatternExpressionSyntax pattern)
         {
-            IsPatternExpressionSyntax expression => expression,
-            BinaryExpressionSyntax { Right: TypeSyntax type } expression when expression.IsKind(SyntaxKind.IsExpression) =>
-                SyntaxFactory.IsPatternExpression(expression.Left, expression.OperatorToken, SyntaxFactory.TypePattern(type)),
-            _ => null,
-        };
+            return MutationContexts.HasExpressionHazard(pattern) ? null : Reverse(pattern, (CSharpParseOptions)model.SyntaxTree.Options);
+        }
+        if (expression is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax type } binary
+            || MutationContexts.HasExpressionHazard(binary))
+        {
+            return null;
+        }
+
+        return model.GetOperation(binary) is IIsPatternOperation { Pattern: IConstantPatternOperation }
+            ? SyntaxFactory.PrefixUnaryExpression(SyntaxKind.LogicalNotExpression,
+                SyntaxFactory.ParenthesizedExpression(binary.WithoutTrivia())).WithTriviaFrom(binary)
+            : Reverse(SyntaxFactory.IsPatternExpression(binary.Left, binary.OperatorToken, SyntaxFactory.TypePattern(type)), (CSharpParseOptions)model.SyntaxTree.Options);
+    }
 
     /// <summary>根の pattern の反転</summary>
     private static ExpressionSyntax? Reverse(IsPatternExpressionSyntax expression, CSharpParseOptions options)
