@@ -48,7 +48,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
                 request.Launch,
                 request.Baseline.Roster,
                 plans,
-                request.Execution.Concurrency,
+                WorkerLimit(request),
                 request.Execution.DetectionMatrix,
                 request.Progress,
                 new ExecutionControl(Record, request.Cancellation)
@@ -67,6 +67,12 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
 
         return new OrchestrationResult(verdicts, executed.Timings, executed.WorkerRestarts, executed.Detections);
     }
+
+    /// <summary>同じファイルやサービスを使う可能性のある厳密検査同士は重ねない。テストランナー自身の並列設定には触れない</summary>
+    private static int WorkerLimit(VerificationRequest request) =>
+        request.Execution.Mode == VerificationMode.Strict && request.Baseline.IndependenceFingerprint is null
+            ? 1
+            : request.Execution.Concurrency;
 
     /// <summary>実行の前に分かっている判定を持つ保存の内容。これから実行する変異は未判定で置く</summary>
     private static SnapshotSaveRequest Checkpoint(
@@ -150,7 +156,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
                 request.Launch,
                 request.Baseline.Roster,
                 survivedPlans,
-                request.Execution.Concurrency,
+                WorkerLimit(request),
                 request.Execution.DetectionMatrix,
                 request.Progress,
                 new ExecutionControl(journal.Append, request.Cancellation)
