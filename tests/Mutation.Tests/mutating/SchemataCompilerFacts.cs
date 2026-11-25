@@ -19,7 +19,7 @@ public sealed class SchemataCompilerFacts
         {
             var target = Target("public static class Number { public static int Value() => 7; }", directory.FullName);
 
-            var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
+            var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
 
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
             var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath!));
@@ -53,7 +53,7 @@ public sealed class SchemataCompilerFacts
                 SourceTrees = [copy, seed],
             };
 
-            var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
+            var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
             var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath!));
             await Assert.That(assembly.GetType("Pair")!.GetField("Copy")!.GetValue(null)).IsEqualTo(7);
@@ -77,7 +77,7 @@ public sealed class SchemataCompilerFacts
             var generated = CSharpSyntaxTree.ParseText(generatedSource, target.ParseOptions);
             target = target with { OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(generated) };
 
-            var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
+            var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
 
             await Assert.That(outcome.IsFailed(out var failed, out _)).IsTrue();
             await Assert.That(failed.Failure is PipelineFailure.CompileFailed).IsTrue();
@@ -111,14 +111,14 @@ public sealed class SchemataCompilerFacts
             {
                 Operators = ["MethodBodyNullifier"],
             };
-            var allowed = MutationNumbering.Collect(target, policy);
+            var allowed = await MutationNumbering.CollectAsync(target, policy);
             var key = allowed.Mutants.Single().ReferenceKey;
             await Assert.That(key).IsNotNull();
             await Assert.That(allowed.SourceOnly).IsEmpty();
 
             var rejecting = CSharpCommandLineParser.Default.Parse(
                 ["/target:library", "/warnaserror:0162", "/out:Subject.dll"], directory.FullName, sdkDirectory: null);
-            var refused = MutationNumbering.Collect(target with { Arguments = rejecting }, policy);
+            var refused = await MutationNumbering.CollectAsync(target with { Arguments = rejecting }, policy);
             await Assert.That(refused.Mutants).IsEmpty();
             await Assert.That(refused.SourceOnly.Single().ReferenceKey).IsEqualTo(key);
         }

@@ -66,7 +66,7 @@ internal sealed partial class TargetRun(
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
         }
 
-        var compiled = target.Generate(layout.MutatedDirectory);
+        var compiled = await target.GenerateAsync(layout.MutatedDirectory, session.Cancellation).ConfigureAwait(false);
         if (compiled.IsFailed(out var compileFailure, out var artifact))
         {
             return compileFailure;
@@ -80,12 +80,6 @@ internal sealed partial class TargetRun(
                 artifact.CompileMs
             )
         );
-        if (artifact.SchemataFailure is not null)
-        {
-            return Result.Succeeded(
-                await WithoutBaselineAsync(session, layout, target, artifact, 0, null).ConfigureAwait(false)
-            );
-        }
 
         var launch = new WorkerLaunchPlan(
             session.Layout.EvidencePath is { } path
@@ -101,6 +95,18 @@ internal sealed partial class TargetRun(
             Strict = session.Request.Execution.Mode == VerificationMode.Strict,
             Original = artifact.MutatedAssemblyPath is null,
         };
+        var deployed = await DeployedOriginalAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
+        if (deployed.HasValue)
+        {
+            return deployed.Value;
+        }
+
+        if (artifact.SchemataFailure is not null)
+        {
+            return Result.Succeeded(
+                await WithoutBaselineAsync(session, layout, target, artifact, 0, null).ConfigureAwait(false)
+            );
+        }
         return await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
     }
 

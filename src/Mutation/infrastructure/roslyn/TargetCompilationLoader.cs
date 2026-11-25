@@ -20,7 +20,7 @@ public static class TargetCompilationLoader
             baseDirectory,
             sdkDirectory: null
         );
-        var parseOptions = arguments.ParseOptions.WithDocumentationMode(DocumentationMode.None);
+        var parseOptions = arguments.ParseOptions;
         var sourceTrees = arguments
             .SourceFiles.AsParallel()
             .AsOrdered()

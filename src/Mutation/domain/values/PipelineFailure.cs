@@ -43,6 +43,10 @@ public abstract record PipelineFailure
     /// <param name="Reason">worker の失敗内容</param>
     public sealed record WorkerFailed(string Reason) : PipelineFailure;
 
+    /// <summary>切替 DLL を使わない対象で、配備済みのテスト実行体の native 実行が全件成功の元の名簿にならなかった</summary>
+    /// <param name="Reason">基準に使えない理由と、残した TRX の path</param>
+    public sealed record NativeBaselineFailed(string Reason) : PipelineFailure;
+
     /// <summary>差分運用の基点から変更ファイルを解決できなかった</summary>
     /// <param name="Reason">git の失敗内容</param>
     public sealed record SinceUnavailable(string Reason) : PipelineFailure;

@@ -45,6 +45,7 @@ public abstract record PreparedTarget(
 
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
+    /// <param name="cancellation">変異生成を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    public abstract Result<MutatedArtifact, PipelineFailure> Generate(string mutatedDirectory);
+    public abstract Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation);
 }

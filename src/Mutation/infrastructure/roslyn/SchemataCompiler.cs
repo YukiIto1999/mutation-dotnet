@@ -16,15 +16,30 @@ public static class SchemataCompiler
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
     /// <param name="policy">どこを変異させるかの選別方針</param>
+    /// <param name="cancellation">変異生成を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    public static Result<MutatedArtifact, PipelineFailure> Compile(
+    public static async Task<Result<MutatedArtifact, PipelineFailure>> CompileAsync(
         LoadedTarget target,
         string outputDirectory,
-        MutationPolicy policy
+        MutationPolicy policy,
+        CancellationToken cancellation = default
     )
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var collected = MutationNumbering.Collect(target, policy);
+        try
+        {
+            var collected = await MutationNumbering.CollectAsync(target, policy, cancellation).ConfigureAwait(false);
+            return CompileCollected(target, outputDirectory, collected, stopwatch);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
+        }
+    }
+
+    private static Result<MutatedArtifact, PipelineFailure> CompileCollected(LoadedTarget target, string outputDirectory,
+        CollectedMutations collected, System.Diagnostics.Stopwatch stopwatch)
+    {
         var mutateMs = stopwatch.Elapsed.TotalMilliseconds;
         if (collected.Mutants.Count == 0 && collected.SourceOnly.Count != 0)
         {

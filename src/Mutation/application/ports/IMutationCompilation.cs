@@ -10,6 +10,7 @@ public interface IMutationCompilation
     /// <param name="sut">対象 project の csc 呼び出し</param>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
     /// <param name="policy">どこを変異させるかの選別方針</param>
+    /// <param name="cancellation">コンパイル診断を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    Result<MutatedArtifact, PipelineFailure> Compile(CscInvocation sut, string mutatedDirectory, MutationPolicy policy);
+    Task<Result<MutatedArtifact, PipelineFailure>> CompileAsync(CscInvocation sut, string mutatedDirectory, MutationPolicy policy, CancellationToken cancellation);
 }

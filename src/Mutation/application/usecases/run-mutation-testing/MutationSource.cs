@@ -117,7 +117,7 @@ public sealed class MutationSource(
     ) : PreparedTarget(Request, TestAssemblyPath, TargetAssemblyName, Identity, Selection)
     {
         /// <inheritdoc />
-        public override Result<MutatedArtifact, PipelineFailure> Generate(string mutatedDirectory) =>
-            Generator.Execute(Sut, MutationSelection, Changes, Impact, mutatedDirectory);
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
+            Generator.ExecuteAsync(Sut, MutationSelection, Changes, Impact, mutatedDirectory, cancellation);
     }
 }

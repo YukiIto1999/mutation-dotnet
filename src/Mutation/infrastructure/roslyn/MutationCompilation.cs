@@ -8,9 +8,10 @@ namespace Mutation.Infrastructure.Roslyn;
 public sealed class MutationCompilation : IMutationCompilation
 {
     /// <inheritdoc />
-    public Result<MutatedArtifact, PipelineFailure> Compile(
+    public Task<Result<MutatedArtifact, PipelineFailure>> CompileAsync(
         CscInvocation sut,
         string mutatedDirectory,
-        MutationPolicy policy
-    ) => SchemataCompiler.Compile(TargetCompilationLoader.Load(sut), mutatedDirectory, policy);
+        MutationPolicy policy,
+        CancellationToken cancellation
+    ) => SchemataCompiler.CompileAsync(TargetCompilationLoader.Load(sut), mutatedDirectory, policy, cancellation);
 }

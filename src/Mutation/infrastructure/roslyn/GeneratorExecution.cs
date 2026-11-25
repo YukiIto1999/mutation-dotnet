@@ -69,7 +69,7 @@ public static class GeneratorExecution
     }
 
     /// <summary>一回の Append に閉じた generator 用の読込文脈</summary>
-    private sealed class GeneratorLoadContext() : AssemblyLoadContext(isCollectible: true)
+    internal sealed class GeneratorLoadContext() : AssemblyLoadContext(isCollectible: true)
     {
         /// <summary>依存 assembly を探す directory の集合</summary>
         private readonly HashSet<string> probeDirectories = [];
@@ -92,7 +92,7 @@ public static class GeneratorExecution
         {
             // Roslyn と framework はホストと型を共有しないと generator の契約型が一致しない
             if (assemblyName.Name is null
-                || assemblyName.Name.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal)
+                || assemblyName.Name is "Microsoft.CodeAnalysis" or "Microsoft.CodeAnalysis.CSharp"
                 || assemblyName.Name.StartsWith("System", StringComparison.Ordinal)
                 || assemblyName.Name == "netstandard")
             {
@@ -116,7 +116,7 @@ public static class GeneratorExecution
     }
 
     /// <summary>generator 用の読込文脈へ委譲する loader</summary>
-    private sealed class PathAnalyzerAssemblyLoader(GeneratorLoadContext context) : IAnalyzerAssemblyLoader
+    internal sealed class PathAnalyzerAssemblyLoader(GeneratorLoadContext context) : IAnalyzerAssemblyLoader
     {
         /// <inheritdoc />
         public void AddDependencyLocation(string fullPath) => context.Remember(fullPath);
@@ -130,7 +130,7 @@ public static class GeneratorExecution
     }
 
     /// <summary>path をそのまま読む追加 file</summary>
-    private sealed class FileAdditionalText(string path) : AdditionalText
+    internal sealed class FileAdditionalText(string path) : AdditionalText
     {
         /// <inheritdoc />
         public override string Path => path;

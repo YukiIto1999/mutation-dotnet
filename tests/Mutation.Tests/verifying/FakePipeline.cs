@@ -74,6 +74,10 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>この環境が worker を起動する host。読むたびに別の値を返すので、走行が一度だけ読んで使い回すかを見分けられる</summary>
     public WorkerHost Host => new("/host/dotnet", $"/worker-{++hostReads}/Mutation.Worker.dll");
 
+    /// <inheritdoc />
+    public Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
+        Task.FromResult<Result<IReadOnlyList<string>, PipelineFailure>>(Result.Succeeded(Baseline.Roster.Ids));
+
     /// <summary>host を読まれた回数</summary>
     public int HostReads => hostReads;
 
@@ -280,12 +284,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         )
     {
         /// <inheritdoc />
-        public override Result<MutatedArtifact, PipelineFailure> Generate(string mutatedDirectory)
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation)
         {
             Owner.Generated.Add(TargetAssemblyName);
-            return Result.Succeeded(
+            return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
                 new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), 0, 0)
-            );
+            ));
         }
     }
 

@@ -94,6 +94,10 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 直接指定する `reference --list` では従来どおり対象の候補を列挙する。
 巻き戻した候補は、それだけでは `CompileError` にしない。`SourceFallback` が `ReferenceKey` の示す一か所の編集を別の作業木に適用し、利用側も含めた build と元のテスト・変異後のテストを比較する。単体のコンパイルエラーと、作業木の準備や runner の失敗による `Pending` は別に記録する。
 `run --mode review` では、同一対象の単体候補群で元ソースの複写、元版ビルド、全テストの結果を共有する。変異側は毎回その原本から同じ絶対パスに作業領域を作り直し、全テストを新規プロセスで実行する。元版実行後に変わる外部入力までは固定できない。`strict` と個別の `reference` は元版の実行を共有しない。
+切替 DLL を使わず、MTP の TRX 拡張が確認済みの版（2.2.3・2.5.1）なら、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が TRX に一度ずつ成功を記録した場合だけ、その結果を元の名簿にする。
+各単体検査の元版も、同じ UID に対応する TRX ID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
+配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めずに全候補を `Pending` にする。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
+`tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
 変異の build の非零終了を `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
 各 error は Csc が記録し、その csc に渡した source の行を指す必要がある。error を記録した csc の project と引数の列は、同じ配置で成功した元の build の記録と一致する必要がある。
 code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で error にした診断も方針による拒否に数える。

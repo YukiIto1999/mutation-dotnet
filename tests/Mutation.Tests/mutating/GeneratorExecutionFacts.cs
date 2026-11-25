@@ -1,13 +1,14 @@
 using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Mutation.Domain;
 
 using TUnit.Core;
 
 namespace Mutation.Tests;
 
 /// <summary>source generator 再実行の検査</summary>
-public sealed class GeneratorExecutionFacts
+public sealed partial class GeneratorExecutionFacts
 {
     private const string GeneratorSource = """
         using System.Linq;
@@ -93,6 +94,58 @@ public sealed class GeneratorExecutionFacts
         );
         var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
         await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
+    }
+
+    /// <summary>構文上は正しい単体編集を拒む analyzer の文書別重大度と追加ファイルの照合</summary>
+    [Test]
+    public async Task Analyzer_error_routes_only_the_rejected_edit_to_the_sdk()
+    {
+        var directory = Directory.CreateTempSubdirectory("mutation-analyzer-policy");
+        try
+        {
+            const string plugin = """
+                using System.Collections.Immutable;
+                using System.Linq;
+                using Microsoft.CodeAnalysis;
+                using Microsoft.CodeAnalysis.Diagnostics;
+                [DiagnosticAnalyzer(LanguageNames.CSharp)]
+                public sealed class Rule : DiagnosticAnalyzer
+                {
+                    private static readonly DiagnosticDescriptor Descriptor = new("EDIT1001", "operator", "subtraction", "Edit",
+                        DiagnosticSeverity.Warning, true);
+                    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Descriptor];
+                    public override void Initialize(AnalysisContext c) => c.RegisterSyntaxTreeAction(t =>
+                    {
+                        if (t.Options.AdditionalFiles.Single().GetText(t.CancellationToken).ToString() == "subtract"
+                            && t.Tree.GetText().ToString().Contains(" - "))
+                            t.ReportDiagnostic(Diagnostic.Create(Descriptor, t.Tree.GetRoot().GetLocation()));
+                    });
+                }
+                """;
+            var root = directory.FullName;
+            var dll = Emit(root, "EditedOperator", plugin, GeneratorReferences);
+            var file = Path.Combine(root, "Number.cs");
+            var config = Path.Combine(root, ".editorconfig");
+            var additional = Path.Combine(root, "operation.txt");
+            await File.WriteAllTextAsync(file, "public class Number { public int Apply(int n) => n + 1; }");
+            await File.WriteAllTextAsync(additional, "subtract");
+            var args = new List<string> { "/target:library", "/out:Number.dll", $"/analyzer:{dll}", $"/analyzerconfig:{config}", $"/additionalfile:{additional}", file };
+            args.AddRange(Snippet.References.OfType<PortableExecutableReference>().Select(r => $"/reference:{r.FilePath}"));
+            var invocation = new CscInvocation(Path.Combine(root, "Number.csproj"), args, Path.Combine(root, "Number.dll"));
+            var policy = new MutationPolicy(MutationScope.FromPatterns([]), null, new HashSet<string>(), new HashSet<string>()) { Operators = ["BinaryOperatorMutator"] };
+            await File.WriteAllTextAsync(config, "root = true\n[*.cs]\ndotnet_diagnostic.EDIT1001.severity = warning\n");
+            var allowed = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
+            var key = allowed.Mutants.Single().ReferenceKey;
+            await Assert.That(key).IsNotNull();
+            await File.WriteAllTextAsync(config, "root = true\n[*.cs]\ndotnet_diagnostic.EDIT1001.severity = error\n");
+            var refused = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
+            await Assert.That(refused.SourceOnly.Single().ReferenceKey).IsEqualTo(key);
+            await Assert.That(refused.Mutants).IsEmpty();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     private static string Emit(string root, string name, string source, IReadOnlyList<MetadataReference> references)

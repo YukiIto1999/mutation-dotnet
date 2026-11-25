@@ -10,6 +10,9 @@ public interface IWorkerRuns
     /// <remarks>走行は一度だけ読み、再利用の同一性の捕捉と、起動情報の両方へ同じ値を渡す。読むたびに変わらない値</remarks>
     WorkerHost Host { get; }
 
+    /// <summary>元の実行体でテストを実行せずに発見した UID の列。native 対照でテストが黙って省略されるのを検出する</summary>
+    Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation);
+
     /// <summary>元の成果物の対照と、変異 assembly を使う場合の不活性対照</summary>
     /// <param name="launch">worker の起動情報。Original は単体ソースだけの対象で元の名簿を観測する指定</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>

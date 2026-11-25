@@ -22,6 +22,7 @@ public static class FailureLines
             PipelineFailure.TargetsConflict conflict => $"対象の指定が一回の走行として成り立たない: {conflict.Reason}",
             PipelineFailure.CompileFailed compileFailed => $"変異コンパイルが失敗した:\n{compileFailed.Diagnostics}",
             PipelineFailure.WorkerFailed workerFailed => $"テスト worker が失敗した: {workerFailed.Reason}",
+            PipelineFailure.NativeBaselineFailed native => $"配備済みの元のテストの native 実行を基準に使えない: {native.Reason}",
             PipelineFailure.SinceUnavailable since => $"--since の差分を解決できない: {since.Reason}",
             PipelineFailure.NoTestsFound noTests => $"{noTests.TestAssembly} からテストが見つからない",
             PipelineFailure.ReportUnreadable unreadable =>

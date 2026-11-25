@@ -22,6 +22,7 @@ README の制約事項に加えて、source から確かめられるものを置
   別のディレクトリにある依存 DLL も、csc の analyzer 参照に含まれていれば、generator より後に指定されていても読み込める。
   generator が時刻などコンパイル外の状態を読む場合まで、元と同じ生成結果になる保証はない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
+- 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が元版と単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
 - MSBuild が MTP 実行体として記録したテストでは、worker もテストの `.runtimeconfig.json` で起動する。
   Linux の .NET 10 では、`Microsoft.AspNetCore.App` を参照するテストでデータ行の発見と変異の検出を確認した。
   テストが選ぶ CLR で worker 自身も実行できる必要があり、異なる major や self-contained 配備との互換性は確認していない。
@@ -63,7 +64,7 @@ README の制約事項に加えて、source から確かめられるものを置
 - 到達と被覆のビットは thread 間で同期する。終了を待たずにテストが残した background task は、次のテストの観測区間に入ることがある。review の被覆だけで、このようなテストの独立性は証明できない。
 - worker への各指示には応答の期限があり、期限を超えるか取り消しの要求を受けると worker process を終了する。
   実行全体を包む期限は持たず、外側の期限は SIGTERM などの信号で与える。
-  SDK build の途中では、起動した build のプロセスツリーを終了して中断を報告する。Roslyn による変異生成の途中では、生成を終えてから止まる。
+  SDK build の途中では、起動した build のプロセスツリーを終了して中断を報告する。候補列挙と単体編集の診断は取消要求を確認する。すでに始まった一括 emit が即座に停止することは保証しない。
   所在は `Mutation/infrastructure/msbuild/BuildExecution.cs`、`Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
 - worker の異常終了だけでは変異が原因か環境の障害かを識別できないため、失敗したテストの記録がない場合は未判定にする。
   期限切れだけは、競合による遅れと区別して未判定にする。

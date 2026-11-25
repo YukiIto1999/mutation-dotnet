@@ -6,6 +6,16 @@ namespace Mutation.Infrastructure.Workers;
 
 public static partial class BaselineExecution
 {
+    /// <summary>元の worker は発見だけに使い、テストの実行前に閉じる</summary>
+    internal static async Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverAsync(WorkerLaunchPlan launch, CancellationToken cancellation)
+    {
+        var opened = await OpenAsync(launch, null, cancellation).ConfigureAwait(false);
+        if (opened.IsFailed(out var failure, out var ready)) return failure;
+        using var client = ready.Item1;
+        var shutdown = await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), cancellation).ConfigureAwait(false);
+        return shutdown.EvidenceFailure is { } reason ? Failure(reason) : Result.Succeeded(ready.Item2);
+    }
+
     /// <summary>対照の名簿を実行時に照合できないホストでの事前発見を伴う起動</summary>
     private static async Task<Result<(WorkerClient, IReadOnlyList<string>), PipelineFailure>> OpenAsync(
         WorkerLaunchPlan launch,

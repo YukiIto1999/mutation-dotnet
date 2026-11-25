@@ -33,7 +33,7 @@ public sealed record ReferenceRequest(
     /// <summary>候補を列挙する元の文書の絶対パス。未指定なら複写した対象の全ソース</summary>
     public string? SelectedDocument { get; init; }
 
-    /// <summary>同じ対象の無変異 worker で実際に観測したテストの名簿</summary>
+    /// <summary>同じ対象の元の名簿。無変異 worker の観測か、TRX の testId を持つ配備済みのテストの native 実行</summary>
     internal IReadOnlyList<TestCaseInfo> ObservedTests { get; init; } = [];
 }
 
@@ -88,7 +88,7 @@ public abstract record ReferenceOutcome
         /// <summary>単体経路で比較した元と変異の native 実行。結果と同じ観測を集約に渡す</summary>
         public ReferenceResult? Observation { get; init; }
 
-        /// <summary>元の名簿が一対一に一致した場合の TRX 識別子から worker の位置への対応</summary>
-        internal IReadOnlyDictionary<string, int>? WorkerPositions { get; init; }
+        /// <summary>元の名簿が一対一に一致した場合の TRX 識別子から元の名簿の位置への対応</summary>
+        internal IReadOnlyDictionary<string, int>? RosterPositions { get; init; }
     }
 }

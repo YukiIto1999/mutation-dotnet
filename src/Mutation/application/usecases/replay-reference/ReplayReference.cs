@@ -141,7 +141,7 @@ public sealed partial class ReplayReference(
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, expected, progress, cancellation).ConfigureAwait(false);
         var path = reports.WriteResult(request.Output, result);
-        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, WorkerPositions = positions });
+        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, RosterPositions = positions });
     }
 
     /// <summary>原本を写し直した作業領域への変異の適用、build、テストの実行と判定</summary>

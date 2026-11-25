@@ -198,6 +198,10 @@ public sealed partial class VerifyMutantsResumeFacts
         /// <inheritdoc />
         public WorkerHost Host { get; } = new("host", "worker.dll");
 
+        /// <inheritdoc />
+        public Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
+            throw new NotSupportedException();
+
         /// <summary>実行を求められた変異の連番の列。呼び出しごとに一つ</summary>
         public List<int[]> Requested { get; } = [];
 

@@ -11,7 +11,7 @@ internal sealed partial class TargetRun
     /// <param name="artifact">単体検査へ進める候補</param>
     /// <param name="baselineMs">基準実行の所要時間</param>
     /// <param name="failure">実行した基準実行の失敗理由</param>
-    /// <param name="original">単体ソースだけの対象で元の worker が確認した名簿。単体ビルドの native 名簿と照合する</param>
+    /// <param name="original">切替 DLL を使わない対象の元の名簿。worker の観測か配備済みのテストの native 実行で、単体ビルドの native 名簿と照合する</param>
     /// <returns>未判定の schemata 変異を含む単体検査後の対象結果</returns>
     private Task<TargetResult> WithoutBaselineAsync(
         PipelineSession session,

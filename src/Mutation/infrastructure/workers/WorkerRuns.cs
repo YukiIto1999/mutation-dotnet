@@ -17,6 +17,14 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     public WorkerHost Host { get; } = host;
 
     /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation)
+    {
+        using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
+        var original = launch with { Original = true, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
+        return await BaselineExecution.DiscoverAsync(WithPipes(original, pipes), cancellation).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,

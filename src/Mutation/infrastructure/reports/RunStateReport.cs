@@ -20,8 +20,12 @@ internal static class RunStateReport
             scorePolicyVersion = 2,
             executionPolicy = result.ExecutionPolicy,
             evidencePath = result.EvidencePath,
-            failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure =>
-                failure.Failure is PipelineFailure.WorkerFailed worker ? Summary(worker.Reason) : failure.Failure.GetType().Name),
+            failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure => failure.Failure switch
+            {
+                PipelineFailure.WorkerFailed worker => Summary(worker.Reason),
+                PipelineFailure.NativeBaselineFailed native => Summary(native.Reason),
+                _ => failure.Failure.GetType().Name,
+            }),
             state = result.State,
             complete = result.IsComplete,
             unjudged = causes.Length,
@@ -83,7 +87,7 @@ internal static class RunStateReport
                 $"Unjudged: no test suite detected this mutant and these suites did not judge it: {string.Join(", ", incomplete.Suites)}",
         };
 
-    /// <summary>worker が返した失敗の理由の、報告に残す先頭一行への切り詰め。stack trace 全体を変異ごとに書かない</summary>
+    /// <summary>worker か native runner の失敗の理由の、報告に残す先頭一行への切り詰め。stack trace 全体を変異ごとに書かない</summary>
     private static string Summary(string detail)
     {
         var firstLine = detail.Trim().Split('\n', 2)[0].TrimEnd('\r');

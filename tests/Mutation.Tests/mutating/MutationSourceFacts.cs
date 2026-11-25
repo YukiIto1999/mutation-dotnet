@@ -30,9 +30,12 @@ public sealed class MutationSourceFacts
         );
         await Assert.That(later.IsFailed(out _, out _)).IsFalse();
         await Assert.That(first.IsFailed(out _, out var prepared)).IsFalse();
-        await Assert.That(prepared!.Single().IsFailed(out _, out var target)).IsFalse();
+        if (prepared!.Single().IsFailed(out var failure, out var target))
+        {
+            throw new InvalidOperationException(failure.Failure.ToString());
+        }
 
-        var generated = target!.Generate(Path.Combine(fixture.Root, "mutated"));
+        var generated = await target.GenerateAsync(Path.Combine(fixture.Root, "mutated"), CancellationToken.None);
 
         await Assert.That(generated.IsFailed(out _, out var artifact)).IsFalse();
         await Assert.That(artifact!.Mutants.Any(mutant => mutant.OperatorName == "BinaryOperatorMutator")).IsTrue();

@@ -11,8 +11,8 @@ namespace Mutation.Application;
 /// </remarks>
 internal static class SourceFallback
 {
-    /// <summary>単体検査の子 process 一つの期限</summary>
-    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+    /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限</summary>
+    internal static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
     /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
     public static async Task<TargetResult> CompleteAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact)
@@ -47,7 +47,7 @@ internal static class SourceFallback
             }
             if (observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed)
             {
-                var row = Evidence(observation, tests, roster, judged!.WorkerPositions);
+                var row = Evidence(observation, tests, roster, judged!.RosterPositions);
                 if (session.Request.Execution.DetectionMatrix && !row.IsComplete)
                 {
                     verdicts[mutant.Id] = Unknown("単体変異で全テストの完了を観測できない");
@@ -72,7 +72,7 @@ internal static class SourceFallback
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
-    /// <param name="observed">元の worker で観測した名簿</param>
+    /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
     /// <returns>候補群か、strict・基準経路なし・候補一件以下で不在</returns>
     private static SourceCohort? Share(ReplayReference? engine, PipelineSession session, PreparedTarget target, IEnumerable<Mutant> candidates, string batch, IReadOnlyList<TestCaseInfo> observed)
     {
@@ -105,12 +105,12 @@ internal static class SourceFallback
         return new SourceCohort(engine, request, members, positions);
     }
 
-    /// <summary>単体検査一件か共有の元の build の、報告の出力先と報告が参照しない中間物の置き場</summary>
+    /// <summary>単体検査一件、共有の元の build、配備済みの元のテストの対照の、報告の出力先と報告が参照しない中間物の置き場</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
-    /// <param name="name">変異の連番か共有の元の build の名前</param>
+    /// <param name="name">変異の連番か、共有の元の build か配備済みの対照の名前</param>
     /// <returns>報告の置き場の下の出力先と、今回専用の中間物の置き場があればその下の置き場</returns>
-    private static (string Output, string? Diagnostics) Placement(PipelineSession session, string batch, string name)
+    internal static (string Output, string? Diagnostics) Placement(PipelineSession session, string batch, string name)
     {
         var relative = $"{batch}/{name}";
         return (
@@ -133,7 +133,7 @@ internal static class SourceFallback
     }
 
     /// <summary>static 初期化文脈の除外を指定した走行で、判定から外す変異か</summary>
-    private static bool Excluded(PipelineSession session, Mutant mutant) =>
+    internal static bool Excluded(PipelineSession session, Mutant mutant) =>
         session.Request.Execution.ExcludeStatic && mutant.InStaticContext;
 
     /// <summary>単体の source から変異の build を作り、元の build と独立した実行の結果を採る</summary>
@@ -143,7 +143,7 @@ internal static class SourceFallback
     /// <param name="target">準備済みの対象</param>
     /// <param name="mutant">判定する変異</param>
     /// <param name="batch">対象の単体検査を記録する相対 path</param>
-    /// <param name="observed">元の worker で観測した名簿</param>
+    /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
     private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
         ReplayReference? engine, SourceCohort? shared, PipelineSession session, PreparedTarget target, Mutant mutant, string batch, IReadOnlyList<TestCaseInfo> observed)
     {
@@ -175,11 +175,11 @@ internal static class SourceFallback
         {
             return (Unknown("単体実行の観測が無い"), null);
         }
-        return (Convert(observation.Verdict, observed, judged.WorkerPositions), judged);
+        return (Convert(observation.Verdict, observed, judged.RosterPositions), judged);
     }
 
-    /// <summary>worker の名簿との対応を証明できない TRX 識別子の報告用名前空間</summary>
-    private static string ReportId(string id) => $"reference/trx/{id}";
+    /// <summary>TRX 識別子の報告用名前空間。配備済みのテストの元の名簿と、元の名簿に対応しない単体結果が使う</summary>
+    internal static string ReportId(string id) => $"reference/trx/{id}";
 
     /// <summary>単体結果の、根拠を保った互換判定への写像</summary>
     private static MutantVerdict Convert(ReferenceVerdict verdict, IReadOnlyList<TestCaseInfo> observed, IReadOnlyDictionary<string, int>? positions) => verdict switch

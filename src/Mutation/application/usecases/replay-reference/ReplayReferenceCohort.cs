@@ -56,7 +56,7 @@ public sealed partial class ReplayReference
             var problem = original is null ? null : BaselineProblem(request, baseline.Launch, original, null, out positions);
             var cohort = new ReferenceCohort(workspaces, request, layout, projects, baseline, members, selected, original)
             {
-                OriginalProblem = problem, WorkerPositions = positions,
+                OriginalProblem = problem, RosterPositions = positions,
             };
             opened = cohort;
             return Result.Succeeded(cohort);
@@ -103,7 +103,7 @@ public sealed partial class ReplayReference
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, null, _ => { }, cancellation).ConfigureAwait(false);
         var path = reports.WriteResult(judgement.Request.Output, result);
-        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, WorkerPositions = cohort.WorkerPositions });
+        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, RosterPositions = cohort.RosterPositions });
     }
 
     /// <summary>変異の入力が共有の入力と同じ対象・root・作業 directory・期限で、文書と演算子を絞った単体の選択か</summary>
