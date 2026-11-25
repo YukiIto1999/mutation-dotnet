@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Linq.Expressions;
 using System.Reflection;
+using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
@@ -42,6 +44,24 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
             && explicitType is not null && attributes?.PropertyType == typeof(IReadOnlyDictionary<Type, IReadOnlyList<Attribute>>)
             && classType?.PropertyType == typeof(Type)
             ? new TUnitRoster(register, current, tests, metadata, details, id, attributes, classType, explicitType) : null;
+    }
+
+    /// <summary>個別テストを実行中の非同期文脈から読み取る UID</summary>
+    internal Func<string?>? BindOwner()
+    {
+        var type = id.Module.Assembly.GetType("TUnit.Core.TestContext");
+        var getter = type?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        if (type is null || getter?.PropertyType != type || !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+        {
+            return null;
+        }
+
+        var context = Expression.Variable(type);
+        var uid = Expression.Property(Expression.Property(Expression.Property(context, metadata), details), id);
+        var absent = Expression.ReferenceEqual(context, Expression.Constant(null, type));
+        return Expression.Lambda<Func<string?>>(Expression.Block([context],
+            Expression.Assign(context, Expression.Property(null, getter)),
+            Expression.Condition(absent, Expression.Constant(null, typeof(string)), uid))).Compile();
     }
 
     /// <summary>fixture 実行前の発見名簿と同じ session の結果を結び付けた走査</summary>
@@ -98,5 +118,40 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
             explicitClasses[type] = found = type.IsDefined(explicitType, inherit: true);
         }
         return found;
+    }
+
+    /// <summary>同じテスト文脈を引き継いだ複数の task が通過した変異</summary>
+    internal sealed class ContextHits
+    {
+        private readonly Lock gate = new();
+        private HashSet<int>? hits;
+        private HashSet<int>? statics;
+        private long probes;
+
+        public void Record(int site, bool inStatic)
+        {
+            lock (gate)
+            {
+                if (inStatic) (statics ??= []).Add(site);
+                else (hits ??= []).Add(site);
+                probes++;
+            }
+        }
+
+        public WorkerTestResult Result(PlatformEvent update, string status, double fallbackMs)
+        {
+            lock (gate)
+                return new WorkerTestResult(update.Uid, update.DisplayName, update.DurationMs ?? fallbackMs, status == WorkerContract.StatusPassed,
+                    hits?.ToArray() ?? [], probes, statics?.ToArray() ?? [], status);
+        }
+
+        public void CopyTo(HashSet<int> ambient)
+        {
+            lock (gate)
+            {
+                if (hits is not null) ambient.UnionWith(hits);
+                if (statics is not null) ambient.UnionWith(statics);
+            }
+        }
     }
 }

@@ -199,6 +199,9 @@ public sealed record PlatformRun(IReadOnlyList<PlatformEvent> Events, IReadOnlyL
 /// <param name="Detail">失敗の message と stack trace。なければ空</param>
 public sealed record PlatformEvent(string Uid, string DisplayName, string State, string Detail)
 {
+    /// <summary>runner が最終通知に記録したテスト一件の所要時間</summary>
+    internal double? DurationMs { get; init; }
+
     /// <summary>テストの失敗を表す状態か。error はテスト内の例外、timed-out はテスト単位の時間切れ</summary>
     public bool IsFailure => State is "failed" or "error" or "timed-out";
 }
@@ -265,7 +268,11 @@ public static class PlatformNodes
             var detail = state is "failed" or "error" or "timed-out"
                 ? string.Concat(Text(node, "error.message"), "\n", Text(node, "error.stacktrace"))
                 : "";
-            yield return new PlatformEvent(Text(node, "uid") ?? "", Text(node, "display-name") ?? "", state ?? "", detail);
+            yield return new PlatformEvent(Text(node, "uid") ?? "", Text(node, "display-name") ?? "", state ?? "", detail)
+            {
+                DurationMs = node.TryGetProperty("time.duration-ms", out var value) && value.ValueKind == JsonValueKind.Number
+                    && value.TryGetDouble(out var ms) && double.IsFinite(ms) && ms >= 0 ? ms : null,
+            };
         }
     }
 

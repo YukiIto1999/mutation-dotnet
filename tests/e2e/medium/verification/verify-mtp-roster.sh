@@ -3,7 +3,7 @@
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 frameworks="$repo/tests/e2e/medium/frameworks"
-cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
+cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 out=$(realpath -m "${1:-$root/out}")
 cp "$frameworks/Directory.Build.props" "$root/"
@@ -100,3 +100,35 @@ jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and (.[0].kill
   "$out/killer/reports/mutation-report.json" >/dev/null
 scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 4 ]]
 echo 'ok: first-failure used the pre-filter roster and attributed the actual failure without a separate mutant discovery'
+
+cat >"$root/Frameworks.Target/Calc.cs" <<'CS'
+public static class Calc
+{
+    public static bool Left() => true;
+    public static bool Right() => true;
+    public static bool Detached() => true;
+    public static bool Never() => true;
+}
+CS
+cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
+public class Suite {
+    [Test] public async Task Left() => await Assert.That(await Task.Run(Calc.Left)).IsTrue();
+    [Test] public async Task Right() => await Assert.That(await Task.Run(Calc.Right)).IsTrue();
+    [Test] public async Task Detached() {
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ThreadPool.UnsafeQueueUserWorkItem<TaskCompletionSource<bool>>(static done => done.SetResult(Calc.Detached()), result, false);
+        await Assert.That(await result.Task).IsTrue();
+    }
+}
+CS
+dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
+  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --operators LiteralMutator \
+  --mode review --concurrency 1 --detection-matrix --output "$out/context"
+jq -e '
+  ([.testFiles[].tests[]] | INDEX(.id)) as $tests |
+  [.files[].mutants[] | {line:.location.start.line, status, planned:(.plannedTestIds | length),
+    killers:[.killedBy[]? | $tests[.].name]}] | sort_by(.line) ==
+  [{line:3,status:"Killed",planned:1,killers:["Left"]}, {line:4,status:"Killed",planned:1,killers:["Right"]},
+   {line:5,status:"Killed",planned:3,killers:["Detached"]}, {line:6,status:"NoCoverage",planned:0,killers:[]}]' \
+  "$out/context/reports/mutation-report.json" >/dev/null
+echo 'ok: review kept async owners separate and ran the whole passing roster for an unowned hit'

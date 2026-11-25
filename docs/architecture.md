@@ -148,6 +148,7 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 元のテスト出力で無変異対照を実行し、別の process で全ての変異を不活性にした assembly の被覆を観測する。
 テストごとに、結果、所要時間、被覆した変異、probe の呼び出し回数を集め、`infrastructure/workers/BaselineMapping.cs` が `BaselineProfile` へ写す。
 元のテストと `strict` の基準実行は名簿を分割しない。`review` の不活性な基準実行は、テスト数と `--concurrency` に応じて worker に分担できる。
+`review` で既知の TUnit が複数 UID を分担する場合は、一つの session の中で `TestContext.Current` の UID に probe を帰属させる。実行文脈がない hit や分担外の UID は ambient のままなので、特定のテストだけに絞らない。static 初期化の hit は帰属先があっても隔離の対象に残す。個別時間には MTP の `time.duration-ms` を使い、通知にない場合は session 全体の経過時間を予算の基準にする。未対応の runner は個別 session のまま。共有状態を後続のテストが読む可能性は排除できないため、この帰属は `strict` の独立性の根拠にはしない。
 `BaselineExecution.cs` が分担し、テストが一件も見つからなければ `PipelineFailure.NoTestsFound` で対象を中断する。
 元の DLL と不活性な DLL のテスト ID が食い違うか、どちらかの基準実行でテストが失敗した場合は、その対象を判定しない。
 複数 worker の観測の集計と不正な発見応答の拒否は、`tests/Mutation.Tests/verifying/BaselineExecutionFacts.cs` が実 process の worker を使って固定する。

@@ -29,6 +29,9 @@ public sealed class SwitchAccessor
     /// <summary>活性の変異の枝へ入ったかの取り出しの束縛</summary>
     private readonly Func<bool> takeReached;
 
+    /// <summary>実行中のテスト文脈に到達を帰属できる対象の観測口</summary>
+    internal Action<Action<int, bool>?>? ObserveHits { get; }
+
     /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
     /// <param name="type">MutantSwitch の型</param>
     private SwitchAccessor(Type type)
@@ -40,6 +43,7 @@ public sealed class SwitchAccessor
         takeHitCount = Bind<Func<long>>(type, "TakeHitCount");
         takeHitLimitTripped = Bind<Func<bool>>(type, "TakeHitLimitTripped");
         takeReached = Bind<Func<bool>>(type, "TakeReached");
+        ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
     }
 
     /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>

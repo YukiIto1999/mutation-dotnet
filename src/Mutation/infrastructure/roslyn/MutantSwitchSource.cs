@@ -41,8 +41,10 @@ public static class MutantSwitchSource
     /// <returns>対象コンパイルへ追加する C# ソース</returns>
     public static string Render(int mutantCount, bool aggregateCoverageOnly = false) =>
         Template.Replace("__COUNT__", mutantCount.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("__COVERAGE_OBSERVER__", aggregateCoverageOnly ? "" :
+                "private static volatile global::System.Action<int, bool> observer; public static void ObserveHits(global::System.Action<int, bool> value) { observer = value; }", StringComparison.Ordinal)
             .Replace("__COVERAGE_PROBE__", aggregateCoverageOnly ? "Mark(hits, id);" :
-                "Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref hitCount);", StringComparison.Ordinal);
+                "var observe = observer; if (observe != null) observe(id, staticDepth > 0); else { Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref hitCount); }", StringComparison.Ordinal);
 
     /// <summary>対象へ注入する切替クラスの雛形。__COUNT__ を変異数で置く</summary>
     private const string Template = $$"""
@@ -59,6 +61,7 @@ public static class MutantSwitchSource
                 private static int reached;
                 private static readonly int[] hits = new int[(__COUNT__ + 31L) / 32];
                 private static readonly int[] staticHits = new int[(__COUNT__ + 31L) / 32];
+                __COVERAGE_OBSERVER__
 
                 [global::System.ThreadStatic]
                 private static int staticDepth;

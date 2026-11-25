@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Mutation.Protocol;
+using ContextHits = Mutation.Worker.TUnitRoster.ContextHits;
 
 namespace Mutation.Worker;
 
@@ -26,6 +27,12 @@ public sealed partial class PlatformTestHost
         if (!request.AttributeCoverage && request.RequireFullRoster)
         {
             return FullBaseline(testIds, testIds.Select(id => byId[id]).ToArray());
+        }
+
+        if (request.AttributeCoverage && testIds.Count > 1 && accessor.ObserveHits is { } observe
+            && nativeRoster?.BindOwner() is { } owner)
+        {
+            return ContextBaseline(testIds, byId, observe, owner);
         }
 
         accessor.StartCoverage();
@@ -110,6 +117,65 @@ public sealed partial class PlatformTestHost
             }
         }
     }
+
+    /// <summary>同じ session で実行した各テストの UID による被覆の帰属</summary>
+    private WorkerResponse ContextBaseline(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId,
+        Action<Action<int, bool>?> observe, Func<string?> owner)
+    {
+        var entries = ids.ToDictionary(id => id, _ => new ContextHits(), StringComparer.Ordinal);
+        var ambient = new ContextHits();
+        var watch = Stopwatch.StartNew();
+        accessor.StartCoverage();
+        PlatformRun run;
+        observe((site, inStatic) =>
+        {
+            var entry = owner() is { } uid && entries.TryGetValue(uid, out var known) ? known : ambient;
+            entry.Record(site, inStatic);
+        });
+        try
+        {
+            run = Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
+        }
+        finally
+        {
+            observe(null);
+            accessor.Activate(-1, long.MaxValue);
+        }
+        if (run.Stuck || run.Faults.Count != 0 || run.ExitCode is not (null or 0))
+        {
+            return new WorkerResponse.Failed($"incomplete attributed session: exit {run.ExitCode}: {string.Join(" / ", run.Faults)}");
+        }
+        return ContextResults(ids, entries, ambient, run, watch.Elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>要求した UID の完了通知と走行中に記録した被覆の対応</summary>
+    private WorkerResponse ContextResults(IReadOnlyList<string> ids, Dictionary<string, ContextHits> entries,
+        ContextHits ambient, PlatformRun run, double batchMs)
+    {
+        var results = new Dictionary<string, WorkerTestResult>(ids.Count, StringComparer.Ordinal);
+        var outside = accessor.DrainHits().Concat(accessor.DrainStaticHits()).ToHashSet();
+        foreach (var update in run.Events)
+        {
+            if (!entries.TryGetValue(update.Uid, out var entry))
+                return new WorkerResponse.Failed($"unexpected test UID '{update.Uid}' in attributed session");
+            if (update.State == "in-progress") continue;
+            var status = State(update.State) switch
+            {
+                TestResultKind.Passed => WorkerContract.StatusPassed,
+                TestResultKind.Failed => WorkerContract.StatusFailed,
+                TestResultKind.Skipped => WorkerContract.StatusSkipped,
+                _ => WorkerContract.StatusNotRun,
+            };
+            var row = entry.Result(update, status, batchMs);
+            outside.UnionWith(row.StaticHits!);
+            if (!results.TryAdd(update.Uid, row))
+                return new WorkerResponse.Failed($"duplicate terminal result for '{update.Uid}' in attributed session");
+        }
+        if (results.Count != ids.Count) return new WorkerResponse.Failed("missing terminal result in attributed session");
+        ambient.CopyTo(outside);
+        return new WorkerResponse.Baselined(ids.Select(id => results[id]).ToArray(), outside.ToArray());
+    }
+
 
     /// <summary>共有 fixture の寿命を保った一つの session での対照の実行</summary>
     /// <param name="ids">要求順の識別子</param>
