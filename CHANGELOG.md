@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Source-only candidates and schemata emit failures use a single source edit and rebuild the consumer. `reference --list` and `reference --mutant KEY` expose that path directly, including native baseline and mutant test results.
 - When `run` sends a single edit to source replay, it re-enumerates only the selected document and operator. It still verifies the exact candidate key and rebuilds all consumer dependencies; `reference --list` remains a full catalog.
 - Instrumentation preserves compilation order across partial types. Source generators see the SDK's global and per-file analyzer options, including metadata on additional files.
+- Source replay reads MSBuild evaluation events instead of constructing a second full binlog tree to verify ignored inputs. Truncated or ambiguous output-path evidence cannot authorize an omission.
 - A failed emit now preserves compiler diagnostics and unnamed syntax trees in `failed-sources` instead of attempting to overwrite the directory.
 - Test projects can be paired with an explicit target framework or combined into suites for the same subject. The aggregate counts each identified fault once; use the companion suite reports for raw test IDs and source evidence.
 - Explicit target framework selection runs inside the SDK build rather than starting a separate `dotnet msbuild` for each suite.

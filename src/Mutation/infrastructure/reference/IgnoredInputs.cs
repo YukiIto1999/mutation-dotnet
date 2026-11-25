@@ -1,3 +1,5 @@
+using System.Collections;
+using Microsoft.Build.Framework;
 using Microsoft.Build.Logging.StructuredLogger;
 using Mutation.Domain;
 
@@ -49,7 +51,7 @@ internal static class IgnoredInputs
 
             return null;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or FormatException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException or FormatException or InvalidOperationException)
         {
             var first = Refuse(layout.Base, layout.IgnoredPaths[0]);
             return first with { Detail = $"{first.Detail}: {error.Message}" };
@@ -70,49 +72,105 @@ internal static class IgnoredInputs
     /// <param name="workspace">隔離した build の元となる directory</param>
     /// <param name="binlog">隔離した build の評価を持つ binlog</param>
     /// <returns>作業領域内の生成先の絶対 path の集合</returns>
-    private static HashSet<string> EvaluatedOutputs(string workspace, string binlog)
+    /// <exception cref="InvalidOperationException">評価の記録が欠けたか曖昧な binlog</exception>
+    internal static HashSet<string> EvaluatedOutputs(string workspace, string binlog)
     {
         var outputs = new HashSet<string>(StringComparer.Ordinal);
-        var build = BinaryLog.ReadBuild(binlog);
-        foreach (var evaluation in build.EvaluationFolder.Children.OfType<ProjectEvaluation>())
+        var projects = new Dictionary<int, string?>();
+        var finished = new HashSet<int>();
+        string? unreadable = null;
+        string? ambiguous = null;
+        // 評価に要らない全 event の展開と木の構築を binlog ごとに伴うため BinaryLog.ReadBuild による読み取りは不採用
+        var reader = new BinLogReader
         {
-            if (
-                string.IsNullOrEmpty(evaluation.ProjectFile)
-                || !Path.IsPathFullyQualified(evaluation.ProjectFile)
-                || !WorkspacePaths.Contains(workspace, evaluation.ProjectFile)
-            )
+            EventFilter = static metadata =>
+                metadata.RecordKind is BinaryLogRecordKind.ProjectEvaluationStarted or BinaryLogRecordKind.ProjectEvaluationFinished,
+        };
+        reader.OnException += error => unreadable ??= error.Message;
+        reader.RecoverableReadError += error => unreadable ??= error.GetFormattedMessage();
+        reader.StatusEventRaised += (_, status) =>
+        {
+            switch (status)
             {
-                continue;
-            }
+                case ProjectEvaluationStartedEventArgs { BuildEventContext: { } context } started:
+                    if (!projects.TryAdd(context.EvaluationId, started.ProjectFile))
+                    {
+                        ambiguous ??= $"評価 {context.EvaluationId} の開始が重複";
+                    }
+                    break;
+                case ProjectEvaluationFinishedEventArgs { BuildEventContext: { } context } evaluation:
+                    if (!finished.Add(context.EvaluationId))
+                    {
+                        ambiguous ??= $"評価 {context.EvaluationId} の終了が重複";
+                    }
+                    else if (
+                        evaluation.Properties is { } properties
+                        && projects.TryGetValue(context.EvaluationId, out var project)
+                        && !string.IsNullOrEmpty(project)
+                        && Path.IsPathFullyQualified(project)
+                        && WorkspacePaths.Contains(workspace, project)
+                    )
+                    {
+                        ambiguous ??= AddOutputs(workspace, project, properties, outputs);
+                    }
 
-            AddOutputs(workspace, evaluation, outputs);
+                    break;
+            }
+        };
+        reader.Replay(binlog);
+
+        // BinLogReader は終端の無い binlog や読めない記録でも例外を投げずに読み終えるため戻り値だけの信頼は不可
+        if (reader.HasEncounteredTruncation)
+        {
+            throw new InvalidOperationException("binlog が終端の記録の前で切れている");
+        }
+
+        if ((unreadable ?? ambiguous) is { } reason)
+        {
+            throw new InvalidOperationException(reason);
         }
 
         return outputs;
     }
 
-    /// <summary>一件の project 評価から作業領域内の生成先を追加</summary>
-    /// <param name="workspace">生成先を許容する directory</param>
-    /// <param name="evaluation">作業領域の project の評価</param>
-    /// <param name="outputs">生成先を追加する集合</param>
-    private static void AddOutputs(
-        string workspace,
-        ProjectEvaluation evaluation,
-        HashSet<string> outputs
-    )
+    /// <summary>一件の評価の property から生成先の値を追加</summary>
+    /// <param name="workspace">隔離した build の作業領域</param>
+    /// <param name="project">評価した作業領域の project の絶対 path</param>
+    /// <param name="properties">評価の終わりに記録した property</param>
+    /// <param name="outputs">作業領域内の生成先を追加する集合</param>
+    /// <returns>生成先を一意に読めない理由か不在</returns>
+    private static string? AddOutputs(string workspace, string project, IEnumerable properties, HashSet<string> outputs)
     {
-        var projectDirectory = Path.GetDirectoryName(evaluation.ProjectFile)!;
-        foreach (var (name, value) in evaluation.GetProperties())
+        if (properties is not IEnumerable<KeyValuePair<string, string>> pairs)
         {
-            if (OutputProperties.Contains(name) && !string.IsNullOrWhiteSpace(value))
+            return $"'{project}' の評価の property が名前と値の組でない";
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var directory = Path.GetDirectoryName(project)!;
+        foreach (var (name, value) in pairs)
+        {
+            if (!OutputProperties.Contains(name))
             {
-                var path = WorkspacePaths.Trimmed(Path.GetFullPath(value.Replace('\\', Path.DirectorySeparatorChar), projectDirectory));
+                continue;
+            }
+
+            if (!seen.Add(name))
+            {
+                return $"'{project}' の評価に property '{name}' が重複";
+            }
+
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                var path = WorkspacePaths.Trimmed(Path.GetFullPath(value.Replace('\\', Path.DirectorySeparatorChar), directory));
                 if (WorkspacePaths.Contains(workspace, path))
                 {
                     outputs.Add(path);
                 }
             }
         }
+
+        return null;
     }
 
     /// <summary>基準経路が指定の出力先に書く既知の file の特定</summary>
