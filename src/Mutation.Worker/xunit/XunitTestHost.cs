@@ -22,8 +22,11 @@ public sealed class XunitTestHost : ITestHost
     /// <summary>一意識別子から test case への対応</summary>
     private readonly Dictionary<string, ITestCase> byId;
 
-    /// <summary>並列無効を固定した実行設定</summary>
-    private readonly ITestFrameworkExecutionOptions executionOptions;
+    /// <summary>全件走査に使う、配備したテスト assembly の並列設定</summary>
+    private readonly ITestFrameworkExecutionOptions fullOptions;
+
+    /// <summary>テスト境界で被覆や予算を帰属させる実行の直列設定</summary>
+    private readonly ITestFrameworkExecutionOptions serialOptions;
 
     private readonly Lazy<string?> independent;
 
@@ -32,7 +35,7 @@ public sealed class XunitTestHost : ITestHost
         SwitchAccessor accessor,
         IReadOnlyList<string> order,
         Dictionary<string, ITestCase> byId,
-        ITestFrameworkExecutionOptions executionOptions,
+        TestAssemblyConfiguration configuration,
         Lazy<string?> independent
     )
     {
@@ -40,7 +43,11 @@ public sealed class XunitTestHost : ITestHost
         this.accessor = accessor;
         this.order = order;
         this.byId = byId;
-        this.executionOptions = executionOptions;
+        fullOptions = TestFrameworkOptions.ForExecution(configuration);
+        serialOptions = TestFrameworkOptions.ForExecution(configuration);
+        serialOptions.SetValue("xunit.execution.DisableParallelization", true);
+        serialOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
+        serialOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
         this.independent = independent;
     }
 
@@ -55,7 +62,8 @@ public sealed class XunitTestHost : ITestHost
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
         var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
         var controller = new XunitFrontController(AppDomainSupport.Denied, testAssembly, shadowCopy: false);
-        var discoveryOptions = TestFrameworkOptions.ForDiscovery();
+        var configuration = ConfigReader.Load(testAssembly, null);
+        var discoveryOptions = TestFrameworkOptions.ForDiscovery(configuration);
         discoveryOptions.SetValue("xunit.discovery.PreEnumerateTheories", true);
         var discovery = new DiscoverySink();
         controller.Find(includeSourceInformation: false, discovery, discoveryOptions);
@@ -66,14 +74,10 @@ public sealed class XunitTestHost : ITestHost
         }
 
         var (order, byId) = TestSelection.Index(discovery.TestCases, c => c.UniqueID);
-        var executionOptions = TestFrameworkOptions.ForExecution();
-        executionOptions.SetValue("xunit.execution.DisableParallelization", true);
-        executionOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
-        executionOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
         var independent = new Lazy<string?>(() => !original && AssemblyLoadContext.Default.Assemblies
             .FirstOrDefault(a => !a.IsDynamic && a.Location == testAssembly) is { } tests
                 ? IndependentFacts.Fingerprint(mutatedAssembly, tests, order.Count) : null);
-        return new XunitTestHost(controller, accessor, order, byId, executionOptions, independent);
+        return new XunitTestHost(controller, accessor, order, byId, configuration, independent);
     }
 
     /// <inheritdoc />
@@ -91,9 +95,10 @@ public sealed class XunitTestHost : ITestHost
         accessor.StartCoverage();
         var fingerprint = request.CheckIndependence ? independent.Value : null;
         var started = Stopwatch.GetTimestamp();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage || fingerprint is not null);
+        var attribute = request.AttributeCoverage || fingerprint is not null;
+        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, attribute);
         var sink = new CoverageSink(ledger);
-        controller.RunTests(testIds.Select(id => byId[id]).ToList(), sink, executionOptions);
+        controller.RunTests(testIds.Select(id => byId[id]).ToList(), attribute ? sink : new SerializedSink(sink), attribute ? serialOptions : fullOptions);
         sink.Finished.Wait();
         accessor.Activate(-1, long.MaxValue);
         var response = ledger.Response();
@@ -124,7 +129,8 @@ public sealed class XunitTestHost : ITestHost
 
         var observation = new RunObservation(request.TestIds);
         var sink = new MutantRunSink(accessor, observation, failFast: !request.AllFailures);
-        controller.RunTests(cases, sink, executionOptions);
+        var native = request.RequireFullRoster && request.IndependenceFingerprint is null && request.HitLimit is null;
+        controller.RunTests(cases, native ? new SerializedSink(sink) : sink, native ? fullOptions : serialOptions);
         sink.Finished.Wait();
         var reached = accessor.TakeReached();
         if (!HostEnvironment.IsPreactivated)
@@ -140,4 +146,15 @@ public sealed class XunitTestHost : ITestHost
 
     /// <inheritdoc />
     public void Dispose() => controller.Dispose();
+
+    /// <summary>テストコレクション間の同期を増やさず、台帳への通知だけを直列化する</summary>
+    private sealed class SerializedSink(IMessageSink target) : IMessageSink
+    {
+        private readonly Lock gate = new();
+
+        public bool OnMessage(IMessageSinkMessage message)
+        {
+            lock (gate) return target.OnMessage(message);
+        }
+    }
 }

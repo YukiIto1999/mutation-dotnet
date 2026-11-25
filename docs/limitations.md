@@ -46,8 +46,9 @@ README の制約事項に加えて、source から確かめられるものを置
 - 既定の `strict` は独立性を確認できなければ、変異ごとに新しい worker で全テストを要求する。プロセス外のファイル、サービス、時計や乱数は隔離しない。独立性の照合対象は既知の xUnit 2.9.3、引数のない同期 `Fact`、フィールドや初期化処理を持たないクラスと許可した IL に限る。未知の呼び出し、非同期処理、別のランナーには適用しない。
   `--mode review` は共有 worker と被覆による選択を許す。変異に到達しなかった検出・生存は新規 process で確かめ直すが、到達していても以前の static 状態により判定が変わることはある。
   `--validate-survivors` は review の共有 worker で生存した変異も新規 process で再検証する。
-- `--concurrency` は上限で、独立性を確認できない `strict` は、同じファイル・ポートなどを複数の変異が取り合わないよう一度に一変異だけを実行する。ランナー自身のテスト並列設定は変えない。別のプログラムが同じ資源を書き換えることや、一つのテストが次の実行に残す外部状態までは防げない。独立性を確認できた場合と `review` の隔離プロセスは同時に最大2件で、メモリが足りなければさらに起動を待つ。
+- `--concurrency` は変異の同時実行数の上限で、テストコレクション数の指定ではない。独立性を確認できない `strict` は、同じファイル・ポートなどを複数の変異が取り合わないよう一度に一変異だけを実行する。別のプログラムが同じ資源を書き換えることや、一つのテストが次の実行に残す外部状態までは防げない。独立性を確認できた場合と `review` の隔離プロセスは同時に最大2件で、メモリが足りなければさらに起動を待つ。
   同時実行を許すかは `Mutation/application/usecases/run-mutation-testing/VerifyMutants.cs` が決め、メモリによる入場制限は `Mutation/infrastructure/workers/IsolationRuns.cs` が行う。
+- xUnit v2 の全件実行では、配備したテスト assembly のコレクション並列設定を使う。ただし、テスト別の被覆を取得する実行、独立性を証明して共有する実行、ヒット数に上限を設けた変異は直列で走る。VSTest adapter の設定はこの変更の対象ではない。
 - Microsoft.Testing.Platform では元の成果物の対照と strict の不活性対照が全 UID を一括実行する。review の不活性対照では、対応する TUnit の選別前の名簿を元の名簿と照合し、通常テストを同じ session で走らせる。非同期実行中の UID に被覆を帰属させ、所有 UID が不明な到達は特定のテストに絞らない。非同期文脈を取得できない版では UID ごとに session を開く。
   strict の一括対照では、到達しても UID に帰属できない被覆を `coveredBy: []` と報告しない。
   所在は `Mutation.Worker/platform/PlatformTestHostBaseline.cs` と `Mutation/infrastructure/workers/BaselineExecution.cs` である。

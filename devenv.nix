@@ -29,6 +29,7 @@
     bash tests/e2e/medium/verification/verify.sh
     bash tests/e2e/medium/verification/verify-evidence.sh
     bash tests/e2e/medium/verification/verify-fixtures.sh
+    bash tests/e2e/medium/verification/verify-xunit-collections.sh
     bash tests/e2e/medium/packaging/verify-tool.sh
     bash tests/e2e/medium/frameworks/verify-frameworks.sh
     bash tests/e2e/medium/verification/verify-mtp-roster.sh
@@ -95,6 +96,7 @@
     stage "e2e の verification" bash tests/e2e/medium/verification/verify.sh
     stage "e2e の verdict evidence" bash tests/e2e/medium/verification/verify-evidence.sh
     stage "e2e の strict fixture" bash tests/e2e/medium/verification/verify-fixtures.sh
+    stage "e2e の xUnit collection 並列" bash tests/e2e/medium/verification/verify-xunit-collections.sh
     stage "e2e の local tool" bash tests/e2e/medium/packaging/verify-tool.sh
     stage "e2e の frameworks" bash tests/e2e/medium/frameworks/verify-frameworks.sh
     stage "e2e の TUnit 名簿" bash tests/e2e/medium/verification/verify-mtp-roster.sh
