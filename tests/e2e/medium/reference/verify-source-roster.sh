@@ -15,9 +15,14 @@ cat > "$input/Directory.Build.targets" <<'XML'
 <Project><PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory).git')"><DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants></PropertyGroup></Project>
 XML
 cat > "$input/Frameworks.Target/Calc.cs" <<'CS'
-public static class Calc
+public static partial class Calc
 {
     public const int Limit = 9 + 1;
+}
+CS
+cat > "$input/Frameworks.Target/Calc.Add.cs" <<'CS'
+public static partial class Calc
+{
     public static int Add(int a, int b) => a + b;
 }
 CS
@@ -34,16 +39,21 @@ CS
 run() {
   local expected=$2 status=0 dest="$out/$1"; mkdir "$dest"
   dotnet "$cli" run --mode strict --project "$input/Frameworks.Target/Frameworks.Target.csproj" \
-    --test-project "$input/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --mutate Calc.cs \
+    --test-project "$input/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --mutate "${3:-Calc*.cs}" \
     --operators BinaryOperatorMutator --detection-matrix --output "$dest/run" > "$dest/stdout" 2> "$dest/stderr" || status=$?
   printf '%s\n' "$status" > "$dest/exit"
   [[ $status == "$expected" ]] || { cat "$dest/"{stdout,stderr} >&2; return 1; }
 }
-run different 3
-report="$out/different/run/reports/mutation-report.json"
-row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|select(.status=="Pending")|.sourceEvidence' "$report")
-jq -e '(.run.complete|not) and ([.testFiles[].tests[]|select(.name=="RequiresLimit")]|length)==1' "$report" >/dev/null
-jq -e '.verdict.reason=="worker-baseline-mismatch" and (.mutant|not) and [.baseline.results[].name]==["Unrelated"]' "$(dirname "$report")/$row" >/dev/null
+for scenario in different different-source; do
+  scope='Calc*.cs'
+  if [[ $scenario == different-source ]]; then scope=Calc.cs; fi
+  run "$scenario" 3 "$scope"
+  report="$out/$scenario/run/reports/mutation-report.json"
+  row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|select(.status=="Pending")|.sourceEvidence' "$report")
+  jq -e '(.run.complete|not) and ([.testFiles[].tests[]|select(.name=="RequiresLimit")]|length)==1' "$report" >/dev/null
+  jq -e '.verdict.reason=="worker-baseline-mismatch" and (.mutant|not) and [.baseline.results[].name]==["Unrelated"]' "$(dirname "$report")/$row" >/dev/null
+  if [[ $scenario == different-source ]]; then jq -e '[.files[].mutants[].engine]==["source"]' "$report" >/dev/null; fi
+done
 # 同じ仕組みで両方の build に同じテストを出せば、実際の検出に戻る
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project><PropertyGroup><DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants></PropertyGroup></Project>

@@ -22,7 +22,7 @@ public sealed class SchemataCompilerFacts
             var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
 
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
-            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath));
+            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath!));
             var control = assembly.GetType($"{MutantSwitchSource.Namespace}.{MutantSwitchSource.ClassName}")!;
             control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
             var value = assembly.GetType("Number")!.GetMethod("Value")!.Invoke(null, null);
@@ -55,7 +55,7 @@ public sealed class SchemataCompilerFacts
 
             var outcome = SchemataCompiler.Compile(target, directory.FullName, MutationPolicy.Everything);
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
-            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath));
+            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath!));
             await Assert.That(assembly.GetType("Pair")!.GetField("Copy")!.GetValue(null)).IsEqualTo(7);
         }
         finally

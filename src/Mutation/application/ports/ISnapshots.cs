@@ -64,7 +64,7 @@ public interface ISnapshots
 /// <param name="Baseline">基準実行の観測</param>
 /// <param name="Identity">再利用の同一性。不在なら全体の再構築も変異ごとの継承も根拠を持たない。判定を確定できなかった変異が残る保存は、全体の指紋を保存せず、閉包の同一性だけを保存する</param>
 /// <param name="TestAssemblyPath">テスト assembly の絶対 path</param>
-/// <param name="MutatedAssemblyPath">変異 assembly の絶対 path</param>
+/// <param name="MutatedAssemblyPath">変異 assembly の絶対 path。生成しなかった場合は不在</param>
 /// <param name="CompileErrorIds">rollback で無効化された変異の連番</param>
 /// <param name="SnapshotPath">書き出す file の絶対 path</param>
 public sealed record SnapshotSaveRequest(
@@ -73,7 +73,7 @@ public sealed record SnapshotSaveRequest(
     BaselineProfile Baseline,
     ReuseIdentity? Identity,
     string TestAssemblyPath,
-    string MutatedAssemblyPath,
+    string? MutatedAssemblyPath,
     IReadOnlySet<MutantId> CompileErrorIds,
     string SnapshotPath
 );

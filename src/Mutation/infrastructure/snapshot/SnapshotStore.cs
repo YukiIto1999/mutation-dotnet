@@ -187,13 +187,13 @@ public static class SnapshotStore
 /// <summary>保存に添える再利用の同一性と成果物の素性</summary>
 /// <param name="TestAssemblyPath">テスト assembly の絶対 path</param>
 /// <param name="Identity">再利用の同一性。保存形へは、判定が全て確定した保存だけが全体の指紋を、全ての保存が閉包の同一性を写す。不在なら何も写さない</param>
-/// <param name="MutatedAssemblyPath">変異 assembly の絶対 path</param>
+/// <param name="MutatedAssemblyPath">変異 assembly の絶対 path。生成しなかった場合は不在</param>
 /// <param name="CompileErrorIds">rollback で無効化された変異の連番</param>
 /// <param name="Roster">連番順のテストの名簿</param>
 public sealed record SnapshotContext(
     string TestAssemblyPath,
     ReuseIdentity? Identity,
-    string MutatedAssemblyPath,
+    string? MutatedAssemblyPath,
     IReadOnlySet<MutantId> CompileErrorIds,
     TestRoster Roster
 );

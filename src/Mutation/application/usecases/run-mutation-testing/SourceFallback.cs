@@ -17,7 +17,7 @@ internal static class SourceFallback
     /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
     public static async Task<TargetResult> CompleteAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact)
     {
-        if (artifact.SourceOnly.Count == 0 && artifact.CompileErrorIds.Count == 0)
+        if (!artifact.RequiresSourceReplay)
         {
             return fast;
         }

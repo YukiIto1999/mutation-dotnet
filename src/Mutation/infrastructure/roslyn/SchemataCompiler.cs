@@ -26,6 +26,14 @@ public static class SchemataCompiler
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var collected = MutationNumbering.Collect(target, policy);
         var mutateMs = stopwatch.Elapsed.TotalMilliseconds;
+        if (collected.Mutants.Count == 0 && collected.SourceOnly.Count != 0)
+        {
+            return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, 0)
+            {
+                SourceOnly = collected.SourceOnly,
+            });
+        }
+
         stopwatch.Restart();
         var switchTree = CSharpSyntaxTree.ParseText(
             MutantSwitchSource.Render(collected.Mutants.Count),
@@ -98,7 +106,7 @@ public static class SchemataCompiler
             return Result.Failed<PipelineFailure>(new PipelineFailure.CompileFailed(reason));
         }
 
-        return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), "", mutateMs, compileMs)
+        return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, compileMs)
         {
             SourceOnly = [.. collected.Mutants, .. collected.SourceOnly],
             SchemataFailure = reason,

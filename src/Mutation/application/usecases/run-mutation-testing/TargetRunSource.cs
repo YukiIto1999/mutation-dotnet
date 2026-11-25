@@ -9,8 +9,9 @@ internal sealed partial class TargetRun
     /// <param name="layout">対象名に対応する保存先</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="artifact">単体検査へ進める候補</param>
-    /// <param name="baselineMs">失敗した基準実行の所要時間</param>
+    /// <param name="baselineMs">基準実行の所要時間</param>
     /// <param name="failure">実行した基準実行の失敗理由</param>
+    /// <param name="original">単体ソースだけの対象で元の worker が確認した名簿。単体ビルドの native 名簿と照合する</param>
     /// <returns>未判定の schemata 変異を含む単体検査後の対象結果</returns>
     private Task<TargetResult> WithoutBaselineAsync(
         PipelineSession session,
@@ -18,7 +19,8 @@ internal sealed partial class TargetRun
         PreparedTarget target,
         MutatedArtifact artifact,
         double baselineMs,
-        PipelineFailure? failure
+        PipelineFailure? failure,
+        BaselineProfile? original = null
     )
     {
         var verdicts = new Dictionary<MutantId, MutantVerdict>(artifact.Mutants.Count);
@@ -40,14 +42,14 @@ internal sealed partial class TargetRun
             layout.TargetName,
             artifact.Mutants,
             verdicts,
-            [],
+            original?.Tests ?? [],
             new TargetTimings(artifact.MutateMs, artifact.CompileMs, baselineMs, 0),
             [],
             0,
             new Dictionary<MutantId, DetectionRow>(),
             target.Selection
         ) { Subject = target.Subject, BaselineFailure = failure };
-        return CompleteSourceAsync(session, layout, target, artifact, fast, null);
+        return CompleteSourceAsync(session, layout, target, artifact, fast, original);
     }
 
     /// <summary>単体検査の合流と再利用できない最終結果の保存</summary>

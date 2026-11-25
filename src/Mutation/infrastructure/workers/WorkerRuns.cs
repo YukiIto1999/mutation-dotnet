@@ -28,6 +28,11 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
         launch = WithPipes(launch, pipes);
         var original = launch with { MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)!, Original = true };
         var control = await ObservePassingAsync(original, concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
+        if (launch.Original)
+        {
+            return control;
+        }
+
         if (control.IsFailed(out var originalFailure, out var originalProfile))
         {
             return originalFailure;

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `run` no longer compiles an empty mutant switch or starts its inactive test host when all selected edits require native source builds. The original worker test roster and independent native build and test checks are retained.
 - Score policy 2 distinguishes a failing baseline or worker crash from a mutant killed by an identified test. The report correlates runner test IDs with `testFiles`; use `plannedTestIds` rather than `coveredBy` for requested matrix tests.
 - `run` defaults to `--mode strict`: original and inactive controls, with fresh full-roster workers for unknown code. Verified stateless xUnit 2.9.3 integer tests may share a worker; a detection matrix always retains the full roster. Use `--mode review` for uncertified coverage selection or `--with-baseline`.
 - A full-roster isolated run refuses to report survival or lack of coverage when a mutant changes which test cases are discovered, including additional theory rows.

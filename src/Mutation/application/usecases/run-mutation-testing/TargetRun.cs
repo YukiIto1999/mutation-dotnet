@@ -95,7 +95,12 @@ internal sealed partial class TargetRun(
             layout.MutatedDirectory,
             target.TargetAssemblyName,
             layout.TestResultsDirectory
-        ) { TestRunner = target.TestRunner, Strict = session.Request.Execution.Mode == VerificationMode.Strict };
+        )
+        {
+            TestRunner = target.TestRunner,
+            Strict = session.Request.Execution.Mode == VerificationMode.Strict,
+            Original = artifact.MutatedAssemblyPath is null,
+        };
         return await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
     }
 
@@ -112,7 +117,6 @@ internal sealed partial class TargetRun(
         var observed = await workerRuns
             .ObserveAsync(launch, session.Request.Execution.BaselineConcurrency, session.Request.Execution.Mode, session.Cancellation)
             .ConfigureAwait(false);
-        var hasSourceFallback = artifact.SourceOnly.Count > 0 || artifact.CompileErrorIds.Count > 0;
         if (observed.IsFailed(out var baselineFailure, out var baseline))
         {
             if (session.Cancellation.IsCancellationRequested || baselineFailure.Failure is PipelineFailure.Interrupted)
@@ -120,12 +124,20 @@ internal sealed partial class TargetRun(
                 return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
             }
 
-            return hasSourceFallback
+            return artifact.RequiresSourceReplay
                 ? Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, session.Clock.EndPhase(), baselineFailure.Failure)
                     .ConfigureAwait(false))
                 : baselineFailure;
         }
 
+        return await VerifyObservedAsync(session, layout, target, artifact, launch, baseline).ConfigureAwait(false);
+    }
+
+    /// <summary>元の名簿と、生成した assembly がある場合の不活性対照に基づく対象の判定</summary>
+    private async Task<Result<TargetResult, PipelineFailure>> VerifyObservedAsync(
+        PipelineSession session, TargetLayout layout, PreparedTarget target, MutatedArtifact artifact, WorkerLaunchPlan launch, BaselineProfile baseline)
+    {
+        var hasSourceFallback = artifact.RequiresSourceReplay;
         var baselineMs = session.Clock.EndPhase();
         session.Progress(
             new RunProgress.BaselineCompleted(
@@ -134,6 +146,12 @@ internal sealed partial class TargetRun(
                 baseline.Tests.Count(t => !t.BaselinePassed)
             )
         );
+        if (artifact.MutatedAssemblyPath is not { } mutatedPath)
+        {
+            return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, baselineMs, null, baseline)
+                .ConfigureAwait(false));
+        }
+
         var verdicts = await verifyMutants
             .ExecuteAsync(
                 new VerificationRequest(
@@ -144,7 +162,7 @@ internal sealed partial class TargetRun(
                     session.Request.Execution,
                     session.Request.ReuseEnabled && !hasSourceFallback,
                     hasSourceFallback ? null : target.Identity,
-                    artifact.MutatedAssemblyPath,
+                    mutatedPath,
                     layout.SnapshotPath,
                     session.Progress,
                     session.Cancellation
