@@ -4,7 +4,7 @@ namespace Mutation.Domain;
 
 /// <summary>元の build と単体変異の build の、新規 process での実行結果の突き合わせ</summary>
 /// <remarks>
-/// 検出は、元で成功したテストが変異で失敗した一件で確定する。
+/// 検出の根拠は元で成功したテストの失敗。元にないテストが加わった実行は対象外
 /// 未検出は、元のテストが全て成功し、変異でも同じ識別子の同じテストが全て成功して正常に終わったときだけ確定する。
 /// それ以外(元の失敗、識別子の欠落や追加、異常な終了、期限切れ、取り消し)は理由付きで未判定にする
 /// </remarks>
@@ -80,22 +80,26 @@ public static class ReferenceJudgement
         }
 
         var before = baseline.Results.ToDictionary(r => r.TestId, StringComparer.Ordinal);
-        var killers = mutant
-            .Results.Where(r =>
-                r.Outcome == NativeTestOutcome.Failed
-                && before.TryGetValue(r.TestId, out var original)
-                && original.Outcome == NativeTestOutcome.Passed
-            )
-            .ToArray();
-        return mutant.Completion switch
+        if (mutant.Completion is not NativeTestCompletion.TestsFailed)
         {
-            NativeTestCompletion.TestsFailed when killers.Length > 0 => new ReferenceVerdict.Killed(killers),
-            NativeTestCompletion.TestsFailed => Unjudged(
-                "failure-not-attributable",
-                "変異で失敗したテストが元の build で成功したテストに無い"
-            ),
-            _ => Survival(mutant, before),
-        };
+            return Survival(mutant, before);
+        }
+
+        List<NativeTestResult>? killers = null;
+        foreach (var result in mutant.Results)
+        {
+            if (!before.ContainsKey(result.TestId))
+            {
+                return Unjudged("roster-mismatch", $"元の実行にないテスト: {result.Name} [{result.TestId}]");
+            }
+            if (result.Outcome == NativeTestOutcome.Failed)
+            {
+                (killers ??= []).Add(result);
+            }
+        }
+        return killers is not null
+            ? new ReferenceVerdict.Killed(killers)
+            : Unjudged("failure-not-attributable", "変異で失敗したテストが元の build で成功したテストに無い");
     }
 
     /// <summary>正常に終わった変異の実行の、未検出の確定か未判定</summary>

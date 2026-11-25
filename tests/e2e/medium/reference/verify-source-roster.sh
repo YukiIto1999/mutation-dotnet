@@ -53,3 +53,29 @@ report="$out/same/run/reports/mutation-report.json"
 row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|select(.status=="Killed" and .matrixComplete)|.sourceEvidence' "$report")
 jq -e '[.baseline.results[].name]==["RequiresLimit"] and [.mutant.results[]|select(.outcome=="Failed")|.testId]==[.baseline.results[].testId]' "$(dirname "$report")/$row" >/dev/null
 printf '%s\n' 'ok: equally large but different native and worker rosters stayed pending; matching roster identified the killer'
+
+# 元からある UID の失敗があっても変異側で別のテストが増えた走行は同一名簿の検出行列にならない
+cat > "$input/Directory.Build.targets" <<'XML'
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants>
+    <DefineConstants Condition="$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Frameworks.Target/Calc.cs').Contains('9 - 1'))">$(DefineConstants);CHANGED_LIMIT</DefineConstants>
+  </PropertyGroup>
+</Project>
+XML
+cat >> "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
+#if CHANGED_LIMIT
+public class Extra
+{
+    [Test] public async Task AdditionalCase() => await Assert.That(Calc.Limit).IsEqualTo(8);
+}
+#endif
+CS
+run expanded 3
+report="$out/expanded/run/reports/mutation-report.json"
+row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|
+  select(.status=="Pending" and (.matrixComplete!=true) and .killedBy==[])|.sourceEvidence' "$report")
+jq -e '.verdict.reason=="roster-mismatch" and [.baseline.results[].name]==["RequiresLimit"] and
+  (.baseline.results[0].testId as $original | [.mutant.results[]|select(.outcome=="Failed")|.testId]==[$original]) and
+  [.mutant.results[]|select(.outcome=="Passed")|.name]==["AdditionalCase"]' "$(dirname "$report")/$row" >/dev/null
+printf '%s\n' 'ok: a known failure with an additional native test did not establish a complete kill'
