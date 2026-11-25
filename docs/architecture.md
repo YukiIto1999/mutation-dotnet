@@ -72,6 +72,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
 | `KeySelectorMutator`（明示指定） | `Enumerable.ToLookup`、`ToDictionary`、`GroupBy`、`OrderBy`、`ThenBy` と両降順版の `keySelector` で、`KeyValuePair` の `p.Value.Member` を `p.Key` に替える。nullable 注釈まで同じ型で、変換を伴わない場合に限る。要素選択、独自メソッド、`IQueryable` は対象外 |
 | `CancellationForwardingMutator`（明示指定） | メソッドや delegate の呼び出しで、`CancellationToken` 型の値引数を同じ型の値引数へ直接渡す位置だけを `global::System.Threading.CancellationToken.None` に替える。取消通知の転送漏れを検査し、参照渡しや getter 呼び出し、同名の独自型は変えない |
+| `BranchBodyRemover`（明示指定） | `if` または `else` の複数文を持つ枝を `{}` にする。条件の呼び出しや反対側の枝は変えない。単独文の削除、未到達の枝、`yield` やディレクティブを含む枝、戻り値・確定代入を失う編集は対象外 |
 
 演算子ごとの振る舞いは `tests/Mutation.Tests/mutating/` の `BinaryOperatorMutatorFacts.cs`、`RelationalPatternMutatorFacts.cs`、`ExpandedOperatorFacts.cs`、`MethodBodyNullifierFacts.cs` などが固定する。
 
