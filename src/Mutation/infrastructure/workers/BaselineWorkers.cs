@@ -23,7 +23,7 @@ public static partial class BaselineExecution
         CancellationToken cancellation
     )
     {
-        var client = StartCoverageWorker(launch);
+        var client = await StartCoverageWorkerAsync(launch).ConfigureAwait(false);
 
         var init = await InitAsync(client, launch, cancellation).ConfigureAwait(false);
         if (init.IsFailed(out var initFailure, out var capability))
@@ -66,8 +66,8 @@ public static partial class BaselineExecution
     /// <summary>被覆収集モードの worker の起動</summary>
     /// <param name="launch">被覆を観測するテスト実行体の起動情報</param>
     /// <returns>被覆収集モードで起動済みの worker</returns>
-    private static WorkerClient StartCoverageWorker(WorkerLaunchPlan launch) =>
-        WorkerClient.Start(
+    private static ValueTask<WorkerClient> StartCoverageWorkerAsync(WorkerLaunchPlan launch) =>
+        WorkerClient.StartAsync(
             launch,
             new Dictionary<string, string> { [InjectionContract.CoverageEnvironmentVariable] = "1" }
         );

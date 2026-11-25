@@ -139,7 +139,7 @@ public static partial class BaselineExecution
         MemoryAdmission? observation = null
     )
     {
-        var client = existing ?? StartCoverageWorker(launch);
+        var client = existing ?? await StartCoverageWorkerAsync(launch).ConfigureAwait(false);
 
         try
         {

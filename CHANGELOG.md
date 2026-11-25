@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Before switching an edit at runtime, `run` checks its effective compiler and analyzer diagnostics, including project suppressors, additional files and per-file severity. If diagnostics reject the edit, generator output changes, or a compiler extension fails to load, the same edit goes to the ordinary SDK build. The preflight does not itself establish a compile verdict.
+- Library callers now await `WorkerClient.StartAsync` instead of calling `WorkerClient.Start`. On Linux, mounted MTP workers retain parent-death protection without being killed when a thread pool thread retires.
 - For source-only MTP targets with verified TRX reporters, the worker discovers the original UIDs but no longer executes the baseline tests. The deployed test application supplies the control; a failed or incomplete control stops source builds. The report retains the original runtime UIDs for replay.
 - Score policy 2 distinguishes a failing baseline or worker crash from a mutant killed by an identified test. The report correlates runner test IDs with `testFiles`; use `plannedTestIds` rather than `coveredBy` for requested matrix tests.
 - `run` defaults to `--mode strict`: original and inactive controls, with fresh full-roster workers for unknown code. Verified stateless xUnit 2.9.3 integer tests may share a worker; a detection matrix always retains the full roster. Use `--mode review` for uncertified coverage selection or `--with-baseline`.

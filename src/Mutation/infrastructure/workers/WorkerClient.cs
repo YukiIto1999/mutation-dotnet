@@ -71,17 +71,30 @@ public sealed partial class WorkerClient : IDisposable
     /// <param name="environment">worker へ渡す追加の環境変数</param>
     /// <returns>起動済みの worker</returns>
     /// <exception cref="System.ComponentModel.Win32Exception">host 実行体の起動失敗</exception>
-    public static WorkerClient Start(
+    public static ValueTask<WorkerClient> StartAsync(
         WorkerLaunchPlan launch,
         IReadOnlyDictionary<string, string>? environment = null
-    )
+    ) => launch is { Strict: true, TestRunner: NativeRunner.TestingPlatformApplication, Host.TestDeploymentMount: { } mount }
+        ? new(MountParent.Enqueue(launch, mount, environment))
+        : ValueTask.FromResult(Open(launch, null, environment));
+
+    private static WorkerClient Open(WorkerLaunchPlan launch, string? mount, IReadOnlyDictionary<string, string>? environment)
     {
         var host = launch.Host;
         var requestPipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
         var responsePipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-        var startInfo = WorkerProcessStart.Create(launch, requestPipe.GetClientHandleAsString(), responsePipe.GetClientHandleAsString(), environment);
-        var process = new Process { StartInfo = startInfo };
-        process.Start();
+        Process process;
+        try
+        {
+            process = Spawn(launch, mount, requestPipe.GetClientHandleAsString(),
+                responsePipe.GetClientHandleAsString(), environment);
+        }
+        catch
+        {
+            requestPipe.Dispose();
+            responsePipe.Dispose();
+            throw;
+        }
 
         requestPipe.DisposeLocalCopyOfClientHandle();
         responsePipe.DisposeLocalCopyOfClientHandle();
