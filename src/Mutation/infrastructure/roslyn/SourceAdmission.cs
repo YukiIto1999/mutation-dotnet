@@ -14,6 +14,7 @@ internal sealed class SourceAdmission : IDisposable
     private readonly CompilationWithAnalyzersOptions? options;
     private readonly EditedGeneratorInputs? generatorInputs;
     private readonly bool needsSdk;
+    private HashSet<string>? suppressible;
     private bool? baselineRejected;
     private int analyzerFailed;
 
@@ -75,7 +76,35 @@ internal sealed class SourceAdmission : IDisposable
         if (needsSdk || Volatile.Read(ref analyzerFailed) != 0 || generatorInputs?.RequiresSource(original, edited, cancellation) == true) return true;
         // 元版ですでに SDK と一致しなければ、元の診断を編集の診断から差し引かない。
         baselineRejected ??= await RejectedAsync(ordinary, cancellation).ConfigureAwait(false);
-        return baselineRejected.Value || await RejectedAsync(ordinary.ReplaceSyntaxTree(original, edited), cancellation).ConfigureAwait(false);
+        if (baselineRejected.Value) return true;
+        var modified = ordinary.ReplaceSyntaxTree(original, edited);
+        if (!analyzers.IsDefaultOrEmpty)
+        {
+            foreach (var diagnostic in modified.GetSemanticModel(edited).GetDiagnostics(cancellationToken: cancellation))
+            {
+                if (!diagnostic.IsSuppressed && diagnostic.Severity == DiagnosticSeverity.Error
+                    && (diagnostic.DefaultSeverity == DiagnosticSeverity.Error || !CanSuppress(diagnostic.Id))) return true;
+            }
+        }
+        return await RejectedAsync(modified, cancellation).ConfigureAwait(false);
+    }
+
+    // 警告から昇格したエラーには診断抑止器が効き得る。ここで決めるのは実行経路だけである。
+    private bool CanSuppress(string id)
+    {
+        try
+        {
+            suppressible ??= analyzers.OfType<DiagnosticSuppressor>()
+                .SelectMany(analyzer => analyzer.SupportedSuppressions)
+                .Select(descriptor => descriptor.SuppressedDiagnosticId)
+                .ToHashSet(StringComparer.Ordinal);
+            return suppressible.Contains(id);
+        }
+        catch (Exception failure) when (failure is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Volatile.Write(ref analyzerFailed, 1);
+            return false;
+        }
     }
 
     private async ValueTask<bool> RejectedAsync(CSharpCompilation compilation, CancellationToken cancellation)
