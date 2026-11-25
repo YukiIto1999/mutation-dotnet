@@ -9,9 +9,11 @@ public sealed partial class ReplayReference
     /// <param name="launch">元のソースのビルドで得たテストの起動条件</param>
     /// <param name="baseline">元のソースから得た native テスト結果</param>
     /// <param name="expected">単独の reference で明示したテストの TRX 識別子</param>
+    /// <param name="positions">元の名簿との一致を確認した TRX 識別子から worker の位置への対応</param>
     /// <returns>未判定の理由か不在</returns>
-    private ReferenceVerdict.Unjudged? BaselineProblem(ReferenceRequest request, NativeTestLaunch launch, NativeTestRun baseline, IReadOnlySet<string>? expected)
+    private ReferenceVerdict.Unjudged? BaselineProblem(ReferenceRequest request, NativeTestLaunch launch, NativeTestRun baseline, IReadOnlyCollection<string>? expected, out IReadOnlyDictionary<string, int>? positions)
     {
+        positions = null;
         var problem = ReferenceJudgement.BaselineProblem(baseline, expected);
         var observed = request.ObservedTests;
         if (problem is not null || observed.Count == 0)
@@ -43,9 +45,12 @@ public sealed partial class ReplayReference
         {
             return new ReferenceVerdict.Unjudged("worker-baseline-identity", unmapped.Failure.Detail);
         }
-        return baseline.Results.All(test => ids.Contains(test.TestId)) && ids.Count == baseline.Results.Count
-            ? null
-            : new ReferenceVerdict.Unjudged("worker-baseline-mismatch", "元の worker と native 実行のテスト識別子の集合が異なる");
+        if (ids.Count != baseline.Results.Count || !baseline.Results.All(test => ids.ContainsKey(test.TestId)))
+        {
+            return new ReferenceVerdict.Unjudged("worker-baseline-mismatch", "元の worker と native 実行のテスト識別子の集合が異なる");
+        }
+        positions = ids;
+        return null;
     }
 
     /// <summary>テストの実行一回</summary>

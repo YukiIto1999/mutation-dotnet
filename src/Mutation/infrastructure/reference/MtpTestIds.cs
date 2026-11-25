@@ -34,8 +34,8 @@ internal static class MtpTestIds
     /// <summary>指定 UID と TRX の testId の同一性を証明できる場合の期待値</summary>
     /// <param name="testAssembly">テスト実行体の assembly の path</param>
     /// <param name="uids">テスト基盤の識別子</param>
-    /// <returns>testId の集合か、対応を証明できない失敗</returns>
-    public static Result<IReadOnlySet<string>, ReferenceFailure> Map(string testAssembly, IReadOnlyList<string> uids)
+    /// <returns>TRX の識別子に対応する入力 UID の位置か対応を証明できない失敗</returns>
+    public static Result<Dictionary<string, int>, ReferenceFailure> Map(string testAssembly, IReadOnlyList<string> uids)
     {
         var path = Path.Combine(Path.GetDirectoryName(testAssembly) ?? ".", TrxAssembly);
         if (!File.Exists(path) || FileVersionInfo.GetVersionInfo(path).ProductVersion is not { } version || !KnownReporters.Contains(version))
@@ -43,21 +43,22 @@ internal static class MtpTestIds
             return Result.Failed(new ReferenceFailure("uid-evidence", "UID と testId の対応を確認済みの TRX 拡張がテスト出力に無い"));
         }
 
-        var ids = new HashSet<string>(uids.Count, StringComparer.Ordinal);
-        foreach (var uid in uids)
+        var ids = new Dictionary<string, int>(uids.Count, StringComparer.Ordinal);
+        for (var position = 0; position < uids.Count; position++)
         {
+            var uid = uids[position];
             if (!ReachesFilterVerbatim(uid))
             {
                 return Result.Failed(new ReferenceFailure("uid-evidence", "テスト基盤が書き換えずに受け取る UID だけを厳密に照合できる"));
             }
 
-            if (!ids.Add(TestId(uid)))
+            if (!ids.TryAdd(TestId(uid), position))
             {
                 return Result.Failed(new ReferenceFailure("uid-evidence", "TRX の testId が相互に異なるテスト UID だけを厳密に照合できる"));
             }
         }
 
-        return Result.Succeeded<IReadOnlySet<string>>(ids);
+        return Result.Succeeded(ids);
     }
 
     /// <summary>確認済みの TRX 拡張が UID の結果に付ける testId</summary>

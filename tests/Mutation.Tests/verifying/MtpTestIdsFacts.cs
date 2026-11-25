@@ -17,7 +17,7 @@ public sealed class MtpTestIdsFacts
     public async Task Textual_uid_matches_the_native_report()
     {
         var result = MtpTestIds.Map(typeof(MtpTestIdsFacts).Assembly.Location, [Uid]);
-        await Assert.That(result.Match(ids => ids.SetEquals([Trx]), _ => false)).IsTrue();
+        await Assert.That(result.Match(ids => ids.Count == 1 && ids.ContainsKey(Trx), _ => false)).IsTrue();
     }
 
     /// <summary>別の要求と同じ証拠になる UID と、runner が変換する引数の拒否</summary>

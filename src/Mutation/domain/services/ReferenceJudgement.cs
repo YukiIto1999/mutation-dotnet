@@ -17,7 +17,7 @@ public static class ReferenceJudgement
     /// <param name="baseline">元の build の実行</param>
     /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
     /// <returns>未判定の理由か不在</returns>
-    public static ReferenceVerdict.Unjudged? BaselineProblem(NativeTestRun baseline, IReadOnlySet<string>? expected)
+    public static ReferenceVerdict.Unjudged? BaselineProblem(NativeTestRun baseline, IReadOnlyCollection<string>? expected)
     {
         if (Interrupted(baseline, "baseline") is { } interrupted)
         {
@@ -57,7 +57,7 @@ public static class ReferenceJudgement
     /// <param name="mutant">変異の build の実行</param>
     /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
     /// <returns>判定</returns>
-    public static ReferenceVerdict Judge(NativeTestRun baseline, NativeTestRun mutant, IReadOnlySet<string>? expected)
+    public static ReferenceVerdict Judge(NativeTestRun baseline, NativeTestRun mutant, IReadOnlyCollection<string>? expected)
     {
         if (BaselineProblem(baseline, expected) is { } problem)
         {
@@ -145,7 +145,7 @@ public static class ReferenceJudgement
         };
 
     /// <summary>記録した識別子の集合が指定と一致するか</summary>
-    private static bool Records(NativeTestRun run, IReadOnlySet<string> expected) =>
+    private static bool Records(NativeTestRun run, IReadOnlyCollection<string> expected) =>
         run.Results.Count == expected.Count && run.Results.All(r => expected.Contains(r.TestId));
 
     /// <summary>テストの名前の先頭からの列挙</summary>

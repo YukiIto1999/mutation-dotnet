@@ -80,7 +80,7 @@ public sealed class NativeTestRuns : INativeTestRuns
     }
 
     /// <inheritdoc />
-    public Result<IReadOnlySet<string>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
+    public Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
         launch.SelectsByUid
             ? MtpTestIds.Map(launch.TargetPath, uids)
             : Result.Failed(new ReferenceFailure("select", $"{launch.Runner} はテスト識別子による選択を受け付けない"));

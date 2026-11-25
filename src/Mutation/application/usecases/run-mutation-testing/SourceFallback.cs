@@ -47,7 +47,7 @@ internal static class SourceFallback
             }
             if (observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed)
             {
-                var row = Evidence(observation, tests, roster);
+                var row = Evidence(observation, tests, roster, judged!.WorkerPositions);
                 if (session.Request.Execution.DetectionMatrix && !row.IsComplete)
                 {
                     verdicts[mutant.Id] = Unknown("単体変異で全テストの完了を観測できない");
@@ -175,23 +175,24 @@ internal static class SourceFallback
         {
             return (Unknown("単体実行の観測が無い"), null);
         }
-        return (Convert(observation.Verdict), judged);
+        return (Convert(observation.Verdict, observed, judged.WorkerPositions), judged);
     }
 
-    /// <summary>ソース経路の TRX 識別子は worker の framework 固有 UID と別の名前空間に置く</summary>
+    /// <summary>worker の名簿との対応を証明できない TRX 識別子の報告用名前空間</summary>
     private static string ReportId(string id) => $"reference/trx/{id}";
 
     /// <summary>単体結果の、根拠を保った互換判定への写像</summary>
-    private static MutantVerdict Convert(ReferenceVerdict verdict) => verdict switch
+    private static MutantVerdict Convert(ReferenceVerdict verdict, IReadOnlyList<TestCaseInfo> observed, IReadOnlyDictionary<string, int>? positions) => verdict switch
     {
-        ReferenceVerdict.Killed killed => new MutantVerdict.Killed(ReportId(killed.By[0].TestId)),
+        ReferenceVerdict.Killed killed => new MutantVerdict.Killed(positions is null
+            ? ReportId(killed.By[0].TestId) : observed[positions[killed.By[0].TestId]].Id!),
         ReferenceVerdict.Survived => new MutantVerdict.Survived(),
         ReferenceVerdict.CompileError => new MutantVerdict.CompileError(),
         ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
     };
 
     /// <summary>元で実行された名簿に、変異下で観測した全失敗と未完了を対応させる</summary>
-    private static DetectionRow Evidence(ReferenceResult observation, List<TestCaseInfo> tests, Dictionary<string, TestIndex> roster)
+    private static DetectionRow Evidence(ReferenceResult observation, List<TestCaseInfo> tests, Dictionary<string, TestIndex> roster, IReadOnlyDictionary<string, int>? positions)
     {
         var planned = new List<TestIndex>();
         var failed = new List<TestIndex>();
@@ -199,7 +200,12 @@ internal static class SourceFallback
         var after = observation.Mutated?.Results.ToDictionary(test => test.TestId, StringComparer.Ordinal);
         foreach (var original in observation.Baseline.Results.Where(test => test.Outcome == NativeTestOutcome.Passed))
         {
-            if (!roster.TryGetValue(original.TestId, out var index))
+            TestIndex index;
+            if (positions is not null)
+            {
+                index = tests[positions[original.TestId]].Index;
+            }
+            else if (!roster.TryGetValue(original.TestId, out index))
             {
                 index = new TestIndex(tests.Count);
                 roster.Add(original.TestId, index);

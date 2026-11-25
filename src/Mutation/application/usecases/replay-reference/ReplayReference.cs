@@ -117,7 +117,7 @@ public sealed partial class ReplayReference(
     )
     {
         var request = judgement.Request;
-        IReadOnlySet<string>? expected = null;
+        IReadOnlyCollection<string>? expected = null;
         if (request.TestUids.Count > 0)
         {
             if (!judgement.Launch.SelectsByUid)
@@ -132,23 +132,23 @@ public sealed partial class ReplayReference(
                 return unmapped;
             }
 
-            expected = ids;
+            expected = ids.Keys;
         }
 
         progress("元の build のテストを新規 process で実行");
         var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", cancellation).ConfigureAwait(false);
-        var result = BaselineProblem(request, judgement.Launch, baseline, expected) is { } problem
+        var result = BaselineProblem(request, judgement.Launch, baseline, expected, out var positions) is { } problem
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, expected, progress, cancellation).ConfigureAwait(false);
         var path = reports.WriteResult(request.Output, result);
-        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result });
+        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, WorkerPositions = positions });
     }
 
     /// <summary>原本を写し直した作業領域への変異の適用、build、テストの実行と判定</summary>
     private async Task<ReferenceResult> MutateAsync(
         ReferenceTrial judgement,
         NativeTestRun baseline,
-        IReadOnlySet<string>? expected,
+        IReadOnlyCollection<string>? expected,
         Action<string> progress,
         CancellationToken cancellation
     )

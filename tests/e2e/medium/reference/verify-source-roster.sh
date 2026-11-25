@@ -38,7 +38,7 @@ public class Checks
 CS
 run() {
   local expected=$2 status=0 dest="$out/$1"; mkdir "$dest"
-  dotnet "$cli" run --mode strict --project "$input/Frameworks.Target/Frameworks.Target.csproj" \
+  dotnet "$cli" run --mode "${4:-strict}" --project "$input/Frameworks.Target/Frameworks.Target.csproj" \
     --test-project "$input/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --mutate "${3:-Calc*.cs}" \
     --operators BinaryOperatorMutator --detection-matrix --output "$dest/run" > "$dest/stdout" 2> "$dest/stderr" || status=$?
   printf '%s\n' "$status" > "$dest/exit"
@@ -61,6 +61,8 @@ XML
 run same 0
 report="$out/same/run/reports/mutation-report.json"
 row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|select(.status=="Killed" and .matrixComplete)|.sourceEvidence' "$report")
+jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]|select(.engine=="source" and .status=="Killed")] as $killed |
+  ($tests|length)==1 and ($tests[0].name=="RequiresLimit") and ($killed[0].killedBy==[$tests[0].id])' "$report" >/dev/null
 jq -e '[.baseline.results[].name]==["RequiresLimit"] and [.mutant.results[]|select(.outcome=="Failed")|.testId]==[.baseline.results[].testId]' "$(dirname "$report")/$row" >/dev/null
 printf '%s\n' 'ok: equally large but different native and worker rosters stayed pending; matching roster identified the killer'
 
@@ -89,3 +91,23 @@ jq -e '.verdict.reason=="roster-mismatch" and [.baseline.results[].name]==["Requ
   (.baseline.results[0].testId as $original | [.mutant.results[]|select(.outcome=="Failed")|.testId]==[$original]) and
   [.mutant.results[]|select(.outcome=="Passed")|.name]==["AdditionalCase"]' "$(dirname "$report")/$row" >/dev/null
 printf '%s\n' 'ok: a known failure with an additional native test did not establish a complete kill'
+
+cat > "$input/Directory.Build.targets" <<'XML'
+<Project />
+XML
+cat >> "$input/Frameworks.Target/Calc.cs" <<'CS'
+public static class OtherConstant { public const int Expected = 4 + 1; }
+CS
+cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
+public class ReadsLimit { [Test] public async Task SameName() => await Assert.That(Calc.Limit).IsEqualTo(10); }
+public class ReadsOther { [Test] public async Task SameName() => await Assert.That(OtherConstant.Expected).IsEqualTo(5); }
+CS
+for mode in strict review; do
+  run "names-$mode" 0 Calc.cs "$mode"
+  jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]] as $mutants |
+    ($tests|length)==2 and ($tests|map(.name)|unique)==["SameName"] and ($tests|map(.id)|unique|length)==2 and
+    ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete and (.killedBy|length)==1) and
+    all($mutants[]; . as $m | ($m.original|if .=="9 + 1" then "ReadsLimit." elif .=="4 + 1" then "ReadsOther." else error(.) end) as $class |
+      any($tests[]; .id==$m.killedBy[0] and (.runtimeId|contains($class))))' "$out/names-$mode/run/reports/mutation-report.json" >/dev/null
+done
+printf '%s\n' 'ok: each source mutant identified its own native test among equal display names in strict and review'
