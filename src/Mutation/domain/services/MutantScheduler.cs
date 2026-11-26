@@ -48,9 +48,7 @@ public static partial class MutantScheduler
             return new SchedulingOutcome([], [], excluded, candidates.ToDictionary(m => m.Id, _ => (UnjudgedCause)blocker));
         }
 
-        var roster = baseline.Tests.Select(t => t.Index).OrderBy(i => i.Value).ToArray();
-        var budget = ((baseline.BatchMs ?? baseline.Tests.Sum(t => t.BaselineMs)) * BudgetFactor) + BudgetFloorMs;
-        var isolation = new MutantExecution.Isolated(roster, budget);
+        var isolation = PassingSuite(baseline);
         if (baseline.IndependenceFingerprint is not { } fingerprint || settings.DetectionMatrix)
         {
             return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(),
@@ -70,6 +68,18 @@ public static partial class MutantScheduler
                 plans.Add(new MutantPlan(candidate.Id, new MutantExecution.Independent(tests, isolation, fingerprint)));
         }
         return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());
+    }
+
+    /// <summary>被覆に依存しない隔離検証のテスト列</summary>
+    /// <param name="baseline">元版でのテストごとの成否</param>
+    /// <returns>元版で成功した全テストを発見順に実行する計画</returns>
+    internal static MutantExecution.Isolated PassingSuite(BaselineProfile baseline)
+    {
+        var order = baseline.Tests.Where(t => t.BaselinePassed).Select(t => t.Index).OrderBy(i => i.Value).ToArray();
+        var elapsed = order.Length == baseline.Tests.Count && baseline.BatchMs is { } batch
+            ? batch
+            : baseline.Tests.Sum(t => t.BaselinePassed ? t.BaselineMs : 0);
+        return new(order, elapsed * BudgetFactor + BudgetFloorMs);
     }
 
     /// <summary>strict の計画を立てられない基準実行の理由。立てられれば不在</summary>

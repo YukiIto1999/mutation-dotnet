@@ -69,8 +69,8 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
     }
 
     /// <summary>同じファイルやサービスを使う可能性のある厳密検査同士は重ねない。テストランナー自身の並列設定には触れない</summary>
-    private static int WorkerLimit(VerificationRequest request) =>
-        request.Execution.Mode == VerificationMode.Strict && request.Baseline.IndependenceFingerprint is null
+    private static int WorkerLimit(VerificationRequest request, bool confirmingSurvival = false) =>
+        (confirmingSurvival || request.Execution.Mode == VerificationMode.Strict) && request.Baseline.IndependenceFingerprint is null
             ? 1
             : request.Execution.Concurrency;
 
@@ -133,7 +133,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
     /// <summary>生存の再検証を要する共有 worker の計画</summary>
     private static bool NeedsSurvivorValidation(MutantPlan plan) => plan.Execution is not MutantExecution.Isolated;
 
-    /// <summary>共有実行での暫定の生存を新規 process の結果で置き換える再検証</summary>
+    /// <summary>被覆外のテストによる間接的な検出を含む生存の再検証</summary>
     /// <remarks>新規 process で結果を確定できなければ元の生存を採らない</remarks>
     private async Task<OrchestrationResult> RevalidateSurvivorsAsync(
         VerificationRequest request,
@@ -144,11 +144,16 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
     {
         var survivedPlans = plans
             .Where(p => NeedsSurvivorValidation(p) && executed.Verdicts.GetValueOrDefault(p.MutantId) is MutantVerdict.Survived)
-            .Select(p => p with { Execution = p.Execution.ToIsolated() })
             .ToArray();
         if (survivedPlans.Length == 0)
         {
             return executed;
+        }
+
+        var suite = MutantScheduler.PassingSuite(request.Baseline);
+        for (var i = 0; i < survivedPlans.Length; i++)
+        {
+            survivedPlans[i] = survivedPlans[i] with { Execution = suite };
         }
 
         var revalidated = await workerRuns
@@ -156,7 +161,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
                 request.Launch,
                 request.Baseline.Roster,
                 survivedPlans,
-                WorkerLimit(request),
+                WorkerLimit(request, confirmingSurvival: true),
                 request.Execution.DetectionMatrix,
                 request.Progress,
                 new ExecutionControl(journal.Append, request.Cancellation)
