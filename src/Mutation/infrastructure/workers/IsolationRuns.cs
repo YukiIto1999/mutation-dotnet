@@ -68,10 +68,7 @@ public sealed partial class IsolationRuns(
         var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
         var failure = ControlFailure(attempt, request.TestIds);
         var passed = failure is null && attempt?.Exchange is { DeadlineExpired: false, Response: WorkerResponse.RunCompleted };
-        return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure)
-        {
-            EvidenceFailed = attempt?.Exchange.EvidenceFailure is not null,
-        };
+        return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure);
     }
 
     /// <inheritdoc />
@@ -159,10 +156,7 @@ public sealed partial class IsolationRuns(
     {
         if (attempt.InitFailure is { } initFailure)
         {
-            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, Row(order, null))
-            {
-                EvidenceFailed = attempt.Exchange.EvidenceFailure is not null,
-            };
+            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, Row(order, null));
         }
 
         var exchange = attempt.Exchange;
@@ -177,10 +171,7 @@ public sealed partial class IsolationRuns(
             attempt.TotalMs,
             exchange.Interrupted?.Row(order, roster) ?? Row(order, verdict is MutantVerdict.Unjudged ? null : exchange.Response),
             exchange.DeadlineExpired
-        )
-        {
-            EvidenceFailed = exchange.EvidenceFailure is not null,
-        };
+        );
     }
 
     /// <summary>全件を要求したときは変異をロードした後の追加のテストも見逃さない指示の構築</summary>

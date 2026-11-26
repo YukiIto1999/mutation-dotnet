@@ -61,23 +61,4 @@ public abstract record MutantExecution
         /// <inheritdoc />
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
     }
-
-    /// <summary>共有ホストで先に試し、生存したときだけ新規 process で確かめる実行形</summary>
-    /// <param name="ResidentOrder">共有ホストで実行するテスト連番</param>
-    /// <param name="ResidentBudgetMs">共有ホストでの実行時間予算</param>
-    /// <param name="IsolatedOrder">生存時に新規 process で実行するテスト連番</param>
-    /// <param name="IsolatedBudgetMs">新規 process での実行時間予算</param>
-    public sealed record ResidentThenIsolated(
-        IReadOnlyList<TestIndex> ResidentOrder,
-        double ResidentBudgetMs,
-        IReadOnlyList<TestIndex> IsolatedOrder,
-        double IsolatedBudgetMs
-    ) : MutantExecution
-    {
-        /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (ResidentOrder, ResidentBudgetMs);
-
-        /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (IsolatedOrder, IsolatedBudgetMs);
-    }
 }

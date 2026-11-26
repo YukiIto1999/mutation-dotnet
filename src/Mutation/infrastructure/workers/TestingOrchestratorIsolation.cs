@@ -43,24 +43,11 @@ public sealed partial class TestingOrchestrator
     }
 
     /// <summary>隔離側の結果の記録。取り消しを受けたら結果を採らない</summary>
-    private void RecordIsolated(MutantPlan plan, IsolationOutcome outcome, RunTally tally, CancellationToken cancellation)
+    private static void RecordIsolated(MutantPlan plan, IsolationOutcome outcome, RunTally tally, CancellationToken cancellation)
     {
         if (cancellation.IsCancellationRequested)
         {
             tally.Abandon(plan, new UnjudgedCause.Interrupted());
-            return;
-        }
-
-        if (sharedKills.TryRemove(plan.MutantId, out var kill))
-        {
-            tally.Record(
-                plan,
-                outcome.EvidenceFailed ? outcome.Verdict : kill.Verdict,
-                kill.ExecutedTests + outcome.ExecutedTests,
-                kill.ElapsedMs + outcome.ElapsedMs,
-                isolated: true,
-                outcome.Detection is { MissingFinal: true } partial ? partial : DetectionRows.Merge(kill.Row, outcome.Detection!)
-            );
             return;
         }
 

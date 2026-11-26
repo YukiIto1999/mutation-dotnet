@@ -14,18 +14,10 @@ public sealed record IsolationOutcome(
     double ElapsedMs,
     DetectionRow? Detection,
     bool DeadlineExpired = false
-)
-{
-    /// <summary>要求された証跡を保存できなかったか</summary>
-    internal bool EvidenceFailed { get; init; }
-}
+);
 
 /// <summary>変異のない対照の実行の観測</summary>
 /// <param name="CompletedMs">run の所要時間。要求した全テストが成功しなかったか、応答を得なかったときは不在</param>
 /// <param name="ElapsedMs">起動から終わりまでの所要時間</param>
 /// <param name="Failure">worker を開けなかったか、失敗を返したか、要求した全テストを成功させなかった理由。競合による遅れではなく runner の失敗なら存在</param>
-public sealed record ControlRun(double? CompletedMs, double ElapsedMs, UnjudgedCause.RunnerFailure? Failure = null)
-{
-    /// <summary>要求された証跡を保存できなかったか</summary>
-    internal bool EvidenceFailed { get; init; }
-}
+public sealed record ControlRun(double? CompletedMs, double ElapsedMs, UnjudgedCause.RunnerFailure? Failure = null);

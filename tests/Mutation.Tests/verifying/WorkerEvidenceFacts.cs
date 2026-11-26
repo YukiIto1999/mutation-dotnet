@@ -44,13 +44,12 @@ public sealed class WorkerEvidenceFacts
         await Assert.That(Directory.GetFiles(evidence, "*.jsonl").Length).IsEqualTo(2);
     }
 
-    /// <summary>証跡を失った run は既に検出があっても未判定になり後続の計画も記録されること</summary>
-    /// <returns>共有 worker と隔離 worker の起動を含む非同期検査</returns>
+    /// <summary>共有側と隔離側の証跡を保存できないとき、後続の各計画も理由付きの未判定にすること</summary>
+    /// <returns>両方の実行形の証跡を検査する非同期操作</returns>
     [Test]
-    public async Task Evidence_failure_makes_a_matrix_plan_unjudged_even_after_a_shared_kill()
+    public async Task Evidence_failure_leaves_affected_matrix_plans_unjudged()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, TestId, 1, 1, true)),
             ScriptedWorkerRun.SharedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true))
         );
         var evidence = Path.Combine(run.Launch.ResultsDirectory, "evidence");
@@ -58,7 +57,7 @@ public sealed class WorkerEvidenceFacts
         TestIndex[] order = [new(0)];
         MutantPlan[] plans =
         [
-            new(new MutantId(1), new MutantExecution.ResidentThenIsolated(order, BudgetMs, order, BudgetMs)),
+            new(new MutantId(1), new MutantExecution.Isolated(order, BudgetMs)),
             new(new MutantId(2), new MutantExecution.Resident(order, BudgetMs)),
             new(new MutantId(3), new MutantExecution.Resident(order, BudgetMs)),
             new(new MutantId(4), new MutantExecution.Isolated(order, BudgetMs)),

@@ -117,30 +117,6 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>未到達の再判定に隔離側のテスト列を一度だけ使うことの検査</summary>
-    /// <returns>worker の終了まで含む非同期検査</returns>
-    [Test]
-    public async Task Unreached_survival_of_a_resident_then_isolated_plan_is_rejudged_once_on_its_isolated_tests()
-    {
-        var plan = new MutantPlan(
-            new MutantId(1),
-            new MutantExecution.ResidentThenIsolated(Order(0), BudgetMs, Order(0, 1), BudgetMs)
-        );
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Survived(reached: false)),
-            ScriptedWorkerRun.IsolatedAnswer(1, Killed(SubTest, reached: true))
-        );
-
-        var execution = await run.ExecuteAsync(Roster, plan);
-
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(SubTest));
-        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
-        await Assert.That(TestIds(execution.SharedRun(1))).IsEqualTo(AddTest);
-        await Assert.That(TestIds(execution.IsolatedRuns()[0])).IsEqualTo($"{AddTest},{SubTest}");
-        await Assert.That(execution.Result.Timings.Single().Isolated).IsTrue();
-        await Assert.That(execution.SurvivingProcesses).IsEmpty();
-    }
-
     /// <summary>異なる実行体が返した検出を破棄して全名簿の隔離で確かめること</summary>
     [Test]
     public async Task A_mismatched_independence_fingerprint_cannot_supply_a_kill()

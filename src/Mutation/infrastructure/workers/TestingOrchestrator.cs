@@ -30,9 +30,6 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>期限を超えた変異の、検出か競合による遅れかの確かめ</summary>
     private readonly TimeoutAdjudication adjudication;
 
-    /// <summary>検出行列を求める実行で、共有側の検出を隔離側の行と合わせて確定するまで預ける変異ごとの結果</summary>
-    private readonly ConcurrentDictionary<MutantId, SharedKill> sharedKills = new();
-
     /// <summary>分配に要る情報を束ねる構築</summary>
     /// <param name="launch">worker の起動情報</param>
     /// <param name="roster">連番順のテストの名簿</param>
@@ -187,25 +184,6 @@ public sealed partial class TestingOrchestrator : IDisposable
             return null;
         }
 
-        if (settled is MutantVerdict.Survived && plan.Execution is MutantExecution.ResidentThenIsolated)
-        {
-            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-            return client;
-        }
-
-        // 行列は検出の有無でなく検出する全テストを求めるため、共有側の検出で隔離側のテストを省かない
-        if (detectionMatrix && settled is MutantVerdict.Killed && plan.Execution is MutantExecution.ResidentThenIsolated)
-        {
-            sharedKills[plan.MutantId] = new SharedKill(
-                settled,
-                DetectionRows.From(order, roster, completed),
-                completed.ExecutedTests ?? order.Count,
-                elapsedMs
-            );
-            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-            return client;
-        }
-
         tally.Record(plan, settled, completed.ExecutedTests ?? order.Count, elapsedMs, isolated: false, Row(order, completed));
         return client;
     }
@@ -219,10 +197,3 @@ public sealed partial class TestingOrchestrator : IDisposable
     private static bool IsUnreached(WorkerResponse.RunCompleted completed, MutantVerdict settled) =>
         completed.Reached == false && settled is MutantVerdict.Survived or MutantVerdict.Killed;
 }
-
-/// <summary>隔離側の行と合わせるまで預ける共有側の検出</summary>
-/// <param name="Verdict">共有側で確定した検出</param>
-/// <param name="Row">共有側の検出行列の行</param>
-/// <param name="ExecutedTests">共有側で実行を始めたテスト数</param>
-/// <param name="ElapsedMs">共有側の所要時間</param>
-internal sealed record SharedKill(MutantVerdict Verdict, DetectionRow Row, int ExecutedTests, double ElapsedMs);

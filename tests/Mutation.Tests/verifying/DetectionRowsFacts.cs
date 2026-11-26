@@ -55,22 +55,6 @@ public sealed class DetectionRowsFacts
         await Assert.That(Indexes(row.NotRun)).IsEqualTo("0,1");
     }
 
-    /// <summary>二つの run の行の合成が計画と失敗の和を持ち、どちらかで観測したテストを未実行としないこと</summary>
-    [Test]
-    public async Task Merged_rows_join_plans_and_failures_and_keep_only_tests_unobserved_in_both_runs()
-    {
-        var shared = new DetectionRow(Order(0, 1), Order(0), Order(1));
-        var isolated = new DetectionRow(Order(0, 1, 2), Order(0, 2), Order(0));
-
-        var row = DetectionRows.Merge(shared, isolated);
-
-        await Assert.That(Indexes(row.Planned)).IsEqualTo("0,1,2");
-        await Assert.That(Indexes(row.Failed)).IsEqualTo("0,2");
-        await Assert.That(row.IsComplete).IsTrue();
-        await Assert.That(DetectionRows.Merge(new DetectionRow(Order(1), [], Order(1)), isolated with { NotRun = Order(1) }).NotRun)
-            .IsEquivalentTo(Order(1));
-    }
-
     /// <summary>全件の記録を持つ完了応答の組み立て</summary>
     /// <param name="failed">失敗したテストの識別子</param>
     /// <param name="completed">結果まで観測したテストの識別子</param>

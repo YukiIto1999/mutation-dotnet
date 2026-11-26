@@ -1,4 +1,5 @@
 using Mutation.Infrastructure.Roslyn;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using TUnit.Core;
@@ -68,5 +69,34 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(mutantCount).IsEqualTo(2);
         await Assert.That(hits.Length).IsEqualTo(1);
         await Assert.That(staticHits.Length).IsEqualTo(1);
+    }
+
+    /// <summary>同じ関数を初期化中と通常の呼び出しで通ったときの被覆を区別すること</summary>
+    [Test]
+    public async Task Expression_bodied_constructor_records_the_same_site_as_both_static_and_regular()
+    {
+        const string source = """
+            public static class Sample
+            {
+                static Sample() => Saved = Read();
+                public static readonly bool Saved;
+                public static bool Read() => MutationInjected.MutantSwitch.IsActive(0);
+            }
+            """;
+        var (tree, model) = Snippet.ParseAnnotated(source);
+        var root = await tree.GetRootAsync();
+        var rewritten = StaticContextRewriter.Rewrite(root, StaticInitializerIndex.Build(root, model), new HashSet<string>());
+        var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1)));
+        var (direct, duringInitialization) = Snippet.Inspect(compilation, assembly =>
+        {
+            var control = assembly.GetType("MutationInjected.MutantSwitch")!;
+            control.GetMethod("StartCoverage")!.Invoke(null, []);
+            assembly.GetType("Sample")!.GetMethod("Read")!.Invoke(null, []);
+            return ((int[])control.GetMethod("DrainHits")!.Invoke(null, [])!,
+                    (int[])control.GetMethod("DrainStaticHits")!.Invoke(null, [])!);
+        });
+        await Assert.That(direct).IsEquivalentTo([0]);
+        await Assert.That(duringInitialization).IsEquivalentTo([0]);
     }
 }

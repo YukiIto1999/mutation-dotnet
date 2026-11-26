@@ -82,9 +82,9 @@ public sealed class StaticContextRewriter : CSharpSyntaxRewriter
     {
         var visited = (ConstructorDeclarationSyntax)base.VisitConstructorDeclaration(node)!;
         var key = KeyOf(node);
-        return key is null || disabled.Contains(key) || visited.Body is null
-            ? visited
-            : visited.WithBody(WrapBody(visited.Body));
+        if (key is null || disabled.Contains(key)) return visited;
+        var body = InitializerBody(visited.Body, visited.ExpressionBody);
+        return body is null ? visited : visited.WithExpressionBody(null).WithSemicolonToken(default).WithBody(WrapBody(body));
     }
 
     /// <inheritdoc />
@@ -92,10 +92,19 @@ public sealed class StaticContextRewriter : CSharpSyntaxRewriter
     {
         var visited = (MethodDeclarationSyntax)base.VisitMethodDeclaration(node)!;
         var key = KeyOf(node);
-        return key is null || disabled.Contains(key) || visited.Body is null
-            ? visited
-            : visited.WithBody(WrapBody(visited.Body));
+        if (key is null || disabled.Contains(key)) return visited;
+        var arrow = visited.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword } ? visited.ExpressionBody : null;
+        var body = InitializerBody(visited.Body, arrow);
+        return body is null ? visited : visited.WithExpressionBody(null).WithSemicolonToken(default).WithBody(WrapBody(body));
     }
+
+    private static BlockSyntax? InitializerBody(BlockSyntax? body, ArrowExpressionClauseSyntax? arrow) =>
+        body ?? (arrow?.Expression switch
+        {
+            ThrowExpressionSyntax thrown => SyntaxFactory.Block(SyntaxFactory.ThrowStatement(thrown.Expression)),
+            { } expression => SyntaxFactory.Block(SyntaxFactory.ExpressionStatement(expression)),
+            null => null,
+        });
 
     /// <summary>static 初期化の構文かの判定</summary>
     private static bool IsStaticInitialization(SyntaxNode node) =>

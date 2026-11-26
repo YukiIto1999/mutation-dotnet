@@ -72,7 +72,7 @@ public static partial class MutantScheduler
             (order.Sum(i => durationByIndex[i]) * BudgetFactor) + BudgetFloorMs;
 
         /// <summary>static 文脈の変異の実行形。走らせるテストがなければ不在</summary>
-        public MutantExecution? StaticExecution(Mutant mutant, TestIndex[] covering)
+        public MutantExecution.Isolated? StaticExecution(Mutant mutant, TestIndex[] covering)
         {
             var isolationOrder = Ordered(coverage.TriggeringTests(mutant.Id))
                 .Concat(covering)
@@ -85,10 +85,7 @@ public static partial class MutantScheduler
                 return null;
             }
 
-            var isolationBudget = Budget(isolationOrder);
-            return covering.Length == 0
-                ? new MutantExecution.Isolated(isolationOrder, isolationBudget)
-                : new MutantExecution.ResidentThenIsolated(covering, Budget(covering), isolationOrder, isolationBudget);
+            return new MutantExecution.Isolated(isolationOrder, Budget(isolationOrder));
         }
 
         /// <summary>passing テストだけを所要時間昇順に並べた列</summary>

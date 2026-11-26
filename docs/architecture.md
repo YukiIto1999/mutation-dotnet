@@ -142,8 +142,7 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 記録の型は `src/Mutation.Worker/observation/RunObservation.cs` で、worker は失敗した全テストと結果を観測した全テストの識別子を `RunCompleted` で返す。
 `infrastructure/workers/DetectionRows.cs` がそれを変異ごとの `DetectionRow` へ写し、応答が無い run は求めた全テストを未実行とする。
 判定は最初の失敗で決まるので、既定の実行と同じ規則である。
-`review` の一部の変異は通常の被覆と static または ambient の被覆を両方持つ。通常は共有側で検出すれば隔離側を走らせないが、行列では隔離側のテストも走らせ、`DetectionRows.Merge` で両方を合わせる。
-判定は共有側の検出のままである。
+`review` でも、static 初期化中またはテストの外で到達した変異は、ロード前にその変異を有効にした新規プロセスで判定する。通常の被覆もあるという理由で、以前の初期値を持つ共有ホストの失敗を検出行列に足すことはない。
 検出行列は前回の判定から得られないため、この指定は `--with-baseline` の継承と再利用を止める。
 所在は `application/usecases/run-mutation-testing/RunRequest.cs` である。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorFacts.cs`、`TestingOrchestratorRowFacts.cs`、`DetectionRowsFacts.cs`、`MutationTestingBaselineFacts.cs`、`tests/e2e/medium/detection-matrix/verify-detection-matrix.sh` が固定する。
@@ -164,8 +163,8 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 static 初期化の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異は、隔離を必要とする候補として扱う。
 隔離は、環境変数 `MUTATION_ACTIVE` で事前に活性化した新規 process で実行する。
 新規 process が走らせるテストは、static 初期化の区間で hit したテスト、被覆テスト、同じファイルの変異を被覆するテスト、全ての passing テストの順で、それぞれ所要時間の昇順に並べる。
-この隔離候補に通常の被覆テストがある場合は、共有の worker でその被覆テストを先に試し、生存したときに新規 process でも確かめる。
-実行形は閉じた直和 `MutantExecution` の `Resident`、`Isolated`、`ResidentThenIsolated` で表す。
+通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
+実行形は `MutantExecution.Resident`、`Isolated`、`Independent` のいずれかである。
 `IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
 Linux の strict では、同じ対象の全テストを不活性対照で完走したワーカーの実測値を、最初の隔離ワーカーから使う。これにより最初の変異の終了を待たずに二つ目を起動できるが、起動のたびに現在の空きを確認する。正の実測値がなければ従来どおり最初の一つで測る。対照の見積もりはスナップショットに保存しない。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。

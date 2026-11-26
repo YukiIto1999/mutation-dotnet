@@ -57,9 +57,9 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(outcome.Plans[0].NoCoverageIfUnreached).IsFalse();
     }
 
-    /// <summary>review で static 初期化中に hit し通常の被覆も持つ変異は、共有ホストで先に試し生存時に隔離する計画になること</summary>
+    /// <summary>通常のテストからも通る初期化経路を、変異を有効にした新規プロセスで検査すること</summary>
     [Test]
-    public async Task Static_hit_mutants_with_regular_coverage_are_isolated_only_on_survival_in_review()
+    public async Task Static_hits_require_pre_activation_even_with_regular_coverage()
     {
         var mutants = new[] { Mutant(0, inStatic: false) };
         var tests = new[]
@@ -73,9 +73,8 @@ public sealed partial class MutantSchedulerFacts
             null
         );
         var plan = Plan(mutants, Profile(tests, coverage), Review).Plans[0];
-        var execution = (MutantExecution.ResidentThenIsolated)plan.Execution;
-        await Assert.That(execution.ResidentOrder.SequenceEqual(Order(0))).IsTrue();
-        await Assert.That(execution.IsolatedOrder.SequenceEqual(Order(0, 1))).IsTrue();
+        var execution = (MutantExecution.Isolated)plan.Execution;
+        await Assert.That(execution.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
     }
 
     /// <summary>review の static 除外の指定で隔離が要る変異だけが対象外になること</summary>
