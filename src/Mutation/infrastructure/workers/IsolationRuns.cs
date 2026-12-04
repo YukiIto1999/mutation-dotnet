@@ -42,12 +42,13 @@ public sealed partial class IsolationRuns(
     /// <remarks>取り消しを受けたら、待っていた実行には取りかからず、実行中の process は止める。その結果は採らない</remarks>
     /// <param name="plan">実行する変異計画</param>
     /// <param name="cancellation">取り消しの要求</param>
+    /// <param name="next">この実行の間に worker を起動しておく次の計画。無ければ不在</param>
     /// <returns>確定結果と実行の記録</returns>
-    public async Task<IsolationOutcome> RunAsync(MutantPlan plan, CancellationToken cancellation)
+    public async Task<IsolationOutcome> RunAsync(MutantPlan plan, CancellationToken cancellation, MutantPlan? next = null)
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
         var request = Request(plan.MutantId.Value, order, detectionMatrix);
-        var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
+        var attempt = await AttemptAsync(request, budget, next, cancellation).ConfigureAwait(false);
         return attempt is null
             ? new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, Row(order, null))
             : Outcome(plan, attempt, order, request.TestIds);
@@ -65,7 +66,7 @@ public sealed partial class IsolationRuns(
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
         var request = Request(NoMutant, order, allFailures: true);
-        var attempt = await AttemptAsync(request, budget, cancellation).ConfigureAwait(false);
+        var attempt = await AttemptAsync(request, budget, null, cancellation).ConfigureAwait(false);
         var failure = ControlFailure(attempt, request.TestIds);
         var passed = failure is null && attempt?.Exchange is { DeadlineExpired: false, Response: WorkerResponse.RunCompleted };
         return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure);
@@ -74,12 +75,38 @@ public sealed partial class IsolationRuns(
     /// <inheritdoc />
     public void Dispose()
     {
+        AbandonStaged();
         gate.Dispose();
         admission.Dispose();
     }
 
     /// <summary>同時本数の絞りとメモリの入場を待ってからの、新規 worker での一巡。取り消しで待ちを抜けたら不在</summary>
-    private async Task<Attempt?> AttemptAsync(WorkerRequest.Run request, double budgetMs, CancellationToken cancellation)
+    /// <remarks>この変異の worker を先に起動していれば、その worker が占めた枠のまま使う。枠を得てから次の計画の worker を起動しておく</remarks>
+    private async Task<Attempt?> AttemptAsync(WorkerRequest.Run request, double budgetMs, MutantPlan? next, CancellationToken cancellation)
+    {
+        if (!TryTakeStaged(request.MutantId, out var ready) && !await EnterAsync(cancellation).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (next is not null)
+            {
+                Prepare(next, cancellation);
+            }
+
+            return await StartAndRunAsync(request, budgetMs, ready ?? StartAsync(request.MutantId, cancellation), cancellation).ConfigureAwait(false);
+        }
+        finally
+        {
+            admission.Exit();
+            gate.Release();
+        }
+    }
+
+    /// <summary>同時本数の絞りとメモリの入場の待機。取り消しで待ちを抜けたら偽で、枠は持たない</summary>
+    private async Task<bool> EnterAsync(CancellationToken cancellation)
     {
         try
         {
@@ -87,44 +114,23 @@ public sealed partial class IsolationRuns(
         }
         catch (OperationCanceledException)
         {
-            return null;
+            return false;
         }
 
-        try
+        if (await admission.EnterAsync(cancellation).ConfigureAwait(false))
         {
-            if (!await admission.EnterAsync(cancellation).ConfigureAwait(false))
-            {
-                return null;
-            }
+            return true;
+        }
 
-            try
-            {
-                return await StartAndRunAsync(request, budgetMs, cancellation).ConfigureAwait(false);
-            }
-            finally
-            {
-                admission.Exit();
-            }
-        }
-        finally
-        {
-            gate.Release();
-        }
+        gate.Release();
+        return false;
     }
 
-    /// <summary>新規 worker の起動から run の応答までの一巡</summary>
-    private async Task<Attempt> StartAndRunAsync(WorkerRequest.Run request, double budgetMs, CancellationToken cancellation)
+    /// <summary>新規 worker の初期化の確かめから run の応答までの一巡</summary>
+    private async Task<Attempt> StartAndRunAsync(WorkerRequest.Run request, double budgetMs, Task<Started> ready, CancellationToken cancellation)
     {
-        var total = Stopwatch.StartNew();
-        var environment = new Dictionary<string, string>
-        {
-            [InjectionContract.ActiveEnvironmentVariable] = request.MutantId.ToString(CultureInfo.InvariantCulture),
-            [InjectionContract.HitLimitEnvironmentVariable] = Unlimited,
-            [InjectionContract.CoverageEnvironmentVariable] = "0",
-        };
-        using var client = await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false);
-        using var sampling = admission.Sample(client.ProcessId);
-        var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+        using var started = await ready.ConfigureAwait(false);
+        var (client, _, init, total) = started;
         if (init.Response is not WorkerResponse.Opened)
         {
             return new Attempt(init, false, total.Elapsed.TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));

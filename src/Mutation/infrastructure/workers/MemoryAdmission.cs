@@ -80,6 +80,31 @@ public sealed class MemoryAdmission(Func<long?> available, Func<int, long?> resi
         }
     }
 
+    /// <summary>待たずに入場できるときだけの枠の確保。入場したら EnterAsync と同じく Exit を呼ぶ</summary>
+    /// <returns>入場したら真</returns>
+    public bool TryEnter()
+    {
+        if (!admitting.Wait(0))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!WorkerLanes.Admits(Volatile.Read(ref running), available(), HostPeakBytes))
+            {
+                return false;
+            }
+
+            Interlocked.Increment(ref running);
+            return true;
+        }
+        finally
+        {
+            admitting.Release();
+        }
+    }
+
     /// <summary>入場した host の終わりの記録と、枠の返却</summary>
     public void Exit() => Interlocked.Decrement(ref running);
 

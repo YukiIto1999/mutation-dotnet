@@ -177,7 +177,7 @@ static 初期化の文脈にある変異と、テスト境界の外か static �
 通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
 実行形は `MutantExecution.Resident`、`Isolated`、`Certified` のいずれかである。
 `IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
-Linux の strict では、同じ対象の全テストを不活性対照で完走したワーカーの実測値を、最初の隔離ワーカーから使う。これにより最初の変異の終了を待たずに二つ目を起動できるが、起動のたびに現在の空きを確認する。正の実測値がなければ従来どおり最初の一つで測る。対照の見積もりはスナップショットに保存しない。
+lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
 `--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。
 前回から継承した `Survived` は、再検証の対象に入らない。

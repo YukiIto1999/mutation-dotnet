@@ -25,10 +25,10 @@ public sealed partial class TestingOrchestrator
         RecordIsolated(plan, outcome, tally, cancellation);
     }
 
-    /// <summary>隔離 process での一計画の実行と記録。期限を超えたら競合による遅れかを確かめる</summary>
-    private async Task RunIsolatedAsync(MutantPlan plan, RunTally tally, CancellationToken cancellation)
+    /// <summary>隔離 process での一計画の実行と記録。期限を超えたら競合による遅れかを確かめる。next があれば、その worker をこの実行の間に起動しておく</summary>
+    private async Task RunIsolatedAsync(MutantPlan plan, MutantPlan? next, RunTally tally, CancellationToken cancellation)
     {
-        var outcome = await isolationRuns.RunAsync(plan, cancellation).ConfigureAwait(false);
+        var outcome = await isolationRuns.RunAsync(plan, cancellation, next).ConfigureAwait(false);
         if (outcome.DeadlineExpired && !cancellation.IsCancellationRequested)
         {
             var first = outcome.Detection;

@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Mutation.Domain;
+using Mutation.Protocol;
+
+namespace Mutation.Infrastructure.Workers;
+
+/// <summary>次の隔離実行の worker を前の実行の間に起動して初期化しておく段取り</summary>
+/// <remarks>
+/// 新規 process の起動、assembly の読み込み、テストの発見を前の変異のテストと重ねる。次の変異のテストは前の実行が終わるまで走らせない
+/// 先に起動した worker は同時本数とメモリの枠を一つ占める。枠が空いていなければ先に起動しない
+/// </remarks>
+public sealed partial class IsolationRuns
+{
+    /// <summary>先に起動した worker の排他</summary>
+    private readonly Lock staging = new();
+
+    /// <summary>先に起動した worker と、その活性化した変異の連番</summary>
+    private (int MutantId, Task<Started> Ready)? staged;
+
+    /// <summary>次に走らせる計画の worker の先行起動。既に先行起動した worker があるか枠が空いていなければ何もしない</summary>
+    /// <param name="plan">次に走らせる計画</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    public void Prepare(MutantPlan plan, CancellationToken cancellation)
+    {
+        lock (staging)
+        {
+            if (staged is not null || plan.Execution is not MutantExecution.Isolated || !gate.Wait(0, CancellationToken.None)) return;
+            if (!admission.TryEnter())
+            {
+                gate.Release();
+                return;
+            }
+
+            staged = (plan.MutantId.Value, StartAsync(plan.MutantId.Value, cancellation));
+        }
+    }
+
+    /// <summary>この変異のために先に起動した worker の引き取り。引き取った側が枠を返す</summary>
+    /// <param name="mutantId">これから走らせる変異の連番</param>
+    /// <param name="ready">初期化を始めた worker</param>
+    /// <returns>先に起動していれば真</returns>
+    private bool TryTakeStaged(int mutantId, [NotNullWhen(true)] out Task<Started>? ready)
+    {
+        lock (staging)
+        {
+            ready = staged is { } taken && taken.MutantId == mutantId ? taken.Ready : null;
+            if (ready is not null) staged = null;
+            return ready is not null;
+        }
+    }
+
+    /// <summary>引き取られなかった worker の停止と枠の返却</summary>
+    /// <remarks>引き取られないのは取り消しのときだけで、初期化はその取り消しで早く終わる</remarks>
+    /// <returns>停止の完了</returns>
+    internal async Task DiscardStagedAsync()
+    {
+        if (!TryUnstage(out var ready)) return;
+        await StopAsync(ready).ConfigureAwait(false);
+        admission.Exit();
+        gate.Release();
+    }
+
+    /// <summary>引き取られなかった worker の、待たずに済ませる停止。枠は返さない</summary>
+    private void AbandonStaged()
+    {
+        if (TryUnstage(out var ready)) _ = StopAsync(ready);
+    }
+
+    /// <summary>先に起動した worker の取り外し</summary>
+    private bool TryUnstage([NotNullWhen(true)] out Task<Started>? ready)
+    {
+        lock (staging)
+        {
+            ready = staged?.Ready;
+            staged = null;
+            return ready is not null;
+        }
+    }
+
+    /// <summary>初期化を終えるのを待っての worker の停止</summary>
+    private static async Task StopAsync(Task<Started> ready)
+    {
+        try
+        {
+            (await ready.ConfigureAwait(false)).Dispose();
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            // 起動に失敗した worker には止めるものがない
+        }
+    }
+
+    /// <summary>変異を事前に活性化した新規 worker の起動と初期化</summary>
+    /// <param name="mutantId">活性化する変異の連番。対照なら NoMutant</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>初期化の応答を得た worker</returns>
+    private async Task<Started> StartAsync(int mutantId, CancellationToken cancellation)
+    {
+        var total = Stopwatch.StartNew();
+        var environment = new Dictionary<string, string>
+        {
+            [InjectionContract.ActiveEnvironmentVariable] = mutantId.ToString(CultureInfo.InvariantCulture),
+            [InjectionContract.HitLimitEnvironmentVariable] = Unlimited,
+            [InjectionContract.CoverageEnvironmentVariable] = "0",
+        };
+        var client = await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false);
+        var sampling = admission.Sample(client.ProcessId);
+        try
+        {
+            var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+            return new Started(client, sampling, init, total);
+        }
+        catch
+        {
+            sampling.Dispose();
+            client.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>初期化の応答まで得た新規 worker</summary>
+    /// <param name="Client">worker との接続</param>
+    /// <param name="Sampling">常駐メモリの定期の測定</param>
+    /// <param name="Init">初期化の応答</param>
+    /// <param name="Total">起動からの経過</param>
+    private sealed record Started(WorkerClient Client, IDisposable Sampling, WorkerExchange Init, Stopwatch Total) : IDisposable
+    {
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            Sampling.Dispose();
+            Client.Dispose();
+        }
+    }
+}

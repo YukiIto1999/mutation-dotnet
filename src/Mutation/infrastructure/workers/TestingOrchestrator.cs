@@ -73,12 +73,19 @@ public sealed partial class TestingOrchestrator : IDisposable
         var isolated = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is MutantExecution.Isolated));
         var tally = new RunTally(plans.Count, progress, control.Settled);
         progress(new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, Math.Max(1, concurrency)));
+        var staging = Math.Max(1, concurrency) == 1;
+        if (staging && isolated.TryPeek(out var first))
+        {
+            isolationRuns.Prepare(first, control.Cancellation);
+        }
+
         await WalkAsync(certified, isolated, tally, control.Cancellation).ConfigureAwait(false);
         var lanes = Enumerable
             .Range(0, Math.Max(1, concurrency))
-            .Select(_ => Task.Run(() => LaneAsync(shared, isolated, tally, control.Cancellation), CancellationToken.None))
+            .Select(_ => Task.Run(() => LaneAsync(shared, isolated, staging, tally, control.Cancellation), CancellationToken.None))
             .ToArray();
         await Task.WhenAll(lanes).ConfigureAwait(false);
+        await isolationRuns.DiscardStagedAsync().ConfigureAwait(false);
         tally.AbandonAll([.. shared, .. isolated]);
         return tally.Result();
     }
@@ -87,6 +94,7 @@ public sealed partial class TestingOrchestrator : IDisposable
     private async Task LaneAsync(
         ConcurrentQueue<MutantPlan> shared,
         ConcurrentQueue<MutantPlan> isolated,
+        bool staging,
         RunTally tally,
         CancellationToken cancellation
     )
@@ -112,7 +120,7 @@ public sealed partial class TestingOrchestrator : IDisposable
         client?.Dispose();
         while (!cancellation.IsCancellationRequested && isolated.TryDequeue(out var plan))
         {
-            await RunIsolatedAsync(plan, tally, cancellation).ConfigureAwait(false);
+            await RunIsolatedAsync(plan, staging && isolated.TryPeek(out var next) ? next : null, tally, cancellation).ConfigureAwait(false);
         }
     }
 
