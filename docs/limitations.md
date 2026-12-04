@@ -23,6 +23,10 @@ README の制約事項に加えて、source から確かめられるものを置
   generator が時刻などコンパイル外の状態を読む場合まで、元と同じ生成結果になる保証はない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
 - 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が元版と単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
+  編集ごとの検査は範囲を絞る。実効の重大度が Error になり得ない診断だけを持つ analyzer は走らせず (`TreatWarningsAsErrors` などで analyzer の例外 AD0001 が Error になる設定では全 analyzer を走らせる)、残りを編集した member か文書の範囲で走らせる。
+  compilation 終了か symbol 終了の動作を持つ analyzer と、未使用の field・event・primary constructor の引数の compiler の警告は、識別子を消す編集でだけ compilation 全体で調べる。値だけを変える編集がこれらの診断を新たに生む場合は見逃す。
+  警告から昇格した Error の抑止は、抑止器の判断が診断のある文書だけで決まるとみなし、編集した文書で抑止器をかけ直す。
+  範囲の決め方は `AdmissionReach.cs`、`EditScope.cs`、`CompilerSuppression.cs` にある。
 - MTP と、`.runtimeconfig.json` を配備する xUnit v2・VSTest では、そのファイルで worker の CLR、共有フレームワーク、`AppContext` 設定を選ぶ。CLI 自体は .NET 10、worker は `net8.0`。非 MTP の DLL に設定ファイルがない場合だけ worker 自身の設定を使う。
   Linux では xUnit v2 の .NET 8 テストを、その CLR 上で同じ単体編集の通常実行と照合した。MTP の in-process server には `Assembly.SetEntryAssembly` が必要で、この API がない CLR や self-contained 配備を別の CLR で代行して成功扱いにはしない。
 - Linux の `strict` では `MUTATION_MTP_BWRAP` に `bwrap` の絶対パスを指定すると、元版・不活性・活性の全 worker がテストの `.deps.json` を使う。

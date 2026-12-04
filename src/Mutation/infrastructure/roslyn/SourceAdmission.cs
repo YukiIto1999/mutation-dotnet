@@ -5,19 +5,24 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>単体編集を schemata で実行してよいか調べる。拒否の最終判断は通常の SDK ビルドが行う。</summary>
-internal sealed class SourceAdmission : IDisposable
+/// <summary>単体編集を schemata で実行してよいかの検査。拒否の最終判断は通常の SDK ビルド</summary>
+/// <remarks>
+/// 編集ごとに compilation 全体へ全 analyzer をかけず、Error になり得る診断だけを編集の及ぶ範囲で調べる
+/// 範囲の決め方は <see cref="AdmissionReach"/> と <see cref="EditScope"/> による
+/// </remarks>
+internal sealed partial class SourceAdmission : IDisposable
 {
     private readonly GeneratorExecution.GeneratorLoadContext context = new();
     private readonly CSharpCompilation ordinary;
-    private readonly ImmutableArray<DiagnosticAnalyzer> analyzers;
+    private readonly ImmutableArray<DiagnosticAnalyzer> analyzers = [];
     private readonly CompilationWithAnalyzersOptions? options;
     private readonly EditedGeneratorInputs? generatorInputs;
     private readonly bool needsSdk;
-    private HashSet<string>? suppressible;
-    private bool? baselineRejected;
     private int analyzerFailed;
 
+    /// <summary>対象の analyzer と generator を読み込んだ検査</summary>
+    /// <param name="target">元の compilation とコンパイラ引数</param>
+    /// <param name="cancellation">取り消しの要求</param>
     internal SourceAdmission(LoadedTarget target, CancellationToken cancellation)
     {
         var arguments = target.Arguments;
@@ -71,49 +76,41 @@ internal sealed class SourceAdmission : IDisposable
         }
     }
 
+    /// <summary>読み込みか analyzer の実行に失敗し、以後の検査を信頼できないか</summary>
+    private bool Failed => needsSdk || Volatile.Read(ref analyzerFailed) != 0;
+
+    /// <summary>単体編集を SDK ビルドへ回すべきか</summary>
+    /// <remarks>元版の全体検査を最初の呼び出しで始め、編集ごとの範囲検査と並行させる。元版が SDK と一致しなければ全て回す</remarks>
+    /// <param name="original">元の文書</param>
+    /// <param name="edited">一か所を置き換えた文書</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>SDK ビルドへ回すなら真</returns>
     internal async ValueTask<bool> RequiresSourceAsync(SyntaxTree original, SyntaxTree edited, CancellationToken cancellation)
     {
-        if (needsSdk || Volatile.Read(ref analyzerFailed) != 0 || generatorInputs?.RequiresSource(original, edited, cancellation) == true) return true;
-        // 元版ですでに SDK と一致しなければ、元の診断を編集の診断から差し引かない。
-        baselineRejected ??= await RejectedAsync(ordinary, cancellation).ConfigureAwait(false);
-        if (baselineRejected.Value) return true;
-        var modified = ordinary.ReplaceSyntaxTree(original, edited);
-        if (!analyzers.IsDefaultOrEmpty)
-        {
-            foreach (var diagnostic in modified.GetSemanticModel(edited).GetDiagnostics(cancellationToken: cancellation))
-            {
-                if (!diagnostic.IsSuppressed && diagnostic.Severity == DiagnosticSeverity.Error
-                    && (diagnostic.DefaultSeverity == DiagnosticSeverity.Error || !CanSuppress(diagnostic.Id))) return true;
-            }
-        }
-        return await RejectedAsync(modified, cancellation).ConfigureAwait(false);
+        if (Failed || generatorInputs?.RequiresSource(original, edited, cancellation) == true) return true;
+        var reached = reach ??= AdmissionReach.ComputeAsync(ordinary, analyzers, options, cancellation);
+        var baseline = baselineRejected ??= Task.Run(async () => await RejectedAsync(ordinary, (await reached.ConfigureAwait(false)).Checked, cancellation).ConfigureAwait(false), cancellation);
+        var rejected = await RejectsEditAsync(original, edited, await reached.ConfigureAwait(false), cancellation).ConfigureAwait(false);
+        return rejected || await baseline.ConfigureAwait(false) || Failed;
     }
 
-    // 警告から昇格したエラーには診断抑止器が効き得る。ここで決めるのは実行経路だけである。
-    private bool CanSuppress(string id)
+    /// <summary>compilation 全体に analyzer をかけた検査</summary>
+    /// <param name="compilation">調べる compilation</param>
+    /// <param name="selected">かける analyzer と抑止器</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>抑止されない Error か analyzer の例外があれば真</returns>
+    private async Task<bool> RejectedAsync(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> selected, CancellationToken cancellation)
     {
-        try
-        {
-            suppressible ??= analyzers.OfType<DiagnosticSuppressor>()
-                .SelectMany(analyzer => analyzer.SupportedSuppressions)
-                .Select(descriptor => descriptor.SuppressedDiagnosticId)
-                .ToHashSet(StringComparer.Ordinal);
-            return suppressible.Contains(id);
-        }
-        catch (Exception failure) when (failure is not (OperationCanceledException or OutOfMemoryException))
-        {
-            Volatile.Write(ref analyzerFailed, 1);
-            return false;
-        }
-    }
-
-    private async ValueTask<bool> RejectedAsync(CSharpCompilation compilation, CancellationToken cancellation)
-    {
-        var diagnostics = analyzers.IsDefaultOrEmpty
+        var diagnostics = selected.IsEmpty
             ? compilation.GetDiagnostics(cancellation)
-            : await compilation.WithAnalyzers(analyzers, options!).GetAllDiagnosticsAsync(cancellation).ConfigureAwait(false);
-        return Volatile.Read(ref analyzerFailed) != 0 || diagnostics.Any(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002"));
+            : await compilation.WithAnalyzers(selected, options!).GetAllDiagnosticsAsync(cancellation).ConfigureAwait(false);
+        return Rejects(diagnostics);
     }
 
+    /// <summary>診断の中にビルドを失敗させるものがあるか</summary>
+    private bool Rejects(IEnumerable<Diagnostic> diagnostics) =>
+        Volatile.Read(ref analyzerFailed) != 0 || diagnostics.Any(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002"));
+
+    /// <inheritdoc />
     public void Dispose() => context.Unload();
 }
