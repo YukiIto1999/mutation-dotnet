@@ -24,10 +24,12 @@ public static class CandidateCollector
             new ConditionMutator(),
             new LinqMethodMutator(),
             new StringMethodMutator(),
+            new StringEmptyMutator(),
             new MathMethodMutator(),
             new InitializerMutator(),
             new NullCoalesceMutator(),
             new StatementRemover(),
+            new BlockBodyRemover(),
             new MethodBodyNullifier(),
         ];
 

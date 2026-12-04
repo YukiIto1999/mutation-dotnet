@@ -44,6 +44,8 @@ public sealed class StatementRemover : IMutationOperator
         {
             ExpressionStatementSyntax expression => IsRemovable(expression.Expression, model),
             BreakStatementSyntax => ExitsLoop(statement) && CanContinueWithout(statement, model),
+            ContinueStatementSyntax or ReturnStatementSyntax { Expression: null } =>
+                HasContinuation(statement, model) && CanContinueWithout(statement, model),
             ThrowStatementSyntax => CanContinueWithout(statement, model),
             YieldStatementSyntax yieldStatement =>
                 KeepsIteratorWithWork(yieldStatement, model) && CanContinueWithout(statement, model),
@@ -77,31 +79,25 @@ public sealed class StatementRemover : IMutationOperator
             block.Parent is BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or LocalFunctionStatementSyntax
         );
         return body is not null
-            && (statement.IsKind(SyntaxKind.YieldReturnStatement) || HasIteratorContinuation(statement, body, model))
+            && (statement.IsKind(SyntaxKind.YieldReturnStatement) || HasContinuation(statement, model))
             && body.DescendantNodes(static node => node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
                 .Any(node => node is YieldStatementSyntax && node != statement);
     }
 
-    /// <summary>暗黙の終端と同じ yield break を除く継続先の探索</summary>
-    /// <param name="statement">除去対象の yield break 文</param>
-    /// <param name="body">対象文を含む iterator の本体</param>
-    /// <param name="model">一定値のループ条件を判定する意味解析</param>
-    /// <returns>次に実行する文かループの継続を確認できる場合に真</returns>
-    private static bool HasIteratorContinuation(YieldStatementSyntax statement, BlockSyntax body, SemanticModel model)
+    /// <summary>ジャンプを除いた後に、ジャンプ先と異なる継続へ進むかの判定</summary>
+    /// <remarks>構造上そのままジャンプ先へ抜ける末尾のジャンプと、同じ脱出が続くジャンプは等価として除外</remarks>
+    /// <param name="statement">除去対象の値なしの return、continue、yield break 文</param>
+    /// <param name="model">一定値の条件を判定する意味解析</param>
+    /// <returns>次に実行する文かループの繰り返しを確認できる場合に真</returns>
+    private static bool HasContinuation(StatementSyntax statement, SemanticModel model)
     {
-        for (SyntaxNode child = statement; child != body && child.Parent is { } parent; child = parent)
+        var target = JumpTarget(statement);
+        for (SyntaxNode child = statement; child.Parent is { } parent && parent != target; child = parent)
         {
-            var siblings = parent switch
-            {
-                BlockSyntax block => block.Statements,
-                SwitchSectionSyntax section => section.Statements,
-                _ => default,
-            };
-            if (child is StatementSyntax current
-                && NextExecutableStatement(siblings, siblings.IndexOf(current) + 1, model) is { } next)
+            if (child is StatementSyntax current && NextStatement(parent, current, model) is { } next)
             {
                 return next is not (BreakStatementSyntax or ContinueStatementSyntax or GotoStatementSyntax)
-                    && !next.IsKind(SyntaxKind.YieldBreakStatement);
+                    && next.RawKind != statement.RawKind;
             }
 
             if (parent is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax
@@ -113,6 +109,37 @@ public sealed class StatementRemover : IMutationOperator
         }
         return false;
     }
+
+    /// <summary>ジャンプが制御を移す先の構文 node</summary>
+    /// <param name="statement">除去対象のジャンプ文</param>
+    /// <returns>continue なら最も内側のループ、それ以外は最も内側の関数本体の持ち主か最上位ステートメントの文書</returns>
+    private static SyntaxNode? JumpTarget(StatementSyntax statement) =>
+        statement is ContinueStatementSyntax
+            ? statement.Ancestors().FirstOrDefault(static node =>
+                node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax)
+            : statement.Ancestors().FirstOrDefault(static node =>
+                node is BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or LocalFunctionStatementSyntax
+                    or AnonymousFunctionExpressionSyntax or CompilationUnitSyntax);
+
+    /// <summary>同じ文の列で後に続く、実行し得る最初の文</summary>
+    /// <param name="parent">文の列を持つ block、switch の節、最上位ステートメント</param>
+    /// <param name="current">列の中の現在の文</param>
+    /// <param name="model">条件分岐の一定値を判定する意味解析</param>
+    /// <returns>実行し得る後続の文があればその文</returns>
+    private static StatementSyntax? NextStatement(SyntaxNode parent, StatementSyntax current, SemanticModel model) =>
+        parent switch
+        {
+            BlockSyntax block => NextExecutableStatement(block.Statements, block.Statements.IndexOf(current) + 1, model),
+            SwitchSectionSyntax section =>
+                NextExecutableStatement(section.Statements, section.Statements.IndexOf(current) + 1, model),
+            GlobalStatementSyntax { Parent: CompilationUnitSyntax unit } global => unit.Members
+                .SkipWhile(member => member != global)
+                .Skip(1)
+                .OfType<GlobalStatementSyntax>()
+                .Select(next => FirstExecutableStatement(next.Statement, model))
+                .FirstOrDefault(next => next is not null),
+            _ => null,
+        };
 
     /// <summary>作用のない文を飛ばした後の字句上の継続先</summary>
     /// <param name="statements">継続先を探す文の列</param>

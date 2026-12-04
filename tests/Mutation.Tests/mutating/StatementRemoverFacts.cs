@@ -53,6 +53,32 @@ public sealed class StatementRemoverFacts
                 try { return Guard(true, 8); }
                 catch (System.InvalidOperationException) { return -1; }
             }
+
+            public static int Skip()
+            {
+                int sum = 0;
+                for (var i = 0; i < 4; i++)
+                {
+                    if (i == 1) continue;
+                    sum += i;
+                }
+                return sum;
+            }
+
+            private static int counter;
+
+            private static void Bump(bool stop)
+            {
+                if (stop) return;
+                counter++;
+            }
+
+            public static int Bumped()
+            {
+                counter = 0;
+                Bump(true);
+                return counter;
+            }
         }
         """;
 
@@ -68,6 +94,8 @@ public sealed class StatementRemoverFacts
     [Arguments("yield return x;", "        yield return x;\n", "", "Count", 1, 0)]
     [Arguments("yield break;", "if (stop) yield break;", "if (stop) {}", "CountAfterStop", 0, 1)]
     [Arguments("throw new System.InvalidOperationException();", "throw new System.InvalidOperationException();", "{}", "Guarded", -1, 8)]
+    [Arguments("continue;", "if (i == 1) continue;", "if (i == 1) {}", "Skip", 5, 6)]
+    [Arguments("return;", "if (stop) return;", "if (stop) {}", "Bumped", 0, 1)]
     public async Task A_single_jump_omission_changes_only_its_path(
         string original,
         string before,
@@ -117,6 +145,18 @@ public sealed class StatementRemoverFacts
     [Arguments("System.Collections.Generic.IEnumerable<int> M(bool b) { yield return 1; if (b) yield break; static System.Collections.Generic.IEnumerable<int> Other() { yield return 2; } }", "yield break;")]
     [Arguments("System.Collections.Generic.IEnumerable<int> M(bool b) { yield return 1; if (b) yield break; if (false) yield return 2; }", "yield break;")]
     [Arguments("System.Collections.Generic.IEnumerable<int> M() { int value; yield return value = 1; yield return value; }", "yield return value = 1;")]
+    [Arguments("void M() { Log(); return; } static void Log() { }", "return;")]
+    [Arguments("void M(bool b) { if (b) { Log(); return; } } static void Log() { }", "return;")]
+    [Arguments("void M(bool b) { if (b) return; else Log(); } static void Log() { }", "return;")]
+    [Arguments("void M(bool b) { try { if (b) { Log(); return; } } finally { Log(); } } static void Log() { }", "return;")]
+    [Arguments("void M(bool b) { if (b) return; return; }", "return;")]
+    [Arguments("void M() { System.Action a = () => { Log(); return; }; a(); } static void Log() { }", "return;")]
+    [Arguments("void M(int x) { switch (x) { case 0: return; default: Log(); break; } } static void Log() { }", "return;")]
+    [Arguments("void M(bool b) { int v; if (b) v = 1; else return; Log(v); } static void Log(int v) { }", "return;")]
+    [Arguments("void M(int[] xs) { foreach (var x in xs) { Log(); continue; } } static void Log() { }", "continue;")]
+    [Arguments("void M(int[] xs) { foreach (var x in xs) { if (x > 0) { Log(); continue; } } } static void Log() { }", "continue;")]
+    [Arguments("void M(int n) { do { Log(); continue; } while (--n > 0); } static void Log() { }", "continue;")]
+    [Arguments("int M(int[] xs) { int v; foreach (var x in xs) { if (x > 0) v = x; else continue; return v; } return 0; }", "continue;")]
     public async Task Invalid_or_no_op_omissions_are_not_candidates(string source, string original)
     {
         var (tree, model) = Snippet.Parse($"class C {{ {source} }}");
@@ -137,12 +177,36 @@ public sealed class StatementRemoverFacts
     [Test]
     public async Task Throw_omission_cannot_unassign_a_later_top_level_read()
     {
-        var tree = CSharpSyntaxTree.ParseText("""
+        var candidates = await TopLevelCandidates("""
             int value;
             if (args.Length == 0) throw new System.Exception();
             else value = 8;
             return value;
             """);
+        await Assert.That(candidates.Any(c =>
+            c.OperatorName == nameof(StatementRemover) && c.Target.ToString() == "throw new System.Exception();"
+        )).IsFalse();
+    }
+
+    /// <summary>最上位ステートメントの return は後続の文を飛ばす場合に限る除去</summary>
+    /// <param name="source">最上位ステートメントのプログラム</param>
+    /// <param name="removable">return の除去候補を作るべきか</param>
+    [Test]
+    [Arguments("if (args.Length == 0) return;\nSystem.Console.WriteLine();", true)]
+    [Arguments("System.Console.WriteLine();\nif (args.Length == 0) return;\nstatic void Local() { }", false)]
+    public async Task A_top_level_return_is_removed_only_before_a_later_statement(string source, bool removable)
+    {
+        var candidates = await TopLevelCandidates(source);
+        await Assert.That(candidates.Any(c => c.OperatorName == nameof(StatementRemover) && c.Target.ToString() == "return;"))
+            .IsEqualTo(removable);
+    }
+
+    /// <summary>最上位ステートメントの実行形式から集めた高速経路と単体ソース経路の候補</summary>
+    /// <param name="source">最上位ステートメントのプログラム</param>
+    /// <returns>既定の演算子による全候補</returns>
+    private static async Task<IReadOnlyList<MutationCandidate>> TopLevelCandidates(string source)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source);
         var compilation = CSharpCompilation.Create(
             "TopLevelJump",
             [tree],
@@ -157,9 +221,7 @@ public sealed class StatementRemoverFacts
             MutationPolicy.Everything,
             sourceOnly
         );
-        await Assert.That(candidates.Concat(sourceOnly).Any(c =>
-            c.OperatorName == nameof(StatementRemover) && c.Target.ToString() == "throw new System.Exception();"
-        )).IsFalse();
+        return [.. candidates, .. sourceOnly];
     }
 
     /// <summary>対象メソッドを実行した結果の観測</summary>

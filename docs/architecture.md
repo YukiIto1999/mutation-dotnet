@@ -61,15 +61,22 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 |---|---|
 | `BinaryOperatorMutator` | 二項演算子を同系統の別演算子へ置き換える |
 | `RelationalPatternMutator` | 関係 pattern の演算子を同系統の別演算子へ置き換える |
+| `BinaryPatternMutator` | pattern の `and` と `or` を入れ替える。束縛が成立しない置換と `switch` 式の網羅性を失う置換は生成しない |
+| `IsPatternNegationMutator` | `is` 式の根の pattern を `not` で包み、根が `not` なら外す。型名とも読める定数名を右辺に取る `is` は式全体を否定する。変数を宣言する pattern を含む式は対象外 |
 | `AssignmentMutator` | 複合代入演算子を同系統の別演算子へ置き換える |
 | `UnaryMutator` | 単項演算子を除去し、増減演算子を反転する |
+| `CheckedMutator` | `checked(...)` 式を外し、桁あふれの検査を外側の文脈へ戻す。外側も checked の場合と、実行時に桁あふれを検査する演算を含まない場合は対象外 |
 | `LiteralMutator` | 真偽値と文字列のリテラルを裏返す |
+| `RegexMutator` | `Regex` の構築子と static method の pattern 引数に直接書いた文字列リテラルを、アンカーの除去、量指定子の除去・遅延化・回数の増減、文字クラスの否定の反転・要素の除去・範囲の端の増減、文字種の略記の否定、括弧の非捕捉化、先読み・後読みの肯否の反転などで書き換える。`Regex` を構築できない書き換えは生成しない |
 | `ConditionMutator` | 分岐と繰り返しの条件式を定数または否定へ置き換える |
 | `LinqMethodMutator`、`StringMethodMutator`、`MathMethodMutator` | 署名が対称な method の対を入れ替える。仕様は `MethodPairSwaps.cs` の一機構が持つ |
+| `StringEmptyMutator` | `System.String.Empty` を `LiteralMutator` と同じ `"MUTATED"` に、`string.IsNullOrEmpty(x)` を `(x != null)` と `(x != "")` に、`string.IsNullOrWhiteSpace(x)` をそれらと `(x.Trim() != "")` に置き換える。同名の独自型の member、`nameof`、定数や `string` 以外の型の引数、束縛が成立しない置換は対象外 |
 | `InitializerMutator` | 一次元配列の宣言・生成時の初期化子とコレクションを空にする。オブジェクト初期化子はコンストラクター引数を残して外す。必須メンバーや確定代入の条件を破る候補は生成しない |
 | `NullCoalesceMutator` | 片側を残す。両辺が同じ型で右辺が null になり得る場合は優先順位も逆転し、両方に値があるときの選択を検査する。同じ識別子や同じ表記の呼び出しを入れ替えただけの変異は生成しない |
-| `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、末尾の `yield break`、必要な戻り値や確定代入を失う編集は対象外 |
+| `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`continue`、値のない `return`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、構造上そのままジャンプ先へ抜ける末尾の `continue`・`return`・`yield break`、同じ脱出が直後に続くジャンプ、必要な戻り値や確定代入を失う編集は対象外 |
+| `BlockBodyRemover` | `for`・`foreach` の本体と `catch` 節の本体のうち、実行する文が二つ以上のものを `{}` にする。ループの見出しと `catch` の型・フィルターは残す。`while`・`do` の本体、条件か更新式のない `for` や条件が一定の真の `for` の本体、未到達の本体、`yield` やディレクティブを含む本体、戻り値・確定代入を失う編集は対象外 |
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
+| `CopyOmissionMutator`（明示指定） | オブジェクト初期化子で同じ変数から異なるメンバーを同名のまま直接転記している場合に、転記一件を省く。必須メンバー、変換を伴う転記、自動実装でないアクセサーを通る転記は対象外 |
 | `KeySelectorMutator`（明示指定） | `Enumerable.ToLookup`、`ToDictionary`、`GroupBy`、`OrderBy`、`ThenBy` と両降順版の `keySelector` で、`KeyValuePair` の `p.Value.Member` を `p.Key` に替える。nullable 注釈まで同じ型で、変換を伴わない場合に限る。要素選択、独自メソッド、`IQueryable` は対象外 |
 | `CancellationForwardingMutator`（明示指定） | メソッドや delegate の呼び出しで、`CancellationToken` 型の値引数を同じ型の値引数へ直接渡す位置だけを `global::System.Threading.CancellationToken.None` に替える。取消通知の転送漏れを検査し、参照渡しや getter 呼び出し、同名の独自型は変えない |
 | `BranchBodyRemover`（明示指定） | `if` または `else` の複数文を持つ枝を `{}` にする。条件の呼び出しや反対側の枝は変えない。単独文の削除、未到達の枝、`yield` やディレクティブを含む枝、戻り値・確定代入を失う編集は対象外 |
