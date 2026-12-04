@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 public sealed partial class ChangedLinesGateFacts
 {
     /// <summary>変更行を生成で選ぶ場合もファイル単位の既定と報告の判定を保つこと</summary>
-    [Test]
+    [Test, Category(Tiers.Medium)]
     public async Task Run_generates_only_changed_line_mutants_and_retains_the_gate()
     {
         using var repo = await TempRepository.CreateAsync();
@@ -33,7 +33,7 @@ public sealed partial class ChangedLinesGateFacts
     }
 
     /// <summary>`--with-baseline` の差分運用が、同じ名前の基点の移動と消失を解き直し、前回の結果を流用しないこと</summary>
-    [Test]
+    [Test, Category(Tiers.Medium)]
     public async Task Baseline_run_resolves_a_moved_or_deleted_base_again()
     {
         using var repo = await TempRepository.CreateAsync();
@@ -54,7 +54,7 @@ public sealed partial class ChangedLinesGateFacts
     }
 
     /// <summary>同じ出力先での差分運用の実行が全量の実行の保存を上書きせず、次の全量の review の実行が前回の結果を再利用すること</summary>
-    [Test]
+    [Test, Category(Tiers.Medium)]
     public async Task Since_runs_keep_the_whole_run_snapshot_reusable()
     {
         using var repo = await TempRepository.CreateAsync();
@@ -72,7 +72,7 @@ public sealed partial class ChangedLinesGateFacts
     }
 
     /// <summary>テストだけの変更が、影響なしにならず対象の全範囲を選び、明示した変更行の部分集合では広げずにテストの変更を未分析として報告に残すこと</summary>
-    [Test]
+    [Test, Category(Tiers.Medium)]
     public async Task A_test_only_change_selects_the_whole_scope_and_the_explicit_subset_reports_it_unanalysed()
     {
         using var repo = await TempRepository.CreateAsync();
@@ -95,7 +95,7 @@ public sealed partial class ChangedLinesGateFacts
     }
 
     /// <summary>関係が不明な未追跡ファイル、build 設定、削除がそれぞれ対象の全範囲を選ぶこと</summary>
-    [Test]
+    [Test, Category(Tiers.Medium)]
     public async Task Unknown_inputs_configuration_and_removed_files_select_the_whole_scope()
     {
         using var repo = await TempRepository.CreateAsync();
@@ -129,7 +129,7 @@ public sealed partial class ChangedLinesGateFacts
     }
 
     /// <summary>対象が参照する project のソースの変更が、対象のソースが変わらなくても、対象の全範囲を選び、変更行の部分集合では未分析に残ること</summary>
-    [Test]
+    [Test, Category(Tiers.Medium)]
     public async Task A_change_in_a_referenced_project_selects_the_whole_scope_and_is_left_unanalysed_by_the_subset()
     {
         using var repo = await TempRepository.CreateAsync();

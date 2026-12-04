@@ -44,8 +44,8 @@ devenv が .NET SDK と検証入口を管理する。
 
 | 入口 | 目標と上限 | 実行する時点 | 中身 |
 | --- | --- | --- | --- |
-| `devenv shell verify` | 目標 2 分、上限 11 分 30 秒 | commit の前、agent が作業を止める前 | 警告 0 の build(S3776 の認知的複雑度 15 を含む)とユニットテスト |
-| `devenv shell verify-push` | 上限 15 分 | push の前(作業機の pre-push hook が起動) | `verify` と E2E 検証。mutation は実行せず、mutation の結果で合否を決めない |
+| `devenv shell verify` | 目標 2 分、上限 11 分 30 秒 | commit の前、agent が作業を止める前 | 警告 0 の build(S3776 の認知的複雑度 15 を含む)と、`Category("Medium")` の無いユニットテスト |
+| `devenv shell verify-push` | 上限 15 分 | push の前(作業機の pre-push hook が起動) | `verify`、実際の SDK の build を使う `Medium` のユニットテスト、E2E 検証。mutation は実行せず、mutation の結果で合否を決めない |
 | `devenv shell verify-full` | 上限 46 分 | release の準備の前 | `regression-full` の後に `mutation-select` を別の走行で実行する。gate にせず、終了 status は `regression-full` のもの |
 | `devenv shell regression-full` | 上限 15 分 | `verify-full` の一段として、または単独で | 全量回帰。`verify` と E2E 検証を影響範囲で絞らず全て実行する。終了 status と失敗した段を `.mutation-output/regression-full/` へ残し、失敗した段を `work/backlog.md` へ追記する |
 | `devenv shell mutation-select` | 上限 30 分 | `verify-full` の一段として、または単独で | 選択型の mutation の分析。比較元から変わった `src/Mutation` の行に重なる mutant を engine の `--since --changed-lines` で選び、`--with-baseline` で前回の判定を継承し、`changed-lines` で判定する。比較元、候補、生成対象、未分析の範囲と生の終了 status を `.mutation-output/select/` へ、分析ごとの記録を `.mutation-output/select/runs/` へ残し、未検出 mutant と失敗を `work/backlog.md` へ追記する。全量回帰の結果は変えない |

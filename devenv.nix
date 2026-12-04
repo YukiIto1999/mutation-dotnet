@@ -13,12 +13,12 @@
     DOTNET_NOLOGO = "1";
   };
 
-  # T1(予算 2 分): analyzer 込みの build と Small test
+  # T1(予算 2 分): analyzer 込みの build と Small test。実際の SDK の build を使う Medium のテストは T2 で走らせる
   scripts.verify.exec = ''
     set -euo pipefail
 
     dotnet build Mutation.slnx
-    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress
+    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
   '';
 
   # T2(予算 15 分): T1 と Medium の e2e
@@ -26,6 +26,7 @@
     set -euo pipefail
 
     verify
+    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     bash tests/e2e/medium/verification/verify.sh
     bash tests/e2e/medium/verification/verify-evidence.sh
     bash tests/e2e/medium/verification/verify-fixtures.sh
@@ -98,6 +99,7 @@
     }
 
     stage "T1 の verify" verify
+    stage "Medium のユニットテスト" dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     stage "e2e の verification" bash tests/e2e/medium/verification/verify.sh
     stage "e2e の verdict evidence" bash tests/e2e/medium/verification/verify-evidence.sh
     stage "e2e の strict fixture" bash tests/e2e/medium/verification/verify-fixtures.sh
