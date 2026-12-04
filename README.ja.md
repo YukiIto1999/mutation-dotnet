@@ -65,6 +65,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | option | 意味 |
 |---|---|
 | `--project PATHS` | 変異対象 project。`,` 区切りで複数 |
+| `--solution PATH` | `.sln` か `.slnx`。各テスト project を、それが直接参照する solution 内の非テスト project 全てと組にして検査する。`--project` と `--test-project` の代わりに使う |
 | `--test-project PATHS` | 各対象に一つずつ同順に指定するか、一つの対象に複数のテスト project を指定する。後者は同一変異を一件に集約し、各 suite の結果も別に保存する |
 | `--framework TFMS` | テスト project の TFM を `,` 区切りで指定する。複数 TFM を持つテスト project では必須。コンパイルは絞るが、SDK の restore 対象は変えない |
 | `--mode strict\|review` | 既定の `strict` は二つの対照の後、テストか test class の単位で直列の対照と証明付きの共有実行を行い、証明できない変異は新規プロセスで全テストを実行。`review` は被覆による選択、ホストの共有と過去の判定の再利用を許す |
@@ -96,9 +97,10 @@ worker の配備物と、`TestResults` 配下を含むテストの実行時 file
 
 ## レポート
 
-console 要約に加え、`<output>/reports/` へ 2 ファイルを書き出す。
+console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す。
 
 - `mutation-report.json` は mutation-testing report schema の報告で、mutation-testing-elements で表示できる。
+- `mutation-report.sarif` は code scanning 向けの SARIF 2.1.0 で、生存と未被覆の変異を warning、判定を確定できなかった変異を note として載せる。
 - `timings.json` はフェーズ別と mutant 別の実測時間で、ボトルネック分析に使う。
 
 `mutation html --report <output>/reports/mutation-report.json > report.html` は、テストを再実行せず、ブラウザでオフラインで開ける HTML を生成する。

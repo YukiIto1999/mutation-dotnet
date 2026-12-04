@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `IsPatternNegationMutator` now negates a qualified constant pattern such as `standing is AssigneeStanding.Unknown` without treating the enum member as a type.
 - Linux strict runs can use the MTP application's own dependency graph. Set `MUTATION_MTP_BWRAP` to the absolute path of `bwrap` to mount the selected target DLL at its original deployment path without writing to the test output. Declared MTP applications now use their own runtime configuration for worker execution and discovery.
 - Strict runs of MSBuild-identified MTP applications collect suite-wide reach without wrapping unrelated static initializers in delegates. Reflection during initialization retains the original containing method. Source replay no longer instruments static initialization merely to enumerate edit keys.
+- `run --solution PATH` (`.sln` or `.slnx`) checks every pair of a test project and a non-test project of the solution that it references directly. Test projects are those MSBuild evaluates with `IsTestProject` or `IsTestingPlatformApplication` after restoring the solution; projects no test project references are not mutated. It cannot be combined with `--project` or `--test-project`.
+- Every run also writes `reports/mutation-report.sarif` (SARIF 2.1.0). Survived and NoCoverage mutants are `warning` results and Pending mutants `note` results, located relative to the `PROJECTROOT` base URI; killed, timed-out, compile-error and ignored mutants are omitted.
 
 ### Changed
 

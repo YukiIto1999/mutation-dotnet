@@ -8,6 +8,8 @@ README の制約事項に加えて、source から確かめられるものを置
 
 ## 対象の特定
 
+- `--solution` は `dotnet sln list` の C# project を `dotnet restore` の後に一件ずつ MSBuild で評価し、`IsTestProject` か `IsTestingPlatformApplication` が true の project をテスト project とする。テスト project が直接参照する solution 内の非テスト project だけを変異させ、間接参照や solution の外の project は対象にしない。test SDK を使わずに独自の仕組みでテストを走らせる project はテスト project と見なさない。
+  複数の TFM を持つ project は最初の TFM で評価し直す。所在は `Mutation/infrastructure/msbuild/SolutionTargets.cs` である。
 - 複数の TFM があるテスト project では `--framework` で対象を指定する。
   `TargetSelection` はテスト側が実際に参照した成果物から SUT の compile を選び、テスト assembly の配置には MSBuild の `TargetPath` を使う。
   Unix では成果物のパスの大小文字を区別する。参照パスと一致しない別の DLL は、名前が同じでも検査対象にならない。

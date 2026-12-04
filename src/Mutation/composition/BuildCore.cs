@@ -54,6 +54,15 @@ public static class BuildCore
             : null;
     }
 
+    /// <summary>solution のテスト project と、それが直接参照する solution 内の非テスト project の組</summary>
+    /// <param name="solution">`.sln` か `.slnx` の path</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>対象 project とテスト project の絶対 path の組の列か、解決できない理由</returns>
+    public static Task<(IReadOnlyList<(string Project, string TestProject)> Pairs, string? Error)> SolutionTargetsAsync(
+        string solution,
+        CancellationToken cancellation
+    ) => SolutionTargets.ResolveAsync(solution, cancellation);
+
     /// <summary>同じ出力先にある明示的な走行の再開記録の占有</summary>
     /// <param name="request">再開の指定を除いた実効引数</param>
     /// <param name="scoreThresholdBits">終了判定の閾値のビット列</param>

@@ -301,7 +301,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 | `work/<対象名>/` | 対象ごとの `snapshot.json`、走行の間だけ残る追記の記録 `snapshot.verdicts.jsonl`、テスト実行体の成果物 |
 | `mutated/<対象名>/` | 変異 assembly と、失敗時の `failed-sources/` |
 | `since/work/<対象名>/`、`since/mutated/<対象名>/` | `--since` を指定した実行の保存と変異 assembly |
-| `reports/` | 対象をまたいで一つの `mutation-report.json` と `timings.json` |
+| `reports/` | 対象をまたいで一つの `mutation-report.json`、`mutation-report.sarif`、`timings.json` |
 
 `--since` の実行は、全量の実行の保存と変異 assembly を上書きしないよう、`since/` の下に置く。
 `--mutate`、`--ignore-operators`、`--ignore-methods` だけが違う実行は同じ置き場を共有するが、設定の要約が入力の閉包の同一性に入るので、これらを切り替えた実行は、前回の保存を継承も再構築もせず、保存を上書きする。
@@ -314,6 +314,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 `killedBy` は失敗したテストの報告内 ID、`coveredBy` は実際に baseline で到達したテストの ID であり、実行を計画しただけのテストは含めない。`testFiles` で表示名と runner の `runtimeId` を引ける。複数対象の報告では同じ runner UID が重なり得るため、報告内 ID に対象名を加える。
 行列では `plannedTestIds`、`notRunTestIds`、`testsCompleted` で完了と欠落を区別する。失敗したテストを特定できない process 停止は `Pending` とし、検出テストを作らない。
 形式は `tests/Mutation.Tests/verifying/StrykerReportFacts.cs` が固定する。
+`reports/mutation-report.sarif` は SARIF 2.1.0 で、`SarifReport.cs` が書き出す。生存と未被覆を `warning`、判定を確定できなかった変異を `note` の結果にし、位置は `PROJECTROOT` を基点にした相対 URI と 1 始まりの行と桁で表す。形式は `tests/Mutation.Tests/verifying/SarifReportFacts.cs` が固定する。
 `reports/timings.json` は `TimingsReport.cs` が書き出し、`phases`、`counters`、`targets`、`mutants` を持つ。
 `phases` は build、mutate、compile、baseline、testing、total の段階別時間、`counters` は変異数、テスト数、score、worker の再起動回数、判定別件数、`targets` は対象別の内訳と中断、`mutants` は変異別の所要時間である。
 変異別の記録が持つ実行数、所要時間、隔離の実行だったかは、`tests/Mutation.Tests/verifying/TestingOrchestratorTimingFacts.cs` が固定する。

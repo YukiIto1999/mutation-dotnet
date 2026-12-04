@@ -16,6 +16,7 @@ public static class RunCommand
     /// <summary>対象 project の変異検査の、最初から最後までの実行</summary>
     /// <param name="project">-p, 変異対象 project の csproj の path。複数は `,` 区切り</param>
     /// <param name="testProject">-t, テスト project の csproj。対象と同数を同じ順で並べるか、一つの対象に複数のテストを指定する</param>
+    /// <param name="solution">`.sln` か `.slnx`。テスト project と、それが直接参照する solution 内の非テスト project の全ての組を検査する。--project・--test-project とは併用しない</param>
     /// <param name="configuration">build 構成の名前</param>
     /// <param name="concurrency">同時に走らせる worker 数。0 なら論理コア数の半分</param>
     /// <param name="output">報告と中間物を置く directory</param>
@@ -40,8 +41,9 @@ public static class RunCommand
     /// <param name="strictConcurrency">strict で同時に検査する変異の数。テストがプロセスの外の資源を共有しないと表明するときだけ 1 より大きくする</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
-        string[] project,
-        string[] testProject,
+        string[]? project = null,
+        string[]? testProject = null,
+        string? solution = null,
         string configuration = "Debug",
         int concurrency = 0,
         string output = ".mutation-output",
@@ -66,10 +68,11 @@ public static class RunCommand
         int strictConcurrency = 1
     )
     {
-        if (project.Length == 0 || testProject.Length == 0 || (project.Length != 1 && project.Length != testProject.Length))
+        var (projects, tests, pairing) = await PairsAsync(project, testProject, solution).ConfigureAwait(false);
+        if (pairing is not null || projects.Length == 0 || tests.Length == 0 || (projects.Length != 1 && projects.Length != tests.Length))
         {
             await Console.Error.WriteLineAsync(
-                $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {project.Length} 件、test-project {testProject.Length} 件)"
+                pairing ?? $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {projects.Length} 件、test-project {tests.Length} 件)"
             ).ConfigureAwait(false);
             return 1;
         }
@@ -92,7 +95,7 @@ public static class RunCommand
         }
 
         var verification = mode == "strict" ? VerificationMode.Strict : VerificationMode.Review;
-        var targets = Targets(project, testProject, configuration, framework ?? []);
+        var targets = Targets(projects, tests, configuration, framework ?? []);
         var request = new RunRequest(
             targets,
             new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []) { Operators = operators },
@@ -105,6 +108,27 @@ public static class RunCommand
             return await RunWithTemporaryWorkAsync(request, breakAt).ConfigureAwait(false);
         }
         return await ExecuteAsync(request, breakAt, checkpoint, resume).ConfigureAwait(false);
+    }
+
+    /// <summary>--solution か --project と --test-project からの、対象とテスト project の並び</summary>
+    /// <param name="project">--project の値</param>
+    /// <param name="testProject">--test-project の値</param>
+    /// <param name="solution">--solution の値</param>
+    /// <returns>同じ位置で組になる対象とテスト project の列か、組を作れない理由</returns>
+    private static async Task<(string[] Projects, string[] Tests, string? Error)> PairsAsync(string[]? project, string[]? testProject, string? solution)
+    {
+        if (solution is null)
+        {
+            return (project ?? [], testProject ?? [], null);
+        }
+
+        if (project is { Length: > 0 } || testProject is { Length: > 0 })
+        {
+            return ([], [], "--solution は --project・--test-project と併用できません。");
+        }
+
+        var (pairs, error) = await BuildCore.SolutionTargetsAsync(solution, CancellationToken.None).ConfigureAwait(false);
+        return error is not null ? ([], [], error) : ([.. pairs.Select(pair => pair.Project)], [.. pairs.Select(pair => pair.TestProject)], null);
     }
 
     private static string? OptionError(bool checkpoint, string? resume, bool withBaseline, string[]? operators) =>

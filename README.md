@@ -53,6 +53,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | Option | Meaning |
 |---|---|
 | `--project PATHS` | Projects to mutate. `,` separates several |
+| `--solution PATH` | A `.sln` or `.slnx`. Checks each test project against every non-test project of the solution it references directly; replaces `--project` and `--test-project` |
 | `--test-project PATHS` | One test project per `--project`, in the same order, or several suites for a single subject. A detected fault counts once across suites; the separate suite reports retain their evidence |
 | `--framework TFMS` | Test target frameworks, comma separated. Required for a multi-target test project. Limits compilation, not the SDK restore graph |
 | `--mode strict\|review` | Default `strict`: two controls, a serial control and certified shared runs per test or test class, and full-roster isolation for anything uncertified. `review` permits coverage-based selection, host sharing and explicit reuse |
@@ -80,9 +81,10 @@ Reuse assumes that tests depend only on the captured compilation, test output an
 
 ## Reports
 
-The run writes a console summary and two files under `<output>/reports/`:
+The run writes a console summary and three files under `<output>/reports/`:
 
 - `mutation-report.json` — the mutation-testing report schema, viewable with mutation-testing-elements
+- `mutation-report.sarif` — SARIF 2.1.0 for code-scanning tools: survived and uncovered mutants as warnings, Pending mutants as notes
 - `timings.json` — per-phase and per-mutant timings for bottleneck analysis
 
 Open an offline copy with `mutation html --report <output>/reports/mutation-report.json > report.html`. The viewer reads the saved JSON; it does not run tests or contact a server.
