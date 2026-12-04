@@ -7,9 +7,11 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
-fixture=$(mktemp -d)
-trap 'rm -rf -- "$fixture"' EXIT
-output=$(realpath -m "${1:-$fixture/out}")
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+# 単体ソース経路は作業木の中の未追跡の出力を入力として扱えないので、既定の出力先は fixture の外に置く
+fixture=$scratch/fixture
+output=$(realpath -m "${1:-$scratch/out}")
 mkdir -p "$fixture"/{Target,Tests}
 git -C "$fixture" init -q
 
