@@ -25,6 +25,7 @@ README の制約事項に加えて、source から確かめられるものを置
 - 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が元版と単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
   編集ごとの検査は範囲を絞る。実効の重大度が Error になり得ない診断だけを持つ analyzer は走らせず (`TreatWarningsAsErrors` などで analyzer の例外 AD0001 が Error になる設定では全 analyzer を走らせる)、残りを編集した member か文書の範囲で走らせる。
   compilation 終了か symbol 終了の動作を持つ analyzer と、未使用の field・event・primary constructor の引数の compiler の警告は、識別子を消す編集でだけ compilation 全体で調べる。値だけを変える編集がこれらの診断を新たに生む場合は見逃す。
+  member の中に閉じた編集は、member ごとに一つずつ選んだ編集を一つの compilation にまとめ、各 member の範囲の診断で振り分ける (`SourceAdmissionBatch.cs`)。member の本体の束縛は他の member の本体に依存しないことが前提で、範囲の外の診断か抑止器で外し得る Error が出た編集は一件ずつ調べ直す。文書範囲の analyzer を持つ対象、抑止器で外し得る Error を元から含む文書、識別子を消す編集で compilation 全体を調べる設定ではまとめない。generator の出力は編集ごとに照合する。
   警告から昇格した Error の抑止は、抑止器の判断が診断のある文書だけで決まるとみなし、編集した文書で抑止器をかけ直す。
   範囲の決め方は `AdmissionReach.cs`、`EditScope.cs`、`CompilerSuppression.cs` にある。
 - MTP と、`.runtimeconfig.json` を配備する xUnit v2・VSTest では、そのファイルで worker の CLR、共有フレームワーク、`AppContext` 設定を選ぶ。CLI 自体は .NET 10、worker は `net8.0`。非 MTP の DLL に設定ファイルがない場合だけ worker 自身の設定を使う。

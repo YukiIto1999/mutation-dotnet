@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -5,11 +6,14 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>一つの単体編集の範囲を絞った検査</summary>
+/// <summary>一つの単体編集の範囲を絞った検査。編集ごとの検査は並行に呼ばれ得る</summary>
 internal sealed partial class SourceAdmission
 {
     /// <summary>抑止器で外し得る Error を含む元の文書かの記録</summary>
-    private readonly Dictionary<SyntaxTree, bool> suppressibleDocuments = [];
+    private readonly ConcurrentDictionary<SyntaxTree, bool> suppressibleDocuments = [];
+
+    /// <summary>範囲の算出と元版の全体検査を一度だけ始める排他</summary>
+    private readonly Lock starting = new();
     private Task<AdmissionReach>? reach;
     private Task<bool>? baselineRejected;
     private HashSet<string>? suppressible;
@@ -100,28 +104,19 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>元の文書に抑止器で外し得る Error があるか。抑止器の判断は文書全体の編集に依存し得る</summary>
-    private bool HasSuppressible(SyntaxTree original, CancellationToken cancellation)
-    {
-        if (!suppressibleDocuments.TryGetValue(original, out var found))
-        {
-            found = ordinary.GetSemanticModel(original).GetDiagnostics(cancellationToken: cancellation)
-                .Any(d => !d.IsSuppressed && d.Severity == DiagnosticSeverity.Error && d.DefaultSeverity != DiagnosticSeverity.Error && CanSuppress(d.Id));
-            suppressibleDocuments[original] = found;
-        }
-
-        return found;
-    }
+    private bool HasSuppressible(SyntaxTree original, CancellationToken cancellation) =>
+        suppressibleDocuments.GetOrAdd(original, tree => ordinary.GetSemanticModel(tree).GetDiagnostics(cancellationToken: cancellation)
+            .Any(d => !d.IsSuppressed && d.Severity == DiagnosticSeverity.Error && d.DefaultSeverity != DiagnosticSeverity.Error && CanSuppress(d.Id)));
 
     /// <summary>抑止器が外し得る診断か。ここで決めるのは実行経路だけ</summary>
     private bool CanSuppress(string id)
     {
         try
         {
-            suppressible ??= analyzers.OfType<DiagnosticSuppressor>()
+            return LazyInitializer.EnsureInitialized(ref suppressible, () => analyzers.OfType<DiagnosticSuppressor>()
                 .SelectMany(analyzer => analyzer.SupportedSuppressions)
                 .Select(descriptor => descriptor.SuppressedDiagnosticId)
-                .ToHashSet(StringComparer.Ordinal);
-            return suppressible.Contains(id);
+                .ToHashSet(StringComparer.Ordinal)).Contains(id);
         }
         catch (Exception failure) when (failure is not (OperationCanceledException or OutOfMemoryException))
         {

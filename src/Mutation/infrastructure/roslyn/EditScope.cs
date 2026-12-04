@@ -8,7 +8,8 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>単体編集の診断が及ぶ範囲</summary>
 /// <param name="Member">編集を含む member の編集後の範囲。member の外に及び得る編集では不在</param>
 /// <param name="RemovesReferences">識別子か this か base が減る編集か。未使用の宣言の診断を新たに生み得る</param>
-internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferences)
+/// <param name="Change">元の文書に対する置き換え。一か所に定まらなければ不在</param>
+internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferences, TextChange? Change)
 {
     /// <summary>元の木と編集後の木の差分から求めた範囲</summary>
     /// <remarks>field の初期化子、属性、引数の既定値の中は他の宣言の評価を変え得るので文書全体を範囲とする</remarks>
@@ -21,7 +22,7 @@ internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferenc
         var changes = edited.GetChanges(original);
         if (changes.Count != 1)
         {
-            return new EditScope(null, true);
+            return new EditScope(null, true, null);
         }
 
         var change = changes[0];
@@ -31,7 +32,7 @@ internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferenc
         var member = node.AncestorsAndSelf().OfType<MemberDeclarationSyntax>()
             .FirstOrDefault(m => m is BaseMethodDeclarationSyntax or BasePropertyDeclarationSyntax or EventDeclarationSyntax);
         var spread = member is null || node.AncestorsAndSelf().Any(n => n is AttributeSyntax or EqualsValueClauseSyntax { Parent: ParameterSyntax });
-        return new EditScope(spread ? null : member!.FullSpan, removes);
+        return new EditScope(spread ? null : member!.FullSpan, removes, change);
     }
 
     /// <summary>置き換えで識別子の出現数が一つでも減るか</summary>

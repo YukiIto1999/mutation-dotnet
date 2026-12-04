@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>変異候補の収集と、schemata の連番の割り当て</summary>
-public static class MutationNumbering
+public static partial class MutationNumbering
 {
     private readonly record struct Identified(MutationCandidate Candidate, string? Key, SourcePatch? Patch, string? DocumentSha256);
 
@@ -17,33 +17,34 @@ public static class MutationNumbering
     {
         var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath) ?? ".";
         var operators = CandidateCollector.OperatorsFor(policy.Operators);
-        var collected = new List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)>();
+        var gathered = new List<(SyntaxTree Tree, IReadOnlyList<MutationCandidate> Candidates, List<MutationCandidate> Source)>();
         var staticTypes = new Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>>();
+        foreach (var tree in target.SourceTrees)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var selected = policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath));
+            if (!selected && target.AggregateCoverageOnly) continue;
+            var root = await tree.GetRootAsync(cancellation).ConfigureAwait(false);
+            if (!selected && !root.ContainsAnnotations) continue;
+            var model = target.OriginalCompilation.GetSemanticModel(tree);
+            if (root.ContainsAnnotations) staticTypes.Add(tree, StaticInitializerIndex.Build(root, model));
+            var source = new List<MutationCandidate>();
+            var candidates = selected ? CandidateCollector.Collect(root, model, operators, policy, source) : [];
+            if (candidates.Count == 0 && source.Count == 0 && !root.ContainsAnnotations) continue;
+            gathered.Add((tree, candidates, source));
+        }
+
         SourceAdmission? admission = null;
-        Func<SourceAdmission> openAdmission = () => admission ??= new SourceAdmission(target, cancellation);
         try
         {
-            foreach (var tree in target.SourceTrees)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                var selected = policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath));
-                if (!selected && target.AggregateCoverageOnly) continue;
-                var root = await tree.GetRootAsync(cancellation).ConfigureAwait(false);
-                if (!selected && !root.ContainsAnnotations) continue;
-                var model = target.OriginalCompilation.GetSemanticModel(tree);
-                if (root.ContainsAnnotations) staticTypes.Add(tree, StaticInitializerIndex.Build(root, model));
-                var source = new List<MutationCandidate>();
-                var candidates = selected ? CandidateCollector.Collect(root, model, operators, policy, source) : [];
-                if (candidates.Count == 0 && source.Count == 0 && !root.ContainsAnnotations) continue;
-                var (fastRows, sourceRows) = await PartitionAsync(candidates, source, openAdmission, tree, baseDirectory, cancellation).ConfigureAwait(false);
-                collected.Add((tree, fastRows, sourceRows));
-            }
+            var collected = await PartitionAsync(gathered, () => admission ??= new SourceAdmission(target, cancellation), baseDirectory, cancellation)
+                .ConfigureAwait(false);
+            return Number(collected, staticTypes);
         }
         finally
         {
             admission?.Dispose();
         }
-        return Number(collected, staticTypes);
     }
 
     private static CollectedMutations Number(
@@ -76,44 +77,6 @@ public static class MutationNumbering
         }
 
         return new CollectedMutations(numberedByTree, mutants, staticTypes) { SourceOnly = sourceOnly };
-    }
-
-    /// <summary>単体編集のコンパイラ診断を踏まえた実行経路の選別</summary>
-    /// <param name="candidates">schemata に注入可能な候補</param>
-    /// <param name="source">構文の制約から単体ビルドする候補</param>
-    /// <param name="admission">対象 project のコンパイラと analyzer による実行経路の選別</param>
-    /// <param name="tree">元の文書</param>
-    /// <param name="baseDirectory">文書を識別する相対パスの基点</param>
-    /// <param name="cancellation">診断を中断する要求</param>
-    /// <returns>実行経路ごとの候補と単体編集の鍵</returns>
-    private static async ValueTask<(List<Identified> Fast, List<Identified> Source)> PartitionAsync(
-        IReadOnlyList<MutationCandidate> candidates, List<MutationCandidate> source, Func<SourceAdmission> admission, SyntaxTree tree, string baseDirectory, CancellationToken cancellation)
-    {
-        var fastRows = new List<Identified>(candidates.Count);
-        var sourceRows = new List<Identified>(source.Count);
-        if (candidates.Count + source.Count == 0)
-        {
-            return (fastRows, sourceRows);
-        }
-        var document = SourceDocument.Read(tree, baseDirectory);
-        foreach (var candidate in source)
-        {
-            sourceRows.Add(Identify(candidate, document, out _));
-        }
-        foreach (var candidate in candidates)
-        {
-            var origin = candidate.Origin ?? candidate;
-            var entry = Identify(origin, document, out var edited);
-            if (edited is null || await admission().RequiresSourceAsync(tree, edited, cancellation).ConfigureAwait(false))
-            {
-                sourceRows.Add(entry);
-            }
-            else
-            {
-                fastRows.Add(entry with { Candidate = candidate });
-            }
-        }
-        return (fastRows, sourceRows);
     }
 
     /// <summary>元の候補の単体編集による識別</summary>

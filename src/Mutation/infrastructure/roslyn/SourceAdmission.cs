@@ -79,19 +79,15 @@ internal sealed partial class SourceAdmission : IDisposable
     /// <summary>読み込みか analyzer の実行に失敗し、以後の検査を信頼できないか</summary>
     private bool Failed => needsSdk || Volatile.Read(ref analyzerFailed) != 0;
 
-    /// <summary>単体編集を SDK ビルドへ回すべきか</summary>
-    /// <remarks>元版の全体検査を最初の呼び出しで始め、編集ごとの範囲検査と並行させる。元版が SDK と一致しなければ全て回す</remarks>
-    /// <param name="original">元の文書</param>
-    /// <param name="edited">一か所を置き換えた文書</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>SDK ビルドへ回すなら真</returns>
-    internal async ValueTask<bool> RequiresSourceAsync(SyntaxTree original, SyntaxTree edited, CancellationToken cancellation)
+    /// <summary>範囲の算出と元版の全体検査の、最初の呼び出しでの開始。元版の全体検査は編集ごとの範囲検査と並行させる</summary>
+    /// <returns>範囲ごとの analyzer と、元版の全体検査の結果</returns>
+    private (Task<AdmissionReach> Reached, Task<bool> Baseline) Start(CancellationToken cancellation)
     {
-        if (Failed || generatorInputs?.RequiresSource(original, edited, cancellation) == true) return true;
-        var reached = reach ??= AdmissionReach.ComputeAsync(ordinary, analyzers, options, cancellation);
-        var baseline = baselineRejected ??= Task.Run(async () => await RejectedAsync(ordinary, (await reached.ConfigureAwait(false)).Checked, cancellation).ConfigureAwait(false), cancellation);
-        var rejected = await RejectsEditAsync(original, edited, await reached.ConfigureAwait(false), cancellation).ConfigureAwait(false);
-        return rejected || await baseline.ConfigureAwait(false) || Failed;
+        lock (starting)
+        {
+            var reached = reach ??= AdmissionReach.ComputeAsync(ordinary, analyzers, options, cancellation);
+            return (reached, baselineRejected ??= Task.Run(async () => await RejectedAsync(ordinary, (await reached.ConfigureAwait(false)).Checked, cancellation).ConfigureAwait(false), cancellation));
+        }
     }
 
     /// <summary>compilation 全体に analyzer をかけた検査</summary>

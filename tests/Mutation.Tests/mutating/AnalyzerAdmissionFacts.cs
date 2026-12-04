@@ -71,6 +71,24 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
+    /// <summary>減算の位置に Error を報告する member 範囲の analyzer</summary>
+    private const string SubtractionRule = """
+        using System.Collections.Immutable;
+        using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.Diagnostics;
+        using Microsoft.CodeAnalysis.Operations;
+        [DiagnosticAnalyzer(LanguageNames.CSharp)]
+        public sealed class Minus : DiagnosticAnalyzer
+        {
+            private static readonly DiagnosticDescriptor Rule = new("MINUS1", "minus", "minus", "Use", DiagnosticSeverity.Error, true);
+            public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
+            public override void Initialize(AnalysisContext c) => c.RegisterOperationAction(o =>
+            {
+                if (((IBinaryOperation)o.Operation).OperatorKind == BinaryOperatorKind.Subtract) o.ReportDiagnostic(Diagnostic.Create(Rule, o.Operation.Syntax.GetLocation()));
+            }, OperationKind.Binary);
+        }
+        """;
+
     /// <summary>参照を消す編集だけが compilation の終わりの analyzer の Error を生む場合の振り分け</summary>
     [Test]
     public async Task Removing_the_only_call_is_checked_by_compilation_end_analyzers()
@@ -113,6 +131,19 @@ public sealed partial class GeneratorExecutionFacts
             ["StatementRemover", "BinaryOperatorMutator"]);
         await Assert.That(result.SourceOnly.Select(m => m.Original)).Contains("total += n;");
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("total * 2");
+    }
+
+    /// <summary>同じ文書の別々の member の編集を一つの compilation で検査しても、Error を生む編集だけを SDK へ回すこと</summary>
+    [Test]
+    public async Task Edits_checked_together_are_routed_by_their_own_member()
+    {
+        var result = await CollectWithAsync(SubtractionRule, [],
+            "public class Number\n{\n    public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); }\n"
+            + "    public int Apply(int n) => n + 1;\n    public int Twice(int n) { int t = n * 2; return t; }\n}",
+            ["StatementRemover", "BinaryOperatorMutator"]);
+        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["n + 1"]);
+        await Assert.That(result.Mutants.Select(m => m.Original)).Contains("xs.Add(1);");
+        await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 2");
     }
 
     /// <summary>警告を Error にする設定で、抑止器の判断が編集で変わる nullable の警告の振り分け</summary>
