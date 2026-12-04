@@ -135,12 +135,17 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
         return inside && !Infrastructure.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)) ? name : null;
     }
 
-    /// <summary>一つの assembly の根</summary>
+    /// <summary>一つの assembly の根。テスト assembly だけが使う第三者の assembly は、状態をテストの基盤の cache とみなして根にしない</summary>
     [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
         Justification = "テストが書き換え得る非公開の static field を読むことが指紋の目的で、値は hash にするだけで書き換えない")]
     private IEnumerable<StateRoot> Of(Assembly assembly, string name)
     {
         var owner = Classify(name);
+        if (owner == RootOwner.TestLibrary)
+        {
+            return [];
+        }
+
         const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         return Types(assembly)
             .Where(type => !type.ContainsGenericParameters && !CompilerCache(type))

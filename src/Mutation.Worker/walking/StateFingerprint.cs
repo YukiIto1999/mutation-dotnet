@@ -73,7 +73,7 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
 /// <summary>証明付き共有実行の照合の基準</summary>
 /// <remarks>
 /// 不活性の実行では実行後の状態を次の基準にし、変異の実行では基準に戻ったかを確かめる
-/// テスト assembly だけが使う第三者の library の状態は、テストの基盤の cache とみなして変化を基準に取り込む
+/// テスト assembly だけが使う第三者の library は根にしない (StateRoots)
 /// 変異 assembly が使い得る第三者の library の根は、null から値を得た変化と新たに読み込まれた根だけを初期化とみなして取り込む
 /// 変異 assembly とテスト assembly の根、大域設定、書き込み先の変化は取り込まない
 /// </remarks>
@@ -137,7 +137,6 @@ internal sealed class WalkState(Func<StateFingerprint> create)
             .Select(pair => pair.Key)
             .Where(root => owners.OwnerOf(root) switch
             {
-                RootOwner.TestLibrary => false,
                 RootOwner.ProgramLibrary => before.Values.ContainsKey(root) && !before.NullRoots.Contains(root),
                 _ => true,
             })
