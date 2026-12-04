@@ -58,7 +58,7 @@ README の制約事項に加えて、source から確かめられるものを置
   - 並列の一括対照と直列の対照のどちらでも通らなかった変異は、走らせずに `NoCoverage` にする。
   所在は `Mutation/infrastructure/workers/CertifiedWalk.cs`、`WalkLedger.cs`、`Mutation.Worker/walking/` である。
   `--mode review` は共有 worker と被覆による選択を許す。変異に到達しなかった検出・生存は新規 process で確かめ直すが、到達していても以前の static 状態により判定が変わることはある。
-  `--validate-survivors` は共有 worker で生存した変異を、新規 process で元版の成功テスト全件にかけ直す。変異を直接通らないテストも、別のテストが残した値を通じて検出する場合がある。再検証は同時に一変異だけとする。共有 worker での検出や、実行前の未被覆判定を再検証する指定ではない。
+  `--validate-survivors` は `review` 専用で、共有 worker で生存した変異を、新規 process で元版の成功テスト全件にかけ直す。変異を直接通らないテストも、別のテストが残した値を通じて検出する場合がある。再検証は同時に一変異だけとする。共有 worker での検出や、実行前の未被覆判定を再検証する指定ではない。`strict` の生存は証明付き共有実行か新規 process の全件実行で確かめるので受け付けない。
 - `--concurrency` は `review` の変異の同時実行数の上限で、テストコレクション数の指定ではない。`strict` は、同じファイル・ポートなどを複数の変異が取り合わないよう一度に一変異のテストだけを実行する。ただし lane が一つのときは、次の変異の新規 process を前の変異の実行中に起動し、テストの発見まで済ませておく。発見で理論テストのデータを列挙する場合は、そのコードが前の変異のテストと同時に走る。`--strict-concurrency N` は、テストがプロセスの外の資源を共有しないと利用者が表明したときに strict の同時検査を N 本にする指定で、engine はこの表明を確かめない。別のプログラムが同じ資源を書き換えることや、一つのテストが次の実行に残す外部状態までは防げない。`review` の隔離プロセスは同時に最大2件で、メモリが足りなければさらに起動を待つ。
   同時実行を許すかは `Mutation/application/usecases/run-mutation-testing/VerifyMutants.cs` が決め、メモリによる入場制限は `Mutation/infrastructure/workers/IsolationRuns.cs` が行う。
 - xUnit v2 の全件実行では、配備したテスト assembly のコレクション並列設定を使う。ただし、テスト別の被覆を取得する実行、証明付き共有実行、ヒット数に上限を設けた変異は直列で走る。VSTest adapter の設定はこの変更の対象ではない。

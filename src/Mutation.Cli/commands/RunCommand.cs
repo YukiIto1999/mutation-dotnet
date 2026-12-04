@@ -80,11 +80,12 @@ public static partial class RunCommand
         }
 
         var resolved = concurrency > 0 ? concurrency : Math.Max(1, Environment.ProcessorCount / 2);
-        if (mode is not ("strict" or "review") || (mode == "strict" && priorKillersFirst) || strictConcurrency < 1
+        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || validateSurvivors)) || strictConcurrency < 1
             || (mode == "review" && strictConcurrency != 1))
         {
             await Console.Error.WriteLineAsync(
-                "--mode は strict または review。--prior-killers-first は --mode review 専用、--strict-concurrency は --mode strict 専用で 1 以上です。")
+                "--mode は strict または review。--prior-killers-first と --validate-survivors は --mode review 専用 (strict の生存は証明付き共有実行か新規 process で確かめ、判定の揺れは --recheck で確かめる)、"
+                + "--strict-concurrency は --mode strict 専用で 1 以上です。")
                 .ConfigureAwait(false);
             return 1;
         }

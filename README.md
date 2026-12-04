@@ -68,7 +68,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--operators NAMES` | Run only the named operators; also available on `reference`. `CopyOmissionMutator` omits a member copy in an initializer. `KeySelectorMutator` substitutes a dictionary entry's key for a same-typed member of its value in a LINQ key selector. Both are opt-in. |
 | `--ignore-operators NAMES` | Exclude mutation operators (for example `LiteralMutator`). `,` separates |
 | `--ignore-methods NAMES` | Do not mutate inside calls to these methods (for example `ConfigureAwait`). `,` separates |
-| `--validate-survivors` | Re-verify surviving mutants in a fresh process |
+| `--validate-survivors` | Review only. Re-verify mutants that survived in a shared worker in a fresh process. Strict already certifies survivors by the walk or a fresh process; use `--recheck` there |
 | `--exclude-static` | In `strict`, ignore mutants in a source-level static initialization context. In `review`, also exclude mutants observed outside tests or during initialization |
 | `--with-baseline` | Reuse settled verdicts from the same output directory when captured inputs and settings match. Strict still runs its controls, reruns a random tenth of the inherited verdicts (at least one), and runs everything if one disagrees. Reports from older score policies are not inherited |
 | `--recheck` | Judge every executed mutant again in a fresh process with the roster reversed; a mutant whose detection flips becomes `Pending` with an "unstable" reason and leaves the score |

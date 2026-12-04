@@ -80,7 +80,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--operators NAMES` | 指定した演算子だけを実行する。明示指定用の `CopyOmissionMutator` は初期化子でのメンバーの転記漏れ、`KeySelectorMutator` は LINQ のキー選択で辞書の値のメンバーと辞書のキーを取り違える欠陥を検査する。`reference` でも指定できる |
 | `--ignore-operators NAMES` | 除外する変異演算子の名前。例 `LiteralMutator`。`,` 区切り |
 | `--ignore-methods NAMES` | この呼び出しの中を変異させない method 名。例 `ConfigureAwait`。`,` 区切り |
-| `--validate-survivors` | 生存 mutant を新規プロセスで再検証 |
+| `--validate-survivors` | `review` 専用。共有 worker で生存した mutant を新規プロセスで再検証する。`strict` の生存は証明付き共有実行か新規プロセスで確かめるので、揺れを確かめるには `--recheck` を使う |
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
 | `--with-baseline` | 同じ出力先で入力・実行条件が一致する確定判定を再利用する。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
 | `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
