@@ -63,7 +63,11 @@ public sealed record ReferenceResult(
     NativeTestRun? Mutated,
     ReferenceFailure? MutantBuildFailure,
     ReferenceVerdict Verdict
-);
+)
+{
+    /// <summary>通常の build の前に行った compiler の分岐の結果。分岐しなかったなら不在</summary>
+    public CompilerBranch? Branch { get; init; }
+}
 
 /// <summary>基準経路の一回の操作の結果</summary>
 [Closed]

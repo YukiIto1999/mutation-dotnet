@@ -9,6 +9,29 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>警告の扱いを含む project の build 設定を変えずに元と変異を同じ条件で比較</remarks>
 public sealed class ReferenceBuilds : IReferenceBuilds
 {
+    /// <summary>元の build の binlog ごとの分岐の場所か特定できない理由</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (CompilerSite? Site, string Reason)> sites = new(StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public async Task<CompilerBranch> BranchAsync(ReferenceBuild original, string document, TimeSpan timeout, CancellationToken cancellation)
+    {
+        var (site, reason) = sites.GetOrAdd(original.BinlogPath, _ => CompilerBranches.Locate(original));
+        if (site is null)
+        {
+            return new CompilerBranch.Unavailable(reason);
+        }
+
+        if (CompilerBranches.Unbranchable(site, document) is { } unbranchable)
+        {
+            return new CompilerBranch.Unavailable(unbranchable);
+        }
+
+        var exit = await ChildProcesses
+            .RunDotnetAsync(["exec", site.Compiler, .. site.Invocation.Arguments], site.Directory, timeout, cancellation)
+            .ConfigureAwait(false);
+        return CompilerBranches.Judge(site, exit);
+    }
+
     /// <inheritdoc />
     public async Task<Result<ReferenceBuild, ReferenceFailure>> BuildAsync(
         TargetProjects projects,

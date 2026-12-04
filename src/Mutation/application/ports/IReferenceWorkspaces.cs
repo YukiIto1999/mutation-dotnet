@@ -35,6 +35,12 @@ public interface IReferenceWorkspaces
     /// <returns>適用した配置か失敗</returns>
     Result<ReferenceLayout, ReferenceFailure> Apply(ReferenceLayout layout, ReferenceMutant mutant);
 
+    /// <summary>作業領域の文書一件を原本の内容へ戻す</summary>
+    /// <param name="layout">作業領域の配置</param>
+    /// <param name="document">作業領域での文書の絶対 path</param>
+    /// <returns>戻せなければ失敗、戻せれば不在</returns>
+    ReferenceFailure? Restore(ReferenceLayout layout, string document);
+
     /// <summary>作業 directory の除去</summary>
     /// <param name="layout">作業領域の配置</param>
     void Remove(ReferenceLayout layout);

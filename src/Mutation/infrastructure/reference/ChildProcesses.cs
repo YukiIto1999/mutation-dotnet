@@ -26,8 +26,8 @@ internal sealed record ChildExit(
 /// <summary>基準経路の子 process の起動と終了時の隔離範囲の停止</summary>
 internal static class ChildProcesses
 {
-    /// <summary>残す出力の末尾の文字数</summary>
-    private const int TailLength = 8000;
+    /// <summary>残す出力の末尾の文字数。出力がこの長さに達したら先頭は失われている</summary>
+    internal const int TailLength = 8000;
 
     /// <summary>process の終了後に出力の吸い上げを待つ時間</summary>
     private static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(10);

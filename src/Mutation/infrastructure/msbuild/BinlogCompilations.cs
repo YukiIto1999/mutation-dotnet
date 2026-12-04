@@ -85,6 +85,12 @@ internal static partial class BinlogCompilations
     /// <returns>project の絶対 path と、実行 file 名を除いた引数列と、出力 assembly の path</returns>
     internal static CscInvocation? InvocationOf(StructuredTask task) => Compilation(task)?.Invocation;
 
+    /// <summary>csc の task 一件の呼出しと、記録された実行 file。csc でないか参照専用か出力を特定できなければ不在</summary>
+    /// <param name="task">binlog に記録された task</param>
+    /// <returns>呼出しと、引数の前に記録された実行 file の path</returns>
+    internal static (CscInvocation Invocation, string? Compiler)? CompilerInvocationOf(StructuredTask task) =>
+        Compilation(task) is { } found ? (found.Invocation, found.Compiler) : null;
+
     /// <summary>csc の task 一件の、評価の target framework と出力を添えた compile の記録。csc でないか参照専用なら不在</summary>
     private static (Project Project, CscInvocation Invocation, string? Compiler)? Compilation(StructuredTask task)
     {

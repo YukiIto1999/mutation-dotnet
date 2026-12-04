@@ -5,27 +5,28 @@ namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
-    /// <summary>review の単体ソース候補群が共有する、原本の複写、元の build、候補の選択、元の全テストの実行</summary>
+    /// <summary>単体ソース候補群が共有する、原本の複写、元の build、候補の選択、元の全テストの実行、compiler の分岐</summary>
     /// <remarks>
-    /// review の集約走行専用。strict と単独の reference は変異ごとに元の build と元のテストをやり直す <see cref="ExecuteAsync"/> を使う。
+    /// 集約走行専用。単独の reference は変異ごとに元の build と元のテストをやり直す <see cref="ExecuteAsync"/> を使う。
     /// 候補の一覧は元の build の compile から、選んだ文書と演算子の和について一度だけ列挙し、
     /// 各変異の文書と演算子に絞ってから鍵の一意な一致を求める。元のテストは選べた候補があるときだけ全件を一度実行する。
+    /// 元のテストの後、選べた全ての変異について元の build の csc を分岐させる。
     /// 失敗した場合は作業 directory を消し、どの変異の判定も作らない
     /// </remarks>
     /// <param name="request">共有する元の build とテストの入力。鍵もテスト識別子も持たない</param>
     /// <param name="members">変異ごとの入力。鍵、元の文書、演算子を持ち、対象・root・作業 directory・期限が request と同じで、テスト識別子を持たない</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>破棄で作業 directory を消す候補群か、元の build を共有できない失敗</returns>
-    /// <exception cref="ArgumentException">二件未満の変異か、共有できない入力の組を渡したときに送出</exception>
+    /// <exception cref="ArgumentException">変異が無いか、共有できない入力の組を渡したときに送出</exception>
     internal async Task<Result<ReferenceCohort, ReferenceFailure>> OpenCohortAsync(
         ReferenceRequest request,
         IReadOnlyList<ReferenceRequest> members,
         CancellationToken cancellation
     )
     {
-        if (request.MutantKey is not null || request.TestUids.Count > 0 || members.Count < 2 || !members.All(member => Joins(request, member)))
+        if (request.MutantKey is not null || request.TestUids.Count > 0 || members.Count == 0 || !members.All(member => Joins(request, member)))
         {
-            throw new ArgumentException("候補群は鍵の無い共有の入力と、同じ対象・root・期限で文書と演算子を絞った二件以上の変異で作る", nameof(members));
+            throw new ArgumentException("候補群は鍵の無い共有の入力と、同じ対象・root・期限で文書と演算子を絞った一件以上の変異で作る", nameof(members));
         }
 
         var prepared = workspaces.Prepare(
@@ -54,9 +55,12 @@ public sealed partial class ReplayReference
                 : null;
             IReadOnlyDictionary<string, int>? positions = null;
             var problem = original is null ? null : BaselineProblem(tests, request.ObservedTests, baseline.Launch, original, null, out positions);
+            var branches = original is null || problem is not null
+                ? []
+                : await BranchAsync(layout, baseline, selected, request.Timeout, cancellation).ConfigureAwait(false);
             var cohort = new ReferenceCohort(workspaces, request, layout, projects, baseline, members, selected, original)
             {
-                OriginalProblem = problem, RosterPositions = positions,
+                OriginalProblem = problem, RosterPositions = positions, Branches = branches,
             };
             opened = cohort;
             return Result.Succeeded(cohort);
@@ -72,7 +76,8 @@ public sealed partial class ReplayReference
 
     /// <summary>候補群の一件の変異の判定と書き出し</summary>
     /// <remarks>
-    /// 作業領域を原本から同じ絶対 path へ写し直し、文書の file と SHA-256 を確かめて編集を当て、元の build の binlog を対照に通常の SDK の build をし、新規 process でテストする。
+    /// compiler の分岐が拒否した変異は、その拒否を compile の失敗とする。
+    /// それ以外は作業領域を原本から同じ絶対 path へ写し直し、文書の file と SHA-256 を確かめて編集を当て、元の build の binlog を対照に通常の SDK の build をし、新規 process でテストする。
     /// 基準は候補群の元の build と元のテストの実行で、変異の間で bin・obj・テストの状態・判定を引き継がない
     /// </remarks>
     /// <param name="cohort">開いた候補群</param>
@@ -99,9 +104,22 @@ public sealed partial class ReplayReference
             cohort.Build.Launch,
             cohort.Build.BinlogPath
         );
-        var result = cohort.OriginalProblem is { } problem
-            ? judgement.Recorded(baseline, null, null, problem)
-            : await MutateAsync(judgement, baseline, null, _ => { }, cancellation).ConfigureAwait(false);
+        ReferenceResult result;
+        if (cohort.OriginalProblem is { } problem)
+        {
+            result = judgement.Recorded(baseline, null, null, problem);
+        }
+        else if (cohort.Branches.ElementAtOrDefault(index) is CompilerBranch.Rejected rejected)
+        {
+            var failure = new ReferenceFailure(IReferenceBuilds.BranchStage, rejected.Detail);
+            result = judgement.Recorded(baseline, null, failure, new ReferenceVerdict.CompileError(rejected.Detail));
+        }
+        else
+        {
+            result = await MutateAsync(judgement, baseline, null, _ => { }, cancellation).ConfigureAwait(false);
+        }
+
+        result = result with { Branch = cohort.Branches.ElementAtOrDefault(index) };
         var path = reports.WriteResult(judgement.Request.Output, result);
         return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, RosterPositions = cohort.RosterPositions });
     }

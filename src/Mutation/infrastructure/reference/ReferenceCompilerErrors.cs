@@ -135,7 +135,7 @@ internal static class ReferenceCompilerErrors
         $"{error.Code} {error.File}({error.LineNumber}): {error.Text}";
 
     /// <summary>binlog の読み取り。無いか読めなければ不在</summary>
-    private static Build? Read(string binlog)
+    internal static Build? Read(string binlog)
     {
         if (!File.Exists(binlog))
         {

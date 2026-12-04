@@ -3,7 +3,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>review の集約走行で、同じ対象の単体ソース候補群が共有する元の build、候補の選択、元の全テストの実行</summary>
+/// <summary>集約走行で、同じ対象の単体ソース候補群が共有する元の build、候補の選択、元の全テストの実行、compiler の分岐</summary>
 /// <remarks>
 /// 原本はこの候補群のために一度だけ写した不変の複写で、各変異は同じ絶対 path の作業領域へ原本から写し直して build する。
 /// 破棄で作業 directory だけを消す。元の build の binlog と TRX は操作の出力先にあり、全変異の判定の根拠として残す
@@ -72,6 +72,9 @@ internal sealed class ReferenceCohort : IDisposable
 
     /// <summary>共有する元の名簿で検証した TRX 識別子から元の名簿の位置への対応</summary>
     public IReadOnlyDictionary<string, int>? RosterPositions { get; init; }
+
+    /// <summary>members と同じ順の compiler の分岐の結果。分岐しなかった変異は不在か範囲外</summary>
+    public IReadOnlyList<CompilerBranch?> Branches { get; init; } = [];
 
     /// <summary>作業 directory の除去。保持を求めた入力では残す</summary>
     public void Dispose()

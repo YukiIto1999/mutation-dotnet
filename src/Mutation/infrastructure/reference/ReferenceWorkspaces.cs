@@ -126,6 +126,20 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
     }
 
     /// <inheritdoc />
+    public ReferenceFailure? Restore(ReferenceLayout layout, string document)
+    {
+        try
+        {
+            File.Copy(Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document)), document, overwrite: true);
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new ReferenceFailure("restore", error.Message);
+        }
+    }
+
+    /// <inheritdoc />
     public void Remove(ReferenceLayout layout)
     {
         try

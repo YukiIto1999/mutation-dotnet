@@ -60,6 +60,13 @@ public sealed class ReferenceReports : IReferenceReports
                 ? new { stage = failure.Stage, detail = failure.Detail }
                 : null,
             mutant = result.Mutated is { } mutated ? Run(mutated) : null,
+            compilerBranch = result.Branch switch
+            {
+                CompilerBranch.Rejected rejected => new { outcome = "rejected", detail = (string?)rejected.Detail },
+                CompilerBranch.Compiled => new { outcome = "compiled", detail = (string?)null },
+                CompilerBranch.Unavailable unavailable => new { outcome = "unavailable", detail = (string?)unavailable.Reason },
+                null => null,
+            },
             verdict = Verdict(result.Verdict),
         };
         return Write(outputDirectory, "result.json", report);

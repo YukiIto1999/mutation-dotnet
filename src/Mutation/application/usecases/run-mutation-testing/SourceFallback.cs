@@ -6,8 +6,8 @@ namespace Mutation.Application;
 
 /// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
 /// <remarks>
-/// strict は候補ごとに元の build と元のテストをやり直す。review で対象外でない鍵付きの候補が二件以上あれば、
-/// 対象の元の build と全テストの実行を一度だけ行い、各候補は同じ作業領域を原本から写し直して判定する
+/// 対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、
+/// 元の build の csc の分岐で拒否された候補を compile の失敗とし、残りの各候補は同じ作業領域を原本から写し直して判定する
 /// </remarks>
 internal static class SourceFallback
 {
@@ -66,17 +66,17 @@ internal static class SourceFallback
         };
     }
 
-    /// <summary>review で、対象外でない鍵付きの候補が二件以上あれば、それらが共有する元の build の遅延の持ち主</summary>
+    /// <summary>対象外でない鍵付きの候補があれば、それらが共有する元の build の遅延の持ち主</summary>
     /// <param name="engine">基準経路。使えなければ不在</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
     /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>候補群か、strict・基準経路なし・候補一件以下で不在</returns>
+    /// <returns>候補群か、基準経路なし・候補なしで不在</returns>
     private static SourceCohort? Share(ReplayReference? engine, PipelineSession session, PreparedTarget target, IEnumerable<Mutant> candidates, string batch, IReadOnlyList<TestCaseInfo> observed)
     {
-        if (engine is null || session.Request.Execution.Mode != VerificationMode.Review)
+        if (engine is null)
         {
             return null;
         }
@@ -92,7 +92,7 @@ internal static class SourceFallback
             positions.Add(mutant.Id, members.Count);
             members.Add(Request(session, batch, target, mutant, key, observed));
         }
-        if (members.Count < 2)
+        if (members.Count == 0)
         {
             return null;
         }

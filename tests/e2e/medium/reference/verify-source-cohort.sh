@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# review の単体ソース候補群が元の build と元の全テストを一度だけ共有し、各変異は原本から写し直した同じ path で判定されること、
-# strict は候補ごとに元の build と元のテストをやり直すことを、実 SDK の build hook と native テストの起動記録で数える。
+# 単体ソース候補群が、strict と review のどちらでも元の build と元の全テストを一度だけ共有し、
+# 各変異は原本から写し直した同じ path で判定されることを、実 SDK の build hook と native テストの起動記録で数える。
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -137,26 +137,16 @@ baseline_reports() {
     while read -r relative; do jq -er '.baseline.reportPath' "$(dirname "$report")/$relative"; done | sort -u
 }
 
-run review
-review="$output/review/run/reports/mutation-report.json"
-check_verdicts "$review"
-# 元の build 一回と変異三件、元のテスト一回と変異三件。全て同じ絶対 path の作業領域
-[[ $(wc -l <"$output/review/reference-builds") == 4 ]]
-[[ $(wc -l <"$output/review/reference-tests") == 4 ]]
-[[ $(sort -u "$output/review/reference-builds" | wc -l) == 1 ]]
-mapfile -t shared < <(baseline_reports "$review")
-[[ ${#shared[@]} == 1 && -s ${shared[0]} && ${shared[0]} == "$output/review/run/reports/"* ]]
-[[ $(find "$output/review/run/reports" -path '*/evidence/baseline/results/results.trx' | wc -l) == 1 ]]
-echo 'ok: review shares one original build and native test run across three source mutants'
-
-run strict
-strict="$output/strict/run/reports/mutation-report.json"
-check_verdicts "$strict"
-# 変異ごとに元の build と変異の build、元のテストと変異のテスト。作業領域は変異ごとに別
-[[ $(wc -l <"$output/strict/reference-builds") == 6 ]]
-[[ $(wc -l <"$output/strict/reference-tests") == 6 ]]
-[[ $(sort -u "$output/strict/reference-builds" | wc -l) == 3 ]]
-mapfile -t separate < <(baseline_reports "$strict")
-[[ ${#separate[@]} == 3 ]]
-for trx in "${separate[@]}"; do [[ -s $trx ]]; done
-echo 'ok: strict rebuilds and reruns the original per source mutant with identical verdicts'
+for mode in review strict; do
+  run "$mode"
+  report="$output/$mode/run/reports/mutation-report.json"
+  check_verdicts "$report"
+  # 元の build 一回と変異三件、元のテスト一回と変異三件。全て同じ絶対 path の作業領域
+  [[ $(wc -l <"$output/$mode/reference-builds") == 4 ]]
+  [[ $(wc -l <"$output/$mode/reference-tests") == 4 ]]
+  [[ $(sort -u "$output/$mode/reference-builds" | wc -l) == 1 ]]
+  mapfile -t shared < <(baseline_reports "$report")
+  [[ ${#shared[@]} == 1 && -s ${shared[0]} && ${shared[0]} == "$output/$mode/run/reports/"* ]]
+  [[ $(find "$output/$mode/run/reports" -path '*/evidence/baseline/results/results.trx' | wc -l) == 1 ]]
+  echo "ok: $mode shares one original build and native test run across three source mutants"
+done

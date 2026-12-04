@@ -95,7 +95,9 @@ README の制約事項に加えて、source から確かめられるものを置
 ## 判定と継承
 
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
-  `SourceFallback` は候補を一件ずつソースに適用し、利用側を含む通常のビルドでコンパイルエラーを確認する。
+  `SourceFallback` は候補を一件ずつソースに適用し、元の build の csc を同じ引数で起動して拒否されたものを `CompileError` にする。csc が受け入れた候補と拒否を確定できない候補は、利用側を含む通常のビルドで確かめる。
+  csc の分岐は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば分岐しないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerBranches.cs` である。
+  単体ソースの元版のビルドとテストは、`strict` でも対象ごとに一度だけ行い、候補の間で共有する。
   作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。
 - 変異の build の失敗を `CompileError` にする根拠は binlog の task、位置、元の build の csc 引数に限る。
   error の code では区別しないので、`TreatWarningsAsErrors` などの方針で error にした analyzer の診断は、CS で始まらなくても数える。CS で始まっても source に位置の無い診断は数えない。

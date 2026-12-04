@@ -14,6 +14,9 @@ public interface IReferenceBuilds
     /// </remarks>
     const string BuildStage = "build";
 
+    /// <summary>compiler の分岐が編集を拒否した段階の名前。通常の build に戻した場合と同じ compile の失敗である</summary>
+    const string BranchStage = "compiler-branch";
+
     /// <summary>テスト project の build と、対象とテストの特定</summary>
     /// <param name="projects">作業領域での対象とテストの project</param>
     /// <param name="evidenceDirectory">binlog を置く directory</param>
@@ -28,4 +31,13 @@ public interface IReferenceBuilds
         TimeSpan timeout,
         CancellationToken cancellation
     );
+
+    /// <summary>元の build が対象の compile に使った csc の、同じ引数と作業 directory での新しい process の起動</summary>
+    /// <remarks>呼び出し側が作業領域の文書に編集を当ててから呼び、終わったら戻す。成功した csc の出力は元の build の中間出力を上書きする</remarks>
+    /// <param name="original">同じ作業領域で成功した元の build</param>
+    /// <param name="document">編集を当てた作業領域での文書の絶対 path</param>
+    /// <param name="timeout">子 process 一つの期限</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>拒否、受け入れ、確定できない理由のいずれか</returns>
+    Task<CompilerBranch> BranchAsync(ReferenceBuild original, string document, TimeSpan timeout, CancellationToken cancellation);
 }
