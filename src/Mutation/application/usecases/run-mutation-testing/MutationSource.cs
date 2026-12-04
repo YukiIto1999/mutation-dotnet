@@ -29,7 +29,7 @@ public sealed class MutationSource(
             return failure;
         }
 
-        var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs
+        var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs
             ? fingerprints.Capture(
                 new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy),
                 layout.WorkDirectory,

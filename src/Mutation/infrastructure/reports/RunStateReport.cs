@@ -37,6 +37,7 @@ internal static class RunStateReport
                 contendedTimeout = causes.OfType<UnjudgedCause.ContendedTimeout>().Count(),
                 runnerFailure = causes.OfType<UnjudgedCause.RunnerFailure>().Count(),
                 suitesIncomplete = causes.OfType<UnjudgedCause.SuitesIncomplete>().Count(),
+                unstable = causes.OfType<UnjudgedCause.Unstable>().Count(),
             },
             interruptedTargets = result
                 .Failures.Where(failure => failure.Failure is PipelineFailure.Interrupted)
@@ -86,6 +87,8 @@ internal static class RunStateReport
                 $"Unjudged: the test runner failed, so no test result exists for this mutant; it is not counted as detected ({Summary(failure.Detail)})",
             UnjudgedCause.SuitesIncomplete incomplete =>
                 $"Unjudged: no test suite detected this mutant and these suites did not judge it: {string.Join(", ", incomplete.Suites)}",
+            UnjudgedCause.Unstable unstable =>
+                $"Unjudged: the verdict was not reproducible; it was {unstable.First}, then {unstable.Second} when rechecked in a fresh process with the roster reversed",
         };
 
     /// <summary>worker か native runner の失敗の理由の、報告に残す先頭一行への切り詰め。stack trace 全体を変異ごとに書かない</summary>

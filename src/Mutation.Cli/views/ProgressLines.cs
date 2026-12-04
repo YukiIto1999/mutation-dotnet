@@ -35,6 +35,12 @@ public static class ProgressLines
                 inherited.Count > 0
                     ? $"前回の保存から {inherited.Count} 件の判定を継承"
                     : "前回の保存から継承できる判定はない",
+            RunProgress.InheritanceAudited audited =>
+                audited.Mismatched == 0
+                    ? $"継承した判定のうち {audited.Audited} 件を実行し直して一致を確認"
+                    : $"継承した判定のうち {audited.Audited} 件を実行し直し {audited.Mismatched} 件が食い違ったので、継承をやめて全件を実行",
+            RunProgress.VerdictsRechecked rechecked =>
+                $"{rechecked.Rechecked} 件を逆順の全名簿で判定し直し、揺れた {rechecked.Unstable} 件を未判定にした",
             RunProgress.ExecutionStarted started =>
                 $"共有ホスト {started.SharedCount} 件 / 隔離 process {started.IsolatedCount} 件を {started.Lanes} lane で実行",
             RunProgress.VerdictProgress verdicts => $"  {verdicts.Done}/{verdicts.Total} 件判定",

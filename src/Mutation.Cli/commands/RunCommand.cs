@@ -5,7 +5,7 @@ using Mutation.Composition;
 namespace Mutation.Cli.Commands;
 
 /// <summary>変異検査を実行する command</summary>
-public static class RunCommand
+public static partial class RunCommand
 {
     /// <summary>判定を確定できなかった変異が残って終わった走行の終了コード</summary>
     private const int UnjudgedRemain = 3;
@@ -28,7 +28,7 @@ public static class RunCommand
     /// <param name="ignoreOperators">除外する変異演算子の名前。複数は `,` 区切り</param>
     /// <param name="ignoreMethods">その呼び出しの中を変異させない method 名。複数は `,` 区切り</param>
     /// <param name="excludeStatic">static 初期化文脈の変異を Ignored にする。review ではテスト外での実行と初期化時の被覆も考慮する</param>
-    /// <param name="withBaseline">前回実行の保存からの、変わっていない変異の判定の継承</param>
+    /// <param name="withBaseline">前回実行の保存からの、入力の閉包が変わっていない変異の判定の継承。strict では継承した判定の一部を実行し直して照合する</param>
     /// <param name="detectionMatrix">前回の判定を継承せず変異ごとに被覆する全テストを実行する killedBy への全失敗の記録</param>
     /// <param name="evidence">要求したテスト ID と実際の worker 応答を報告の隣に保存するか</param>
     /// <param name="framework">-f, テスト project の target framework。複数は `,` 区切り</param>
@@ -39,6 +39,7 @@ public static class RunCommand
     /// <param name="operators">対象にする演算子名のカンマ区切りの列</param>
     /// <param name="keepWork">完了した走行の binlog や変異 assembly も出力先に保存する指定</param>
     /// <param name="strictConcurrency">strict で同時に検査する変異の数。テストがプロセスの外の資源を共有しないと表明するときだけ 1 より大きくする</param>
+    /// <param name="recheck">実行で判定した変異を全名簿を逆の順に並べた新規 process で判定し直し、揺れた判定を Pending にするか</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
         string[]? project = null,
@@ -65,7 +66,8 @@ public static class RunCommand
         string? resume = null,
         string[]? operators = null,
         bool keepWork = false,
-        int strictConcurrency = 1
+        int strictConcurrency = 1,
+        bool recheck = false
     )
     {
         var (projects, tests, pairing) = await PairsAsync(project, testProject, solution).ConfigureAwait(false);
@@ -78,11 +80,11 @@ public static class RunCommand
         }
 
         var resolved = concurrency > 0 ? concurrency : Math.Max(1, Environment.ProcessorCount / 2);
-        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || withBaseline)) || strictConcurrency < 1
+        if (mode is not ("strict" or "review") || (mode == "strict" && priorKillersFirst) || strictConcurrency < 1
             || (mode == "review" && strictConcurrency != 1))
         {
             await Console.Error.WriteLineAsync(
-                "--mode は strict または review。--with-baseline と --prior-killers-first は --mode review 専用、--strict-concurrency は --mode strict 専用で 1 以上です。")
+                "--mode は strict または review。--prior-killers-first は --mode review 専用、--strict-concurrency は --mode strict 専用で 1 以上です。")
                 .ConfigureAwait(false);
             return 1;
         }
@@ -99,36 +101,20 @@ public static class RunCommand
         var request = new RunRequest(
             targets,
             new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []) { Operators = operators },
-            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst) { StrictConcurrency = strictConcurrency },
+            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst)
+            {
+                StrictConcurrency = strictConcurrency,
+                CaptureReuseInputs = verification == VerificationMode.Strict && withBaseline,
+                Recheck = recheck,
+            },
             Path.GetFullPath(output),
             withBaseline
         ) { RecordEvidence = evidence };
-        if (!keepWork && verification == VerificationMode.Strict && !evidence && since is null && !checkpoint && resume is null)
+        if (!keepWork && verification == VerificationMode.Strict && !evidence && since is null && !checkpoint && resume is null && !withBaseline)
         {
             return await RunWithTemporaryWorkAsync(request, breakAt).ConfigureAwait(false);
         }
         return await ExecuteAsync(request, breakAt, checkpoint, resume).ConfigureAwait(false);
-    }
-
-    /// <summary>--solution か --project と --test-project からの、対象とテスト project の並び</summary>
-    /// <param name="project">--project の値</param>
-    /// <param name="testProject">--test-project の値</param>
-    /// <param name="solution">--solution の値</param>
-    /// <returns>同じ位置で組になる対象とテスト project の列か、組を作れない理由</returns>
-    private static async Task<(string[] Projects, string[] Tests, string? Error)> PairsAsync(string[]? project, string[]? testProject, string? solution)
-    {
-        if (solution is null)
-        {
-            return (project ?? [], testProject ?? [], null);
-        }
-
-        if (project is { Length: > 0 } || testProject is { Length: > 0 })
-        {
-            return ([], [], "--solution は --project・--test-project と併用できません。");
-        }
-
-        var (pairs, error) = await BuildCore.SolutionTargetsAsync(solution, CancellationToken.None).ConfigureAwait(false);
-        return error is not null ? ([], [], error) : ([.. pairs.Select(pair => pair.Project)], [.. pairs.Select(pair => pair.TestProject)], null);
     }
 
     private static string? OptionError(bool checkpoint, string? resume, bool withBaseline, string[]? operators) =>
@@ -199,17 +185,6 @@ public static class RunCommand
 
         await Console.Out.WriteAsync(ConsoleSummary.Render(result)).ConfigureAwait(false);
         return await ExitCodeAsync(result, breakAt, termination.ExitCode).ConfigureAwait(false);
-    }
-
-    /// <summary>一つの対象と複数 suite、または一対一の対象と suite を、選ばれた各 framework で検査する指定</summary>
-    private static TargetProjects[] Targets(string[] projects, string[] tests, string configuration, string[] frameworks)
-    {
-        string?[] selected = frameworks.Length == 0 ? new string?[1] : frameworks;
-        return
-        [
-            .. tests.SelectMany((test, index) => selected.Select(tfm =>
-                new TargetProjects(Path.GetFullPath(projects.Length == 1 ? projects[0] : projects[index]), Path.GetFullPath(test), configuration, tfm))),
-        ];
     }
 
     /// <summary>取り消しと中断した対象と判定の残りと --break-at と score の突き合わせによる終了コードの決定</summary>

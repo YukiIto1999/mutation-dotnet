@@ -172,7 +172,7 @@ internal sealed partial class TargetRun(
                     baseline,
                     launch,
                     session.Request.Execution,
-                    session.Request.ReuseEnabled && !hasSourceFallback,
+                    session.Request.InheritanceRequested && !hasSourceFallback,
                     hasSourceFallback ? null : target.Identity,
                     mutatedPath,
                     layout.SnapshotPath,

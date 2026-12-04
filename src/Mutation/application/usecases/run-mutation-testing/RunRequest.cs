@@ -25,7 +25,9 @@ public sealed record RunRequest(
     /// <summary>呼び出し側が占有している明示的な再開記録</summary>
     public IRunCheckpoint? Checkpoint { get; init; }
 
+    /// <summary>前回の保存からの判定の継承を求めた走行か。strict では継承した判定の一部を実行し直して照合する</summary>
+    public bool InheritanceRequested => Checkpoint is null && WithBaseline && !Execution.DetectionMatrix && !RecordEvidence;
+
     /// <summary>元のテストと外部状態を再確認しない継承は、明示的な review でのみ許す</summary>
-    public bool ReuseEnabled =>
-        Checkpoint is null && WithBaseline && !Execution.DetectionMatrix && Execution.Mode == VerificationMode.Review && !RecordEvidence;
+    public bool ReuseEnabled => InheritanceRequested && Execution.Mode == VerificationMode.Review;
 }

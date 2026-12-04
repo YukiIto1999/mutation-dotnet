@@ -119,6 +119,8 @@ README の制約事項に加えて、source から確かめられるものを置
   読めない入力が一つでもあれば同一性を示せないので、何も継承せず、全体の再構築もしない。
   同一性を持たない前の版の保存は、継承の根拠にしない。
   所在は `Mutation/infrastructure/fingerprint/CompilationFingerprint.cs`、`InputClosure.cs` と `Mutation/infrastructure/snapshot/SnapshotReuse.cs` である。
+- `strict` の `--with-baseline` は、継承した判定の 1 割を実行し直して照合するが、残りの 9 割は照合しない。閉包の外の状態 (時刻、外部の file やサービス) に判定が左右されるテストでは、標本が一致しても継承した判定が今回の結果と食い違うことがある。
+- `--recheck` は、変異を事前に活性化した新規 process でテストの順を逆にして判定し直し、判定が揺れた変異を未判定にする。揺れが二回の実行で現れなければ見逃す。xUnit v2 のように runner が独自の順で走らせる場合、逆順の要求は順を変えず、新規 process で全件を走らせる違いだけが残る。
 - 閉包に入れない入力がある。
   テスト assembly の directory と csc の引数が指す file の外にある file、network、時刻、SDK の props と targets のうち csc の引数と bin の内容に現れないものである。
   テスト側の source と compiler 引数そのものは含めず、実行する assembly と runtime asset を含めるので、同じ実行成果物になる source だけの変更では無効化しない。

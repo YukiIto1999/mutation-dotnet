@@ -5,7 +5,7 @@ namespace Mutation.Application;
 /// <summary>計画の算出、継承、実行、再検証、保存を貫く判定確定の workflow</summary>
 /// <param name="workerRuns">worker 実行の port</param>
 /// <param name="snapshots">保存と継承の port</param>
-public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
+public sealed partial class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
 {
     /// <summary>変異の判定の確定と確定ごとの追記</summary>
     /// <remarks>後続の検査がある場合は追記を残し最終保存は呼び出し側の責務</remarks>
@@ -24,13 +24,39 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
         );
         var inheriting = Inheriting(request);
         var inherited = inheriting ? Inherited(request) : new Dictionary<MutantId, MutantVerdict>();
-        var plans = schedule.Plans.Where(p => !inherited.ContainsKey(p.MutantId)).ToArray();
+        var audit = AuditSample(request, inherited);
+        var kept = inherited.Where(pair => !audit.Contains(pair.Key)).ToDictionary();
+        var plans = schedule.Plans.Where(p => !kept.ContainsKey(p.MutantId)).ToArray();
         if (inheriting)
         {
             request.Progress(new RunProgress.VerdictsInherited(schedule.Plans.Count - plans.Length));
         }
 
-        using var journal = snapshots.Begin(Checkpoint(request, schedule, inherited, plans));
+        using var journal = snapshots.Begin(Checkpoint(request, schedule, kept, plans));
+        var executed = await RunAsync(request, plans, journal).ConfigureAwait(false);
+        if (audit.Count > 0 && await AuditAsync(request, schedule, inherited, audit, executed, journal).ConfigureAwait(false) is { } widened)
+        {
+            executed = widened;
+            kept = new Dictionary<MutantId, MutantVerdict>();
+        }
+
+        executed = await RecheckAsync(request, schedule, executed, journal).ConfigureAwait(false);
+        var verdicts = VerdictMerge.Merge(request.CompileErrorIds, schedule, kept, executed.Verdicts);
+        if (!request.DeferSnapshot)
+        {
+            journal.Commit(SaveRequest(request, verdicts));
+        }
+
+        return new OrchestrationResult(verdicts, executed.Timings, executed.WorkerRestarts, executed.Detections);
+    }
+
+    /// <summary>計画の実行と、求められた場合の生存の再検証</summary>
+    /// <param name="request">判定確定に要る入力一式</param>
+    /// <param name="plans">実行する計画</param>
+    /// <param name="journal">確定ごとの追記先</param>
+    /// <returns>実行した計画の判定</returns>
+    private async Task<OrchestrationResult> RunAsync(VerificationRequest request, IReadOnlyList<MutantPlan> plans, IVerdictJournal journal)
+    {
         var toValidate = request.Execution.ValidateSurvivors
             ? plans.Where(NeedsSurvivorValidation).Select(plan => plan.MutantId).ToHashSet()
             : null;
@@ -54,18 +80,9 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
                 new ExecutionControl(Record, request.Cancellation)
             )
             .ConfigureAwait(false);
-        if (toValidate is { Count: > 0 })
-        {
-            executed = await RevalidateSurvivorsAsync(request, plans, executed, journal).ConfigureAwait(false);
-        }
-
-        var verdicts = VerdictMerge.Merge(request.CompileErrorIds, schedule, inherited, executed.Verdicts);
-        if (!request.DeferSnapshot)
-        {
-            journal.Commit(SaveRequest(request, verdicts));
-        }
-
-        return new OrchestrationResult(verdicts, executed.Timings, executed.WorkerRestarts, executed.Detections);
+        return toValidate is { Count: > 0 }
+            ? await RevalidateSurvivorsAsync(request, plans, executed, journal).ConfigureAwait(false)
+            : executed;
     }
 
     /// <summary>生存の再確認は重ねない。strict は利用者が上げない限り、同じファイルやサービスを使う可能性のある変異の検査を重ねない。テストランナー自身の並列設定には触れない</summary>
@@ -102,7 +119,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
         new(
             request.Mutants,
             verdicts,
-            request.Baseline,
+            ReuseBasis(request),
             request.Identity,
             request.Launch.TestAssemblyPath,
             request.MutatedAssemblyPath,
@@ -110,10 +127,9 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
             request.SnapshotPath
         );
 
-    /// <summary>前回の保存から判定を継承する走行か。継承を求めた review の走行だけが真</summary>
-    /// <remarks>strict は別の起動の判定を継承しない。同じ条件で得たことを、外部の状態まで含めて示せないため。呼び出し側の指定にかかわらずここで塞ぐ</remarks>
-    private static bool Inheriting(VerificationRequest request) =>
-        request.WithBaseline && request.Execution.Mode == VerificationMode.Review;
+    /// <summary>前回の保存から判定を継承する走行か。継承を求めた走行が真</summary>
+    /// <remarks>strict は継承した判定の一部を実行し直して照合し、食い違えば継承をやめる</remarks>
+    private static bool Inheriting(VerificationRequest request) => request.WithBaseline;
 
     /// <summary>前回の保存から継承できる判定の取得</summary>
     /// <remarks>入力の閉包の同一性が前回と一致する保存だけが対象で、今回の無効化、未被覆、除外の分類はこの判定で書き換えない</remarks>
@@ -123,9 +139,16 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
             request.Identity,
             request.Mutants,
             request.Launch.TestAssemblyPath,
-            request.Baseline.Coverage,
+            ReuseBasis(request).Coverage,
             request.Baseline.Roster
         );
+
+    /// <summary>保存と継承で変異ごとの被覆テストを照らし合わせる基準実行</summary>
+    /// <remarks>strict の不活性対照はテストごとの被覆を採らないので、直列の対照の被覆を使う</remarks>
+    private static BaselineProfile ReuseBasis(VerificationRequest request) =>
+        request.Execution.Mode == VerificationMode.Strict && request.Baseline.Walk is { } walk
+            ? new BaselineProfile(request.Baseline.Tests, request.Baseline.Roster, walk.Coverage, request.Baseline.BatchMs) { Walk = walk }
+            : request.Baseline;
 
     /// <summary>テストの順序を決める前回の検出テスト。前回の検出テストを先に回す指定のときだけ読み、それ以外は空</summary>
     private IReadOnlyDictionary<MutantId, string> PriorKillers(VerificationRequest request, IReadOnlyList<Mutant> alive) =>
@@ -180,7 +203,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
 /// <param name="Baseline">基準実行の観測</param>
 /// <param name="Launch">worker の起動情報</param>
 /// <param name="Execution">実行と判定の制御</param>
-/// <param name="WithBaseline">前回の保存から判定を継承するか。review でだけ効き、strict では継承しない</param>
+/// <param name="WithBaseline">前回の保存から判定を継承するか。strict では継承した判定の一部を実行し直して照合する</param>
 /// <param name="Identity">再利用の同一性。入力の閉包の同一性と全体の指紋の対。不在なら何も継承せず、保存も再利用の根拠を持たない</param>
 /// <param name="MutatedAssemblyPath">変異 assembly の絶対 path</param>
 /// <param name="SnapshotPath">保存 file の絶対 path</param>

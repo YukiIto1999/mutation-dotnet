@@ -42,10 +42,14 @@
     bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
     bash tests/e2e/medium/reference/verify-source-cohort.sh
     bash tests/e2e/medium/reference/verify-source-roster.sh
+    bash tests/e2e/medium/reference/verify-compiler-branch.sh
+    bash tests/e2e/medium/solution/verify-solution.sh
+    bash tests/e2e/medium/verification/verify-recheck.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
     bash tests/e2e/medium/interruption/verify-interruption.sh
     bash tests/e2e/medium/reuse/verify-reuse.sh
+    bash tests/e2e/medium/reuse/verify-strict-reuse.sh
     bash tests/e2e/medium/impact/verify-impact.sh
   '';
 
@@ -108,12 +112,16 @@
     stage "e2e の native test UID" bash tests/e2e/medium/reference/verify-reference-uid.sh
     stage "e2e の build 失敗の帰属" bash tests/e2e/medium/reference/verify-reference-build-failure.sh
     stage "e2e の compiler inputs" bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
-    stage "e2e の review 単体ソース候補群" bash tests/e2e/medium/reference/verify-source-cohort.sh
+    stage "e2e の単体ソース候補群" bash tests/e2e/medium/reference/verify-source-cohort.sh
     stage "e2e の単体ソース対照の名簿" bash tests/e2e/medium/reference/verify-source-roster.sh
+    stage "e2e の compiler 分岐" bash tests/e2e/medium/reference/verify-compiler-branch.sh
+    stage "e2e の solution" bash tests/e2e/medium/solution/verify-solution.sh
+    stage "e2e の判定し直し" bash tests/e2e/medium/verification/verify-recheck.sh
     stage "e2e の changed-lines" bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     stage "e2e の detection-matrix" bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
     stage "e2e の interruption" bash tests/e2e/medium/interruption/verify-interruption.sh
     stage "e2e の reuse" bash tests/e2e/medium/reuse/verify-reuse.sh
+    stage "e2e の strict reuse" bash tests/e2e/medium/reuse/verify-strict-reuse.sh
     stage "e2e の impact" bash tests/e2e/medium/impact/verify-impact.sh
 
     # 失敗した段があれば 1、無く上限で止まった段があれば未完了の 124

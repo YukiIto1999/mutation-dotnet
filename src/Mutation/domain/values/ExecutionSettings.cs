@@ -45,6 +45,12 @@ public sealed record ExecutionSettings(
     /// <summary>判定の継承でなく再開の照合に使う入力指紋の捕捉</summary>
     internal bool CaptureCheckpointInputs { get; init; }
 
+    /// <summary>strict で前回の判定を継承するための入力指紋の捕捉。継承した判定の一部を実行し直して照合する</summary>
+    public bool CaptureReuseInputs { get; init; }
+
+    /// <summary>実行で判定した変異を、全名簿を逆の順に並べた新規 process で判定し直し、判定が揺れた変異を未判定にするか</summary>
+    public bool Recheck { get; init; }
+
     /// <summary>判定を左右する検査の方式の、再利用の同一性へ畳む名前</summary>
     /// <remarks>方式の違う走行の判定を互いに継承しないよう、同一性の入力に含める</remarks>
     public string Policy => (Mode, PriorKillersFirst) switch
@@ -52,5 +58,5 @@ public sealed record ExecutionSettings(
         (VerificationMode.Strict, _) => "strict",
         (_, true) => "review+prior-killers-first",
         _ => "review",
-    };
+    } + (Recheck ? "+recheck" : "");
 }

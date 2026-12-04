@@ -15,7 +15,7 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 - 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行う。続けて全テストを単位ごとに直列に流し、順とテストごとの被覆を記録する。単位は xUnit v2 ではテスト一件、NUnit・MSTest・TUnit では test class である。変異はこの順をたどる一つの常駐プロセスで判定する。被覆する単位を元と同じ事前状態から走らせ、失敗すれば検出、成功した上にプロセスの状態が事前に戻れば生存とする。状態を書き換える単位、static 初期化中や単位の外での到達、単位をまたいで共有する fixture や hook などで証明できない変異は、変異ごとに新規プロセスで全テストを要求する。検出行列を要求した場合は証明付きの共有実行を使わない。
   `--strict-concurrency N` を指定しない限り、別の変異のテストは同時に走らせない。次の変異の新規プロセスは、前の変異の実行中に起動してテストの発見まで済ませておく。`review` はこの照合なしに並列実行、ホストの再利用、被覆による選択を許す。
 - RelationalPatternMutator が関係 pattern の演算子を交換し、compile 可能な switch の網羅性を維持する。
-- 過去の判定を再利用するのは、`review --with-baseline` で記録対象の入力がすべて一致した場合に限る。
+- 過去の判定を再利用するのは、`--with-baseline` で記録対象の入力がすべて一致した場合に限る。`strict` では継承した判定の 1 割を実行し直して照合する。
   閉包は、compiler の引数、全ソース、参照する assembly、analyzer と generator、additional file、analyzer config、resource、テストの directory、engine と compiler の版、実行環境、設定である。
   指紋と、テスト assembly と変異 assembly の hash が一致すると、build と対象の準備後に、生成、baseline、変異の実行を省ける。
   それ以外の差があれば、mutant を再判定する。
@@ -82,7 +82,8 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--ignore-methods NAMES` | この呼び出しの中を変異させない method 名。例 `ConfigureAwait`。`,` 区切り |
 | `--validate-survivors` | 生存 mutant を新規プロセスで再検証 |
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
-| `--with-baseline` | `--mode review` 専用。同じ出力先で入力・実行条件が一致する確定判定を再利用する。旧判定方針の結果は継承しない |
+| `--with-baseline` | 同じ出力先で入力・実行条件が一致する確定判定を再利用する。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
+| `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
 | `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
 | `--detection-matrix` | 最初の失敗で打ち切らず全失敗を記録し、過去の verdict は継承しない |

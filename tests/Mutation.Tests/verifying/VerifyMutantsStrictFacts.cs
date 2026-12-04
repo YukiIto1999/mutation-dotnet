@@ -30,24 +30,74 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Ignored());
     }
 
-    /// <summary>strict が 継承を求められても前回の保存を読まず 前回の検出テストも読まずに全変異を実行すること</summary>
+    /// <summary>strict が継承した判定の一部を実行し直して一致を確かめ、残りを継承し、前回の検出テストは読まないこと</summary>
     [Test]
-    public async Task Strict_never_inherits_or_reorders_from_an_earlier_invocation()
+    public async Task Strict_reruns_a_sample_of_inherited_verdicts_and_keeps_the_rest_when_it_agrees()
     {
         var pipeline = new FakePipeline("Target")
         {
-            Mutants = [FakePipeline.MutantOf(0), FakePipeline.MutantOf(1)],
-            OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Killed("stale")),
+            Mutants = [.. Enumerable.Range(0, 10).Select(FakePipeline.MutantOf)],
+            OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Killed("earlier")),
         };
         var progress = new List<RunProgress>();
 
         var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(BaselineRequest(pipeline, Strict, progress.Add));
 
-        await Assert.That(pipeline.Inherited).IsEqualTo(0);
         await Assert.That(pipeline.PriorKillersRead).IsEqualTo(0);
-        await Assert.That(pipeline.Executed.Single().Select(plan => plan.MutantId.Value).ToArray()).IsEquivalentTo([0, 1]);
-        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>()).IsEmpty();
+        await Assert.That(pipeline.Executed.Single().Count).IsEqualTo(1);
+        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(9);
+        await Assert.That(progress.OfType<RunProgress.InheritanceAudited>().Single()).IsEqualTo(new RunProgress.InheritanceAudited(1, 0));
+        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Killed { KillerTest: "earlier" })).IsEqualTo(9);
+    }
+
+    /// <summary>strict で実行し直した判定が継承した判定と食い違えば、継承をやめて残りの変異も実行すること</summary>
+    [Test]
+    public async Task Strict_runs_every_mutant_when_an_audited_verdict_disagrees()
+    {
+        var pipeline = new FakePipeline("Target")
+        {
+            Mutants = [.. Enumerable.Range(0, 10).Select(FakePipeline.MutantOf)],
+            OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Survived()),
+        };
+        var progress = new List<RunProgress>();
+
+        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(BaselineRequest(pipeline, Strict, progress.Add));
+
+        await Assert.That(pipeline.Executed.Select(plans => plans.Count).ToArray()).IsEquivalentTo([1, 9]);
+        await Assert.That(progress.OfType<RunProgress.InheritanceAudited>().Single()).IsEqualTo(new RunProgress.InheritanceAudited(1, 1));
         await Assert.That(result.Verdicts.Values.All(verdict => verdict is MutantVerdict.Killed { KillerTest: FakePipeline.TestName })).IsTrue();
+    }
+
+    /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になり、判定し直しは全名簿を逆の順に並べた新規 process で行うこと</summary>
+    [Test]
+    public async Task A_verdict_that_flips_on_the_reversed_recheck_becomes_unstable()
+    {
+        var mutants = new[] { FakePipeline.MutantOf(0), FakePipeline.MutantOf(1) };
+        var calls = 0;
+        var pipeline = new FakePipeline("Target")
+        {
+            Mutants = mutants,
+            Baseline = new BaselineProfile(
+                [new(new(0), "first", 1, true), new(new(1), "second", 1, true)],
+                new TestRoster(["first", "second"], [1, 1]),
+                FakePipeline.ProfileOf(mutants).Coverage),
+            OnExecute = plans =>
+            {
+                var pass = ++calls;
+                return FakePipeline.Verdicts(plans, plan => pass == 1 && plan.MutantId.Value == 0
+                    ? new MutantVerdict.Survived()
+                    : new MutantVerdict.Killed("second"));
+            },
+        };
+
+        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { Recheck = true }));
+
+        await Assert.That(result.Verdicts[mutants[0].Id]).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Unstable("Survived", "Killed")));
+        await Assert.That(result.Verdicts[mutants[1].Id]).IsEqualTo(new MutantVerdict.Killed("second"));
+        var first = pipeline.Executed[0][0].Execution.IsolatedSlice.TestOrder.Select(test => test.Value).ToArray();
+        var recheck = pipeline.Executed[1][0].Execution;
+        await Assert.That(recheck is MutantExecution.Isolated).IsTrue();
+        await Assert.That(recheck.IsolatedSlice.TestOrder.Select(test => test.Value).ToArray()).IsEquivalentTo(first.Reverse().ToArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     /// <summary>strict の基準実行が全テストに成功していなければ 何も実行せず 有効な変異を理由付きの未判定にすること</summary>
