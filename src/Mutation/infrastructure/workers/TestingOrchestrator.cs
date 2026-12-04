@@ -102,10 +102,7 @@ public sealed partial class TestingOrchestrator : IDisposable
 
             if (client is null)
             {
-                if (plan.Execution is MutantExecution.Independent)
-                    isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-                else
-                    RecordStartFailure(plan, startFailure!, tally, cancellation);
+                RecordStartFailure(plan, startFailure!, tally, cancellation);
                 continue;
             }
 

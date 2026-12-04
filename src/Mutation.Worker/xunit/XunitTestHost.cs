@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Mutation.Protocol;
 using Xunit;
 using Xunit.Abstractions;
-using System.Runtime.Loader;
 
 namespace Mutation.Worker;
 
@@ -28,8 +27,6 @@ public sealed partial class XunitTestHost : ITestHost
     /// <summary>テスト境界で被覆や予算を帰属させる実行の直列設定</summary>
     private readonly ITestFrameworkExecutionOptions serialOptions;
 
-    private readonly Lazy<string?> independent;
-
     /// <summary>一件ずつの実行で照合する process の状態の基準</summary>
     private readonly WalkState walk;
 
@@ -42,7 +39,6 @@ public sealed partial class XunitTestHost : ITestHost
         IReadOnlyList<string> order,
         Dictionary<string, ITestCase> byId,
         TestAssemblyConfiguration configuration,
-        Lazy<string?> independent,
         WalkState walk,
         bool original
     )
@@ -56,7 +52,6 @@ public sealed partial class XunitTestHost : ITestHost
         serialOptions.SetValue("xunit.execution.DisableParallelization", true);
         serialOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
         serialOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
-        this.independent = independent;
         this.walk = walk;
         this.original = original;
     }
@@ -84,11 +79,8 @@ public sealed partial class XunitTestHost : ITestHost
         }
 
         var (order, byId) = TestSelection.Index(discovery.TestCases, c => c.UniqueID);
-        var independent = new Lazy<string?>(() => !original && AssemblyLoadContext.Default.Assemblies
-            .FirstOrDefault(a => !a.IsDynamic && a.Location == testAssembly) is { } tests
-                ? IndependentFacts.Fingerprint(mutatedAssembly, tests, order.Count) : null);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new XunitTestHost(controller, accessor, order, byId, configuration, independent, walk, original);
+        return new XunitTestHost(controller, accessor, order, byId, configuration, walk, original);
     }
 
     /// <inheritdoc />
@@ -109,9 +101,7 @@ public sealed partial class XunitTestHost : ITestHost
         }
 
         accessor.StartCoverage();
-        var fingerprint = request.CheckIndependence ? independent.Value : null;
-        var started = Stopwatch.GetTimestamp();
-        var attribute = request.AttributeCoverage || fingerprint is not null;
+        var attribute = request.AttributeCoverage;
         var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, attribute);
         var sink = new CoverageSink(ledger);
         var recorder = new OrderSink(sink);
@@ -119,24 +109,14 @@ public sealed partial class XunitTestHost : ITestHost
         sink.Finished.Wait();
         accessor.Activate(-1, long.MaxValue);
         var response = ledger.Response();
-        if (request.RecordOrder && response is WorkerResponse.Baselined recorded)
-        {
-            response = recorded with { ExecutionOrder = recorder.Order, SharedFixtureTests = SharedFixture(testIds) };
-        }
-
-        return fingerprint is not null && response is WorkerResponse.Baselined result
-            ? result with { IndependenceFingerprint = fingerprint, BatchMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds }
+        return request.RecordOrder && response is WorkerResponse.Baselined recorded
+            ? recorded with { ExecutionOrder = recorder.Order, SharedFixtureTests = SharedFixture(testIds) }
             : response;
     }
 
     /// <inheritdoc />
     public WorkerResponse Run(WorkerRequest.Run request)
     {
-        if (request.IndependenceFingerprint is { } fingerprint && fingerprint != independent.Value)
-        {
-            return new WorkerResponse.Failed("the loaded test and target assemblies do not qualify for independent execution");
-        }
-
         if (TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
@@ -151,7 +131,7 @@ public sealed partial class XunitTestHost : ITestHost
 
         var observation = new RunObservation(request.TestIds);
         var sink = new MutantRunSink(accessor, observation, failFast: !request.AllFailures);
-        var native = request.RequireFullRoster && request.IndependenceFingerprint is null && request.HitLimit is null;
+        var native = request.RequireFullRoster && request.HitLimit is null;
         controller.RunTests(cases, native ? new SerializedSink(sink) : sink, native ? fullOptions : serialOptions);
         sink.Finished.Wait();
         var reached = accessor.TakeReached();
@@ -160,10 +140,7 @@ public sealed partial class XunitTestHost : ITestHost
             accessor.Activate(-1, long.MaxValue);
         }
 
-        var response = RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
-        return request.IndependenceFingerprint is not null && response is WorkerResponse.RunCompleted result
-            ? result with { IndependenceFingerprint = independent.Value }
-            : response;
+        return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
     }
 
     /// <inheritdoc />

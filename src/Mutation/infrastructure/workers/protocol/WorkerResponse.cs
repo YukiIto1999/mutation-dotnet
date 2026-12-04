@@ -46,9 +46,6 @@ public abstract record WorkerResponse
     public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient, double? BatchMs = null)
         : WorkerResponse
     {
-        /// <summary>全件対照で確認したテスト間の独立性</summary>
-        public string? IndependenceFingerprint { get; init; }
-
         /// <summary>直列の実行でテストを始めた順の一意識別子。順の記録を求めた対照だけ</summary>
         public IReadOnlyList<string>? ExecutionOrder { get; init; }
 
@@ -78,9 +75,6 @@ public abstract record WorkerResponse
         IReadOnlyList<string>? CompletedTestIds = null
     ) : WorkerResponse
     {
-        /// <summary>実際のテスト実行体による独立性の照合結果</summary>
-        public string? IndependenceFingerprint { get; init; }
-
         /// <summary>途中結果との照合を要求された隔離実行の識別子</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Guid? MatrixRunId { get; init; }

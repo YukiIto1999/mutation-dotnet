@@ -117,20 +117,6 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>異なる実行体が返した検出を破棄して全名簿の隔離で確かめること</summary>
-    [Test]
-    public async Task A_mismatched_independence_fingerprint_cannot_supply_a_kill()
-    {
-        var selected = new MutantExecution.Independent(Order(0), new MutantExecution.Isolated(Order(0, 1), BudgetMs), "baseline");
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Killed(AddTest, true) with { IndependenceFingerprint = "different" }),
-            ScriptedWorkerRun.IsolatedAnswer(1, Survived(true))
-        );
-        var execution = await run.ExecuteAsync(Roster, new MutantPlan(new MutantId(1), selected));
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
-        await Assert.That(TestIds(execution.IsolatedRuns().Single())).IsEqualTo($"{AddTest},{SubTest}");
-    }
-
     /// <summary>判定が確定するたびに通知され、再判定に回した途中の結果は通知しないことの検査</summary>
     /// <remarks>未到達の生存を隔離で検出に直した変異と、共有側で生存を確定した変異の対比</remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>

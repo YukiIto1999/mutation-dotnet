@@ -22,7 +22,4 @@ public sealed record WorkerLaunchPlan(
 
     /// <summary>テスト実行体と同じ配備環境を要求できる、結果を継承しない厳密走行</summary>
     internal bool Strict { get; init; }
-
-    /// <summary>同一ターゲットの不活性対照に基づく隔離ワーカーの初期メモリ見積もり</summary>
-    internal long? CompletedHostPeakBytes { get; init; }
 }

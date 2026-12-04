@@ -32,9 +32,9 @@ public static partial class MutantScheduler
         return Review(mutants, baseline, execution.ExcludeStatic, history);
     }
 
-    /// <summary>独立性を確認できない対象を新規プロセスで全件検査する strict の計画</summary>
+    /// <summary>strict の計画。直列の対照があれば証明付き共有実行、なければ新規プロセスで全件を検査する</summary>
     /// <remarks>
-    /// 独立性を確認した全件対照だけが被覆による選択の根拠
+    /// 直列の対照で観測した被覆だけが、実行するテストを選ぶ根拠
     /// static 除外は source 上の static 初期化文脈にある変異にだけ効かせ、被覆の観測では対象外にしない。利用者が source から範囲を確かめられるようにするため
     /// 基準実行が発見した全テストに成功していなければ、変異のもとでの失敗を元からの失敗と見分けられないので、実行せず未判定にする
     /// </remarks>
@@ -54,25 +54,8 @@ public static partial class MutantScheduler
             return Walked(candidates, baseline, walk, isolation, excluded);
         }
 
-        if (baseline.IndependenceFingerprint is not { } fingerprint || settings.DetectionMatrix)
-        {
-            return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(),
-                [], excluded, new Dictionary<MutantId, UnjudgedCause>());
-        }
-
-        var plans = new List<MutantPlan>();
-        var noCoverage = new List<MutantId>();
-        foreach (var candidate in candidates)
-        {
-            var tests = baseline.Coverage.CoveringTests(candidate.Id);
-            if (candidate.InStaticContext || baseline.Coverage.IsAmbient(candidate.Id))
-                plans.Add(new MutantPlan(candidate.Id, isolation, Unobserved(baseline.Coverage, candidate.Id)));
-            else if (tests.Count == 0)
-                noCoverage.Add(candidate.Id);
-            else
-                plans.Add(new MutantPlan(candidate.Id, new MutantExecution.Independent(tests, isolation, fingerprint)));
-        }
-        return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());
+        return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(),
+            [], excluded, new Dictionary<MutantId, UnjudgedCause>());
     }
 
     /// <summary>被覆に依存しない隔離検証のテスト列</summary>

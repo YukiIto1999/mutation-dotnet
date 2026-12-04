@@ -55,7 +55,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--project PATHS` | Projects to mutate. `,` separates several |
 | `--test-project PATHS` | One test project per `--project`, in the same order, or several suites for a single subject. A detected fault counts once across suites; the separate suite reports retain their evidence |
 | `--framework TFMS` | Test target frameworks, comma separated. Required for a multi-target test project. Limits compilation, not the SDK restore graph |
-| `--mode strict\|review` | Default `strict`: two controls; for xUnit v2 a serial control and certified shared runs, otherwise full-roster isolation when independence is unknown. `review` permits coverage-based selection, host sharing and explicit reuse |
+| `--mode strict\|review` | Default `strict`: two controls; for xUnit v2 a serial control and certified shared runs, otherwise full-roster isolation. `review` permits coverage-based selection, host sharing and explicit reuse |
 | `--prior-killers-first` | Review only. Prioritize a previous killing test when the caller can attest that tests are order-independent |
 | `--concurrency N` | Worker lanes; defaults to half the logical cores. At most two isolated mutant processes run at once, even when more lanes are requested |
 | `--configuration NAME` | Build configuration. Defaults to Debug |

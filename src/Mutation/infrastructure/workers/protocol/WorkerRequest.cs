@@ -36,9 +36,6 @@ public abstract record WorkerRequest
     /// <param name="AttributeCoverage">review の選択用にテストごとの被覆を収集する指定。偽なら同じ fixture の寿命で要求全体を一括実行</param>
     public sealed record Baseline(IReadOnlyList<string> TestIds, bool AttributeCoverage) : WorkerRequest
     {
-        /// <summary>全件対照でのテスト間の独立性の検査</summary>
-        public bool CheckIndependence { get; init; }
-
         /// <summary>選択ではなく名簿照合に使う全件対照の指定</summary>
         public bool RequireFullRoster { get; init; }
 
@@ -60,9 +57,6 @@ public abstract record WorkerRequest
         /// <summary>厳密な全件行列の途中報告を受け取る隔離実行の識別子</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Guid? MatrixRunId { get; init; }
-
-        /// <summary>同じ実行体で独立性を確認したテストだけを許す指定</summary>
-        public string? IndependenceFingerprint { get; init; }
     }
 
     /// <summary>証明付き共有実行で、一つのテストだけを現在の process の状態から実行する指示</summary>

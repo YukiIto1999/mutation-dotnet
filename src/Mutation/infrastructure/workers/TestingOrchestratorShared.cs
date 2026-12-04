@@ -24,12 +24,7 @@ public sealed partial class TestingOrchestrator
     {
         var (order, budget) = plan.Execution.ResidentSlice;
         var stopwatch = Stopwatch.StartNew();
-        var request = new WorkerRequest.Run(
-            plan.MutantId.Value,
-            order.Select(roster.Id).ToArray(),
-            plan.Execution is MutantExecution.Independent ? long.MaxValue : HitLimits.For(roster, order),
-            detectionMatrix
-        ) { IndependenceFingerprint = (plan.Execution as MutantExecution.Independent)?.Fingerprint };
+        var request = new WorkerRequest.Run(plan.MutantId.Value, order.Select(roster.Id).ToArray(), HitLimits.For(roster, order), detectionMatrix);
         var exchange = await client.SendAsync(request, deadlines.For(budget), cancellation).ConfigureAwait(false);
         if (cancellation.IsCancellationRequested)
         {
@@ -43,14 +38,7 @@ public sealed partial class TestingOrchestrator
         {
             settled = RunEvidence.Judge(exchange, client.HasExited, new RunExpectation(request.TestIds, detectionMatrix, false));
         }
-        if (request.IndependenceFingerprint is { } expected && (exchange.Response is not WorkerResponse.RunCompleted { Reached: true } proof
-            || proof.IndependenceFingerprint != expected || settled is not (MutantVerdict.Killed or MutantVerdict.Survived)))
-        {
-            client.Dispose();
-            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-            tally.CountRestart();
-            return null;
-        }
+
         if (exchange.Response is not WorkerResponse.RunCompleted completed)
         {
             client.Dispose();

@@ -164,7 +164,7 @@ internal sealed partial class TargetRun(
                     artifact.Mutants,
                     artifact.CompileErrorIds,
                     baseline,
-                    baseline.CompletedHostPeakBytes is { } peak ? launch with { CompletedHostPeakBytes = peak } : launch,
+                    launch,
                     session.Request.Execution,
                     session.Request.ReuseEnabled && !hasSourceFallback,
                     hasSourceFallback ? null : target.Identity,

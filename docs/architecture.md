@@ -111,7 +111,7 @@ code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で e
 ## 検査の実行
 
 変異を織り込んだ assembly は `mutated/<対象名>/` に書き出す。
-既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異と、一件ずつの実行を持たない基盤の変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。独立性を照合できた別の例外は下記のとおり。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
+既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異と、一件ずつの実行を持たない基盤の変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
 worker の起動と指示の送信は `infrastructure/workers/WorkerClient.cs` にある。
 CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`run`、`step`、`exit` の閉じた直和である。
 worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.OutputSentinel` で CLI へ伝える。
@@ -156,8 +156,7 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 複数 worker の観測の集計と不正な発見応答の拒否は、`tests/Mutation.Tests/verifying/BaselineExecutionFacts.cs` が実 process の worker を使って固定する。
 同じ検査が、テストを発見した worker が最初の分担を受け持つことと、分担を終えた worker へ終了の指示を送ることも固定する。
 
-`domain/services/MutantScheduler.cs` は、直列の対照も独立性も無い `strict` では、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
-`src/Mutation.Worker/xunit/IndependentFacts.cs` と `IndependentInstructions.cs` はテストと対象の全型を照合する。既知の xUnit と許可した整数演算だけで状態を共有しない場合に限り、全件の不活性対照で各テストの到達を記録する。到達しなかった通常の変異は `NoCoverage`、到達した変異はそのテストを実行する。実行 worker は両 DLL の SHA-256 を対照と照合する。活性枝への到達・失敗した UID・要求した成功の証拠が足りなければ全名簿の隔離へ戻る。検出行列にはこの最適化を使わない。
+`domain/services/MutantScheduler.cs` は、直列の対照の無い `strict` では、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
 
 証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを一件ずつ直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
 テストを始めた順、テストごとの被覆、static 初期化中とテストの外の到達、class か collection の fixture を共有するテストを `WalkBasis` に記録する。
@@ -176,7 +175,7 @@ static 初期化の文脈にある変異と、テスト境界の外か static �
 隔離は、環境変数 `MUTATION_ACTIVE` で事前に活性化した新規 process で実行する。
 新規 process が走らせるテストは、static 初期化の区間で hit したテスト、被覆テスト、同じファイルの変異を被覆するテスト、全ての passing テストの順で、それぞれ所要時間の昇順に並べる。
 通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
-実行形は `MutantExecution.Resident`、`Isolated`、`Independent`、`Certified` のいずれかである。
+実行形は `MutantExecution.Resident`、`Isolated`、`Certified` のいずれかである。
 `IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
 Linux の strict では、同じ対象の全テストを不活性対照で完走したワーカーの実測値を、最初の隔離ワーカーから使う。これにより最初の変異の終了を待たずに二つ目を起動できるが、起動のたびに現在の空きを確認する。正の実測値がなければ従来どおり最初の一つで測る。対照の見積もりはスナップショットに保存しない。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
