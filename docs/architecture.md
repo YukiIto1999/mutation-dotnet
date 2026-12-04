@@ -314,6 +314,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 `sourceEdit` があれば、元ファイルのバイト列の SHA-256 が `documentSha256` に一致することを確認し、BOM を除いて復号した文書の UTF-16 位置 `start` から `length` 単位を `text` に置換すると単体変異を再現できる。位置は0始まり。改行、元の符号化、BOM の有無を保つ。`location` と `replacement` は表示用で、本文先頭への挿入や長い編集の再現には使わない。元のバイト列と照合できない場合、このフィールドは出力しない。
 `killedBy` は失敗したテストの報告内 ID、`coveredBy` は実際に baseline で到達したテストの ID であり、実行を計画しただけのテストは含めない。`testFiles` で表示名と runner の `runtimeId` を引ける。複数対象の報告では同じ runner UID が重なり得るため、報告内 ID に対象名を加える。
 行列では `plannedTestIds`、`notRunTestIds`、`testsCompleted` で完了と欠落を区別する。失敗したテストを特定できない process 停止は `Pending` とし、検出テストを作らない。
+各変異の `proof` は判定を確かめた方法で、`StrykerReportProof.cs` が決める。`walk` (証明付き共有実行)、`isolated` (新規 process)、`shared` (review の共有 worker。事前状態を確かめない)、`source` (単体ソース)、`compiler` (一括コンパイルの拒否)、`coverage` (対照のどちらも到達しない)、`inherited` (前回の保存) のいずれかで、実行を伴う判定はその変異を最初に判定した実行の形で表す。
 形式は `tests/Mutation.Tests/verifying/StrykerReportFacts.cs` が固定する。
 `reports/mutation-report.sarif` は SARIF 2.1.0 で、`SarifReport.cs` が書き出す。生存と未被覆を `warning`、判定を確定できなかった変異を `note` の結果にし、位置は `PROJECTROOT` を基点にした相対 URI と 1 始まりの行と桁で表す。形式は `tests/Mutation.Tests/verifying/SarifReportFacts.cs` が固定する。
 `reports/timings.json` は `TimingsReport.cs` が書き出し、`phases`、`counters`、`targets`、`mutants` を持つ。

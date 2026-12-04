@@ -22,6 +22,7 @@ public static partial class StrykerReport
     public static void Write(MutationRunResult result, string projectRoot, string outputPath)
     {
         var qualify = result.Outcomes.Count > 1;
+        var proofs = new Proofs(result);
         var files = result
             .Completed.SelectMany(target => target.Mutants.Select(mutant => (target, mutant)))
             .GroupBy(pair => pair.mutant.FilePath)
@@ -31,7 +32,7 @@ public static partial class StrykerReport
                 {
                     language = "cs",
                     source = File.Exists(group.Key) ? File.ReadAllText(group.Key) : "",
-                    mutants = group.Select(pair => Describe(pair.target, pair.mutant, qualify)).ToArray(),
+                    mutants = group.Select(pair => Describe(pair.target, pair.mutant, qualify, proofs)).ToArray(),
                 }
             );
         var report = new
@@ -57,7 +58,7 @@ public static partial class StrykerReport
 
     /// <summary>変異一件の互換 schema での記述。連番は対象名で修飾して一意にする</summary>
     /// <remarks>検出行列の行を持つ変異での killedBy と coveredBy と testsCompleted と statusReason への行の書き出し</remarks>
-    private static object Describe(TargetResult target, Mutant mutant, bool qualify)
+    private static object Describe(TargetResult target, Mutant mutant, bool qualify, Proofs proofs)
     {
         var verdict = target.Verdicts[mutant.Id];
         var killer = verdict is MutantVerdict.Killed killed ? new[] { ReportId(target, killed.KillerTest, qualify) } : Array.Empty<string>();
@@ -102,6 +103,7 @@ public static partial class StrykerReport
             testsCompleted = row is null ? (int?)null : row.Planned.Count - row.NotRun.Count,
             statusReason = StatusReason(verdict, target, row),
             @static = mutant.InStaticContext,
+            proof = proofs.Of(target, mutant, verdict),
         };
     }
 
