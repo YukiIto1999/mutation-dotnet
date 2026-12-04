@@ -104,7 +104,7 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 巻き戻した候補は、それだけでは `CompileError` にしない。`SourceFallback` が `ReferenceKey` の示す一か所の編集を別の作業木に適用し、利用側も含めた build と元のテスト・変異後のテストを比較する。単体のコンパイルエラーと、作業木の準備や runner の失敗による `Pending` は別に記録する。
 `run` では、同一対象の単体候補群で元ソースの複写、元版ビルド、全テストの結果を共有する。`strict` もこれは同じで、元版の対照は一括コンパイルした変異と同じく対象ごとに一度である。変異側は毎回その原本から同じ絶対パスに作業領域を作り直し、全テストを新規プロセスで実行する。元版実行後に変わる外部入力までは固定できない。個別の `reference` は元版の実行を共有しない。
 元版のテストの後、候補群の全ての変異について compiler の分岐を先に行う (`ReplayReferenceBranch.cs`、`infrastructure/reference/CompilerBranches.cs`)。元版の build の binlog から対象の Csc の呼出しを一つに特定し、作業領域の文書に編集を当て、記録された csc の dll を同じ引数と project の directory で `dotnet exec` する。文書は原本の内容へ戻す。
-csc が終了コード 1 で終わり、全ての error が csc に渡した source の行を指せば、通常の build に戻さず `CompileError` とする。受け入れた編集、位置の無い error、出力が上限を超えた場合は、従来どおり通常の SDK の build とテストで判定する。
+csc が終了コード 1 で終わり、全ての error が csc に渡した source の行を指せば、通常の build に戻さず `CompileError` とする。error の行は出力の末尾と別に全て集めるので、DiagnosticSuppressor の抑止を報告する大量の info 行の前に出た error も読める (`ChildOutputLines.cs`)。受け入れた編集、位置の無い error、error の行が上限の 10,000 行を超えた場合は、従来どおり通常の SDK の build とテストで判定する。
 元版の build の binlog で、target の実行の記録 (skip した target の条件の評価、item の追加、task の引数・metadata・出力) が対象の source の file 名に触れていれば、その文書は分岐しない。対象の Csc と、file 名だけを使う SDK の task (`CheckForDuplicateItems`、`Hash`、`GenerateMSBuildEditorConfigFile`、`AssignLinkMetadata`) は除く。
 切替 DLL を使わず、MTP の TRX 拡張が確認済みの版（2.2.3・2.5.1）なら、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が TRX に一度ずつ成功を記録した場合だけ、その結果を元の名簿にする。
 各単体検査の元版も、同じ UID に対応する TRX ID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。

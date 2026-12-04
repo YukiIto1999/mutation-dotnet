@@ -27,7 +27,7 @@ public sealed class ReferenceBuilds : IReferenceBuilds
         }
 
         var exit = await ChildProcesses
-            .RunDotnetAsync(["exec", site.Compiler, .. site.Invocation.Arguments], site.Directory, timeout, cancellation)
+            .RunDotnetAsync(["exec", site.Compiler, .. site.Invocation.Arguments], site.Directory, timeout, cancellation, keep: CompilerBranches.IsError)
             .ConfigureAwait(false);
         return CompilerBranches.Judge(site, exit);
     }

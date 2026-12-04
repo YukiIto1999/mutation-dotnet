@@ -115,6 +115,7 @@ internal static partial class CompilerBranches
     }
 
     /// <summary>分岐した csc の終わり方からの判定</summary>
+    /// <remarks>error は末尾の出力でなく、<see cref="IsError"/> で集めた全ての行から読む</remarks>
     /// <param name="site">分岐の場所</param>
     /// <param name="exit">csc の子 process の終わり方と出力</param>
     /// <returns>拒否、受け入れ、確定できない理由のいずれか</returns>
@@ -130,12 +131,12 @@ internal static partial class CompilerBranches
             return new CompilerBranch.Compiled();
         }
 
-        if (code != 1 || exit.OutputTail.Length >= ChildProcesses.TailLength)
+        if (code != 1 || exit.Kept is not { } kept)
         {
-            return new CompilerBranch.Unavailable($"csc の終了コード {code} か出力の長さで全ての error を確かめられない");
+            return new CompilerBranch.Unavailable($"csc の終了コード {code} か error の行の数で全ての error を確かめられない");
         }
 
-        var errors = exit.OutputTail.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => ErrorLine().IsMatch(line)).ToArray();
+        var errors = kept.Select(line => line.TrimEnd('\r')).Where(IsError).ToArray();
         if (errors.FirstOrDefault(line => !Positioned(site, line)) is { } stray)
         {
             return new CompilerBranch.Unavailable($"csc に渡した source の行を指さない error: {stray}");
@@ -208,6 +209,11 @@ internal static partial class CompilerBranches
 
     /// <summary>file 名の一部になり得る文字か</summary>
     private static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c is '_' or '-' or '.';
+
+    /// <summary>csc が出力する error の行か</summary>
+    /// <param name="line">出力の一行</param>
+    /// <returns>error の行なら true</returns>
+    internal static bool IsError(string line) => ErrorLine().IsMatch(line);
 
     /// <summary>csc が出力する error の行</summary>
     [GeneratedRegex(@"(^|: )error [A-Za-z]+[0-9]*: ")]

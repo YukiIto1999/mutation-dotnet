@@ -91,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The compiler branch no longer falls back to an SDK build when csc prints more than the captured output tail, for example the `info SP0001` lines that diagnostic suppressors report for every suppression. Error lines are now collected in full, up to 10,000. On Tcs.Ocr all three compile errors had fallen back this way.
 - `review` activates mutants reached during static initialization before loading the target, even if ordinary calls also cover them. Detection matrices no longer attribute failures from an already-initialized host to those mutants. Expression-bodied static constructors and void module initializers are tracked like block bodies. Use `MutantExecution.Isolated` instead of `ResidentThenIsolated`; matrix rows come from one execution, not `DetectionRows.Merge`.
 - `review --validate-survivors` now confirms a shared-host survivor against every baseline-passing test in a fresh worker, not just tests that reached the mutant. These confirmations run one mutant at a time. This can take longer and can expose failures in tests that observe state left by another test.
 - A literal replacement that erases the last read of a local or query range variable goes through the project's ordinary single-source build. The unused variable is visible to project analyzers there; a failing test in the instrumented program alone no longer counts as a kill for that edit.

@@ -7,22 +7,6 @@ using Mutation.Infrastructure.Dotnet;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>子 process 一つの終わり方と出力</summary>
-/// <param name="ExitCode">終了コード。止めたか起動できなければ不在</param>
-/// <param name="TimedOut">期限を超えて止めたか</param>
-/// <param name="Cancelled">取り消しを受けて止めたか</param>
-/// <param name="StartFailure">安全な起動か停止を確認できなかった理由</param>
-/// <param name="OutputTail">標準出力と標準エラーの末尾</param>
-/// <param name="ElapsedMs">所要時間</param>
-internal sealed record ChildExit(
-    int? ExitCode,
-    bool TimedOut,
-    bool Cancelled,
-    string? StartFailure,
-    string OutputTail,
-    double ElapsedMs
-);
-
 /// <summary>基準経路の子 process の起動と終了時の隔離範囲の停止</summary>
 internal static class ChildProcesses
 {
@@ -48,14 +32,16 @@ internal static class ChildProcesses
     /// <param name="timeout">期限</param>
     /// <param name="environmentEntry">子 process だけに渡す追加の環境変数</param>
     /// <param name="cancellation">取り消しの要求</param>
+    /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
     /// <returns>終わり方と出力</returns>
     public static Task<ChildExit> RunDotnetAsync(
         IReadOnlyList<string> arguments,
         string workingDirectory,
         TimeSpan timeout,
         CancellationToken cancellation,
-        KeyValuePair<string, string>? environmentEntry = null
-    ) => RunAsync(Command(arguments), workingDirectory, timeout, environmentEntry, cancellation);
+        KeyValuePair<string, string>? environmentEntry = null,
+        Func<string, bool>? keep = null
+    ) => RunAsync(Command(arguments), workingDirectory, timeout, environmentEntry, cancellation, keep);
 
     /// <summary>dotnet host と引数を並べた起動の記述</summary>
     /// <param name="arguments">dotnet へ渡す引数</param>
@@ -68,13 +54,15 @@ internal static class ChildProcesses
     /// <param name="timeout">子の実行期限</param>
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
     /// <param name="cancellation">走行の取り消し要求</param>
+    /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
     /// <returns>終わり方と出力</returns>
     internal static async Task<ChildExit> RunAsync(
         IReadOnlyList<string> command,
         string workingDirectory,
         TimeSpan timeout,
         KeyValuePair<string, string>? environmentEntry,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        Func<string, bool>? keep = null
     )
     {
         var watch = Stopwatch.StartNew();
@@ -98,8 +86,9 @@ internal static class ChildProcesses
 
         using var control = linux ? process.StandardInput : null;
         var output = new StringBuilder();
-        var stderr = Drain(process.StandardError, output, linux);
-        var drains = Task.WhenAll(Drain(process.StandardOutput, output, readExitCode: false), (Task)stderr);
+        var kept = keep is null ? null : new ChildOutputLines(keep);
+        var stderr = Drain(process.StandardError, output, kept, linux);
+        var drains = Task.WhenAll(Drain(process.StandardOutput, output, kept, readExitCode: false), (Task)stderr);
         var (timedOut, cancelled, stopUnconfirmed) = await WaitAsync(process, control, timeout, cancellation).ConfigureAwait(false);
         // 隔離範囲の外へ移った子孫が出力を保持し得るため無期限の吸い上げは不可
         if (!stopUnconfirmed && !drains.IsCompleted)
@@ -120,7 +109,8 @@ internal static class ChildProcesses
             cancelled,
             failure,
             Tail(output),
-            watch.Elapsed.TotalMilliseconds
+            watch.Elapsed.TotalMilliseconds,
+            kept?.Complete()
         );
     }
 
@@ -237,9 +227,10 @@ internal static class ChildProcesses
     /// <summary>子 process の出力の上限付きの吸い上げ</summary>
     /// <param name="reader">出力を受け取る口</param>
     /// <param name="sink">両方の出力を混ぜた末尾の記録</param>
+    /// <param name="kept">末尾と別に全てを集める行の記録。求めていなければ不在</param>
     /// <param name="readExitCode">監視専用の出力として終了コードを読む場合に true</param>
     /// <returns>監視から受けた root の終了コード。制御行が無ければ不在</returns>
-    private static async Task<int?> Drain(TextReader reader, StringBuilder sink, bool readExitCode)
+    private static async Task<int?> Drain(TextReader reader, StringBuilder sink, ChildOutputLines? kept, bool readExitCode)
     {
         int? exitCode = null;
         while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
@@ -250,6 +241,7 @@ internal static class ChildProcesses
                 continue;
             }
 
+            kept?.Offer(line);
             lock (sink)
             {
                 sink.AppendLine(line);

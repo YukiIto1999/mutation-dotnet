@@ -54,7 +54,7 @@ public sealed class CompilerBranchesFacts
         await Assert.That(CompilerBranches.Judge(Site, Exit(1, located + output))).IsTypeOf<CompilerBranch.Unavailable>();
     }
 
-    /// <summary>受け入れた編集は compile の結果を確定せず、期限切れや他の終了コードや切れた出力は確かめられない</summary>
+    /// <summary>受け入れた編集は compile の結果を確定せず、期限切れや他の終了コードや集めきれない error は確かめられない</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Only_a_complete_failing_output_can_reject()
@@ -63,8 +63,23 @@ public sealed class CompilerBranchesFacts
 
         await Assert.That(CompilerBranches.Judge(Site, Exit(0, ""))).IsTypeOf<CompilerBranch.Compiled>();
         await Assert.That(CompilerBranches.Judge(Site, Exit(2, located))).IsTypeOf<CompilerBranch.Unavailable>();
-        await Assert.That(CompilerBranches.Judge(Site, Exit(1, located.PadRight(ChildProcesses.TailLength)))).IsTypeOf<CompilerBranch.Unavailable>();
+        await Assert.That(CompilerBranches.Judge(Site, new ChildExit(1, false, false, null, located, 1))).IsTypeOf<CompilerBranch.Unavailable>();
         await Assert.That(CompilerBranches.Judge(Site, new ChildExit(null, true, false, null, located, 1))).IsTypeOf<CompilerBranch.Unavailable>();
+    }
+
+    /// <summary>抑止の info 行で末尾が切れても、前に出た error を全て集めていれば拒否できること</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task An_error_before_a_long_suppression_report_still_rejects()
+    {
+        var located = $"{Source}(12,9): error CS0161: 'Result.Ok()': not all code paths return a value\n";
+        var suppressions = string.Concat(Enumerable.Repeat($"{Source}(3,1): info SP0001: Diagnostic 'CS8509' was programmatically suppressed.\n", 200));
+        var output = located + suppressions;
+
+        var branch = CompilerBranches.Judge(Site, new ChildExit(1, false, false, null, output[^ChildProcesses.TailLength..], 1, Errors(output)));
+
+        await Assert.That(output.Length).IsGreaterThan(ChildProcesses.TailLength);
+        await Assert.That(branch).IsTypeOf<CompilerBranch.Rejected>();
     }
 
     /// <summary>csc の source に無い文書と、他の task が file 名を受け取った文書は分岐しない</summary>
@@ -80,6 +95,9 @@ public sealed class CompilerBranchesFacts
         await Assert.That(CompilerBranches.Unbranchable(reading, generated)).Contains("CodeGen");
     }
 
-    /// <summary>終了コードと出力を持つ csc の終わり方</summary>
-    private static ChildExit Exit(int code, string output) => new(code, false, false, null, output, 1);
+    /// <summary>終了コードと出力を持ち、error の行を全て集めた csc の終わり方</summary>
+    private static ChildExit Exit(int code, string output) => new(code, false, false, null, output, 1, Errors(output));
+
+    /// <summary>出力から集めた error の行</summary>
+    private static string[] Errors(string output) => output.Split('\n').Where(CompilerBranches.IsError).ToArray();
 }
