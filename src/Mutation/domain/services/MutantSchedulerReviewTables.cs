@@ -68,8 +68,7 @@ public static partial class MutantScheduler
         }
 
         /// <summary>テスト列に応じた実行時間予算</summary>
-        public double Budget(IReadOnlyList<TestIndex> order) =>
-            (order.Sum(i => durationByIndex[i]) * BudgetFactor) + BudgetFloorMs;
+        public double Budget(IReadOnlyList<TestIndex> order) => TimeBudget(order.Sum(i => durationByIndex[i]));
 
         /// <summary>static 文脈の変異の実行形。走らせるテストがなければ不在</summary>
         public MutantExecution.Isolated? StaticExecution(Mutant mutant, TestIndex[] covering)

@@ -53,7 +53,9 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return inactiveFailure;
         }
 
-        return Result.Succeeded(inactiveProfile);
+        return mode == VerificationMode.Strict
+            ? Result.Succeeded(inactiveProfile with { Walk = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile.Roster, cancellation).ConfigureAwait(false) })
+            : Result.Succeeded(inactiveProfile);
     }
 
     /// <summary>無変異で全テストの成功を確認できた基準観測</summary>
@@ -87,7 +89,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     /// <inheritdoc />
     public async Task<OrchestrationResult> ExecuteAsync(
         WorkerLaunchPlan launch,
-        TestRoster roster,
+        BaselineProfile baseline,
         IReadOnlyList<MutantPlan> plans,
         int concurrency,
         bool detectionMatrix,
@@ -97,7 +99,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         launch = WithPipes(launch, pipes);
-        using var orchestrator = new TestingOrchestrator(launch, roster, progress, detectionMatrix, RunDeadlines.Standard);
+        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard) { Walk = baseline.Walk };
         return await orchestrator.ExecuteAsync(plans, concurrency, control).ConfigureAwait(false);
     }
 

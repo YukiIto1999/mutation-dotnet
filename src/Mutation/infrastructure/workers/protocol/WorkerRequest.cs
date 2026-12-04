@@ -8,6 +8,7 @@ namespace Mutation.Protocol;
 [JsonDerivedType(typeof(Discover), "discover")]
 [JsonDerivedType(typeof(Baseline), "baseline")]
 [JsonDerivedType(typeof(Run), "run")]
+[JsonDerivedType(typeof(Step), "step")]
 [JsonDerivedType(typeof(Shutdown), "exit")]
 public abstract record WorkerRequest
 {
@@ -40,6 +41,9 @@ public abstract record WorkerRequest
 
         /// <summary>選択ではなく名簿照合に使う全件対照の指定</summary>
         public bool RequireFullRoster { get; init; }
+
+        /// <summary>テストを直列に一件ずつ実行した順と、fixture を共有するテストを返す指定</summary>
+        public bool RecordOrder { get; init; }
     }
 
     /// <summary>一変異を活性化して選択テストを実行する指示</summary>
@@ -60,6 +64,13 @@ public abstract record WorkerRequest
         /// <summary>同じ実行体で独立性を確認したテストだけを許す指定</summary>
         public string? IndependenceFingerprint { get; init; }
     }
+
+    /// <summary>証明付き共有実行で、一つのテストだけを現在の process の状態から実行する指示</summary>
+    /// <param name="TestId">実行するテストの一意識別子</param>
+    /// <param name="MutantId">活性化する変異の連番。負なら全て不活性</param>
+    /// <param name="HitLimit">probe 呼び出しの上限。不活性の実行では不在</param>
+    /// <param name="Observe">実行の前後の process の状態を指紋で照合する指定。偽なら照合の基準を失効させる</param>
+    public sealed record Step(string TestId, int MutantId = -1, long? HitLimit = null, bool Observe = false) : WorkerRequest;
 
     /// <summary>worker を終了する指示</summary>
     public sealed record Shutdown : WorkerRequest;

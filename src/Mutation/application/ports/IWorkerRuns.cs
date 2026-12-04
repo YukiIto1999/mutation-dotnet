@@ -29,7 +29,7 @@ public interface IWorkerRuns
     /// <summary>変異計画の実行と判定の集計</summary>
     /// <remarks>取り消しの要求を受けたら、実行中の変異は結果を採らず、残りの変異には取りかからない。計画した全変異の判定を、確定できなかったものは未判定で返す</remarks>
     /// <param name="launch">worker の起動情報</param>
-    /// <param name="roster">連番順のテストの名簿</param>
+    /// <param name="baseline">基準実行の観測。連番順の名簿と、証明付き共有実行の根拠になる直列の対照</param>
     /// <param name="plans">実行する変異計画の列</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>
     /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
@@ -38,7 +38,7 @@ public interface IWorkerRuns
     /// <returns>この呼び出し分の判定と記録</returns>
     Task<OrchestrationResult> ExecuteAsync(
         WorkerLaunchPlan launch,
-        TestRoster roster,
+        BaselineProfile baseline,
         IReadOnlyList<MutantPlan> plans,
         int concurrency,
         bool detectionMatrix,

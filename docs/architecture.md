@@ -111,9 +111,9 @@ code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で e
 ## 検査の実行
 
 変異を織り込んだ assembly は `mutated/<対象名>/` に書き出す。
-既定の `strict` は原則、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。独立性を検証できた例外は下記のとおり。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
+既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異と、一件ずつの実行を持たない基盤の変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。独立性を照合できた別の例外は下記のとおり。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
 worker の起動と指示の送信は `infrastructure/workers/WorkerClient.cs` にある。
-CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`run`、`exit` の閉じた直和である。
+CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`run`、`step`、`exit` の閉じた直和である。
 worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.OutputSentinel` で CLI へ伝える。
 `WorkerClient` は応答を読んだ後も目印を待ち、その指示の処理中に worker が書いた出力を応答に添える。
 この回収は `tests/Mutation.Tests/verifying/TestingOrchestratorOutputFacts.cs` が固定する。
@@ -156,15 +156,27 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 複数 worker の観測の集計と不正な発見応答の拒否は、`tests/Mutation.Tests/verifying/BaselineExecutionFacts.cs` が実 process の worker を使って固定する。
 同じ検査が、テストを発見した worker が最初の分担を受け持つことと、分担を終えた worker へ終了の指示を送ることも固定する。
 
-`domain/services/MutantScheduler.cs` は、`strict` で独立性を確認できない場合には、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
+`domain/services/MutantScheduler.cs` は、直列の対照も独立性も無い `strict` では、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
 `src/Mutation.Worker/xunit/IndependentFacts.cs` と `IndependentInstructions.cs` はテストと対象の全型を照合する。既知の xUnit と許可した整数演算だけで状態を共有しない場合に限り、全件の不活性対照で各テストの到達を記録する。到達しなかった通常の変異は `NoCoverage`、到達した変異はそのテストを実行する。実行 worker は両 DLL の SHA-256 を対照と照合する。活性枝への到達・失敗した UID・要求した成功の証拠が足りなければ全名簿の隔離へ戻る。検出行列にはこの最適化を使わない。
+
+証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを一件ずつ直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
+テストを始めた順、テストごとの被覆、static 初期化中とテストの外の到達、class か collection の fixture を共有するテストを `WalkBasis` に記録する。
+直列では全テストが成功しない場合と、一件ずつの実行を持たないホスト (xUnit v2 以外) では記録せず、上の規則に戻る。
+`domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・テストの外で到達した変異、fixture を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを直列の順に並べる。検出行列にはこの実行形を使わない。
+`infrastructure/workers/CertifiedWalk.cs` は一つの worker で順をたどる。被覆テストの位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
+変わらなければ変異ごとに `step` で被覆テストだけを走らせ、失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、全ての被覆テストで成功すれば生存とする。
+戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。不活性のテストが失敗すれば順をたどれないので、未決の変異を全て隔離に回す。判定の規則は `WalkLedger.cs` にある。
+状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
+テスト実行の基盤の assembly と compiler の cache は根にしない。テスト assembly だけが使う第三者の library の変化と、変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh` が固定する。
+
 以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
 要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。
 static 初期化の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異は、隔離を必要とする候補として扱う。
 隔離は、環境変数 `MUTATION_ACTIVE` で事前に活性化した新規 process で実行する。
 新規 process が走らせるテストは、static 初期化の区間で hit したテスト、被覆テスト、同じファイルの変異を被覆するテスト、全ての passing テストの順で、それぞれ所要時間の昇順に並べる。
 通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
-実行形は `MutantExecution.Resident`、`Isolated`、`Independent` のいずれかである。
+実行形は `MutantExecution.Resident`、`Isolated`、`Independent`、`Certified` のいずれかである。
 `IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
 Linux の strict では、同じ対象の全テストを不活性対照で完走したワーカーの実測値を、最初の隔離ワーカーから使う。これにより最初の変異の終了を待たずに二つ目を起動できるが、起動のたびに現在の空きを確認する。正の実測値がなければ従来どおり最初の一つで測る。対照の見積もりはスナップショットに保存しない。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。

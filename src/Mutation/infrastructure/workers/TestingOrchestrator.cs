@@ -68,10 +68,12 @@ public sealed partial class TestingOrchestrator : IDisposable
         ExecutionControl control
     )
     {
-        var shared = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is not MutantExecution.Isolated));
+        var certified = plans.Where(p => p.Execution is MutantExecution.Certified).ToArray();
+        var shared = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is not (MutantExecution.Isolated or MutantExecution.Certified)));
         var isolated = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is MutantExecution.Isolated));
         var tally = new RunTally(plans.Count, progress, control.Settled);
-        progress(new RunProgress.ExecutionStarted(shared.Count, isolated.Count, Math.Max(1, concurrency)));
+        progress(new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, Math.Max(1, concurrency)));
+        await WalkAsync(certified, isolated, tally, control.Cancellation).ConfigureAwait(false);
         var lanes = Enumerable
             .Range(0, Math.Max(1, concurrency))
             .Select(_ => Task.Run(() => LaneAsync(shared, isolated, tally, control.Cancellation), CancellationToken.None))

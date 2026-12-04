@@ -54,6 +54,8 @@ public sealed class WorkerEvidenceFacts
         );
         var evidence = Path.Combine(run.Launch.ResultsDirectory, "evidence");
         var roster = new TestRoster([TestId], [10]);
+        var baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestId, 1, true, TestId)], roster,
+            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null));
         TestIndex[] order = [new(0)];
         MutantPlan[] plans =
         [
@@ -65,7 +67,7 @@ public sealed class WorkerEvidenceFacts
         var workers = new WorkerRuns(run.Launch.Host);
         var result = await workers.ExecuteAsync(
             WithEvidence(run.Launch, evidence),
-            roster,
+            baseline,
             plans,
             1,
             detectionMatrix: true,

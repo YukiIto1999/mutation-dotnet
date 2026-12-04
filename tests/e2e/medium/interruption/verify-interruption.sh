@@ -203,9 +203,9 @@ check "strict は判定を継承しない" 0 "$(inherited_total "$work/strict-re
 check "strict で baseline を取り直す" 1 "$(grep -c '^baseline 完了' "$work/strict-resume.log")"
 check "strict の再開後の状態" "strict:completed" "$(jq -r '.run | "\(.executionPolicy):\(.state)"' "$strict_report")"
 timings="$strict_output/reports/timings.json"
-check "strict は確定済みも含む全変異で実際にテストを実行した" \
-  "$(jq -r '.counters | .mutants - (.byStatus.CompileError // 0) - (.byStatus.Ignored // 0)' "$timings")" \
-  "$(jq '[.mutants[] | select(.isolated and .executedTests > 0) | .id] | unique | length' "$timings")"
+check "strict は確定済みも含む全変異を、未被覆を除いて実際にテストで判定し直した" \
+  "$(jq -r '.counters | .mutants - (.byStatus.CompileError // 0) - (.byStatus.Ignored // 0) - (.byStatus.NoCoverage // 0)' "$timings")" \
+  "$(jq '[.mutants[] | select(.executedTests > 0) | .id] | unique | length' "$timings")"
 check "前の試行の追記を上書きしない" true "$(cmp -s "$work/strict-before.jsonl" "$strict_journal" && echo true || echo false)"
 cp "$strict_report" "$work/strict-completed.json"
 expect_refusal "完了した走行" "中断せずに終了済み" --resume "$token"

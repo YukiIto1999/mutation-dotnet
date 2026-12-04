@@ -78,6 +78,7 @@ while (await reader.ReadLineAsync() is { } line)
                 WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()),
                 WorkerRequest.Baseline baseline => Host().Baseline(baseline),
                 WorkerRequest.Run run => RunMutant(run),
+                WorkerRequest.Step step => Host().Step(step),
                 _ => new WorkerResponse.Failed("未知の指示"),
             }
         );
@@ -101,6 +102,7 @@ WorkerResponse Open(WorkerRequest.Init init)
     return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
     {
         SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
+        SupportsStep = host is XunitTestHost && !init.Original,
     };
 }
 

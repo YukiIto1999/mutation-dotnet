@@ -9,6 +9,7 @@ namespace Mutation.Protocol;
 [JsonDerivedType(typeof(Discovered), "discovered")]
 [JsonDerivedType(typeof(Baselined), "baselined")]
 [JsonDerivedType(typeof(RunCompleted), "run")]
+[JsonDerivedType(typeof(Stepped), "stepped")]
 [JsonDerivedType(typeof(MatrixBatch), "matrix-batch")]
 [JsonDerivedType(typeof(Done), "done")]
 public abstract record WorkerResponse
@@ -29,6 +30,9 @@ public abstract record WorkerResponse
     {
         /// <summary>全件走査の結果を対照の名簿と照合できるホスト</summary>
         public bool SupportsUnfilteredRoster { get; init; }
+
+        /// <summary>一件ずつのテストの実行と状態の指紋の照合を受け付けるホスト</summary>
+        public bool SupportsStep { get; init; }
     }
 
     /// <summary>discover に応える全テストの列挙</summary>
@@ -44,6 +48,12 @@ public abstract record WorkerResponse
     {
         /// <summary>全件対照で確認したテスト間の独立性</summary>
         public string? IndependenceFingerprint { get; init; }
+
+        /// <summary>直列の実行でテストを始めた順の一意識別子。順の記録を求めた対照だけ</summary>
+        public IReadOnlyList<string>? ExecutionOrder { get; init; }
+
+        /// <summary>class か collection の fixture をほかのテストと共有するテストの一意識別子。順の記録を求めた対照だけ</summary>
+        public IReadOnlyList<string>? SharedFixtureTests { get; init; }
     }
 
     /// <summary>run に応える検査の結末</summary>
@@ -75,6 +85,19 @@ public abstract record WorkerResponse
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Guid? MatrixRunId { get; init; }
     }
+
+    /// <summary>step に応える一テストの実行と状態の照合の結果</summary>
+    /// <remarks>
+    /// 不活性の実行では、照合の基準を実行前の状態とし、実行後の状態を次の基準にする。変異の実行では、基準のまま実行後の状態と比べる
+    /// テスト assembly だけが使う第三者の library の変化と、変異 assembly が使い得る library の根が null から値を得た変化は、初期化とみなして基準に取り込み Changes に含めない
+    /// </remarks>
+    /// <param name="Outcome">結末。killed / survived / hitlimit</param>
+    /// <param name="Ms">テストの実行の所要時間</param>
+    /// <param name="Reached">活性の変異の枝へ実行が一度でも入ったか</param>
+    /// <param name="FailedTestIds">失敗したテストの一意識別子</param>
+    /// <param name="Changes">基準から変わった状態の根の名前。照合を求めなかった実行では空</param>
+    public sealed record Stepped(string Outcome, double Ms, bool? Reached, IReadOnlyList<string> FailedTestIds, IReadOnlyList<string> Changes)
+        : WorkerResponse;
 
     /// <summary>照合済みの選別前名簿に属する一通知分の途中結果</summary>
     /// <param name="RunId">要求した隔離実行の識別子</param>

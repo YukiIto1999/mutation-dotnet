@@ -61,4 +61,20 @@ public abstract record MutantExecution
         /// <inheritdoc />
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
     }
+
+    /// <summary>直列の対照の順をたどる常駐 process で、元の実行と同じ事前状態から被覆テストを走らせる実行形</summary>
+    /// <remarks>
+    /// 被覆テストの直前までを不活性で流し、変異を活性化した被覆テストの後で process の状態が事前状態に戻ることを確かめる
+    /// 確かめられなければ Fallback の新規 process で全件を検査する
+    /// </remarks>
+    /// <param name="Observers">直列の対照で変異を通ったテスト。対照で始めた順</param>
+    /// <param name="Fallback">証明できなかった場合の新規 process での全件検査</param>
+    public sealed record Certified(IReadOnlyList<TestIndex> Observers, Isolated Fallback) : MutantExecution
+    {
+        /// <inheritdoc />
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (Observers, Fallback.BudgetMs);
+
+        /// <inheritdoc />
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
+    }
 }

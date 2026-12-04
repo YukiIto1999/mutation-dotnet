@@ -192,7 +192,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <inheritdoc />
     public Task<OrchestrationResult> ExecuteAsync(
         WorkerLaunchPlan launch,
-        TestRoster roster,
+        BaselineProfile baseline,
         IReadOnlyList<MutantPlan> plans,
         int concurrency,
         bool detectionMatrix,

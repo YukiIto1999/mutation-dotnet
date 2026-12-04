@@ -49,6 +49,11 @@ public static partial class MutantScheduler
         }
 
         var isolation = PassingSuite(baseline);
+        if (baseline.Walk is { } walk && !settings.DetectionMatrix)
+        {
+            return Walked(candidates, baseline, walk, isolation, excluded);
+        }
+
         if (baseline.IndependenceFingerprint is not { } fingerprint || settings.DetectionMatrix)
         {
             return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(),
@@ -79,8 +84,13 @@ public static partial class MutantScheduler
         var elapsed = order.Length == baseline.Tests.Count && baseline.BatchMs is { } batch
             ? batch
             : baseline.Tests.Sum(t => t.BaselinePassed ? t.BaselineMs : 0);
-        return new(order, elapsed * BudgetFactor + BudgetFloorMs);
+        return new(order, TimeBudget(elapsed));
     }
+
+    /// <summary>無変異の所要時間からの実行時間予算。これを超えたら無限走行を疑う</summary>
+    /// <param name="baselineMs">無変異での所要時間</param>
+    /// <returns>実行時間予算</returns>
+    public static double TimeBudget(double baselineMs) => baselineMs * BudgetFactor + BudgetFloorMs;
 
     /// <summary>strict の計画を立てられない基準実行の理由。立てられれば不在</summary>
     private static UnjudgedCause.RunnerFailure? StrictBlocker(IReadOnlyList<TestCaseInfo> tests)

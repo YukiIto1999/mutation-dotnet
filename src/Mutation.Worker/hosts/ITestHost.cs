@@ -22,4 +22,10 @@ public interface ITestHost : IDisposable
     /// <param name="request">変異と対象テストと打ち切り方の指示</param>
     /// <returns>検査の結末。テストを特定できないときと、失敗がなく全テストの成功も観測できないときは失敗</returns>
     WorkerResponse Run(WorkerRequest.Run request);
+
+    /// <summary>一つのテストを今の process の状態から実行し、前後の状態を照合する</summary>
+    /// <param name="request">テストと変異と照合の指定</param>
+    /// <returns>実行と照合の結果。一件ずつの実行と照合を持たないホストでは失敗</returns>
+    WorkerResponse Step(WorkerRequest.Step request) =>
+        new WorkerResponse.Failed("this test host does not run single tests with state observation");
 }

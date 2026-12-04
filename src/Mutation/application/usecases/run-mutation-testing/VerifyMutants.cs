@@ -46,7 +46,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
         var executed = await workerRuns
             .ExecuteAsync(
                 request.Launch,
-                request.Baseline.Roster,
+                request.Baseline,
                 plans,
                 WorkerLimit(request),
                 request.Execution.DetectionMatrix,
@@ -159,7 +159,7 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
         var revalidated = await workerRuns
             .ExecuteAsync(
                 request.Launch,
-                request.Baseline.Roster,
+                request.Baseline,
                 survivedPlans,
                 WorkerLimit(request, confirmingSurvival: true),
                 request.Execution.DetectionMatrix,

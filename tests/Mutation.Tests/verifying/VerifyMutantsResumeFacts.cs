@@ -216,7 +216,7 @@ public sealed partial class VerifyMutantsResumeFacts
         /// <inheritdoc />
         public Task<OrchestrationResult> ExecuteAsync(
             WorkerLaunchPlan launch,
-            TestRoster roster,
+            BaselineProfile baseline,
             IReadOnlyList<MutantPlan> plans,
             int concurrency,
             bool detectionMatrix,
