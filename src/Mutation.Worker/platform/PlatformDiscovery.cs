@@ -136,12 +136,29 @@ public static class PlatformDiscovery
 
             var uid = node.TryGetProperty("uid", out var uidElement) ? uidElement.GetString() ?? "" : "";
             var name = node.TryGetProperty("display-name", out var displayName) ? displayName.GetString() ?? "" : "";
-            tests.Add(new DiscoveredTest(uid, name));
+            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node) });
         }
+    }
+
+    /// <summary>node の test class の完全名。実行体が位置を報告しなければ不在</summary>
+    private static string? TypeOf(JsonElement node)
+    {
+        if (!node.TryGetProperty("location.type", out var type) || type.ValueKind != JsonValueKind.String || type.GetString() is not { Length: > 0 } name)
+        {
+            return null;
+        }
+
+        return node.TryGetProperty("location.namespace", out var space) && space.ValueKind == JsonValueKind.String && space.GetString() is { Length: > 0 } prefix
+            ? $"{prefix}.{name}"
+            : name;
     }
 }
 
 /// <summary>発見したテスト一件の素性</summary>
 /// <param name="Uid">実行体が受け付けるテストの一意識別子</param>
 /// <param name="DisplayName">テストの表示名</param>
-public sealed record DiscoveredTest(string Uid, string DisplayName);
+public sealed record DiscoveredTest(string Uid, string DisplayName)
+{
+    /// <summary>テストを宣言した class の完全名。実行体が位置を報告しなければ不在</summary>
+    public string? Type { get; init; }
+}

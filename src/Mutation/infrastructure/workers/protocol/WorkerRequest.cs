@@ -39,7 +39,7 @@ public abstract record WorkerRequest
         /// <summary>選択ではなく名簿照合に使う全件対照の指定</summary>
         public bool RequireFullRoster { get; init; }
 
-        /// <summary>テストを直列に一件ずつ実行した順と、fixture を共有するテストを返す指定</summary>
+        /// <summary>証明付き共有実行の単位ごとに直列に実行した順と、fixture を共有するテストを返す指定</summary>
         public bool RecordOrder { get; init; }
     }
 
@@ -59,12 +59,12 @@ public abstract record WorkerRequest
         public Guid? MatrixRunId { get; init; }
     }
 
-    /// <summary>証明付き共有実行で、一つのテストだけを現在の process の状態から実行する指示</summary>
-    /// <param name="TestId">実行するテストの一意識別子</param>
+    /// <summary>証明付き共有実行で、一つの単位のテストを現在の process の状態から順に実行する指示</summary>
+    /// <param name="TestIds">実行する単位のテストの一意識別子。直列の対照と同じ並び</param>
     /// <param name="MutantId">活性化する変異の連番。負なら全て不活性</param>
     /// <param name="HitLimit">probe 呼び出しの上限。不活性の実行では不在</param>
     /// <param name="Observe">実行の前後の process の状態を指紋で照合する指定。偽なら照合の基準を失効させる</param>
-    public sealed record Step(string TestId, int MutantId = -1, long? HitLimit = null, bool Observe = false) : WorkerRequest;
+    public sealed record Step(IReadOnlyList<string> TestIds, int MutantId = -1, long? HitLimit = null, bool Observe = false) : WorkerRequest;
 
     /// <summary>worker を終了する指示</summary>
     public sealed record Shutdown : WorkerRequest;

@@ -37,6 +37,7 @@ public static class RunCommand
     /// <param name="resume">同じ引数で再開する未完了の走行の token。保存済みの判定は継承せず全件を再判定</param>
     /// <param name="operators">対象にする演算子名のカンマ区切りの列</param>
     /// <param name="keepWork">完了した走行の binlog や変異 assembly も出力先に保存する指定</param>
+    /// <param name="strictConcurrency">strict で同時に検査する変異の数。テストがプロセスの外の資源を共有しないと表明するときだけ 1 より大きくする</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
         string[] project,
@@ -61,7 +62,8 @@ public static class RunCommand
         bool checkpoint = false,
         string? resume = null,
         string[]? operators = null,
-        bool keepWork = false
+        bool keepWork = false,
+        int strictConcurrency = 1
     )
     {
         if (project.Length == 0 || testProject.Length == 0 || (project.Length != 1 && project.Length != testProject.Length))
@@ -73,9 +75,12 @@ public static class RunCommand
         }
 
         var resolved = concurrency > 0 ? concurrency : Math.Max(1, Environment.ProcessorCount / 2);
-        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || withBaseline)))
+        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || withBaseline)) || strictConcurrency < 1
+            || (mode == "review" && strictConcurrency != 1))
         {
-            await Console.Error.WriteLineAsync("--mode は strict または review。--with-baseline と --prior-killers-first は --mode review 専用です。").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(
+                "--mode は strict または review。--with-baseline と --prior-killers-first は --mode review 専用、--strict-concurrency は --mode strict 専用で 1 以上です。")
+                .ConfigureAwait(false);
             return 1;
         }
 
@@ -91,7 +96,7 @@ public static class RunCommand
         var request = new RunRequest(
             targets,
             new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []) { Operators = operators },
-            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst),
+            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst) { StrictConcurrency = strictConcurrency },
             Path.GetFullPath(output),
             withBaseline
         ) { RecordEvidence = evidence };

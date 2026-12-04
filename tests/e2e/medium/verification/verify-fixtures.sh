@@ -33,19 +33,21 @@ for scenario in original-fail shared-pass; do
     unreached="$(jq -er '.files[].mutants[] | select(.replacement == "value - 1") | .id | split(":")[-1] | tonumber' "$report")"
     jq -ne --argjson reached "$reached" --argjson unreached "$unreached" '
       [inputs | . + {worker: input_filename}] | group_by(.worker) as $workers
-      | map(select(.request.cmd == "baseline") | .request) as $controls
-      | ($controls | length) == 2 and all($controls[]; (.testIds | length) == 2 and .attributeCoverage == false)
+      | map(select(.request.cmd == "baseline") | .request) as $requests
+      | ($requests | map(select(.attributeCoverage == false))) as $controls
+      | ($controls | length) == 2 and all($controls[]; (.testIds | length) == 2)
       and $controls[0].testIds == $controls[1].testIds
-      and ([.[] | select(.response.kind == "baselined") | .response] | length == 2
+      and ([.[] | select(.response.kind == "baselined" and .response.batchMs != null) | .response] | length == 2
         and all(.[]; .batchMs > 0 and all(.tests[]; .status == "passed" and .hits == [] and .staticHits == [])))
+      and ([$requests[] | select(.recordOrder)] | length) == 1
+      and any(.[]; .response.kind == "baselined" and (.response.walkUnits | length) == 1 and (.response.walkUnits[0] | length) == 2)
       and any($workers[];
         any(.[]; .request.cmd == "init" and .request.original == false)
-        and any(.[]; .response.kind == "baselined" and (.response.ambient
+        and any(.[]; .response.kind == "baselined" and .response.batchMs != null and (.response.ambient
           | index($reached) != null and index($unreached) == null)))
-      and any($workers[];
-        any(.[]; .request.cmd == "run" and .request.mutantId == $unreached and .request.testIds == $controls[0].testIds)
-        and any(.[]; .response.kind == "run" and .response.outcome == "survived" and .response.reached == false
-          and (.response.completedTestIds | sort) == ($controls[0].testIds | sort)))
+      and any(.[]; .request.cmd == "step" and .request.mutantId == $reached and (.request.testIds | length) == 2)
+      and any(.[]; .response.kind == "stepped" and .response.outcome == "survived" and .response.reached == true and .response.changes == [])
+      and all(.[]; (.request.cmd | IN("run", "step") | not) or .request.mutantId != $unreached)
     ' "$evidence"/*/*.jsonl >/dev/null
   fi
   echo "PASS strict NUnit fixture $scenario"

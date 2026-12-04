@@ -8,7 +8,7 @@ namespace Mutation.Worker;
 
 /// <summary>VSTest adapter(NUnit / MSTest)を自 process に載せて繰り返し実行するホスト</summary>
 /// <remarks>テストの一意識別子は TestCase.Id の Guid の既定の文字列表現</remarks>
-public sealed class VstestTestHost : ITestHost
+public sealed partial class VstestTestHost : ITestHost
 {
     /// <summary>対応する adapter assembly の file 名</summary>
     private static readonly string[] AdapterFiles =
@@ -29,18 +29,33 @@ public sealed class VstestTestHost : ITestHost
     /// <summary>一意識別子から test case への対応</summary>
     private readonly Dictionary<string, TestCase> byId;
 
+    /// <summary>テスト assembly の絶対 path</summary>
+    private readonly string testAssembly;
+
+    /// <summary>切替コードのない元の assembly を使う対照か</summary>
+    private readonly bool original;
+
+    /// <summary>証明付き共有実行の単位の実行。VSTest の単位は test class</summary>
+    private readonly UnitWalk units;
+
     // adapter の executor は Cancel 後に再利用できないため、実行のたびに作り直す
     private VstestTestHost(
         SwitchAccessor accessor,
         Func<ITestExecutor> executorFactory,
         IReadOnlyList<string> order,
-        Dictionary<string, TestCase> byId
+        Dictionary<string, TestCase> byId,
+        string testAssembly,
+        WalkState walk,
+        bool original
     )
     {
         this.accessor = accessor;
         this.executorFactory = executorFactory;
         this.order = order;
         this.byId = byId;
+        this.testAssembly = testAssembly;
+        this.original = original;
+        units = new UnitWalk(accessor, walk, (ids, _, starting) => Unit(ids, starting));
     }
 
     /// <summary>test case の一意識別子</summary>
@@ -76,7 +91,8 @@ public sealed class VstestTestHost : ITestHost
         var sink = new VstestSession.CaseSink();
         discoverer.DiscoverTests([testAssembly], VstestSession.Context(), VstestSession.Logger, sink);
         var (order, byId) = TestSelection.Index(sink.Cases, Id);
-        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId);
+        var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
+        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk, original);
     }
 
     /// <inheritdoc />
@@ -89,6 +105,13 @@ public sealed class VstestTestHost : ITestHost
         if (TestSelection.Problem(testIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
+        }
+
+        if (request.RecordOrder)
+        {
+            return request.AttributeCoverage
+                ? units.Baseline(ClassUnits(testIds), id => byId[id].DisplayName, Shared(testIds))
+                : new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
         }
 
         accessor.StartCoverage();

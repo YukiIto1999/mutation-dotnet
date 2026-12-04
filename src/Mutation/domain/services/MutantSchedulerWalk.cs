@@ -21,7 +21,7 @@ public static partial class MutantScheduler
         IReadOnlyList<MutantId> excluded
     )
     {
-        var position = walk.Order.Select((test, index) => (test, index)).ToDictionary(pair => pair.test, pair => pair.index);
+        var position = walk.Units.SelectMany((unit, index) => unit.Select(test => (test, index))).ToDictionary(pair => pair.test, pair => pair.index);
         var plans = new List<MutantPlan>();
         var noCoverage = new List<MutantId>();
         foreach (var candidate in candidates)
@@ -37,7 +37,7 @@ public static partial class MutantScheduler
             var observers = walk.Coverage.CoveringTests(candidate.Id);
             plans.Add(batch != serial || !Certifiable(candidate, walk, observers)
                 ? new MutantPlan(candidate.Id, isolation)
-                : new MutantPlan(candidate.Id, new MutantExecution.Certified([.. observers.OrderBy(test => position[test])], isolation)));
+                : new MutantPlan(candidate.Id, new MutantExecution.Certified([.. observers.OrderBy(test => position[test]).ThenBy(test => test.Value)], isolation)));
         }
 
         return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());

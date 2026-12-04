@@ -60,12 +60,16 @@ public sealed class RunObservation
     /// <summary>開始か結果を観測したテストの件数</summary>
     public int StartedTests => started.Count;
 
+    /// <summary>テストの開始ごとに、開始の記録の前に呼ぶ処理。不要なら不在</summary>
+    public Action? Starting { get; init; }
+
     /// <summary>テスト一件の開始の記録</summary>
     /// <param name="testId">開始したテストの一意識別子</param>
     public void Start(string testId)
     {
         if (Requested(testId))
         {
+            Starting?.Invoke();
             started.Add(testId);
         }
     }

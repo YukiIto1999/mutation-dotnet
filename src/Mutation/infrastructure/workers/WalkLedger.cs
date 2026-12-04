@@ -13,8 +13,8 @@ public abstract record WalkDecision
     {
     }
 
-    /// <summary>元の実行と同じ事前状態で被覆テストが失敗した検出</summary>
-    /// <param name="TestId">失敗したテストの一意識別子</param>
+    /// <summary>元の実行と同じ事前状態で被覆する単位のテストが失敗した検出</summary>
+    /// <param name="TestId">最初に失敗したテストの一意識別子</param>
     public sealed record Killed(string TestId) : WalkDecision;
 
     /// <summary>全ての被覆テストが事前状態から成功し、状態も事前に戻った生存</summary>
@@ -30,8 +30,8 @@ public abstract record WalkDecision
 
 /// <summary>証明付き共有実行の進み具合と、変異ごとの判定の決め方</summary>
 /// <remarks>
-/// 直列の対照の順の位置ごとに、そのテストが通る未決の変異を持つ
-/// 検出は事前状態が元の実行と同じことだけで決まり、生存は全ての被覆テストの成功と状態の復帰で決まる
+/// 直列の対照の単位の順の位置ごとに、その単位のテストが通る未決の変異を持つ
+/// 検出は事前状態が元の実行と同じことだけで決まり、生存は被覆する全単位の成功と状態の復帰で決まる
 /// </remarks>
 public sealed class WalkLedger
 {
@@ -49,10 +49,10 @@ public sealed class WalkLedger
 
     /// <summary>証明付きで検査する計画と、たどる順からの台帳の構築</summary>
     /// <param name="plans">証明付きの実行形を持つ計画</param>
-    /// <param name="order">直列の対照でテストを始めた順</param>
-    public WalkLedger(IReadOnlyList<MutantPlan> plans, IReadOnlyList<TestIndex> order)
+    /// <param name="units">直列の対照で単位を走らせた順</param>
+    public WalkLedger(IReadOnlyList<MutantPlan> plans, IReadOnlyList<IReadOnlyList<TestIndex>> units)
     {
-        var position = order.Select((test, index) => (test, index)).ToDictionary(pair => pair.test, pair => pair.index);
+        var position = units.SelectMany((unit, index) => unit.Select(test => (test, index))).ToDictionary(pair => pair.test, pair => pair.index);
         foreach (var plan in plans)
         {
             var positions = ((MutantExecution.Certified)plan.Execution).Observers.Select(observer => position[observer]).ToHashSet();
@@ -99,23 +99,24 @@ public sealed class WalkLedger
         return new WalkDecision.Isolate(reason);
     }
 
-    /// <summary>一つの被覆テストを変異を活性化して走らせた一歩からの扱い</summary>
+    /// <summary>被覆する一つの単位を変異を活性化して走らせた一歩からの扱い</summary>
     /// <param name="mutant">変異の連番</param>
-    /// <param name="position">走らせたテストのたどる順の位置</param>
-    /// <param name="testId">走らせたテストの一意識別子</param>
+    /// <param name="position">走らせた単位のたどる順の位置</param>
+    /// <param name="testIds">走らせた単位のテストの一意識別子</param>
     /// <param name="step">worker が返した一歩の結果</param>
-    /// <returns>決まった扱い。残りの被覆テストを待つなら途中</returns>
-    public WalkDecision Observe(MutantId mutant, int position, string testId, WorkerResponse.Stepped step)
+    /// <returns>決まった扱い。残りの被覆する単位を待つなら途中</returns>
+    public WalkDecision Observe(MutantId mutant, int position, IReadOnlyList<string> testIds, WorkerResponse.Stepped step)
     {
         var (elapsed, executed) = effort[mutant];
-        effort[mutant] = (elapsed + step.Ms, executed + 1);
+        effort[mutant] = (elapsed + step.Ms, executed + testIds.Count);
         var left = remaining[mutant];
         var decision = step.Outcome switch
         {
-            WorkerContract.OutcomeKilled when step.FailedTestIds.SequenceEqual([testId], StringComparer.Ordinal) => new WalkDecision.Killed(testId),
-            WorkerContract.OutcomeKilled => new WalkDecision.Isolate("the failed test differs from the step's test"),
+            WorkerContract.OutcomeKilled when step.FailedTestIds.Count > 0 && step.FailedTestIds.All(id => testIds.Contains(id, StringComparer.Ordinal)) =>
+                new WalkDecision.Killed(step.FailedTestIds[0]),
+            WorkerContract.OutcomeKilled => new WalkDecision.Isolate("the failed test lies outside the step's unit"),
             WorkerContract.OutcomeHitLimit => new WalkDecision.Isolate("the probe budget was exhausted"),
-            WorkerContract.OutcomeSurvived when step.Reached != true => new WalkDecision.Isolate("the covering test did not reach the mutant"),
+            WorkerContract.OutcomeSurvived when step.Reached != true => new WalkDecision.Isolate("the covering unit did not reach the mutant"),
             WorkerContract.OutcomeSurvived when step.Changes.Count > 0 => new WalkDecision.Isolate("the mutant left the process state changed"),
             WorkerContract.OutcomeSurvived => left.Remove(position) && left.Count == 0 ? new WalkDecision.Survived() : new WalkDecision.Pending(),
             _ => (WalkDecision)new WalkDecision.Isolate($"the worker reported an unknown outcome '{step.Outcome}'"),

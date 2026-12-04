@@ -35,19 +35,31 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>以前の session の実行体が戻らず残っているときの理由。健全なら不在</summary>
     private string? stuck;
 
+    /// <summary>証明付き共有実行の session に付ける引数。session の中を直列にできない基盤では不在</summary>
+    private readonly string[]? serialArguments;
+
+    /// <summary>切替コードのない元の assembly を使う対照か</summary>
+    private readonly bool original;
+
+    /// <summary>証明付き共有実行の単位の実行。直列にできる基盤では test class、ほかではテスト一件が単位</summary>
+    private readonly UnitWalk units;
+
     private PlatformTestHost(
         MethodInfo entryPoint,
         SwitchAccessor accessor,
         string testAssembly,
         string targetPath,
         PlatformFlavor flavor,
-        string resultsDirectory
+        string resultsDirectory,
+        WalkState walk,
+        bool original
     )
     {
         this.entryPoint = entryPoint;
         this.accessor = accessor;
         this.testAssembly = testAssembly;
         this.targetPath = targetPath;
+        this.original = original;
         nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
         commonArguments =
         [
@@ -56,6 +68,8 @@ public sealed partial class PlatformTestHost : ITestHost
             resultsDirectory,
             .. flavor.CommonArguments,
         ];
+        serialArguments = flavor.SerialArguments is { } serial ? [.. commonArguments, .. serial] : null;
+        units = new UnitWalk(accessor, walk, Unit);
     }
 
     /// <summary>assembly の読込先の差し替えと実行体の入口の取得によるホストの開設</summary>
@@ -85,7 +99,8 @@ public sealed partial class PlatformTestHost : ITestHost
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory);
+        var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
+        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, original);
     }
 
     /// <summary>実行時の全テストを UID 付きで通知する TUnit ホスト</summary>
@@ -169,37 +184,6 @@ public sealed partial class PlatformTestHost : ITestHost
     {
     }
 
-    /// <summary>server mode の実行状態一件の観測への記録</summary>
-    /// <remarks>timed-out はテスト単位の時間予算の超過なので probe 上限超過と同じ扱いにする。canceled は結果を得られなかったものとして開始だけを残す</remarks>
-    private static void Observe(RunObservation observation, PlatformEvent platformEvent, bool tripped)
-    {
-        var uid = platformEvent.Uid;
-        if (platformEvent.IsFailure)
-        {
-            observation.Fail(
-                uid,
-                platformEvent.DisplayName,
-                platformEvent.State == "timed-out"
-                    || tripped
-                    || platformEvent.Detail.Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
-            );
-            return;
-        }
-
-        switch (platformEvent.State)
-        {
-            case "passed":
-                observation.Pass(uid);
-                break;
-            case "skipped":
-                observation.Skip(uid);
-                break;
-            default:
-                observation.Start(uid);
-                break;
-        }
-    }
-
     /// <summary>server mode の実行状態から baseline の結果の種別への写像</summary>
     private static TestResultKind? State(string state) =>
         state switch
@@ -258,9 +242,10 @@ public sealed partial class PlatformTestHost : ITestHost
     }
 
     /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
-    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null)
+    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null,
+        IReadOnlyList<string>? arguments = null)
     {
-        var run = PlatformSession.Run(entryPoint, commonArguments, tests, stopAtFirstFailure, stream);
+        var run = PlatformSession.Run(entryPoint, arguments ?? commonArguments, tests, stopAtFirstFailure, stream);
         if (run.Stuck)
         {
             stuck = "以前の実行でテスト実行体が終わらず自 process に残っているため、このホストでは実行できない";

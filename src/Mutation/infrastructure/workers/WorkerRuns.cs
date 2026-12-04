@@ -29,6 +29,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
         WorkerLaunchPlan launch,
         int concurrency,
         VerificationMode mode,
+        bool walk,
         CancellationToken cancellation
     )
     {
@@ -53,7 +54,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return inactiveFailure;
         }
 
-        return mode == VerificationMode.Strict
+        return mode == VerificationMode.Strict && walk
             ? Result.Succeeded(inactiveProfile with { Walk = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile.Roster, cancellation).ConfigureAwait(false) })
             : Result.Succeeded(inactiveProfile);
     }

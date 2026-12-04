@@ -258,15 +258,16 @@ internal sealed class ScriptedWorkerRun : IDisposable
     public Task<ScriptedExecution> ExecuteDetectionMatrixAsync(TestRoster roster, params MutantPlan[] plans) =>
         RunAsync(roster, detectionMatrix: true, ExecutionControl.None, plans);
 
-    /// <summary>直列の対照の順をたどる証明付き共有実行を含む、一本の lane での変異実行と worker の終了の観測</summary>
+    /// <summary>直列の対照の順をたどる証明付き共有実行を含む、指定の数の walker での変異実行と worker の終了の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="walk">直列の対照の観測</param>
+    /// <param name="walkers">同時にたどる worker の数</param>
     /// <param name="plans">変異計画</param>
     /// <returns>判定と操作の記録および終了後の process の状態</returns>
-    public async Task<ScriptedExecution> ExecuteWalkAsync(TestRoster roster, WalkBasis walk, params MutantPlan[] plans)
+    public async Task<ScriptedExecution> ExecuteWalkAsync(TestRoster roster, WalkBasis walk, int walkers, params MutantPlan[] plans)
     {
         using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines) { Walk = walk };
-        var result = await orchestrator.ExecuteAsync(plans, concurrency: 1, ExecutionControl.None);
+        var result = await orchestrator.ExecuteAsync(plans, concurrency: walkers, ExecutionControl.None);
         var calls = await ReadJournalAsync();
         var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
         return new ScriptedExecution(result, calls, surviving);

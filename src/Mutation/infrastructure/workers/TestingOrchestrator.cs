@@ -79,7 +79,7 @@ public sealed partial class TestingOrchestrator : IDisposable
             isolationRuns.Prepare(first, control.Cancellation);
         }
 
-        await WalkAsync(certified, isolated, tally, control.Cancellation).ConfigureAwait(false);
+        await WalkAsync(certified, isolated, tally, Math.Max(1, concurrency), control.Cancellation).ConfigureAwait(false);
         var lanes = Enumerable
             .Range(0, Math.Max(1, concurrency))
             .Select(_ => Task.Run(() => LaneAsync(shared, isolated, staging, tally, control.Cancellation), CancellationToken.None))

@@ -9,12 +9,16 @@ public sealed partial class TestingOrchestrator
     public WalkBasis? Walk { get; init; }
 
     /// <summary>証明付き共有実行の計画を順をたどって確定し、証明できない変異を新規 process での検査に回す</summary>
-    /// <remarks>取り消しを受けたら未決の変異は結果を採らない。順をたどれなければ未決の変異を新規 process での検査に回す</remarks>
+    /// <remarks>
+    /// 取り消しを受けたら未決の変異は結果を採らない。順をたどれなければ未決の変異を新規 process での検査に回す
+    /// walker を複数にすると、計画を被覆テストの数で均した組に分け、それぞれが全ての単位を自分の worker でたどる
+    /// </remarks>
     /// <param name="plans">証明付きの実行形を持つ計画</param>
     /// <param name="isolated">新規 process で検査する計画の追加先</param>
     /// <param name="tally">確定した判定と worker 再起動の集計先</param>
+    /// <param name="walkers">同時にたどる worker の数</param>
     /// <param name="cancellation">取り消しの要求</param>
-    private async Task WalkAsync(MutantPlan[] plans, ConcurrentQueue<MutantPlan> isolated, RunTally tally, CancellationToken cancellation)
+    private async Task WalkAsync(MutantPlan[] plans, ConcurrentQueue<MutantPlan> isolated, RunTally tally, int walkers, CancellationToken cancellation)
     {
         if (plans.Length == 0)
         {
@@ -27,25 +31,49 @@ public sealed partial class TestingOrchestrator
             return;
         }
 
-        var ledger = new WalkLedger(plans, basis.Order);
-        var walk = new CertifiedWalk(launch, basis, ledger, deadlines, (plan, decision) => Settle(plan, decision, ledger, isolated, tally));
-        var finished = await walk.RunAsync(cancellation).ConfigureAwait(false);
-        for (var i = 0; i < walk.Restarts; i++)
+        var walks = Partition(plans, walkers).Select(group =>
         {
-            tally.CountRestart();
-        }
+            var ledger = new WalkLedger(group, basis.Units);
+            return (Ledger: ledger, Walker: new CertifiedWalk(launch, basis, ledger, deadlines, (plan, decision) => Settle(plan, decision, ledger, isolated, tally)));
+        }).ToArray();
+        var finished = await Task.WhenAll(walks.Select(walk => Task.Run(() => walk.Walker.RunAsync(cancellation), CancellationToken.None)))
+            .ConfigureAwait(false);
+        for (var w = 0; w < walks.Length; w++)
+        {
+            var (ledger, walker) = walks[w];
+            for (var i = 0; i < walker.Restarts; i++)
+            {
+                tally.CountRestart();
+            }
 
-        if (cancellation.IsCancellationRequested)
-        {
-            tally.AbandonAll(ledger.Undecided());
-            return;
-        }
-
-        if (!finished || ledger.Undecided().Count > 0)
-        {
-            Isolate(ledger.Undecided(), isolated);
+            if (cancellation.IsCancellationRequested)
+            {
+                tally.AbandonAll(ledger.Undecided());
+            }
+            else if (!finished[w] || ledger.Undecided().Count > 0)
+            {
+                Isolate(ledger.Undecided(), isolated);
+            }
         }
     }
+
+    /// <summary>被覆テストの数の和が均等に近くなる計画の組。重い計画から最も軽い組へ入れる</summary>
+    private static List<MutantPlan>[] Partition(MutantPlan[] plans, int walkers)
+    {
+        var groups = Enumerable.Range(0, Math.Clamp(walkers, 1, plans.Length)).Select(_ => new List<MutantPlan>()).ToArray();
+        var loads = new int[groups.Length];
+        foreach (var plan in plans.OrderByDescending(Load))
+        {
+            var lightest = Array.IndexOf(loads, loads.Min());
+            groups[lightest].Add(plan);
+            loads[lightest] += Load(plan);
+        }
+
+        return groups;
+    }
+
+    /// <summary>計画の重さとして数える被覆テストの数</summary>
+    private static int Load(MutantPlan plan) => ((MutantExecution.Certified)plan.Execution).Observers.Count;
 
     /// <summary>決まった扱いの記録。証明できない変異は新規 process での検査に回す</summary>
     private static void Settle(MutantPlan plan, WalkDecision decision, WalkLedger ledger, ConcurrentQueue<MutantPlan> isolated, RunTally tally)

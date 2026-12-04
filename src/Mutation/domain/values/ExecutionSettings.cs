@@ -31,6 +31,14 @@ public sealed record ExecutionSettings(
             ? PriorKillersFirst
             : throw new ArgumentException("前回の検出テストを先に回す指定は review でだけ使える", nameof(PriorKillersFirst));
 
+    /// <summary>strict で同時に検査する変異の数。既定は 1</summary>
+    /// <remarks>上げると証明付き共有実行の worker と新規 process の検査を並べる。テストがプロセスの外の資源 (固定のファイル、ポート、DB) を共有しないと利用者が表明したときだけ使う。この表明を engine は確かめない</remarks>
+    public int StrictConcurrency
+    {
+        get;
+        init => field = value >= 1 ? value : throw new ArgumentException("strict の同時検査数は 1 以上", nameof(StrictConcurrency));
+    } = 1;
+
     /// <summary>基準実行に使う worker 数。strict は発見の順を一つの host で保つため 1</summary>
     public int BaselineConcurrency => Mode == VerificationMode.Strict ? 1 : Concurrency;
 

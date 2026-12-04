@@ -121,7 +121,13 @@ internal sealed partial class TargetRun(
     {
         session.Clock.StartPhase();
         var observed = await workerRuns
-            .ObserveAsync(launch, session.Request.Execution.BaselineConcurrency, session.Request.Execution.Mode, session.Cancellation)
+            .ObserveAsync(
+                launch,
+                session.Request.Execution.BaselineConcurrency,
+                session.Request.Execution.Mode,
+                !session.Request.Execution.DetectionMatrix,
+                session.Cancellation
+            )
             .ConfigureAwait(false);
         if (observed.IsFailed(out var baselineFailure, out var baseline))
         {

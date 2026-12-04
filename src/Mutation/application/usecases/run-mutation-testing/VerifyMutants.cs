@@ -68,9 +68,14 @@ public sealed class VerifyMutants(IWorkerRuns workerRuns, ISnapshots snapshots)
         return new OrchestrationResult(verdicts, executed.Timings, executed.WorkerRestarts, executed.Detections);
     }
 
-    /// <summary>同じファイルやサービスを使う可能性のある厳密検査同士と生存の再確認は重ねない。テストランナー自身の並列設定には触れない</summary>
+    /// <summary>生存の再確認は重ねない。strict は利用者が上げない限り、同じファイルやサービスを使う可能性のある変異の検査を重ねない。テストランナー自身の並列設定には触れない</summary>
     private static int WorkerLimit(VerificationRequest request, bool confirmingSurvival = false) =>
-        confirmingSurvival || request.Execution.Mode == VerificationMode.Strict ? 1 : request.Execution.Concurrency;
+        (confirmingSurvival, request.Execution.Mode) switch
+        {
+            (true, _) => 1,
+            (_, VerificationMode.Strict) => request.Execution.StrictConcurrency,
+            _ => request.Execution.Concurrency,
+        };
 
     /// <summary>実行の前に分かっている判定を持つ保存の内容。これから実行する変異は未判定で置く</summary>
     private static SnapshotSaveRequest Checkpoint(

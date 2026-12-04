@@ -31,7 +31,7 @@ public sealed class WorkerEvidenceFacts
         await File.WriteAllTextAsync(blocked, "not a directory");
         var workers = new WorkerRuns(first.Launch.Host);
 
-        var failed = await workers.ObserveAsync(WithEvidence(first.Launch, blocked), 1, VerificationMode.Review, CancellationToken.None);
+        var failed = await workers.ObserveAsync(WithEvidence(first.Launch, blocked), 1, VerificationMode.Review, false, CancellationToken.None);
 
         await Assert.That(failed.IsFailed(out var failure, out _)).IsTrue();
         var reason = (failure.Failure as PipelineFailure.WorkerFailed)?.Reason ?? "";
@@ -39,7 +39,7 @@ public sealed class WorkerEvidenceFacts
         await Assert.That(reason).Contains(blocked);
 
         var evidence = Path.Combine(next.Launch.ResultsDirectory, "evidence");
-        var observed = await workers.ObserveAsync(WithEvidence(next.Launch, evidence), 1, VerificationMode.Review, CancellationToken.None);
+        var observed = await workers.ObserveAsync(WithEvidence(next.Launch, evidence), 1, VerificationMode.Review, false, CancellationToken.None);
         await Assert.That(observed.IsFailed(out _, out _)).IsFalse();
         await Assert.That(Directory.GetFiles(evidence, "*.jsonl").Length).IsEqualTo(2);
     }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Mutation.Protocol;
 using Xunit.Abstractions;
 
@@ -8,56 +7,23 @@ namespace Mutation.Worker;
 public sealed partial class XunitTestHost
 {
     /// <inheritdoc />
-    public WorkerResponse Step(WorkerRequest.Step request)
+    public WorkerResponse Step(WorkerRequest.Step request) =>
+        original
+            ? new WorkerResponse.Failed("a host opened on the original assembly does not run units with state observation")
+            : units.Step(request, byId.ContainsKey);
+
+    /// <summary>単位のテストを今の活性化のまま直列に走らせた観測</summary>
+    /// <param name="ids">走らせるテストの一意識別子</param>
+    /// <param name="failFast">最初の失敗で打ち切るか</param>
+    /// <param name="starting">テストの開始ごとの処理</param>
+    /// <returns>要求したテストの観測</returns>
+    private RunObservation Serial(IReadOnlyList<string> ids, bool failFast, Action? starting)
     {
-        if (original || HostEnvironment.IsPreactivated)
-        {
-            return new WorkerResponse.Failed("a host opened on the original or a preactivated assembly does not run single tests with state observation");
-        }
-
-        if (!byId.TryGetValue(request.TestId, out var testCase))
-        {
-            return new WorkerResponse.Failed($"the step names an unknown test: {request.TestId}");
-        }
-
-        if (request.Observe && !walk.Fresh)
-        {
-            if (request.MutantId >= 0)
-            {
-                return new WorkerResponse.Failed("the reference state was not observed before the mutant step");
-            }
-
-            walk.Capture();
-        }
-
-        var stopwatch = Stopwatch.StartNew();
-        accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        var observation = new RunObservation([request.TestId]);
-        var sink = new MutantRunSink(accessor, observation, failFast: true);
-        controller.RunTests([testCase], sink, serialOptions);
+        var observation = new RunObservation(ids) { Starting = starting };
+        var sink = new MutantRunSink(accessor, observation, failFast);
+        controller.RunTests(ids.Select(id => byId[id]).ToList(), sink, serialOptions);
         sink.Finished.Wait();
-        var reached = accessor.TakeReached();
-        accessor.Activate(-1, long.MaxValue);
-        var settled = RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
-        if (settled is not WorkerResponse.RunCompleted completed)
-        {
-            walk.Invalidate();
-            return settled;
-        }
-
-        return new WorkerResponse.Stepped(completed.Outcome, completed.Ms, completed.Reached, completed.FailedTestIds ?? [], Observe(request));
-    }
-
-    /// <summary>照合の指定に従う基準の更新と、基準からの変化</summary>
-    private IReadOnlyList<string> Observe(WorkerRequest.Step request)
-    {
-        if (!request.Observe)
-        {
-            walk.Invalidate();
-            return [];
-        }
-
-        return request.MutantId < 0 ? walk.Advance() : walk.Compare();
+        return observation;
     }
 
     /// <summary>class か collection の fixture をほかのテストと共有するテスト</summary>

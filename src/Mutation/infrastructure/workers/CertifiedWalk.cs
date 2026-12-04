@@ -44,7 +44,7 @@ internal sealed class CertifiedWalk(
         {
             var position = 0;
             var resume = false;
-            while (position < basis.Order.Count)
+            while (position < basis.Units.Count)
             {
                 if (cancellation.IsCancellationRequested || !await ReadyAsync(position, resume, cancellation).ConfigureAwait(false))
                 {
@@ -115,15 +115,15 @@ internal sealed class CertifiedWalk(
         return true;
     }
 
-    /// <summary>この位置のテストが通る未決の変異を一つずつ走らせる。worker を作り直すなら偽</summary>
+    /// <summary>この位置の単位が通る未決の変異を一つずつ走らせる。worker を作り直すなら偽</summary>
     private async Task<bool> MutantsAsync(int position, CancellationToken cancellation)
     {
-        var test = basis.Order[position];
-        var testId = basis.Roster.Id(test);
+        var unit = basis.Units[position];
+        var testIds = Ids(unit);
         foreach (var plan in ledger.Pending(position))
         {
-            var request = new WorkerRequest.Step(testId, plan.MutantId.Value, HitLimits.For(basis.Roster, [test]), Observe: true);
-            var exchange = await Active.SendAsync(request, Deadline(test), cancellation).ConfigureAwait(false);
+            var request = new WorkerRequest.Step(testIds, plan.MutantId.Value, HitLimits.For(basis.Roster, unit), Observe: true);
+            var exchange = await Active.SendAsync(request, Deadline(unit), cancellation).ConfigureAwait(false);
             if (cancellation.IsCancellationRequested)
             {
                 return true;
@@ -136,7 +136,7 @@ internal sealed class CertifiedWalk(
                 return false;
             }
 
-            settle(plan, ledger.Observe(plan.MutantId, position, testId, stepped));
+            settle(plan, ledger.Observe(plan.MutantId, position, testIds, stepped));
             if (stepped.Changes.Count > 0)
             {
                 Restart();
@@ -147,11 +147,11 @@ internal sealed class CertifiedWalk(
         return true;
     }
 
-    /// <summary>この位置のテストの不活性の実行。成功しなければ順をたどれないので不在</summary>
+    /// <summary>この位置の単位の不活性の実行。全テストが成功しなければ順をたどれないので不在</summary>
     private async Task<WorkerResponse.Stepped?> InertAsync(int position, bool observe, CancellationToken cancellation)
     {
-        var test = basis.Order[position];
-        var exchange = await Active.SendAsync(new WorkerRequest.Step(basis.Roster.Id(test), Observe: observe), Deadline(test), cancellation)
+        var unit = basis.Units[position];
+        var exchange = await Active.SendAsync(new WorkerRequest.Step(Ids(unit), Observe: observe), Deadline(unit), cancellation)
             .ConfigureAwait(false);
         return exchange is { EvidenceFailure: null, Response: WorkerResponse.Stepped { Outcome: WorkerContract.OutcomeSurvived } stepped } ? stepped : null;
     }
@@ -190,8 +190,11 @@ internal sealed class CertifiedWalk(
         scratch = null;
     }
 
-    /// <summary>一テストの実行を待つ上限</summary>
-    private TimeSpan Deadline(TestIndex test) => deadlines.For(MutantScheduler.TimeBudget(basis.Tests[test.Value].BaselineMs));
+    /// <summary>一単位の実行を待つ上限。単位のテストの所要時間の和から決める</summary>
+    private TimeSpan Deadline(IReadOnlyList<TestIndex> unit) => deadlines.For(MutantScheduler.TimeBudget(unit.Sum(test => basis.Tests[test.Value].BaselineMs)));
+
+    /// <summary>単位のテストの一意識別子</summary>
+    private string[] Ids(IReadOnlyList<TestIndex> unit) => [.. unit.Select(basis.Roster.Id)];
 
     /// <summary>開いている worker。開く前に使えば状態の誤り</summary>
     private WorkerClient Active => client ?? throw new InvalidOperationException("the walk has no open worker");

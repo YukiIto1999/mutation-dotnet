@@ -102,7 +102,7 @@ WorkerResponse Open(WorkerRequest.Init init)
     return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
     {
         SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
-        SupportsStep = host is XunitTestHost && !init.Original,
+        SupportsStep = !init.Original,
     };
 }
 

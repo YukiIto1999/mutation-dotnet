@@ -27,8 +27,8 @@ public sealed partial class XunitTestHost : ITestHost
     /// <summary>テスト境界で被覆や予算を帰属させる実行の直列設定</summary>
     private readonly ITestFrameworkExecutionOptions serialOptions;
 
-    /// <summary>一件ずつの実行で照合する process の状態の基準</summary>
-    private readonly WalkState walk;
+    /// <summary>証明付き共有実行の単位の実行。xUnit v2 の単位はテスト一件</summary>
+    private readonly UnitWalk units;
 
     /// <summary>切替コードのない元の assembly を使う対照か</summary>
     private readonly bool original;
@@ -52,7 +52,7 @@ public sealed partial class XunitTestHost : ITestHost
         serialOptions.SetValue("xunit.execution.DisableParallelization", true);
         serialOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
         serialOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
-        this.walk = walk;
+        units = new UnitWalk(accessor, walk, Serial);
         this.original = original;
     }
 
@@ -110,7 +110,7 @@ public sealed partial class XunitTestHost : ITestHost
         accessor.Activate(-1, long.MaxValue);
         var response = ledger.Response();
         return request.RecordOrder && response is WorkerResponse.Baselined recorded
-            ? recorded with { ExecutionOrder = recorder.Order, SharedFixtureTests = SharedFixture(testIds) }
+            ? recorded with { WalkUnits = recorder.Order.Select(id => (IReadOnlyList<string>)[id]).ToArray(), SharedFixtureTests = SharedFixture(testIds) }
             : response;
     }
 

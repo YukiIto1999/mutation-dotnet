@@ -44,7 +44,9 @@ for mode in matrix first-failure; do
   fi
   scans=("$ROSTER_TRACE/scanned/"*); runs=("$ROSTER_TRACE/ran/"*)
   # Each policy verifies discovery inside the active run, even if the mutant creates the first failure.
-  [[ ${#scans[@]} == 4 && ${#runs[@]} == 3 ]]
+  # Without the matrix, the serial walk control and the walk worker each add a worker and its discovery child.
+  if [[ $mode == matrix ]]; then expected='4 3'; else expected='8 5'; fi
+  [[ "${#scans[@]} ${#runs[@]}" == "$expected" ]]
 done
 echo 'ok: both strict policies rejected the additional active UID; the full matrix used a single traversal per inactive/active worker'
 
@@ -98,7 +100,8 @@ dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
   --mode strict --output "$out/killer"
 jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and (.[0].killedBy | length==1)' \
   "$out/killer/reports/mutation-report.json" >/dev/null
-scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 4 ]]
+# The serial walk control and the walk worker each add a worker and its discovery child; the mutant adds no discovery.
+scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 8 ]]
 echo 'ok: first-failure used the pre-filter roster and attributed the actual failure without a separate mutant discovery'
 
 cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'

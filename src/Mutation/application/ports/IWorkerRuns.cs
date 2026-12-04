@@ -17,12 +17,14 @@ public interface IWorkerRuns
     /// <param name="launch">worker の起動情報。Original は単体ソースだけの対象で元の名簿を観測する指定</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>
     /// <param name="mode">strict では fixture を分割しない対照。review では選択に使うテストごとの被覆観測</param>
+    /// <param name="walk">strict で証明付き共有実行の根拠になる直列の対照も観測するか。検出行列を求める走行では使わないので観測しない</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら worker を止める</param>
     /// <returns>成功なら基準実行の観測、失敗なら理由。取り消しで止めた場合も失敗</returns>
     Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,
         VerificationMode mode,
+        bool walk,
         CancellationToken cancellation
     );
 

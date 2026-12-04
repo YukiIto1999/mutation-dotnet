@@ -21,6 +21,13 @@ public sealed partial class PlatformTestHost
         {
             return refusal;
         }
+
+        if (request.RecordOrder)
+        {
+            return request.AttributeCoverage
+                ? units.Baseline(WalkUnits(testIds, byId), id => byId[id].DisplayName, Shared(testIds, byId))
+                : new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
+        }
         if (!request.AttributeCoverage && request.RequireFullRoster)
         {
             return FullBaseline(testIds, testIds.Select(id => byId[id]).ToArray());

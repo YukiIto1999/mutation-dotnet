@@ -26,7 +26,7 @@ public sealed partial class MutantSchedulerFacts
             new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(5)] = Order(0) }
         );
         var profile = Profile(Passing(3), batch);
-        profile = profile with { Walk = new WalkBasis(Order(2, 0, 1), serial, profile.Roster, profile.Tests, new HashSet<TestIndex> { new(1) }) };
+        profile = profile with { Walk = new WalkBasis([[new(2)], [new(0)], [new(1)]], serial, profile.Roster, profile.Tests, new HashSet<TestIndex> { new(1) }) };
 
         var outcome = Plan(mutants, profile, Strict);
 

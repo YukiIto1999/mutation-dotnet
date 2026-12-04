@@ -210,6 +210,7 @@ public sealed partial class VerifyMutantsResumeFacts
             WorkerLaunchPlan launch,
             int concurrency,
             VerificationMode mode,
+            bool walk,
             CancellationToken cancellation
         ) => throw new NotSupportedException();
 

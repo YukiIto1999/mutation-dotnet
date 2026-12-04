@@ -177,6 +177,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         WorkerLaunchPlan launch,
         int concurrency,
         VerificationMode mode,
+        bool walk,
         CancellationToken cancellation
     )
     {

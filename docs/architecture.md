@@ -165,16 +165,18 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 
 `domain/services/MutantScheduler.cs` は、直列の対照の無い `strict` では、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
 
-証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを一件ずつ直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
-テストを始めた順、テストごとの被覆、static 初期化中とテストの外の到達、class か collection の fixture を共有するテストを `WalkBasis` に記録する。
-直列では全テストが成功しない場合と、一件ずつの実行を持たないホスト (xUnit v2 以外) では記録せず、上の規則に戻る。
-`domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・テストの外で到達した変異、fixture を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを直列の順に並べる。検出行列にはこの実行形を使わない。
-`infrastructure/workers/CertifiedWalk.cs` は一つの worker で順をたどる。被覆テストの位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
-変わらなければ変異ごとに `step` で被覆テストだけを走らせ、失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、全ての被覆テストで成功すれば生存とする。
-戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。不活性のテストが失敗すれば順をたどれないので、未決の変異を全て隔離に回す。判定の規則は `WalkLedger.cs` にある。
+証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを単位ごとに直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
+単位は xUnit v2 ではテスト一件、VSTest adapter (NUnit、MSTest) では test class、MTP では TUnit なら test class (`--maximum-parallel-tests 1` で session の中を直列にする)、ほかの基盤ではテスト一件である。単位ごとに一回の実行要求 (xUnit の `RunTests`、VSTest の executor 呼び出し、MTP の session) で走らせる。
+単位を走らせた順、テストごとの被覆 (単位の中のテストの外の到達は単位の全テストに帰属させる)、static 初期化中と単位の外の到達、単位の外の fixture や hook を共有するテストを `WalkBasis` に記録する。単位の外を共有するのは、xUnit の class か collection の fixture、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly か test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class のテストである。worker の判別は `walking/UnitWalk.cs`、`vstest/VstestUnits.cs`、`platform/PlatformUnits.cs` にある。
+直列では全テストが成功しない場合と、単位ごとの実行を持たないホストでは記録せず、上の規則に戻る。
+`domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・単位の外で到達した変異、単位の外を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを単位の順に並べる。検出行列にはこの実行形を使わない。
+`infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
+変わらなければ変異ごとに `step` で被覆する単位を走らせ、単位のテストの失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、被覆する全ての単位で成功すれば生存とする。
+戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。不活性の単位が失敗すれば順をたどれないので、未決の変異を全て隔離に回す。判定の規則は `WalkLedger.cs` にある。
+`--strict-concurrency N` で 2 以上を指定したときだけ、計画を被覆テストの数で均した N 組に分け、組ごとの worker が全ての単位をたどる (`TestingOrchestratorWalk.cs`)。新規 process の検査も N lane になる。
 状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
-テスト実行の基盤の assembly と compiler の cache は根にしない。テスト assembly だけが使う第三者の library の変化と、変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
-振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh` が固定する。
+テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
 以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
 要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。

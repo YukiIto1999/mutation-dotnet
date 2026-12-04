@@ -31,7 +31,7 @@ public sealed class TestingOrchestratorWalkFacts
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(2, 0, 1), Certified(1, 0), Certified(2, 2, 1));
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(2, 0, 1), 1, Certified(1, 0), Certified(2, 2, 1));
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
@@ -53,11 +53,50 @@ public sealed class TestingOrchestratorWalkFacts
             ScriptedWorkerRun.IsolatedAnswer(3, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), Certified(3, 1));
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(3, 1));
 
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([3]);
         await Assert.That(Steps(execution)).DoesNotContain("observe:3:W.B");
+    }
+
+    /// <summary>複数のテストを持つ単位を一歩で走らせ、単位の後のテストの失敗も検出にし、同じ単位の被覆テストで歩を重ねないこと</summary>
+    [Test]
+    public async Task A_class_unit_runs_its_tests_in_one_step_and_reports_the_failing_member()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(4, "W.A,W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B")),
+            Step(5, "W.C", Stepped(WorkerContract.OutcomeSurvived))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Units([0, 1], [2]), 1, Certified(4, 0, 1), Certified(5, 2));
+
+        await Assert.That(execution.Verdict(4)).IsEqualTo(new MutantVerdict.Killed("W.B"));
+        await Assert.That(execution.Verdict(5)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(Steps(execution)).IsEquivalentTo(
+            ["observe:-1:W.A,W.B", "observe:4:W.A,W.B", "observe:-1:W.C", "observe:5:W.C"],
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    /// <summary>walker を複数にしても、計画を分けた各 walker が全ての単位をたどり、それぞれの変異を確定すること</summary>
+    [Test]
+    public async Task Parallel_walkers_each_walk_the_whole_order_for_their_own_mutants()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(7, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
+            Step(8, "W.C", Stepped(WorkerContract.OutcomeSurvived))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 2, Certified(7, 0), Certified(8, 2));
+
+        await Assert.That(execution.Verdict(7)).IsEqualTo(new MutantVerdict.Killed("W.A"));
+        await Assert.That(execution.Verdict(8)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.IsolatedRuns()).IsEmpty();
+        var walkers = execution.Calls.Where(call => call.Request == "step").GroupBy(call => call.Pid).ToArray();
+        await Assert.That(walkers.Length).IsEqualTo(2);
+        await Assert.That(walkers.All(walker => walker.Count(call => call.MutantId == -1) == 3)).IsTrue();
     }
 
     /// <summary>状態を戻さない変異を新規 process に回し、worker を作り直して同じ位置からたどり直し、その位置で成功を確かめた変異を繰り返さないこと</summary>
@@ -72,7 +111,7 @@ public sealed class TestingOrchestratorWalkFacts
             ScriptedWorkerRun.IsolatedAnswer(4, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 2, 1, true))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), Certified(5, 0, 1), Certified(4, 0));
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(5, 0, 1), Certified(4, 0));
 
         await Assert.That(execution.Verdict(4)).IsEqualTo(new MutantVerdict.Killed("W.B"));
         await Assert.That(execution.Verdict(5)).IsEqualTo(new MutantVerdict.Survived());
@@ -95,7 +134,7 @@ public sealed class TestingOrchestratorWalkFacts
             ScriptedWorkerRun.IsolatedAnswer(6, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), Certified(6, 1));
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(6, 1));
 
         await Assert.That(execution.Verdict(6)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([6]);
@@ -113,9 +152,12 @@ public sealed class TestingOrchestratorWalkFacts
         new(new MutantId(mutantId), new MutantExecution.Certified(
             observers.Select(i => new TestIndex(i)).ToArray(), new MutantExecution.Isolated([new(0), new(1), new(2)], BudgetMs)));
 
-    /// <summary>名簿の連番で順を指す直列の対照の観測</summary>
-    private static WalkBasis Walk(params int[] order) =>
-        new(order.Select(i => new TestIndex(i)).ToArray(),
+    /// <summary>名簿の連番で順を指す、テスト一件ずつの単位の直列の対照の観測</summary>
+    private static WalkBasis Walk(params int[] order) => Units([.. order.Select(i => new[] { i })]);
+
+    /// <summary>名簿の連番の組で単位の順を指す直列の対照の観測</summary>
+    private static WalkBasis Units(params int[][] units) =>
+        new([.. units.Select(unit => (IReadOnlyList<TestIndex>)[.. unit.Select(i => new TestIndex(i))])],
             new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null),
             Roster,
             Ids.Select((id, i) => new TestCaseInfo(new TestIndex(i), id, 1, true, id)).ToArray(),
@@ -126,5 +168,5 @@ public sealed class TestingOrchestratorWalkFacts
         execution.Calls.Where(call => call.Request == "step").Select(Describe).ToArray();
 
     /// <summary>一件の step の記述</summary>
-    private static string Describe(WorkerCall call) => $"{call.Mode}:{call.MutantId}:{call.TestIds[0]}";
+    private static string Describe(WorkerCall call) => $"{call.Mode}:{call.MutantId}:{string.Join(",", call.TestIds)}";
 }

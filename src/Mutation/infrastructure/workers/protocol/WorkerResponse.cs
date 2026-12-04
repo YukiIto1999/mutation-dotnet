@@ -46,10 +46,11 @@ public abstract record WorkerResponse
     public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient, double? BatchMs = null)
         : WorkerResponse
     {
-        /// <summary>直列の実行でテストを始めた順の一意識別子。順の記録を求めた対照だけ</summary>
-        public IReadOnlyList<string>? ExecutionOrder { get; init; }
+        /// <summary>証明付き共有実行の単位を直列の実行で走らせた順。順の記録を求めた対照だけ</summary>
+        /// <remarks>xUnit v2 はテスト一件ずつ、VSTest と MTP は test class ごとの単位で、単位の中は対照と同じ並び</remarks>
+        public IReadOnlyList<IReadOnlyList<string>>? WalkUnits { get; init; }
 
-        /// <summary>class か collection の fixture をほかのテストと共有するテストの一意識別子。順の記録を求めた対照だけ</summary>
+        /// <summary>単位の外の fixture や hook をほかのテストと共有するテストの一意識別子。順の記録を求めた対照だけ</summary>
         public IReadOnlyList<string>? SharedFixtureTests { get; init; }
     }
 
@@ -80,13 +81,13 @@ public abstract record WorkerResponse
         public Guid? MatrixRunId { get; init; }
     }
 
-    /// <summary>step に応える一テストの実行と状態の照合の結果</summary>
+    /// <summary>step に応える一単位の実行と状態の照合の結果</summary>
     /// <remarks>
     /// 不活性の実行では、照合の基準を実行前の状態とし、実行後の状態を次の基準にする。変異の実行では、基準のまま実行後の状態と比べる
-    /// テスト assembly だけが使う第三者の library の変化と、変異 assembly が使い得る library の根が null から値を得た変化は、初期化とみなして基準に取り込み Changes に含めない
+    /// テスト assembly だけが使う第三者の library は照合せず、変異 assembly が使い得る library の根が null から値を得た変化は、初期化とみなして基準に取り込み Changes に含めない
     /// </remarks>
     /// <param name="Outcome">結末。killed / survived / hitlimit</param>
-    /// <param name="Ms">テストの実行の所要時間</param>
+    /// <param name="Ms">単位の実行の所要時間</param>
     /// <param name="Reached">活性の変異の枝へ実行が一度でも入ったか</param>
     /// <param name="FailedTestIds">失敗したテストの一意識別子</param>
     /// <param name="Changes">基準から変わった状態の根の名前。照合を求めなかった実行では空</param>
