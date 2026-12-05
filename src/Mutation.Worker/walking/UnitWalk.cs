@@ -7,12 +7,19 @@ namespace Mutation.Worker;
 /// <remarks>
 /// 単位は xUnit v2 ではテスト一件、VSTest と MTP では test class で、単位のテストは一回の実行要求で直列に走る
 /// 直列の対照と各歩は同じ単位で走らせるので、単位の中の fixture と hook の寿命は対照と揃う
+/// TUnit は初回の実行要求で console の差し替えや trace の listener の追加をし、test class ごとの発見と data source の列挙を process で一度だけ行う。
+/// そこで、テストを一件も走らせない実行で基盤を整えてから最初の状態を採り、直列の対照ではテストの文脈の外の到達をテストの外の到達にする。
+/// 列挙は変異の下でやり直されないので、列挙の中で通る変異は証明できない
 /// </remarks>
 /// <param name="accessor">変異 assembly の切替クラスへの操作</param>
 /// <param name="walk">照合する process の状態の基準</param>
 /// <param name="execute">単位のテストを今の活性化のまま走らせた観測。引数は単位、最初の失敗で打ち切るか、テストの開始ごとの処理</param>
-internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IReadOnlyList<string>, bool, Action?, RunObservation> execute)
+/// <param name="hooks">発見を process で一度だけするテスト基盤の手段。それ以外のホストでは不在</param>
+internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IReadOnlyList<string>, bool, Action?, RunObservation> execute, UnitHooks? hooks = null)
 {
+    /// <summary>この process でテスト基盤への実行要求を一度でも出したか</summary>
+    private bool started;
+
     /// <summary>一つの単位を今の process の状態から走らせ、照合の指定に従って状態を比べる</summary>
     /// <param name="request">単位と変異と照合の指定</param>
     /// <param name="known">発見したテストの一意識別子か</param>
@@ -36,9 +43,15 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
                 return new WorkerResponse.Failed("the reference state was not observed before the mutant step");
             }
 
+            if (!started && hooks is not null && !hooks.Prime())
+            {
+                return new WorkerResponse.Failed("the test platform could not be started without running a test");
+            }
+
             walk.Capture();
         }
 
+        started = true;
         var stopwatch = Stopwatch.StartNew();
         accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
         var observation = execute(request.TestIds, true, null);
@@ -56,7 +69,8 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
 
     /// <summary>単位ごとに一回ずつ直列に走らせた不活性の対照</summary>
     /// <remarks>
-    /// 単位の実行中の到達は、テストの境界の外 (class の初期化など) も含めて単位の全テストに帰属させる。単位の外の到達だけをテストの外の到達にする
+    /// 単位の実行中の到達は、テストの境界の外 (class の初期化など) も含めて単位の全テストに帰属させる。単位の外の到達だけをテストの外の到達にする。
+    /// ただし発見を process で一度だけするテスト基盤では、単位の実行中でもテストの文脈の外の到達をテストの外の到達にする
     /// probe 回数は単位の中のテスト一件あたりの最大を単位の先頭のテストに持たせ、上限の算出に使わせる
     /// </remarks>
     /// <param name="units">走らせる順の単位</param>
@@ -66,6 +80,17 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     internal WorkerResponse Baseline(IReadOnlyList<IReadOnlyList<string>> units, Func<string, string> name, IReadOnlyList<string> shared)
     {
         accessor.StartCoverage();
+        if (hooks is not null && (hooks.Owner is null || accessor.ObserveHits is null))
+        {
+            return new WorkerResponse.Failed("the test platform discovers once per process, but hits outside tests cannot be told apart from test hits");
+        }
+
+        if (!started && hooks is not null && !hooks.Prime())
+        {
+            return new WorkerResponse.Failed("the test platform could not be started without running a test");
+        }
+
+        started = true;
         var ambient = new HashSet<int>();
         var results = new List<WorkerTestResult>();
         try
@@ -92,11 +117,26 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     }
 
     /// <summary>一つの単位の不活性の実行と、単位の全テストへの観測の帰属。全テストの成功を観測できなければ不在</summary>
+    /// <remarks>テストの持ち主を読める基盤では、テストの外の hit と static 初期化中の hit を、どの単位からも確かめられない到達として ambient に加える</remarks>
     private WorkerTestResult[]? Control(IReadOnlyList<string> unit, Func<string, string> name, HashSet<int> ambient)
     {
         long peak = 0;
+        var inside = new TUnitRoster.ContextHits();
+        var outside = new TUnitRoster.ContextHits();
+        var owner = hooks?.Owner;
+        var observe = owner is null ? null : accessor.ObserveHits;
+        observe?.Invoke((site, inStatic) => (owner!() is null ? outside : inside).Record(site, inStatic));
         var stopwatch = Stopwatch.StartNew();
-        var observation = execute(unit, false, () => peak = Math.Max(peak, accessor.TakeHitCount()));
+        RunObservation observation;
+        try
+        {
+            observation = execute(unit, false, () => peak = Math.Max(peak, accessor.TakeHitCount()));
+        }
+        finally
+        {
+            observe?.Invoke(null);
+        }
+
         var ms = stopwatch.Elapsed.TotalMilliseconds;
         peak = Math.Max(peak, accessor.TakeHitCount());
         if (RunOutcomes.Settle(observation, ms, false) is not WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeSurvived })
@@ -104,9 +144,13 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
             return null;
         }
 
-        var hits = accessor.DrainHits();
-        var statics = accessor.DrainStaticHits();
+        var (insideHits, insideStatics, insideProbes) = inside.Snapshot();
+        var (outsideHits, outsideStatics, outsideProbes) = outside.Snapshot();
+        int[] hits = [.. accessor.DrainHits().Union(insideHits).Union(outsideHits)];
+        int[] statics = [.. accessor.DrainStaticHits().Union(insideStatics).Union(outsideStatics)];
+        peak = Math.Max(peak, insideProbes + outsideProbes);
         ambient.UnionWith(statics);
+        ambient.UnionWith(outsideHits);
         return unit.Select((id, i) => new WorkerTestResult(id, name(id), ms / unit.Count, true, hits, i == 0 ? peak : 0, statics,
             WorkerContract.StatusPassed)).ToArray();
     }
@@ -123,3 +167,8 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         return request.MutantId < 0 ? walk.Advance() : walk.Compare();
     }
 }
+
+/// <summary>初回の実行要求で基盤を整え、test class ごとの発見と data source の列挙を process で一度だけするテスト基盤の、証明付き共有実行の手段</summary>
+/// <param name="Prime">テストを一件も走らせずに基盤を整える実行。整えられれば真</param>
+/// <param name="Owner">今の非同期文脈で走っているテストの一意識別子。テストの外では不在。読めない基盤では不在</param>
+internal sealed record UnitHooks(Func<bool> Prime, Func<string?>? Owner);

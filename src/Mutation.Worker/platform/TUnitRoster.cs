@@ -164,5 +164,11 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
                 if (statics is not null) ambient.UnionWith(statics);
             }
         }
+
+        public (int[] Hits, int[] Statics, long Probes) Snapshot()
+        {
+            lock (gate)
+                return (hits?.ToArray() ?? [], statics?.ToArray() ?? [], probes);
+        }
     }
 }

@@ -171,6 +171,9 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを単位ごとに直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
 単位は xUnit v2 ではテスト一件、VSTest adapter (NUnit、MSTest) では test class、MTP では TUnit なら test class (`--maximum-parallel-tests 1` で session の中を直列にする)、ほかの基盤ではテスト一件である。単位ごとに一回の実行要求 (xUnit の `RunTests`、VSTest の executor 呼び出し、MTP の session) で走らせる。
 単位を走らせた順、テストごとの被覆 (単位の中のテストの外の到達は単位の全テストに帰属させる)、static 初期化中と単位の外の到達、単位の外の fixture や hook を共有するテストを `WalkBasis` に記録する。単位の外を共有するのは、xUnit の class か collection の fixture、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly か test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class のテストである。worker の判別は `walking/UnitWalk.cs`、`vstest/VstestUnits.cs`、`platform/PlatformUnits.cs` にある。
+TUnit は test class ごとの発見と data source の列挙を process で一度だけ行い、最初の session で console と trace の listener を差し替える。そこで worker は、直列の対照と順をたどる worker のどちらでも、状態の指紋を採る前にどのテストにも当たらない UID を一つ要求した session を走らせ、基盤を整える (`PlatformUnits.Prime`)。この session がテストを走らせたり通知や異常を出したりすれば、その worker は順をたどらない。
+直列の対照では、TUnit の `TestContext.Current` の UID で hit の持ち主を読む。持ち主の無い hit (data source の列挙や、実行文脈を引き継がない thread など、テストの実行文脈の外の hit) は単位の外の到達とし、その変異を証明に使わない。持ち主を読めない版の TUnit では記録せず、上の規則に戻る。
+VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の指紋が見ない worker 専用の directory (`MUTATION_RUNNER_DIRECTORY`) に向ける。MSTest が最初の実行で作る結果の directory を、テストの残した状態と区別するためである。
 直列では全テストが成功しない場合と、単位ごとの実行を持たないホストでは記録せず、上の規則に戻る。
 `domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・単位の外で到達した変異、単位の外を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを単位の順に並べる。検出行列にはこの実行形を使わない。
 `infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。

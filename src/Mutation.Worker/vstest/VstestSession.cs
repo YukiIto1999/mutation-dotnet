@@ -7,12 +7,23 @@ namespace Mutation.Worker;
 /// <summary>VSTest adapter へ渡す文脈の一式。framework 内並列は無効の形</summary>
 public static class VstestSession
 {
-    /// <summary>framework 内並列を無効にする固定 run settings</summary>
-    private const string NoParallelSettingsXml = """
+    /// <summary>adapter の実行 directory と結果 directory を置く場所を CLI が伝える環境変数</summary>
+    /// <remarks>
+    /// 証明付き共有実行は一時 directory の一覧を状態として見張るので、adapter が実行の要求ごとに作る結果 directory をその外に置く。
+    /// 指定が無ければ adapter の既定に任せる
+    /// </remarks>
+    public const string RunDirectoryVariable = "MUTATION_RUNNER_DIRECTORY";
+
+    /// <summary>CLI が伝えた adapter の実行 directory。無ければ不在</summary>
+    private static readonly string? RunDirectory = Environment.GetEnvironmentVariable(RunDirectoryVariable) is { Length: > 0 } directory ? directory : null;
+
+    /// <summary>framework 内並列を無効にする固定 run settings。実行 directory の指定があれば結果 directory もそこに置く</summary>
+    private static readonly string NoParallelSettingsXml = $"""
         <RunSettings>
           <RunConfiguration>
             <DisableParallelization>true</DisableParallelization>
             <MaxCpuCount>1</MaxCpuCount>
+            {(RunDirectory is null ? "" : $"<ResultsDirectory>{System.Security.SecurityElement.Escape(RunDirectory)}</ResultsDirectory>")}
           </RunConfiguration>
           <NUnit>
             <NumberOfTestWorkers>0</NumberOfTestWorkers>
@@ -64,7 +75,7 @@ public static class VstestSession
         public bool IsBeingDebugged => false;
 
         /// <inheritdoc />
-        public string? TestRunDirectory => null;
+        public string? TestRunDirectory => RunDirectory;
 
         /// <inheritdoc />
         public string? SolutionDirectory => null;

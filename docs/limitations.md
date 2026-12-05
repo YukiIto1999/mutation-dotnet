@@ -55,6 +55,8 @@ README の制約事項に加えて、source から確かめられるものを置
   - テスト assembly だけが使う第三者の library (assertion や mock の library、テスト基盤) の状態は照合しない。変異 assembly が使い得る library は、null の static field が値を得た変化だけを初期化とみなす。
   - 単位の外の fixture や hook を共有するテストが通る変異は、単位ごとの実行で fixture や hook を作り直すので証明に使わず、全名簿の隔離で検査する。対象は xUnit の class・collection fixture、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly・test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class である。判別は属性の名前で行い、同じ働きをする独自の仕組みは見逃す。並列でしか成功しないテストがあると直列の対照が失敗し、その対象では全名簿の隔離に戻る。
   - TUnit の単位は `--maximum-parallel-tests 1` を付けた session で直列に走らせる。test class が分からないテストは一件ずつの session で走らせる。
+  - TUnit は data source の列挙を process で一度だけ行うので、worker はどのテストにも当たらない UID を要求した session で基盤を整えてから状態の指紋を採る。直列の対照で `TestContext.Current` の外に到達した変異は証明に使わない。テストの実行文脈を引き継いだ別の task がテストの終了後も走り続けると、その到達は終わったテストのものとして数える。
+  - VSTest adapter の結果の directory は worker 専用の directory に向け、状態の指紋では見ない。テストがその directory に書いた file は照合しない。
   - 並列の一括対照と直列の対照のどちらでも通らなかった変異は、走らせずに `NoCoverage` にする。
   所在は `Mutation/infrastructure/workers/CertifiedWalk.cs`、`WalkLedger.cs`、`Mutation.Worker/walking/` である。
   `--mode review` は共有 worker と被覆による選択を許す。変異に到達しなかった検出・生存は新規 process で確かめ直すが、到達していても以前の static 状態により判定が変わることはある。

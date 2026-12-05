@@ -69,7 +69,7 @@ public sealed partial class PlatformTestHost : ITestHost
             .. flavor.CommonArguments,
         ];
         serialArguments = flavor.SerialArguments is { } serial ? [.. commonArguments, .. serial] : null;
-        units = new UnitWalk(accessor, walk, Unit);
+        units = new UnitWalk(accessor, walk, Unit, flavor.DiscoversOncePerProcess ? new UnitHooks(Prime, nativeRoster?.BindOwner()) : null);
     }
 
     /// <summary>assembly の読込先の差し替えと実行体の入口の取得によるホストの開設</summary>

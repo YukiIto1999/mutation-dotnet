@@ -157,10 +157,18 @@ internal sealed class CertifiedWalk(
     }
 
     /// <summary>専用の一時 directory を与えた worker の起動と初期化</summary>
+    /// <remarks>
+    /// 一時 directory は見張る書き込み先にする。VSTest adapter が実行の要求ごとに作る結果 directory は、見張らない兄弟の directory に置かせる
+    /// </remarks>
     private async Task<bool> OpenAsync(CancellationToken cancellation)
     {
         scratch = Directory.CreateTempSubdirectory("mutation-walk-");
-        var environment = new Dictionary<string, string> { ["TMPDIR"] = scratch.FullName, ["MUTATION_WALK_WATCH"] = scratch.FullName };
+        var temporary = scratch.CreateSubdirectory("tmp").FullName;
+        var runner = scratch.CreateSubdirectory("runner").FullName;
+        var environment = new Dictionary<string, string>
+        {
+            ["TMPDIR"] = temporary, ["MUTATION_WALK_WATCH"] = temporary, ["MUTATION_RUNNER_DIRECTORY"] = runner,
+        };
         client = await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false);
         var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
         return init is { EvidenceFailure: null, Response: WorkerResponse.Opened { SupportsStep: true } };

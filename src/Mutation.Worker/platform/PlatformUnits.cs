@@ -54,6 +54,18 @@ public sealed partial class PlatformTestHost
         return observation;
     }
 
+    /// <summary>
+    /// どのテストにも当たらない UID だけを選ぶ session。TUnit が初回の session で行う console の差し替えや trace の listener の追加を、
+    /// 最初の状態の採取より前に済ませる
+    /// </summary>
+    /// <remarks>どの class にも当たらない UID を一つ選ぶので、どの test class の発見も data source の列挙もしない</remarks>
+    /// <returns>テストを一件も走らせず、異常なく終わったか</returns>
+    private bool Prime()
+    {
+        var run = Session([new DiscoveredTest("mutation-dotnet/prime/no-test", "mutation-dotnet prime")], false, arguments: serialArguments ?? commonArguments);
+        return run is { Stuck: false, Faults.Count: 0, Events.Count: 0 };
+    }
+
     /// <summary>server mode の実行状態一件の観測への記録</summary>
     /// <remarks>timed-out はテスト単位の時間予算の超過なので probe 上限超過と同じ扱いにする。canceled は結果を得られなかったものとして開始だけを残す</remarks>
     private static void Observe(RunObservation observation, PlatformEvent platformEvent, bool tripped)
