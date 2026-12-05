@@ -71,6 +71,30 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(staticHits.Length).IsEqualTo(1);
     }
 
+    /// <summary>static 初期化子の計装は値を delegate に移さず、初期化中の reflection が見る呼び出し元を元の初期化のまま保つこと</summary>
+    [Test]
+    public async Task Tracked_initializers_keep_their_containing_method()
+    {
+        var source = """
+            namespace Sample;
+
+            public static class Origin
+            {
+                public static readonly string Initializer = Name(System.Reflection.MethodBase.GetCurrentMethod()!.Name, 2 + 3);
+
+                private static string Name(string method, int seed) => method;
+            }
+            """;
+        var (assembly, _) = Snippet.EmitWithSchemata(source, trackStatic: true);
+        var control = assembly.GetType("MutationInjected.MutantSwitch")!;
+        control.GetMethod("StartCoverage")!.Invoke(null, []);
+        var initializer = assembly.GetType("Sample.Origin")!.GetField("Initializer")!.GetValue(null);
+        var staticHits = (int[])control.GetMethod("DrainStaticHits")!.Invoke(null, [])!;
+        control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
+        await Assert.That(initializer).IsEqualTo(".cctor");
+        await Assert.That(staticHits).IsNotEmpty();
+    }
+
     /// <summary>同じ関数を初期化中と通常の呼び出しで通ったときの被覆を区別すること</summary>
     [Test]
     public async Task Expression_bodied_constructor_records_the_same_site_as_both_static_and_regular()

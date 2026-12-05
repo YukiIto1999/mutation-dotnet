@@ -61,6 +61,11 @@ public sealed class StaticContextRewriter : CSharpSyntaxRewriter
     ) => new StaticContextRewriter(initializerTypes, disabled).Visit(root) ?? root;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// 値の式を delegate に移さず、`CloseStatic&lt;T&gt;(OpenStatic(), 値)` の第二引数として static 初期化の中で評価する。
+    /// 引数は左から評価されるので、値の評価の間だけ初期化文脈に入り、初期化中の reflection が見る呼び出し元も元の初期化のまま。
+    /// 値の評価が例外で終われば文脈を出ないので、以後のその thread の hit は static とみなす
+    /// </remarks>
     public override SyntaxNode? VisitEqualsValueClause(EqualsValueClauseSyntax node)
     {
         var visited = (EqualsValueClauseSyntax)base.VisitEqualsValueClause(node)!;
@@ -70,11 +75,12 @@ public sealed class StaticContextRewriter : CSharpSyntaxRewriter
             return visited;
         }
 
-        var lambda = SyntaxFactory.ParenthesizedLambdaExpression(visited.Value);
-        var wrapped = SyntaxFactory.ParseExpression(
-            $"global::{MutantSwitchSource.TrackStaticInvocation}<{typeName}>({lambda.NormalizeWhitespace()})"
+        var close = (InvocationExpressionSyntax)SyntaxFactory.ParseExpression(
+            $"global::{MutantSwitchSource.CloseStaticInvocation}<{typeName}>(global::{MutantSwitchSource.OpenStaticInvocation}(), default!)"
         );
-        return visited.WithValue(wrapped);
+        var arguments = close.ArgumentList.Arguments;
+        var wrapped = close.WithArgumentList(close.ArgumentList.WithArguments(arguments.Replace(arguments[1], SyntaxFactory.Argument(visited.Value.WithoutTrivia()))));
+        return visited.WithValue(wrapped.WithTriviaFrom(visited.Value));
     }
 
     /// <inheritdoc />

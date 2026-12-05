@@ -88,7 +88,7 @@ public sealed class MutationSource(
                 selection,
                 changes,
                 impact,
-                execution.Mode == VerificationMode.Strict && value.TestRunner == NativeRunner.TestingPlatformApplication
+                execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
             ) { Subject = value.Sut, TestRunner = value.TestRunner }
         );
     }
@@ -104,7 +104,7 @@ public sealed class MutationSource(
     /// <param name="MutationSelection">変異対象の選別</param>
     /// <param name="Changes">解決済みの差分</param>
     /// <param name="Impact">変更の影響から選んだ候補の範囲</param>
-    /// <param name="AggregateCoverageOnly">全名簿の実行全体に対する到達の観測だけを使う指定</param>
+    /// <param name="AggregateCoverageOnly">全名簿の実行全体に対する到達の観測だけを使う指定。証明付き共有実行を使わない MTP 実行体の strict の検出行列だけが使う</param>
     private sealed record PreparedMutation(
         TargetProjects Request,
         string TestAssemblyPath,

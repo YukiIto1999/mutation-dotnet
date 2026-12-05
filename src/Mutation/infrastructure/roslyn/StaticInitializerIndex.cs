@@ -34,7 +34,7 @@ public static class StaticInitializerIndex
         return index;
     }
 
-    /// <summary>TrackStatic で包める式かの判定</summary>
+    /// <summary>CloseStatic の引数として評価できる式かの判定</summary>
     private static bool IsWrappableExpression(ExpressionSyntax expression) =>
         expression is not (InitializerExpressionSyntax or RefExpressionSyntax or ThrowExpressionSyntax)
         && expression.Kind() is not (SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression)

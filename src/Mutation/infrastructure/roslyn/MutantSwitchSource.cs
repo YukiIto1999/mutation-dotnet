@@ -26,8 +26,11 @@ public static class MutantSwitchSource
     /// <summary>schemata から呼ぶ活性判定の完全修飾名</summary>
     public const string IsActiveInvocation = Namespace + "." + ClassName + ".IsActive";
 
-    /// <summary>static 初期化子を包む追跡関数の完全修飾名</summary>
-    public const string TrackStaticInvocation = Namespace + "." + ClassName + ".TrackStatic";
+    /// <summary>static 初期化子の値の評価の前に呼ぶ、初期化文脈へ入る呼び出しの完全修飾名</summary>
+    public const string OpenStaticInvocation = Namespace + "." + ClassName + ".OpenStatic";
+
+    /// <summary>static 初期化子の値を受け取って初期化文脈から出る呼び出しの完全修飾名</summary>
+    public const string CloseStaticInvocation = Namespace + "." + ClassName + ".CloseStatic";
 
     /// <summary>static 初期化文脈へ入る呼び出しの完全修飾名</summary>
     public const string EnterStaticInvocation = Namespace + "." + ClassName + ".EnterStatic";
@@ -104,17 +107,16 @@ public static class MutantSwitchSource
                     staticDepth--;
                 }
 
-                public static T TrackStatic<T>(global::System.Func<T> initializer)
+                public static bool OpenStatic()
                 {
                     staticDepth++;
-                    try
-                    {
-                        return initializer();
-                    }
-                    finally
-                    {
-                        staticDepth--;
-                    }
+                    return true;
+                }
+
+                public static T CloseStatic<T>(bool opened, T value)
+                {
+                    staticDepth--;
+                    return value;
                 }
 
                 public static void Activate(int id, long limit)
