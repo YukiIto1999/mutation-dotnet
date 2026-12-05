@@ -31,4 +31,5 @@
                       GlobalPropertiesToRemove="TargetFramework" />
   </ItemGroup>
   <Import Project="../Mutation.Worker/MutationWorkerPayload.targets" />
+  <Import Project="../Mutation.CompilerProbe/MutationCompilerProbePayload.targets" />
 </Project>

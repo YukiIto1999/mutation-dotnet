@@ -84,6 +84,10 @@ check "flat worker test runner"    absent  "$(present xunit.runner.utility.netco
 check "flat vstest object model"   absent  "$(present Microsoft.VisualStudio.TestPlatform.ObjectModel.dll)"
 check "engine inside worker"       absent  "$(present worker/Mutation.dll)"
 check "compiler inside worker"     absent  "$(present worker/Microsoft.CodeAnalysis.dll)"
+check "compiler probe assembly"    present "$(present compiler/Mutation.CompilerProbe.dll)"
+check "compiler probe deps"        present "$(present compiler/Mutation.CompilerProbe.deps.json)"
+check "compiler probe runtimeconfig" present "$(present compiler/Mutation.CompilerProbe.runtimeconfig.json)"
+check "roslyn inside probe"        absent  "$(present compiler/Microsoft.CodeAnalysis.dll)"
 check "doc xml files"              0 "$(find "$tool_root" -name '*.xml' ! -name DotnetToolSettings.xml | wc -l | tr -d ' ')"
 check "test assemblies"            0 "$(find "$tool_root" \( -name 'Mutation.Tests*' -o -name 'Mutation.ScriptedWorker*' -o -name 'TUnit*' -o -name 'CsCheck*' \) | wc -l | tr -d ' ')"
 

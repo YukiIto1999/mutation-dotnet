@@ -44,9 +44,15 @@ internal static partial class CompilerBranches
     /// <summary>元の build の binlog からの、対象の csc の起動と source の file 名に触れた target と task の特定</summary>
     /// <param name="original">作業領域での元の build の成果</param>
     /// <returns>特定できた分岐の場所か、特定できない理由</returns>
-    internal static (CompilerSite? Site, string Reason) Locate(ReferenceBuild original)
+    internal static (CompilerSite? Site, string Reason) Locate(ReferenceBuild original) => Locate(original.BinlogPath, original.Sut);
+
+    /// <summary>build の binlog からの、対象の csc の起動と source の file 名に触れた target と task の特定</summary>
+    /// <param name="binlogPath">対象を compile した build の binlog</param>
+    /// <param name="sut">対象の csc の呼出し</param>
+    /// <returns>特定できた場所か、特定できない理由</returns>
+    internal static (CompilerSite? Site, string Reason) Locate(string binlogPath, CscInvocation sut)
     {
-        if (ReferenceCompilerErrors.Read(original.BinlogPath) is not { } build)
+        if (ReferenceCompilerErrors.Read(binlogPath) is not { } build)
         {
             return (null, "元の build の binlog を読めない");
         }
@@ -54,7 +60,7 @@ internal static partial class CompilerBranches
         var compilers = new List<(CompilerTask Task, CscInvocation Invocation, string? Compiler)>();
         build.VisitAllChildren<CompilerTask>(task =>
         {
-            if (BinlogCompilations.CompilerInvocationOf(task) is { } found && Same(found.Invocation, original.Sut))
+            if (BinlogCompilations.CompilerInvocationOf(task) is { } found && Same(found.Invocation, sut))
             {
                 compilers.Add((task, found.Invocation, found.Compiler));
             }

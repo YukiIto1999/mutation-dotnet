@@ -76,7 +76,7 @@ public sealed class ArchitectureFacts
     [Test]
     public async Task Project_roots_hold_only_entry_points()
     {
-        string[] roots = ["src/Mutation", "src/Mutation.Cli", "src/Mutation.Worker", "tests/Mutation.Tests"];
+        string[] roots = ["src/Mutation", "src/Mutation.Cli", "src/Mutation.Worker", "src/Mutation.CompilerProbe", "tests/Mutation.Tests"];
         var offending = roots
             .SelectMany(root => Directory.EnumerateFiles(RootedPath(root), "*.cs", SearchOption.TopDirectoryOnly))
             .Where(file => Path.GetFileName(file) != "Program.cs")

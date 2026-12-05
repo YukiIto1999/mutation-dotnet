@@ -7,7 +7,8 @@ public static partial class StrykerReport
     /// <summary>変異ごとに判定を確かめた方法の名前を引く表</summary>
     /// <remarks>
     /// `walk` は証明付き共有実行、`isolated` は新規 process の検査、`shared` は review の共有 worker で事前状態を確かめない検査、
-    /// `source` は単体ソースの build、`compiler` は一括コンパイルの拒否、`coverage` は対照のどちらも到達しなかったこと、
+    /// `probe` は対象を compile した build の csc と同じ compiler の検査器での拒否、`source` は単体ソースの build、
+    /// `compiler` は一括コンパイルの拒否、`coverage` は対照のどちらも到達しなかったこと、
     /// `inherited` は前回の保存からの継承。実行を伴う判定は、その変異を最初に判定した実行の形で表す
     /// </remarks>
     /// <param name="result">実行全体の確定結果</param>
@@ -26,6 +27,11 @@ public static partial class StrykerReport
         /// <returns>方法の名前か不在</returns>
         public string? Of(TargetResult target, Mutant mutant, MutantVerdict verdict)
         {
+            if (target.ProbeMutantIds?.Contains(mutant.Id) == true)
+            {
+                return "probe";
+            }
+
             if (target.SourceMutantIds?.Contains(mutant.Id) == true)
             {
                 return "source";

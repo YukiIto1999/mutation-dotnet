@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- 検査器は単独の package にせず、CLI の tool package の compiler/ に入る -->
+    <IsPackable>false</IsPackable>
+    <!-- 常に dotnet host が assembly を開いて起動する。apphost は要らない -->
+    <UseAppHost>false</UseAppHost>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 型だけを参照し、実行時は引数で渡された、記録された csc と同じ directory の Roslyn を読む -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Mutation/infrastructure/reference/probe/*.cs" LinkBase="protocol" />
+    <Compile Include="../Mutation/infrastructure/roslyn/GeneratorOptions.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/GeneratorExecution.cs" LinkBase="roslyn" />
+  </ItemGroup>
+
+  <!--
+    参照側の compiler/ へ置く file の組。MutationCompilerProbePayload.targets の ProjectReference が Build の後にこの target を呼ぶ
+    publish と同じ ComputeFilesToPublish の結果で、RelativePath は publish の出力での相対 path
+  -->
+  <Target Name="GetMutationCompilerProbePayload"
+          DependsOnTargets="ComputeFilesToPublish"
+          Returns="@(_MutationCompilerProbePayload)">
+    <ItemGroup>
+      <_MutationCompilerProbePayload Include="@(ResolvedFileToPublish->'%(FullPath)')">
+        <MutationCompilerProbeFile>true</MutationCompilerProbeFile>
+      </_MutationCompilerProbePayload>
+    </ItemGroup>
+  </Target>
+</Project>

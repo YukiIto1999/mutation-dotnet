@@ -34,7 +34,7 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
         }
 
         var inspection = locations.FromBuild(binlogPath, captureWorkDirectory);
-        var located = Locate(inspection, projects);
+        var located = Locate(inspection, projects, binlogPath);
         var missing = projects
             .Where(project => NeedsRebuild(located[project]))
             .ToArray();
@@ -53,7 +53,7 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
             }
 
             var retry = locations.FromBuild(refreshedPath, captureWorkDirectory, inspection.Refresh);
-            var current = Locate(retry, missing);
+            var current = Locate(retry, missing, refreshedPath);
             if (retry.CompiledRequired && !current[missing[0]].IsFailed(out _, out var prepared) && prepared.Graph.UnbuiltProjects.Count == 0)
             {
                 return Assemble(projects, current);
@@ -66,7 +66,7 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
             return rebuildFailure;
         }
 
-        foreach (var (project, result) in Locate(locations.FromBuild(rebuiltBinlogPath, captureWorkDirectory), missing))
+        foreach (var (project, result) in Locate(locations.FromBuild(rebuiltBinlogPath, captureWorkDirectory), missing, rebuiltBinlogPath))
         {
             located[project] = result;
         }
@@ -83,7 +83,8 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
     /// <summary>一つの binlog からの対象ごとの特定</summary>
     private static Dictionary<TargetProjects, Result<PreparedProject, PipelineFailure>> Locate(
         BuildInspection inspection,
-        IReadOnlyList<TargetProjects> projects
+        IReadOnlyList<TargetProjects> projects,
+        string binlogPath
     )
     {
         var located = new Dictionary<TargetProjects, Result<PreparedProject, PipelineFailure>>();
@@ -92,7 +93,7 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
             var location = inspection.Locate(project);
             located[project] = location.IsFailed(out var failed, out var found)
                 ? failed
-                : Result.Succeeded(new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph) { TestRunner = found.TestRunner });
+                : Result.Succeeded(new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph) { TestRunner = found.TestRunner, BinlogPath = binlogPath });
         }
 
         return located;
@@ -117,4 +118,7 @@ public sealed record PreparedProject(TargetProjects Projects, CscInvocation Sut,
 {
     /// <summary>テスト assembly を生成した評価の起動方式</summary>
     internal NativeRunner? TestRunner { get; init; }
+
+    /// <summary>対象を特定した build の binlog。増分 build で対象の compile が省かれていれば、その csc の起動は記録に無い</summary>
+    public string? BinlogPath { get; init; }
 }

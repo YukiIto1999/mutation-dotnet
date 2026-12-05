@@ -89,7 +89,7 @@ public sealed class MutationSource(
                 changes,
                 impact,
                 execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
-            ) { Subject = value.Sut, TestRunner = value.TestRunner }
+            ) { Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath }
         );
     }
 

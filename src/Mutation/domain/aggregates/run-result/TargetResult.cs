@@ -38,6 +38,9 @@ public sealed record TargetResult(
     /// <summary>単体ソースの native 実行で検査した変異。schemata の被覆はこの集合には帰属しない</summary>
     public IReadOnlySet<MutantId>? SourceMutantIds { get; init; }
 
+    /// <summary>単体ソースの候補のうち、対象を compile した build の csc と同じ compiler の検査器が compile の失敗を確定した変異</summary>
+    public IReadOnlySet<MutantId>? ProbeMutantIds { get; init; }
+
     /// <summary>この走行で実際に得た単体観測の報告 directory からの相対 path</summary>
     public IReadOnlyDictionary<MutantId, string>? SourceEvidence { get; init; }
 

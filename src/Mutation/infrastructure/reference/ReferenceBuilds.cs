@@ -7,7 +7,7 @@ namespace Mutation.Infrastructure.Reference;
 
 /// <summary>作業領域での通常の `dotnet build` と、binlog と MSBuild の評価による対象とテストの特定</summary>
 /// <remarks>警告の扱いを含む project の build 設定を変えずに元と変異を同じ条件で比較</remarks>
-public sealed class ReferenceBuilds : IReferenceBuilds
+public sealed partial class ReferenceBuilds : IReferenceBuilds
 {
     /// <summary>元の build の binlog ごとの分岐の場所か特定できない理由</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (CompilerSite? Site, string Reason)> sites = new(StringComparer.Ordinal);

@@ -44,6 +44,7 @@
     bash tests/e2e/medium/reference/verify-source-cohort.sh
     bash tests/e2e/medium/reference/verify-source-roster.sh
     bash tests/e2e/medium/reference/verify-compiler-branch.sh
+    bash tests/e2e/medium/reference/verify-compiler-probe.sh
     bash tests/e2e/medium/solution/verify-solution.sh
     bash tests/e2e/medium/verification/verify-recheck.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
@@ -117,6 +118,7 @@
     stage "e2e の単体ソース候補群" bash tests/e2e/medium/reference/verify-source-cohort.sh
     stage "e2e の単体ソース対照の名簿" bash tests/e2e/medium/reference/verify-source-roster.sh
     stage "e2e の compiler 分岐" bash tests/e2e/medium/reference/verify-compiler-branch.sh
+    stage "e2e の compiler 検査器" bash tests/e2e/medium/reference/verify-compiler-probe.sh
     stage "e2e の solution" bash tests/e2e/medium/solution/verify-solution.sh
     stage "e2e の判定し直し" bash tests/e2e/medium/verification/verify-recheck.sh
     stage "e2e の changed-lines" bash tests/e2e/medium/changed-lines/verify-changed-lines.sh

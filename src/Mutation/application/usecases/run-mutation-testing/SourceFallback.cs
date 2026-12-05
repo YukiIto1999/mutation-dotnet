@@ -6,10 +6,11 @@ namespace Mutation.Application;
 
 /// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
 /// <remarks>
-/// 対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、
+/// 先に、対象を compile した build の csc と同じ compiler の検査器で、作業領域を作らずに編集の compile の失敗を確かめる。
+/// 拒否を確定できなかった対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、
 /// 元の build の csc の分岐で拒否された候補を compile の失敗とし、残りの各候補は同じ作業領域を原本から写し直して判定する
 /// </remarks>
-internal static class SourceFallback
+internal static partial class SourceFallback
 {
     /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限</summary>
     internal static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
@@ -28,22 +29,33 @@ internal static class SourceFallback
         var tests = fast.Tests.ToList();
         var timings = fast.MutantTimings.ToList();
         var sourceIds = new HashSet<MutantId>();
+        var probeIds = new HashSet<MutantId>();
         var evidence = new Dictionary<MutantId, string>();
         var batch = $"source/{Guid.NewGuid():N}";
         var roster = new Dictionary<string, TestIndex>(StringComparer.Ordinal);
-        IEnumerable<Mutant> candidates = artifact.CompileErrorIds.Count == 0 ? artifact.SourceOnly
-            : artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly);
-        using var shared = Share(engine, session, target, candidates, batch, fast.Tests);
+        Mutant[] candidates = artifact.CompileErrorIds.Count == 0 ? [.. artifact.SourceOnly]
+            : [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
+        var probed = await ProbeAsync(engine, session, target, candidates).ConfigureAwait(false);
+        using var shared = Share(engine, session, target, candidates.Where(mutant => !probed.ContainsKey(mutant.Id)), batch, fast.Tests);
         foreach (var mutant in candidates)
         {
             sourceIds.Add(mutant.Id);
+            if (probed.TryGetValue(mutant.Id, out var rejected))
+            {
+                verdicts[mutant.Id] = new MutantVerdict.CompileError();
+                evidence[mutant.Id] = Relative(session, engine!.WriteProbe(Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture)).Output, mutant, rejected));
+                probeIds.Add(mutant.Id);
+                timings.Add(new MutantTiming(mutant.Id, 0, 0, true));
+                continue;
+            }
+
             var start = Stopwatch.GetTimestamp();
             var (verdict, judged) = await RunAsync(engine, shared, session, target, mutant, batch, fast.Tests).ConfigureAwait(false);
             var observation = judged?.Observation;
             verdicts[mutant.Id] = verdict;
             if (judged is not null)
             {
-                evidence[mutant.Id] = Path.GetRelativePath(session.Layout.ReportsDirectory, judged.ReportPath).Replace(Path.DirectorySeparatorChar, '/');
+                evidence[mutant.Id] = Relative(session, judged.ReportPath);
             }
             if (observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed)
             {
@@ -62,9 +74,14 @@ internal static class SourceFallback
             Mutants = [.. fast.Mutants, .. artifact.SourceOnly], Verdicts = verdicts, Tests = tests, Detections = rows,
             MutantTimings = timings, Timings = fast.Timings with { TestingMs = fast.Timings.TestingMs + total.Elapsed.TotalMilliseconds },
             SourceMutantIds = sourceIds,
+            ProbeMutantIds = probeIds,
             SourceEvidence = evidence,
         };
     }
+
+    /// <summary>報告の置き場からの、区切りを `/` にした相対 path</summary>
+    private static string Relative(PipelineSession session, string path) =>
+        Path.GetRelativePath(session.Layout.ReportsDirectory, path).Replace(Path.DirectorySeparatorChar, '/');
 
     /// <summary>対象外でない鍵付きの候補があれば、それらが共有する元の build の遅延の持ち主</summary>
     /// <param name="engine">基準経路。使えなければ不在</param>

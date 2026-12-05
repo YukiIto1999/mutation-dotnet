@@ -8,9 +8,10 @@ namespace Mutation.Infrastructure.Reference;
 /// <summary>基準経路の候補の一覧と判定の記録の JSON への書き出し</summary>
 /// <remarks>
 /// 一覧は `reference/candidates.json`(schema `mutation-reference-candidates/1`)、
-/// 判定は `reference/result.json`(schema `mutation-reference-result/1`)に、出力 directory の下へ上書きで書く
+/// 判定は `reference/result.json`(schema `mutation-reference-result/1`)、
+/// compile の検査器が拒否を確定した変異は `reference/probe.json`(schema `mutation-compiler-probe/1`)に、出力 directory の下へ上書きで書く
 /// </remarks>
-public sealed class ReferenceReports : IReferenceReports
+public sealed partial class ReferenceReports : IReferenceReports
 {
     /// <summary>一覧の schema の名前と版</summary>
     public const string CandidatesSchema = "mutation-reference-candidates/1";

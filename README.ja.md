@@ -11,7 +11,7 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 
 - 通常の式は Roslyn compilation を共有し、実行時に変異を切り替える。
   公開定数などの単体ビルドが必要な候補と一括コンパイルに失敗した候補は、ソースを一か所だけ書き換え、テスト project とその依存関係を通常の手順でビルドする。
-  同じ対象の単体候補は、元版のビルドとテストを一度だけ実行して共有する。元版のビルドが使った `csc` を記録どおりの引数で起動し、ソースの行を指す error で拒否された編集は、ビルドし直さずに `CompileError` とする。それ以外の編集は元のソースから別々にビルドし直す。
+  同じ対象の単体候補は、元版のビルドとテストを一度だけ実行して共有する。その前に、元版のビルドが使った `csc` と同じ Roslyn を読み込んだ検査器が記録どおりの compilation に編集を当て、抑止器や source の属性で外せない compiler の error が出た編集を、ビルドせずに `CompileError` とする。元版のビルドが使った `csc` を記録どおりの引数で起動し、ソースの行を指す error で拒否された編集も、ビルドし直さずに `CompileError` とする。それ以外の編集は元のソースから別々にビルドし直す。
 - 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行う。続けて全テストを単位ごとに直列に流し、順とテストごとの被覆を記録する。単位は xUnit v2 ではテスト一件、NUnit・MSTest・TUnit では test class である。変異はこの順をたどる一つの常駐プロセスで判定する。被覆する単位を元と同じ事前状態から走らせ、失敗すれば検出、成功した上にプロセスの状態が事前に戻れば生存とする。状態を書き換える単位、static 初期化中や単位の外での到達、単位をまたいで共有する fixture や hook などで証明できない変異は、変異ごとに新規プロセスで全テストを要求する。検出行列を要求した場合は証明付きの共有実行を使わない。
   `--strict-concurrency N` を指定しない限り、別の変異のテストは同時に走らせない。次の変異の新規プロセスは、前の変異の実行中に起動してテストの発見まで済ませておく。`review` はこの照合なしに並列実行、ホストの再利用、被覆による選択を許す。
 - RelationalPatternMutator が関係 pattern の演算子を交換し、compile 可能な switch の網羅性を維持する。
@@ -45,7 +45,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
   --output .mutation-output
 ```
 
-ローカルのパッケージを別のリポジトリで使うには、ソース側で `dotnet pack src/Mutation.Cli -c Release -o <feed>` を実行する。利用側に tool manifest がなければ `dotnet new tool-manifest` で作り、`dotnet tool install --local mutation-dotnet --add-source <feed> --version 0.6.0-dev` で導入する。実行コマンドは `dotnet mutation run`。worker は同じパッケージに含まれ、常駐サービスは不要である。
+ローカルのパッケージを別のリポジトリで使うには、ソース側で `dotnet pack src/Mutation.Cli -c Release -o <feed>` を実行する。利用側に tool manifest がなければ `dotnet new tool-manifest` で作り、`dotnet tool install --local mutation-dotnet --add-source <feed> --version 0.6.0-dev` で導入する。実行コマンドは `dotnet mutation run`。worker と compiler の検査器は同じパッケージに含まれ、常駐サービスは不要である。
 
 module ごとに project を分けている場合は、対を `,` 区切りで並べて一度に渡す。
 対象は build を共有し、報告も一つにまとまる。

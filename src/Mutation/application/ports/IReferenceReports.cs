@@ -14,4 +14,11 @@ public interface IReferenceReports
     /// <param name="result">判定と、その根拠の観測</param>
     /// <returns>書き出した file の path</returns>
     string WriteResult(string outputDirectory, ReferenceResult result);
+
+    /// <summary>compile の検査器が拒否を確定した変異一件の記録の書き出し</summary>
+    /// <param name="outputDirectory">出力 directory</param>
+    /// <param name="mutant">変異</param>
+    /// <param name="detail">拒否した error の行</param>
+    /// <returns>書き出した file の path</returns>
+    string WriteProbe(string outputDirectory, Domain.Mutant mutant, string detail);
 }

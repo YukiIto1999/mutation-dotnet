@@ -43,6 +43,9 @@ public abstract record PreparedTarget(
     /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
     public CscInvocation? Subject { get; init; }
 
+    /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。無ければ不在</summary>
+    public string? SubjectBinlog { get; init; }
+
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
     /// <param name="cancellation">変異生成を中断する要求</param>
