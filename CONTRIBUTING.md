@@ -39,22 +39,32 @@ devenv が .NET SDK と検証入口を管理する。
 
 ## 検証
 
-検証は三段に分け、リポジトリの root で実行する。
-`verify` と `verify-push` は、時間の目標(`feedbackTargetSeconds`)と一走行の上限(`seconds`)を [`tiergate.json`](tiergate.json) に分けて宣言する。目標を宣言していない入口は上限だけを持つ。
+検証は目的で入口を分け、リポジトリの root で実行する。
+各入口は一走行の上限を `devenv.nix` の入口のコマンドに持つ。
+上限は終わらない走行と資源の占有を止めるためだけの値で、時間の目標にしない。
 
-| 入口 | 目標と上限 | 実行する時点 | 中身 |
-| --- | --- | --- | --- |
-| `devenv shell verify` | 目標 2 分、上限 11 分 30 秒 | commit の前、agent が作業を止める前 | 警告 0 の build(S3776 の認知的複雑度 15 を含む)とユニットテスト |
-| `devenv shell verify-push` | 上限 15 分 | push の前(作業機の pre-push hook が起動) | `verify` と E2E 検証。mutation は実行せず、mutation の結果で合否を決めない |
-| `devenv shell verify-full` | 上限 46 分 | release の準備の前 | `regression-full` の後に `mutation-select` を別の走行で実行する。gate にせず、終了 status は `regression-full` のもの |
-| `devenv shell regression-full` | 上限 15 分 | `verify-full` の一段として、または単独で | 全量回帰。`verify` と E2E 検証を影響範囲で絞らず全て実行する。終了 status と失敗した段を `.mutation-output/regression-full/` へ残し、失敗した段を `work/backlog.md` へ追記する |
-| `devenv shell mutation-select` | 上限 30 分 | `verify-full` の一段として、または単独で | 選択型の mutation の分析。比較元から変わった `src/Mutation` の行に重なる mutant を engine の `--since --changed-lines` で選び、`--with-baseline` で前回の判定を継承し、`changed-lines` で判定する。比較元、候補、生成対象、未分析の範囲と生の終了 status を `.mutation-output/select/` へ、分析ごとの記録を `.mutation-output/select/runs/` へ残し、未検出 mutant と失敗を `work/backlog.md` へ追記する。全量回帰の結果は変えない |
-| `devenv shell mutation-full` | なし | 全量の分析が必要な問いがある場合に明示して | 全量の mutation の分析。生の終了 status を `.mutation-output/full/exit-status` へ残し、前回から増えた失敗と未検出 mutant を `work/backlog.md` へ追記する。`verify-full` からは呼ばない |
+| 入口 | 目的 | 上限 | 実行する時点 | 中身 |
+| --- | --- | --- | --- | --- |
+| `devenv shell verify` | 作業中の確認 | 690 秒 | 触れた性質を確かめるとき | 警告 0 の build(S3776 の認知的複雑度 15 を含む)とユニットテスト |
+| `devenv shell verify-push` | 受入 | 1800 秒 | 送る候補(`develop` への統合、リリース)に一度 | `verify` の中身と E2E 検証 |
+| `devenv shell mutation-select` | 分析 | 1800 秒 | 作業の終わりに一度 | 選択型の mutation の分析。比較元から変わった `src/Mutation` の行に重なる mutant を engine の `--since --changed-lines` で選び、`--with-baseline` で前回の判定を継承し、`changed-lines` で判定する。比較元、候補、生成対象、未分析の範囲と生の終了 status を `.mutation-output/select/` へ、分析ごとの記録を `.mutation-output/select/runs/` へ残し、未検出 mutant と失敗を `work/backlog.md` へ追記する |
+| `devenv shell mutation-full '<問い>'` | 分析 | 18000 秒 | 全量で答える問いがあるときだけ明示して | 全量の mutation の分析。問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回から増えた失敗と未検出 mutant を `work/backlog.md` へ追記する |
 
-mutation は検出力の分析であり、commit、push、release の合否を決めない。
-`regression-full` と `mutation-select` は上限、取消、終了 status を共有しない別の走行で、`verify-full` は両者を順に実行して `regression-full` の終了 status で終わる。
-T3 の各走行の上限と根拠は [`tiergate.json`](tiergate.json) の `regression-full`、`mutation-select`、`verify-full` に宣言する。
-上限で止まった走行は未完了として、timeout の生の終了 status(124 か 137)を残す。
+受入は `verify-push` が決め、送る候補に対して一度走らせ、同じ内容で繰り返さない。
+hook は置いていないので、統合とリリースの前に作業者が走らせる。
+`verify-push` は開始と終了で作業木が送る候補(HEAD)と同じであることを確かめ、未 commit の変更か未追跡の file があれば不成立にする。
+受入は作業木で走らせるので、走行の途中で作業木を変えて戻した操作は検出できない。
+受入の間は作業木を変えない。
+コミットは、その単位が触れた性質の検査が通った内容で作り、コミットごとに `verify-push` を待たない。
+E2E の suite は順に、変更によらず全て走らせる。
+suite どうしが build の出力と fixture の作業場所を共有しないことを確かめていないので、並列にも、変更の影響での選択にもしない。
+影響で選ばないので、選択の見逃しを照らす全量回帰は持たない。
+
+mutation は検出力の分析であり、commit、push、統合、release の合否を決めない。
+分析は受入と上限、取消、終了 status を共有しない別の走行で、受入と作業中の確認より低い優先度(`nice -n 19`)で走らせる。
+`nice` は CPU の配分を下げるだけで memory の上限を置かないので、作業機では分析の入口を、CPU を空きだけで使い memory に上限のある実行枠(systemd の user slice など)の中で起動する。
+上限で止まった走行は未完了として、timeout の生の終了 status(124 か 137)を残し、上限か中断で止めた走行の子孫は猶予の 30 秒の後に止める。
+`mutation-full` は答える問いを一つの引数で取り、作業木に差分の無い commit に対してだけ走らせ、build と集計を含む入口全体に上限を掛ける。
 
 `mutation-select` の比較元は、前回完了した分析が `.mutation-output/select/analyzed-commit` に記録した commit である。
 記録が無ければ upstream との merge-base(未 push の変更)、upstream も無ければ既定 branch まで遡らず、導入時点の HEAD を比較元にして同じ `analyzed-commit` へ記録する。
@@ -67,18 +77,18 @@ engine は依存先と逆依存から対象を選べない([#1](https://github.c
 生成対象は engine の `--since <比較元> --changed-lines` が選ぶ、変わった行に重なる mutant で、変わった file の一覧(`candidates`)は参考の記録として分けて残す。
 変わった行の未検出は `changed-lines --report <報告> --since <比較元>` の判定で決め、その生の終了 status(未検出があれば 2)を残し、報告か差分を得られない 1 と上限切れは分析の不成立と未完了として区別する。
 分析ごとに `.mutation-output/select/runs/<UTC 時刻>-<HEAD>/` を作って上書きせずに残し、比較元と HEAD を持つ `selection.json`、生の報告(`reports/`)、`changed-lines` の出力と終了 status、未検出 mutant ごとの記録 `undetected.json` を置く。
-`undetected.json` は mutant ごとに、`changed-lines` が未検出として出したか(`onChangedLine`、変更行の gate があれば止めていた push か)と、後から書く原因(`cause`、architecture-standard の `structure/tests/methods.md` の原因表)、根拠(`causeEvidence`)、重大度(`severity`)の欄を持つ。
+`undetected.json` は mutant ごとに、`changed-lines` が未検出として出したか(`onChangedLine`、受入に変更行の gate があれば止めていたか)と、後から書く原因(`cause`、architecture-standard の `principles/verification/test-reliability.md` が挙げる未検出の原因)、根拠(`causeEvidence`)、重大度(`severity`)の欄を持つ。
 分析が完了すると HEAD を次回の比較元として記録し、不成立と未完了の場合は記録を進めない。
 ただし導入時点の HEAD は、走行が完了しなくても次の走行が同じ commit から測るよう、走行の前に記録する。
 選択の結果は全量の分析ではなく、`selection.json` の `scope` は `selected` である。
 
-目標を超えた走行は取り消さず、超過が続く段は、検証をより安い検証へ置き換えるか後の段へ移す。
-上限に達した走行は取り消され、合格として扱わない。取り消された走行が進行中だった場合は、検査の失敗として直さず、その経過時間を下限に上限を決め直す。
+上限に達した走行は取り消され、合格として扱わない。
+上限に達した走行は、所要が延びた原因(build の固定費、同じ内容の重複、資源の競合)を道具の出力で確かめて直し、上限の延長で済ませない。
 S3776 の既存違反は、`docs/conformance-baseline.json` の基線台帳に記録した member だけを、台帳の id を Justification に書いた `SuppressMessage` で抑止する。
 台帳にない member へ抑止を加えない。
 
 CI は置いていない。
-置く場合は `verify` だけを実行する。
+受入の実行者は作業者で、`verify-push` が受入を決める。
 commit の規約と secret の漏洩の検査は、作業機の global hook(commit-msg、pre-commit)が担う。
 
 ## 文書
@@ -92,7 +102,7 @@ README は英語を正本とし、README.ja は同じ変更で正本に合わせ
 読み手がいなくなった文書は、必要な情報を移してから取り除く。
 
 計画、調査、実験、下書き、作業台帳は、追跡されない `work/` に置く。
-`work/` は各 checkout に任意で存在する一時的な場所で、`devenv shell verify-full`(`regression-full` と `mutation-select`)と `mutation-full` が追記する `work/backlog.md` を含む。
+`work/` は各 checkout に任意で存在する一時的な場所で、`mutation-select` と `mutation-full` が追記する `work/backlog.md` を含む。
 追跡する文書は `work/` の内容に依存しない。
 作業が終わったら、保守に必要な意味を移してから、不要になった作業記録を取り除く。
 
@@ -105,9 +115,9 @@ commit の件名、実装コメント、ドキュメントコメントの日本�
 
 ## リリース
 
-1. `devenv shell verify-full` を実行し、全量回帰の終了 status と、`work/backlog.md` に追記された項目を確認する。
-2. `develop` で `CHANGELOG.md` に該当バージョンの節を追記する(セマンティックバージョニング)。
-3. `chore: X.Y.Z のリリースを準備` でコミットし `develop` へマージする。
+1. `develop` で `CHANGELOG.md` に該当バージョンの節を追記する(セマンティックバージョニング)。
+2. `chore: X.Y.Z のリリースを準備` でコミットし `develop` へマージする。
+3. マージした commit で `devenv shell verify-push` を一度走らせる。
 4. `main` を該当コミットへ進め、`vX.Y.Z` タグを付ける。
 
 registry への配布は行わない。
