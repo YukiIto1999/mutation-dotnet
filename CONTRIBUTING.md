@@ -87,6 +87,13 @@ engine は依存先と逆依存から対象を選べない([#1](https://github.c
 S3776 の既存違反は、`docs/conformance-baseline.json` の基線台帳に記録した member だけを、台帳の id を Justification に書いた `SuppressMessage` で抑止する。
 台帳にない member へ抑止を加えない。
 
+テストの置き場(`tests/`)の外にある判定器は、root の `.gitattributes` に `judge` 属性で宣言する。
+宣言するのは、analyzer の規則と重大度(`.editorconfig`、`SonarLint.xml`)、禁止した API の名簿(`BannedSymbols.txt`)、基線台帳(`docs/conformance-baseline.json`)である。
+`tests/e2e/medium/` の下の fixture(変異させる対象とそのテスト)は、E2E の script が判定する入力なので `-judge` で外す。
+判定器と他の設定が同じ file にある `devenv.nix`(検証の入口)と `Directory.Build.props`(analyzer の据え付けと警告の扱い)は宣言しない。
+これらの検証に関わる部分を変えたときは、差分を判定器の変更として挙げる。
+変えた判定器は `judge-diff origin/develop`(`develop` への統合のとき。比較元は送る候補が含まれない統合先の commit)で挙げ、期待値の出所を添えて報告する。
+
 CI は置いていない。
 受入の実行者は作業者で、`verify-push` が受入を決める。
 commit の規約と secret の漏洩の検査は、作業機の global hook(commit-msg、pre-commit)が担う。
