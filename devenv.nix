@@ -96,9 +96,31 @@ in
   '';
 
   # 受入。この入口が受入を決め、送る候補(develop への統合、リリース)に一度走らせ、同じ内容で繰り返さない
+  # 送る候補は HEAD の commit で、作業木の未 commit の変更は含めない。候補を受入専用の worktree(repository の隣の <repository の名>-accept)へ
+  # 取り出し、その中の devenv で候補自身の verify-push-run を走らせる。走行中に作業木を変えても受入に混ざらず、受入の間も作業木で作業を続けられる。
+  # 隣に置くのは、build が隣の typemodeling-dotnet を相対の path で参照するため。受入専用の worktree は走行をまたいで使い回して build の続きを使い、
+  # 追跡外で無視されない file は走行の前に消す。二つの受入が同じ worktree を同時に使わないよう、repository の錠を取る
+  scripts.verify-push.exec = ''
+    set -euo pipefail
+    candidate=$(git rev-parse --verify 'HEAD^{commit}')
+    common=$(git rev-parse --path-format=absolute --git-common-dir)
+    tree="''${MUTATION_ACCEPT_TREE:-$(dirname "$common")-accept}"
+    exec 9> "$common/mutation-accept.lock"
+    ${pkgs.util-linux}/bin/flock 9
+    git worktree prune
+    [ -e "$tree/.git" ] || git worktree add --quiet --detach "$tree" "$candidate"
+    git -C "$tree" checkout --quiet --detach --force "$candidate"
+    git -C "$tree" clean -ffdq
+    echo "verify-push: 送る候補 $candidate を $tree で受け入れる"
+    cd "$tree"
+    exec devenv shell -- verify-push-run
+  '';
+
+  # 受入の中身。verify-push が受入専用の worktree の中で呼ぶ
   # mutation は検出力の分析で、受入の合否に結ばない
   # 上限 1800 秒は、実測の無いまま置いていた旧上限 900 秒の 2 倍。完走した走行の所要が上限の 2/3 を超えたら、所要の内訳を確かめて決め直す
-  scripts.verify-push.exec = ''
+  # 2026-12-07 の完走は 423 秒と 393 秒
+  scripts.verify-push-run.exec = ''
     exec ${limit 1800} ${verifyPushSteps}
   '';
 

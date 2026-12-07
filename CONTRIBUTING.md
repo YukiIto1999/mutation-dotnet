@@ -52,9 +52,14 @@ devenv が .NET SDK と検証入口を管理する。
 
 受入は `verify-push` が決め、送る候補に対して一度走らせ、同じ内容で繰り返さない。
 hook は置いていないので、統合とリリースの前に作業者が走らせる。
-`verify-push` は開始と終了で作業木が送る候補(HEAD)と同じであることを確かめ、未 commit の変更か未追跡の file があれば不成立にする。
-受入は作業木で走らせるので、走行の途中で作業木を変えて戻した操作は検出できない。
-受入の間は作業木を変えない。
+`verify-push` は、送る候補として HEAD の commit を受け入れ、作業木の未 commit の変更は含めない。
+候補を受入専用の worktree(repository の隣の `<repository の名>-accept`、置き場は `MUTATION_ACCEPT_TREE` で変えられる)へ取り出し、その中の devenv で候補自身の `verify-push-run` を走らせる。
+隣に置くのは、build が隣の `typemodeling-dotnet` を相対の path で参照するためである。
+走行中に作業木を変えても受入に混ざらないので、受入の間も作業木で作業を続けられる。
+受入専用の worktree は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す。
+git が無視する build の出力は前の候補から持ち越すので、消した project の古い出力など持ち越しが疑わしいときは、`git -C ../mutation-dotnet-accept clean -ffdx` で受入専用の worktree を空にしてから走らせる。
+二つの受入が同じ worktree を同時に使わないよう、repository の錠を取る。
+`verify-push-run` は開始と終了で、木が送る候補(HEAD)と同じであることを確かめ、未 commit の変更か未追跡の file があれば不成立にする。
 コミットは、その単位が触れた性質の検査が通った内容で作り、コミットごとに `verify-push` を待たない。
 E2E の suite は順に、変更によらず全て走らせる。
 suite どうしが build の出力と fixture の作業場所を共有しないことを確かめていないので、並列にも、変更の影響での選択にもしない。
