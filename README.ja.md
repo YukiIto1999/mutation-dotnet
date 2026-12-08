@@ -239,8 +239,8 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 
 - `devenv shell verify`(作業中の確認、上限 690 秒)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
   build は関数の認知的複雑度(SonarAnalyzer の S3776、上限 15)も判定する。
-- `devenv shell verify-push`(受入、上限 1800 秒、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、3 つのテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
-  未 commit の変更を含めない `HEAD` の commit を、repository の隣の受入専用の worktree(`<repository の名>-accept`、走行をまたいで使い回す)で受け入れるので、走行の間も作業木で作業を続けられる。
+- `devenv shell verify-push`(受入、上限 7200 秒、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、3 つのテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
+  未 commit の変更を含めない `HEAD` の commit を、受入専用の worktree(既定は `$DEVENV_STATE/accept/mutation-dotnet`、走行をまたいで使い回し、隣に `devenv.lock` で固定した typemodeling-dotnet の写しを置く)で受け入れるので、走行の間も作業木で作業を続けられる。
   自身のエンジンへの mutation testing は実行しない。
 - `devenv shell mutation-select`(分析、上限 30 分、作業の終わりに一度)は、前回完了した分析の commit(記録が無ければ upstream との merge-base、どちらも無ければ既定 branch まで遡らず導入時点の HEAD)を比較元にして、`run --since <比較元> --changed-lines --mode review --with-baseline` でエンジンの変わった行を分析し、`changed-lines --since <比較元>` で判定する。
   導入時点の HEAD を比較元にした走行は、それより前の source を選択型の分析の対象外として `.mutation-output/select/selection.json` に記録する。全量が要る問いは `mutation-full` を使う。
