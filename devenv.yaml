@@ -1,3 +1,7 @@
 inputs:
   nixpkgs:
     url: github:NixOS/nixpkgs/nixpkgs-unstable
+  # 受入の build が相対参照する typemodeling-dotnet v0.4.0。release タグが指す commit で固定する
+  typemodeling-dotnet:
+    url: github:YukiIto1999/typemodeling-dotnet/dfc979ff3328aadc4a750e176f818370ee1be734
+    flake: false
