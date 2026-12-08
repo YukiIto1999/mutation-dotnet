@@ -8,31 +8,21 @@
 
 ## task の正本を Nx に置かない
 
-- 現在の事実として、`verify`、`verify-push`、`verify-full`、`regression-full`、`mutation-select`、`mutation-full` は `devenv.nix` の `scripts` に定義している。
-- 置き換える標準の規律は、`tools/build/nx.md` の「task の正本」である。
+- 現在の事実として、`verify`、`verify-push`、`mutation-select`、`mutation-full` は `devenv.nix` の `scripts` に定義している。
+- 置き換える標準の規律は、`tools/build/nx.md` の「検証とリリースの手順の正本を root の task 定義に一つにする」である。
 - 採用経緯の一次資料と、Nx を導入できない技術的制約は、今回確認できていない。
   現在の入口と実行内容の正本は `devenv.nix` と CONTRIBUTING.md である。
 - 撤回条件は、Nx を導入する移行を実施し、task の定義を Nx の設定へ移すことである。
 
 ## 性能測定を検証入口に含めない
 
-- 現在の事実として、`tests/performance/` の測定は手動の比較計測で、SLO の定めと退行の判定を持たず、`verify-full` に含まれない。
+- 現在の事実として、`tests/performance/` の測定は手動の比較計測で、SLO の定めと退行の判定を持たず、受入と分析のどの入口にも含まれない。
   手順は [performance.md](performance.md) にある。
-- 置き換える標準の規律は、`process/verification.md` の T3 が示す SLO 計測である。
+- 置き換える標準の規律は、`concerns/observability/service-level-objectives.md` の SLO と、`structure/tests/layout.md` が `performance/` に置く性能の計測である。
 - 理由は、測定が手動の比較計測にとどまり、退行を判定する基準を定めていないことである。
 - 技術的制約の実証はない。
   基準が未定であることが理由である。
-- 撤回条件は、SLO と退行の判定を定め、`verify-full` に組み込むことである。
-
-## CI を置かない
-
-- 現在の事実として、リポジトリに CI の workflow が無い。
-  commit の規約と secret の漏洩の検査は、作業機の global hook の commit-msg と pre-commit が担う。
-- 置き換える標準の規律は、`process/verification.md` が CI に求める、commit の規約と secret の漏洩と T1 の検査である。
-- 共通基盤の提供待ちとした採用経緯の一次資料と、CI を置けない技術的制約は、今回確認できていない。
-  現在の運用上の契約は CONTRIBUTING.md の「検証」にある。
-- 撤回条件は、CI を置くことである。
-  置く場合は、`verify` だけを実行する。
+- 撤回条件は、SLO と退行の判定を定め、受入か分析の入口に組み込むことである。
 
 ## 既存の複雑度違反
 

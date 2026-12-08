@@ -4,7 +4,7 @@
 測定値は版、対象、machine、負荷に依存するので、この文書には転記しない。
 測るたびに、実行の出力を一時的な記録として扱う。
 測定の script と合成対象の生成は `tests/performance/` が正本で、script を変える変更と同じ変更でこの文書を直す。
-測定は検証入口 `verify`、`verify-push`、`verify-full` に含まれず、SLO と退行の判定も持たない。
+測定は検証の入口(`verify`、`verify-push`、`mutation-select`、`mutation-full`)に含まれず、SLO と退行の判定も持たない。
 
 ## 合成対象での比較
 

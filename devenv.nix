@@ -1,31 +1,70 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 
-{
-  packages = [
-    pkgs.dotnet-sdk_10
-    pkgs.just
-    pkgs.git
-    pkgs.jq
-  ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
+let
+  # 一走行の上限(秒)。終わらない走行と資源の占有を止めるためだけに置き、時間の目標にしない。上限で取り消した走行は合格にしない
+  # timeout は command を自分の process group で走らせ、端末の中断はその group に届かないので、受けた中断を渡す。
+  # 起動の前に trap を置き、起動の途中で受けた中断も、起動の直後に渡す
+  runLimited = pkgs.writeShellScript "run-limited" ''
+    seconds=$1
+    shift
+    pid=
+    interrupted=0
+    trap 'interrupted=1; [ -z "$pid" ] || kill -TERM "$pid" 2>/dev/null' INT TERM HUP
+    ${pkgs.coreutils}/bin/timeout --kill-after=30 "$seconds" "$@" &
+    pid=$!
+    if [ "$interrupted" = 1 ]; then
+      kill -TERM "$pid" 2>/dev/null
+    fi
+    status=0
+    wait "$pid" || status=$?
+    if [ "$interrupted" = 1 ]; then
+      wait "$pid" 2>/dev/null
+      status=130
+    fi
+    # timeout は監視する子が終わると猶予の KILL を待たずに終わり、TERM を受けても準備を続ける子孫が残りうる。
+    # timeout は自分の process group を作るので、上限か中断で止めた走行は、猶予の 30 秒の後に group に残った子孫を止める
+    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || [ "$status" -eq 130 ]; then
+      for _ in $(${pkgs.coreutils}/bin/seq 30); do
+        kill -0 -- "-$pid" 2>/dev/null || break
+        ${pkgs.coreutils}/bin/sleep 1
+      done
+      kill -KILL -- "-$pid" 2>/dev/null
+    fi
+    exit "$status"
+  '';
+  limit = seconds: "${runLimited} ${toString seconds}";
+  # 分析は受入と作業中の確認より低い優先度で走らせる
+  lowPriority = "${pkgs.coreutils}/bin/nice -n 19";
 
-  env = {
-    DOTNET_CLI_TELEMETRY_OPTOUT = "1";
-    DOTNET_NOLOGO = "1";
-  };
-
-  # T1(予算 2 分): analyzer 込みの build と Small test。実際の SDK の build を使う Medium のテストは T2 で走らせる
-  scripts.verify.exec = ''
+  # analyzer 込みの build と Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
+  verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
 
     dotnet build Mutation.slnx
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
   '';
 
-  # T2(予算 15 分): T1 と Medium の e2e
-  scripts.verify-push.exec = ''
+  # 受入の中身。作業中の確認の中身と、実際の SDK の build を使う Medium のテストと、fixture の repository へ CLI を走らせる E2E の suite
+  # suite は順に走らせる。suite どうしが build の出力と fixture の作業場所を共有しないことを確かめていないので、並列にも、変更の影響での選択にもしない。
+  # 影響で選ばないので受入はこの全量を一回として走らせ、選択の見逃しを照らす全量回帰を別に持たない
+  # 開始と終了で、作業木が送る候補(HEAD)と同じであることを確かめ、外れたら不成立にする
+  verifyPushSteps = pkgs.writeShellScript "verify-push-steps" ''
     set -euo pipefail
 
-    verify
+    tree=$(git rev-parse 'HEAD^{tree}')
+    candidate() {
+      local dirty
+      dirty=$(git status --porcelain --untracked-files=normal) \
+        || { echo "verify-push: 不成立。$1に git の状態を読めない" >&2; exit 1; }
+      if [ -n "$dirty" ] || [ "$(git rev-parse 'HEAD^{tree}')" != "$tree" ]; then
+        echo "verify-push: 不成立。$1に作業木が送る候補(HEAD)と違う。変更を commit か stash して、送る候補の木で走らせる" >&2
+        printf '%s\n' "$dirty" >&2
+        exit 1
+      fi
+    }
+    candidate 開始時
+
+    ${verifySteps}
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     bash tests/e2e/medium/verification/verify.sh
     bash tests/e2e/medium/verification/verify-evidence.sh
@@ -53,99 +92,103 @@
     bash tests/e2e/medium/reuse/verify-reuse.sh
     bash tests/e2e/medium/reuse/verify-strict-reuse.sh
     bash tests/e2e/medium/impact/verify-impact.sh
+
+    candidate 終了時
+  '';
+in
+{
+  packages = [
+    pkgs.dotnet-sdk_10
+    pkgs.just
+    pkgs.git
+    pkgs.jq
+  ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
+
+  env = {
+    DOTNET_CLI_TELEMETRY_OPTOUT = "1";
+    DOTNET_NOLOGO = "1";
+  };
+
+  # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う
+  # 上限 690 秒は、他の検証が並走して load average が 23 から 34 だった 2026-11-18 の最も遅い完走 229.2 秒の 3 倍
+  scripts.verify.exec = ''
+    exec ${limit 690} ${verifySteps}
   '';
 
-  # T3 の全量回帰(gate にしない): T1 と T2 の製品検査を、影響範囲で絞らず全て実行する。
-  # mutation 分析とは上限・取消・終了 status を共有しない別の走行で、上限は tiergate.json の regression-full.seconds。
-  # 終了 status と失敗した段を .mutation-output/regression-full へ残してから終える。失敗した段は work/backlog.md へ記録する
-  scripts.regression-full.exec = ''
+  # 受入。この入口が受入を決め、送る候補(develop への統合、リリース)に一度走らせ、同じ内容で繰り返さない
+  # 送る候補は HEAD の commit で、作業木の未 commit の変更は含めない。候補を受入専用の worktree($DEVENV_STATE/accept/mutation-dotnet)へ
+  # 取り出し、その中の devenv で候補自身の verify-push-run を走らせる。走行中に作業木を変えても受入に混ざらず、受入の間も作業木で作業を続けられる。
+  # build は隣の typemodeling-dotnet を相対の path で参照するので、受入専用の worktree と同じ親へ、release タグの commit で固定した
+  # typemodeling-dotnet の写しを置き、隣の live checkout の版に受入を左右させない。受入専用の worktree と写しは走行をまたいで使い回して build の続きを使い、
+  # 追跡外で無視されない file は走行の前に消す。二つの受入が同じ worktree を同時に使わないよう、repository の錠を取る
+  scripts.verify-push.exec = ''
     set -euo pipefail
-
-    out=.mutation-output/regression-full
-    mkdir -p "$out" work
-    limit=$(jq -er '."regression-full".seconds' tiergate.json)
-    deadline=$((SECONDS + limit))
-    heading="## $(date +%F) regression-full $(git rev-parse --short HEAD)"
-    previous=$(cat "$out/failed-stages" 2>/dev/null || true)
-    rm -f "$out/exit-status" "$out/failed-stages"
-    status=0
-    stopped=0
-
-    # 失敗しても後続の段を実行し、全量の失敗を揃える。前回と同じ段の失敗は記録し直さない。
-    # 上限で止まった段と、上限を使い切って実行しなかった段は、失敗と分けて未完了として残す
-    stage() {
-      local name="$1" left=$((deadline - SECONDS)) code=0
-      shift
-      if [ "$left" -le 0 ]; then
-        stopped=1
-        printf '%s(上限 %s 秒を使い切り未実行)\n' "$name" "$limit" >> "$out/failed-stages"
-        echo "regression-full: $name は上限 $limit 秒を使い切ったため未実行" >&2
-        return 0
-      fi
-      timeout --kill-after=30 "$left" "$@" || code=$?
-      case $code in
-        0) return 0 ;;
-        124 | 137)
-          stopped=1
-          printf '%s(上限 %s 秒で停止、status %s)\n' "$name" "$limit" "$code" >> "$out/failed-stages"
-          echo "regression-full: $name を上限 $limit 秒で止めた(status $code)" >&2
-          return 0 ;;
-      esac
-      status=1
-      printf '%s\n' "$name" >> "$out/failed-stages"
-      if ! grep -qxF -- "$name" <<< "$previous"; then
-        printf '\n%s\n\n- [ ] %s が失敗した\n' "$heading" "$name" >> work/backlog.md
-      fi
-      echo "regression-full: $name が失敗した" >&2
-    }
-
-    stage "T1 の verify" verify
-    stage "Medium のユニットテスト" dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
-    stage "e2e の verification" bash tests/e2e/medium/verification/verify.sh
-    stage "e2e の verdict evidence" bash tests/e2e/medium/verification/verify-evidence.sh
-    stage "e2e の strict fixture" bash tests/e2e/medium/verification/verify-fixtures.sh
-    stage "e2e の xUnit collection 並列" bash tests/e2e/medium/verification/verify-xunit-collections.sh
-    stage "e2e の証明付き共有実行" bash tests/e2e/medium/verification/verify-walk.sh
-    stage "e2e の local tool" bash tests/e2e/medium/packaging/verify-tool.sh
-    stage "e2e の frameworks" bash tests/e2e/medium/frameworks/verify-frameworks.sh
-    stage "e2e の TUnit 名簿" bash tests/e2e/medium/verification/verify-mtp-roster.sh
-    stage "e2e の Linux MTP 実配備" bash tests/e2e/medium/verification/verify-mtp-deployment.sh
-    stage "e2e の target-frameworks" bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
-    stage "e2e の source fallback" bash tests/e2e/medium/reference/verify-reference.sh
-    stage "e2e の native test UID" bash tests/e2e/medium/reference/verify-reference-uid.sh
-    stage "e2e の build 失敗の帰属" bash tests/e2e/medium/reference/verify-reference-build-failure.sh
-    stage "e2e の compiler inputs" bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
-    stage "e2e の単体ソース候補群" bash tests/e2e/medium/reference/verify-source-cohort.sh
-    stage "e2e の単体ソース対照の名簿" bash tests/e2e/medium/reference/verify-source-roster.sh
-    stage "e2e の compiler 分岐" bash tests/e2e/medium/reference/verify-compiler-branch.sh
-    stage "e2e の compiler 検査器" bash tests/e2e/medium/reference/verify-compiler-probe.sh
-    stage "e2e の solution" bash tests/e2e/medium/solution/verify-solution.sh
-    stage "e2e の判定し直し" bash tests/e2e/medium/verification/verify-recheck.sh
-    stage "e2e の changed-lines" bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
-    stage "e2e の detection-matrix" bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
-    stage "e2e の interruption" bash tests/e2e/medium/interruption/verify-interruption.sh
-    stage "e2e の reuse" bash tests/e2e/medium/reuse/verify-reuse.sh
-    stage "e2e の strict reuse" bash tests/e2e/medium/reuse/verify-strict-reuse.sh
-    stage "e2e の impact" bash tests/e2e/medium/impact/verify-impact.sh
-
-    # 失敗した段があれば 1、無く上限で止まった段があれば未完了の 124
-    [ "$status" -ne 0 ] || [ "$stopped" -eq 0 ] || status=124
-    touch "$out/failed-stages"
-    printf '%s\n' "$status" > "$out/exit-status"
-    echo "regression-full: 終了 status $status($out)"
-    exit "$status"
+    candidate=$(git rev-parse --verify 'HEAD^{commit}')
+    common=$(git rev-parse --path-format=absolute --git-common-dir)
+    tree="''${MUTATION_ACCEPT_TREE:-$DEVENV_STATE/accept/mutation-dotnet}"
+    upstream="$(dirname "$tree")/typemodeling-dotnet"
+    exec 9> "$common/mutation-accept.lock"
+    ${pkgs.util-linux}/bin/flock 9
+    if [ "$(cat "$upstream/.pinned-rev" 2>/dev/null)" != "${inputs.typemodeling-dotnet.rev}" ]; then
+      rm -rf "$upstream"
+      mkdir -p "$(dirname "$upstream")"
+      cp -R --no-preserve=mode ${inputs.typemodeling-dotnet} "$upstream"
+      echo "${inputs.typemodeling-dotnet.rev}" > "$upstream/.pinned-rev"
+    fi
+    git worktree prune
+    [ -e "$tree/.git" ] || git worktree add --quiet --detach "$tree" "$candidate"
+    git -C "$tree" checkout --quiet --detach --force "$candidate"
+    git -C "$tree" clean -ffdq
+    echo "verify-push: 送る候補 $candidate を $tree で、typemodeling-dotnet ${inputs.typemodeling-dotnet.rev} の写し $upstream の隣で受け入れる"
+    cd "$tree"
+    exec devenv shell -- verify-push-run
   '';
 
-  # 明示して呼ぶ全量の mutation 分析(予算なし、gate にしない): 全量の分析が必要な問いがある場合の入口で verify-full からは呼ばない
+  # 受入の中身。verify-push が受入専用の worktree の中で呼ぶ
+  # mutation は検出力の分析で、受入の合否に結ばない
+  # 上限 1800 秒は、実測の無いまま置いていた旧上限 900 秒の 2 倍。完走した走行の所要が上限の 2/3 を超えたら、所要の内訳を確かめて決め直す
+  # 2026-12-07 の完走は 423 秒と 393 秒
+  scripts.verify-push-run.exec = ''
+    exec ${limit 1800} ${verifyPushSteps}
+  '';
+
+  # 分析: 全量の mutation。答える問いを一つの引数で渡し、それが要るときだけ明示して起動する。受入とは別の走行で、受入、commit、push、統合を止めない
+  # 再現できるよう、作業木に差分の無い commit に対してだけ走らせ、問いと commit を残す
   # 生の終了 status を .mutation-output/full/exit-status へ残し 前回の分析から増えた失敗と未検出の変異を work/backlog.md へ記録
+  # 上限 18000 秒は、2026-10-02 に全量の 1,583 mutant が 8,719 秒で完走した実測の約 2 倍で、build と集計を含む入口全体に掛ける
   scripts.mutation-full.exec = ''
     set -euo pipefail
 
+    if [ "$#" -ne 1 ] || [ -z "''${1//[[:space:]]/}" ]; then
+      echo "mutation-full: 全量の mutation で答える問いを一つの引数で渡す(例: mutation-full '変更行の判定が見逃す変異はあるか')" >&2
+      exit 2
+    fi
+    dirty=$(git status --porcelain --untracked-files=normal)
+    if [ -n "$dirty" ]; then
+      echo "mutation-full: 作業木に commit していない差分か未追跡の file があり、commit から再現できないので走らせない" >&2
+      exit 2
+    fi
+
     out=.mutation-output/full
+    # 入口全体(build、分析、集計)を一つの上限と低い優先度の下で走らせ直す。上限で止めた走行は未完了として生の終了 status を残す
+    if [ -z "''${MUTATION_FULL_BOUNDED:-}" ]; then
+      status=0
+      MUTATION_FULL_BOUNDED=1 ${limit 18000} ${lowPriority} "$0" "$@" || status=$?
+      if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+        mkdir -p "$out"
+        printf '%s\n' "$status" > "$out/exit-status"
+        echo "mutation-full: 上限 18000 秒で止めた未完了(終了 status $status)" >&2
+      fi
+      exit "$status"
+    fi
+
     cli=src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll
     mkdir -p "$out" work
     heading="## $(date +%F) mutation-full $(git rev-parse --short HEAD)"
-    rm -f "$out/exit-status"
+    # 前の走行の報告を今回の問いと commit の隣に残さない。前回との比較は undetected.json が持つ
+    rm -rf "$out/exit-status" "$out/reports"
+    printf '%s\n' "$1" > "$out/question"
+    git rev-parse HEAD > "$out/commit"
 
     # 前回の分析と同じ段の失敗は記録し直さない。第 2 引数は終了 status
     failed() {
@@ -188,21 +231,22 @@
     echo "mutation-full: 変異 $mutants 件、前回の分析から増えた未検出 $(wc -l < "$out/delta.txt") 件(work/backlog.md)"
   '';
 
-  # T3 の mutation 分析(gate にしない): 比較元からの変更部分を engine の --since --changed-lines で選ぶ選択型の分析
+  # 分析: 選択型の mutation(受入の合否に結ばない)。比較元からの変更部分を engine の --since --changed-lines で選ぶ
   # 比較元は前回完了した分析の commit(記録)で 記録が無ければ upstream との merge-base で どちらも無ければ導入時点の HEAD
   # 既定 branch まで遡らない 遡ると記録の無い初回に 前回の分析からの変更でなく分岐からの全変更を分析することになるため
   # 導入時点の HEAD を使った走行は それより前の source を選択型の分析の対象外として selection.json の baseSource と未分析の範囲へ記録し 全量が要る問いには mutation-full を使う
   # 変更部分は engine が選ぶ変わった行に重なる mutant で 影響部分(依存先と逆依存)は engine に選択の機能が無い(#1)ため未分析の範囲として記録
   # 変わった行の判定は changed-lines の生の終了 status で残し 未検出(2)と分析の不成立(1、上限切れ)を分ける
-  # 上限は tiergate.json の mutation-select.seconds で 上限で止まった分析は timeout の生の status のまま未完了として残す
+  # 上限 1800 秒で、上限で止まった分析は timeout の生の status のまま未完了として残す。受入と作業中の確認より低い優先度で走らせる
+  # 1800 秒は、2026-11-16 に 1 file の変更から選んだ 7 mutant の走行が 146 秒、2026-11-07 の 64 mutant の走行が 263 秒(1 mutant 約 3.3 秒)だった実測から、
+  # build と baseline の固定費約 50 秒を除き 1 mutant 5.5 秒で見て、約 300 mutant の変更までを完走させる値
   scripts.mutation-select.exec = ''
     set -uo pipefail
 
     out=.mutation-output/select
     cli=src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll
     mkdir -p "$out" work
-    limit=$(jq -er '."mutation-select".seconds' tiergate.json) \
-      || { echo "mutation-select: tiergate.json に mutation-select.seconds が無い" >&2; exit 1; }
+    limit=1800
     deadline=$((SECONDS + limit))
     head=$(git rev-parse HEAD) || { echo "mutation-select: HEAD を読めない" >&2; exit 1; }
     heading="## $(date +%F) mutation-select $(git rev-parse --short HEAD)"
@@ -268,7 +312,7 @@
     bounded() {
       local left=$((deadline - SECONDS))
       [ "$left" -gt 0 ] || return 124
-      timeout --kill-after=30 "$left" "$@"
+      timeout --kill-after=30 "$left" ${lowPriority} "$@"
     }
 
     # 前回完了した分析の commit か導入時点の HEAD(記録) → upstream との merge-base → 導入時点の HEAD の順で比較元を選ぶ
@@ -351,9 +395,9 @@
        | ($blocked | split("\n") | map(select(. != ""))) as $lines
        | { base: $base, head: $head,
            changedLinesExitStatus: ($gate | tonumber),
-           overlap: "onChangedLine は changed-lines --report reports/mutation-report.json --since base が未検出として出した mutant かで、真なら T2 の変更行の gate があれば止めていた。範囲は比較元から作業木までの変更行で、その間の push の変更行の和である",
+           overlap: "onChangedLine は changed-lines --report reports/mutation-report.json --since base が未検出として出した mutant かで、真なら受入に変更行の gate があれば止めていた。範囲は比較元から作業木までの変更行で、その間の push の変更行の和である",
            causeChoices: ["元の実装の欠陥", "検証の不足", "等価変異", "契約内の観測差", "別の保証への影響", "runner または実行環境の失敗"],
-           causeStandard: "architecture-standard structure/tests/methods.md「テストの有効性」の原因表。cause、causeEvidence、severity は後から書く",
+           causeStandard: "architecture-standard principles/verification/test-reliability.md の未検出の mutant の原因(検証の不足、元の実装の欠陥、等価な変異、契約が許す差)。cause、causeEvidence、severity は後から書く",
            mutants: [ .files | to_entries[] | .key as $file | .value.mutants[]
              | select(.status == "Survived" or .status == "NoCoverage")
              | ((($project + "/" + $file) | ltrimstr($root))) as $path
@@ -367,18 +411,5 @@
     blocking=$(jq '[.mutants[] | select(.onChangedLine == true)] | length' "$run_dir/undetected.json")
     completed
     finish 0 analyzed "変わった行で変異 $mutants 件、未検出 $(wc -l < "$out/undetected.txt") 件(work/backlog.md)、そのうち changed-lines が変わった行の未検出とした $blocking 件(生の終了 status $gate、$run_dir/undetected.json)"
-  '';
-
-  # T3(gate にしない): 全量回帰と選択型の mutation 分析を、それぞれの上限(tiergate.json)を持つ別の走行で順に実行し、終了 status は全量回帰のものを返す。
-  # 分析の失敗や未完了は、先に確定した全量回帰の結果を変えない。-e は付けず、全量回帰が失敗しても分析まで進める
-  scripts.verify-full.exec = ''
-    set -uo pipefail
-
-    regression=0
-    regression-full || regression=$?
-    analysis=0
-    mutation-select || analysis=$?
-    echo "verify-full: 全量回帰の終了 status $regression / mutation 分析の終了 status $analysis (終了 status は全量回帰のもの)"
-    exit "$regression"
   '';
 }

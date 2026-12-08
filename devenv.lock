@@ -34,7 +34,25 @@
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "typemodeling-dotnet": "typemodeling-dotnet"
+      }
+    },
+    "typemodeling-dotnet": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794823339,
+        "narHash": "sha256-vEwciR+CngL0dEpvZAF0Bv6uO+SxzIkBJ8GVFhY5jzY=",
+        "owner": "YukiIto1999",
+        "repo": "typemodeling-dotnet",
+        "rev": "dfc979ff3328aadc4a750e176f818370ee1be734",
+        "type": "github"
+      },
+      "original": {
+        "owner": "YukiIto1999",
+        "repo": "typemodeling-dotnet",
+        "rev": "dfc979ff3328aadc4a750e176f818370ee1be734",
+        "type": "github"
       }
     }
   },

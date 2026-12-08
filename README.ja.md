@@ -233,23 +233,24 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 
 ## 開発
 
-検証は、時間の予算で分けた devenv の入口で行う。
+検証は、目的で分けた devenv の入口で行う。
+各入口は一走行の上限を `devenv.nix` の入口のコマンドに持つ。
+上限は終わらない走行と資源の占有を止めるためだけの値で、時間の目標にせず、上限に達した走行は取り消して合格にしない。
 
-- `devenv shell verify`(2 分以内、commit の前)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
+- `devenv shell verify`(作業中の確認、上限 690 秒)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
   build は関数の認知的複雑度(SonarAnalyzer の S3776、上限 15)も判定する。
-- `devenv shell verify-push`(15 分以内、push の前)は、`verify` と、フィクスチャへの E2E 検証(判定カテゴリ、3 つのテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
+- `devenv shell verify-push`(受入、上限 1800 秒、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、3 つのテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
+  未 commit の変更を含めない `HEAD` の commit を、repository の隣の受入専用の worktree(`<repository の名>-accept`、走行をまたいで使い回す)で受け入れるので、走行の間も作業木で作業を続けられる。
   自身のエンジンへの mutation testing は実行しない。
-- `devenv shell verify-full`(gate にしない、release の前)は、`regression-full` の後に `mutation-select` を、それぞれ [tiergate.json](tiergate.json) に宣言した上限で止まる別の走行で実行し、終了 status は `regression-full` のものにする。
-- `devenv shell regression-full`(15 分以内)は、`verify` と E2E 検証を変更で絞らず全て実行し、終了 status と失敗した段を `.mutation-output/regression-full/` へ残し、前回に無かった失敗した段を、追跡外の作業台帳 `work/backlog.md` へ追記する。
-  上限で止まった段は失敗でなく未完了として残し、終了 status 124 で終える。
-- `devenv shell mutation-select`(30 分以内)は前回完了した分析の commit を比較元にして、`run --since <比較元> --changed-lines --mode review --with-baseline` でエンジンの変更行を分析し、`changed-lines --since <比較元>` で判定する。記録がなければ upstream との merge-base、それもなければ導入時点の HEAD を使う。
+- `devenv shell mutation-select`(分析、上限 30 分、作業の終わりに一度)は、前回完了した分析の commit(記録が無ければ upstream との merge-base、どちらも無ければ既定 branch まで遡らず導入時点の HEAD)を比較元にして、`run --since <比較元> --changed-lines --mode review --with-baseline` でエンジンの変わった行を分析し、`changed-lines --since <比較元>` で判定する。
   導入時点の HEAD を比較元にした走行は、それより前の source を選択型の分析の対象外として `.mutation-output/select/selection.json` に記録する。全量が要る問いは `mutation-full` を使う。
   `changed-lines` の生の終了 status(変わった行に未検出があれば 2)は、分析の不成立と上限での停止から分けて残す。
   比較元、参考の記録としての変わった file、変異した file、未分析の範囲(変わった file の変わっていない行、変異した file の依存先と逆依存と、ほかの変更入力の影響。[#1](https://github.com/YukiIto1999/mutation-dotnet/issues/1) が未対応)と生の終了 status を `.mutation-output/select/` へ残し、差分の取得の失敗、変更なし、変異 0 件、上限での停止を区別して報告する。
   分析ごとに、生の報告と、未検出 mutant ごとに `changed-lines` が未検出として出したかと後から書く原因と重大度の欄を持つ `undetected.json` を、`.mutation-output/select/runs/` へ上書きせずに残す。
-  全量の分析ではなく、全量回帰の結果は変えない。
-- `devenv shell mutation-full`(予算なし)は、全量の問いがある場合にエンジン全量の mutation testing を分析として実行し、生の終了 status を `.mutation-output/full/exit-status` へ残し、前回の分析に無かった失敗と未検出 mutant を `work/backlog.md` へ追記する。
-  `verify-full` からは実行しない。
+  全量の分析ではない。
+- `devenv shell mutation-full '<問い>'`(分析、上限 5 時間、全量で答える問いがあるときだけ)は、作業木に差分の無い commit でエンジン全量の mutation testing を実行し、問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回の分析に無かった失敗と未検出 mutant を追跡外の作業台帳 `work/backlog.md` へ追記する。
+
+エンジンの mutation testing は分析であり、受入と別の走行で低い優先度(`nice -n 19`)で走らせ、commit、push、統合、リリースの合否を決めない。
 
 ブランチ・コミット・リリースの規約は [CONTRIBUTING.md](CONTRIBUTING.md) に、版の記録は [CHANGELOG.md](CHANGELOG.md) にある。
 
@@ -258,7 +259,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 [docs/](docs/README.md) は、保守者向けの追跡対象の文書を置く。
 内容は、アーキテクチャ、制約、性能の測定手順、標準からの逸脱であり、日本語で書き、現在の source と test を投影する。
 
-`work/` は、計画、調査、実験、下書き、`verify-full` の作業台帳のような、追跡されない作業記録を置く。
+`work/` は、計画、調査、実験、下書き、mutation の分析の作業台帳のような、追跡されない作業記録を置く。
 `work/` はそれを作った checkout にだけ存在し、追跡対象の文書は `work/` の内容に依存しない。
 
 ## 制約事項
