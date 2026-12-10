@@ -12,7 +12,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Unchanged_inputs_inherit_verdicts()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath), Mutant(1, sourcePath) with { Replacement = "a * b" } };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"), Saved("Survived", null, "a * b"));
         var inherited = SnapshotReuse.Inheritable(document, Closure, mutants, testAssemblyPath, Coverage(), Roster);
@@ -25,7 +26,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Changed_file_content_inherits_nothing()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath) };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"));
         await File.AppendAllTextAsync(sourcePath, "// changed\n");
@@ -37,7 +39,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Changed_test_assembly_inherits_nothing()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath) };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"));
         await File.AppendAllTextAsync(testAssemblyPath, "x");
@@ -50,7 +53,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task A_different_closure_identity_inherits_nothing_even_when_the_file_and_coverage_match()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath) };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"));
         var inherited = SnapshotReuse.Inheritable(document, "another-closure", mutants, testAssemblyPath, Coverage(), Roster);
@@ -67,7 +71,8 @@ public sealed class SnapshotReuseFacts
     [Arguments(null, null)]
     public async Task An_unknown_closure_identity_on_either_side_inherits_nothing(string? saved, string? current)
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath) };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1")) with { ClosureIdentity = saved };
         var inherited = SnapshotReuse.Inheritable(document, current, mutants, testAssemblyPath, Coverage(), Roster);
@@ -78,7 +83,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Changed_covering_test_set_inherits_nothing_for_that_mutant()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath), Mutant(1, sourcePath) with { Replacement = "a * b" } };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"), Saved("Survived", null, "a * b"));
         var coverage = new CoverageMap(
@@ -99,7 +105,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Mismatched_mutant_sequence_inherits_nothing_for_that_file()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath), Mutant(1, sourcePath) with { Replacement = "違う置換" } };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"), Saved("Survived", null, "a * b"));
         var inherited = SnapshotReuse.Inheritable(document, Closure, mutants, testAssemblyPath, Coverage(), Roster);
@@ -110,7 +117,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Prior_killers_come_from_matching_detections_even_after_the_file_changed()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[]
         {
             Mutant(0, sourcePath),
@@ -130,7 +138,8 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Ambiguous_or_missing_prior_detections_give_no_hint()
     {
-        var (sourcePath, testAssemblyPath) = Fixture();
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
         var mutants = new[] { Mutant(0, sourcePath) };
         var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "test-0"), Saved("Killed", "test-1"));
 
@@ -154,14 +163,30 @@ public sealed class SnapshotReuseFacts
             null
         );
 
-    private static (string SourcePath, string TestAssemblyPath) Fixture()
+    /// <summary>一時 directory に置いた、継承の判定が hash を読む対象のソースとテスト assembly</summary>
+    private sealed class ReuseFiles : IDisposable
     {
-        var directory = Directory.CreateTempSubdirectory("baseline-facts").FullName;
-        var source = Path.Combine(directory, "Target.cs");
-        var testAssembly = Path.Combine(directory, "Tests.dll");
-        File.WriteAllText(source, "class C { int M(int a, int b) => a + b; }");
-        File.WriteAllText(testAssembly, "dll");
-        return (source, testAssembly);
+        /// <summary>この環境の一時 directory</summary>
+        private readonly string directory = Directory.CreateTempSubdirectory("baseline-facts").FullName;
+
+        /// <summary>ソースとテスト assembly の書き込み</summary>
+        public ReuseFiles()
+        {
+            File.WriteAllText(Path.Combine(directory, "Target.cs"), "class C { int M(int a, int b) => a + b; }");
+            File.WriteAllText(Path.Combine(directory, "Tests.dll"), "dll");
+        }
+
+        /// <summary>ソースとテスト assembly の絶対 path への分解</summary>
+        /// <param name="sourcePath">対象のソースの絶対 path</param>
+        /// <param name="testAssemblyPath">テスト assembly の絶対 path</param>
+        public void Deconstruct(out string sourcePath, out string testAssemblyPath)
+        {
+            sourcePath = Path.Combine(directory, "Target.cs");
+            testAssemblyPath = Path.Combine(directory, "Tests.dll");
+        }
+
+        /// <inheritdoc />
+        public void Dispose() => Directory.Delete(directory, recursive: true);
     }
 
     private static Mutant Mutant(int id, string path) =>

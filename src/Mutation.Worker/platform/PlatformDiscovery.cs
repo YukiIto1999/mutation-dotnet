@@ -10,6 +10,9 @@ namespace Mutation.Worker;
 /// <summary>Microsoft.Testing.Platform の server mode によるテスト一覧の取得</summary>
 public static class PlatformDiscovery
 {
+    /// <summary>exit の通知の後、実行体が自分で終わるのを待つ上限。過ぎたら殺す</summary>
+    private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
+
     /// <summary>実行体を server mode の子 process で起動しての uid 付き一覧の取得</summary>
     /// <remarks>発見に対応しない実行体や、発見の要求が失敗した実行体は、一覧を空と見せずに失敗させる</remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
@@ -33,29 +36,42 @@ public static class PlatformDiscovery
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
+            var exited = false;
             try
             {
                 using var channel = PlatformChannel.Accept(
                     listener,
                     () => process.HasExited ? $"exit code {process.ExitCode}" : null
                 );
-                return Discover(channel);
+                var tests = Discover(channel);
+                // SIGKILL で止めた実行体では、テストのコードが ProcessExit などに置いた後始末が走らないため、exit の通知で自分で終わらせる
+                exited = process.WaitForExit(ExitGrace);
+                return tests;
             }
             finally
             {
-                try
+                if (!exited)
                 {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException)
-                {
-                    // 既に終了している競合は無害
+                    Kill(process);
                 }
             }
         }
         finally
         {
             listener.Stop();
+        }
+    }
+
+    /// <summary>実行体を子孫ごと殺す</summary>
+    private static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // 既に終了している競合は無害
         }
     }
 

@@ -79,21 +79,29 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Missing_generator_leaves_compilation_unchanged()
     {
-        var parseOptions = CSharpParseOptions.Default;
-        var arguments = CSharpCommandLineParser.Default.Parse(
-            ["/analyzer:does-not-exist.dll", "dummy.cs"],
-            Directory.CreateTempSubdirectory("generator-facts").FullName,
-            sdkDirectory: null
-        );
-        var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
-        var compilation = CSharpCompilation.Create(
-            "GeneratorTarget",
-            [tree],
-            Snippet.References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
-        var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
-        await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
+        var directory = Directory.CreateTempSubdirectory("generator-facts");
+        try
+        {
+            var parseOptions = CSharpParseOptions.Default;
+            var arguments = CSharpCommandLineParser.Default.Parse(
+                ["/analyzer:does-not-exist.dll", "dummy.cs"],
+                directory.FullName,
+                sdkDirectory: null
+            );
+            var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
+            var compilation = CSharpCompilation.Create(
+                "GeneratorTarget",
+                [tree],
+                Snippet.References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+            var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
+            await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>構文上は正しい単体編集を拒む analyzer の文書別重大度と追加ファイルの照合</summary>

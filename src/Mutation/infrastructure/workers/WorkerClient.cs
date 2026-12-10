@@ -219,41 +219,6 @@ public sealed partial class WorkerClient : IDisposable
             _ => ("broken-pipe", false),
         };
 
-    /// <summary>process の即時停止</summary>
-    public void Kill()
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            // HasExited と Kill の間で process が自然終了する競合は無害
-        }
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        Kill();
-        try
-        {
-            requestWriter.Dispose();
-        }
-        catch (IOException)
-        {
-            // 停止した worker の pipe は判定の根拠にならないため閉じる際の切断は無害
-        }
-
-        responseReader.Dispose();
-        requestPipe.Dispose();
-        responsePipe.Dispose();
-        process.Dispose();
-    }
-
     /// <summary>応答一行の解釈。壊れていれば不在</summary>
     private static WorkerResponse? Parse(string line)
     {

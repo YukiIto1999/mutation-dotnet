@@ -12,6 +12,11 @@ using var reader = new StreamReader(requests, new UTF8Encoding(false));
 using var writer = new StreamWriter(responses, new UTF8Encoding(false)) { AutoFlush = true };
 var results = ArgumentAfter("--results-directory");
 var behavior = ScriptedBehavior.Load(results);
+// 検査が path を渡したときだけ、正常に終わった印を書く。本物の worker で動くテストのコードが ProcessExit に置く後始末の代わり
+if (Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_EXIT_MARKER") is { Length: > 0 } exitMarker)
+{
+    AppDomain.CurrentDomain.ProcessExit += (_, _) => File.WriteAllText(exitMarker, "");
+}
 var sequence = 0;
 while (await reader.ReadLineAsync() is { } line)
 {
