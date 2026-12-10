@@ -19,14 +19,14 @@ public sealed partial class IsolationRuns
     /// <summary>先に起動した worker と、その活性化した変異の連番</summary>
     private (int MutantId, Task<Started> Ready)? staged;
 
-    /// <summary>次に走らせる計画の worker の先行起動。既に先行起動した worker があるか枠が空いていなければ何もしない</summary>
+    /// <summary>次に走らせる計画の worker の先行起動。取り消し済みか、既に先行起動した worker があるか、枠が空いていなければ何もしない</summary>
     /// <param name="plan">次に走らせる計画</param>
     /// <param name="cancellation">取り消しの要求</param>
     public void Prepare(MutantPlan plan, CancellationToken cancellation)
     {
         lock (staging)
         {
-            if (staged is not null || plan.Execution is not MutantExecution.Isolated || !gate.Wait(0, CancellationToken.None)) return;
+            if (cancellation.IsCancellationRequested || staged is not null || plan.Execution is not MutantExecution.Isolated || !gate.Wait(0, CancellationToken.None)) return;
             if (!admission.TryEnter())
             {
                 gate.Release();
