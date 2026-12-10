@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Mutation.Domain;
+using Mutation.Infrastructure.Dotnet;
 
 namespace Mutation.Infrastructure.Workers;
 
@@ -35,10 +36,7 @@ public sealed partial class WorkerClient
             start.ArgumentList.Add("--test-deployment");
         }
         Add(start, "--request-handle", requestHandle, "--response-handle", responseHandle, "--results-directory", launch.ResultsDirectory);
-        // SIGKILL で止めた .NET の process は $TMPDIR の診断の socket と debugger の pipe を消さずに残す。
-        // 時間切れと取り消しでは殺すしかないため、worker と子孫には作らせない。親の環境が値を決めていればそれに従う
-        start.Environment.TryAdd("DOTNET_EnableDiagnostics_IPC", "0");
-        start.Environment.TryAdd("DOTNET_EnableDiagnostics_Debugger", "0");
+        RuntimeFiles.Suppress(start);
         if (host.PipeEnvironment is { } pipe)
         {
             start.Environment[pipe.Key] = pipe.Value;

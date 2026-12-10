@@ -73,6 +73,52 @@ public sealed class ChildProcessesFacts
         }
     }
 
+    /// <summary>取り消しで殺した dotnet の子が、.NET の runtime の診断の socket と debugger の pipe を一時 directory に残さないこと</summary>
+    /// <remarks>期限で殺す場合も同じ停止の経路を通る。MSBuild の Exec が台本を置く MSBuildTemp は .NET の runtime の file ではない</remarks>
+    [Test]
+    public async Task A_dotnet_child_stopped_while_running_leaves_no_runtime_files_in_the_temporary_directory()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("mutation-dotnet-child-");
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var temporary = Directory.CreateDirectory(Path.Combine(directory.FullName, "tmp")).FullName;
+            var marker = Path.Combine(directory.FullName, "started");
+            var project = Path.Combine(directory.FullName, "hang.proj");
+            await File.WriteAllTextAsync(project, $"""
+                <Project>
+                  <Target Name="Hang">
+                    <WriteLinesToFile File="{marker}" Lines="started" Overwrite="true" />
+                    <Exec Command="sleep 60" />
+                  </Target>
+                </Project>
+                """);
+            var run = ChildProcesses.RunDotnetAsync(
+                ["msbuild", project, "-nologo"],
+                directory.FullName,
+                TimeSpan.FromSeconds(60),
+                cancellation.Token,
+                new("TMPDIR", temporary)
+            );
+            await CancelWhenChildStartsAsync(run, marker, cancellation);
+
+            var exit = await run;
+            await Assert.That(exit.Cancelled).IsTrue();
+            await Assert.That(Directory.EnumerateFileSystemEntries(temporary).Select(Path.GetFileName)
+                .Where(name => name!.StartsWith("dotnet-diagnostic-", StringComparison.Ordinal)
+                    || name.StartsWith("clr-debug-pipe-", StringComparison.Ordinal))).IsEmpty();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     /// <summary>末尾を超える出力でも、求めた行を出力順に全て集め、上限を超えたら全てとは言わないこと</summary>
     /// <param name="noise">求めた行の後に出す行の数</param>
     /// <param name="wanted">求める行の数</param>

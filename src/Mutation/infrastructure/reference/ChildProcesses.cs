@@ -142,6 +142,8 @@ internal static class ChildProcesses
             startInfo.Environment[name] = value;
         }
 
+        RuntimeFiles.Suppress(startInfo);
+
         if (environmentEntry is { } entry)
         {
             startInfo.Environment[entry.Key] = entry.Value;
