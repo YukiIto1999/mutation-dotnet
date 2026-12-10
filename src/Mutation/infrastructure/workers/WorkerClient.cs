@@ -13,6 +13,9 @@ public sealed class WorkerClient : IDisposable
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
 
+    /// <summary>要求の pipe を閉じてから worker が自分で終わるのを待つ上限。過ぎたら殺す</summary>
+    private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
+
     /// <summary>worker の process</summary>
     private readonly Process process;
 
@@ -80,6 +83,10 @@ public sealed class WorkerClient : IDisposable
         startInfo.ArgumentList.Add(resultsDirectory);
         // 短命な run を繰り返す worker では PGO の計装が JIT の固定費を増やす側に働く(cold full-suite 実測 16.7s → 12.8s)
         startInfo.Environment["DOTNET_TieredPGO"] = "0";
+        // SIGKILL で止めた .NET の process は $TMPDIR の診断の socket と debugger の pipe を消さずに残す。
+        // 時間切れと取り消しでは殺すしかないため、worker と子孫には作らせない。親の環境が値を決めていればそれに従う
+        startInfo.Environment.TryAdd("DOTNET_EnableDiagnostics_IPC", "0");
+        startInfo.Environment.TryAdd("DOTNET_EnableDiagnostics_Debugger", "0");
         foreach (var (key, value) in environment ?? new Dictionary<string, string>())
         {
             startInfo.Environment[key] = value;
@@ -150,12 +157,54 @@ public sealed class WorkerClient : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        Kill();
-        requestWriter.Dispose();
+        Stop();
         responseReader.Dispose();
         requestPipe.Dispose();
         responsePipe.Dispose();
         process.Dispose();
+    }
+
+    /// <summary>worker の停止と要求の書き込み口の解放</summary>
+    /// <remarks>
+    /// SIGKILL で止めた worker では、テストのコードが ProcessExit などに置いた後始末が走らない。
+    /// 子 process を持たない worker は要求の pipe の EOF で自分で終わらせ、猶予のうちに終わらなければ殺す。
+    /// 子 process を持つか数えられない worker は、子孫を残さないよう木ごと殺す
+    /// </remarks>
+    private void Stop()
+    {
+        var selfExit = !process.HasExited && HasChildren(process.Id) is false;
+        if (!selfExit)
+        {
+            Kill();
+        }
+
+        try
+        {
+            requestWriter.Dispose();
+        }
+        catch (IOException)
+        {
+            // 止まった worker の pipe の切断は無害
+        }
+
+        if (selfExit && !process.WaitForExit(ExitGrace))
+        {
+            Kill();
+        }
+    }
+
+    /// <summary>process が子 process を持つか。/proc で数えられない環境では不在</summary>
+    private static bool? HasChildren(int processId)
+    {
+        try
+        {
+            return Directory.EnumerateDirectories($"/proc/{processId}/task")
+                .Any(task => File.ReadAllText(Path.Join(task, "children")).Length > 0);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>応答一行の解釈。壊れていれば不在</summary>

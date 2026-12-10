@@ -1,0 +1,108 @@
+using Mutation.Infrastructure.Workers;
+using Mutation.Protocol;
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>worker の止め方が、一時 directory とテストのコードの後始末に残すものの検査</summary>
+/// <remarks>台本の worker を本物の WorkerClient で起動し、TMPDIR を検査ごとの directory へ向ける</remarks>
+public sealed class WorkerClientFacts
+{
+    /// <summary>期限で殺されても、.NET の runtime が一時 directory に診断の socket と debugger の pipe を残さないこと</summary>
+    /// <returns>worker の停止まで含む非同期検査</returns>
+    [Test]
+    public async Task A_worker_killed_at_its_deadline_leaves_no_runtime_files_in_the_temporary_directory()
+    {
+        using var fixture = new Fixture();
+        using var client = fixture.Start();
+        await Fixture.OpenAsync(client);
+
+        var exchange = await client.SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMilliseconds(200));
+
+        await Assert.That(exchange.DeadlineExpired).IsTrue();
+        await Assert.That(fixture.RuntimeLeftovers()).IsEmpty();
+    }
+
+    /// <summary>応答を終えた worker は破棄で自分で終わり、テストのコードが ProcessExit に置いた後始末が走ること</summary>
+    /// <returns>worker の停止まで含む非同期検査</returns>
+    [Test]
+    public async Task A_worker_disposed_after_answering_ends_by_itself_and_runs_its_exit_time_cleanup()
+    {
+        using var fixture = new Fixture();
+        var client = fixture.Start(fixture.ExitMarker);
+        await Fixture.OpenAsync(client);
+
+        client.Dispose();
+
+        await Assert.That(File.Exists(fixture.ExitMarker)).IsTrue();
+    }
+
+    /// <summary>台本と TMPDIR を置く検査ごとの directory</summary>
+    private sealed class Fixture : IDisposable
+    {
+        /// <summary>台本の worker の assembly 名</summary>
+        private const string WorkerAssembly = "Mutation.ScriptedWorker.dll";
+
+        /// <summary>Mutation.ScriptedWorker が正常に終わった印を書く path の環境変数</summary>
+        private const string ExitMarkerVariable = "MUTATION_SCRIPTED_EXIT_MARKER";
+
+        /// <summary>即答の指示に応答を待つ上限</summary>
+        private static readonly TimeSpan AnswerPatience = TimeSpan.FromSeconds(30);
+
+        /// <summary>.NET の runtime が TMPDIR に作る file の名前の接頭辞</summary>
+        private static readonly string[] RuntimePrefixes = ["dotnet-diagnostic-", "clr-debug-pipe-"];
+
+        /// <summary>この検査の台本と記録の専用 directory</summary>
+        private readonly string directory = Path.Combine(Path.GetTempPath(), $"mutation-tests-{Guid.NewGuid():N}");
+
+        /// <summary>worker の TMPDIR</summary>
+        private readonly string temporary;
+
+        /// <summary>台本の書き込み。discover には応えず、init には開設済みと答える</summary>
+        public Fixture()
+        {
+            temporary = Path.Combine(directory, "tmp");
+            Directory.CreateDirectory(temporary);
+            File.WriteAllText(Path.Combine(directory, "script.json"), "{}");
+            File.WriteAllText(Path.Combine(directory, "delays.json"), """{"discover":-1}""");
+        }
+
+        /// <summary>worker が正常に終わったときだけ書かれる印の path</summary>
+        public string ExitMarker => Path.Combine(directory, "exited");
+
+        /// <summary>台本の worker の起動</summary>
+        /// <param name="exitMarker">正常に終わった印を書かせる path。不在なら書かせない</param>
+        /// <returns>起動済みの worker</returns>
+        public WorkerClient Start(string? exitMarker = null)
+        {
+            var environment = new Dictionary<string, string> { ["TMPDIR"] = temporary };
+            if (exitMarker is not null)
+            {
+                environment[ExitMarkerVariable] = exitMarker;
+            }
+
+            var host = DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, WorkerAssembly) };
+            return WorkerClient.Start(host, directory, environment);
+        }
+
+        /// <summary>init への応答を待つことで、worker の runtime が起動し終えたことの確定</summary>
+        /// <param name="client">起動済みの worker</param>
+        /// <returns>応答を確かめるまでの非同期処理</returns>
+        public static async Task OpenAsync(WorkerClient client)
+        {
+            var opened = await client.SendAsync(new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target"), AnswerPatience);
+            await Assert.That(opened.Response).IsTypeOf<WorkerResponse.Opened>();
+        }
+
+        /// <summary>worker の TMPDIR に残った .NET の runtime の file の名前</summary>
+        /// <returns>診断の socket と debugger の pipe の名前の列</returns>
+        public List<string> RuntimeLeftovers() =>
+            Directory.EnumerateFileSystemEntries(temporary)
+                .Select(path => Path.GetFileName(path))
+                .Where(name => RuntimePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
+                .ToList();
+
+        /// <inheritdoc />
+        public void Dispose() => Directory.Delete(directory, recursive: true);
+    }
+}
