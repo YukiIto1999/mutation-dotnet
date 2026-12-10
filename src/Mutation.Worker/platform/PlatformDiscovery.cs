@@ -11,6 +11,9 @@ public static class PlatformDiscovery
 {
     private static readonly TimeSpan AcceptTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>exit の通知の後、実行体が自分で終わるのを待つ上限。過ぎたら殺す</summary>
+    private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
+
     /// <summary>実行体を server mode の子 process で起動しての uid 付き一覧の取得</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <returns>発見したテストの uid と表示名の列</returns>
@@ -38,28 +41,41 @@ public static class PlatformDiscovery
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
+            var exited = false;
             try
             {
                 using var client = Accept(listener);
                 using var stream = client.GetStream();
                 stream.ReadTimeout = (int)AcceptTimeout.TotalMilliseconds;
-                return Discover(stream);
+                var tests = Discover(stream);
+                // SIGKILL で止めた実行体では、テストのコードが ProcessExit などに置いた後始末が走らないため、exit の通知で自分で終わらせる
+                exited = process.WaitForExit(ExitGrace);
+                return tests;
             }
             finally
             {
-                try
+                if (!exited)
                 {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException)
-                {
-                    // 既に終了している競合は無害
+                    Kill(process);
                 }
             }
         }
         finally
         {
             listener.Stop();
+        }
+    }
+
+    /// <summary>実行体を子孫ごと殺す</summary>
+    private static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // 既に終了している競合は無害
         }
     }
 
@@ -99,6 +115,7 @@ public static class PlatformDiscovery
             var root = message.RootElement;
             if (root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.GetInt32() == 2)
             {
+                Send(stream, """{"jsonrpc":"2.0","method":"exit"}""");
                 return tests;
             }
 
