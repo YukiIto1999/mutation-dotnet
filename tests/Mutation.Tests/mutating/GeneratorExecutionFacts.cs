@@ -33,47 +33,63 @@ public sealed class GeneratorExecutionFacts
     [Test]
     public async Task Generator_output_is_appended()
     {
-        var generatorDll = EmitGenerator();
-        var parseOptions = CSharpParseOptions.Default;
-        var arguments = CSharpCommandLineParser.Default.Parse(
-            [$"/analyzer:{generatorDll}", "dummy.cs"],
-            Path.GetDirectoryName(generatorDll),
-            sdkDirectory: null
-        );
-        var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
-        var compilation = CSharpCompilation.Create(
-            "GeneratorTarget",
-            [tree],
-            Snippet.References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
-        var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
-        await Assert.That(updated.SyntaxTrees.Length).IsEqualTo(2);
-        await Assert.That(updated.GetTypeByMetadataName("GeneratedMarker")).IsNotNull();
+        var directory = Directory.CreateTempSubdirectory("generator-facts");
+        try
+        {
+            var generatorDll = EmitGenerator(directory.FullName);
+            var parseOptions = CSharpParseOptions.Default;
+            var arguments = CSharpCommandLineParser.Default.Parse(
+                [$"/analyzer:{generatorDll}", "dummy.cs"],
+                directory.FullName,
+                sdkDirectory: null
+            );
+            var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
+            var compilation = CSharpCompilation.Create(
+                "GeneratorTarget",
+                [tree],
+                Snippet.References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+            var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
+            await Assert.That(updated.SyntaxTrees.Length).IsEqualTo(2);
+            await Assert.That(updated.GetTypeByMetadataName("GeneratedMarker")).IsNotNull();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>generator のない analyzer 参照ではコンパイルが変わらないこと</summary>
     [Test]
     public async Task Missing_generator_leaves_compilation_unchanged()
     {
-        var parseOptions = CSharpParseOptions.Default;
-        var arguments = CSharpCommandLineParser.Default.Parse(
-            ["/analyzer:does-not-exist.dll", "dummy.cs"],
-            Directory.CreateTempSubdirectory("generator-facts").FullName,
-            sdkDirectory: null
-        );
-        var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
-        var compilation = CSharpCompilation.Create(
-            "GeneratorTarget",
-            [tree],
-            Snippet.References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
-        var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
-        await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
+        var directory = Directory.CreateTempSubdirectory("generator-facts");
+        try
+        {
+            var parseOptions = CSharpParseOptions.Default;
+            var arguments = CSharpCommandLineParser.Default.Parse(
+                ["/analyzer:does-not-exist.dll", "dummy.cs"],
+                directory.FullName,
+                sdkDirectory: null
+            );
+            var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions);
+            var compilation = CSharpCompilation.Create(
+                "GeneratorTarget",
+                [tree],
+                Snippet.References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+            var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
+            await Assert.That(ReferenceEquals(updated, compilation)).IsTrue();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
-    private static string EmitGenerator()
+    private static string EmitGenerator(string directory)
     {
         var compilation = CSharpCompilation.Create(
             "MarkerGenerator",
@@ -81,7 +97,6 @@ public sealed class GeneratorExecutionFacts
             GeneratorReferences,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
-        var directory = Directory.CreateTempSubdirectory("generator-facts").FullName;
         var path = Path.Combine(directory, "MarkerGenerator.dll");
         var emitted = compilation.Emit(path);
         if (!emitted.Success)

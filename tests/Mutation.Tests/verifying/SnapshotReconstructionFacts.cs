@@ -14,7 +14,8 @@ public sealed class SnapshotReconstructionFacts
     [Test]
     public async Task Full_match_requires_fingerprint_and_hashes()
     {
-        var (testAssembly, mutatedAssembly) = Artifacts();
+        using var files = new AssemblyFiles();
+        var (testAssembly, mutatedAssembly) = files;
         var document = Document(testAssembly, mutatedAssembly) with { CompilationFingerprint = "fp" };
         await Assert.That(SnapshotReconstruction.IsFullMatch(document, "fp", testAssembly, mutatedAssembly)).IsTrue();
         await Assert.That(SnapshotReconstruction.IsFullMatch(document, "other", testAssembly, mutatedAssembly)).IsFalse();
@@ -27,7 +28,8 @@ public sealed class SnapshotReconstructionFacts
     [Test]
     public async Task Rebuild_restores_mutants_and_verdicts()
     {
-        var (testAssembly, mutatedAssembly) = Artifacts();
+        using var files = new AssemblyFiles();
+        var (testAssembly, mutatedAssembly) = files;
         var document = Document(testAssembly, mutatedAssembly);
         var result = SnapshotReconstruction.Rebuild(document, "Target");
         await Assert.That(result.Mutants.Count).IsEqualTo(2);
@@ -37,14 +39,30 @@ public sealed class SnapshotReconstructionFacts
         await Assert.That(result.Mutants[0].Span.Line).IsEqualTo(1);
     }
 
-    private static (string TestAssembly, string MutatedAssembly) Artifacts()
+    /// <summary>一時 directory に置いた、完全一致の判定が hash を読むテスト assembly と変異 assembly</summary>
+    private sealed class AssemblyFiles : IDisposable
     {
-        var directory = Directory.CreateTempSubdirectory("snapshot-facts").FullName;
-        var testAssembly = Path.Combine(directory, "Tests.dll");
-        var mutatedAssembly = Path.Combine(directory, "Target.dll");
-        File.WriteAllText(testAssembly, "tests");
-        File.WriteAllText(mutatedAssembly, "mutated");
-        return (testAssembly, mutatedAssembly);
+        /// <summary>この環境の一時 directory</summary>
+        private readonly string directory = Directory.CreateTempSubdirectory("snapshot-facts").FullName;
+
+        /// <summary>二つの assembly の書き込み</summary>
+        public AssemblyFiles()
+        {
+            File.WriteAllText(Path.Combine(directory, "Tests.dll"), "tests");
+            File.WriteAllText(Path.Combine(directory, "Target.dll"), "mutated");
+        }
+
+        /// <summary>二つの assembly の絶対 path への分解</summary>
+        /// <param name="testAssembly">テスト assembly の絶対 path</param>
+        /// <param name="mutatedAssembly">変異 assembly の絶対 path</param>
+        public void Deconstruct(out string testAssembly, out string mutatedAssembly)
+        {
+            testAssembly = Path.Combine(directory, "Tests.dll");
+            mutatedAssembly = Path.Combine(directory, "Target.dll");
+        }
+
+        /// <inheritdoc />
+        public void Dispose() => Directory.Delete(directory, recursive: true);
     }
 
     private static SnapshotDocument Document(string testAssembly, string mutatedAssembly) =>
