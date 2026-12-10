@@ -116,6 +116,9 @@ public static class SolutionTargets
 
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
+        // 取り消しで殺し得る評価。MSBuild server を使わないので、診断を止めた環境が常駐の process に残らない
+        start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        RuntimeFiles.Suppress(start);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet を起動できない");
         var output = process.StandardOutput.ReadToEndAsync(cancellation);
         var error = process.StandardError.ReadToEndAsync(cancellation);

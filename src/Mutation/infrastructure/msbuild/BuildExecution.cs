@@ -162,6 +162,8 @@ public static class BuildExecution
         if (cleanOnly || cancellable)
         {
             startInfo.ArgumentList.Add(cleanOnly ? "-nr:false" : "--disable-build-servers");
+            // 取り消しで殺し得る build。build server を使わないので、診断を止めた環境が常駐の process に残らない
+            RuntimeFiles.Suppress(startInfo);
         }
         if (forceRebuild)
         {
