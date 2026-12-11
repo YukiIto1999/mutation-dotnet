@@ -59,6 +59,7 @@ public sealed class StrykerReportFacts
             new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [0, 1, 2], failed: [], notRun: [1, 2]) }
         );
 
+        await Assert.That(Strings(mutants[0], "plannedTestIds")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
         await Assert.That(Strings(mutants[0], "notRunTestIds")).IsEqualTo("Calc.Sub,Calc.Mul");
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(1);
         await Assert.That(mutants[0].GetProperty("statusReason").GetString())

@@ -67,6 +67,7 @@ public sealed partial class GeneratorExecutionFacts
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
             var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
+            await Assert.That(updated.SyntaxTrees.Length).IsEqualTo(2);
             await Assert.That(updated.GetTypeByMetadataName("Product.GeneratedMarkerSuffix")).IsNotNull();
         }
         finally
