@@ -25,16 +25,17 @@ public sealed class RelationalPatternMutator : IMutationOperator
             yield break;
         }
 
-        if (PatternContext(pattern) is not { } context)
+        if (PatternSites.Context(pattern) is not { } context)
         {
             yield break;
         }
 
-        var patternIndex = context
-            .DescendantNodesAndSelf()
-            .OfType<RelationalPatternSyntax>()
-            .TakeWhile(current => current != pattern)
-            .Count();
+        var patternIndex = PatternSites.IndexOf(context, pattern);
+        if (patternIndex < 0)
+        {
+            yield break;
+        }
+
         foreach (var replacementKind in replacements)
         {
             if (!RelationalPatternSafety.IsSafeReplacement(context, patternIndex, replacementKind, model))
@@ -43,57 +44,21 @@ public sealed class RelationalPatternMutator : IMutationOperator
             }
 
             var replacement = pattern.WithOperatorToken(SyntaxFactory.Token(replacementKind));
-            var inStatic = MutationContexts.IsStaticContext(context);
-            if (context is ExpressionSyntax expression)
+            var candidate = PatternSites.Candidate(
+                context,
+                visited => PatternSites.Rewrite<RelationalPatternSyntax>(
+                    visited,
+                    patternIndex,
+                    current => current.WithOperatorToken(SyntaxFactory.Token(replacementKind))
+                ),
+                nameof(RelationalPatternMutator),
+                replacement.NormalizeWhitespace().ToString(),
+                pattern
+            );
+            if (candidate is not null)
             {
-                yield return new MutationCandidate.ExpressionSwap(
-                    expression,
-                    visited => Replace(visited, patternIndex, replacementKind),
-                    nameof(RelationalPatternMutator),
-                    replacement.NormalizeWhitespace().ToString(),
-                    inStatic
-                )
-                {
-                    ReportTarget = pattern,
-                };
-            }
-            else if (context is StatementSyntax statement)
-            {
-                yield return new MutationCandidate.StatementSwap(
-                    statement,
-                    visited => Replace(visited, patternIndex, replacementKind),
-                    nameof(RelationalPatternMutator),
-                    replacement.NormalizeWhitespace().ToString(),
-                    inStatic
-                )
-                {
-                    ReportTarget = pattern,
-                };
+                yield return candidate;
             }
         }
-    }
-
-    /// <summary>関係 pattern を含む schemata の置換単位の取り出し</summary>
-    private static SyntaxNode? PatternContext(RelationalPatternSyntax pattern)
-    {
-        var owner = pattern.Ancestors().FirstOrDefault(node =>
-            node is IsPatternExpressionSyntax or SwitchExpressionArmSyntax or CasePatternSwitchLabelSyntax
-        );
-        return owner switch
-        {
-            IsPatternExpressionSyntax expression => expression,
-            SwitchExpressionArmSyntax arm => arm.Ancestors().OfType<SwitchExpressionSyntax>().FirstOrDefault(),
-            CasePatternSwitchLabelSyntax label => label.Ancestors().OfType<SwitchStatementSyntax>().FirstOrDefault(),
-            _ => null,
-        };
-    }
-
-    /// <summary>訪問済みの文脈から指定位置の関係 pattern の演算子だけを替えた再構築</summary>
-    private static T Replace<T>(T context, int patternIndex, SyntaxKind replacementKind)
-        where T : SyntaxNode
-    {
-        var current = context.DescendantNodesAndSelf().OfType<RelationalPatternSyntax>().ElementAt(patternIndex);
-        var replacement = current.WithOperatorToken(SyntaxFactory.Token(replacementKind));
-        return context.ReplaceNode(current, replacement);
     }
 }

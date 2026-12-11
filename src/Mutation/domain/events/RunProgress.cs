@@ -15,6 +15,12 @@ public abstract record RunProgress
     /// <param name="Ms">build の所要時間</param>
     public sealed record BuildCompleted(double Ms) : RunProgress;
 
+    /// <summary>走行の再開記録を確定した試行の開始</summary>
+    /// <param name="Token">同じ走行を再開する識別子</param>
+    /// <param name="IsResume">前の試行からの明示的な再開かどうか</param>
+    /// <param name="AttemptDirectory">今回の判定記録を置く directory</param>
+    public sealed record CheckpointReady(string Token, bool IsResume, string AttemptDirectory) : RunProgress;
+
     /// <summary>対象一件の検査の開始</summary>
     /// <param name="Name">対象 project の名前</param>
     /// <param name="Index">何件目か。1 起点</param>
@@ -51,6 +57,16 @@ public abstract record RunProgress
     /// <summary>前回の保存から判定を継承した</summary>
     /// <param name="Count">継承した判定の件数</param>
     public sealed record VerdictsInherited(int Count) : RunProgress;
+
+    /// <summary>継承した判定の一部を実行し直して照合した</summary>
+    /// <param name="Audited">実行し直した変異の件数</param>
+    /// <param name="Mismatched">継承した判定と食い違った件数。一件でもあれば継承をやめて全件を実行した</param>
+    public sealed record InheritanceAudited(int Audited, int Mismatched) : RunProgress;
+
+    /// <summary>判定を新規 process で確かめ直した</summary>
+    /// <param name="Rechecked">判定し直した変異の件数</param>
+    /// <param name="Unstable">判定が揺れて未判定にした件数</param>
+    public sealed record VerdictsRechecked(int Rechecked, int Unstable) : RunProgress;
 
     /// <summary>変異のテスト実行を始めた</summary>
     /// <param name="SharedCount">共有ホストで実行する変異の件数</param>

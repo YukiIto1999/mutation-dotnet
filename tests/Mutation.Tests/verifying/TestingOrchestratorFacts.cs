@@ -14,9 +14,6 @@ public sealed class TestingOrchestratorFacts
     /// <summary>名簿の二番目のテスト名</summary>
     private const string SubTest = "Calc.Sub";
 
-    /// <summary>汚れた共有 worker が誤って検出したテスト名</summary>
-    private const string SpuriousTest = "Spurious.Test";
-
     /// <summary>変異の枝へ入ったと観測した応答を表す引数</summary>
     private const string ReachedLabel = "reached";
 
@@ -66,7 +63,7 @@ public sealed class TestingOrchestratorFacts
         var confirmed = isolatedKills ? Killed(AddTest, reached: true) : Survived(reached: true);
         MutantVerdict expected = isolatedKills ? new MutantVerdict.Killed(AddTest) : new MutantVerdict.Survived();
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Killed(SpuriousTest, reached: false)),
+            ScriptedWorkerRun.SharedAnswer(1, Killed(AddTest, reached: false)),
             ScriptedWorkerRun.IsolatedAnswer(1, confirmed),
             ScriptedWorkerRun.SharedAnswer(2, Survived(reached: true)),
             ScriptedWorkerRun.IsolatedAnswer(2, Killed(SubTest, reached: true))
@@ -83,7 +80,7 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>到達済みと未観測の結果に不要な隔離を加えないことの検査</summary>
+    /// <summary>到達済みの結末と到達観測の欠落による未判定の区別</summary>
     /// <param name="outcome">共有 worker の結末</param>
     /// <param name="reachability">到達または未観測の識別子</param>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -92,7 +89,7 @@ public sealed class TestingOrchestratorFacts
     [Arguments(WorkerContract.OutcomeKilled, ReachedLabel)]
     [Arguments(WorkerContract.OutcomeSurvived, UnobservedLabel)]
     [Arguments(WorkerContract.OutcomeKilled, UnobservedLabel)]
-    public async Task Reached_or_unobserved_results_are_settled_by_the_shared_worker_alone(string outcome, string reachability)
+    public async Task Only_observed_reachability_can_settle_a_shared_worker_verdict(string outcome, string reachability)
     {
         bool? reached = reachability == ReachedLabel ? true : null;
         var killed = outcome == WorkerContract.OutcomeKilled;
@@ -106,34 +103,17 @@ public sealed class TestingOrchestratorFacts
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1));
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(expected);
+        if (reached is true)
+        {
+            await Assert.That(execution.Verdict(1)).IsEqualTo(expected);
+        }
+        else
+        {
+            await Assert.That(execution.Verdict(1)).IsTypeOf<MutantVerdict.Unjudged>();
+        }
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
         await Assert.That(execution.StartedProcesses()).IsEqualTo(1);
         await Assert.That(execution.Result.Timings.Single().Isolated).IsFalse();
-        await Assert.That(execution.SurvivingProcesses).IsEmpty();
-    }
-
-    /// <summary>未到達の再判定に隔離側のテスト列を一度だけ使うことの検査</summary>
-    /// <returns>worker の終了まで含む非同期検査</returns>
-    [Test]
-    public async Task Unreached_survival_of_a_resident_then_isolated_plan_is_rejudged_once_on_its_isolated_tests()
-    {
-        var plan = new MutantPlan(
-            new MutantId(1),
-            new MutantExecution.ResidentThenIsolated(Order(0), BudgetMs, Order(0, 1), BudgetMs)
-        );
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Survived(reached: false)),
-            ScriptedWorkerRun.IsolatedAnswer(1, Killed(SubTest, reached: true))
-        );
-
-        var execution = await run.ExecuteAsync(Roster, plan);
-
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(SubTest));
-        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
-        await Assert.That(TestIds(execution.SharedRun(1))).IsEqualTo(AddTest);
-        await Assert.That(TestIds(execution.IsolatedRuns()[0])).IsEqualTo($"{AddTest},{SubTest}");
-        await Assert.That(execution.Result.Timings.Single().Isolated).IsTrue();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 

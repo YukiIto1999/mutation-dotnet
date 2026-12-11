@@ -109,6 +109,39 @@ public static class SnapshotReuse
         return saved.SetEquals(currentIndexes.Select(roster.Id));
     }
 
+    /// <summary>前回の保存で検出された、今回の変異と同じファイル、演算子、範囲、置換の変異の、検出テストの記録。識別子か表示名</summary>
+    /// <remarks>
+    /// テストの実行順の手がかりだけに使うので、ファイルの内容や入力の閉包の一致は求めない。判定の継承の条件とは別物である
+    /// 同じファイルの保存で二件以上に当たる変異と、検出テストの名前を持たない検出は手がかりにしない
+    /// </remarks>
+    /// <param name="document">前回の保存。なければ空</param>
+    /// <param name="mutants">今回の全変異</param>
+    /// <returns>変異の連番から前回の検出テストの記録への対応</returns>
+    public static IReadOnlyDictionary<MutantId, string> PriorKillers(SnapshotDocument? document, IReadOnlyList<Mutant> mutants)
+    {
+        var killers = new Dictionary<MutantId, string>();
+        if (document is null)
+        {
+            return killers;
+        }
+
+        foreach (var mutant in mutants)
+        {
+            if (!document.Files.TryGetValue(mutant.FilePath, out var file))
+            {
+                continue;
+            }
+
+            var matched = file.Mutants.Where(saved => Matches(mutant, saved)).Take(2).ToArray();
+            if (matched is [{ KilledBy: { } killer } only] && VerdictNames.Restore(only.Status, killer) is MutantVerdict.Killed)
+            {
+                killers[mutant.Id] = killer;
+            }
+        }
+
+        return killers;
+    }
+
     /// <summary>今回の変異と保存された変異の同一性の判定</summary>
     private static bool Matches(Mutant current, SnapshotMutant previous) =>
         current.OperatorName == previous.Operator

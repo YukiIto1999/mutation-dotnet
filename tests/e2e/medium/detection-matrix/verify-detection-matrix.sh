@@ -24,34 +24,43 @@ check() {
 # 行と置換で選んだ変異の killedBy の基盤ごとの修飾を除いた表示名の並べ替えた連結
 killers() {
   jq -r --argjson line "$2" --arg replacement "$3" \
-    '[.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement)]
-     | if length == 1 then .[0].killedBy | map(split(".") | last) | sort | join(",") else "変異が \(length) 件" end' "$1"
+    '([.testFiles[].tests[]] | INDEX(.id)) as $tests |
+     [.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement)]
+     | if length == 1 then .[0].killedBy | map($tests[.].name | split(".") | last) | sort | join(",") else "変異が \(length) 件" end' "$1"
 }
 
 # 実行した変異のうち計画したテストの結果がそろわないものの件数
 incomplete() {
   jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived")
-       | select((.coveredBy | length) == 0 or .testsCompleted != (.coveredBy | length) or has("statusReason"))] | length' "$1"
+       | select((.plannedTestIds | length) == 0 or .testsCompleted != (.plannedTestIds | length) or has("statusReason"))] | length' "$1"
 }
 
+# 名前と対象と test project と、期待する終了コード(既定 0)での --detection-matrix の走行
 run_matrix() {
-  local name="$1" project="$2" test_project="$3"
+  local name="$1" project="$2" test_project="$3" expected_exit="${4:-0}" status=0
   dotnet "$cli" run --project "$project" --test-project "$test_project" \
-    --detection-matrix --concurrency 2 --output "$output_root/$name" > "$output_root/$name.log" 2>&1 \
-    || { echo "FAIL $name run"; tail -5 "$output_root/$name.log"; fail=1; return 1; }
+    --detection-matrix --concurrency 2 --output "$output_root/$name" > "$output_root/$name.log" 2>&1 || status=$?
+  [ "$status" = "$expected_exit" ] \
+    || { echo "FAIL $name run exit=$status expected=$expected_exit"; tail -5 "$output_root/$name.log"; fail=1; return 1; }
 }
 
 # xunit v2 での既定の run と同じ判定と 3 件のテストが検出する変異と 1 件だけが検出する変異
-if run_matrix Xunit2 "$verification/Fixture.Target/Fixture.Target.csproj" "$verification/Fixture.Target.Tests/Fixture.Target.Tests.csproj"; then
+# Timeout の 2 件は行列の残りのテストが走らないので、走行は判定の残りを示す 3 で終わる
+if run_matrix Xunit2 "$verification/Fixture.Target/Fixture.Target.csproj" "$verification/Fixture.Target.Tests/Fixture.Target.Tests.csproj" 3; then
   report="$output_root/Xunit2/reports/mutation-report.json"
   timings="$output_root/Xunit2/reports/timings.json"
-  check "Xunit2 mutants total" 17 "$(jq '.counters.mutants' "$timings")"
-  check "Xunit2 Killed" 13 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
+  check "Xunit2 mutants total" 19 "$(jq '.counters.mutants' "$timings")"
+  check "Xunit2 Killed" 15 "$(jq '.counters.byStatus.Killed // 0' "$timings")"
   check "Xunit2 Survived" 1 "$(jq '.counters.byStatus.Survived // 0' "$timings")"
   check "Xunit2 NoCoverage" 1 "$(jq '.counters.byStatus.NoCoverage // 0' "$timings")"
   check "Xunit2 Timeout" 2 "$(jq '.counters.byStatus.Timeout // 0' "$timings")"
+  check "Xunit2 Pending" 0 "$(jq '.counters.byStatus.Pending // 0' "$timings")"
+  check "Xunit2 incomplete matrices only for Timeout" 2 \
+    "$(jq '[.files[].mutants[] | select(.matrixComplete == false)] | if all(.status == "Timeout") then length else -1 end' "$report")"
   check "Xunit2 killedBy (value <= 0)" "IsPositive_false_for_negative,IsPositive_false_for_zero,IsPositive_true_for_positive" "$(killers "$report" 7 "value <= 0")"
   check "Xunit2 killedBy (value >= 0)" "IsPositive_false_for_zero" "$(killers "$report" 7 "value >= 0")"
+  check "Xunit2 killedBy (value < 0)" "IsPositive_false_for_negative,IsPositive_true_for_positive" "$(killers "$report" 7 "value < 0")"
+  check "Xunit2 killedBy (i > n)" "SumTo_sums_integers_below" "$(killers "$report" 17 "i > n")"
   check "Xunit2 incomplete rows" 0 "$(incomplete "$report")"
 fi
 

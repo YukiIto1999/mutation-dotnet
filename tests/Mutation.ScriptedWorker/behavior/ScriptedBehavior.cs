@@ -19,8 +19,9 @@ namespace Mutation.ScriptedWorker;
 /// init のキーは init:shared と init:isolated で、環境変数で活性化済みの process が isolated を読む。台本にない init は開設の応答
 /// outputs.json は run のキーごとに、応答を書いた後で完了の目印の前に実 stdout へ書く行。応答の後に出る出力を再現する検査のための台本
 /// exit の指示も journal.log に書く
+/// step のキーは step:{変異の連番}:{識別子} で、不活性の step の連番は -1。台本にない不活性の step は状態を変えない成功、台本にない変異の step は失敗
 /// </remarks>
-internal sealed class ScriptedBehavior
+internal sealed partial class ScriptedBehavior
 {
     /// <summary>台本の file 名</summary>
     private const string ScriptFileName = "script.json";
@@ -122,6 +123,7 @@ internal sealed class ScriptedBehavior
             WorkerRequest.Discover => await DiscoverAsync(),
             WorkerRequest.Baseline baseline => await BaselineAsync(baseline),
             WorkerRequest.Run run => await RunAsync(run),
+            WorkerRequest.Step step => await StepAsync(step),
             WorkerRequest.Shutdown => await ExitAsync(),
             _ => new WorkerResponse.Failed("台本にない指示"),
         };
@@ -169,6 +171,11 @@ internal sealed class ScriptedBehavior
     private async Task<WorkerResponse> BaselineAsync(WorkerRequest.Baseline baseline)
     {
         await JournalAsync("baseline", NoValue, NoValue, baseline.TestIds, NoValue);
+        if (!baseline.AttributeCoverage && script.TryGetValue("batch-baseline", out var batch))
+        {
+            return batch;
+        }
+
         var observations = new List<WorkerResponse.Baselined>();
         foreach (var testId in baseline.TestIds)
         {
@@ -205,6 +212,21 @@ internal sealed class ScriptedBehavior
         var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない run: {key}");
         polluted = answer is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, Reached: false };
         pendingOutput = lateOutputs.GetValueOrDefault(key) ?? [];
+        // 短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開する。
+        // 明示的に指定された不完全・矛盾した配列は変更しない。
+        if (answer is WorkerResponse.RunCompleted { FailedTestIds: null, CompletedTestIds: null } completed)
+        {
+            if (completed.Outcome == WorkerContract.OutcomeSurvived)
+            {
+                return completed with { FailedTestIds = [], CompletedTestIds = run.TestIds };
+            }
+
+            if (completed.Outcome == WorkerContract.OutcomeKilled && completed.KillerTest is { } failed)
+            {
+                return completed with { FailedTestIds = [failed], CompletedTestIds = run.AllFailures ? run.TestIds : [failed] };
+            }
+        }
+
         return answer;
     }
 

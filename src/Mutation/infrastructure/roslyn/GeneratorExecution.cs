@@ -21,14 +21,17 @@ public static class GeneratorExecution
         CSharpParseOptions parseOptions
     )
     {
+        if (arguments.AnalyzerReferences.IsDefaultOrEmpty)
+        {
+            return compilation;
+        }
+
         var context = new GeneratorLoadContext();
         try
         {
             var loader = new PathAnalyzerAssemblyLoader(context);
-            var generators = arguments
-                .AnalyzerReferences.Select(reference => LoadGenerators(reference.FilePath, loader))
-                .SelectMany(g => g)
-                .ToArray();
+            var references = arguments.ResolveAnalyzerReferences(loader).ToArray();
+            var generators = references.SelectMany(reference => LoadGenerators(reference)).ToArray();
             if (generators.Length == 0)
             {
                 return compilation;
@@ -37,7 +40,8 @@ public static class GeneratorExecution
             var additionalTexts = arguments
                 .AdditionalFiles.Select(file => (AdditionalText)new FileAdditionalText(file.Path))
                 .ToArray();
-            var driver = CSharpGeneratorDriver.Create(generators, additionalTexts, parseOptions);
+            var options = GeneratorOptions.Read(arguments.AnalyzerConfigPaths);
+            var driver = CSharpGeneratorDriver.Create(generators, additionalTexts, parseOptions, options);
             driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out _);
             return (CSharpCompilation)updated;
         }
@@ -48,14 +52,10 @@ public static class GeneratorExecution
     }
 
     /// <summary>一つの analyzer 参照からの generator の読込。読めなければ空</summary>
-    private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(
-        string path,
-        PathAnalyzerAssemblyLoader loader
-    )
+    private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(AnalyzerReference reference)
     {
         try
         {
-            var reference = new AnalyzerFileReference(Path.GetFullPath(path), loader);
             return reference.GetGenerators(LanguageNames.CSharp);
         }
         catch (IOException)
@@ -69,7 +69,7 @@ public static class GeneratorExecution
     }
 
     /// <summary>一回の Append に閉じた generator 用の読込文脈</summary>
-    private sealed class GeneratorLoadContext() : AssemblyLoadContext(isCollectible: true)
+    internal sealed class GeneratorLoadContext() : AssemblyLoadContext(isCollectible: true)
     {
         /// <summary>依存 assembly を探す directory の集合</summary>
         private readonly HashSet<string> probeDirectories = [];
@@ -92,7 +92,7 @@ public static class GeneratorExecution
         {
             // Roslyn と framework はホストと型を共有しないと generator の契約型が一致しない
             if (assemblyName.Name is null
-                || assemblyName.Name.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal)
+                || assemblyName.Name is "Microsoft.CodeAnalysis" or "Microsoft.CodeAnalysis.CSharp"
                 || assemblyName.Name.StartsWith("System", StringComparison.Ordinal)
                 || assemblyName.Name == "netstandard")
             {
@@ -116,7 +116,7 @@ public static class GeneratorExecution
     }
 
     /// <summary>generator 用の読込文脈へ委譲する loader</summary>
-    private sealed class PathAnalyzerAssemblyLoader(GeneratorLoadContext context) : IAnalyzerAssemblyLoader
+    internal sealed class PathAnalyzerAssemblyLoader(GeneratorLoadContext context) : IAnalyzerAssemblyLoader
     {
         /// <inheritdoc />
         public void AddDependencyLocation(string fullPath) => context.Remember(fullPath);
@@ -130,7 +130,7 @@ public static class GeneratorExecution
     }
 
     /// <summary>path をそのまま読む追加 file</summary>
-    private sealed class FileAdditionalText(string path) : AdditionalText
+    internal sealed class FileAdditionalText(string path) : AdditionalText
     {
         /// <inheritdoc />
         public override string Path => path;

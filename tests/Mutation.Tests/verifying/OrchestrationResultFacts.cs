@@ -33,9 +33,9 @@ public sealed class OrchestrationResultFacts
         await Assert.That(merged.WorkerRestarts).IsEqualTo(3);
     }
 
-    /// <summary>後続で判定を確定できなかった変異が、前の判定と検出行列の行を失わないこと</summary>
+    /// <summary>判定を確定できない再検証による暫定の生存と行の置換</summary>
     [Test]
-    public async Task Overlaid_keeps_the_earlier_verdict_and_row_of_a_mutant_the_later_run_left_unjudged()
+    public async Task Overlaid_discards_provisional_survival_when_revalidation_is_unjudged()
     {
         var first = new OrchestrationResult(
             new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Survived() },
@@ -52,8 +52,8 @@ public sealed class OrchestrationResultFacts
 
         var merged = first.Overlaid(later);
 
-        await Assert.That(merged.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Survived());
-        await Assert.That(merged.Detections[new MutantId(0)].IsComplete).IsTrue();
+        await Assert.That(merged.Verdicts[new MutantId(0)] is MutantVerdict.Unjudged { Cause: UnjudgedCause.Interrupted }).IsTrue();
+        await Assert.That(merged.Detections[new MutantId(0)].IsComplete).IsFalse();
     }
 
     /// <summary>二件のテストを計画し未実行を残さない検出行列の行</summary>

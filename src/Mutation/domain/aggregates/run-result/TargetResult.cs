@@ -23,6 +23,27 @@ public sealed record TargetResult(
     CandidateSelection? Selection = null
 )
 {
+    /// <summary>不活性な基準実行で変異を通過したテストの観測</summary>
+    public CoverageMap? Coverage { get; init; }
+
+    /// <summary>単体検査の判定とは別に残す schemata の基準実行失敗</summary>
+    public PipelineFailure? BaselineFailure { get; init; }
+
+    /// <summary>変異を生成した対象の compile の記録。別の compile の変異は集約しない</summary>
+    public CscInvocation? Subject { get; init; }
+
+    /// <summary>同じ対象の compile を検査した suite ごとの判定。単独の結果では空</summary>
+    public IReadOnlyList<TargetResult> Suites { get; init; } = [];
+
+    /// <summary>単体ソースの native 実行で検査した変異。schemata の被覆はこの集合には帰属しない</summary>
+    public IReadOnlySet<MutantId>? SourceMutantIds { get; init; }
+
+    /// <summary>単体ソースの候補のうち、対象を compile した build の csc と同じ compiler の検査器が compile の失敗を確定した変異</summary>
+    public IReadOnlySet<MutantId>? ProbeMutantIds { get; init; }
+
+    /// <summary>この走行で実際に得た単体観測の報告 directory からの相対 path</summary>
+    public IReadOnlyDictionary<MutantId, string>? SourceEvidence { get; init; }
+
     /// <summary>検出された変異の数。テスト失敗と時間超過の合計</summary>
     public int DetectedCount =>
         Verdicts.Values.Count(v => v is MutantVerdict.Killed or MutantVerdict.TimedOut);

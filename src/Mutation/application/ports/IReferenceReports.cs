@@ -1,0 +1,24 @@
+namespace Mutation.Application;
+
+/// <summary>基準経路の候補の一覧と判定の記録を書き出す port</summary>
+public interface IReferenceReports
+{
+    /// <summary>候補の一覧の書き出し</summary>
+    /// <param name="outputDirectory">出力 directory</param>
+    /// <param name="catalog">候補の一覧</param>
+    /// <returns>書き出した file の path</returns>
+    string WriteCandidates(string outputDirectory, ReferenceCatalog catalog);
+
+    /// <summary>単体変異一件の判定の記録の書き出し</summary>
+    /// <param name="outputDirectory">出力 directory</param>
+    /// <param name="result">判定と、その根拠の観測</param>
+    /// <returns>書き出した file の path</returns>
+    string WriteResult(string outputDirectory, ReferenceResult result);
+
+    /// <summary>compile の検査器が拒否を確定した変異一件の記録の書き出し</summary>
+    /// <param name="outputDirectory">出力 directory</param>
+    /// <param name="mutant">変異</param>
+    /// <param name="detail">拒否した error の行</param>
+    /// <returns>書き出した file の path</returns>
+    string WriteProbe(string outputDirectory, Domain.Mutant mutant, string detail);
+}

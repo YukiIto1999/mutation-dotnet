@@ -5,7 +5,7 @@ using Mutation.Composition;
 namespace Mutation.Cli.Commands;
 
 /// <summary>変異検査を実行する command</summary>
-public static class RunCommand
+public static partial class RunCommand
 {
     /// <summary>判定を確定できなかった変異が残って終わった走行の終了コード</summary>
     private const int UnjudgedRemain = 3;
@@ -15,7 +15,8 @@ public static class RunCommand
 
     /// <summary>対象 project の変異検査の、最初から最後までの実行</summary>
     /// <param name="project">-p, 変異対象 project の csproj の path。複数は `,` 区切り</param>
-    /// <param name="testProject">-t, テスト project の csproj の path。`--project` と同数を同じ順で並べる</param>
+    /// <param name="testProject">-t, テスト project の csproj。対象と同数を同じ順で並べるか、一つの対象に複数のテストを指定する</param>
+    /// <param name="solution">`.sln` か `.slnx`。テスト project と、それが直接参照する solution 内の非テスト project の全ての組を検査する。--project・--test-project とは併用しない</param>
     /// <param name="configuration">build 構成の名前</param>
     /// <param name="concurrency">同時に走らせる worker 数。0 なら論理コア数の半分</param>
     /// <param name="output">報告と中間物を置く directory</param>
@@ -26,13 +27,24 @@ public static class RunCommand
     /// <param name="breakAt">この値を下回る mutation score で終了コード 2 にする。0〜100</param>
     /// <param name="ignoreOperators">除外する変異演算子の名前。複数は `,` 区切り</param>
     /// <param name="ignoreMethods">その呼び出しの中を変異させない method 名。複数は `,` 区切り</param>
-    /// <param name="excludeStatic">static 初期化でしか実行されない変異を対象外にする(Ignored として報告)</param>
-    /// <param name="withBaseline">前回実行の保存からの、変わっていない変異の判定の継承</param>
+    /// <param name="excludeStatic">static 初期化文脈の変異を Ignored にする。review ではテスト外での実行と初期化時の被覆も考慮する</param>
+    /// <param name="withBaseline">前回実行の保存からの、入力の閉包が変わっていない変異の判定の継承。strict では継承した判定の一部を実行し直して照合する</param>
     /// <param name="detectionMatrix">前回の判定を継承せず変異ごとに被覆する全テストを実行する killedBy への全失敗の記録</param>
+    /// <param name="evidence">要求したテスト ID と実際の worker 応答を報告の隣に保存するか</param>
+    /// <param name="framework">-f, テスト project の target framework。複数は `,` 区切り</param>
+    /// <param name="mode">strict は変異ごとに新しい process で全名簿を検証、review は被覆による選択と host 再利用を許す</param>
+    /// <param name="priorKillersFirst">review でテスト間の独立性を利用者が保証し、前の検出テストを優先するか</param>
+    /// <param name="checkpoint">中断時に明示的に再開できる走行の開始</param>
+    /// <param name="resume">同じ引数で再開する未完了の走行の token。保存済みの判定は継承せず全件を再判定</param>
+    /// <param name="operators">対象にする演算子名のカンマ区切りの列</param>
+    /// <param name="keepWork">完了した走行の binlog や変異 assembly も出力先に保存する指定</param>
+    /// <param name="strictConcurrency">strict で同時に検査する変異の数。テストがプロセスの外の資源を共有しないと表明するときだけ 1 より大きくする</param>
+    /// <param name="recheck">実行で判定した変異を全名簿を逆の順に並べた新規 process で判定し直し、揺れた判定を Pending にするか</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
-        string[] project,
-        string[] testProject,
+        string[]? project = null,
+        string[]? testProject = null,
+        string? solution = null,
         string configuration = "Debug",
         int concurrency = 0,
         string output = ".mutation-output",
@@ -45,25 +57,122 @@ public static class RunCommand
         string[]? ignoreMethods = null,
         bool excludeStatic = false,
         bool withBaseline = false,
-        bool detectionMatrix = false
+        bool detectionMatrix = false,
+        bool evidence = false,
+        string[]? framework = null,
+        string mode = "strict",
+        bool priorKillersFirst = false,
+        bool checkpoint = false,
+        string? resume = null,
+        string[]? operators = null,
+        bool keepWork = false,
+        int strictConcurrency = 1,
+        bool recheck = false
     )
     {
-        if (project.Length == 0 || project.Length != testProject.Length)
+        var (projects, tests, pairing) = await PairsAsync(project, testProject, solution).ConfigureAwait(false);
+        if (pairing is not null || projects.Length == 0 || tests.Length == 0 || (projects.Length != 1 && projects.Length != tests.Length))
         {
             await Console.Error.WriteLineAsync(
-                $"--project と --test-project は同数を同じ順で指定する (project {project.Length} 件、test-project {testProject.Length} 件)"
+                pairing ?? $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {projects.Length} 件、test-project {tests.Length} 件)"
             ).ConfigureAwait(false);
             return 1;
         }
 
         var resolved = concurrency > 0 ? concurrency : Math.Max(1, Environment.ProcessorCount / 2);
+        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || validateSurvivors)) || strictConcurrency < 1
+            || (mode == "review" && strictConcurrency != 1))
+        {
+            await Console.Error.WriteLineAsync(
+                "--mode は strict または review。--prior-killers-first と --validate-survivors は --mode review 専用 (strict の生存は証明付き共有実行か新規 process で確かめ、判定の揺れは --recheck で確かめる)、"
+                + "--strict-concurrency は --mode strict 専用で 1 以上です。")
+                .ConfigureAwait(false);
+            return 1;
+        }
+
+        var optionError = OptionError(checkpoint, resume, withBaseline, operators);
+        if (optionError is not null)
+        {
+            await Console.Error.WriteLineAsync(optionError).ConfigureAwait(false);
+            return 1;
+        }
+
+        var verification = mode == "strict" ? VerificationMode.Strict : VerificationMode.Review;
+        var targets = Targets(projects, tests, configuration, framework ?? []);
         var request = new RunRequest(
-            [.. project.Zip(testProject, (p, t) => new TargetProjects(Path.GetFullPath(p), Path.GetFullPath(t), configuration))],
-            new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []),
-            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix),
+            targets,
+            new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []) { Operators = operators },
+            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst)
+            {
+                StrictConcurrency = strictConcurrency,
+                CaptureReuseInputs = verification == VerificationMode.Strict && withBaseline,
+                Recheck = recheck,
+            },
             Path.GetFullPath(output),
             withBaseline
-        );
+        ) { RecordEvidence = evidence };
+        if (!keepWork && verification == VerificationMode.Strict && !evidence && since is null && !checkpoint && resume is null && !withBaseline)
+        {
+            return await RunWithTemporaryWorkAsync(request, breakAt).ConfigureAwait(false);
+        }
+        return await ExecuteAsync(request, breakAt, checkpoint, resume).ConfigureAwait(false);
+    }
+
+    private static string? OptionError(bool checkpoint, string? resume, bool withBaseline, string[]? operators) =>
+        (checkpoint && resume is not null) || (withBaseline && (checkpoint || resume is not null))
+            ? "--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。"
+            : BuildCore.OperatorSelectionError(operators);
+
+    /// <summary>報告の公開と終了判定に成功した場合だけ回収する作業領域での走行</summary>
+    /// <param name="request">出力先を確定した strict 走行の入力</param>
+    /// <param name="breakAt">終了判定に使う score の下限</param>
+    /// <returns>報告を公開した走行の終了コード</returns>
+    private static async Task<int> RunWithTemporaryWorkAsync(RunRequest request, double breakAt)
+    {
+        var path = Path.Combine(request.OutputDirectory, $"run-{Guid.NewGuid():N}");
+        if (Path.Exists(path))
+        {
+            throw new IOException($"作業先が既に存在する: {path}");
+        }
+
+        var owned = Directory.CreateDirectory(path);
+        var cleaned = false;
+        try
+        {
+            var status = await ExecuteAsync(request with { ScratchDirectory = owned.FullName }, breakAt, false, null)
+                .ConfigureAwait(false);
+            if (status == 0)
+            {
+                owned.Delete(recursive: true);
+                cleaned = true;
+            }
+            return status;
+        }
+        finally
+        {
+            if (!cleaned)
+            {
+                await Console.Error.WriteLineAsync($"診断用の作業先: {owned.FullName}").ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<int> ExecuteAsync(RunRequest request, double breakAt, bool checkpoint, string? resume)
+    {
+        IRunCheckpoint? opened = null;
+        if (checkpoint || resume is not null)
+        {
+            var opening = BuildCore.OpenCheckpoint(request, BitConverter.DoubleToInt64Bits(breakAt), resume);
+            if (opening.IsFailed(out var unavailable, out opened))
+            {
+                await Console.Error.WriteLineAsync(FailureLines.Describe(unavailable.Failure)).ConfigureAwait(false);
+                return 1;
+            }
+
+            request = request with { Checkpoint = opened };
+        }
+
+        using var runCheckpoint = opened;
         using var termination = new TerminationSignals();
         var outcome = await BuildCore
             .Create()
@@ -72,7 +181,7 @@ public static class RunCommand
         if (outcome.IsFailed(out var failed, out var result))
         {
             await Console.Error.WriteLineAsync(FailureLines.Describe(failed.Failure)).ConfigureAwait(false);
-            return 1;
+            return failed.Failure is PipelineFailure.Interrupted ? termination.ExitCode ?? InterruptedWithoutSignal : 1;
         }
 
         await Console.Out.WriteAsync(ConsoleSummary.Render(result)).ConfigureAwait(false);
@@ -96,6 +205,13 @@ public static class RunCommand
                 $"{result.Failures.Count()} 件の対象が中断した: {string.Join(", ", result.Failures.Select(f => f.Name))}"
             ).ConfigureAwait(false);
             return 1;
+        }
+
+        if (result.IncompleteSuites.Any() || result.IncompleteSuiteMatrices.Any())
+        {
+            var names = result.IncompleteSuites.Concat(result.IncompleteSuiteMatrices).Select(suite => suite.Name);
+            await Console.Error.WriteLineAsync($"全ての判定・行列がそろわなかった対象: {string.Join(", ", names)}").ConfigureAwait(false);
+            return UnjudgedRemain;
         }
 
         if (result.UnjudgedCount > 0)

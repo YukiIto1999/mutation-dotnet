@@ -53,14 +53,18 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangeSet
     /// <param name="selection">変異対象の選別の入力</param>
     /// <param name="changes"><see cref="ResolveChanges"/> が返した変わった行。差分運用でなければ不在</param>
     /// <param name="impact"><see cref="Assess"/> が返した候補の範囲。差分運用でなければ不在</param>
+    /// <param name="aggregateCoverageOnly">初期化経由の帰属とテストごとの通過回数を使わない実行の指定</param>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
+    /// <param name="cancellation">変異生成を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    public Result<MutatedArtifact, PipelineFailure> Execute(
+    public Task<Result<MutatedArtifact, PipelineFailure>> ExecuteAsync(
         CscInvocation sut,
         MutationSelection selection,
         ChangedLines? changes,
         ImpactAssessment? impact,
-        string mutatedDirectory
+        bool aggregateCoverageOnly,
+        string mutatedDirectory,
+        CancellationToken cancellation
     )
     {
         var policy = new MutationPolicy(
@@ -69,7 +73,7 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangeSet
             selection.IgnoredOperators.ToHashSet(StringComparer.OrdinalIgnoreCase),
             selection.IgnoredMethods.ToHashSet(StringComparer.Ordinal),
             selection.ChangedLinesOnly ? changes : null
-        );
-        return compilation.Compile(sut, mutatedDirectory, policy);
+        ) { Operators = selection.Operators };
+        return compilation.CompileAsync(sut, mutatedDirectory, policy, aggregateCoverageOnly, cancellation);
     }
 }

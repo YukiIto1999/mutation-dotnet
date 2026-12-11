@@ -1,42 +1,56 @@
 using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>署名が対称な LINQ メソッドを対へ置き換える変異の生成</summary>
+/// <summary>LINQ メソッドを同じ型の別の LINQ メソッドへ置き換える変異の生成</summary>
 public sealed class LinqMethodMutator : IMutationOperator
 {
-    /// <summary>Enumerable / Queryable の対の入れ替え仕様</summary>
+    /// <summary>Enumerable / Queryable の入れ替え仕様。戻り値の型が変わる入れ替えは束縛の検査が落とす</summary>
     private static readonly MethodPairSpec Spec = new(
-        new Dictionary<string, string>(StringComparer.Ordinal)
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {
-            ["First"] = "Last",
-            ["Last"] = "First",
-            ["FirstOrDefault"] = "LastOrDefault",
-            ["LastOrDefault"] = "FirstOrDefault",
-            ["Min"] = "Max",
-            ["Max"] = "Min",
-            ["OrderBy"] = "OrderByDescending",
-            ["OrderByDescending"] = "OrderBy",
-            ["ThenBy"] = "ThenByDescending",
-            ["ThenByDescending"] = "ThenBy",
-            ["Any"] = "All",
-            ["All"] = "Any",
-            ["Skip"] = "Take",
-            ["Take"] = "Skip",
-            ["SkipWhile"] = "TakeWhile",
-            ["TakeWhile"] = "SkipWhile",
-            ["SkipLast"] = "TakeLast",
-            ["TakeLast"] = "SkipLast",
-            ["Union"] = "Intersect",
-            ["Intersect"] = "Union",
-            ["Concat"] = "Except",
-            ["Except"] = "Concat",
+            ["First"] = ["Last", "FirstOrDefault"],
+            ["Last"] = ["First"],
+            ["FirstOrDefault"] = ["LastOrDefault", "First"],
+            ["LastOrDefault"] = ["FirstOrDefault"],
+            ["Single"] = ["SingleOrDefault"],
+            ["SingleOrDefault"] = ["Single"],
+            ["Min"] = ["Max"],
+            ["Max"] = ["Min"],
+            ["MinBy"] = ["MaxBy"],
+            ["MaxBy"] = ["MinBy"],
+            ["Sum"] = ["Max"],
+            ["Count"] = ["Sum"],
+            ["Average"] = ["Min"],
+            ["Order"] = ["OrderDescending"],
+            ["OrderDescending"] = ["Order"],
+            ["OrderBy"] = ["OrderByDescending"],
+            ["OrderByDescending"] = ["OrderBy"],
+            ["ThenBy"] = ["ThenByDescending"],
+            ["ThenByDescending"] = ["ThenBy"],
+            ["Reverse"] = ["AsEnumerable"],
+            ["AsEnumerable"] = ["Reverse"],
+            ["Any"] = ["All"],
+            ["All"] = ["Any"],
+            ["Skip"] = ["Take"],
+            ["Take"] = ["Skip"],
+            ["SkipWhile"] = ["TakeWhile"],
+            ["TakeWhile"] = ["SkipWhile"],
+            ["SkipLast"] = ["TakeLast"],
+            ["TakeLast"] = ["SkipLast"],
+            ["Union"] = ["Intersect"],
+            ["Intersect"] = ["Union"],
+            ["UnionBy"] = ["IntersectBy"],
+            ["IntersectBy"] = ["UnionBy"],
+            ["Concat"] = ["Except"],
+            ["Except"] = ["Concat"],
+            ["Append"] = ["Prepend"],
+            ["Prepend"] = ["Append"],
         },
         method =>
-            method.ContainingType is
+            method.ContainingType.Locations.Any(location => location.IsInMetadata)
+            && method.ContainingType is
             {
                 Name: "Enumerable" or "Queryable",
                 ContainingNamespace:
@@ -45,7 +59,6 @@ public sealed class LinqMethodMutator : IMutationOperator
                     ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
                 }
             },
-        (name, invocation) => name is not ("Any" or "All") || invocation.ArgumentList.Arguments.Count == 1,
         nameof(LinqMethodMutator)
     );
 

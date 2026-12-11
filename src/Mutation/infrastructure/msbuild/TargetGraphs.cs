@@ -13,12 +13,14 @@ internal static class TargetGraphs
     /// <param name="test">テスト project の csc 呼び出し</param>
     /// <param name="build">build に含まれた全 project の csc 呼び出し</param>
     /// <param name="references">MSBuild の評価から読み取った project 参照</param>
+    /// <param name="uncapturedProjects">同じ path の別評価の compile では補えない欠落を持つ project の絶対 path</param>
     /// <returns>対象とテストと参照する project の入力</returns>
     public static TargetGraph Build(
         CscInvocation sut,
         CscInvocation test,
         IEnumerable<CscInvocation> build,
-        ProjectReferenceGraph references
+        ProjectReferenceGraph references,
+        IReadOnlySet<string> uncapturedProjects
     )
     {
         var all = build.ToArray();
@@ -27,7 +29,11 @@ internal static class TargetGraphs
             .Where(invocation => referenced.Contains(invocation.ProjectFile))
             .Select(Inputs)
             .ToArray();
-        referenced.ExceptWith(all.Select(invocation => invocation.ProjectFile));
+        foreach (var invocation in all.Where(invocation => !uncapturedProjects.Contains(invocation.ProjectFile)))
+        {
+            referenced.Remove(invocation.ProjectFile);
+        }
+
         return new TargetGraph(
             Inputs(sut),
             Inputs(test),
@@ -58,7 +64,7 @@ internal static class TargetGraphs
     /// <returns>対象とテスト自身を除く参照先 project の絶対 path</returns>
     private static HashSet<string> ReferencedProjects(ProjectReferenceGraph references, string sut, string test)
     {
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(RecordedBuild.Paths);
         var pending = new Stack<string>([sut, test]);
         while (pending.TryPop(out var path))
         {

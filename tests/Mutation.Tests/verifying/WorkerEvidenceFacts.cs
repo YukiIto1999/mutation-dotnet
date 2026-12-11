@@ -1,0 +1,105 @@
+using Mutation.Application;
+using Mutation.Domain;
+using Mutation.Infrastructure.Workers;
+using Mutation.Protocol;
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>プロトコル証跡の保存失敗を worker の結果へ反映する検査</summary>
+public sealed class WorkerEvidenceFacts
+{
+    /// <summary>台本 worker が報告するテストの識別子</summary>
+    private const string TestId = "Calc.Add";
+
+    /// <summary>台本 worker の即時応答に対する実行時間予算</summary>
+    private const double BudgetMs = 30_000;
+
+    /// <summary>証跡の保存先が通常 file なら基準実行は失敗を返し次の対象は実行可能なこと</summary>
+    /// <returns>実 process の基準観測を含む非同期検査</returns>
+    [Test]
+    public async Task An_invalid_evidence_directory_returns_a_baseline_failure_without_poisoning_the_next_target()
+    {
+        using var first = new ScriptedWorkerRun();
+        var passed = new WorkerTestResult(TestId, TestId, 1, true, [], 0, Status: WorkerContract.StatusPassed);
+        using var next = new ScriptedWorkerRun(
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered([TestId])),
+            ("batch-baseline", new WorkerResponse.Baselined([passed], [], 1)),
+            ScriptedWorkerRun.BaselineAnswer(passed)
+        );
+        var blocked = Path.Combine(first.Launch.ResultsDirectory, "evidence");
+        await File.WriteAllTextAsync(blocked, "not a directory");
+        var workers = new WorkerRuns(first.Launch.Host);
+
+        var failed = await workers.ObserveAsync(WithEvidence(first.Launch, blocked), 1, VerificationMode.Review, false, CancellationToken.None);
+
+        await Assert.That(failed.IsFailed(out var failure, out _)).IsTrue();
+        var reason = (failure.Failure as PipelineFailure.WorkerFailed)?.Reason ?? "";
+        await Assert.That(reason).Contains("worker evidence");
+        await Assert.That(reason).Contains(blocked);
+
+        var evidence = Path.Combine(next.Launch.ResultsDirectory, "evidence");
+        var observed = await workers.ObserveAsync(WithEvidence(next.Launch, evidence), 1, VerificationMode.Review, false, CancellationToken.None);
+        await Assert.That(observed.IsFailed(out _, out _)).IsFalse();
+        await Assert.That(Directory.GetFiles(evidence, "*.jsonl").Length).IsEqualTo(2);
+    }
+
+    /// <summary>共有側と隔離側の証跡を保存できないとき、後続の各計画も理由付きの未判定にすること</summary>
+    /// <returns>両方の実行形の証跡を検査する非同期操作</returns>
+    [Test]
+    public async Task Evidence_failure_leaves_affected_matrix_plans_unjudged()
+    {
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.SharedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true))
+        );
+        var evidence = Path.Combine(run.Launch.ResultsDirectory, "evidence");
+        var roster = new TestRoster([TestId], [10]);
+        var baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestId, 1, true, TestId)], roster,
+            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null));
+        TestIndex[] order = [new(0)];
+        MutantPlan[] plans =
+        [
+            new(new MutantId(1), new MutantExecution.Isolated(order, BudgetMs)),
+            new(new MutantId(2), new MutantExecution.Resident(order, BudgetMs)),
+            new(new MutantId(3), new MutantExecution.Resident(order, BudgetMs)),
+            new(new MutantId(4), new MutantExecution.Isolated(order, BudgetMs)),
+        ];
+        var workers = new WorkerRuns(run.Launch.Host);
+        var result = await workers.ExecuteAsync(
+            WithEvidence(run.Launch, evidence),
+            baseline,
+            plans,
+            1,
+            detectionMatrix: true,
+            _ => { },
+            new ExecutionControl(
+                (id, _) =>
+                {
+                    if (id.Value == 2)
+                    {
+                        Directory.Move(evidence, evidence + "-saved");
+                        File.WriteAllText(evidence, "not a directory");
+                    }
+                },
+                CancellationToken.None
+            )
+        );
+
+        await Assert.That(result.Verdicts.Count).IsEqualTo(4);
+        await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Survived());
+        foreach (var id in new[] { 1, 3, 4 })
+        {
+            var verdict = result.Verdicts[new MutantId(id)];
+            var detail = verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+            await Assert.That(detail).Contains("worker evidence");
+            await Assert.That(detail).Contains(evidence);
+        }
+    }
+
+    /// <summary>台本の起動情報に証跡の保存を指定した実行条件</summary>
+    /// <param name="launch">台本 worker の起動情報</param>
+    /// <param name="directory">証跡の保存先</param>
+    /// <returns>証跡付きの起動情報</returns>
+    private static WorkerLaunchPlan WithEvidence(WorkerLaunchPlan launch, string directory) =>
+        launch with { Host = launch.Host with { EvidenceDirectory = directory } };
+}

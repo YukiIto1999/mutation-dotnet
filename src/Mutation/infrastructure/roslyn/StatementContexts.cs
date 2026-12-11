@@ -31,6 +31,7 @@ public static class StatementContexts
             )
             {
                 ReportTarget = swap.ReportTarget,
+                Origin = swap,
             },
             ForStatementSyntax loop when loop.Incrementors.Contains(swap.Expression) => ForSwap(
                 swap,
@@ -54,6 +55,7 @@ public static class StatementContexts
                 )
                 {
                     ReportTarget = swap.ReportTarget,
+                    Origin = swap,
                 },
             LambdaExpressionSyntax lambda when IsVoidLambda(lambda, model) => new MutationCandidate.VoidArrowSwap(
                 lambda,
@@ -64,6 +66,7 @@ public static class StatementContexts
             )
             {
                 ReportTarget = swap.ReportTarget,
+                Origin = swap,
             },
             _ => swap,
         };
@@ -96,6 +99,7 @@ public static class StatementContexts
         )
         {
             ReportTarget = swap.ReportTarget,
+            Origin = swap,
         };
 
     /// <summary>本体が値を返さない宣言かの判定</summary>

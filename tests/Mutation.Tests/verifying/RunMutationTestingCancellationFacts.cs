@@ -67,13 +67,39 @@ public sealed class RunMutationTestingCancellationFacts
         await Assert.That(pipeline.Executed).IsEmpty();
     }
 
-    /// <summary>取り消しで止まった基準実行の失敗が 失敗でなく中断として対象の帰結になること</summary>
+    /// <summary>単体検査側に Pending が残らなくても基準実行の失敗で完了としないこと</summary>
     [Test]
-    public async Task A_baseline_stopped_by_the_cancellation_is_an_interruption_of_the_target()
+    public async Task A_fallback_with_no_pending_mutants_does_not_mask_the_baseline_failure()
+    {
+        const string reason = "baseline worker did not open";
+        var pipeline = new FakePipeline("Only")
+        {
+            Mutants = [FakePipeline.MutantOf(0) with { InStaticContext = true }],
+            CompileErrors = new HashSet<MutantId> { new(0) },
+            OnObserve = _ => Failing(reason),
+        };
+        var request = pipeline.Request(execution: FakePipeline.Review with { ExcludeStatic = true });
+        var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
+
+        await Assert.That(run.IsFailed(out _, out var value)).IsFalse();
+        var result = value!;
+        await Assert.That(result.Completed.Single().Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Ignored());
+        await Assert.That(result.UnjudgedCount).IsEqualTo(0);
+        await Assert.That(result.Failures.Single().Failure).IsEqualTo(new PipelineFailure.WorkerFailed(reason));
+        await Assert.That(result.IsComplete).IsFalse();
+    }
+
+    /// <summary>取り消しで止まった基準実行の失敗が 失敗でなく中断として対象の帰結になること</summary>
+    /// <param name="hasFallback">単体検査へ渡せる候補の有無</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_baseline_stopped_by_the_cancellation_is_an_interruption_of_the_target(bool hasFallback)
     {
         using var cancellation = new CancellationTokenSource();
         var pipeline = new FakePipeline("Only")
         {
+            CompileErrors = hasFallback ? new HashSet<MutantId> { new(0) } : new HashSet<MutantId>(),
             OnObserve = _ =>
             {
                 cancellation.Cancel();
@@ -85,20 +111,22 @@ public sealed class RunMutationTestingCancellationFacts
 
         await Assert.That(outcomes.Single() is TargetOutcome.Failed { Failure: PipelineFailure.Interrupted }).IsTrue();
         await Assert.That(pipeline.Executed).IsEmpty();
+        await Assert.That(pipeline.Saved).IsEmpty();
     }
 
     /// <summary>基準実行の失敗の結果</summary>
     private static Result<BaselineProfile, PipelineFailure> Failing(string reason) =>
         Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason));
 
-    /// <summary>一回の走行と 成功したときの対象ごとの帰結</summary>
+    /// <summary>一回の review の走行と 成功したときの対象ごとの帰結</summary>
+    /// <remarks>前回の保存との照合は review でだけ行うので review で走らせる</remarks>
     private static async Task<IReadOnlyList<TargetOutcome>> RunAsync(
         FakePipeline pipeline,
         bool withBaseline,
         CancellationToken cancellation
     )
     {
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline), _ => { }, cancellation);
+        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline, FakePipeline.Review), _ => { }, cancellation);
         await Assert.That(run.IsFailed(out _, out var result)).IsFalse();
         return result!.Outcomes;
     }

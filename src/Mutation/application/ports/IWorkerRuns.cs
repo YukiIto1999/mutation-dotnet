@@ -10,21 +10,28 @@ public interface IWorkerRuns
     /// <remarks>走行は一度だけ読み、再利用の同一性の捕捉と、起動情報の両方へ同じ値を渡す。読むたびに変わらない値</remarks>
     WorkerHost Host { get; }
 
-    /// <summary>被覆収集モードでの基準実行の観測</summary>
-    /// <param name="launch">worker の起動情報</param>
+    /// <summary>元の実行体でテストを実行せずに発見した UID の列。native 対照でテストが黙って省略されるのを検出する</summary>
+    Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation);
+
+    /// <summary>元の成果物の対照と、変異 assembly を使う場合の不活性対照</summary>
+    /// <param name="launch">worker の起動情報。Original は単体ソースだけの対象で元の名簿を観測する指定</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>
+    /// <param name="mode">strict では fixture を分割しない対照。review では選択に使うテストごとの被覆観測</param>
+    /// <param name="walk">strict で証明付き共有実行の根拠になる直列の対照も観測するか。検出行列を求める走行では使わないので観測しない</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら worker を止める</param>
     /// <returns>成功なら基準実行の観測、失敗なら理由。取り消しで止めた場合も失敗</returns>
     Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,
+        VerificationMode mode,
+        bool walk,
         CancellationToken cancellation
     );
 
     /// <summary>変異計画の実行と判定の集計</summary>
     /// <remarks>取り消しの要求を受けたら、実行中の変異は結果を採らず、残りの変異には取りかからない。計画した全変異の判定を、確定できなかったものは未判定で返す</remarks>
     /// <param name="launch">worker の起動情報</param>
-    /// <param name="roster">連番順のテストの名簿</param>
+    /// <param name="baseline">基準実行の観測。連番順の名簿と、証明付き共有実行の根拠になる直列の対照</param>
     /// <param name="plans">実行する変異計画の列</param>
     /// <param name="concurrency">同時に走らせる worker 数</param>
     /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
@@ -33,7 +40,7 @@ public interface IWorkerRuns
     /// <returns>この呼び出し分の判定と記録</returns>
     Task<OrchestrationResult> ExecuteAsync(
         WorkerLaunchPlan launch,
-        TestRoster roster,
+        BaselineProfile baseline,
         IReadOnlyList<MutantPlan> plans,
         int concurrency,
         bool detectionMatrix,

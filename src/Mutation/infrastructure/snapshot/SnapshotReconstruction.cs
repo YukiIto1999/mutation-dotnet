@@ -33,6 +33,9 @@ public static class SnapshotReconstruction
     {
         var mutants = new List<Mutant>();
         var verdicts = new Dictionary<MutantId, MutantVerdict>();
+        var covering = new Dictionary<MutantId, IReadOnlyList<TestIndex>>();
+        HashSet<MutantId>? unknown = null;
+        var testCount = document.Tests?.Count ?? 0;
         var nextId = 0;
         foreach (var (path, file) in document.Files.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
@@ -48,15 +51,62 @@ public static class SnapshotReconstruction
                         saved.Original ?? "",
                         saved.Replacement,
                         saved.InStaticContext
-                    )
+                    ) { ReferenceKey = saved.ReferenceKey }
                 );
                 verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy);
+                if (CoveringIndexes(saved, testCount) is { } indexes)
+                {
+                    if (indexes.Length > 0)
+                    {
+                        covering[id] = indexes;
+                    }
+                }
+                else
+                {
+                    (unknown ??= []).Add(id);
+                }
             }
         }
 
         var tests = (document.Tests ?? [])
-            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Passed))
+            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Passed, t.Id))
             .ToArray();
-        return new TargetResult(targetName, mutants, verdicts, tests, TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>());
+        var coverage = new CoverageMap(covering, new HashSet<MutantId>(), null) { UnknownMutants = unknown };
+        return new TargetResult(
+            targetName, mutants, verdicts, tests, TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>()
+        ) { Coverage = coverage };
+    }
+
+    /// <summary>保存時の名簿を参照する被覆テスト連番の復元</summary>
+    /// <param name="saved">保存した変異の被覆観測</param>
+    /// <param name="testCount">復元する名簿の件数</param>
+    /// <returns>
+    /// 観測したテスト連番
+    /// 観測か参照先がなければ不在
+    /// </returns>
+    private static TestIndex[]? CoveringIndexes(SnapshotMutant saved, int testCount)
+    {
+        if (saved.CoveringTests is not { } indexes)
+        {
+            return null;
+        }
+
+        if (indexes.Count == 0)
+        {
+            return [];
+        }
+
+        var restored = new TestIndex[indexes.Count];
+        for (var i = 0; i < restored.Length; i++)
+        {
+            var index = indexes[i];
+            if ((uint)index >= (uint)testCount)
+            {
+                return null;
+            }
+            restored[i] = new TestIndex(index);
+        }
+
+        return restored;
     }
 }

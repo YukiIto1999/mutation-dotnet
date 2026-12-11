@@ -17,10 +17,10 @@ public sealed class TestingOrchestratorOutputFacts
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, "Calc.Sub"], [10, 10]);
 
-    /// <summary>テスト名を返さない検出が 完了の目印より前に worker が書いた出力から 失敗したテストの名前を得ること</summary>
+    /// <summary>実行結果に帰属しない端末出力の検出根拠からの排除</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_kill_without_a_test_name_takes_it_from_the_output_written_before_the_request_was_marked_done()
+    public async Task Late_application_output_does_not_supply_a_failure_witness()
     {
         using var run = ScriptedWorkerRun.WithLateOutput(
             new Dictionary<string, string[]> { [ScriptedWorkerRun.SharedKey(1)] = ["  failed Calc.Late (12ms)"] },
@@ -30,6 +30,6 @@ public sealed class TestingOrchestratorOutputFacts
 
         var execution = await run.ExecuteAsync(Roster, plan);
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("Calc.Late"));
+        await Assert.That(execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 }

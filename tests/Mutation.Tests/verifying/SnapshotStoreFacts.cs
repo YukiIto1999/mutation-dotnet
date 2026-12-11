@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using TUnit.Core;
 
@@ -109,6 +110,57 @@ public sealed class SnapshotStoreFacts
         await Assert.That(loaded!.ClosureIdentity).IsNull();
         await Assert.That(inherited).IsEmpty();
     }
+
+    /// <summary>保存が今の版を持ち、版の項を持たないか違う版の保存は読まず、継承も前回の検出テストの手がかりも与えないこと</summary>
+    /// <param name="version">書き換える版。項を取り除くなら不在</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments(null)]
+    [Arguments(1)]
+    [Arguments(SnapshotStore.SchemaVersion + 1)]
+    public async Task A_save_of_another_schema_version_is_neither_loaded_nor_inherited(int? version)
+    {
+        using var fixture = new SnapshotFixture();
+        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Killed("t")), fixture.SnapshotPath);
+        var current = SnapshotStore.Load(fixture.SnapshotPath);
+        var written = JsonNode.Parse(await File.ReadAllTextAsync(fixture.SnapshotPath))!.AsObject();
+        written.Remove("schemaVersion");
+        if (version is { } other)
+        {
+            written["schemaVersion"] = other;
+        }
+
+        await File.WriteAllTextAsync(fixture.SnapshotPath, written.ToJsonString());
+        var snapshots = new Snapshots();
+
+        await Assert.That(current?.SchemaVersion).IsEqualTo(SnapshotStore.SchemaVersion);
+        await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
+        await Assert.That(
+                snapshots.Inherit(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.Mutants, fixture.TestAssemblyPath, fixture.Coverage, fixture.Roster)
+            )
+            .IsEmpty();
+        await Assert.That(snapshots.PriorKillers(fixture.SnapshotPath, fixture.Mutants)).IsEmpty();
+        await Assert.That(
+                snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T")
+            )
+            .IsNull();
+    }
+
+    /// <summary>止まった走行の記録が違う版なら、それより古い保存へ戻らず、何も読まないこと</summary>
+    [Test]
+    public async Task A_journal_of_another_schema_version_does_not_fall_back_to_the_older_save()
+    {
+        using var fixture = new SnapshotFixture();
+        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Killed("t")), fixture.SnapshotPath);
+        var begin = JsonNode.Parse(JsonSerializer.Serialize(new { begin = DescribeAll(fixture, SnapshotFixture.Pending) }, Web))!.AsObject();
+        begin["begin"]!.AsObject()["schemaVersion"] = SnapshotStore.SchemaVersion - 1;
+        await File.WriteAllTextAsync(fixture.JournalPath, begin.ToJsonString() + "\n");
+
+        await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
+    }
+
+    /// <summary>保存と記録の JSON の書式</summary>
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>全変異が同じ判定の保存の内容。再利用の同一性はこの環境の対</summary>
     private static SnapshotDocument DescribeAll(SnapshotFixture fixture, MutantVerdict verdict) =>

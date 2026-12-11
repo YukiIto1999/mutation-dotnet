@@ -15,10 +15,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
 
-    /// <summary>追記の記録の path</summary>
-    private readonly string journalPath;
-
-    /// <summary>最終の保存の path</summary>
+    /// <summary>中断記録と同じ対象の最終保存先</summary>
     private readonly string snapshotPath;
 
     /// <summary>変異の連番から、保存の中での file と順番への対応</summary>
@@ -35,9 +32,9 @@ internal sealed class SnapshotJournal : IVerdictJournal
     public SnapshotJournal(SnapshotSaveRequest checkpoint)
     {
         snapshotPath = checkpoint.SnapshotPath;
-        journalPath = SnapshotStore.JournalPathOf(snapshotPath);
+        var journalPath = SnapshotStore.JournalPathOf(snapshotPath);
         places = Places(checkpoint.Mutants);
-        var begin = new JournalBegin(Describe(checkpoint));
+        var begin = new JournalBegin(SnapshotStore.Describe(checkpoint));
         Directory.CreateDirectory(Path.GetDirectoryName(journalPath) ?? ".");
         var pending = journalPath + ".tmp";
         File.WriteAllText(pending, JsonSerializer.Serialize(begin, Serializer) + "\n");
@@ -72,8 +69,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
     public void Commit(SnapshotSaveRequest final)
     {
         Dispose();
-        SnapshotStore.Write(Describe(final), snapshotPath);
-        File.Delete(journalPath);
+        SnapshotStore.Save(final, snapshotPath);
     }
 
     /// <inheritdoc />
@@ -84,22 +80,6 @@ internal sealed class SnapshotJournal : IVerdictJournal
             writer.Dispose();
         }
     }
-
-    /// <summary>保存する内容の保存形への写像</summary>
-    private static SnapshotDocument Describe(SnapshotSaveRequest request) =>
-        SnapshotStore.Describe(
-            request.Mutants,
-            request.Verdicts,
-            request.Baseline.Tests,
-            request.Baseline.Coverage,
-            new SnapshotContext(
-                request.TestAssemblyPath,
-                request.Identity,
-                request.MutatedAssemblyPath,
-                request.CompileErrorIds,
-                request.Baseline.Roster
-            )
-        );
 
     /// <summary>保存形が file ごとに連番順で並べる変異の、file と順番の控え</summary>
     private static Dictionary<MutantId, (string File, int Index)> Places(IReadOnlyList<Mutant> mutants) =>

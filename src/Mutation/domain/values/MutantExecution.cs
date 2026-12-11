@@ -26,7 +26,7 @@ public abstract record MutantExecution
     }
 
     /// <summary>常駐の共有ホストで判定を確定させる実行形</summary>
-    /// <param name="TestOrder">実行するテスト連番。所要時間の短い順</param>
+    /// <param name="TestOrder">実行するテスト連番。所要時間の短い順で、前回の検出テストを先に回す指定ではそれが先頭</param>
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
     public sealed record Resident(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
     {
@@ -38,7 +38,7 @@ public abstract record MutantExecution
     }
 
     /// <summary>環境変数で事前活性化した新規 process で判定を確定させる実行形</summary>
-    /// <param name="TestOrder">実行するテスト連番。所要時間の短い順</param>
+    /// <param name="TestOrder">実行するテスト連番。strict では発見した全テストの発見の順、review では所要時間の短い順</param>
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
     public sealed record Isolated(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
     {
@@ -49,22 +49,19 @@ public abstract record MutantExecution
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (TestOrder, BudgetMs);
     }
 
-    /// <summary>共有ホストで先に試し、生存したときだけ新規 process で確かめる実行形</summary>
-    /// <param name="ResidentOrder">共有ホストで実行するテスト連番</param>
-    /// <param name="ResidentBudgetMs">共有ホストでの実行時間予算</param>
-    /// <param name="IsolatedOrder">生存時に新規 process で実行するテスト連番</param>
-    /// <param name="IsolatedBudgetMs">新規 process での実行時間予算</param>
-    public sealed record ResidentThenIsolated(
-        IReadOnlyList<TestIndex> ResidentOrder,
-        double ResidentBudgetMs,
-        IReadOnlyList<TestIndex> IsolatedOrder,
-        double IsolatedBudgetMs
-    ) : MutantExecution
+    /// <summary>直列の対照の順をたどる常駐 process で、元の実行と同じ事前状態から被覆テストを走らせる実行形</summary>
+    /// <remarks>
+    /// 被覆テストの直前までを不活性で流し、変異を活性化した被覆テストの後で process の状態が事前状態に戻ることを確かめる
+    /// 確かめられなければ Fallback の新規 process で全件を検査する
+    /// </remarks>
+    /// <param name="Observers">直列の対照で変異を通ったテスト。対照で始めた順</param>
+    /// <param name="Fallback">証明できなかった場合の新規 process での全件検査</param>
+    public sealed record Certified(IReadOnlyList<TestIndex> Observers, Isolated Fallback) : MutantExecution
     {
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (ResidentOrder, ResidentBudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (Observers, Fallback.BudgetMs);
 
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (IsolatedOrder, IsolatedBudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
     }
 }

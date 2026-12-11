@@ -22,35 +22,35 @@ public sealed class VerdictInterpretationFacts
         await Assert.That(verdict is MutantVerdict.Killed { KillerTest: "CalcTests.Add" }).IsTrue();
     }
 
-    /// <summary>killer 不明の killed は端末出力から表示名を拾うこと</summary>
+    /// <summary>端末出力だけに現れた失敗テストの帰属の拒否</summary>
     [Test]
-    public async Task Killer_name_falls_back_to_terminal_output()
+    public async Task Test_output_cannot_supply_a_missing_failure_identity()
     {
         var exchange = new WorkerExchange(
             new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, null, 1, 10),
             ["  failed CalcTests.Above (12ms)"]
         );
         var verdict = VerdictInterpretation.Settle(exchange, workerExited: false);
-        await Assert.That(verdict is MutantVerdict.Killed { KillerTest: "CalcTests.Above" }).IsTrue();
+        await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
-    /// <summary>hitlimit の応答が TimedOut になること</summary>
+    /// <summary>probe 上限だけでは時間超過の検出にしないこと</summary>
     [Test]
-    public async Task Hit_limit_outcome_becomes_timed_out()
+    public async Task Probe_exhaustion_is_not_evidence_of_a_deadline()
     {
         var exchange = new WorkerExchange(
             new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 10),
             []
         );
-        await Assert.That(VerdictInterpretation.Settle(exchange, workerExited: false) is MutantVerdict.TimedOut).IsTrue();
+        await Assert.That(VerdictInterpretation.Settle(exchange, workerExited: false) is MutantVerdict.Unjudged).IsTrue();
     }
 
-    /// <summary>応答がなく process が落ちていれば crash の Killed になること</summary>
+    /// <summary>テスト結果を返さず終了した process の未判定</summary>
     [Test]
-    public async Task Missing_response_with_exited_worker_is_a_crash_kill()
+    public async Task Worker_exit_without_an_assertion_is_not_a_kill()
     {
         var verdict = VerdictInterpretation.Settle(new WorkerExchange(null, []), workerExited: true);
-        await Assert.That(verdict is MutantVerdict.Killed { KillerTest: "(process crash)" }).IsTrue();
+        await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
     /// <summary>期限切れでも取り消しでもなく応答がなく process が生きていれば、検出に数えず runner の失敗の未判定になること</summary>

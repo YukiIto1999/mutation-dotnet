@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 同一 target を 3 つのテスト基盤で検査し、判定が一致することを確かめる
+# 同一 target を 4 つのテスト基盤で検査し、判定が一致し、実行した変異を全て証明付き共有実行で判定することを確かめる
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +10,7 @@ mkdir -p "$output_root"
 
 declare -A counts
 fail=0
-for framework in Nunit Mstest Xunit; do
+for framework in Nunit Mstest Tunit Xunit; do
   out="$output_root/$framework"
   dotnet "$cli" run \
     --project "$fixture_dir/Frameworks.Target/Frameworks.Target.csproj" \
@@ -18,16 +18,20 @@ for framework in Nunit Mstest Xunit; do
     --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue; }
   counts[$framework]=$(jq -c '{m:.counters.mutants,k:(.counters.byStatus.Killed//0),s:(.counters.byStatus.Survived//0),n:(.counters.byStatus.NoCoverage//0),c:(.counters.byStatus.CompileError//0)}' "$out/reports/timings.json")
   echo "$framework: ${counts[$framework]}"
+  # 実行した変異が新規 process に回らないこと。TUnit は engine が書き換える登録の型を状態に含めると全て回る
+  isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
+  [ "$isolated" = 0 ] || { echo "FAIL $framework の実行した変異のうち $isolated 件が証明付き共有実行で判定されていない"; fail=1; }
 done
 
 [ "$fail" = 0 ] || exit 1
 [ "${counts[Nunit]}" = "${counts[Xunit]}" ] || { echo "FAIL NUnit と xunit の判定が一致しない"; fail=1; }
 [ "${counts[Mstest]}" = "${counts[Xunit]}" ] || { echo "FAIL MSTest と xunit の判定が一致しない"; fail=1; }
+[ "${counts[Tunit]}" = "${counts[Xunit]}" ] || { echo "FAIL TUnit と xunit の判定が一致しない"; fail=1; }
 killed=$(jq '.counters.byStatus.Killed // 0' "$output_root/Xunit/reports/timings.json")
 compile_err=$(jq '.counters.byStatus.CompileError // 0' "$output_root/Xunit/reports/timings.json")
 nocov=$(jq '.counters.byStatus.NoCoverage // 0' "$output_root/Xunit/reports/timings.json")
 [ "$killed" -gt 0 ] || { echo "FAIL Killed が 0"; fail=1; }
 [ "$nocov" -gt 0 ] || { echo "FAIL NoCoverage が 0"; fail=1; }
 [ "$compile_err" = 0 ] || { echo "FAIL CompileError が $compile_err"; fail=1; }
-[ "$fail" = 0 ] && echo "ok   3 基盤の判定が一致"
+[ "$fail" = 0 ] && echo "ok   4 基盤の判定が一致し、実行した変異を全て証明付き共有実行で判定"
 exit "$fail"

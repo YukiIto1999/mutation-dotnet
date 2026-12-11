@@ -36,15 +36,15 @@ let
   # 分析は受入と作業中の確認より低い優先度で走らせる
   lowPriority = "${pkgs.coreutils}/bin/nice -n 19";
 
-  # analyzer 込みの build と Small のテスト
+  # analyzer 込みの build と Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
   verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
 
     dotnet build Mutation.slnx
-    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress
+    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
   '';
 
-  # 受入の中身。作業中の確認の中身と、fixture の repository へ CLI を走らせる E2E の suite
+  # 受入の中身。作業中の確認の中身と、実際の SDK の build を使う Medium のテストと、fixture の repository へ CLI を走らせる E2E の suite
   # suite は順に走らせる。suite どうしが build の出力と fixture の作業場所を共有しないことを確かめていないので、並列にも、変更の影響での選択にもしない。
   # 影響で選ばないので受入はこの全量を一回として走らせ、選択の見逃しを照らす全量回帰を別に持たない
   # 開始と終了で、作業木が送る候補(HEAD)と同じであることを確かめ、外れたら不成立にする
@@ -65,12 +65,32 @@ let
     candidate 開始時
 
     ${verifySteps}
+    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     bash tests/e2e/medium/verification/verify.sh
+    bash tests/e2e/medium/verification/verify-evidence.sh
+    bash tests/e2e/medium/verification/verify-fixtures.sh
+    bash tests/e2e/medium/verification/verify-xunit-collections.sh
+    bash tests/e2e/medium/verification/verify-walk.sh
+    bash tests/e2e/medium/packaging/verify-tool.sh
     bash tests/e2e/medium/frameworks/verify-frameworks.sh
+    bash tests/e2e/medium/verification/verify-mtp-roster.sh
+    bash tests/e2e/medium/verification/verify-mtp-deployment.sh
+    bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
+    bash tests/e2e/medium/reference/verify-reference.sh
+    bash tests/e2e/medium/reference/verify-reference-uid.sh
+    bash tests/e2e/medium/reference/verify-reference-build-failure.sh
+    bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
+    bash tests/e2e/medium/reference/verify-source-cohort.sh
+    bash tests/e2e/medium/reference/verify-source-roster.sh
+    bash tests/e2e/medium/reference/verify-compiler-branch.sh
+    bash tests/e2e/medium/reference/verify-compiler-probe.sh
+    bash tests/e2e/medium/solution/verify-solution.sh
+    bash tests/e2e/medium/verification/verify-recheck.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
     bash tests/e2e/medium/interruption/verify-interruption.sh
     bash tests/e2e/medium/reuse/verify-reuse.sh
+    bash tests/e2e/medium/reuse/verify-strict-reuse.sh
     bash tests/e2e/medium/impact/verify-impact.sh
 
     candidate 終了時
@@ -82,7 +102,7 @@ in
     pkgs.just
     pkgs.git
     pkgs.jq
-  ];
+  ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
 
   env = {
     DOTNET_CLI_TELEMETRY_OPTOUT = "1";
@@ -126,10 +146,11 @@ in
 
   # 受入の中身。verify-push が受入専用の worktree の中で呼ぶ
   # mutation は検出力の分析で、受入の合否に結ばない
-  # 上限 1800 秒は、実測の無いまま置いていた旧上限 900 秒の 2 倍。完走した走行の所要が上限の 2/3 を超えたら、所要の内訳を確かめて決め直す
-  # 2026-12-07 の完走は 423 秒と 393 秒
+  # 上限 7200 秒は、2026-12-08 に ef85382 を段ごとに測った所要(低い優先度の下で、Medium のユニットテストと E2E 26 段の合計 3002 秒。verify-impact は
+  # 途中で止めたので下限)に、2026-12-07 の完走の verifySteps の分(約 400 秒)を足したおよそ 3400 秒の 2 倍。完走した走行の所要が上限の 2/3 を超えたら、
+  # 所要の内訳を確かめて決め直す
   scripts.verify-push-run.exec = ''
-    exec ${limit 1800} ${verifyPushSteps}
+    exec ${limit 7200} ${verifyPushSteps}
   '';
 
   # 分析: 全量の mutation。答える問いを一つの引数で渡し、それが要るときだけ明示して起動する。受入とは別の走行で、受入、commit、push、統合を止めない
@@ -331,7 +352,7 @@ in
     bounded dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
       --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
-      --since "$base" --changed-lines --with-baseline \
+      --since "$base" --changed-lines --mode review --with-baseline \
       --concurrency 2 --output "$out" 2>&1 | tee "$out/engine.log"
     engine=''${PIPESTATUS[0]}
     case $engine in

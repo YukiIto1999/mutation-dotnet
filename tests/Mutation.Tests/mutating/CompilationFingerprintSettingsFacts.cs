@@ -13,9 +13,11 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("since")]
     [Arguments("changed-lines")]
     [Arguments("ignore-operators")]
+    [Arguments("operators")]
     [Arguments("ignore-methods")]
     [Arguments("validate-survivors")]
     [Arguments("exclude-static")]
+    [Arguments("policy")]
     public async Task A_change_to_any_setting_that_shapes_the_verdicts_changes_the_closure_identity(string setting)
     {
         using var project = new ClosureProject();
@@ -34,6 +36,7 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments("mutate")]
     [Arguments("ignore-operators")]
+    [Arguments("operators")]
     [Arguments("ignore-methods")]
     public async Task One_entry_holding_a_comma_and_two_entries_give_different_identities(string list)
     {
@@ -47,7 +50,8 @@ public sealed partial class CompilationFingerprintFacts
     }
 
     /// <summary>選別も実行の設定も既定の設定</summary>
-    private static readonly ReuseSettings Baseline = new(new MutationSelection([], null, false, [], []), ValidateSurvivors: false, ExcludeStatic: false);
+    private static readonly ReuseSettings Baseline =
+        new(new MutationSelection([], null, false, [], []), ValidateSurvivors: false, ExcludeStatic: false, Policy: new ExecutionSettings(1, false, false, false).Policy);
 
     /// <summary>基準の設定から、指定の設定だけを変えた設定</summary>
     private static ReuseSettings Changed(string setting) =>
@@ -57,9 +61,11 @@ public sealed partial class CompilationFingerprintFacts
             "since" => Baseline with { Selection = Baseline.Selection with { SinceRef = "main" } },
             "changed-lines" => Baseline with { Selection = Baseline.Selection with { ChangedLinesOnly = true } },
             "ignore-operators" => Listing("ignore-operators", ["BinaryOperatorMutator"]),
+            "operators" => Listing("operators", ["CopyOmissionMutator"]),
             "ignore-methods" => Listing("ignore-methods", ["Log"]),
             "validate-survivors" => Baseline with { ValidateSurvivors = true },
             "exclude-static" => Baseline with { ExcludeStatic = true },
+            "policy" => Baseline with { Policy = new ExecutionSettings(1, false, false, false, VerificationMode.Review).Policy },
             _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "未知の設定"),
         };
 
@@ -69,6 +75,7 @@ public sealed partial class CompilationFingerprintFacts
         {
             "mutate" => Baseline with { Selection = Baseline.Selection with { MutatePatterns = values } },
             "ignore-operators" => Baseline with { Selection = Baseline.Selection with { IgnoredOperators = values } },
+            "operators" => Baseline with { Selection = Baseline.Selection with { Operators = values } },
             "ignore-methods" => Baseline with { Selection = Baseline.Selection with { IgnoredMethods = values } },
             _ => throw new ArgumentOutOfRangeException(nameof(list), list, "未知の列の設定"),
         };

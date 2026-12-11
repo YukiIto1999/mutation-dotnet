@@ -19,6 +19,22 @@ public abstract record PipelineFailure
     /// <param name="ProjectPath">探した project の path</param>
     public sealed record CompilerArgumentsNotFound(string ProjectPath) : PipelineFailure;
 
+    /// <summary>テスト project の target framework を一つに決められなかった</summary>
+    /// <param name="TestProjectPath">テスト project の絶対 path</param>
+    /// <param name="Requested">指定された target framework。不在なら指定がなく、build が複数の target framework を持っていた</param>
+    /// <param name="Built">build がテスト project に評価した target framework の列。読み取れなければ空</param>
+    public sealed record TargetFrameworkUnresolved(string TestProjectPath, string? Requested, IReadOnlyList<string> Built)
+        : PipelineFailure;
+
+    /// <summary>binlog の compiler 呼出しから、対象一件に使う compile か出力を一つに決められなかった</summary>
+    /// <param name="ProjectPath">決められなかった project の絶対 path</param>
+    /// <param name="Reason">決められなかった理由</param>
+    public sealed record CompilationUnresolved(string ProjectPath, string Reason) : PipelineFailure;
+
+    /// <summary>対象の指定の組み合わせが一回の走行として成り立たない</summary>
+    /// <param name="Reason">成り立たない理由</param>
+    public sealed record TargetsConflict(string Reason) : PipelineFailure;
+
     /// <summary>schemata 込みの再コンパイルが rollback を尽くしても失敗した</summary>
     /// <param name="Diagnostics">残った compile error の説明</param>
     public sealed record CompileFailed(string Diagnostics) : PipelineFailure;
@@ -26,6 +42,10 @@ public abstract record PipelineFailure
     /// <summary>テスト worker が起動または応答しなかった</summary>
     /// <param name="Reason">worker の失敗内容</param>
     public sealed record WorkerFailed(string Reason) : PipelineFailure;
+
+    /// <summary>切替 DLL を使わない対象で、配備済みのテスト実行体の native 実行が全件成功の元の名簿にならなかった</summary>
+    /// <param name="Reason">基準に使えない理由と、残した TRX の path</param>
+    public sealed record NativeBaselineFailed(string Reason) : PipelineFailure;
 
     /// <summary>差分運用の基点から変更ファイルを解決できなかった</summary>
     /// <param name="Reason">git の失敗内容</param>
@@ -42,6 +62,10 @@ public abstract record PipelineFailure
 
     /// <summary>取り消しを受けて止まり、この対象は判定に至らなかった</summary>
     public sealed record Interrupted : PipelineFailure;
+
+    /// <summary>指定した走行の再開記録を確定または照合できなかった失敗</summary>
+    /// <param name="Reason">利用者が区別できる拒否理由</param>
+    public sealed record ContinuationUnavailable(string Reason) : PipelineFailure;
 
     /// <summary>変わった行に重なる変異に判定を確定できなかったものがあり、変わった行の合否を決められなかった</summary>
     /// <param name="Count">判定を確定できなかった変異の件数</param>

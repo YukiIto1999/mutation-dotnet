@@ -13,4 +13,9 @@ public sealed record MutationSelection(
     bool ChangedLinesOnly,
     IReadOnlyList<string> IgnoredOperators,
     IReadOnlyList<string> IgnoredMethods
-);
+)
+{
+    /// <summary>明示的に選んだ演算子の名前の列</summary>
+    /// <remarks>未指定時は既定の演算子集合</remarks>
+    public IReadOnlyList<string>? Operators { get; init; }
+}

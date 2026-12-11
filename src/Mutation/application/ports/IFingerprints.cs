@@ -26,12 +26,14 @@ public interface IFingerprints
     /// <param name="testAssemblyPath">テスト assembly の絶対 path。その directory の内容を閉包に含める</param>
     /// <param name="changes">差分運用の基点から変わった行。差分運用でなければ不在</param>
     /// <param name="selection">差分運用で選んだ変異候補の範囲を見分ける鍵。全体の指紋にだけ含める。差分運用でなければ空</param>
+    /// <param name="checkpointGraph">再開の照合で対象とテストと参照先の入力を全て確認するための graph。判定の継承には不在</param>
     /// <returns>閉包の同一性と全体の指紋の対。入力を読めなければ不在</returns>
     ReuseIdentity? Compute(
         RunClosure run,
         CscInvocation invocation,
         string testAssemblyPath,
         ChangedLines? changes,
-        string selection
+        string selection,
+        TargetGraph? checkpointGraph = null
     );
 }

@@ -99,6 +99,17 @@ internal sealed class ScriptedWorkerRun : IDisposable
         return run;
     }
 
+    /// <summary>run の応答を専用 pipe に書いた位置で stdout の完了を保留した worker</summary>
+    public static ScriptedWorkerRun HoldingOutputBoundary(params (string Key, WorkerResponse Answer)[] script)
+    {
+        var run = new ScriptedWorkerRun(script);
+        File.WriteAllText(Path.Combine(run.directory, "hold-output-boundary"), "");
+        return run;
+    }
+
+    /// <summary>stdout の完了を保留した worker が応答を書いた印</summary>
+    public bool AnswerWritten => File.Exists(Path.Combine(directory, "response-written"));
+
     /// <summary>共有の worker が変異の run に答える台本のキー</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <returns>台本のキー</returns>
@@ -112,6 +123,9 @@ internal sealed class ScriptedWorkerRun : IDisposable
     /// <summary>起動情報に載せたテスト assembly の path</summary>
     /// <value>worker の初期化へ渡すテスト実行体の path</value>
     public string TestAssemblyPath => launch.TestAssemblyPath;
+
+    /// <summary>worker 実行境界へ直接渡せる台本の起動情報</summary>
+    public WorkerLaunchPlan Launch => launch;
 
     /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
     /// <param name="mutantId">変異の連番</param>
@@ -212,7 +226,7 @@ internal sealed class ScriptedWorkerRun : IDisposable
     public async Task<ScriptedBaseline> BaselineCancellingAsync(int concurrency, Func<IReadOnlyList<WorkerCall>, bool> reached)
     {
         using var cancellation = new CancellationTokenSource();
-        var running = BaselineExecution.RunAsync(launch, concurrency, cancellation.Token);
+        var running = BaselineExecution.RunAsync(launch, concurrency, attributeCoverage: true, cancellation.Token);
         await CancelWhenAsync(cancellation, reached);
         var outcome = await running;
         var calls = await ReadJournalAsync();
@@ -244,12 +258,27 @@ internal sealed class ScriptedWorkerRun : IDisposable
     public Task<ScriptedExecution> ExecuteDetectionMatrixAsync(TestRoster roster, params MutantPlan[] plans) =>
         RunAsync(roster, detectionMatrix: true, ExecutionControl.None, plans);
 
+    /// <summary>直列の対照の順をたどる証明付き共有実行を含む、指定の数の walker での変異実行と worker の終了の観測</summary>
+    /// <param name="roster">連番順のテストの名簿</param>
+    /// <param name="walk">直列の対照の観測</param>
+    /// <param name="walkers">同時にたどる worker の数</param>
+    /// <param name="plans">変異計画</param>
+    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    public async Task<ScriptedExecution> ExecuteWalkAsync(TestRoster roster, WalkBasis walk, int walkers, params MutantPlan[] plans)
+    {
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines) { Walk = walk };
+        var result = await orchestrator.ExecuteAsync(plans, concurrency: walkers, ExecutionControl.None);
+        var calls = await ReadJournalAsync();
+        var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
+        return new ScriptedExecution(result, calls, surviving);
+    }
+
     /// <summary>基準観測の収集と worker の終了の観測</summary>
     /// <param name="concurrency">同時に走らせる worker 数</param>
     /// <returns>基準観測の収集結果と操作の記録および終了後の process の状態</returns>
     public async Task<ScriptedBaseline> BaselineAsync(int concurrency)
     {
-        var outcome = await BaselineExecution.RunAsync(launch, concurrency, CancellationToken.None);
+        var outcome = await BaselineExecution.RunAsync(launch, concurrency, attributeCoverage: true, CancellationToken.None);
         var calls = await ReadJournalAsync();
         var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
         return new ScriptedBaseline(outcome, calls, surviving);

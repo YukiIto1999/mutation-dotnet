@@ -25,37 +25,29 @@ public sealed partial class TestingOrchestrator
         RecordIsolated(plan, outcome, tally, cancellation);
     }
 
-    /// <summary>隔離 process での一計画の実行と記録。期限を超えたら競合による遅れかを確かめる</summary>
-    private async Task RunIsolatedAsync(MutantPlan plan, RunTally tally, CancellationToken cancellation)
+    /// <summary>隔離 process での一計画の実行と記録。期限を超えたら競合による遅れかを確かめる。next があれば、その worker をこの実行の間に起動しておく</summary>
+    private async Task RunIsolatedAsync(MutantPlan plan, MutantPlan? next, RunTally tally, CancellationToken cancellation)
     {
-        var outcome = await isolationRuns.RunAsync(plan, cancellation).ConfigureAwait(false);
+        var outcome = await isolationRuns.RunAsync(plan, cancellation, next).ConfigureAwait(false);
         if (outcome.DeadlineExpired && !cancellation.IsCancellationRequested)
         {
+            var first = outcome.Detection;
             outcome = await adjudication.AdjudicateAsync(plan, cancellation).ConfigureAwait(false);
+            if (first is { InterruptedRuns.Count: > 0 } && outcome.Detection is { } last)
+            {
+                outcome = outcome with { Detection = last with { InterruptedRuns = [.. first.InterruptedRuns, .. last.InterruptedRuns] } };
+            }
         }
 
         RecordIsolated(plan, outcome, tally, cancellation);
     }
 
     /// <summary>隔離側の結果の記録。取り消しを受けたら結果を採らない</summary>
-    private void RecordIsolated(MutantPlan plan, IsolationOutcome outcome, RunTally tally, CancellationToken cancellation)
+    private static void RecordIsolated(MutantPlan plan, IsolationOutcome outcome, RunTally tally, CancellationToken cancellation)
     {
         if (cancellation.IsCancellationRequested)
         {
             tally.Abandon(plan, new UnjudgedCause.Interrupted());
-            return;
-        }
-
-        if (sharedKills.TryRemove(plan.MutantId, out var kill))
-        {
-            tally.Record(
-                plan,
-                kill.Verdict,
-                kill.ExecutedTests + outcome.ExecutedTests,
-                kill.ElapsedMs + outcome.ElapsedMs,
-                isolated: true,
-                DetectionRows.Merge(kill.Row, outcome.Detection!)
-            );
             return;
         }
 

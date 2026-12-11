@@ -8,6 +8,7 @@ namespace Mutation.Protocol;
 [JsonDerivedType(typeof(Discover), "discover")]
 [JsonDerivedType(typeof(Baseline), "baseline")]
 [JsonDerivedType(typeof(Run), "run")]
+[JsonDerivedType(typeof(Step), "step")]
 [JsonDerivedType(typeof(Shutdown), "exit")]
 public abstract record WorkerRequest
 {
@@ -20,14 +21,27 @@ public abstract record WorkerRequest
     /// <param name="TestAssembly">テスト assembly の絶対 path</param>
     /// <param name="MutatedDirectory">変異 assembly の置き場</param>
     /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
-    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName) : WorkerRequest;
+    /// <param name="Original">切替コードのない元の assembly を使う対照の指定</param>
+    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName, bool Original = false) : WorkerRequest
+    {
+        /// <summary>このテスト assembly のビルドで MTP 実行体と宣言された場合の明示起動</summary>
+        public bool TestingPlatformApplication { get; init; }
+    }
 
     /// <summary>全テストの一意識別子を列挙する指示</summary>
     public sealed record Discover : WorkerRequest;
 
-    /// <summary>被覆収集モードでテストを実行する指示</summary>
+    /// <summary>無変異の対照としてテストを実行する指示</summary>
     /// <param name="TestIds">対象にするテストの一意識別子の列</param>
-    public sealed record Baseline(IReadOnlyList<string> TestIds) : WorkerRequest;
+    /// <param name="AttributeCoverage">review の選択用にテストごとの被覆を収集する指定。偽なら同じ fixture の寿命で要求全体を一括実行</param>
+    public sealed record Baseline(IReadOnlyList<string> TestIds, bool AttributeCoverage) : WorkerRequest
+    {
+        /// <summary>選択ではなく名簿照合に使う全件対照の指定</summary>
+        public bool RequireFullRoster { get; init; }
+
+        /// <summary>証明付き共有実行の単位ごとに直列に実行した順と、fixture を共有するテストを返す指定</summary>
+        public bool RecordOrder { get; init; }
+    }
 
     /// <summary>一変異を活性化して選択テストを実行する指示</summary>
     /// <param name="MutantId">活性化する変異の連番</param>
@@ -35,7 +49,22 @@ public abstract record WorkerRequest
     /// <param name="HitLimit">probe 呼び出し上限。環境変数で活性化済みの worker では不在</param>
     /// <param name="AllFailures">最初の失敗で打ち切らず全テストの失敗と完了を返す実行の指定</param>
     public sealed record Run(int MutantId, IReadOnlyList<string> TestIds, long? HitLimit = null, bool AllFailures = false)
-        : WorkerRequest;
+        : WorkerRequest
+    {
+        /// <summary>発見した全テストを要求した隔離実行での名簿照合</summary>
+        public bool RequireFullRoster { get; init; }
+
+        /// <summary>厳密な全件行列の途中報告を受け取る隔離実行の識別子</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? MatrixRunId { get; init; }
+    }
+
+    /// <summary>証明付き共有実行で、一つの単位のテストを現在の process の状態から順に実行する指示</summary>
+    /// <param name="TestIds">実行する単位のテストの一意識別子。直列の対照と同じ並び</param>
+    /// <param name="MutantId">活性化する変異の連番。負なら全て不活性</param>
+    /// <param name="HitLimit">probe 呼び出しの上限。不活性の実行では不在</param>
+    /// <param name="Observe">実行の前後の process の状態を指紋で照合する指定。偽なら照合の基準を失効させる</param>
+    public sealed record Step(IReadOnlyList<string> TestIds, int MutantId = -1, long? HitLimit = null, bool Observe = false) : WorkerRequest;
 
     /// <summary>worker を終了する指示</summary>
     public sealed record Shutdown : WorkerRequest;

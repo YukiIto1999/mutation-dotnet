@@ -9,9 +9,10 @@ public static class BaselineMapping
 {
     /// <summary>観測結果への連番の付与と、被覆表と static hit の帰属の組み立て</summary>
     /// <param name="observed">全 worker のテスト結果を連ねた列</param>
-    /// <param name="ambient">テスト境界の外か static 初期化区間で観測された変異の連番</param>
+    /// <param name="ambient">個々のテストには帰属させない観測で得た変異の連番</param>
+    /// <param name="batchMs">一括対照の所要時間。分担観測では不在</param>
     /// <returns>被覆とテストの素性</returns>
-    public static BaselineProfile Map(IReadOnlyList<WorkerTestResult> observed, IReadOnlyList<int> ambient)
+    public static BaselineProfile Map(IReadOnlyList<WorkerTestResult> observed, IReadOnlyList<int> ambient, double? batchMs = null)
     {
         var tests = new List<TestCaseInfo>();
         var testIds = new List<string>();
@@ -21,7 +22,7 @@ public static class BaselineMapping
         var ambientSet = ambient.Select(id => new MutantId(id)).ToHashSet();
         foreach (var (result, index) in observed.Select((r, i) => (r, new TestIndex(i))))
         {
-            tests.Add(new TestCaseInfo(index, result.Name, result.Ms, result.Passed));
+            tests.Add(new TestCaseInfo(index, result.Name, result.Ms, result.Passed, result.Id));
             testIds.Add(result.Id);
             probeCounts.Add(result.ProbeCount);
             Attribute(testsByMutant, result.Hits, index);
@@ -33,8 +34,8 @@ public static class BaselineMapping
             testsByMutant.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TestIndex>)pair.Value),
             ambientSet,
             staticTestsByMutant.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TestIndex>)pair.Value)
-        );
-        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage);
+        ) { UnknownMutants = batchMs.HasValue ? ambientSet : null };
+        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage, batchMs);
     }
 
     /// <summary>観測された変異の、そのテスト連番への帰属</summary>

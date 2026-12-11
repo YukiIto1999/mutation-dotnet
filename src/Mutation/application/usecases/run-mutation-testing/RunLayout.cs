@@ -7,8 +7,20 @@ namespace Mutation.Application;
 /// <param name="Selection">対象ごとの中間物の置き場を、差分運用の実行と全量の実行で分けるための、変異対象の選別の指定</param>
 public sealed record RunLayout(string OutputDirectory, MutationSelection Selection)
 {
+    /// <summary>報告から、この一回の走行の worker 証跡を辿る相対 path</summary>
+    public string? EvidencePath { get; init; }
+
+    /// <summary>別の試行の中間物と判定記録を保持する走行の再開記録</summary>
+    internal IRunCheckpoint? Checkpoint { get; init; }
+
+    /// <summary>今回専用の中間物の置き場</summary>
+    internal string? ScratchDirectory { get; init; }
+
+    /// <summary>同じ出力先の次の build に引き継ぐ compiler 入力の記録の親 directory</summary>
+    public string CaptureWorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
+
     /// <summary>対象間で共有する build の中間物の置き場</summary>
-    public string WorkDirectory => Path.Combine(OutputDirectory, "work");
+    public string WorkDirectory => ScratchDirectory is { } scratch ? Path.Combine(scratch, "work") : CaptureWorkDirectory;
 
     /// <summary>報告の置き場。対象をまたいで一つ</summary>
     public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");
@@ -20,7 +32,9 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
 
     /// <summary>対象ごとの中間物の root。差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root</summary>
     private string TargetRoot =>
-        string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since");
+        Checkpoint?.AttemptDirectory
+        ?? ScratchDirectory
+        ?? (string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
 }
 
 /// <summary>対象一件の置き場の取り決め</summary>

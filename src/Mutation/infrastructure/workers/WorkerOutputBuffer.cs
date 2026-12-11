@@ -23,7 +23,8 @@ public sealed class WorkerOutputBuffer
             return;
         }
 
-        if (line.StartsWith(WorkerContract.OutputSentinel, StringComparison.Ordinal))
+        if (line.Length > WorkerContract.OutputSentinel.Length && line.StartsWith(WorkerContract.OutputSentinel, StringComparison.Ordinal) &&
+            line[WorkerContract.OutputSentinel.Length] == ' ')
         {
             var raw = line[(WorkerContract.OutputSentinel.Length + 1)..].Trim();
             if (int.TryParse(raw, out var completed))

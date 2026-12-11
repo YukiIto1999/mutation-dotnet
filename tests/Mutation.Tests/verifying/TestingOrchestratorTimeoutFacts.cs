@@ -8,9 +8,8 @@ namespace Mutation.Tests;
 
 /// <summary>実行時間の期限を超えた変異を、検出と競合による遅れに分ける境界の検査</summary>
 /// <remarks>
-/// 応えない worker を台本で作り、予算と猶予を数百 ms に縮めた期限で本物の WorkerClient に殺させる
-/// 期限を超えたら、変異のない対照の実行と新規 process での再実行で確かめる
-/// 数百 ms の期限は他の検査の process 起動と競り合うと超えるので、他の検査と並行に走らせない
+/// 応えない worker は実際の期限で終了させる。競合を起こす台本だけ、対照の待ち時間より小さな予算を使う
+/// 正常な対照や再実行の成否を、数百 ms のプロセス間通信が間に合うかどうかで決めない
 /// </remarks>
 [NotInParallel]
 public sealed class TestingOrchestratorTimeoutFacts
@@ -20,6 +19,9 @@ public sealed class TestingOrchestratorTimeoutFacts
 
     /// <summary>変異一件の実行時間予算。台本の応えない実行がこの期限で殺される</summary>
     private const double BudgetMs = 300;
+
+    /// <summary>正常な対照と再実行に使う実時間の予算。無応答の台本には同じ期限が実際に適用される</summary>
+    private const double CompletingBudgetMs = 3_000;
 
     /// <summary>変異のない対照の run を指す連番</summary>
     private const int ControlId = -1;
@@ -49,7 +51,7 @@ public sealed class TestingOrchestratorTimeoutFacts
         );
         var settled = new ConcurrentQueue<int>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), Resident(1, 0));
+        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), ResidentWithBudget(1, CompletingBudgetMs, 0));
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.TimedOut());
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,1");
@@ -120,27 +122,28 @@ public sealed class TestingOrchestratorTimeoutFacts
         );
         var settled = new ConcurrentQueue<(int Id, MutantVerdict Verdict)>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, verdict) => settled.Enqueue((id.Value, verdict)), Resident(1, 0));
+        var execution = await run.ExecuteSettlingAsync(Roster, (id, verdict) => settled.Enqueue((id.Value, verdict)), ResidentWithBudget(1, CompletingBudgetMs, 0));
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
         await Assert.That(settled.ToArray()).IsEquivalentTo([(1, (MutantVerdict)new MutantVerdict.Killed(AddTest))]);
     }
 
-    /// <summary>probe 上限の超過は時間によらない検出なので、対照の実行も再実行もせず、検出に数えること</summary>
+    /// <summary>probe 上限まで走っても新規 process で完走した変異を検出に数えないこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_probe_limit_timeout_is_not_re_examined()
+    public async Task A_finite_run_that_exhausted_the_probe_budget_is_not_a_timeout()
     {
         using var run = Scripted(
             [],
             BudgetOnly,
-            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 1, true))
+            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 1, true)),
+            ScriptedWorkerRun.IsolatedAnswer(1, Survived())
         );
 
-        var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
+        var execution = await run.ExecuteAsync(Roster, ResidentWithBudget(1, CompletingBudgetMs, 0));
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.TimedOut());
-        await Assert.That(execution.Calls.Count(call => call.Request == WorkerCall.RunRequest)).IsEqualTo(1);
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
     }
 
     /// <summary>隔離 process の実行が期限を超えたときも、同じく対照の実行と再実行で確かめること</summary>
@@ -148,7 +151,7 @@ public sealed class TestingOrchestratorTimeoutFacts
     [Test]
     public async Task An_isolated_run_that_times_out_is_examined_the_same_way()
     {
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0, 1), BudgetMs));
+        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0, 1), CompletingBudgetMs));
         using var run = Scripted(
             new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers },
             BudgetOnly,
@@ -241,7 +244,10 @@ public sealed class TestingOrchestratorTimeoutFacts
 
     /// <summary>共有 worker で実行する計画の組み立て</summary>
     private static MutantPlan Resident(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));
+        ResidentWithBudget(mutantId, BudgetMs, tests);
+
+    private static MutantPlan ResidentWithBudget(int mutantId, double budgetMs, params int[] tests) =>
+        new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), budgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
     private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();

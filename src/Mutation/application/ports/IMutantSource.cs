@@ -9,17 +9,17 @@ public interface IMutantSource
     /// <summary>全対象の build と特定、差分運用の基点からの差分の解決、および再利用の同一性の算出。build は一度だけ</summary>
     /// <remarks>build の失敗は全対象に及ぶ失敗、特定と差分の解決の失敗は対象ごとの失敗。指紋は解決した差分を含む</remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
-    /// <param name="selection">変異対象の選別の指定</param>
-    /// <param name="workDirectory">build の中間物と、engine 自身が書く出力を置く directory。テスト project の出力の中にあっても、同一性に入れない</param>
+    /// <param name="layout">変異対象の選別と今回の build および永続的な compiler 入力記録の置き場</param>
     /// <param name="execution">実行と判定の制御。そのうち判定を左右する設定が同一性に入る。同時実行数や、前回の保存を読むかの指定は入らない</param>
     /// <param name="host">この走行が worker を起動する host。同一性へ畳む worker の実体は、この値が指すものである</param>
+    /// <param name="cancellation">対象の準備を中断する要求</param>
     /// <returns>成功なら入力と同じ順の対象ごとの準備の結果、失敗なら全対象に及ぶ理由</returns>
     Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
         IReadOnlyList<TargetProjects> targets,
-        MutationSelection selection,
-        string workDirectory,
+        RunLayout layout,
         ExecutionSettings execution,
-        WorkerHost host
+        WorkerHost host,
+        CancellationToken cancellation = default
     );
 }
 
@@ -37,8 +37,18 @@ public abstract record PreparedTarget(
     CandidateSelection? Selection
 )
 {
+    /// <summary>テスト assembly を生成した評価の起動方式</summary>
+    internal NativeRunner? TestRunner { get; init; }
+
+    /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
+    public CscInvocation? Subject { get; init; }
+
+    /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。無ければ不在</summary>
+    public string? SubjectBinlog { get; init; }
+
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
+    /// <param name="cancellation">変異生成を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    public abstract Result<MutatedArtifact, PipelineFailure> Generate(string mutatedDirectory);
+    public abstract Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation);
 }

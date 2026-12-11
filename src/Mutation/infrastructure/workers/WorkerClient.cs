@@ -8,13 +8,10 @@ using Mutation.Domain;
 namespace Mutation.Infrastructure.Workers;
 
 /// <summary>worker process 一つとの一行 JSON のやり取り</summary>
-public sealed class WorkerClient : IDisposable
+public sealed partial class WorkerClient : IDisposable
 {
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
-
-    /// <summary>要求の pipe を閉じてから worker が自分で終わるのを待つ上限。過ぎたら殺す</summary>
-    private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
 
     /// <summary>worker の process</summary>
     private readonly Process process;
@@ -34,18 +31,31 @@ public sealed class WorkerClient : IDisposable
     /// <summary>実 stdout の回収と目印の待ち合わせ</summary>
     private readonly WorkerOutputBuffer output = new();
 
+    /// <summary>要求された走行だけのプロトコル証跡の保存先 directory</summary>
+    private readonly string? evidenceDirectory;
+
+    /// <summary>初回の要求で決めるこの worker 専用の証跡 file</summary>
+    private string? evidencePath;
+
     /// <summary>送った指示の連番。目印との突き合わせに使う値</summary>
     private int sequence;
 
+    /// <summary>専用 pipe での往復に必要な資源を引き取る構築</summary>
+    /// <param name="process">起動済みの worker</param>
+    /// <param name="requestPipe">要求を送る側の pipe</param>
+    /// <param name="responsePipe">応答を読む側の pipe</param>
+    /// <param name="evidenceDirectory">証跡を求める場合の保存先</param>
     private WorkerClient(
         Process process,
         AnonymousPipeServerStream requestPipe,
-        AnonymousPipeServerStream responsePipe
+        AnonymousPipeServerStream responsePipe,
+        string? evidenceDirectory
     )
     {
         this.process = process;
         this.requestPipe = requestPipe;
         this.responsePipe = responsePipe;
+        this.evidenceDirectory = evidenceDirectory;
         requestWriter = new StreamWriter(requestPipe, new UTF8Encoding(false)) { AutoFlush = true };
         responseReader = new StreamReader(responsePipe, new UTF8Encoding(false));
     }
@@ -53,159 +63,161 @@ public sealed class WorkerClient : IDisposable
     /// <summary>process が既に終了しているか</summary>
     public bool HasExited => process.HasExited;
 
+    /// <summary>子孫を含む負荷を観測する worker の process ID</summary>
+    internal int ProcessId => process.Id;
+
     /// <summary>worker process の起動</summary>
-    /// <param name="host">worker を起動する host 実行体と worker assembly。環境を読み直さず、この値のとおりに起動する</param>
-    /// <param name="resultsDirectory">worker 内のテスト実行体が成果物を書く directory</param>
+    /// <param name="launch">テスト実行体の起動条件と結果の置き場</param>
     /// <param name="environment">worker へ渡す追加の環境変数</param>
     /// <returns>起動済みの worker</returns>
     /// <exception cref="System.ComponentModel.Win32Exception">host 実行体の起動失敗</exception>
-    public static WorkerClient Start(
-        WorkerHost host,
-        string resultsDirectory,
+    public static ValueTask<WorkerClient> StartAsync(
+        WorkerLaunchPlan launch,
         IReadOnlyDictionary<string, string>? environment = null
-    )
+    ) => launch is { Strict: true, TestRunner: NativeRunner.TestingPlatformApplication, Host.TestDeploymentMount: { } mount }
+        ? new(MountParent.Enqueue(launch, mount, environment))
+        : ValueTask.FromResult(Open(launch, null, environment));
+
+    private static WorkerClient Open(WorkerLaunchPlan launch, string? mount, IReadOnlyDictionary<string, string>? environment)
     {
+        var host = launch.Host;
         var requestPipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
         var responsePipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-        var startInfo = new ProcessStartInfo
+        Process process;
+        try
         {
-            FileName = host.ExecutablePath,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(host.DllPath);
-        startInfo.ArgumentList.Add("--request-handle");
-        startInfo.ArgumentList.Add(requestPipe.GetClientHandleAsString());
-        startInfo.ArgumentList.Add("--response-handle");
-        startInfo.ArgumentList.Add(responsePipe.GetClientHandleAsString());
-        startInfo.ArgumentList.Add("--results-directory");
-        startInfo.ArgumentList.Add(resultsDirectory);
-        // 短命な run を繰り返す worker では PGO の計装が JIT の固定費を増やす側に働く(cold full-suite 実測 16.7s → 12.8s)
-        startInfo.Environment["DOTNET_TieredPGO"] = "0";
-        // SIGKILL で止めた .NET の process は $TMPDIR の診断の socket と debugger の pipe を消さずに残す。
-        // 時間切れと取り消しでは殺すしかないため、worker と子孫には作らせない。親の環境が値を決めていればそれに従う
-        startInfo.Environment.TryAdd("DOTNET_EnableDiagnostics_IPC", "0");
-        startInfo.Environment.TryAdd("DOTNET_EnableDiagnostics_Debugger", "0");
-        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
-        {
-            startInfo.Environment[key] = value;
+            process = Spawn(launch, mount, requestPipe.GetClientHandleAsString(),
+                responsePipe.GetClientHandleAsString(), environment);
         }
-
-        var process = new Process { StartInfo = startInfo };
-        process.Start();
+        catch
+        {
+            requestPipe.Dispose();
+            responsePipe.Dispose();
+            throw;
+        }
 
         requestPipe.DisposeLocalCopyOfClientHandle();
         responsePipe.DisposeLocalCopyOfClientHandle();
-        var client = new WorkerClient(process, requestPipe, responsePipe);
-        client.StartDraining();
+        var client = new WorkerClient(process, requestPipe, responsePipe, host.EvidenceDirectory);
+        try
+        {
+            client.StartDraining();
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
         return client;
     }
 
-    /// <summary>指示の送信と応答の待機。時間切れか取り消しなら process を殺した上での不在</summary>
+    /// <summary>一件の要求と応答の交換</summary>
     /// <param name="request">送る指示</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら応答を待たずに process を殺す</param>
-    /// <returns>応答と、その処理中に worker が実 stdout へ書いた行</returns>
-    public async Task<WorkerExchange> SendAsync(WorkerRequest request, TimeSpan timeout, CancellationToken cancellation = default)
+    /// <returns>応答の観測または証跡の保存失敗を伴う交換結果</returns>
+    public Task<WorkerExchange> SendAsync(WorkerRequest request, TimeSpan timeout, CancellationToken cancellation = default) =>
+        evidenceDirectory is { } directory
+            ? SendWithEvidenceAsync(directory, request, timeout, cancellation)
+            : ExchangeAsync(request, timeout, null, cancellation);
+
+    /// <summary>専用 pipe での要求と応答の交換</summary>
+    /// <param name="request">worker に送る指示</param>
+    /// <param name="timeout">応答を待つ上限</param>
+    /// <param name="cancellation">待つ間に process を止める取り消しの要求</param>
+    /// <param name="writer">この交換の証跡の書き込み口</param>
+    /// <returns>応答または停止の観測を含む交換結果</returns>
+    private async Task<WorkerExchange> ExchangeAsync(
+        WorkerRequest request,
+        TimeSpan timeout,
+        StreamWriter? writer,
+        CancellationToken cancellation
+    )
     {
-        var mySequence = Interlocked.Increment(ref sequence);
+        var seq = Interlocked.Increment(ref sequence);
+        var json = JsonSerializer.Serialize(request, Serializer);
+        if (
+            writer is not null
+            && await WriteEvidenceAsync(writer, $"{{\"seq\":{seq},\"request\":{json}}}", flush: true).ConfigureAwait(false) is { } writeFailure
+        )
+        {
+            return new WorkerExchange(null, output.Take()) { EvidenceFailure = writeFailure };
+        }
+
+        string? stop = null;
         try
         {
-            await requestWriter.WriteLineAsync(JsonSerializer.Serialize(request, Serializer)).ConfigureAwait(false);
+            await requestWriter.WriteLineAsync(json).ConfigureAwait(false);
         }
         catch (IOException)
         {
-            return new WorkerExchange(null, output.Take());
+            stop = "broken-pipe";
         }
 
-        var readTask = responseReader.ReadLineAsync(CancellationToken.None).AsTask();
-        var finished = await Task.WhenAny(readTask, Task.Delay(timeout, cancellation)).ConfigureAwait(false);
-        if (finished != readTask)
+        if (stop is null && request is WorkerRequest.Run { MatrixRunId: { } runId } run)
         {
-            Kill();
-            return new WorkerExchange(null, output.Take(), DeadlineExpired: !cancellation.IsCancellationRequested);
+            return await ReadMatrixAsync(runId, run.TestIds, seq, timeout, writer, cancellation).ConfigureAwait(false);
         }
 
-        var line = await readTask.ConfigureAwait(false);
-        if (line is null)
-        {
-            return new WorkerExchange(null, output.Take());
-        }
-
-        await Task.WhenAny(output.Completion(mySequence), Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None)).ConfigureAwait(false);
-        var response = Parse(line);
-        return new WorkerExchange(response, output.Take());
+        return await ReadFinalAsync(seq, timeout, writer, stop, cancellation).ConfigureAwait(false);
     }
 
-    /// <summary>process の即時停止</summary>
-    public void Kill()
+    /// <summary>途中通知を伴わない worker の最終応答</summary>
+    /// <param name="seq">要求完了の目印に対応する連番</param>
+    /// <param name="timeout">応答を待つ上限</param>
+    /// <param name="writer">証跡を保存する場合の書き込み口</param>
+    /// <param name="stop">送信時に接続を失った場合の停止理由</param>
+    /// <param name="cancellation">worker を停止する取り消しの要求</param>
+    /// <returns>応答または停止の観測を含む交換結果</returns>
+    private async Task<WorkerExchange> ReadFinalAsync(int seq, TimeSpan timeout, StreamWriter? writer, string? stop,
+        CancellationToken cancellation)
     {
-        try
+        string? line = null;
+        var expired = false;
+        if (stop is null)
         {
-            if (!process.HasExited)
+            try
             {
-                process.Kill(entireProcessTree: true);
+                line = await responseReader.ReadLineAsync(CancellationToken.None).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
+                if (line is not null)
+                {
+                    await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
+                }
+            }
+            catch (TimeoutException) when (line is not null)
+            {
+                // stdout の区切りがなくても判定の根拠は専用 pipe のテスト結果に限る
+            }
+            catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
+            {
+                (stop, expired) = StopReason(error, cancellation.IsCancellationRequested);
+                Kill();
             }
         }
-        catch (InvalidOperationException)
+
+        var response = stop is null && line is not null ? Parse(line) : null;
+        if (
+            writer is not null
+            && await WriteOutcomeAsync(writer, seq, response is not null, line, stop).ConfigureAwait(false) is { } recordFailure
+        )
         {
-            // HasExited と Kill の間で process が自然終了する競合は無害
+            return new WorkerExchange(null, output.Take()) { EvidenceFailure = recordFailure };
         }
+
+        return new WorkerExchange(response, output.Take(), DeadlineExpired: expired);
     }
 
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        Stop();
-        responseReader.Dispose();
-        requestPipe.Dispose();
-        responsePipe.Dispose();
-        process.Dispose();
-    }
-
-    /// <summary>worker の停止と要求の書き込み口の解放</summary>
-    /// <remarks>
-    /// SIGKILL で止めた worker では、テストのコードが ProcessExit などに置いた後始末が走らない。
-    /// 子 process を持たない worker は要求の pipe の EOF で自分で終わらせ、猶予のうちに終わらなければ殺す。
-    /// 子 process を持つか数えられない worker は、子孫を残さないよう木ごと殺す
-    /// </remarks>
-    private void Stop()
-    {
-        var selfExit = !process.HasExited && HasChildren(process.Id) is false;
-        if (!selfExit)
+    /// <summary>応答を中断した原因を示す証跡の値</summary>
+    /// <param name="error">応答または stdout の待機の失敗</param>
+    /// <param name="cancelled">呼び出し側が取り消したか</param>
+    /// <returns>停止の理由と応答の期限切れの有無</returns>
+    private static (string Reason, bool Expired) StopReason(Exception error, bool cancelled) =>
+        (cancelled, error is TimeoutException) switch
         {
-            Kill();
-        }
-
-        try
-        {
-            requestWriter.Dispose();
-        }
-        catch (IOException)
-        {
-            // 止まった worker の pipe の切断は無害
-        }
-
-        if (selfExit && !process.WaitForExit(ExitGrace))
-        {
-            Kill();
-        }
-    }
-
-    /// <summary>process が子 process を持つか。/proc で数えられない環境では不在</summary>
-    private static bool? HasChildren(int processId)
-    {
-        try
-        {
-            return Directory.EnumerateDirectories($"/proc/{processId}/task")
-                .Any(task => File.ReadAllText(Path.Join(task, "children")).Length > 0);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+            (true, _) => ("cancelled", false),
+            (_, true) => ("deadline", true),
+            _ => ("broken-pipe", false),
+        };
 
     /// <summary>応答一行の解釈。壊れていれば不在</summary>
     private static WorkerResponse? Parse(string line)

@@ -16,38 +16,48 @@ public sealed class MutationSource(
     /// <inheritdoc />
     public async Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
         IReadOnlyList<TargetProjects> targets,
-        MutationSelection selection,
-        string workDirectory,
+        RunLayout layout,
         ExecutionSettings execution,
-        WorkerHost host
+        WorkerHost host,
+        CancellationToken cancellation = default
     )
     {
-        var located = await prepareTarget.ExecuteAsync(targets, workDirectory).ConfigureAwait(false);
+        var selection = layout.Selection;
+        var located = await prepareTarget.ExecuteAsync(targets, layout.WorkDirectory, layout.CaptureWorkDirectory, cancellation).ConfigureAwait(false);
         if (located.IsFailed(out var failure, out var projectResults))
         {
             return failure;
         }
 
-        var run = fingerprints.Capture(
-            new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic),
-            workDirectory,
-            host
-        );
+        var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs
+            ? fingerprints.Capture(
+                new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy),
+                layout.WorkDirectory,
+                host
+            )
+            : null;
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
         foreach (var (target, project) in targets.Zip(projectResults))
         {
-            results.Add(Describe(target, project, selection, run));
+            results.Add(Describe(target, project, selection, run, execution));
         }
 
         return Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(results);
     }
 
     /// <summary>対象一件の差分と候補の範囲の解決、同一性の算出、生成入力を保持した準備結果の作成</summary>
+    /// <param name="target">元の対象指定</param>
+    /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
+    /// <param name="selection">変異候補を選ぶ指定</param>
+    /// <param name="run">走行で共通の入力指紋の部分</param>
+    /// <param name="execution">実行時の被覆の用途と再開記録の要求</param>
+    /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
         Result<PreparedProject, PipelineFailure> project,
         MutationSelection selection,
-        RunClosure? run
+        RunClosure? run,
+        ExecutionSettings execution
     )
     {
         if (project.IsFailed(out var projectFailure, out var value))
@@ -62,9 +72,10 @@ public sealed class MutationSource(
         }
 
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
+        var capturedGraph = execution.CaptureCheckpointInputs ? value.Graph : null;
         var identity = run is null
             ? null
-            : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "");
+            : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "", capturedGraph);
         return Result.Succeeded<PreparedTarget>(
             new PreparedMutation(
                 target,
@@ -76,8 +87,9 @@ public sealed class MutationSource(
                 value.Sut,
                 selection,
                 changes,
-                impact
-            )
+                impact,
+                execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
+            ) { Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath }
         );
     }
 
@@ -92,6 +104,7 @@ public sealed class MutationSource(
     /// <param name="MutationSelection">変異対象の選別</param>
     /// <param name="Changes">解決済みの差分</param>
     /// <param name="Impact">変更の影響から選んだ候補の範囲</param>
+    /// <param name="AggregateCoverageOnly">全名簿の実行全体に対する到達の観測だけを使う指定。証明付き共有実行を使わない MTP 実行体の strict の検出行列だけが使う</param>
     private sealed record PreparedMutation(
         TargetProjects Request,
         string TestAssemblyPath,
@@ -102,11 +115,12 @@ public sealed class MutationSource(
         CscInvocation Sut,
         MutationSelection MutationSelection,
         ChangedLines? Changes,
-        ImpactAssessment? Impact
+        ImpactAssessment? Impact,
+        bool AggregateCoverageOnly
     ) : PreparedTarget(Request, TestAssemblyPath, TargetAssemblyName, Identity, Selection)
     {
         /// <inheritdoc />
-        public override Result<MutatedArtifact, PipelineFailure> Generate(string mutatedDirectory) =>
-            Generator.Execute(Sut, MutationSelection, Changes, Impact, mutatedDirectory);
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
+            Generator.ExecuteAsync(Sut, MutationSelection, Changes, Impact, AggregateCoverageOnly, mutatedDirectory, cancellation);
     }
 }

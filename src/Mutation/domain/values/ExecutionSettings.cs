@@ -4,6 +4,59 @@ namespace Mutation.Domain;
 /// <summary>実行と判定の制御</summary>
 /// <param name="Concurrency">同時に走らせる worker 数</param>
 /// <param name="ValidateSurvivors">生存した変異を新規 process で再検証するか</param>
-/// <param name="ExcludeStatic">static 初期化でしか実行されない変異を対象外にするか</param>
+/// <param name="ExcludeStatic">static 初期化でしか実行されない変異を対象外にするか。strict では source 上の static 初期化文脈にある変異だけを外し、被覆の観測では外さない</param>
 /// <param name="DetectionMatrix">前回の判定を継承せず変異ごとに被覆する全テストを実行する全失敗の記録の指定</param>
-public sealed record ExecutionSettings(int Concurrency, bool ValidateSurvivors, bool ExcludeStatic, bool DetectionMatrix);
+/// <param name="Mode">判定の厳密さ。既定は strict</param>
+/// <param name="PriorKillersFirst">
+/// review で、前回の保存が記す検出テストを、変異を被覆するテストの先頭へ回す指定。
+/// テストの順序を変えるので、利用者がテストの間に順序の依存も共有の状態もないと表明したときだけ使う。この表明を engine は確かめない。strict では受け付けない
+/// </param>
+/// <exception cref="ArgumentException">定義のない Mode か、review でない Mode で PriorKillersFirst を求めたときに送出</exception>
+public sealed record ExecutionSettings(
+    int Concurrency,
+    bool ValidateSurvivors,
+    bool ExcludeStatic,
+    bool DetectionMatrix,
+    VerificationMode Mode = VerificationMode.Strict,
+    bool PriorKillersFirst = false
+)
+{
+    /// <summary>判定の厳密さ</summary>
+    public VerificationMode Mode { get; } =
+        Enum.IsDefined(Mode) ? Mode : throw new ArgumentException($"未定義の判定の厳密さ {Mode}", nameof(Mode));
+
+    /// <summary>review で前回の検出テストを先頭へ回すか。利用者がテストの独立を表明した指定</summary>
+    public bool PriorKillersFirst { get; } =
+        !PriorKillersFirst || Mode == VerificationMode.Review
+            ? PriorKillersFirst
+            : throw new ArgumentException("前回の検出テストを先に回す指定は review でだけ使える", nameof(PriorKillersFirst));
+
+    /// <summary>strict で同時に検査する変異の数。既定は 1</summary>
+    /// <remarks>上げると証明付き共有実行の worker と新規 process の検査を並べる。テストがプロセスの外の資源 (固定のファイル、ポート、DB) を共有しないと利用者が表明したときだけ使う。この表明を engine は確かめない</remarks>
+    public int StrictConcurrency
+    {
+        get;
+        init => field = value >= 1 ? value : throw new ArgumentException("strict の同時検査数は 1 以上", nameof(StrictConcurrency));
+    } = 1;
+
+    /// <summary>基準実行に使う worker 数。strict は発見の順を一つの host で保つため 1</summary>
+    public int BaselineConcurrency => Mode == VerificationMode.Strict ? 1 : Concurrency;
+
+    /// <summary>判定の継承でなく再開の照合に使う入力指紋の捕捉</summary>
+    internal bool CaptureCheckpointInputs { get; init; }
+
+    /// <summary>strict で前回の判定を継承するための入力指紋の捕捉。継承した判定の一部を実行し直して照合する</summary>
+    public bool CaptureReuseInputs { get; init; }
+
+    /// <summary>実行で判定した変異を、全名簿を逆の順に並べた新規 process で判定し直し、判定が揺れた変異を未判定にするか</summary>
+    public bool Recheck { get; init; }
+
+    /// <summary>判定を左右する検査の方式の、再利用の同一性へ畳む名前</summary>
+    /// <remarks>方式の違う走行の判定を互いに継承しないよう、同一性の入力に含める</remarks>
+    public string Policy => (Mode, PriorKillersFirst) switch
+    {
+        (VerificationMode.Strict, _) => "strict",
+        (_, true) => "review+prior-killers-first",
+        _ => "review",
+    } + (Recheck ? "+recheck" : "");
+}

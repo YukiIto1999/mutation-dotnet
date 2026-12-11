@@ -8,8 +8,8 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 /// <summary>真偽値と文字列のリテラルを裏返す変異の生成</summary>
 public sealed class LiteralMutator : IMutationOperator
 {
-    /// <summary>空文字列の置き換えに使う目立つ値</summary>
-    private const string FilledReplacement = "MUTATED";
+    /// <summary>空文字列の置き換えに使う目立つ値。string.Empty の置き換えと共有</summary>
+    internal const string FilledReplacement = "MUTATED";
 
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model) =>

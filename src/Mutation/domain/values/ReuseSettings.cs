@@ -5,4 +5,5 @@ namespace Mutation.Domain;
 /// <param name="Selection">変異対象の選別</param>
 /// <param name="ValidateSurvivors">生存した変異を新規 process で再検証するか</param>
 /// <param name="ExcludeStatic">static 初期化でしか実行されない変異を対象外にするか</param>
-public sealed record ReuseSettings(MutationSelection Selection, bool ValidateSurvivors, bool ExcludeStatic);
+/// <param name="Policy">検査の方式の名前。strict と review、テストの順序を変える指定の有無で変わる</param>
+public sealed record ReuseSettings(MutationSelection Selection, bool ValidateSurvivors, bool ExcludeStatic, string Policy);

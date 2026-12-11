@@ -58,34 +58,17 @@ public sealed class TestingOrchestratorTimingFacts
         await Assert.That(ExecutedTests(execution)).IsEquivalentTo([1, 2], CollectionOrdering.Matching);
     }
 
-    /// <summary>検出行列を求める走行で 共有側の検出と隔離側の実行を合わせた記録が 両方の実行数の和になること</summary>
-    /// <remarks>共有側は二件を計画して一件を始め 隔離側は二件を始める</remarks>
+    /// <summary>隔離して全失敗を調べた変異の時間に、実際のテスト応答の待ちを含むこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_detection_matrix_kill_counts_the_tests_started_by_both_executions()
-    {
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Recorded(failed: [AddTest], completed: [AddTest])),
-            ScriptedWorkerRun.IsolatedAnswer(1, Recorded(failed: [SubTest], completed: [AddTest, SubTest]))
-        );
-
-        var execution = await run.ExecuteDetectionMatrixAsync(Roster, ResidentThenIsolated(1, 0, 1));
-
-        await Assert.That(ExecutedTests(execution)).IsEquivalentTo([3], CollectionOrdering.Matching);
-    }
-
-    /// <summary>検出行列を求める走行で 共有側の検出と隔離側の実行を合わせた記録の所要時間が 隔離側の所要時間を含むこと</summary>
-    /// <returns>worker の終了まで含む非同期検査</returns>
-    [Test]
-    public async Task A_detection_matrix_kill_adds_the_time_of_the_isolated_execution_to_the_shared_one()
+    public async Task Isolated_matrix_time_includes_the_run_to_completion()
     {
         using var run = new ScriptedWorkerRun(
             new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = IsolatedDelayMs },
-            ScriptedWorkerRun.SharedAnswer(1, Recorded(failed: [AddTest], completed: [AddTest])),
             ScriptedWorkerRun.IsolatedAnswer(1, Recorded(failed: [SubTest], completed: [AddTest, SubTest]))
         );
 
-        var execution = await run.ExecuteDetectionMatrixAsync(Roster, ResidentThenIsolated(1, 0, 1));
+        var execution = await run.ExecuteDetectionMatrixAsync(Roster, Isolated(1, 0, 1));
 
         await Assert.That(execution.Result.Timings.Single().ElapsedMs).IsGreaterThanOrEqualTo(MinimumElapsedMs);
     }
@@ -115,10 +98,6 @@ public sealed class TestingOrchestratorTimingFacts
     /// <summary>隔離 process で実行する計画の組み立て</summary>
     private static MutantPlan Isolated(int mutantId, params int[] tests) =>
         new(new MutantId(mutantId), new MutantExecution.Isolated(Order(tests), BudgetMs));
-
-    /// <summary>共有 worker で先に試し 隔離 process でも実行する計画。どちらも同じテスト列</summary>
-    private static MutantPlan ResidentThenIsolated(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.ResidentThenIsolated(Order(tests), BudgetMs, Order(tests), BudgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
     private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();

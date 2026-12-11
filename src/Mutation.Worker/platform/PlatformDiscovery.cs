@@ -3,39 +3,34 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Mutation.Worker;
 
 /// <summary>Microsoft.Testing.Platform の server mode によるテスト一覧の取得</summary>
 public static class PlatformDiscovery
 {
-    private static readonly TimeSpan AcceptTimeout = TimeSpan.FromSeconds(60);
-
     /// <summary>exit の通知の後、実行体が自分で終わるのを待つ上限。過ぎたら殺す</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
 
     /// <summary>実行体を server mode の子 process で起動しての uid 付き一覧の取得</summary>
+    /// <remarks>発見に対応しない実行体や、発見の要求が失敗した実行体は、一覧を空と見せずに失敗させる</remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
-    /// <returns>発見したテストの uid と表示名の列</returns>
-    public static IReadOnlyList<DiscoveredTest> List(string testAssembly)
+    /// <param name="targetPath">実行する worker が読み込んだ対象 DLL の絶対 path</param>
+    /// <param name="arguments">発見にも適用する実行体の引数。結果は走行専用の出力先に置く</param>
+    /// <returns>発見したテストの uid と表示名の発見順の列。group の node は含まない</returns>
+    public static IReadOnlyList<DiscoveredTest> List(string testAssembly, string targetPath, params string[] arguments)
     {
-        var host = Environment.ProcessPath ?? throw new InvalidOperationException("dotnet host の path が分からない");
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         try
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            var startInfo = new ProcessStartInfo
+            var startInfo = Server(testAssembly, targetPath, port);
+            foreach (var argument in arguments)
             {
-                FileName = host,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(testAssembly) ?? ".",
-            };
-            startInfo.ArgumentList.Add(testAssembly);
-            startInfo.ArgumentList.Add("--server");
-            startInfo.ArgumentList.Add("--client-port");
-            startInfo.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+                startInfo.ArgumentList.Add(argument);
+            }
             startInfo.Environment["TESTINGPLATFORM_TELEMETRY_OPTOUT"] = "1";
             using var process = new Process { StartInfo = startInfo };
             process.Start();
@@ -44,10 +39,11 @@ public static class PlatformDiscovery
             var exited = false;
             try
             {
-                using var client = Accept(listener);
-                using var stream = client.GetStream();
-                stream.ReadTimeout = (int)AcceptTimeout.TotalMilliseconds;
-                var tests = Discover(stream);
+                using var channel = PlatformChannel.Accept(
+                    listener,
+                    () => process.HasExited ? $"exit code {process.ExitCode}" : null
+                );
+                var tests = Discover(channel);
                 // SIGKILL で止めた実行体では、テストのコードが ProcessExit などに置いた後始末が走らないため、exit の通知で自分で終わらせる
                 exited = process.WaitForExit(ExitGrace);
                 return tests;
@@ -79,136 +75,106 @@ public static class PlatformDiscovery
         }
     }
 
-    /// <summary>接続待ちの受理。時間内に来なければ失敗</summary>
-    private static TcpClient Accept(TcpListener listener)
+    private static ProcessStartInfo Server(string testAssembly, string targetPath, int port)
     {
-        var deadline = DateTime.UtcNow + AcceptTimeout;
-        while (!listener.Pending())
+        var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException("dotnet host の path が分からない"))
         {
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new InvalidOperationException("テスト実行体が server mode で接続してこない");
-            }
-
-            Thread.Sleep(50);
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(testAssembly) ?? ".",
+        };
+        if (HostEnvironment.RunsInTestDeployment)
+        {
+            start.ArgumentList.Add(testAssembly);
+            start.ArgumentList.Add("--server");
+            start.ArgumentList.Add("--client-port");
         }
-
-        return listener.AcceptTcpClient();
+        else
+        {
+            start.ArgumentList.Add("exec");
+            start.ArgumentList.Add("--runtimeconfig");
+            start.ArgumentList.Add(Path.ChangeExtension(testAssembly, ".runtimeconfig.json"));
+            start.ArgumentList.Add(typeof(PlatformDiscovery).Assembly.Location);
+            start.ArgumentList.Add("--mtp-discovery");
+            start.ArgumentList.Add(testAssembly);
+            start.ArgumentList.Add(Path.GetDirectoryName(targetPath)!);
+            start.ArgumentList.Add(Path.GetFileNameWithoutExtension(targetPath));
+        }
+        start.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+        return start;
     }
 
-    private static List<DiscoveredTest> Discover(NetworkStream stream)
+    /// <summary>実行側と同じ DLL を読み込む発見専用の子 process の入口</summary>
+    /// <param name="assemblyPath">テスト assembly の絶対 path</param>
+    /// <param name="directory">差し替える対象 assembly の directory</param>
+    /// <param name="name">対象 assembly の単純名</param>
+    /// <param name="port">親 worker の接続先</param>
+    /// <param name="arguments">テストの実行と同じ出力先と基盤固有の引数</param>
+    /// <returns>テスト実行体の終了コード</returns>
+    internal static int Serve(string assemblyPath, string directory, string name, string port, string[] arguments)
     {
-        Send(stream, """
-            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":0,
-            "clientInfo":{"name":"mutation-dotnet","version":"1.0"},
-            "capabilities":{"testing":{"debuggerProvider":false}}}}
-            """.ReplaceLineEndings(""));
-        WaitResponse(stream, id: 1);
-        Send(
-            stream,
-            $$$"""{"jsonrpc":"2.0","id":2,"method":"testing/discoverTests","params":{"runId":"{{{Guid.NewGuid()}}}"}}"""
-        );
+        HostEnvironment.Prepare(assemblyPath, directory, name);
+        var entry = HostEnvironment.OpenPlatformEntry(assemblyPath);
+        string[] command = ["--server", "--client-port", port, .. arguments];
+        return entry.Invoke(null, [command]) as int? ?? 0;
+    }
+
+    /// <summary>接続済みの実行体への発見の要求と通知の取り込み</summary>
+    private static List<DiscoveredTest> Discover(PlatformChannel channel)
+    {
+        var testing = channel.Initialize();
+        if (!PlatformChannel.IsTrue(testing, "supportsDiscovery"))
+        {
+            throw new InvalidOperationException("テスト実行体が server mode でのテストの発見に対応しない");
+        }
+
         var tests = new List<DiscoveredTest>();
-        while (true)
+        var id = channel.Request("testing/discoverTests", new JsonObject { ["runId"] = Guid.NewGuid().ToString() });
+        var reply = channel.Await(id, notification => Collect(notification, tests));
+        if (reply.Error is { } error)
         {
-            using var message = ReadMessage(stream);
-            var root = message.RootElement;
-            if (root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.GetInt32() == 2)
-            {
-                Send(stream, """{"jsonrpc":"2.0","method":"exit"}""");
-                return tests;
-            }
-
-            if (root.TryGetProperty("method", out var method) && method.GetString() == "testing/testUpdates/tests")
-            {
-                Collect(root, tests);
-            }
+            throw new InvalidOperationException($"server mode でのテストの発見が失敗した: {error}");
         }
+
+        channel.Notify("exit", null);
+        return tests;
     }
 
-    /// <summary>testUpdates 通知一件からのテスト node の取り込み</summary>
-    private static void Collect(JsonElement root, List<DiscoveredTest> tests)
+    /// <summary>testUpdates 通知一件からのテスト node の取り込み。group の node は除く</summary>
+    private static void Collect(JsonElement notification, List<DiscoveredTest> tests)
     {
-        var changes = root.GetProperty("params").GetProperty("changes");
-        if (changes.ValueKind != JsonValueKind.Array)
+        foreach (var node in PlatformNodes.Of(notification))
         {
-            return;
-        }
+            if (node.TryGetProperty("node-type", out var type) && type.GetString() == "group")
+            {
+                continue;
+            }
 
-        foreach (var change in changes.EnumerateArray())
-        {
-            var node = change.GetProperty("node");
-            var uid = node.GetProperty("uid").GetString() ?? "";
+            var uid = node.TryGetProperty("uid", out var uidElement) ? uidElement.GetString() ?? "" : "";
             var name = node.TryGetProperty("display-name", out var displayName) ? displayName.GetString() ?? "" : "";
-            if (uid.Length > 0)
-            {
-                tests.Add(new DiscoveredTest(uid, name));
-            }
+            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node) });
         }
     }
 
-    /// <summary>指定 id の応答が届くまでの読み流し</summary>
-    private static void WaitResponse(NetworkStream stream, int id)
+    /// <summary>node の test class の完全名。実行体が位置を報告しなければ不在</summary>
+    private static string? TypeOf(JsonElement node)
     {
-        while (true)
+        if (!node.TryGetProperty("location.type", out var type) || type.ValueKind != JsonValueKind.String || type.GetString() is not { Length: > 0 } name)
         {
-            using var message = ReadMessage(stream);
-            if (message.RootElement.TryGetProperty("id", out var got)
-                && got.ValueKind == JsonValueKind.Number
-                && got.GetInt32() == id)
-            {
-                return;
-            }
-        }
-    }
-
-    /// <summary>Content-Length 枠付き一 message の送信</summary>
-    private static void Send(NetworkStream stream, string body)
-    {
-        var payload = System.Text.Encoding.UTF8.GetBytes(body);
-        var header = System.Text.Encoding.ASCII.GetBytes(
-            $"Content-Length: {payload.Length}\r\n\r\n"
-        );
-        stream.Write(header);
-        stream.Write(payload);
-        stream.Flush();
-    }
-
-    /// <summary>Content-Length 枠付き一 message の受信</summary>
-    private static JsonDocument ReadMessage(NetworkStream stream)
-    {
-        var header = new List<byte>();
-        while (!EndsWithBlankLine(header))
-        {
-            var read = stream.ReadByte();
-            if (read < 0)
-            {
-                throw new InvalidOperationException("server mode の接続が途中で閉じた");
-            }
-
-            header.Add((byte)read);
+            return null;
         }
 
-        var text = System.Text.Encoding.ASCII.GetString(header.ToArray());
-        var lengthLine = text
-            .Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
-            .First(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
-        var length = int.Parse(lengthLine.Split(':')[1].Trim(), CultureInfo.InvariantCulture);
-        var body = new byte[length];
-        stream.ReadExactly(body);
-        return JsonDocument.Parse(body);
+        return node.TryGetProperty("location.namespace", out var space) && space.ValueKind == JsonValueKind.String && space.GetString() is { Length: > 0 } prefix
+            ? $"{prefix}.{name}"
+            : name;
     }
-
-    /// <summary>header 部の終端(空行)に達したかの判定</summary>
-    private static bool EndsWithBlankLine(List<byte> header) =>
-        header.Count >= 4
-        && header[^4] == (byte)'\r'
-        && header[^3] == (byte)'\n'
-        && header[^2] == (byte)'\r'
-        && header[^1] == (byte)'\n';
 }
 
 /// <summary>発見したテスト一件の素性</summary>
 /// <param name="Uid">実行体が受け付けるテストの一意識別子</param>
 /// <param name="DisplayName">テストの表示名</param>
-public sealed record DiscoveredTest(string Uid, string DisplayName);
+public sealed record DiscoveredTest(string Uid, string DisplayName)
+{
+    /// <summary>テストを宣言した class の完全名。実行体が位置を報告しなければ不在</summary>
+    public string? Type { get; init; }
+}

@@ -37,22 +37,25 @@ public sealed class SchemataRoundtripFacts
         var (assembly, mutantCount) = Snippet.EmitWithSchemata(Source);
         var math = assembly.GetType("Sample.Math2")!;
         var control = new SwitchControl(assembly);
-        var changed = 0;
+        var observed = new List<(int Add, bool Less, bool Equal, bool Greater)>();
         for (var id = 0; id < mutantCount; id++)
         {
             control.Activate(id);
-            var addChanged = Invoke<int>(math, "Add", 2, 3) != 5;
-            var belowChanged = !Invoke<bool>(math, "Below", 1, 2);
-            var boundaryChanged = Invoke<bool>(math, "Below", 2, 2);
-            if (addChanged || belowChanged || boundaryChanged)
-            {
-                changed++;
-            }
+            observed.Add((
+                Invoke<int>(math, "Add", 2, 3),
+                Invoke<bool>(math, "Below", 1, 2),
+                Invoke<bool>(math, "Below", 2, 2),
+                Invoke<bool>(math, "Below", 3, 2)
+            ));
         }
 
         control.Activate(-1);
-        await Assert.That(mutantCount).IsEqualTo(3);
-        await Assert.That(changed).IsEqualTo(3);
+        await Assert.That(observed.ToArray()).IsEquivalentTo([
+            (-1, true, false, false),
+            (5, true, true, false),
+            (5, false, true, true),
+            (5, false, false, true),
+        ]);
         await Assert.That(Invoke<int>(math, "Add", 2, 3)).IsEqualTo(5);
     }
 
@@ -87,6 +90,24 @@ public sealed class SchemataRoundtripFacts
         control.Activate(-1);
         await Assert.That(hits.Length).IsEqualTo(1);
         await Assert.That(control.DrainHits().Length).IsEqualTo(0);
+    }
+
+    /// <summary>並列の probe は bit 31 と次の word を含む全件と実際の通過数を失わない</summary>
+    [Test]
+    public async Task Concurrent_coverage_retains_bits_across_words_and_counts_every_visit()
+    {
+        var methods = string.Join(' ', Enumerable.Range(0, 33).Select(i => $"public static int M{i}(int x) => x + 1;"));
+        var (assembly, count) = Snippet.EmitWithSchemata($"public static class Edges {{ {methods} }}");
+        var type = assembly.GetType("MutationInjected.MutantSwitch")!;
+        var active = type.GetMethod("IsActive")!.CreateDelegate<Func<int, bool>>();
+        var take = type.GetMethod("TakeHitCount")!.CreateDelegate<Func<long>>();
+        var control = new SwitchControl(assembly);
+        control.StartCoverage();
+        Parallel.For(0, count * 128, i => active(i % count));
+        await Assert.That(count).IsGreaterThan(32);
+        await Assert.That(control.DrainHits()).IsEquivalentTo(Enumerable.Range(0, count).ToArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(take()).IsEqualTo((long)count * 128);
+        await Assert.That(take()).IsEqualTo(0L);
     }
 
     /// <summary>入れ子の論理式で子孫の変異を重複させない規約</summary>

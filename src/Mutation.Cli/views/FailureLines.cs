@@ -16,18 +16,24 @@ public static class FailureLines
             PipelineFailure.BuildFailed failed => $"dotnet build が失敗した:\n{failed.Detail}",
             PipelineFailure.CompilerArgumentsNotFound notFound =>
                 $"binlog に {notFound.ProjectPath} の csc 呼び出しが見つからない",
+            PipelineFailure.TargetFrameworkUnresolved unresolved => Framework(unresolved),
+            PipelineFailure.CompilationUnresolved compilation =>
+                $"{compilation.ProjectPath} の compile を一つに決められない: {compilation.Reason}",
+            PipelineFailure.TargetsConflict conflict => $"対象の指定が一回の走行として成り立たない: {conflict.Reason}",
             PipelineFailure.CompileFailed compileFailed => $"変異コンパイルが失敗した:\n{compileFailed.Diagnostics}",
             PipelineFailure.WorkerFailed workerFailed => $"テスト worker が失敗した: {workerFailed.Reason}",
+            PipelineFailure.NativeBaselineFailed native => $"配備済みの元のテストの native 実行を基準に使えない: {native.Reason}",
             PipelineFailure.SinceUnavailable since => $"--since の差分を解決できない: {since.Reason}",
             PipelineFailure.NoTestsFound noTests => $"{noTests.TestAssembly} からテストが見つからない",
             PipelineFailure.ReportUnreadable unreadable =>
                 $"{unreadable.ReportPath} を変異検査の報告として読めない: {unreadable.Reason}",
             PipelineFailure.Interrupted => "取り消しを受けて止まった",
+            PipelineFailure.ContinuationUnavailable unavailable => $"走行の再開記録を使用できません: {unavailable.Reason}",
             PipelineFailure.UnjudgedOnChangedLines unjudged => Unjudged(unjudged),
             PipelineFailure.ReportOfFailedRun failedRun =>
                 $"{failedRun.ReportPath} は判定に至らなかった対象を残して失敗した走行の報告で、変わった行の合否の根拠にならない{Targets(failedRun.Targets)}。失敗の原因を直して `run` をやり直す",
             PipelineFailure.ReportOfInterruptedRun interruptedRun =>
-                $"{interruptedRun.ReportPath} は取り消しを受けて止まった走行の報告で、変わった行の合否の根拠にならない{Targets(interruptedRun.Targets)}。`run --with-baseline` で全対象の判定を確定させる",
+                $"{interruptedRun.ReportPath} は取り消しを受けて止まった走行の報告で、変わった行の合否の根拠にならない{Targets(interruptedRun.Targets)}。再開記録があれば同じ引数に `--resume TOKEN` を指定し、なければ `run` をやり直す",
         };
 
     /// <summary>変わった行の判定を確定できなかった失敗の説明。未分析の影響範囲があれば、判定がそれを含まないことも添える</summary>
@@ -38,6 +44,17 @@ public static class FailureLines
         return unjudged.Unanalysed.Count == 0
             ? headline
             : $"{headline}\n{ChangedLineSummary.OmittedImpact(unjudged.Unanalysed)}";
+    }
+
+    /// <summary>テスト project の target framework を決められなかった失敗の説明。build が評価した target framework と選び方を添える</summary>
+    private static string Framework(PipelineFailure.TargetFrameworkUnresolved unresolved)
+    {
+        var built = unresolved.Built.Count == 0
+            ? "binlog から target framework を読み取れない"
+            : $"build が評価した target framework: {string.Join(", ", unresolved.Built)}";
+        return unresolved.Requested is { } requested
+            ? $"{unresolved.TestProjectPath} は --framework {requested} を持たない({built})"
+            : $"{unresolved.TestProjectPath} は複数の target framework を持つ。--framework で選ぶ({built})";
     }
 
     /// <summary>根拠にならない報告の走行で、判定に至らなかった対象の添え書き。対象がなければ空</summary>

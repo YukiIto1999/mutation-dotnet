@@ -15,4 +15,8 @@ public sealed record LoadedTarget(
     IReadOnlyList<SyntaxTree> SourceTrees,
     CSharpParseOptions ParseOptions,
     string OriginalOutputPath
-);
+)
+{
+    /// <summary>個別テストや初期化への帰属を必要としない全件走査の指定</summary>
+    internal bool AggregateCoverageOnly { get; init; }
+}

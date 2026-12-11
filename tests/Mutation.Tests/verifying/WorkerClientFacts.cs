@@ -1,3 +1,4 @@
+using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
@@ -14,7 +15,7 @@ public sealed class WorkerClientFacts
     public async Task A_worker_killed_at_its_deadline_leaves_no_runtime_files_in_the_temporary_directory()
     {
         using var fixture = new Fixture();
-        using var client = fixture.Start();
+        using var client = await fixture.StartAsync();
         await Fixture.OpenAsync(client);
 
         var exchange = await client.SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMilliseconds(200));
@@ -29,7 +30,7 @@ public sealed class WorkerClientFacts
     public async Task A_worker_disposed_after_answering_ends_by_itself_and_runs_its_exit_time_cleanup()
     {
         using var fixture = new Fixture();
-        var client = fixture.Start(fixture.ExitMarker);
+        var client = await fixture.StartAsync(fixture.ExitMarker);
         await Fixture.OpenAsync(client);
 
         client.Dispose();
@@ -73,7 +74,7 @@ public sealed class WorkerClientFacts
         /// <summary>台本の worker の起動</summary>
         /// <param name="exitMarker">正常に終わった印を書かせる path。不在なら書かせない</param>
         /// <returns>起動済みの worker</returns>
-        public WorkerClient Start(string? exitMarker = null)
+        public async Task<WorkerClient> StartAsync(string? exitMarker = null)
         {
             var environment = new Dictionary<string, string> { ["TMPDIR"] = temporary };
             if (exitMarker is not null)
@@ -81,8 +82,14 @@ public sealed class WorkerClientFacts
                 environment[ExitMarkerVariable] = exitMarker;
             }
 
-            var host = DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, WorkerAssembly) };
-            return WorkerClient.Start(host, directory, environment);
+            var launch = new WorkerLaunchPlan(
+                DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, WorkerAssembly) },
+                Path.Combine(directory, "Scripted.Tests.dll"),
+                directory,
+                "Scripted.Target",
+                directory
+            );
+            return await WorkerClient.StartAsync(launch, environment);
         }
 
         /// <summary>init への応答を待つことで、worker の runtime が起動し終えたことの確定</summary>

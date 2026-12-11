@@ -45,8 +45,8 @@ devenv が .NET SDK と検証入口を管理する。
 
 | 入口 | 目的 | 上限 | 実行する時点 | 中身 |
 | --- | --- | --- | --- | --- |
-| `devenv shell verify` | 作業中の確認 | 690 秒 | 触れた性質を確かめるとき | 警告 0 の build(S3776 の認知的複雑度 15 を含む)とユニットテスト |
-| `devenv shell verify-push` | 受入 | 1800 秒 | 送る候補(`develop` への統合、リリース)に一度 | `verify` の中身と E2E 検証 |
+| `devenv shell verify` | 作業中の確認 | 690 秒 | 触れた性質を確かめるとき | 警告 0 の build(S3776 の認知的複雑度 15 を含む)と、`Category("Medium")` の無いユニットテスト |
+| `devenv shell verify-push` | 受入 | 7200 秒 | 送る候補(`develop` への統合、リリース)に一度 | `verify` の中身、実際の SDK の build を使う `Medium` のユニットテスト、E2E 検証 |
 | `devenv shell mutation-select` | 分析 | 1800 秒 | 作業の終わりに一度 | 選択型の mutation の分析。比較元から変わった `src/Mutation` の行に重なる mutant を engine の `--since --changed-lines` で選び、`--with-baseline` で前回の判定を継承し、`changed-lines` で判定する。比較元、候補、生成対象、未分析の範囲と生の終了 status を `.mutation-output/select/` へ、分析ごとの記録を `.mutation-output/select/runs/` へ残し、未検出 mutant と失敗を `work/backlog.md` へ追記する |
 | `devenv shell mutation-full '<問い>'` | 分析 | 18000 秒 | 全量で答える問いがあるときだけ明示して | 全量の mutation の分析。問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回から増えた失敗と未検出 mutant を `work/backlog.md` へ追記する |
 

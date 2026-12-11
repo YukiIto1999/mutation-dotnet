@@ -47,15 +47,14 @@ public sealed class TestingOrchestratorMatrixFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>検出行列の実行が共有側で検出した変異でも隔離側のテストを走らせて両方の検出テストを行に残すことの検査</summary>
-    /// <remarks>共有側では一件目だけが、隔離側では二件目だけが検出する、被覆と static 初期化の両方を持つ変異</remarks>
+    /// <summary>初期化前に活性化した実行だけで、テストごとの検出を確定すること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task Detection_matrix_runs_the_isolated_tests_even_when_the_shared_run_detects()
+    public async Task An_initialization_matrix_attributes_only_failures_observed_in_the_fresh_run()
     {
         var plan = new MutantPlan(
             new MutantId(1),
-            new MutantExecution.ResidentThenIsolated(Order(0), BudgetMs, Order(0, 1), BudgetMs)
+            new MutantExecution.Isolated(Order(0, 1), BudgetMs)
         );
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.SharedAnswer(1, Recorded(failed: [AddTest], completed: [AddTest])),
@@ -64,35 +63,14 @@ public sealed class TestingOrchestratorMatrixFacts
 
         var execution = await run.ExecuteDetectionMatrixAsync(Roster, plan);
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(SubTest));
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
         await Assert.That(Indexes(execution.Row(1).Planned)).IsEqualTo("0,1");
-        await Assert.That(Indexes(execution.Row(1).Failed)).IsEqualTo("0,1");
+        await Assert.That(Indexes(execution.Row(1).Failed)).IsEqualTo("1");
         await Assert.That(execution.Row(1).IsComplete).IsTrue();
         var timing = execution.Result.Timings.Single();
         await Assert.That(timing.Isolated).IsTrue();
-        await Assert.That(timing.ExecutedTests).IsEqualTo(3);
-        await Assert.That(execution.SurvivingProcesses).IsEmpty();
-    }
-
-    /// <summary>既定の実行が共有側で検出した static 文脈の変異を隔離側で走らせ直さないことの検査</summary>
-    /// <returns>worker の終了まで含む非同期検査</returns>
-    [Test]
-    public async Task Default_runs_settle_a_shared_kill_of_a_resident_then_isolated_plan_without_isolation()
-    {
-        var plan = new MutantPlan(
-            new MutantId(1),
-            new MutantExecution.ResidentThenIsolated(Order(0), BudgetMs, Order(0, 1), BudgetMs)
-        );
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Killed(AddTest, reached: true)),
-            ScriptedWorkerRun.IsolatedAnswer(1, Survived(reached: true))
-        );
-
-        var execution = await run.ExecuteAsync(Roster, plan);
-
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
-        await Assert.That(execution.IsolatedMutants()).IsEmpty();
+        await Assert.That(timing.ExecutedTests).IsEqualTo(2);
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
@@ -116,10 +94,6 @@ public sealed class TestingOrchestratorMatrixFacts
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
     private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
-
-    /// <summary>生存の run 応答の組み立て</summary>
-    private static WorkerResponse.RunCompleted Survived(bool? reached) =>
-        new(WorkerContract.OutcomeSurvived, null, 1, 1, reached);
 
     /// <summary>検出の run 応答の組み立て</summary>
     private static WorkerResponse.RunCompleted Killed(string killerTest, bool? reached) =>

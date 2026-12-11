@@ -7,7 +7,7 @@ using TypeModeling.Domain;
 namespace Mutation.Tests;
 
 /// <summary>止まった走行の確定済みの判定から、同じ入口で続きを実行できることの検査</summary>
-public sealed class VerifyMutantsResumeFacts
+public sealed partial class VerifyMutantsResumeFacts
 {
     /// <summary>判定を確定した後に落ちた走行の続きが、確定済みの変異を飛ばして残りだけを実行すること</summary>
     [Test]
@@ -121,6 +121,50 @@ public sealed class VerifyMutantsResumeFacts
         await Assert.That(other.Requested.Single()).IsEquivalentTo([0, 1, 2]);
     }
 
+    /// <summary>後続検査に入る時点では追記を残して最終保存で初めて判定を置き換えること</summary>
+    [Test]
+    public async Task A_follow_on_engine_owns_the_final_save_without_losing_the_fast_checkpoint()
+    {
+        using var fixture = new SnapshotFixture();
+        var snapshots = new Snapshots();
+        var worker = new ScriptedRuns((plans, control) =>
+        {
+            foreach (var plan in plans)
+            {
+                control.Settled(plan.MutantId, new MutantVerdict.Survived());
+            }
+            return Results(plans, new MutantVerdict.Survived());
+        });
+        var request = Request(fixture, withBaseline: false, identity: null) with
+        {
+            DeferSnapshot = true,
+            CompileErrorIds = new HashSet<MutantId> { new(0) },
+        };
+        await new VerifyMutants(worker, snapshots).ExecuteAsync(request);
+
+        await Assert.That(File.Exists(fixture.SnapshotPath)).IsFalse();
+        await Assert.That(File.Exists(fixture.JournalPath)).IsTrue();
+        var checkpoint = SnapshotStore.Load(fixture.SnapshotPath)!.Files[fixture.SourcePath].Mutants;
+        await Assert.That(checkpoint[0].Status).IsEqualTo("CompileError");
+        await Assert.That(checkpoint[1].Status).IsEqualTo("Survived");
+
+        snapshots.Save(fixture.Request(
+            (0, new MutantVerdict.Killed(SnapshotFixture.TestName)),
+            (1, new MutantVerdict.Survived()),
+            (2, new MutantVerdict.Survived())
+        ) with { Identity = null });
+
+        await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
+        var final = SnapshotStore.Load(fixture.SnapshotPath)!;
+        await Assert.That(final.Files[fixture.SourcePath].Mutants[0].Status).IsEqualTo("Killed");
+        await Assert.That(snapshots.TryRebuild(
+            fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T"
+        )).IsNull();
+        await Assert.That(snapshots.Inherit(
+            fixture.SnapshotPath, SnapshotFixture.Identity, fixture.Mutants, fixture.TestAssemblyPath, fixture.Coverage, fixture.Roster
+        )).IsEmpty();
+    }
+
     /// <summary>計画した全件に同じ判定を返す実行結果</summary>
     private static OrchestrationResult Results(IReadOnlyList<MutantPlan> plans, MutantVerdict verdict) =>
         new(plans.ToDictionary(plan => plan.MutantId, _ => verdict), [], 0, new Dictionary<MutantId, DetectionRow>());
@@ -136,7 +180,7 @@ public sealed class VerifyMutantsResumeFacts
             new HashSet<MutantId>(),
             fixture.Baseline,
             fixture.Launch,
-            new ExecutionSettings(1, false, false, false),
+            FakePipeline.Review,
             withBaseline,
             identity,
             fixture.MutatedAssemblyPath,
@@ -154,6 +198,10 @@ public sealed class VerifyMutantsResumeFacts
         /// <inheritdoc />
         public WorkerHost Host { get; } = new("host", "worker.dll");
 
+        /// <inheritdoc />
+        public Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
+            throw new NotSupportedException();
+
         /// <summary>実行を求められた変異の連番の列。呼び出しごとに一つ</summary>
         public List<int[]> Requested { get; } = [];
 
@@ -161,13 +209,15 @@ public sealed class VerifyMutantsResumeFacts
         public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
             WorkerLaunchPlan launch,
             int concurrency,
+            VerificationMode mode,
+            bool walk,
             CancellationToken cancellation
         ) => throw new NotSupportedException();
 
         /// <inheritdoc />
         public Task<OrchestrationResult> ExecuteAsync(
             WorkerLaunchPlan launch,
-            TestRoster roster,
+            BaselineProfile baseline,
             IReadOnlyList<MutantPlan> plans,
             int concurrency,
             bool detectionMatrix,

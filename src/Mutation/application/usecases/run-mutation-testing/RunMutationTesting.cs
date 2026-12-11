@@ -9,16 +9,18 @@ namespace Mutation.Application;
 /// <param name="workerRuns">worker 実行の port</param>
 /// <param name="snapshots">保存と継承の port</param>
 /// <param name="reports">報告書き出しの port</param>
+/// <param name="reference">schemata が注入できない候補を実行する単体経路</param>
 public sealed class RunMutationTesting(
     IMutantSource mutantSource,
     VerifyMutants verifyMutants,
     IWorkerRuns workerRuns,
     ISnapshots snapshots,
-    IVerificationReports reports
+    IVerificationReports reports,
+    ReplayReference? reference = null
 )
 {
     /// <summary>対象一件の遂行</summary>
-    private readonly TargetRun targetRun = new(verifyMutants, workerRuns, snapshots);
+    private readonly TargetRun targetRun = new(verifyMutants, workerRuns, snapshots, reference);
 
     /// <summary>全対象の全段階の実行による確定結果の算出。成功も失敗も報告を書き出す</summary>
     /// <remarks>
@@ -37,10 +39,29 @@ public sealed class RunMutationTesting(
     )
     {
         var clock = new PhaseClock();
-        var layout = new RunLayout(request.OutputDirectory, request.Selection);
+        var layout = new RunLayout(request.OutputDirectory, request.Selection)
+        {
+            EvidencePath = request.RecordEvidence ? $"evidence/{Guid.NewGuid():N}" : null,
+            Checkpoint = request.Checkpoint,
+            ScratchDirectory = request.Checkpoint is null ? request.ScratchDirectory : null,
+        };
+        if (RunTargets.Conflict(request.Targets) is { } conflict)
+        {
+            if (request.Checkpoint?.IsResume != true
+                && Record(request, layout, AbandonAll(request.Targets, conflict), 0, clock).IsFailed(out var recordFailure, out _))
+            {
+                return recordFailure;
+            }
+
+            return Result.Failed<PipelineFailure>(conflict);
+        }
+
         var host = workerRuns.Host;
+        var execution = request.Checkpoint is null
+            ? request.Execution
+            : request.Execution with { CaptureCheckpointInputs = true };
         var located = await mutantSource
-            .PrepareAsync(request.Targets, request.Selection, layout.WorkDirectory, request.Execution, host)
+            .PrepareAsync(request.Targets, layout, execution, host, cancellation)
             .ConfigureAwait(false);
         var buildMs = clock.EndPhase();
         progress(new RunProgress.BuildCompleted(buildMs));
@@ -48,22 +69,67 @@ public sealed class RunMutationTesting(
         {
             var cancelled = cancellation.IsCancellationRequested;
             PipelineFailure cause = cancelled ? new PipelineFailure.Interrupted() : preparationFailure.Failure;
-            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, clock);
-            if (cancelled)
+            if (request.Checkpoint?.IsResume == true)
             {
-                return Result.Succeeded(abandoned);
+                return Result.Failed<PipelineFailure>(cause);
             }
 
-            return preparationFailure;
+            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, clock);
+            return cancelled ? abandoned : preparationFailure;
+        }
+
+        if (AcceptCheckpoint(request.Checkpoint, targets, progress) is { } rejected)
+        {
+            return Result.Failed<PipelineFailure>(rejected);
         }
 
         var session = new PipelineSession(request, layout, host, progress, clock, cancellation);
-        var outcomes = await RunEachAsync(session, targets, TargetNames(request.Targets)).ConfigureAwait(false);
-        return Result.Succeeded(Record(request, layout, outcomes, buildMs, clock));
+        var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets)).ConfigureAwait(false);
+        return Record(request, layout, outcomes, buildMs, clock);
+    }
+
+    /// <summary>検証可能な入力が全対象でそろったときだけ行う再開記録の受理</summary>
+    /// <param name="checkpoint">占有済みの再開記録</param>
+    /// <param name="targets">実行順の準備結果</param>
+    /// <param name="progress">入力を照合してから token を提示する通知先</param>
+    /// <returns>受理できなかった理由。受理したなら不在</returns>
+    private static PipelineFailure? AcceptCheckpoint(
+        IRunCheckpoint? checkpoint,
+        IReadOnlyList<Result<PreparedTarget, PipelineFailure>> targets,
+        Action<RunProgress> progress
+    )
+    {
+        if (checkpoint is null)
+        {
+            return null;
+        }
+
+        var inputs = new string[targets.Count];
+        for (var index = 0; index < targets.Count; index++)
+        {
+            if (targets[index].IsFailed(out var failed, out var prepared))
+            {
+                return failed.Failure;
+            }
+
+            if (prepared.Identity is not { } identity)
+            {
+                return new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
+            }
+
+            inputs[index] = identity.Fingerprint;
+        }
+
+        var failure = checkpoint.AcceptInputs(inputs);
+        if (failure is null)
+        {
+            progress(new RunProgress.CheckpointReady(checkpoint.Token, checkpoint.IsResume, checkpoint.AttemptDirectory));
+        }
+        return failure;
     }
 
     /// <summary>対象ごとの帰結の確定結果への束ねと、報告への書き出し。前の走行の報告は、この走行の報告で置き換わる</summary>
-    private MutationRunResult Record(
+    private Result<MutationRunResult, PipelineFailure> Record(
         RunRequest request,
         RunLayout layout,
         IReadOnlyList<TargetOutcome> outcomes,
@@ -71,14 +137,25 @@ public sealed class RunMutationTesting(
         PhaseClock clock
     )
     {
-        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, clock.TotalMs));
+        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, clock.TotalMs))
+        {
+            EvidencePath = layout.EvidencePath,
+            ExecutionPolicy = request.Execution.Policy,
+            DetectionMatrixRequested = request.Execution.DetectionMatrix,
+        };
+        result = SuiteAggregation.Merge(result, RunTargets.Groups(request.Targets));
         reports.Write(result, ReportRoot(request.Targets), layout.ReportsDirectory);
-        return result;
+        if (request.Checkpoint is { } checkpoint && !result.IsInterrupted && checkpoint.Finish() is { } failure)
+        {
+            return Result.Failed<PipelineFailure>(failure);
+        }
+
+        return Result.Succeeded(result);
     }
 
     /// <summary>全対象に及ぶ準備の失敗の、全対象が判定に至らなかった帰結の列への展開。理由は全対象で同じ</summary>
     private static IReadOnlyList<TargetOutcome> AbandonAll(IReadOnlyList<TargetProjects> targets, PipelineFailure cause) =>
-        [.. TargetNames(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
+        [.. RunTargets.Names(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
 
     /// <summary>対象を順に検査しての帰結の収集。一件の中断は残りの検査を妨げない形</summary>
     private async Task<IReadOnlyList<TargetOutcome>> RunEachAsync(
@@ -121,28 +198,6 @@ public sealed class RunMutationTesting(
         }
 
         return new TargetOutcome.Completed(completed);
-    }
-
-    /// <summary>置き場と報告で対象を指す名前の決定。重複は連番の付加による一意化</summary>
-    private static string[] TargetNames(IReadOnlyList<TargetProjects> targets)
-    {
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        var names = new string[targets.Count];
-        for (var index = 0; index < targets.Count; index++)
-        {
-            var stem = Path.GetFileNameWithoutExtension(targets[index].ProjectPath);
-            var name = stem;
-            var suffix = 1;
-            while (!used.Add(name))
-            {
-                suffix++;
-                name = $"{stem}-{suffix}";
-            }
-
-            names[index] = name;
-        }
-
-        return names;
     }
 
     /// <summary>対象一件の中断の記録。残る対象の検査への影響なし</summary>

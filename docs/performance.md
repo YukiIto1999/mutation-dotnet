@@ -66,6 +66,37 @@ bash tests/performance/large/real/run-modules.sh <結果の directory> "<project
 結果の directory は呼び出し側が決める。
 追跡されない場所を指定し、`work/performance/large/real/` の下を例とする。
 
+## 実 project での対比較
+
+実 project の固定 commit へ、mutation-dotnet と Stryker.NET を同じ条件で交互に cold 実行し、資源と変異ごとの判定を突き合わせる。
+
+```bash
+python3 tests/performance/paired/paired.py run <結果> --cli <Mutation.Cli.dll> --stryker <dotnet-stryker> \
+  --repo <作業木> --revision <SHA> --project <csproj> --test-project <csproj> --mutate <ファイル> --stryker-test-runner mtp
+bash tests/performance/paired/fluentresults.sh <結果> --cli <Mutation.Cli.dll> --stryker <dotnet-stryker> --pairs 3 --cpus 4-7
+python3 tests/performance/paired/whole.py <結果> --cli <Mutation.Cli.dll> --stryker <dotnet-stryker> \
+  --repo <作業木> --revision <SHA> --project <csproj> --test-project <csproj>
+```
+
+一行目が比較器である。組ごとに固定 commit を clone し直し、両製品を同じ絶対 path、同じ環境変数、同じ CPU の affinity で動かす。
+所要時間、cgroup の CPU 時間、peak メモリを測り、編集後の文書全体の SHA-256 を鍵に、両製品の変異の判定を突き合わせる。
+奇数番目の組と偶数番目の組で、先に走る製品を入れ替える。
+`--product-args` は mutation-dotnet だけに足す引数で、判定を継承する option は受け付けない。`--dry-run` は command と plan を表示して終える。
+`<結果>` は、clone した対象へ外の `Directory.Build.props`、`Directory.Packages.props`、`global.json`、`NuGet.config`、`.editorconfig` が及ばない場所に置く。及ぶ場合、比較器は走らせずに止まる。例えばこのリポジトリの中は、自前の設定を持たない対象には使えない。
+二行目は、FluentResults 695e9189 の本体全 20 文書を対象にした作業負荷である。対象を `work/performance/paired/FluentResults` へ clone し、`--mode`、`--concurrency`、`--product-args` を比較器へ渡す。対象は net8.0 なので、`DOTNET_ROOT` は .NET 8 の runtime を持つ必要がある。
+三行目は、範囲を指定しない project 全体へ、両製品を既定の設定で一回ずつ走らせる作業負荷である。変異ごとの突き合わせをしないので、一回の組は観測であり、条件を揃えた速度比ではない。
+
+Stryker.NET は比較する版の apphost を渡す。`.config/dotnet-tools.json` の版とは別に、`dotnet tool install dotnet-stryker --version <版> --tool-path <directory>` で用意できる。
+資源の上限は呼び出し側が与える。例えば `systemd-run --user --scope -p CPUQuota=200% -p MemoryMax=4G -- bash tests/performance/paired/fluentresults.sh …` とする。
+
+| 出力 | 内容 |
+|---|---|
+| `<結果>/plan.json` | commit、SDK、両製品の素性、affinity、cgroup の上限 |
+| `<結果>/runs/p<組>-<製品>/record.json` | 一走行の所要時間、CPU 時間、peak メモリ、判定別件数 |
+| `<結果>/pairs/p<組>.json` | 一組の変異ごとの突き合わせ |
+| `<結果>/summary.json` | 組ごとの比と、mutation-dotnet を Stryker.NET で割った比の中央値 |
+| `<結果>/<製品>/record.json` | `whole.py` の一走行の記録 |
+
 ## 合成対象の設計
 
 合成対象は `tests/performance/medium/generate_target.py` が生成する。

@@ -11,6 +11,10 @@ public static class HostEnvironment
     public static bool IsPreactivated { get; } =
         Environment.GetEnvironmentVariable(Mutation.Protocol.InjectionContract.ActiveEnvironmentVariable) is { Length: > 0 };
 
+    /// <summary>CLI がテストの deps を指定し、対象 DLL を配備先にマウントして起動した worker</summary>
+    internal static bool RunsInTestDeployment { get; } =
+        Array.IndexOf(Environment.GetCommandLineArgs(), "--test-deployment") >= 0;
+
     /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う、変異 assembly の読み込み</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
@@ -33,6 +37,46 @@ public static class HostEnvironment
             return File.Exists(candidate) ? context.LoadFromAssemblyPath(candidate) : null;
         };
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(mutatedPath);
+    }
+
+    /// <summary>専用 worker の managed entry assembly を本来の MTP テスト実行体に合わせる</summary>
+    /// <param name="testAssembly">実行するテスト DLL の絶対 path</param>
+    /// <returns>発見と検査に使う同じテスト実行体の入口</returns>
+    internal static MethodInfo OpenPlatformEntry(string testAssembly)
+    {
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
+        var entry = assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
+        if (typeof(Assembly).GetMethod("SetEntryAssembly", BindingFlags.Public | BindingFlags.Static, [typeof(Assembly)]) is not { } setEntry)
+        {
+            throw new PlatformNotSupportedException("MTP worker execution requires a runtime with Assembly.SetEntryAssembly; the tool runtime cannot substitute for the test runtime");
+        }
+        setEntry.Invoke(null, [assembly]);
+        return entry;
+    }
+
+    /// <summary>読み込んだ assembly の path と MVID</summary>
+    /// <remarks>実際に default の読込文脈へ載った差し替え対象の assembly を名前で探す。複数の版が載っていれば取り違えを避けて失敗させる</remarks>
+    /// <param name="simpleName">assembly の単純名</param>
+    /// <returns>読み込んだ assembly の素性</returns>
+    public static AssemblyIdentity Loaded(string simpleName)
+    {
+        var loaded = AssemblyLoadContext
+            .Default.Assemblies.Where(a => string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return loaded.Length == 1
+            ? new AssemblyIdentity(loaded[0].Location, loaded[0].ManifestModule.ModuleVersionId)
+            : throw new InvalidOperationException($"{simpleName} の読み込みが {loaded.Length} 件あり、使った assembly を一つに定められない");
+    }
+
+    /// <summary>assembly の file の path と MVID。読み込まずに metadata から読む</summary>
+    /// <param name="assemblyPath">assembly の絶対 path</param>
+    /// <returns>file の素性</returns>
+    public static AssemblyIdentity OfFile(string assemblyPath)
+    {
+        using var stream = File.OpenRead(assemblyPath);
+        using var reader = new System.Reflection.PortableExecutable.PEReader(stream);
+        var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(reader);
+        return new AssemblyIdentity(Path.GetFullPath(assemblyPath), metadata.GetGuid(metadata.GetModuleDefinition().Mvid));
     }
 
     /// <summary>テスト assembly の directory から使うテスト基盤の判別</summary>

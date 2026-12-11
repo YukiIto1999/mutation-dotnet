@@ -1,3 +1,4 @@
+using Mutation.Application;
 using Mutation.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -15,6 +16,13 @@ public static class SnapshotStore
 
     /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の拡張子</summary>
     private const string JournalExtension = ".verdicts.jsonl";
+
+    /// <summary>保存の書式と判定の意味の版</summary>
+    /// <remarks>
+    /// 版 2 で、strict と review の判定を検査の方式ごとの同一性へ分け、新規 host での到達の観測による未被覆を加えた。
+    /// 判定の意味が変わったので、版を持たない前の保存と違う版の保存は、再構築にも継承にも順序の手がかりにも使わず、捨てて走らせ直す
+    /// </remarks>
+    public const int SchemaVersion = 2;
 
     /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の path</summary>
     /// <param name="snapshotPath">保存 file の path</param>
@@ -68,8 +76,36 @@ public static class SnapshotStore
                 .ToArray(),
             coverage.AmbientMutants.Select(id => id.Value).Order().ToArray(),
             files,
-            context.Identity?.Closure
+            context.Identity?.Closure,
+            SchemaVersion
         );
+    }
+
+    /// <summary>判定の保存要求から永続形への変換</summary>
+    /// <param name="request">観測した判定と再利用の同一性を持つ保存内容</param>
+    /// <returns>書き出す保存形</returns>
+    internal static SnapshotDocument Describe(SnapshotSaveRequest request) =>
+        Describe(
+            request.Mutants,
+            request.Verdicts,
+            request.Baseline.Tests,
+            request.Baseline.Coverage,
+            new SnapshotContext(
+                request.TestAssemblyPath,
+                request.Identity,
+                request.MutatedAssemblyPath,
+                request.CompileErrorIds,
+                request.Baseline.Roster
+            )
+        );
+
+    /// <summary>最終保存の置換と成功後の中断記録の除去</summary>
+    /// <param name="request">最終の判定を持つ保存要求</param>
+    /// <param name="snapshotPath">対象の保存先</param>
+    internal static void Save(SnapshotSaveRequest request, string snapshotPath)
+    {
+        Write(Describe(request), snapshotPath);
+        File.Delete(JournalPathOf(snapshotPath));
     }
 
     /// <summary>保存の書き出し。途中で止まっても前の保存を壊さないよう、別 file へ書いてから置き換える</summary>
@@ -84,13 +120,14 @@ public static class SnapshotStore
     }
 
     /// <summary>前回の保存を読み出す。保存の前に止まった走行の追記の記録があれば、それを優先する</summary>
+    /// <remarks>版が今回の SchemaVersion と違う保存は、読めても不在にする。止まった走行の記録の版が違うときも、それより古い保存へは戻らない</remarks>
     /// <param name="path">保存 file の path</param>
-    /// <returns>前回の判定一式。読めなければ不在</returns>
+    /// <returns>前回の判定一式。読めないか版が違えば不在</returns>
     public static SnapshotDocument? Load(string path)
     {
         if (SnapshotJournalReplay.Recover(JournalPathOf(path)) is { } recovered)
         {
-            return recovered;
+            return Current(recovered);
         }
 
         if (!File.Exists(path))
@@ -100,13 +137,17 @@ public static class SnapshotStore
 
         try
         {
-            return JsonSerializer.Deserialize<SnapshotDocument>(File.ReadAllText(path), Serializer);
+            return Current(JsonSerializer.Deserialize<SnapshotDocument>(File.ReadAllText(path), Serializer));
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    /// <summary>今回の版の保存だけの通過。違う版と版のない保存は不在</summary>
+    private static SnapshotDocument? Current(SnapshotDocument? document) =>
+        document?.SchemaVersion == SchemaVersion ? document : null;
 
     /// <summary>file 内容の SHA-256</summary>
     /// <param name="path">対象 file の path</param>
@@ -122,8 +163,10 @@ public static class SnapshotStore
         Mutant mutant,
         IReadOnlyDictionary<MutantId, MutantVerdict> verdicts,
         CoverageMap coverage
-    ) =>
-        new(
+    )
+    {
+        var covering = coverage.ObservedCoveringTests(mutant.Id);
+        return new(
             mutant.OperatorName,
             mutant.Span.Line,
             mutant.Span.Column,
@@ -134,21 +177,23 @@ public static class SnapshotStore
             verdicts[mutant.Id] is MutantVerdict.Killed killed ? killed.KillerTest : null,
             mutant.Original,
             mutant.InStaticContext,
-            coverage.CoveringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
-            coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray()
+            covering?.Select(t => t.Value).Order().ToArray(),
+            covering is null ? null : coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
+            mutant.ReferenceKey
         );
+    }
 }
 
 /// <summary>保存に添える再利用の同一性と成果物の素性</summary>
 /// <param name="TestAssemblyPath">テスト assembly の絶対 path</param>
 /// <param name="Identity">再利用の同一性。保存形へは、判定が全て確定した保存だけが全体の指紋を、全ての保存が閉包の同一性を写す。不在なら何も写さない</param>
-/// <param name="MutatedAssemblyPath">変異 assembly の絶対 path</param>
+/// <param name="MutatedAssemblyPath">変異 assembly の絶対 path。生成しなかった場合は不在</param>
 /// <param name="CompileErrorIds">rollback で無効化された変異の連番</param>
 /// <param name="Roster">連番順のテストの名簿</param>
 public sealed record SnapshotContext(
     string TestAssemblyPath,
     ReuseIdentity? Identity,
-    string MutatedAssemblyPath,
+    string? MutatedAssemblyPath,
     IReadOnlySet<MutantId> CompileErrorIds,
     TestRoster Roster
 );

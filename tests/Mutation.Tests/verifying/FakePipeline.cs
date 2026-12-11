@@ -53,6 +53,18 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>変異の一覧から、前回の保存から継承する判定への対応。既定は継承なし</summary>
     public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>>? OnInherit { get; init; }
 
+    /// <summary>変異の一覧から、前回の保存が記す検出テストの表示名への対応。既定は記録なし</summary>
+    public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, string>>? OnPriorKillers { get; init; }
+
+    /// <summary>前回の検出テストを求められた回数</summary>
+    public int PriorKillersRead { get; private set; }
+
+    /// <summary>基準実行が受けた worker 数。呼び出しごとに一つ</summary>
+    public List<int> ObservedConcurrency { get; } = [];
+
+    /// <summary>被覆を推定で使い、保存を読める review の、一本の lane で再検証なしの制御</summary>
+    public static ExecutionSettings Review { get; } = new(1, false, false, false, VerificationMode.Review);
+
     /// <summary>準備が受けた実行の制御と worker の host。呼び出しごとに一つ</summary>
     public List<(ExecutionSettings Execution, WorkerHost Host)> Prepared { get; } = [];
 
@@ -61,6 +73,10 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <summary>この環境が worker を起動する host。読むたびに別の値を返すので、走行が一度だけ読んで使い回すかを見分けられる</summary>
     public WorkerHost Host => new("/host/dotnet", $"/worker-{++hostReads}/Mutation.Worker.dll");
+
+    /// <inheritdoc />
+    public Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
+        Task.FromResult<Result<IReadOnlyList<string>, PipelineFailure>>(Result.Succeeded(Baseline.Roster.Ids));
 
     /// <summary>host を読まれた回数</summary>
     public int HostReads => hostReads;
@@ -143,10 +159,10 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <inheritdoc />
     public Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
         IReadOnlyList<TargetProjects> targets,
-        MutationSelection selection,
-        string workDirectory,
+        RunLayout layout,
         ExecutionSettings execution,
-        WorkerHost host
+        WorkerHost host,
+        CancellationToken cancellation = default
     )
     {
         Prepared.Add((execution, host));
@@ -160,11 +176,14 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
         WorkerLaunchPlan launch,
         int concurrency,
+        VerificationMode mode,
+        bool walk,
         CancellationToken cancellation
     )
     {
         Launches.Add(launch);
         Observed.Add(launch.TargetAssemblyName);
+        ObservedConcurrency.Add(concurrency);
         Result<BaselineProfile, PipelineFailure> observed = OnObserve is { } behavior
             ? behavior(launch.TargetAssemblyName)
             : Result.Succeeded(Baseline);
@@ -174,7 +193,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <inheritdoc />
     public Task<OrchestrationResult> ExecuteAsync(
         WorkerLaunchPlan launch,
-        TestRoster roster,
+        BaselineProfile baseline,
         IReadOnlyList<MutantPlan> plans,
         int concurrency,
         bool detectionMatrix,
@@ -215,7 +234,20 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     }
 
     /// <inheritdoc />
+    public IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants)
+    {
+        PriorKillersRead++;
+        return OnPriorKillers is { } behavior ? behavior(mutants) : new Dictionary<MutantId, string>();
+    }
+
+    /// <inheritdoc />
     public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SilentJournal();
+
+    /// <summary>追記を使わない最終保存の要求</summary>
+    public List<SnapshotSaveRequest> Saved { get; } = [];
+
+    /// <inheritdoc />
+    public void Save(SnapshotSaveRequest final) => Saved.Add(final);
 
     /// <inheritdoc />
     public void Write(MutationRunResult result, string projectRoot, string reportsDirectory)
@@ -253,12 +285,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         )
     {
         /// <inheritdoc />
-        public override Result<MutatedArtifact, PipelineFailure> Generate(string mutatedDirectory)
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation)
         {
             Owner.Generated.Add(TargetAssemblyName);
-            return Result.Succeeded(
+            return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
                 new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), 0, 0)
-            );
+            ));
         }
     }
 
