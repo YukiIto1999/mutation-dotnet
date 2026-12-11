@@ -99,10 +99,11 @@ export ROSTER_TRACE="$root/trace-killer"
 dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
   --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
   --mode strict --output "$out/killer"
-jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and (.[0].killedBy | length==1)' \
+jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].proof=="walk" and (.[0].killedBy | length==1)' \
   "$out/killer/reports/mutation-report.json" >/dev/null
-# The serial walk control and the walk worker each add a worker and its discovery child; the mutant adds no discovery.
-scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 8 ]]
+# The serial walk control and the walk worker each add a worker and its discovery child. The walk worker judges the
+# mutant, so the mutant adds neither a worker nor a discovery.
+scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 7 ]]
 echo 'ok: first-failure used the pre-filter roster and attributed the actual failure without a separate mutant discovery'
 
 cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
