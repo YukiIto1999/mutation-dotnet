@@ -17,6 +17,8 @@ cp "$fixture_dir/Directory.Build.props" "$tree/"
 # この fixture を workstation の MSBuild 拡張と無関係に保つ
 export ImportUserLocationsByWildcardBeforeMicrosoftCommonTargets=false
 export ImportUserLocationsByWildcardAfterMicrosoftCommonTargets=false
+# compile の数を数える binlog の再生の文言を作業機の言語設定によらず英語に固定
+export DOTNET_CLI_UI_LANGUAGE=en
 printf '<Project Sdk="Microsoft.NET.Sdk" />\n' > "$tree/src/Limits/Limits.csproj"
 cat > "$tree/src/Limits/Bounds.cs" <<'EOF'
 namespace Build.Limits;
