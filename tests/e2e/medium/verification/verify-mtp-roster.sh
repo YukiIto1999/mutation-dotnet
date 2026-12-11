@@ -44,8 +44,9 @@ for mode in matrix first-failure; do
   fi
   scans=("$ROSTER_TRACE/scanned/"*); runs=("$ROSTER_TRACE/ran/"*)
   # Each policy verifies discovery inside the active run, even if the mutant creates the first failure.
-  # Without the matrix, the serial walk control and the walk worker each add a worker and its discovery child.
-  if [[ $mode == matrix ]]; then expected='4 3'; else expected='8 5'; fi
+  # Without the matrix, the serial walk control adds a worker and its discovery child. Its hit is the data source
+  # enumeration outside any test, so the mutant goes to isolation and no walk worker starts.
+  if [[ $mode == matrix ]]; then expected='4 3'; else expected='6 4'; fi
   [[ "${#scans[@]} ${#runs[@]}" == "$expected" ]]
 done
 echo 'ok: both strict policies rejected the additional active UID; the full matrix used a single traversal per inactive/active worker'
