@@ -166,7 +166,7 @@ internal static class CapturedCompilations
     [
         .. items
             .Children.OfType<NamedNode>()
-            .Where(kind => !IsFrameworkQueryOutput(kind.Name))
+            .Where(kind => !IsEarlyTargetOutput(kind.Name))
             .SelectMany(kind =>
                 kind.Children.OfType<Item>()
                     .Where(item => !IsGeneratedProgram(kind, item, generatedProgram, directory))
@@ -178,10 +178,13 @@ internal static class CapturedCompilations
             ),
     ];
 
-    /// <summary>SDK の GetTargetFrameworks が評価の Items folder に混ぜる実行時の戻り値の識別</summary>
-    /// <remarks>選択された参照は SDK の compile 入力集合と参照 assembly の内容から別途照合</remarks>
-    private static bool IsFrameworkQueryOutput(string name) =>
-        name is "_AdditionalTargetFrameworkInfoPropertyWithValue" or "_TargetFrameworkInfo" or "_ThisProjectBuildMetadata";
+    /// <summary>同じ構成への後続の要求の開始時に SDK の早い target の実行時の item が評価の Items folder に混ざる種類の識別</summary>
+    /// <remarks>
+    /// GetTargetFrameworks の戻り値と _CollectTargetFrameworkForTelemetry の TFTelemetry は 要求の並びしだいで現れたり消えたりする
+    /// 選択された参照は SDK の compile 入力集合と参照 assembly の内容から別途照合し TFTelemetry の値は評価の property の写し
+    /// </remarks>
+    private static bool IsEarlyTargetOutput(string name) =>
+        name is "_AdditionalTargetFrameworkInfoPropertyWithValue" or "_TargetFrameworkInfo" or "_ThisProjectBuildMetadata" or "TFTelemetry";
 
     /// <summary>Test SDK が GenerateProgramFile target で追加する既知の Compile 項目の識別</summary>
     /// <remarks>この実行時の項目の内容と実際の選択は記録した csc 引数と SDK の compile 入力集合で別途照合</remarks>
