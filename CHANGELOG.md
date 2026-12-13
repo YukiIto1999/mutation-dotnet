@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A target for which no mutant was generated no longer runs its baseline tests; it is reported with no mutants and no test results.
 - `--validate-survivors` is rejected in strict mode: strict survivors are already certified by the walk or judged in a fresh process, and `--recheck` covers instability. Review keeps it.
 - Each mutant in `mutation-report.json` records `proof`: `walk`, `isolated`, `shared` (review's unproven shared worker), `probe`, `source`, `compiler`, `coverage` or `inherited`, naming how its verdict was established.
 - `--with-baseline` now works in strict mode. Strict still runs both controls and the serial walk control, inherits per-mutant verdicts only when the input closure and the covering tests of the walk control match, reruns a random tenth of the inherited executed verdicts (at least one), and runs every inherited mutant if one disagrees.

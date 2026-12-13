@@ -60,6 +60,25 @@ public sealed class MutationTestingBaselineFacts
         await Assert.That(pipeline.ObservedConcurrency.Single()).IsEqualTo(expected);
     }
 
+    /// <summary>変異を一件も生成しなかった対象では、判定に使う観測が無いので基準実行を求めず、対象は完了として残ること</summary>
+    /// <returns>走行まで含む非同期検査</returns>
+    [Test]
+    public async Task A_target_without_mutants_does_not_run_the_baseline()
+    {
+        var pipeline = new FakePipeline("Empty", "Only") { Mutants = [] };
+
+        var run = await RunAsync(pipeline, withBaseline: false, FakePipeline.Review);
+
+        if (run.IsFailed(out var failure, out var result))
+        {
+            throw new InvalidOperationException(failure.ToString());
+        }
+
+        await Assert.That(pipeline.Generated).IsEquivalentTo(["Empty", "Only"]);
+        await Assert.That(pipeline.Observed).IsEmpty();
+        await Assert.That(result.Completed.Select(target => target.Name)).IsEquivalentTo(["Empty", "Only"]);
+    }
+
     /// <summary>一対象の一回の変異検査</summary>
     private static async Task<Result<MutationRunResult, PipelineFailure>> RunAsync(
         FakePipeline pipeline,

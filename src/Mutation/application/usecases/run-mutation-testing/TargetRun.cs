@@ -80,6 +80,11 @@ internal sealed partial class TargetRun(
                 artifact.CompileMs
             )
         );
+        // 判定する変異が一件もない対象では、基準実行の観測を使う判定がないので test を流さない
+        if (artifact.Mutants.Count == 0 && artifact.SourceOnly.Count == 0)
+        {
+            return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, 0, null).ConfigureAwait(false));
+        }
 
         var launch = new WorkerLaunchPlan(
             session.Layout.EvidencePath is { } path
