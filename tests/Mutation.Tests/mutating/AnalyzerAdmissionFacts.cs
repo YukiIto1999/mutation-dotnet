@@ -100,6 +100,18 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 2");
     }
 
+    /// <summary>参照を消す編集をまとめて全体検査しても、compilation の終わりの Error を生む編集だけを SDK へ回すこと</summary>
+    [Test]
+    public async Task Reference_removals_checked_together_are_routed_by_the_types_they_touch()
+    {
+        var result = await CollectWithAsync(UnusedMethodRule, [],
+            "public class Number { public int Apply(int n) { Count(n); return n; } private void Count(int n) { } }\n"
+            + "public class Other { public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); } }",
+            ["StatementRemover"]);
+        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["Count(n);"]);
+        await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["xs.Add(1);"]);
+    }
+
     /// <summary>警告を Error にする設定でだけ analyzer の例外が編集を SDK へ回すこと</summary>
     [Test]
     [Arguments("/warnaserror+", true)]
