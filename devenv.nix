@@ -204,11 +204,12 @@ in
 
     # 単独で実行しても engine の CLI と test project の成果物がそろうよう、build を先に通す
     dotnet build Mutation.slnx || failed "分析の前の build" 1
+    # Mutation.Tests は既定で並列に走り process の外の資源を共有しないので、strict の検査も 2 本重ねる
     status=0
     dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
       --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
-      --concurrency 2 --output "$out" || status=$?
+      --concurrency 2 --strict-concurrency 2 --output "$out" || status=$?
     printf '%s\n' "$status" > "$out/exit-status"
     echo "mutation-full: 全量の mutation の終了 status $status"
     [ "$status" -eq 0 ] || failed "全量の mutation" "$status"
