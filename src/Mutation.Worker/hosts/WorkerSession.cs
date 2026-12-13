@@ -1,0 +1,129 @@
+using System.Text.Json;
+using Mutation.Protocol;
+
+namespace Mutation.Worker;
+
+/// <summary>親 process から一行ずつ届く指示の解釈と、開いたテストホストへの委譲</summary>
+/// <param name="responses">応答を書く pipe</param>
+/// <param name="sentinels">応答ごとの区切りを書く本来の標準出力</param>
+/// <param name="resultsDirectory">テスト実行体が成果物を書く directory</param>
+internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, string resultsDirectory) : IDisposable
+{
+    private readonly JsonSerializerOptions serializer = new(JsonSerializerDefaults.Web);
+    private ITestHost? host;
+    private bool original;
+    private int sequence;
+
+    /// <summary>指示が尽きるか終了の指示を受けるまでの応答</summary>
+    /// <param name="requests">指示を読む pipe</param>
+    public async Task ServeAsync(TextReader requests)
+    {
+        while (await requests.ReadLineAsync() is { } line)
+        {
+            sequence++;
+            if (!Handle(line))
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>開いたテストホストの解放</summary>
+    public void Dispose() => host?.Dispose();
+
+    /// <summary>一行の指示への応答。戻り値は次の指示を読むか</summary>
+    private bool Handle(string line)
+    {
+        if (line.Length == 0)
+        {
+            return true;
+        }
+
+        WorkerRequest? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<WorkerRequest>(line, serializer);
+        }
+        catch (JsonException exception)
+        {
+            Respond(new WorkerResponse.Failed($"指示を解釈できない: {exception.Message}"));
+            return true;
+        }
+
+        switch (request)
+        {
+            case null:
+                Respond(new WorkerResponse.Failed("指示が空"));
+                return true;
+            case WorkerRequest.Shutdown:
+                Respond(new WorkerResponse.Done());
+                return false;
+            default:
+                Dispatch(request);
+                return true;
+        }
+    }
+
+    /// <summary>終了以外の指示の実行と応答。実行の例外は失敗の応答として返す</summary>
+    private void Dispatch(WorkerRequest request)
+    {
+        try
+        {
+            Respond(
+                request switch
+                {
+                    WorkerRequest.Init init => Open(init),
+                    WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()),
+                    WorkerRequest.Baseline baseline => Host().Baseline(baseline),
+                    WorkerRequest.Run run => RunMutant(run),
+                    WorkerRequest.Step step => Host().Step(step),
+                    _ => new WorkerResponse.Failed("未知の指示"),
+                }
+            );
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Respond(new WorkerResponse.Failed(exception.ToString()));
+        }
+    }
+
+    private void Respond(WorkerResponse response)
+    {
+        responses.WriteLine(JsonSerializer.Serialize(response, serializer));
+        sentinels.WriteLine($"{WorkerContract.OutputSentinel} {sequence}");
+    }
+
+    private ITestHost Host() => host ?? throw new InvalidOperationException("init が先に要る");
+
+    private WorkerResponse.Opened Open(WorkerRequest.Init init)
+    {
+        host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original,
+            init.TestingPlatformApplication);
+        original = init.Original;
+        return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
+        {
+            SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
+            SupportsStep = !init.Original,
+        };
+    }
+
+    // 元の assembly の対照には活性化する切替がないため、変異の run を生存に見せずに断る
+    private WorkerResponse RunMutant(WorkerRequest.Run run)
+    {
+        if (original)
+        {
+            return new WorkerResponse.Failed("元の assembly の対照として開いたホストでは変異を実行できない");
+        }
+        var target = Host();
+        if (run.RequireFullRoster
+            && target is PlatformTestHost { SupportsUnfilteredRoster: true } platform)
+        {
+            return platform.RunAll(run, batch => responses.WriteLine(JsonSerializer.Serialize<WorkerResponse>(batch, serializer)));
+        }
+        if (run.RequireFullRoster && target.Discover().Count != run.TestIds.Count)
+        {
+            return new WorkerResponse.Failed("mutant test roster differs from the unmutated baseline");
+        }
+        return target.Run(run);
+    }
+}

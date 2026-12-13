@@ -23,10 +23,3 @@
 - 技術的制約の実証はない。
   基準が未定であることが理由である。
 - 撤回条件は、SLO と退行の判定を定め、受入か分析の入口に組み込むことである。
-
-## 既存の複雑度違反
-
-- 現在の事実として、`SonarAnalyzer` の S3776 が認知的複雑度の上限 15 を超える member が二つあり、どちらも member 単位の `SuppressMessage` で抑止している。
-- 対象と解消条件は [conformance-baseline.json](conformance-baseline.json) の `S3776-001` と `S3776-002` にある。
-- 抑止は、台帳に記録した member に限る。
-  台帳にない member へ抑止を加えない。

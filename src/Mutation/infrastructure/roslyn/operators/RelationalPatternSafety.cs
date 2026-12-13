@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,11 +7,6 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 internal static class RelationalPatternSafety
 {
     /// <summary>指定した関係 pattern の交換後も switch が成立するかの判定</summary>
-    [SuppressMessage(
-        "Critical Code Smell",
-        "S3776:Cognitive Complexity of methods should not be too high",
-        Justification = "S3776 の導入前からある複雑度 17 の既存違反。基線台帳 S3776-002 に記録し、15 以下へ分割した時点で抑止を外す"
-    )]
     internal static bool IsSafeReplacement(
         SyntaxNode context,
         int patternIndex,
@@ -25,7 +19,13 @@ internal static class RelationalPatternSafety
             return true;
         }
         var target = PatternSites.Own<RelationalPatternSyntax>(context).ElementAt(patternIndex);
-        var patterns = context switch
+        return TryCollectRanges(SwitchPatterns(context), target, replacementKind, model, out var ranges)
+            && !ContainsSubsumedPattern(ranges)
+            && (ranges.Contains(NumericRange.Full) || IsCovered(ranges, NumericRange.Full));
+    }
+    /// <summary>switch の腕と case label の pattern の列挙</summary>
+    private static IEnumerable<SwitchPattern> SwitchPatterns(SyntaxNode context) =>
+        context switch
         {
             SwitchExpressionSyntax expression => expression.Arms
                 .Select(arm => new SwitchPattern(arm.Pattern, IsCatchAll(arm.Pattern), false)),
@@ -43,7 +43,16 @@ internal static class RelationalPatternSafety
                 }),
             _ => Enumerable.Empty<SwitchPattern>(),
         };
-        var ranges = new List<NumericRange>();
+    /// <summary>交換後の pattern 列の整数範囲の収集。範囲を決められない pattern があれば失敗</summary>
+    private static bool TryCollectRanges(
+        IEnumerable<SwitchPattern> patterns,
+        RelationalPatternSyntax target,
+        SyntaxKind replacementKind,
+        SemanticModel model,
+        out List<NumericRange> ranges
+    )
+    {
+        ranges = [];
         foreach (var switchPattern in patterns)
         {
             if (switchPattern.IsUnknown)
@@ -68,8 +77,7 @@ internal static class RelationalPatternSafety
 
             ranges.Add(range);
         }
-        return !ContainsSubsumedPattern(ranges)
-            && (ranges.Contains(NumericRange.Full) || IsCovered(ranges, NumericRange.Full));
+        return true;
     }
     /// <summary>pattern から整数範囲を得る処理</summary>
     private static bool TryGetRange(
