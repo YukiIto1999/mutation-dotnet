@@ -232,18 +232,36 @@ internal static class ChildProcesses
     /// <param name="sink">両方の出力を混ぜた末尾の記録</param>
     /// <param name="kept">末尾と別に全てを集める行の記録。求めていなければ不在</param>
     /// <returns>出力の終わりまでの吸い上げ</returns>
-    private static async Task Drain(TextReader reader, StringBuilder sink, ChildOutputLines? kept)
-    {
-        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
-        {
-            kept?.Offer(line);
-            lock (sink)
+    /// <remarks>
+    /// 専用の thread で同期に読む。thread pool の継続で読むと、負荷の高い機械で pool が詰まったとき、子の終了後の猶予のうちに
+    /// 出力の終わりまで読み切れず末尾を失う。group の外へ移った子孫が出力を持ち続ける場合、thread はその子孫が終わるか process の破棄で読み口が閉じるまで残る
+    /// </remarks>
+    private static Task Drain(TextReader reader, StringBuilder sink, ChildOutputLines? kept) =>
+        Task.Factory.StartNew(
+            () =>
             {
-                sink.AppendLine(line);
-                if (sink.Length > TailLength * 2)
+                while (reader.ReadLine() is { } line)
                 {
-                    sink.Remove(0, sink.Length - TailLength);
+                    kept?.Offer(line);
+                    Append(sink, line);
                 }
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default
+        );
+
+    /// <summary>上限付きの末尾の記録への一行の追加</summary>
+    /// <param name="sink">両方の出力が共有する末尾の記録</param>
+    /// <param name="line">読んだ一行</param>
+    private static void Append(StringBuilder sink, string line)
+    {
+        lock (sink)
+        {
+            sink.AppendLine(line);
+            if (sink.Length > TailLength * 2)
+            {
+                sink.Remove(0, sink.Length - TailLength);
             }
         }
     }
