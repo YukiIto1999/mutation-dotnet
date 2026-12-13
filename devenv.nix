@@ -216,6 +216,7 @@ in
     rm -f "$out/failed-stage"
 
     # 未検出の変異は、ファイル・演算子・置換・変異前の行の文面で前回と突き合わせ、行番号のずれを新規と数えない
+    # 同じ鍵の未検出が複数あり得るので多重集合として比べ、前回の件数を超えた分を新規と数える
     jq '[.files | to_entries[] | .key as $file | (.value.source | split("\n")) as $lines
         | .value.mutants[] | select(.status == "Survived" or .status == "NoCoverage")
         | { key: ([$file, .mutatorName, .replacement, (($lines[.location.start.line - 1] // "") | gsub("^\\s+|\\s+$"; ""))] | join("\t")),
@@ -223,12 +224,16 @@ in
       "$out/reports/mutation-report.json" > "$out/undetected.next.json"
     [ -f "$out/undetected.json" ] || echo '[]' > "$out/undetected.json"
     jq -r --slurpfile previous "$out/undetected.json" \
-      '(reduce $previous[0][].key as $k ({}; .[$k] = true)) as $known | .[] | select($known[.key] | not) | .line' \
+      '(reduce $previous[0][].key as $k ({}; .[$k] += 1)) as $known
+        | reduce .[] as $m ({ known: $known, added: [] };
+            if (.known[$m.key] // 0) > 0 then .known[$m.key] -= 1 else .added += [$m.line] end)
+        | .added[]' \
       "$out/undetected.next.json" > "$out/delta.txt"
-    mv "$out/undetected.next.json" "$out/undetected.json"
+    # 比較の基点は backlog への追記の後に更新し、追記に失敗した走行を再実行で回復できるようにする
     if [ -s "$out/delta.txt" ]; then
       { printf '\n%s\n\n' "$heading"; sed 's/^/- [ ] /' "$out/delta.txt"; } >> work/backlog.md
     fi
+    mv "$out/undetected.next.json" "$out/undetected.json"
     echo "mutation-full: 変異 $mutants 件、前回の分析から増えた未検出 $(wc -l < "$out/delta.txt") 件(work/backlog.md)"
   '';
 
