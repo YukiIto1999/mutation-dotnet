@@ -6,7 +6,7 @@ using Mutation.Protocol;
 namespace Mutation.Worker;
 
 /// <summary>実行フィルタで落ちるテストを含む TUnit の発見名簿との照合</summary>
-internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, PropertyInfo tests,
+public sealed class TUnitRoster(MethodInfo register, PropertyInfo current, PropertyInfo tests,
     PropertyInfo metadata, PropertyInfo details, PropertyInfo id, PropertyInfo attributes, PropertyInfo classType, Type explicitType)
 {
     private readonly Dictionary<Type, bool> explicitClasses = [];
@@ -14,7 +14,7 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
     /// <summary>テスト実行体自身が参照する TUnit の公開契約との束縛</summary>
     /// <param name="assembly">実行するテスト assembly</param>
     /// <returns>実行直前の発見名簿を読める場合の照合手段</returns>
-    internal static TUnitRoster? Bind(Assembly assembly)
+    public static TUnitRoster? Bind(Assembly assembly)
     {
         var references = assembly.GetReferencedAssemblies();
         if (Array.Find(references, reference => reference.Name == "TUnit.Engine") is not { } engine ||
@@ -46,22 +46,36 @@ internal sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Pro
             ? new TUnitRoster(register, current, tests, metadata, details, id, attributes, classType, explicitType) : null;
     }
 
-    /// <summary>個別テストを実行中の非同期文脈から読み取る UID</summary>
-    internal Func<string?>? BindOwner()
+    /// <summary>個別テストの本体を実行中の非同期文脈から読み取る UID</summary>
+    /// <remarks>
+    /// TUnit は Before(Assembly)・Before(Class)・Before(Test) の hook の間も、TestContext.Current に最初か次のテストの文脈を置く。
+    /// 開始の時刻が無いか終了の時刻がある文脈は、本体の外の hook とみなし持ち主なしにする。到達は特定のテストに帰属させず、全テストの実行で判定する。
+    /// 1.53 と 1.76 の TestContext.Execution(ITestExecution)はどちらも TestStart と TestEnd を持つ
+    /// </remarks>
+    public Func<string?>? BindOwner()
     {
         var type = id.Module.Assembly.GetType("TUnit.Core.TestContext");
         var getter = type?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
-        if (type is null || getter?.PropertyType != type || !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+        var execution = type?.GetProperty("Execution");
+        var start = execution?.PropertyType.GetProperty("TestStart");
+        var end = execution?.PropertyType.GetProperty("TestEnd");
+        if (type is null || getter?.PropertyType != type || start?.PropertyType != typeof(DateTimeOffset?)
+            || end?.PropertyType != typeof(DateTimeOffset?) || !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
         {
             return null;
         }
 
         var context = Expression.Variable(type);
+        var state = Expression.Property(context, execution!);
         var uid = Expression.Property(Expression.Property(Expression.Property(context, metadata), details), id);
-        var absent = Expression.ReferenceEqual(context, Expression.Constant(null, type));
+        var outsideBody = Expression.OrElse(
+            Expression.ReferenceEqual(context, Expression.Constant(null, type)),
+            Expression.OrElse(
+                Expression.Equal(Expression.Property(state, start), Expression.Constant(null, typeof(DateTimeOffset?))),
+                Expression.NotEqual(Expression.Property(state, end), Expression.Constant(null, typeof(DateTimeOffset?)))));
         return Expression.Lambda<Func<string?>>(Expression.Block([context],
             Expression.Assign(context, Expression.Property(null, getter)),
-            Expression.Condition(absent, Expression.Constant(null, typeof(string)), uid))).Compile();
+            Expression.Condition(outsideBody, Expression.Constant(null, typeof(string)), uid))).Compile();
     }
 
     /// <summary>fixture 実行前の発見名簿と同じ session の結果を結び付けた走査</summary>
