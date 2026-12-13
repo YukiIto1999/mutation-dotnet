@@ -46,7 +46,8 @@ public abstract record RunProgress
     /// <param name="Ms">baseline の所要時間</param>
     /// <param name="Tests">発見したテストの件数</param>
     /// <param name="FailingExcluded">baseline で失敗し対象から外したテストの件数</param>
-    public sealed record BaselineCompleted(double Ms, int Tests, int FailingExcluded) : RunProgress;
+    /// <param name="WalkAbsence">strict で直列の対照を使えず全変異を新規 process で検査する理由。使えたか試みていなければ不在</param>
+    public sealed record BaselineCompleted(double Ms, int Tests, int FailingExcluded, string? WalkAbsence = null) : RunProgress;
 
     /// <summary>実行計画が確定した</summary>
     /// <param name="Planned">テスト実行にかける変異の件数</param>

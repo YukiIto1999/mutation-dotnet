@@ -38,4 +38,7 @@ public sealed record BaselineProfile
 
     /// <summary>証明付き共有実行の根拠になる直列の対照の観測。観測できないホストでは不在</summary>
     public WalkBasis? Walk { get; init; }
+
+    /// <summary>直列の対照を試みて使えなかった理由。試みていないか使えた場合は不在</summary>
+    public string? WalkAbsence { get; init; }
 }

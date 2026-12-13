@@ -160,7 +160,8 @@ internal sealed partial class TargetRun(
             new RunProgress.BaselineCompleted(
                 baselineMs,
                 baseline.Tests.Count,
-                baseline.Tests.Count(t => !t.BaselinePassed)
+                baseline.Tests.Count(t => !t.BaselinePassed),
+                baseline.WalkAbsence
             )
         );
         if (artifact.MutatedAssemblyPath is not { } mutatedPath)

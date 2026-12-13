@@ -54,9 +54,15 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return inactiveFailure;
         }
 
-        return mode == VerificationMode.Strict && walk
-            ? Result.Succeeded(inactiveProfile with { Walk = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile.Roster, cancellation).ConfigureAwait(false) })
-            : Result.Succeeded(inactiveProfile);
+        if (mode != VerificationMode.Strict || !walk)
+        {
+            return Result.Succeeded(inactiveProfile);
+        }
+
+        var observed = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile.Roster, cancellation).ConfigureAwait(false);
+        return Result.Succeeded(observed.IsFailed(out var absence, out var basis)
+            ? inactiveProfile with { WalkAbsence = absence.Failure }
+            : inactiveProfile with { Walk = basis });
     }
 
     /// <summary>無変異で全テストの成功を確認できた基準観測</summary>
