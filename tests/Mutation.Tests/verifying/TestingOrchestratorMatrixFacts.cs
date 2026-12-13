@@ -20,7 +20,7 @@ public sealed class TestingOrchestratorMatrixFacts
     private static readonly TestRoster Roster = new([AddTest, SubTest], [10, 10]);
 
     /// <summary>検出行列の実行が全失敗の記録を求め失敗したテストと未実行のテストを変異ごとに残すことの検査</summary>
-    /// <remarks>二件のテストが検出する変異と一件だけが検出する変異と途中で応答を失った変異の対比</remarks>
+    /// <remarks>二件のテストが検出する変異と一件だけが検出する変異と、共有でも新規 process でも失敗を応えた変異の対比</remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Detection_matrix_runs_ask_for_every_failure_and_record_failed_and_unrun_tests()
@@ -42,7 +42,8 @@ public sealed class TestingOrchestratorMatrixFacts
         await Assert.That(execution.Row(3).Failed).IsEmpty();
         await Assert.That(Indexes(execution.Row(3).NotRun)).IsEqualTo("0,1");
         var runs = execution.Calls.Where(call => call.Request == WorkerCall.RunRequest).ToArray();
-        await Assert.That(runs.Length).IsEqualTo(3);
+        await Assert.That(runs.Length).IsEqualTo(4);
+        await Assert.That(execution.IsolatedRuns().Select(call => call.MutantId)).IsEquivalentTo(new int?[] { 3 });
         await Assert.That(runs.All(call => call.AllFailures)).IsTrue();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }

@@ -73,18 +73,23 @@ public sealed class TestingOrchestratorTimingFacts
         await Assert.That(execution.Result.Timings.Single().ElapsedMs).IsGreaterThanOrEqualTo(MinimumElapsedMs);
     }
 
-    /// <summary>完了の応答を得られなかった共有の実行が 一件のテストも始めなかった共有の実行として記録されること</summary>
+    /// <summary>失敗を応えた共有の実行が 確定せずに新規 process で確かめ直され、その実行が記録されること</summary>
+    /// <remarks>活性化の下で data source の列挙が変わり、共有 worker が要求したテストの結果を返せなかった状況。隔離側は変異の下で名簿を発見し直す</remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_shared_run_that_got_no_completion_is_recorded_as_a_shared_run_that_started_no_tests()
+    public async Task A_shared_run_answered_with_a_failure_is_judged_again_in_a_fresh_process()
     {
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.Failed("the host lost the run")));
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.Failed("要求したテストの結果がない")),
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, SubTest, 2, 1, Reached: true,
+                FailedTestIds: [SubTest], CompletedTestIds: [AddTest, SubTest]))
+        );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1));
 
-        await Assert.That(execution.Result.Timings.Single() is { ExecutedTests: 0, Isolated: false }).IsTrue();
+        await Assert.That(execution.Result.Timings.Single() is { ExecutedTests: 2, Isolated: true }).IsTrue();
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
-        await Assert.That(execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(SubTest));
     }
 
     /// <summary>変異ごとの実行の記録の実行数を変異の連番順に並べた列</summary>

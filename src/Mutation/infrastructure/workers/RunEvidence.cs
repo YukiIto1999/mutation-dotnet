@@ -11,6 +11,8 @@ namespace Mutation.Infrastructure.Workers;
 /// 全失敗の記録を求めた run では、検出でも要求した全テストの完了を求める。最初の失敗で打ち切る run の検出は、そこまでに完了したテストだけを求める
 /// 失敗したテストを示さない process の終了、未知の結末、裏付けの欠けた応答は、検出にも生存にも数えず runner の失敗の未判定にする
 /// 新規 host は事前活性化したまま run の中で活性を設定し直さないので、到達の観測は host の起動から型の読み込みと static 初期化までを含む
+/// 変異の下で名簿が変わったと worker が変異後の名簿を添えたときは、変異後の名簿の全テストの観測で同じ規則を当てる。名簿の変化そのものは検出に数えない
+/// その検出は、失敗したテストが要求した名簿にあればそれを、なければ変異後の名簿から消えた最初の要求したテストを、それも無ければ失敗したテストの変異後の識別子を記す
 /// </remarks>
 public static class RunEvidence
 {
@@ -30,6 +32,12 @@ public static class RunEvidence
             return settled is MutantVerdict.Killed
                 ? Unwitnessed("the worker stopped without reporting which requested test failed")
                 : settled;
+        }
+
+        if (completed.MutatedRoster is { } mutated)
+        {
+            var verdict = Judge(exchange with { Response = completed with { MutatedRoster = null } }, workerExited, expectation with { Requested = mutated });
+            return verdict is MutantVerdict.Killed killed ? new MutantVerdict.Killed(Witness(killed.KillerTest, expectation.Requested, mutated)) : verdict;
         }
 
         if (Ambiguity(expectation.Requested) is { } ambiguity)
@@ -165,6 +173,22 @@ public static class RunEvidence
         return requested.Distinct(StringComparer.Ordinal).Count() != requested.Count
             ? "the requested tests share an identifier, so an observation cannot be attributed to one test"
             : null;
+    }
+
+    /// <summary>変異後の名簿で失敗したテストの、要求した名簿での検出テストの識別子</summary>
+    /// <param name="failed">変異後の名簿で最初に失敗したテストの識別子</param>
+    /// <param name="requested">run に求めた無変異の名簿の識別子</param>
+    /// <param name="mutated">変異の下で発見した名簿の識別子</param>
+    /// <returns>要求した名簿にあれば失敗したテスト、なければ変異後の名簿から消えた最初の要求したテスト、それも無ければ失敗したテスト</returns>
+    private static string Witness(string failed, IReadOnlyList<string> requested, IReadOnlyList<string> mutated)
+    {
+        if (requested.Contains(failed, StringComparer.Ordinal))
+        {
+            return failed;
+        }
+
+        var present = mutated.ToHashSet(StringComparer.Ordinal);
+        return requested.FirstOrDefault(id => !present.Contains(id)) ?? failed;
     }
 
     /// <summary>裏付けの無い run の、判定を確かめられなかった未判定</summary>

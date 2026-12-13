@@ -43,6 +43,14 @@ public sealed partial class TestingOrchestrator
         {
             client.Dispose();
             tally.CountRestart();
+            if (exchange is { Response: WorkerResponse.Failed, DeadlineExpired: false })
+            {
+                // 活性化の下で data source の列挙が変わり要求したテストが消えたか、process 内に残った状態が実行を壊した疑いがあり、
+                // 変異の下で名簿を発見し直す新規 process で確かめ直す
+                isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
+                return null;
+            }
+
             await RecordLostRunAsync(plan, exchange, settled, stopwatch.Elapsed.TotalMilliseconds, tally, cancellation).ConfigureAwait(false);
             return null;
         }

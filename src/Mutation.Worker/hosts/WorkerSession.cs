@@ -120,10 +120,30 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
         {
             return platform.RunAll(run, batch => responses.WriteLine(JsonSerializer.Serialize<WorkerResponse>(batch, serializer)));
         }
-        if (run.RequireFullRoster && target.Discover().Count != run.TestIds.Count)
-        {
-            return new WorkerResponse.Failed("mutant test roster differs from the unmutated baseline");
-        }
-        return target.Run(run);
+        return HostEnvironment.IsPreactivated && MutatedRoster(target.Discover(), run) is { } mutated
+            ? RunMutatedRoster(target, run, mutated)
+            : target.Run(run);
     }
+
+    /// <summary>事前活性化した変異の下で発見した名簿が、要求の前提にした無変異の名簿から変わったときの変異後の名簿</summary>
+    /// <remarks>data source の列挙を通る変異は、テストの識別子を変えるか、テストを増減させる。要求したテストが無いか、全件の要求で件数が違えば変わったとみなす</remarks>
+    /// <param name="discovered">変異の下で発見した全テストの識別子</param>
+    /// <param name="run">無変異の名簿の識別子で求めた実行</param>
+    /// <returns>名簿が変わっていれば変異後の名簿。変わっていなければ不在</returns>
+    private static IReadOnlyList<string>? MutatedRoster(IReadOnlyList<string> discovered, WorkerRequest.Run run)
+    {
+        var known = discovered.ToHashSet(StringComparer.Ordinal);
+        var changed = run.TestIds.Any(id => !known.Contains(id)) || (run.RequireFullRoster && discovered.Count != run.TestIds.Count);
+        return changed ? discovered : null;
+    }
+
+    /// <summary>変わった名簿の全テストの実行。応答に変異後の名簿を添え、判定を変異後の名簿の観測で裏付けさせる</summary>
+    /// <remarks>名簿の変化そのものは検出に数えない。変異後の名簿のテストが失敗したときだけ検出になる</remarks>
+    private static WorkerResponse RunMutatedRoster(ITestHost target, WorkerRequest.Run run, IReadOnlyList<string> mutated) =>
+        target.Run(run with { TestIds = mutated, RequireFullRoster = false }) switch
+        {
+            WorkerResponse.RunCompleted completed => completed with { MutatedRoster = mutated },
+            WorkerResponse.Failed failed => failed with { Error = $"変異の下で名簿が変わり、変異後の名簿 {mutated.Count} 件の実行を確かめられない: {failed.Error}" },
+            var other => other,
+        };
 }

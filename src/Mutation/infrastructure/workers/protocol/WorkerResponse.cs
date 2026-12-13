@@ -79,6 +79,11 @@ public abstract record WorkerResponse
         /// <summary>途中結果との照合を要求された隔離実行の識別子</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Guid? MatrixRunId { get; init; }
+
+        /// <summary>事前活性化した変異の下で名簿が変わり、要求の代わりに実行した変異後の全テストの識別子。名簿が変わらなければ不在</summary>
+        /// <remarks>data source の列挙を通る変異で起きる。完了と失敗の識別子はこの名簿に帰属する</remarks>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string>? MutatedRoster { get; init; }
     }
 
     /// <summary>step に応える一単位の実行と状態の照合の結果</summary>
