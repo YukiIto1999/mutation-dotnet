@@ -11,12 +11,12 @@ internal static class LinuxChildProcess
     /// <summary>Linux で SIGKILL を受けた監視 process の終了コード</summary>
     public const int KilledExitCode = 128 + 9;
 
-    /// <summary>監視 process 専用の標準エラーへ書く root の終了コードの接頭辞</summary>
-    private const string ExitPrefix = "mutation-child-exit:";
-
-    /// <summary>親の制御 pipe の閉鎖か root の終了で専用 group を停止する監視</summary>
+    /// <summary>親の制御 pipe の閉鎖か root の終了で専用 group を停止する監視。root の終了コードは第一引数の file へ書いてから group を止める</summary>
     // group 番号の再利用があり得るため外部 process からの番号指定による signal は不可
-    private const string Supervisor = $$"""
+    // 終了コードを出力の pipe で返すと、出力の読み手の遅れや group の外へ移った子孫が pipe を持つことで受け取り損ねる
+    private const string Supervisor = """
+        exit_file=$1
+        shift
         owns_group() {
             IFS= read -r stat </proc/self/stat || return 1
             set -f
@@ -35,19 +35,20 @@ internal static class LinuxChildProcess
         ) <&3 3<&- &
         exec 3<&-
         command "$@" </dev/null 2>&1
-        printf '{{ExitPrefix}}%s\n' "$?" >&2
+        printf '%s\n' "$?" >"$exit_file"
         command kill -KILL 0
         exit 125
         """;
 
     /// <summary>監視の専用 session で root を起動する準備</summary>
+    /// <param name="exitFile">監視が root の終了コードを書く file の絶対 path。呼び出し側が作らずに渡し、後で消す</param>
     /// <returns>root の実行 file と引数を末尾へ追加する起動情報</returns>
-    public static ProcessStartInfo StartInfo() =>
+    public static ProcessStartInfo StartInfo(string exitFile) =>
         new(FindSetsid())
         {
             RedirectStandardInput = true,
             StandardInputEncoding = Encoding.ASCII,
-            ArgumentList = { "--", "/bin/sh", "-c", Supervisor, "mutation-child" },
+            ArgumentList = { "--", "/bin/sh", "-c", Supervisor, "mutation-child", exitFile },
         };
 
     private static string FindSetsid()
@@ -68,14 +69,22 @@ internal static class LinuxChildProcess
         throw new FileNotFoundException("setsid was not found in an absolute PATH directory.");
     }
 
-    /// <summary>監視の標準エラーからの root の終了コードの取得</summary>
-    /// <param name="line">監視の標準エラーの一行</param>
-    /// <returns>制御行に含まれる終了コード。診断行なら不在</returns>
-    public static int? ReadExitCode(ReadOnlySpan<char> line) =>
-        line.StartsWith(ExitPrefix, StringComparison.Ordinal)
-        && int.TryParse(line[ExitPrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var code)
-            ? code
-            : null;
+    /// <summary>監視が書いた root の終了コードの取得</summary>
+    /// <param name="exitFile">起動時に渡した終了コードの file</param>
+    /// <returns>root の終了コード。監視が書く前に止まったなら不在</returns>
+    public static int? ReadExitCode(string exitFile)
+    {
+        try
+        {
+            return int.TryParse(File.ReadAllText(exitFile).AsSpan().TrimEnd('\n'), NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+                ? code
+                : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>制御 pipe を閉じた後の監視の停止の確認</summary>
     /// <param name="process">専用 group の監視 process</param>

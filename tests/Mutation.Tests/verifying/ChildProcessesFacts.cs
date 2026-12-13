@@ -45,7 +45,8 @@ public sealed class ChildProcessesFacts
         try
         {
             var marker = Path.Combine(directory.FullName, "child.stat");
-            var timeout = TimeSpan.FromSeconds(mode == "timeout" ? 2 : 10);
+            // 期限の場合も host が出力と marker を書き終えてから期限が来るよう、負荷の高い機械での起動の遅れより長く取る
+            var timeout = TimeSpan.FromSeconds(mode == "timeout" ? 15 : 60);
             var run = ChildProcesses.RunAsync(
                 ["/bin/sh", "-c", NativeHost, "native-host", marker, mode],
                 directory.FullName,
@@ -115,6 +116,48 @@ public sealed class ChildProcessesFacts
         }
         finally
         {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>監視の標準エラーを group の外の子孫が持ち続けても、監視が書いた root の終了コードを受け取ること</summary>
+    [Test]
+    public async Task Root_exit_code_is_read_while_an_escaped_descendant_holds_the_supervisor_output()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("mutation-escaped-holder-");
+        var marker = Path.Combine(directory.FullName, "holder.pid");
+        const string host = """
+            setsid sleep 60 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
+            printf '%s\n' "$!" > "$1"
+            exit 3
+            """;
+        try
+        {
+            var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, TimeSpan.FromSeconds(30), null, CancellationToken.None);
+
+            await Assert.That(exit.StartFailure).IsNull();
+            await Assert.That(exit.ExitCode).IsEqualTo(3);
+        }
+        finally
+        {
+            if (File.Exists(marker) && int.TryParse(await File.ReadAllTextAsync(marker), out var holder))
+            {
+                try
+                {
+                    using var escaped = System.Diagnostics.Process.GetProcessById(holder);
+                    escaped.Kill(entireProcessTree: true);
+                }
+                catch (ArgumentException)
+                {
+                    // 既に終わっている
+                }
+            }
+
             directory.Delete(recursive: true);
         }
     }
