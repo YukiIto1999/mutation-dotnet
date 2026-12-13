@@ -12,8 +12,18 @@ namespace Mutation.Application;
 /// </remarks>
 internal static partial class SourceFallback
 {
-    /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限</summary>
-    internal static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+    /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限の下限</summary>
+    private static readonly TimeSpan MinimumTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>子 process 一つの期限に取る、この走行の build の所要時間の倍数</summary>
+    /// <remarks>基準経路は対象とテストを写した作業領域で一から build するので、走行の build と同じ負荷のもとで同程度かかる</remarks>
+    private const int BuildMultiple = 3;
+
+    /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限。下限と、この走行の build の所要時間の倍数の大きい方</summary>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <returns>子 process 一つの期限</returns>
+    internal static TimeSpan Timeout(PipelineSession session) =>
+        session.BuildElapsed * BuildMultiple is var scaled && scaled > MinimumTimeout ? scaled : MinimumTimeout;
 
     /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
     public static async Task<TargetResult> CompleteAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact)
@@ -115,9 +125,9 @@ internal static partial class SourceFallback
         }
 
         var (output, diagnostics) = Placement(session, batch, "baseline");
-        var request = new ReferenceRequest(target.Request, [], null, output, null, [], Timeout, false)
+        var request = new ReferenceRequest(target.Request, [], null, output, null, [], Timeout(session), false)
         {
-            DiagnosticOutput = diagnostics, ObservedTests = observed,
+            DiagnosticOutput = diagnostics, ObservedTests = observed, ReferencedProjects = target.ReferencedProjects,
         };
         return new SourceCohort(engine, request, members, positions);
     }
@@ -140,12 +150,13 @@ internal static partial class SourceFallback
     private static ReferenceRequest Request(PipelineSession session, string batch, PreparedTarget target, Mutant mutant, string key, IReadOnlyList<TestCaseInfo> observed)
     {
         var (output, diagnostics) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
-        return new ReferenceRequest(target.Request, [], null, output, key, [], Timeout, false)
+        return new ReferenceRequest(target.Request, [], null, output, key, [], Timeout(session), false)
         {
             Operators = [mutant.OperatorName],
             SelectedDocument = mutant.FilePath,
             DiagnosticOutput = diagnostics,
             ObservedTests = observed,
+            ReferencedProjects = target.ReferencedProjects,
         };
     }
 

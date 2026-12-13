@@ -17,7 +17,11 @@ internal sealed record PipelineSession(
     Action<RunProgress> Progress,
     PhaseClock Clock,
     CancellationToken Cancellation
-);
+)
+{
+    /// <summary>この走行の全対象の build と特定にかかった時間。基準経路の子 process の期限の目安</summary>
+    public TimeSpan BuildElapsed { get; init; }
+}
 
 /// <summary>段階と全体の所要時間の計測</summary>
 public sealed class PhaseClock

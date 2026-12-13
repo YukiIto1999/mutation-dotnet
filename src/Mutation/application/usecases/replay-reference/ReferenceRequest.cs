@@ -5,7 +5,7 @@ namespace Mutation.Application;
 
 /// <summary>基準経路の一回の操作の入力</summary>
 /// <param name="Projects">元の対象とテストの project</param>
-/// <param name="Roots">複写する root の絶対 path。空なら対象 project を含む git の作業木の root</param>
+/// <param name="Roots">複写する root の絶対 path。空なら対象とテストと参照先の project を含む git の作業木の root</param>
 /// <param name="Scratch">作業 directory。不在なら一時 directory の下に作る</param>
 /// <param name="Output">報告を書く出力 directory</param>
 /// <param name="MutantKey">実行する単体変異の鍵。不在なら候補の一覧だけを書く</param>
@@ -26,6 +26,12 @@ public sealed record ReferenceRequest(
     /// <summary>一覧の作成や鍵の再現に用いる演算子の名前の列</summary>
     /// <remarks>未指定時は既定の演算子集合</remarks>
     public IReadOnlyList<string>? Operators { get; init; }
+
+    /// <summary>対象とテストが推移的に参照する project の絶対 path。作業領域の中に同じ相対の位置で写す</summary>
+    public IReadOnlyList<string> ReferencedProjects { get; init; } = [];
+
+    /// <summary>作業領域へ写す project。対象、テスト、参照先の順</summary>
+    internal IReadOnlyList<string> CopiedProjects => [Projects.ProjectPath, Projects.TestProjectPath, .. ReferencedProjects];
 
     /// <summary>集約走行で報告が参照しない中間物の置き場</summary>
     internal string? DiagnosticOutput { get; init; }

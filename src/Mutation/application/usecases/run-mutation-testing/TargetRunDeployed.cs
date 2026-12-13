@@ -58,7 +58,7 @@ internal sealed partial class TargetRun
         }
         var (output, diagnostics) = SourceFallback.Placement(session, $"source/{Guid.NewGuid():N}", "original");
         var run = await reference
-            .RunDeployedAsync(launch, diagnostics ?? output, diagnostics is null ? null : output, SourceFallback.Timeout, session.Cancellation)
+            .RunDeployedAsync(launch, diagnostics ?? output, diagnostics is null ? null : output, SourceFallback.Timeout(session), session.Cancellation)
             .ConfigureAwait(false);
         var baselineMs = session.Clock.EndPhase();
         if (session.Cancellation.IsCancellationRequested || run.Completion is NativeTestCompletion.Cancelled)

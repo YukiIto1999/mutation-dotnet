@@ -156,18 +156,25 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
     }
 
     /// <summary>root の既定値の解決と、root と project の path の検査</summary>
+    /// <remarks>既定の root は各 project を含む git の作業木の root で、別の root の中にある作業木は外側の root に含める</remarks>
     private static Result<string[], ReferenceFailure> ResolveRoots(IReadOnlyList<string> roots, IReadOnlyList<string> projects)
     {
         string[] requested = [.. roots.Select(Path.GetFullPath)];
         if (requested.Length == 0)
         {
-            var top = GitFiles.TopLevel(Path.GetDirectoryName(Path.GetFullPath(projects[0])) ?? ".");
-            if (top.IsFailed(out var failed, out var worktree))
+            var worktrees = new List<string>();
+            foreach (var project in projects)
             {
-                return failed;
+                var top = GitFiles.TopLevel(Path.GetDirectoryName(Path.GetFullPath(project)) ?? ".");
+                if (top.IsFailed(out var failed, out var worktree))
+                {
+                    return failed;
+                }
+
+                worktrees.Add(WorkspacePaths.Trimmed(worktree));
             }
 
-            requested = [worktree];
+            requested = [.. worktrees.Where(worktree => !worktrees.Any(other => other != worktree && WorkspacePaths.Contains(other, worktree)))];
         }
 
         var plain = requested.Select(WorkspacePaths.Trimmed).Distinct(StringComparer.Ordinal).ToArray();

@@ -83,7 +83,7 @@ public sealed class RunMutationTesting(
             return Result.Failed<PipelineFailure>(rejected);
         }
 
-        var session = new PipelineSession(request, layout, host, progress, clock, cancellation);
+        var session = new PipelineSession(request, layout, host, progress, clock, cancellation) { BuildElapsed = TimeSpan.FromMilliseconds(buildMs) };
         var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets)).ConfigureAwait(false);
         return Record(request, layout, outcomes, buildMs, clock);
     }

@@ -32,7 +32,7 @@ public sealed partial class ReplayReference
         var prepared = workspaces.Prepare(
             request.Roots,
             request.Scratch,
-            [request.Projects.ProjectPath, request.Projects.TestProjectPath]
+            request.CopiedProjects
         );
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -129,6 +129,7 @@ public sealed partial class ReplayReference
         member is { MutantKey: not null, SelectedDocument: not null, Operators.Count: 1, TestUids.Count: 0 }
         && member.Projects == request.Projects
         && member.Roots.SequenceEqual(request.Roots, StringComparer.Ordinal)
+        && member.ReferencedProjects.SequenceEqual(request.ReferencedProjects, StringComparer.Ordinal)
         && member.Scratch == request.Scratch
         && member.Timeout == request.Timeout;
 

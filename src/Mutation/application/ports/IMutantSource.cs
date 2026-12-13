@@ -40,6 +40,9 @@ public abstract record PreparedTarget(
     /// <summary>テスト assembly を生成した評価の起動方式</summary>
     internal NativeRunner? TestRunner { get; init; }
 
+    /// <summary>対象とテストが推移的に参照する project の絶対 path。基準経路の作業領域へ、これらを含む作業木も写す</summary>
+    public IReadOnlyList<string> ReferencedProjects { get; init; } = [];
+
     /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
     public CscInvocation? Subject { get; init; }
 
