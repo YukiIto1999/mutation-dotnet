@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# data source の列挙だけが通る変異と TUnit の class hook だけが通る変異を、5 基盤の strict と review で検出することを確かめる
+set -euo pipefail
+
+fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$fixture_dir/../../../.." && pwd)"
+output_root="${1:-$fixture_dir/.mutation-output}"
+cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
+mkdir -p "$output_root"
+
+# 変異の元の式と、それを検出するはずの基盤。class hook は TUnit だけが持つ
+expected() {
+  case "$1" in
+    Tunit) printf '%s\n' "1 + 2" "40 + 2" ;;
+    *) printf '%s\n' "1 + 2" ;;
+  esac
+}
+
+fail=0
+for framework in Mstest Nunit Xunit2 Xunit3 Tunit; do
+  for mode in strict review; do
+    out="$output_root/$framework-$mode"
+    extra=()
+    [ "$mode" = strict ] && extra=(--recheck)
+    dotnet "$cli" run \
+      --project "$fixture_dir/DataSource.Target/DataSource.Target.csproj" \
+      --test-project "$fixture_dir/DataSource.$framework.Tests/DataSource.$framework.Tests.csproj" \
+      --mode "$mode" "${extra[@]}" --operators BinaryOperatorMutator \
+      --output "$out" > "$out.log" 2>&1 || { echo "FAIL $framework $mode run"; tail -5 "$out.log"; fail=1; continue; }
+    while IFS= read -r original; do
+      found=$(jq -r --arg o "$original" \
+        '[.files[].mutants[] | select(.original == $o)] | map(if .status == "Killed" and (.killedBy | length) > 0 then "Killed" else .status end) | join(",")' \
+        "$out/reports/mutation-report.json")
+      [ "$found" = Killed ] || { echo "FAIL $framework $mode の $original の変異が検出されない ($found)"; fail=1; }
+    done < <(expected "$framework")
+  done
+done
+
+[ "$fail" = 0 ] && echo "ok   data source と class hook だけが通る変異を 5 基盤の strict と review で検出"
+exit "$fail"

@@ -73,6 +73,7 @@ let
     bash tests/e2e/medium/verification/verify-walk.sh
     bash tests/e2e/medium/packaging/verify-tool.sh
     bash tests/e2e/medium/frameworks/verify-frameworks.sh
+    bash tests/e2e/medium/data-source/verify-data-source.sh
     bash tests/e2e/medium/verification/verify-mtp-roster.sh
     bash tests/e2e/medium/verification/verify-mtp-deployment.sh
     bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
