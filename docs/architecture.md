@@ -307,6 +307,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 | `work/<対象名>/` | 対象ごとの `snapshot.json`、走行の間だけ残る追記の記録 `snapshot.verdicts.jsonl`、テスト実行体の成果物 |
 | `mutated/<対象名>/` | 変異 assembly と、失敗時の `failed-sources/` |
 | `since/work/<対象名>/`、`since/mutated/<対象名>/` | `--since` を指定した実行の保存と変異 assembly |
+| `selections/<鍵>/work/<対象名>/`、`selections/<鍵>/mutated/<対象名>/` | `--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods` を指定した実行の保存と変異 assembly。鍵はそれらの指定から求め、`--since` と併せると `since/selections/<鍵>/` に置く |
 | `reports/` | 対象をまたいで一つの `mutation-report.json`、`mutation-report.sarif`、`timings.json` |
 
 `--since` の実行は、全量の実行の保存と変異 assembly を上書きしないよう、`since/` の下に置く。

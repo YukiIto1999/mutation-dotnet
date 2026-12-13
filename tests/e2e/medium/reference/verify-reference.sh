@@ -170,7 +170,10 @@ jq -e --arg const "$const_key" --arg runtime "$runtime_key" --arg crash "$crash_
     length == 1 and (.[0].killedBy[0] as $id | $tests | any(.id == $id and (.name | endswith("ConsumerUsesInlinedConst")))))
 ' "$report" >/dev/null
 target=$(jq -er '.testFiles | keys | select(length == 1) | .[0]' "$report")
-snapshot="$output/hybrid/work/$target/snapshot.json"
+# 演算子を絞った走行の保存は、指定ごとの root(selections/<鍵>)に置かれる
+snapshots=("$output/hybrid"/selections/*/work/"$target"/snapshot.json)
+[[ ${#snapshots[@]} == 1 && -f "${snapshots[0]}" ]]
+snapshot=${snapshots[0]}
 jq -e --arg target "$target" --arg key "$const_key" --slurpfile report "$report" '
   [.files[].mutants[]] as $saved |
   [.tests[].id] as $ids |

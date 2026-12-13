@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Runs with `--mutate`, `--operators`, `--ignore-operators` or `--ignore-methods` keep their snapshot and mutated assemblies under `selections/<key>/` of the output directory, keyed by those options. Switching between option sets no longer overwrites the other run's snapshot, so `--with-baseline` reuses verdicts for each set.
 - A target for which no mutant was generated no longer runs its baseline tests; it is reported with no mutants and no test results.
 - `--validate-survivors` is rejected in strict mode: strict survivors are already certified by the walk or judged in a fresh process, and `--recheck` covers instability. Review keeps it.
 - Each mutant in `mutation-report.json` records `proof`: `walk`, `isolated`, `shared` (review's unproven shared worker), `probe`, `source`, `compiler`, `coverage` or `inherited`, naming how its verdict was established.

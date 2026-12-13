@@ -4,7 +4,7 @@ namespace Mutation.Application;
 
 /// <summary>出力 directory 配下の置き場の取り決め</summary>
 /// <param name="OutputDirectory">報告と中間物を置く root</param>
-/// <param name="Selection">対象ごとの中間物の置き場を、差分運用の実行と全量の実行で分けるための、変異対象の選別の指定</param>
+/// <param name="Selection">対象ごとの中間物の置き場を、差分運用の実行と全量の実行、および生成する変異を絞る指定ごとに分けるための、変異対象の選別の指定</param>
 public sealed record RunLayout(string OutputDirectory, MutationSelection Selection)
 {
     /// <summary>報告から、この一回の走行の worker 証跡を辿る相対 path</summary>
@@ -30,11 +30,18 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <returns>対象ごとに分かれた置き場の取り決め</returns>
     public TargetLayout For(string targetName) => new(TargetRoot, targetName);
 
-    /// <summary>対象ごとの中間物の root。差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root</summary>
+    /// <summary>対象ごとの中間物の root</summary>
+    /// <remarks>
+    /// 差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root に置く。
+    /// 生成する変異を絞る指定の実行も、指定ごとの root に置き、指定を切り替えるたびに互いの再利用を失わないようにする
+    /// </remarks>
     private string TargetRoot =>
         Checkpoint?.AttemptDirectory
         ?? ScratchDirectory
-        ?? (string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
+        ?? SelectionRoot(string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
+
+    private string SelectionRoot(string root) =>
+        Selection.GenerationKey is { } key ? Path.Combine(root, "selections", key) : root;
 }
 
 /// <summary>対象一件の置き場の取り決め</summary>
