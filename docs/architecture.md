@@ -3,7 +3,7 @@
 この文書は、mutation-dotnet の engine を変更する保守者が、作業の前に現在の仕組みを確かめるための説明である。
 正本は source と test であり、この文書は到達の入口と、source を一つずつ読んでも掴みにくい流れを示す。
 source を変える変更と同じ変更で、対応する節を直し、対応する source が無くなった節は取り除く。
-利用者向けの option と報告は README、検証入口は CONTRIBUTING、制約は [limitations.md](limitations.md)、測定の手順は [performance.md](performance.md)、標準からの逸脱は [exceptions.md](exceptions.md) にある。
+利用者向けの option と報告は README、検証入口は CONTRIBUTING、制約は [limitations.md](limitations.md)、測定の手順は [performance.md](performance.md) にある。
 以下の path は、特記がなければ `src/Mutation/` からの相対である。
 
 ## 実行の流れ

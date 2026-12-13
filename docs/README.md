@@ -13,8 +13,7 @@
 | [architecture.md](architecture.md) | engine を変更する保守者が、変更の前に理解する | 実行の流れ、変異の生成、検査の実行、継承、出力の配置、構造と依存方向。source と test の所在つき | engine が存在しなくなったとき |
 | [limitations.md](limitations.md) | 利用者と保守者が、結果を読むときと変更の前に確かめる | 現在の実装に残る制約と、実測していない項目 | 各項目は解消した変更で取り除き、全項目が無くなったとき |
 | [performance.md](performance.md) | 実行時間を測る保守者が、測定の作業中に参照する | 測定 script の手順、出力の場所、合成対象の設計 | `tests/performance/` が無くなったとき |
-| [exceptions.md](exceptions.md) | 標準との差を確かめる監査者と保守者 | 標準からの逸脱、理由、撤回条件 | 全ての撤回条件が成立したとき |
-| [conformance-baseline.json](conformance-baseline.json) | 標準への適合を監査する人 | 既存違反と抑止の対応 | 全ての違反を解消したとき |
+| [conformance-baseline.json](conformance-baseline.json) | 標準への適合を監査する人と、S3776 の抑止を加える保守者 | 取り込んだ標準の版、既存違反と抑止の対応 | S3776 の抑止の規則が無くなり、標準の版を記録しなくなったとき |
 
-conformance-baseline.json は、2026-10-01に記録された抑止の台帳であり、今回の文書整理による新たな適合検査の結果ではない。
-記録された revision や過去の検査結果を、現行標準への適合の証明として扱わない。
+conformance-baseline.json の版は、台帳の違反と逸脱を 2026-12-13 にその版の変更(1aa46e1 から)と照らした記録であり、全規律の適合監査の結果ではない。
+記録された版を、現行標準への適合の証明として扱わない。

@@ -1,7 +1,7 @@
 {
   "standard": "/home/nixos/environment/architecture-standard",
-  "checkedRevision": "1aa46e1",
-  "recordedAt": "2026-10-01",
-  "policy": "process/audit.md「確認点」と process/migration.md の順序 2 に従い、行は増やさず是正で単調に減らす。S3776 の抑止は、ここに記録した member の SuppressMessage(Justification に台帳の id)に限る",
+  "checkedRevision": "8262de7",
+  "recordedAt": "2026-12-13",
+  "policy": "architecture-standard の process/README.md の基線台帳の規律に従い、行は標準の取り込みの時点と、受入が台帳に無い既存の違反を報告した時点にだけ加え、是正したら除く。S3776 の抑止は、ここに記録した member の SuppressMessage(Justification に台帳の id)に限る",
   "violations": []
 }

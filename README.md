@@ -200,7 +200,7 @@ The architecture standard is at `/home/nixos/environment/architecture-standard`.
 Conformance is always judged against the current text of the standard.
 Application follows the four rules of application and the usage procedures in the standard's README.
 Decisions are recorded where they live: how in the code, what in the tests, why in commit subjects, and why-not in implementation comments next to the code that owns the decision.
-Deviations from the standard are in [docs/exceptions.md](docs/exceptions.md).
+When a deviation from the standard arises, it is recorded in `docs/exceptions.md` with its reason and withdrawal condition.
 
 ## License
 

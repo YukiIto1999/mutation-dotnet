@@ -276,7 +276,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 準拠の基準は、常に現在の標準本文である。
 適用は、標準の README の適用の4則と利用の手順に従う。
 決定の記録は、現在の実現方法をコード、振る舞いをテスト、変更の理由を commit の件名、採らなかった理由を判断を所有するコードの近くの実装コメントに置く。
-標準からの逸脱は [docs/exceptions.md](docs/exceptions.md) に記録する。
+標準からの逸脱が生じたときは、`docs/exceptions.md` に逸脱、理由、撤回条件を記録する。
 
 ## ライセンス
 
