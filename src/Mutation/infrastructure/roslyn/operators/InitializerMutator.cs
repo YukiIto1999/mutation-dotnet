@@ -55,8 +55,14 @@ public sealed class InitializerMutator : IMutationOperator
             InitializerExpressionSyntax => "array-declaration-initializer",
             BaseObjectCreationExpressionSyntax creation when removed is not null && !HasStableSchemataContext(creation) =>
                 "object-initializer-context",
+            CollectionExpressionSyntax collection when !KeepsSchemataBinding(model, collection, replacement) =>
+                "collection-expression-context",
             _ => null,
         };
+        if (sourceOnly == "collection-expression-context" && !InPlaceBinding.IsValid(model, expression, replacement))
+        {
+            yield break;
+        }
 
         yield return new MutationCandidate.ExpressionSwap(
             expression,
@@ -88,6 +94,24 @@ public sealed class InitializerMutator : IMutationOperator
     /// <returns>外側が一次元で長さの明示がなければ真</returns>
     private static bool HasInferredVectorLength(ArrayTypeSyntax type) =>
         type.RankSpecifiers is [{ Sizes: [OmittedArraySizeExpressionSyntax] }, ..];
+
+    /// <summary>三項化した collection 式が元の位置で同じ型に束縛されるかの判定</summary>
+    /// <param name="model">元の構文木の意味解析</param>
+    /// <param name="collection">元の collection 式</param>
+    /// <param name="replacement">要素を除いた collection 式</param>
+    /// <returns>schemata と同じ形の三項式が error なく元と同じ型になれば真</returns>
+    /// <remarks>型引数を推論する呼び出しの引数では、自然な型を持たない三項式が推論の手掛かりを消す</remarks>
+    private static bool KeepsSchemataBinding(SemanticModel model, CollectionExpressionSyntax collection, ExpressionSyntax replacement)
+    {
+        var woven = SyntaxFactory.ParenthesizedExpression(
+            SyntaxFactory.ConditionalExpression(
+                SyntaxFactory.ParseExpression("global::System.Object.Equals(null, null)"),
+                SyntaxFactory.ParenthesizedExpression(replacement),
+                SyntaxFactory.ParenthesizedExpression(collection.WithoutTrivia())
+            )
+        );
+        return InPlaceBinding.TryBindExpression(model, collection, woven, out var reason) && reason is null;
+    }
 
     /// <summary>三項化が外側の呼び出しやラムダの型推論に介入しない生成式の文脈</summary>
     /// <param name="creation">初期化子を含む生成式</param>

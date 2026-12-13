@@ -10,7 +10,7 @@ using static Mutation.Tests.Snippet;
 namespace Mutation.Tests;
 
 /// <summary>宣言側の配列初期化子とオブジェクト初期化子の除去の検査</summary>
-public sealed class InitializerRemovalFacts
+public sealed partial class InitializerRemovalFacts
 {
     /// <summary>構築引数の評価とコンストラクターと初期化子を区別する観測対象</summary>
     private const string ObjectSource = """

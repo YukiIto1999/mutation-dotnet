@@ -7,10 +7,12 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>compile error の位置から無効化すべき注入箇所を逆引きする解析</summary>
 public static class RollbackAnalysis
 {
-    /// <summary>error 位置を最内側から遡って最初に見つかる注入の目印の収集</summary>
+    /// <summary>error 位置を最内側から遡って最初に見つかる、まだ有効な注入の目印の収集</summary>
     /// <param name="errors">emit が返した error 診断の列</param>
+    /// <param name="disabledStatics">前の rollback で無効化済みの static 計装の鍵</param>
     /// <returns>無効化する変異の連番と static 計装の鍵</returns>
-    public static RollbackCulprits FindCulprits(IReadOnlyList<Diagnostic> errors)
+    /// <remarks>無効化済みの static 計装も目印は残るため、それを飛ばして内側の変異か包含 member へ帰属させる</remarks>
+    public static RollbackCulprits FindCulprits(IReadOnlyList<Diagnostic> errors, IReadOnlySet<string> disabledStatics)
     {
         var mutants = new HashSet<int>();
         var statics = new HashSet<string>();
@@ -22,14 +24,14 @@ public static class RollbackAnalysis
             }
 
             var node = tree.GetRoot().FindNode(location.SourceSpan, getInnermostNodeForTie: true);
-            Attribute(node, mutants, statics);
+            Attribute(node, disabledStatics, mutants, statics);
         }
 
         return new RollbackCulprits(mutants, statics);
     }
 
-    /// <summary>一つの error 位置の、最寄りの変異か static 計装への帰属</summary>
-    private static void Attribute(SyntaxNode node, HashSet<int> mutants, HashSet<string> statics)
+    /// <summary>一つの error 位置の、最寄りの変異か有効な static 計装への帰属</summary>
+    private static void Attribute(SyntaxNode node, IReadOnlySet<string> disabledStatics, HashSet<int> mutants, HashSet<string> statics)
     {
         foreach (var ancestor in node.AncestorsAndSelf())
         {
@@ -40,18 +42,18 @@ public static class RollbackAnalysis
                 return;
             }
 
-            if (StaticContextRewriter.KeyOf(ancestor) is { } key)
+            if (StaticContextRewriter.KeyOf(ancestor) is { } key && !disabledStatics.Contains(key))
             {
                 statics.Add(key);
                 return;
             }
         }
 
-        AttributeToEnclosingMember(node, mutants, statics);
+        AttributeToEnclosingMember(node, disabledStatics, mutants, statics);
     }
 
     /// <summary>目印が見つからないときの、包含 member 内の全注入への帰属</summary>
-    private static void AttributeToEnclosingMember(SyntaxNode node, HashSet<int> mutants, HashSet<string> statics)
+    private static void AttributeToEnclosingMember(SyntaxNode node, IReadOnlySet<string> disabledStatics, HashSet<int> mutants, HashSet<string> statics)
     {
         var member = node.AncestorsAndSelf().FirstOrDefault(n => n is MemberDeclarationSyntax);
         if (member is null)
@@ -67,7 +69,7 @@ public static class RollbackAnalysis
                 mutants.Add(id);
             }
 
-            if (StaticContextRewriter.KeyOf(descendant) is { } key)
+            if (StaticContextRewriter.KeyOf(descendant) is { } key && !disabledStatics.Contains(key))
             {
                 statics.Add(key);
             }

@@ -91,7 +91,7 @@ public static class SchemataCompiler
             }
 
             var errors = emitFailure.Failure;
-            var culprits = RollbackAnalysis.FindCulprits(errors);
+            var culprits = RollbackAnalysis.FindCulprits(errors, disabledStatics);
             if (culprits.IsEmpty)
             {
                 return Fallback(SchemataEmission.Render(errors), mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
