@@ -76,6 +76,7 @@ let
     bash tests/e2e/medium/data-source/verify-data-source.sh
     bash tests/e2e/medium/verification/verify-mtp-roster.sh
     bash tests/e2e/medium/verification/verify-mtp-deployment.sh
+    bash tests/e2e/medium/verification/verify-native-assets.sh
     bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
     bash tests/e2e/medium/reference/verify-reference.sh
     bash tests/e2e/medium/reference/verify-reference-uid.sh

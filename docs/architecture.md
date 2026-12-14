@@ -134,7 +134,9 @@ worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.
 worker はテスト assembly の基盤を `src/Mutation.Worker/hosts/HostSelection.cs` で判別し、`ITestHost` の実装を選ぶ。
 判別は `xunit.core.dll` があれば xunit v2、VSTest adapter があれば VSTest adapter、Microsoft.Testing.Platform の実行体なら Platform の順である。
 変異 assembly への差し替えは、worker が `AssemblyLoadContext.Default.Resolving` で対象 assembly の名前に変異版を返して行う。
-所在は `hosts/HostEnvironment.cs` である。
+他の依存は、テスト assembly の `AssemblyDependencyResolver` がテストの `.deps.json` から引き、`runtimes/<rid>` の managed 資産と、`ResolvingUnmanagedDll` での native 資産を含めてテスト本来の実行と同じ file を選ぶ。
+`.deps.json` が載せない assembly だけをテストの出力 directory の直下から探す。
+所在は `hosts/HostEnvironment.cs` で、`tests/e2e/medium/verification/verify-native-assets.sh` が固定する。
 
 | 基盤 | ホスト | 実行の形 |
 |---|---|---|

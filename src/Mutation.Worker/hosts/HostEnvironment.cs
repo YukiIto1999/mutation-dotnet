@@ -1,5 +1,6 @@
 using Mutation.Protocol;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 
 namespace Mutation.Worker;
@@ -16,6 +17,10 @@ public static class HostEnvironment
         Array.IndexOf(Environment.GetCommandLineArgs(), "--test-deployment") >= 0;
 
     /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う、変異 assembly の読み込み</summary>
+    /// <remarks>
+    /// worker は自分の deps.json で起動するので、テストの依存はテストの deps.json から引く。runtimes/&lt;rid&gt; の managed と native の資産を含め、
+    /// テスト本来の実行と同じ file を選ぶ。deps.json が載せない assembly だけをテストの directory の直下から探す
+    /// </remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
@@ -26,6 +31,7 @@ public static class HostEnvironment
         var mutatedPath = Path.Combine(mutatedDirectory, targetAssemblyName + ".dll");
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
         Environment.CurrentDirectory = testDirectory;
+        var dependencies = new AssemblyDependencyResolver(testAssembly);
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             if (string.Equals(name.Name, targetAssemblyName, StringComparison.OrdinalIgnoreCase))
@@ -33,9 +39,15 @@ public static class HostEnvironment
                 return context.LoadFromAssemblyPath(mutatedPath);
             }
 
+            if (dependencies.ResolveAssemblyToPath(name) is { } declared)
+            {
+                return context.LoadFromAssemblyPath(declared);
+            }
             var candidate = Path.Combine(testDirectory, name.Name + ".dll");
             return File.Exists(candidate) ? context.LoadFromAssemblyPath(candidate) : null;
         };
+        AssemblyLoadContext.Default.ResolvingUnmanagedDll += (_, name) =>
+            dependencies.ResolveUnmanagedDllToPath(name) is { } native ? NativeLibrary.Load(native) : IntPtr.Zero;
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(mutatedPath);
     }
 
