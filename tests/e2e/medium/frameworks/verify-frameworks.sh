@@ -8,19 +8,30 @@ output_root="${1:-$fixture_dir/.mutation-output}"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 mkdir -p "$output_root"
 
+# 証明付き共有実行を確かめる走行の回数の上限
+# 機が混んで直列の対照や walk の一歩が期限を超えると、製品は証明をあきらめて変異を新規 process に回す (判定は同じ)
+# その回り道は報告に理由を残さないので、どの回でも回るときだけ失敗にする。状態の変化のように決まって回る原因は全ての回で回る
+walk_attempts=3
+
 declare -A counts
 fail=0
 for framework in Nunit Mstest Tunit Xunit; do
   out="$output_root/$framework"
-  dotnet "$cli" run \
-    --project "$fixture_dir/Frameworks.Target/Frameworks.Target.csproj" \
-    --test-project "$fixture_dir/Frameworks.$framework.Tests/Frameworks.$framework.Tests.csproj" \
-    --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue; }
+  for attempt in $(seq "$walk_attempts"); do
+    # 前の回の保存から判定を継承すると証明の形が残らないので、毎回空の出力先から走らせる
+    rm -rf "$out"
+    dotnet "$cli" run \
+      --project "$fixture_dir/Frameworks.Target/Frameworks.Target.csproj" \
+      --test-project "$fixture_dir/Frameworks.$framework.Tests/Frameworks.$framework.Tests.csproj" \
+      --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue 2; }
+    # 実行した変異が新規 process に回らないこと。TUnit は engine が書き換える登録の型を状態に含めると全て回る
+    isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
+    [ "$isolated" != 0 ] || break
+    echo "$framework の実行した変異のうち $isolated 件が証明付き共有実行で判定されていない ($attempt/$walk_attempts 回目)"
+  done
   counts[$framework]=$(jq -c '{m:.counters.mutants,k:(.counters.byStatus.Killed//0),s:(.counters.byStatus.Survived//0),n:(.counters.byStatus.NoCoverage//0),c:(.counters.byStatus.CompileError//0)}' "$out/reports/timings.json")
   echo "$framework: ${counts[$framework]}"
-  # 実行した変異が新規 process に回らないこと。TUnit は engine が書き換える登録の型を状態に含めると全て回る
-  isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
-  [ "$isolated" = 0 ] || { echo "FAIL $framework の実行した変異のうち $isolated 件が証明付き共有実行で判定されていない"; fail=1; }
+  [ "$isolated" = 0 ] || { echo "FAIL $framework の実行した変異のうち $isolated 件が、$walk_attempts 回とも証明付き共有実行で判定されていない"; fail=1; }
 done
 
 [ "$fail" = 0 ] || exit 1
