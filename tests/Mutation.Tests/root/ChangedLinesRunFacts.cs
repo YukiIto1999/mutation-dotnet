@@ -7,6 +7,9 @@ namespace Mutation.Tests;
 
 public sealed partial class ChangedLinesGateFacts
 {
+    /// <summary>競合で未判定の変異が残る全量の実行を走らせ直す上限の回数</summary>
+    private const int ContentionPatience = 5;
+
     /// <summary>変更行を生成で選ぶ場合もファイル単位の既定と報告の判定を保つこと</summary>
     [Test, Category(Tiers.Medium)]
     public async Task Run_generates_only_changed_line_mutants_and_retains_the_gate()
@@ -61,6 +64,14 @@ public sealed partial class ChangedLinesGateFacts
         var baseRef = await CommitFixtureAsync(repo);
         var whole = new RunRequest([FixtureTarget(repo)], new MutationSelection([], null, false, [], []), new ExecutionSettings(2, false, false, false, VerificationMode.Review), repo.PathOf("out/shared"), true);
         var first = await RunAsync(whole);
+        // 機が混んで変異のない対照の実行が予算に収まらないと、競合で未判定の変異が残り、その保存は完全一致の再利用に使えない (製品の設計)
+        // 再利用を確かめる前提として、判定を継承しながら同じ全量の実行を、競合で未判定の変異が無くなるまで続ける
+        for (var attempt = 0; Contended(first) > 0 && attempt < ContentionPatience; attempt++)
+        {
+            first = await RunAsync(whole);
+        }
+
+        await Assert.That(first.Completed.Single().Verdicts.Values.OfType<MutantVerdict.Unjudged>()).IsEmpty();
         await RunAsync(whole with { Selection = whole.Selection with { SinceRef = baseRef } });
         await RunAsync(whole with { Selection = whole.Selection with { SinceRef = baseRef, ChangedLinesOnly = true } });
 
@@ -186,6 +197,10 @@ public sealed partial class ChangedLinesGateFacts
 
         await repo.WriteAsync(".gitignore", "bin/\nobj/\nout/\n");
     }
+
+    /// <summary>競合で未判定になった変異の件数</summary>
+    private static int Contended(MutationRunResult result) =>
+        result.Completed.Sum(target => target.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.ContendedTimeout }));
 
     /// <summary>関係の名前の並び</summary>
     private static string[] RelationNames(IReadOnlyList<ImpactReason> reasons) =>
