@@ -180,7 +180,7 @@ public sealed class TestingOrchestratorTimeoutFacts
             ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived())
         );
 
-        var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
+        var execution = await run.ExecuteAsync(Roster, ResidentWithBudget(1, CompletingBudgetMs, 0));
 
         await Assert.That(execution.Calls.Single(call => call.MutantId == ControlId).AllFailures).IsTrue();
     }
