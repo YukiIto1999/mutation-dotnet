@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# テストの deps.json が載せる package の RID 別資産(runtimes/<rid>/native の native library と runtimes/<rid>/lib の managed assembly)を、
+# worker が自分の deps.json で起動しても、テスト本来の実行と同じく解決して基準のテストを通すことの検査
+set -euo pipefail
+if [[ $(uname -s) != Linux ]]; then
+    echo 'skip: the fixture copies a Linux native library of the runtime'
+    exit 0
+fi
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
+cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
+root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+out=$(realpath -m "${1:-$root/output}")
+rid=$(dotnet --info | awk '$1 == "RID:" {print $2; exit}')
+runtime=$(dotnet --list-runtimes | awk '$1 == "Microsoft.NETCore.App" && $2 ~ /^10\./ {gsub(/\[|\]/, "", $3); print $3 "/" $2; exit}')
+test -n "$rid" && test -f "$runtime/libSystem.Native.so"
+mkdir -p "$root/Asset/Rid" "$root/Target" "$root/Tests" "$root/feed" "$out"
+git -C "$root" init -q; printf 'bin/\nobj/\npackages/\nfeed/\n' >"$root/.gitignore"
+
+# 名前を変えた runtime の native library を、package の native 資産とする。テストの directory の直下にも runtime の directory にも無い名前になる
+cp "$runtime/libSystem.Native.so" "$root/Asset/libFixtureNativeLib.so"
+# fixture の package は走行ごとの置き場へ展開し、前の走行の展開を使わない。テスト基盤の package は既定の置き場から読む
+cat >"$root/nuget.config" <<XML
+<configuration>
+  <config><add key="globalPackagesFolder" value="$root/packages" /></config>
+  <fallbackPackageFolders><add key="shared" value="${NUGET_PACKAGES:-$HOME/.nuget/packages}" /></fallbackPackageFolders>
+  <packageSources><add key="fixture" value="$root/feed" /></packageSources>
+</configuration>
+XML
+# 同じ名前の assembly を、portable の lib と RID 別の runtimes/<rid>/lib に置く。portable の版を読めば失敗する
+cat >"$root/Asset/Asset.csproj" <<XML
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><AssemblyName>FixtureNative</AssemblyName><PackageId>Mutation.Fixture.NativeAsset</PackageId>
+    <Version>1.0.0</Version><NoWarn>\$(NoWarn);NU5100;NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Rid/**" />
+    <None Include="Rid/bin/FixtureNative.dll" Pack="true" PackagePath="runtimes/$rid/lib/net10.0/" />
+    <None Include="libFixtureNativeLib.so" Pack="true" PackagePath="runtimes/$rid/native/" />
+  </ItemGroup>
+</Project>
+XML
+printf 'public static class NativeProcess { public static int Id() => throw new System.PlatformNotSupportedException("the portable FixtureNative ran instead of the runtime-specific one"); }\n' >"$root/Asset/NativeProcess.cs"
+printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>FixtureNative</AssemblyName></PropertyGroup></Project>\n' >"$root/Asset/Rid/Rid.csproj"
+cat >"$root/Asset/Rid/NativeProcess.cs" <<'CS'
+using System.Runtime.InteropServices;
+
+public static class NativeProcess
+{
+    [DllImport("FixtureNativeLib", EntryPoint = "SystemNative_GetPid")]
+    private static extern int GetPid();
+
+    public static int Id() => GetPid();
+}
+CS
+dotnet build "$root/Asset/Rid/Rid.csproj" -o "$root/Asset/Rid/bin" --nologo -v q
+dotnet pack "$root/Asset/Asset.csproj" -o "$root/feed" --nologo -v q
+
+printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n' >"$root/Target/Calc.csproj"
+printf 'public static class Calc { public static int Add(int a, int b) => a + b; }\n' >"$root/Target/Calc.cs"
+cat >"$root/Tests/Checks.csproj" <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><NuGetAudit>false</NuGetAudit></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="Mutation.Fixture.NativeAsset" Version="1.0.0" />
+    <ProjectReference Include="../Target/Calc.csproj" />
+  </ItemGroup>
+</Project>
+XML
+cat >"$root/Tests/NativeAssetTests.cs" <<'CS'
+using System.Runtime.InteropServices;
+using Xunit;
+
+public static class PackagedLibrary
+{
+    [DllImport("FixtureNativeLib", EntryPoint = "SystemNative_GetPid")]
+    public static extern int GetPid();
+}
+
+public class NativeAssetTests
+{
+    [Fact]
+    public void Native_asset_loads() => Assert.Equal(System.Environment.ProcessId + 1, Calc.Add(PackagedLibrary.GetPid(), 1));
+
+    [Fact]
+    public void Runtime_specific_assembly_loads() => Assert.Equal(System.Environment.ProcessId + 1, Calc.Add(NativeProcess.Id(), 1));
+}
+CS
+# 元のテストが本来の実行で通ることを先に確かめ、worker の側だけの失敗を検査する
+dotnet test "$root/Tests/Checks.csproj" --nologo -v q
+dotnet "$cli" run --project "$root/Target/Calc.csproj" --test-project "$root/Tests/Checks.csproj" --mutate Calc.cs --operators BinaryOperatorMutator --output "$out/run"
+jq -e '.run.complete and ([.testFiles[].tests[]] | length == 2) and ([.files[].mutants[]] | length == 1 and .[0].status == "Killed" and (.[0].killedBy | length) >= 1)' "$out/run/reports/mutation-report.json" >/dev/null \
+    || { jq '{tests: [.testFiles[].tests[]], mutants: [.files[].mutants[] | {status, killedBy, coveredBy}], run: .run}' "$out/run/reports/mutation-report.json" >&2; exit 1; }
+echo 'ok: the worker resolved the native and runtime-specific assets the test deps.json declares, so the baseline passed and the edit was killed'

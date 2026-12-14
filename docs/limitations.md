@@ -41,7 +41,8 @@ README の制約事項に加えて、source から確かめられるものを置
   Linux の [parent-death signal](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) は起動元のスレッドに結び付くため、通常の thread pool に起動を任せると CLI が生きていても worker が強制終了され得る。
   テストを実行するのは専用スレッドでなく、従来どおり別プロセスである。
 - この指定がない場合や `review` では worker 自身の `.deps.json` を使う。
-  その場合にテストが `TRUSTED_PLATFORM_ASSEMBLIES` を列挙すると、テスト自身の依存が欠けることがある。
+  テストの依存は、読み込みの時点でテストの `.deps.json` から解決する(package の `runtimes/<rid>` の native と managed の資産を含む)。
+  ただし、テストが `TRUSTED_PLATFORM_ASSEMBLIES` を列挙すると、テスト自身の依存が欠けることがある。
   テストの中で Roslyn のメタデータ参照を組み立てる自己テストでは、この差で元版の対照が失敗する。
   起動引数は `Mutation/infrastructure/workers/WorkerProcessStart.cs` で決める。
 - 変異を一件も生成しなかった対象でも、baseline のテストを全件実行する。
