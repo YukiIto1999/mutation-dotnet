@@ -7,6 +7,7 @@ repo_root="$(cd "$script_dir/../../../.." && pwd)"
 output_root="${1:-$script_dir/.mutation-output}"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 verification="$repo_root/tests/e2e/medium/verification"
+source "$repo_root/tests/e2e/medium/contention.sh"
 frameworks="$repo_root/tests/e2e/medium/frameworks"
 mkdir -p "$output_root"
 
@@ -38,8 +39,17 @@ incomplete() {
 # 名前と対象と test project と、期待する終了コード(既定 0)での --detection-matrix の走行
 run_matrix() {
   local name="$1" project="$2" test_project="$3" expected_exit="${4:-0}" status=0
-  dotnet "$cli" run --project "$project" --test-project "$test_project" \
-    --detection-matrix --concurrency 2 --output "$output_root/$name" > "$output_root/$name.log" 2>&1 || status=$?
+  matrix_once() {
+    dotnet "$cli" run --project "$project" --test-project "$test_project" \
+      --detection-matrix --concurrency 2 --output "$output_root/$name" > "$output_root/$name.log" 2>&1
+  }
+  matrix_once || status=$?
+  # 検出行列の走行は判定を継承しないので、競合で未判定の変異があれば全体を走らせ直す
+  if [ "$status" = 3 ]; then
+    contention_status=$status
+    settle_contended "$output_root/$name" matrix_once || { fail=1; return 1; }
+    status=$contention_status
+  fi
   [ "$status" = "$expected_exit" ] \
     || { echo "FAIL $name run exit=$status expected=$expected_exit"; tail -5 "$output_root/$name.log"; fail=1; return 1; }
 }

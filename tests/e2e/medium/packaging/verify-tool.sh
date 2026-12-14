@@ -6,6 +6,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../../.." && pwd)"
 fixture_source="$repo_root/tests/e2e/medium/verification"
+source "$repo_root/tests/e2e/medium/contention.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -93,10 +94,18 @@ check "test assemblies"            0 "$(find "$tool_root" \( -name 'Mutation.Tes
 
 # 導入した tool の実行。worker の path も host も渡さない
 output_dir="$work/output"
-(cd "$work" && dotnet mutation run \
-  --project "$work/fixture/Fixture.Target/Fixture.Target.csproj" \
-  --test-project "$work/fixture/Fixture.Target.Tests/Fixture.Target.Tests.csproj" \
-  --output "$output_dir")
+# shellcheck disable=SC2120 # 走らせ直しで settle_contended が引数を渡す
+run_tool() {
+  (cd "$work" && dotnet mutation run \
+    --project "$work/fixture/Fixture.Target/Fixture.Target.csproj" \
+    --test-project "$work/fixture/Fixture.Target.Tests/Fixture.Target.Tests.csproj" \
+    --output "$output_dir" "$@")
+}
+status=0
+run_tool || status=$?
+[ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
+# 走らせ直しは確定した判定を継承し、競合で未判定の変異だけを判定する
+settle_contended "$output_dir" run_tool --with-baseline
 
 timings="$output_dir/reports/timings.json"
 check "mutants total"   19 "$(jq '.counters.mutants' "$timings")"
@@ -105,5 +114,6 @@ check "Survived"         1 "$(jq '.counters.byStatus.Survived // 0' "$timings")"
 check "NoCoverage"       1 "$(jq '.counters.byStatus.NoCoverage // 0' "$timings")"
 check "Timeout"          2 "$(jq '.counters.byStatus.Timeout // 0' "$timings")"
 check "CompileError"     0 "$(jq '.counters.byStatus.CompileError // 0' "$timings")"
+check "Pending"          0 "$(jq '.counters.byStatus.Pending // 0' "$timings")"
 
 exit "$fail"

@@ -4,6 +4,7 @@ set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$fixture_dir/../../../.." && pwd)"
+source "$fixture_dir/../contention.sh"
 output_dir="${1:-$fixture_dir/.mutation-output}"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
@@ -11,10 +12,18 @@ cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 # Nix の runtime は既定の探索先に無いので、導入済みの .NET 10 の所在を apphost へ渡す。
 runtime="$(dotnet --list-runtimes | awk '$1 == "Microsoft.NETCore.App" && $2 ~ /^10\./ {gsub(/\[|\]/, "", $3); print $3 "/../.."; exit}')"
 test -n "$runtime"
-env -u DOTNET_HOST_PATH DOTNET_ROOT="$(realpath "$runtime")" "${cli%.dll}" run \
-  --project "$fixture_dir/Fixture.Target/Fixture.Target.csproj" \
-  --test-project "$fixture_dir/Fixture.Target.Tests/Fixture.Target.Tests.csproj" \
-  --output "$output_dir"
+# shellcheck disable=SC2120 # 走らせ直しで settle_contended が引数を渡す
+run_fixture() {
+  env -u DOTNET_HOST_PATH DOTNET_ROOT="$(realpath "$runtime")" "${cli%.dll}" run \
+    --project "$fixture_dir/Fixture.Target/Fixture.Target.csproj" \
+    --test-project "$fixture_dir/Fixture.Target.Tests/Fixture.Target.Tests.csproj" \
+    --output "$output_dir" "$@"
+}
+status=0
+run_fixture || status=$?
+[ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
+# 走らせ直しは確定した判定を継承し、競合で未判定の変異だけを判定する
+settle_contended "$output_dir" run_fixture --with-baseline
 
 report="$output_dir/reports/mutation-report.json"
 timings="$output_dir/reports/timings.json"
