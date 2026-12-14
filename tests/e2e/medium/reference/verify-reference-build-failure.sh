@@ -7,6 +7,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 output=$(realpath -m "${1:-$here/.mutation-output/build-failure}")
+# 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
+child_timeout=1800
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir -p "$output" "$fixture"/{Target,Tests}
@@ -79,7 +81,7 @@ invoke() {
   mkdir -p "$out"
   local status=0
   dotnet "$cli" reference --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
-    --timeout 120 --output "$out" "$@" > "$out/stdout" 2> "$out/stderr" || status=$?
+    --timeout "$child_timeout" --output "$out" "$@" > "$out/stdout" 2> "$out/stderr" || status=$?
   echo "$status" > "$out/exit"
   if [[ "$status" != "$expected" ]]; then
     tail -n 20 -- "$out/"{stdout,stderr}
