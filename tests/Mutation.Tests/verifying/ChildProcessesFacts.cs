@@ -12,7 +12,7 @@ public sealed class ChildProcessesFacts
     /// <summary>標準出力を手放した長寿命の子を残せる native host</summary>
     private const string NativeHost = """
         command -v sleep >/dev/null || exit 125
-        sleep 30 </dev/null >/dev/null 2>&1 &
+        sleep 600 </dev/null >/dev/null 2>&1 &
         child=$!
         IFS= read -r stat <"/proc/$child/stat" || exit 125
         printf '%s\n' 'host stdout'
@@ -45,8 +45,8 @@ public sealed class ChildProcessesFacts
         try
         {
             var marker = Path.Combine(directory.FullName, "child.stat");
-            // 期限の場合も host が出力と marker を書き終えてから期限が来るよう、負荷の高い機械での起動の遅れより長く取る
-            var timeout = TimeSpan.FromSeconds(mode == "timeout" ? 15 : 60);
+            // 期限の場合も host が出力と marker を書き終えてから期限が来るよう、負荷の高い機械での起動の遅れより長く取る。子の sleep はそれより長い
+            var timeout = TimeSpan.FromSeconds(mode == "timeout" ? 60 : 300);
             var run = ChildProcesses.RunAsync(
                 ["/bin/sh", "-c", NativeHost, "native-host", marker, mode],
                 directory.FullName,
@@ -177,7 +177,8 @@ public sealed class ChildProcessesFacts
         }
 
         var script = $"i=0; while [ $i -lt {wanted} ]; do echo \"wanted $i\"; i=$((i+1)); done; i=0; while [ $i -lt {noise} ]; do echo noise-noise-noise-noise; i=$((i+1)); done";
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), TimeSpan.FromSeconds(30), null, CancellationToken.None,
+        // 期限はこの検査の対象でない。負荷の高い機械での起動と出力の遅れで切れないよう長く取る。子が終われば待たない
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), TimeSpan.FromMinutes(10), null, CancellationToken.None,
             line => line.StartsWith("wanted ", StringComparison.Ordinal));
 
         await Assert.That(exit.ExitCode).IsEqualTo(0);
