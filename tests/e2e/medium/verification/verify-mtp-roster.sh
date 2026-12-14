@@ -6,6 +6,28 @@ frameworks="$repo/tests/e2e/medium/frameworks"
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 out=$(realpath -m "${1:-$root/out}")
+source "$repo/tests/e2e/medium/contention.sh"
+
+# 一回の走行。走らせ直しでも痕跡を数え直せるよう、前の回の痕跡を消して始める
+# $@: Frameworks.Target と TUnit の test project に足す引数
+roster_once() {
+  rm -rf "${ROSTER_TRACE:?}"; mkdir -p "$ROSTER_TRACE"
+  dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
+    --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" "$@"
+}
+
+# 競合で未判定の変異が残る間は走らせ直す走行。終了コードを rc に置く
+# 照合する走行は判定を継承しないので、全体を走らせ直す
+# $1: 出力 directory、$2 以降: roster_once へ渡す引数
+roster_run() {
+  local output=$1; shift
+  rc=0; roster_once "$@" --output "$output" || rc=$?
+  if [[ $rc == 3 ]]; then
+    contention_status=$rc
+    settle_contended "$output" roster_once "$@" --output "$output"
+    rc=$contention_status
+  fi
+}
 cp "$frameworks/Directory.Build.props" "$root/"
 printf 'bin/\nobj/\n' >"$root/.gitignore"
 git -C "$root" init -q
@@ -33,9 +55,7 @@ CS
 for mode in matrix first-failure; do
   args=(); [[ $mode != matrix ]] || args+=(--detection-matrix)
   export ROSTER_TRACE="$root/trace-$mode"
-  rc=0; dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
-    --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
-    --mode strict "${args[@]}" --output "$out/$mode" || rc=$?
+  roster_run "$out/$mode" --ignore-operators MethodBodyNullifier --mode strict "${args[@]}"
   [[ $rc == 3 ]]
   report="$out/$mode/reports/mutation-report.json"
   jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Pending" and (.[0].statusReason | contains("roster"))' "$report" >/dev/null
@@ -56,15 +76,13 @@ public class Suite {
     [Test, Explicit] public async Task Requested_by_uid() => await Assert.That(Calc.Limit(3, 1)).IsEqualTo(4);
 }
 CS
-dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
-  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
-  --mode strict --detection-matrix --output "$out/explicit"
+roster_run "$out/explicit" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
+[[ $rc == 0 ]]
 jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].testsCompleted==1 and .[0].matrixComplete' \
   "$out/explicit/reports/mutation-report.json" >/dev/null
 echo 'ok: a suite requiring explicit UID selection retained its control and complete matrix'
 
 export ROSTER_TRACE="$root/trace-mixed"
-mkdir "$ROSTER_TRACE"
 cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
 public class Suite {
     public static void Seen(string which) => File.AppendAllText(Path.Combine(Environment.GetEnvironmentVariable("ROSTER_TRACE")!, Environment.ProcessId.ToString()), which + "\n");
@@ -75,9 +93,8 @@ public class Deliberate {
     [Test] public async Task Only_killer() { Suite.Seen("explicit"); await Assert.That(Calc.Limit(3, 1)).IsEqualTo(4); }
 }
 CS
-dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
-  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
-  --mode strict --detection-matrix --output "$out/mixed"
+roster_run "$out/mixed" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
+[[ $rc == 0 ]]
 jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].testsCompleted==2 and .[0].matrixComplete and (.[0].killedBy | length==1)' \
   "$out/mixed/reports/mutation-report.json" >/dev/null
 traces=("$ROSTER_TRACE/"*)
@@ -96,14 +113,17 @@ public class Suite {
 }
 CS
 export ROSTER_TRACE="$root/trace-killer"
-dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
-  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
-  --mode strict --output "$out/killer"
-jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].proof=="walk" and (.[0].killedBy | length==1)' \
-  "$out/killer/reports/mutation-report.json" >/dev/null
+roster_run "$out/killer" --ignore-operators MethodBodyNullifier --mode strict
 # The serial walk control and the walk worker each add a worker and its discovery child. The walk worker judges the
 # mutant, so the mutant adds neither a worker nor a discovery.
-scans=("$ROSTER_TRACE/scanned/"*); [[ ${#scans[@]} == 7 ]]
+scans=("$ROSTER_TRACE/scanned/"*)
+if [[ $rc != 0 ]] || ! jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].proof=="walk" and (.[0].killedBy | length==1)' \
+  "$out/killer/reports/mutation-report.json" >/dev/null || [[ ${#scans[@]} != 7 ]]; then
+  echo "FAIL first-failure killer: exit $rc (expected 0), data source scans ${#scans[@]} (expected 7)"
+  jq -c '[.files[].mutants[] | {status, proof, statusReason, killedBy}]' "$out/killer/reports/mutation-report.json"
+  jq -c '{counters, mutants}' "$out/killer/reports/timings.json"
+  exit 1
+fi
 echo 'ok: first-failure used the pre-filter roster and attributed the actual failure without a separate mutant discovery'
 
 cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
@@ -117,9 +137,7 @@ public class Suite {
     }
 }
 CS
-rc=0; dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
-  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --ignore-operators MethodBodyNullifier \
-  --mode strict --detection-matrix --output "$out/interrupted" || rc=$?
+roster_run "$out/interrupted" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
 [[ $rc == 3 ]]
 jq -e '
   ([.testFiles[].tests[]] | INDEX(.id)) as $tests |
@@ -152,9 +170,8 @@ public class Suite {
     }
 }
 CS
-dotnet "$cli" run --project "$root/Frameworks.Target/Frameworks.Target.csproj" \
-  --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" --operators LiteralMutator \
-  --mode review --concurrency 1 --detection-matrix --output "$out/context"
+roster_run "$out/context" --operators LiteralMutator --mode review --concurrency 1 --detection-matrix
+[[ $rc == 0 ]]
 jq -e '
   ([.testFiles[].tests[]] | INDEX(.id)) as $tests |
   [.files[].mutants[] | {line:.location.start.line, status, planned:(.plannedTestIds | length),
