@@ -6,7 +6,7 @@ using TUnit.Core;
 namespace Mutation.Tests;
 
 /// <summary>timeout の対照実行の障害を検出や競合と区別する検査</summary>
-/// <remarks>応える対照の実行の成否を、数百 ms のプロセス間通信が間に合うかどうかで決めないよう、実時間に余裕のある予算を使う</remarks>
+/// <remarks>応える対照の実行の成否を、負荷の高い機でプロセス間通信が間に合うかどうかで決めないよう、実時間に余裕のある予算を使う</remarks>
 [NotInParallel]
 public sealed class TestingOrchestratorControlFailureFacts
 {
@@ -14,7 +14,8 @@ public sealed class TestingOrchestratorControlFailureFacts
     private const string AddTest = "Calc.Add";
 
     /// <summary>変異の実行時間予算。応えない台本の実行はこの期限で殺され、応える対照の実行はこの期限に余裕を持って収まる</summary>
-    private const double BudgetMs = 3_000;
+    /// <remarks>応える実行がこの期限に収まるかは検査の対象でないので、load average が数百の機で応答の往復が止まっても届く上限にする</remarks>
+    private const double BudgetMs = 20_000;
 
     /// <summary>変異のない対照の run を指す連番</summary>
     private const int ControlId = -1;

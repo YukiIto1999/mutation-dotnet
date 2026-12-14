@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>実行時間の期限を超えた変異を、検出と競合による遅れに分ける境界の検査</summary>
 /// <remarks>
 /// 応えない worker は実際の期限で終了させる。競合を起こす台本だけ、対照の待ち時間より小さな予算を使う
-/// 正常な対照や再実行の成否を、数百 ms のプロセス間通信が間に合うかどうかで決めない
+/// 正常な対照や再実行の成否を、プロセス間通信が負荷の高い機で間に合うかどうかで決めない
 /// </remarks>
 [NotInParallel]
 public sealed class TestingOrchestratorTimeoutFacts
@@ -21,7 +21,8 @@ public sealed class TestingOrchestratorTimeoutFacts
     private const double BudgetMs = 300;
 
     /// <summary>正常な対照と再実行に使う実時間の予算。無応答の台本には同じ期限が実際に適用される</summary>
-    private const double CompletingBudgetMs = 3_000;
+    /// <remarks>応える実行がこの期限に収まるかは検査の対象でないので、load average が数百の機で応答の往復が止まっても届く上限にする</remarks>
+    private const double CompletingBudgetMs = 20_000;
 
     /// <summary>変異のない対照の run を指す連番</summary>
     private const int ControlId = -1;
@@ -34,6 +35,9 @@ public sealed class TestingOrchestratorTimeoutFacts
 
     /// <summary>猶予を持たず、予算がそのまま期限になる設定</summary>
     private static readonly RunDeadlines BudgetOnly = new(TimeSpan.Zero);
+
+    /// <summary>予算を超えて遅い対照の応答も、負荷の高い機で期限までに届く猶予の設定</summary>
+    private static readonly RunDeadlines AnsweringGrace = new(TimeSpan.FromMilliseconds(CompletingBudgetMs));
 
     /// <summary>期限を超えても、変異のない対照の実行が予算に収まり、再実行も同じく期限を超えれば、検出に数える timeout になること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -70,7 +74,7 @@ public sealed class TestingOrchestratorTimeoutFacts
                 [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
                 [ScriptedWorkerRun.IsolatedKey(ControlId)] = 600,
             },
-            RunDeadlines.Standard,
+            AnsweringGrace,
             ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
             ScriptedWorkerRun.IsolatedAnswer(1, Killed())
         );
