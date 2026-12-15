@@ -10,11 +10,13 @@ public interface IReferenceWorkspaces
     /// <param name="roots">複写する root の絶対 path。空なら対象 project を含む git の作業木の root</param>
     /// <param name="scratch">作業 directory。存在してはならない。不在なら一時 directory の下に新しく作る</param>
     /// <param name="projects">root の中にあるべき project の絶対 path</param>
+    /// <param name="omissions">再生成の根拠なしに省くと利用者が宣言した無視対象</param>
     /// <returns>作業領域の配置か、複写の前提を満たさない失敗</returns>
     Result<ReferenceLayout, ReferenceFailure> Prepare(
         IReadOnlyList<string> roots,
         string? scratch,
-        IReadOnlyList<string> projects
+        IReadOnlyList<string> projects,
+        IgnoredOmissions omissions
     );
 
     /// <summary>作業領域を消して原本から写し直す</summary>

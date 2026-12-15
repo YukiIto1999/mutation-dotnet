@@ -23,6 +23,9 @@ public sealed record ReferenceLayout(
     /// <value>全体が無視された directory を含む照合対象</value>
     public IReadOnlyList<string> IgnoredPaths { get; init; } = [];
 
+    /// <summary>再生成の根拠なしに省くと利用者が宣言した無視対象</summary>
+    public IgnoredOmissions Omissions { get; init; } = IgnoredOmissions.None;
+
     /// <summary>元の path の作業領域での path</summary>
     /// <param name="original">元の root の中の絶対 path</param>
     /// <returns>作業領域での絶対 path</returns>

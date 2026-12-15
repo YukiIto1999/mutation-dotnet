@@ -98,6 +98,7 @@ public sealed partial class ReferenceReports : IReferenceReports
             configuration = projects.Configuration,
             framework = projects.TargetFramework,
             roots = layout.Roots,
+            omittedIgnored = layout.Omissions.Patterns,
             copiedFiles = layout.Files.Count,
             copiedLinks = layout.Links.Count,
         };

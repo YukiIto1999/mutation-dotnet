@@ -228,6 +228,12 @@ printf 'fixture\n' > "$fixture/Tests/Data/fixture.txt"
 invoke ignored-source 1 --mutant "$unused_key"
 grep -Fq "(inputs): Git の無視対象 'Tests/Data'" "$output/ignored-source/stderr"
 [[ ! -e "$output/ignored-source/reference/result.json" ]]
+# 宣言は確かめず利用者の申告として省くので、OptionalFixture が読む fixture を省いた写しでは Unused の変異が生存する。
+(cd "$fixture" && invoke ignored-source-declared 2 --mutant "$unused_key" --omit-ignored Tests/Data)
+jq -e --arg data "$(cd "$fixture" && pwd -P)/Tests/Data" '.verdict.status == "Survived" and .target.omittedIgnored == [$data]' \
+  "$output/ignored-source-declared/reference/result.json" >/dev/null
+invoke ignored-absolute 1 --mutant "$unused_key" --omit-ignored "$fixture/Tests/Data"
+grep -Fq -- '--omit-ignored' "$output/ignored-absolute/stderr"
 rm -- "$fixture/Tests/Data/fixture.txt"
 rmdir -- "$fixture/Tests/Data"
 
@@ -235,5 +241,5 @@ printf 'fixture\n' > "$fixture/Tests/bin/Debug/net10.0/fixture.txt"
 invoke ignored-output 1 --mutant "$unused_key"
 grep -Fq "(inputs): Git の無視対象 'Tests/bin/Debug/net10.0/fixture.txt'" "$output/ignored-output/stderr"
 [[ ! -e "$output/ignored-output/reference/result.json" ]]
-echo 'ok: warm SDK outputs reproduced; ignored source and output-only fixtures refuse judgement'
+echo 'ok: warm SDK outputs reproduced; ignored source and output-only fixtures refuse judgement unless declared omitted'
 printf '%s\n' 'ok: const consumer rebuilt, runtime mutant killed, crash and existing failure unjudged, UID and stale key rejected'

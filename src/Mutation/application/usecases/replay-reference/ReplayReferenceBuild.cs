@@ -19,7 +19,7 @@ public sealed partial class ReplayReference
         var first = Path.GetRelativePath(layout.Base, layout.IgnoredPaths[0]);
         return failure with
         {
-            Detail = $"{failure.Detail}{Environment.NewLine}Git の無視対象 ('{first}' など) が隔離した build で再生成されるか照合できない。秘密でない fixture は Git の無視対象から外す",
+            Detail = $"{failure.Detail}{Environment.NewLine}Git の無視対象 ('{first}' など) が隔離した build で再生成されるか照合できない。秘密でない fixture は Git の無視対象から外し、build とテストが読まない無視対象は --omit-ignored で宣言する",
         };
     }
 

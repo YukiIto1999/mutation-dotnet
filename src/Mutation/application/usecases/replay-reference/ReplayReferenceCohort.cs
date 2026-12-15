@@ -32,7 +32,8 @@ public sealed partial class ReplayReference
         var prepared = workspaces.Prepare(
             request.Roots,
             request.Scratch,
-            request.CopiedProjects
+            request.CopiedProjects,
+            request.OmittedIgnored
         );
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -131,6 +132,7 @@ public sealed partial class ReplayReference
         && member.Roots.SequenceEqual(request.Roots, StringComparer.Ordinal)
         && member.ReferencedProjects.SequenceEqual(request.ReferencedProjects, StringComparer.Ordinal)
         && member.Scratch == request.Scratch
+        && member.OmittedIgnored.Patterns.SequenceEqual(request.OmittedIgnored.Patterns, StringComparer.Ordinal)
         && member.Timeout == request.Timeout;
 
     /// <summary>元の build の compile から、選んだ文書と演算子の和について一度だけ列挙した候補による各変異の選択</summary>
