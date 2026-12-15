@@ -1,0 +1,8 @@
+<Project>
+  <!-- fixture は変異検査の入力であり、root の analyzer 構成と CPM を継承しない。target framework は各 project が複数を宣言する -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

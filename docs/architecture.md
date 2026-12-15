@@ -3,55 +3,83 @@
 この文書は、mutation-dotnet の engine を変更する保守者が、作業の前に現在の仕組みを確かめるための説明である。
 正本は source と test であり、この文書は到達の入口と、source を一つずつ読んでも掴みにくい流れを示す。
 source を変える変更と同じ変更で、対応する節を直し、対応する source が無くなった節は取り除く。
-利用者向けの option と報告は README、検証入口は CONTRIBUTING、制約は [limitations.md](limitations.md)、測定の手順は [performance.md](performance.md)、標準からの逸脱は [exceptions.md](exceptions.md) にある。
+利用者向けの option と報告は README、検証入口は CONTRIBUTING、制約は [limitations.md](limitations.md)、測定の手順は [performance.md](performance.md) にある。
 以下の path は、特記がなければ `src/Mutation/` からの相対である。
 
 ## 実行の流れ
 
 一回の `run` は、build、対象ごとの継承の照合、変異の生成、baseline、判定、報告の順に進む。
-入口は `src/Mutation.Cli/commands/RunCommand.cs` の `Run` で、`--project` と `--test-project` を位置で対にして対象の列を作り、`composition/BuildCore.cs` が組み立てた operation を呼ぶ。
-流れ全体の所有者は `verifying/application/workflows/run-mutation-testing/RunMutationTesting.cs` であり、対象一件の遂行は同じ directory の `TargetRun.cs` にある。
+入口は `src/Mutation.Cli/commands/RunCommand.cs` の `Run` である。対象とテストを位置で対にするか、一つの対象に複数のテストを指定する。テストごとに判定し、同じコンパイルに対する同じ変異だけを集約する。
+流れ全体の所有者は `application/usecases/run-mutation-testing/RunMutationTesting.cs` であり、対象一件の遂行は同じ directory の `TargetRun.cs` にある。
 
-build は全対象をまとめて一度行い、csc の呼び出しが binlog に残らなかった対象だけを再 build する。
-`mutating/infrastructure/msbuild/BuildExecution.cs` が `dotnet build -bl` を実行し、対象が複数のときは全テスト project を並べた `build-targets.slnx` を作業 directory へ書いて入口にする。
-再 build の要否は `PrepareTarget.cs` が判定し、再 build には `--no-incremental` を付ける。
-対象の csc 引数とテスト assembly の実行時 path は、`mutating/infrastructure/msbuild/TargetLocation.cs` が binlog から取り出す。
-同じ project の csc 呼び出しが binlog に複数あるときは、最後の一回だけを採る。
-所在は `mutating/infrastructure/msbuild/BinlogCompilations.cs` の `Read` である。
+最初に通常の build を行う。`BuildExecution.BuildSelectedAsync` は、TFM 指定があるときは選択した内側の build を実行する。`BinlogCompilations.Read` は一つの binlog を各 suite で共有し、project・構成・TFM を区別して `TargetLocation` に渡す。
+増分 build が csc を実行しなかった場合、`CompilerCaptures` が以前の実引数と今回の入力・出力を内容で照合する。未対応の generator や target、変わった入力、曖昧な評価など、対応を証明できない場合は `PrepareTarget` が `--no-incremental` の再 build に戻す。この記録でテスト結果を継承することはない。
+build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.cs` が解決し、CLI の apphost 自体を再起動しない。
 
 対象は順に処理し、対象の間は並列にしない。
 対象一件の準備や検査が失敗しても、その対象を `TargetOutcome.Failed` として記録して残りの対象を続け、終了コードは 1 になる。
+全対象の build が失敗した場合も、`RunMutationTesting.Record` が前回の報告を失敗した走行の報告で置き換え、元の型付き失敗を返す。
+取り消しが要求済みなら、build の失敗より中断を優先する。
 build そのものの失敗だけは全対象に及ぶ失敗として、実行全体を止める。
 報告は全対象を通して一つ書き、終了コードの決定は `RunCommand.cs` の `ExitCodeAsync` にある。
+
+`--checkpoint` と `--resume` を指定した走行だけが `IRunCheckpoint` を占有する。`RunMutationTesting` は build 後の対象順の入力指紋を確認してから実行に進み、中断せず報告を書き終えた走行を再開不可にする。`infrastructure/snapshot/RunCheckpoint.cs` はこの状態を token ごとに保持し、試行の directory を分けて中断時の判定記録を上書きしない。入力照合は過去の判定を再利用する根拠にせず、再開した `strict` の基準実行と判定は通常の `strict` と同じ経路で行う。
 
 ## 変異の生成
 
 対象のコンパイルは csc の引数から Roslyn で再構築し、対象が使う source generator も再実行して生成コードを含める。
-所在は `mutating/infrastructure/roslyn/TargetCompilationLoader.cs` と `GeneratorExecution.cs` で、振る舞いは `tests/Mutation.Tests/mutating/GeneratorExecutionFacts.cs` が固定する。
+所在は `infrastructure/roslyn/TargetCompilationLoader.cs` と `GeneratorExecution.cs` で、振る舞いは `tests/Mutation.Tests/mutating/GeneratorExecutionFacts.cs` が固定する。
 
 候補は構文木を走査して集め、各演算子の構文条件と semantic model による検査で選別する。
 `CandidateCollector.cs` が走査し、`MutationContexts.cs` の禁則と各演算子の条件が採否を決め、`MutationNumbering.cs` が文書順に連番を振る。
-一部の演算子は `SpeculativeBinding.cs` で置換後の型付けを確認するが、全演算子が全ての置換先を事前に型検査する保証ではない。
-どこを変異させるかは、ファイルの glob、演算子名、呼び出し名、変更行の選別を `mutating/domain/aggregates/policy/MutationPolicy.cs` が一手に決める。
+組み込み演算子の型が保たれる場合は再束縛を省く。定数、ユーザー定義演算子、パターンなどは `InPlaceBinding.cs` が元の位置で置換した member を検査する。単体置換は成立しても三項式によって別のオーバーロードに束縛され得る候補は、ソース経路へ渡す。
+どこを変異させるかは、ファイルの glob、演算子名、呼び出し名、変更行の選別を `domain/aggregates/policy/MutationPolicy.cs` が一手に決める。
 振る舞いは `tests/Mutation.Tests/mutating/SemanticFilterFacts.cs` と `MutationPolicyFacts.cs` が固定する。
 
-既定の演算子は `CandidateCollector.DefaultOperators` が列挙する 13 種で、各演算子は `IMutationOperator` を実装する。
+`--since` の実行では、変異させるファイルの集合を、変わったファイルが対象の入力へ届く関係から選ぶ。
+`GenerateMutants.Assess` が `domain/services/ChangeImpact.cs` を呼び、その結果の集合を `MutationPolicy` へ渡す。
+関係の判定に使う入力は、`infrastructure/msbuild/TargetGraphs.cs` が MSBuild の評価と compiler 呼出しから作る。
+project 参照の解釈は StructuredLogger の `ProjectReferenceGraph` に委ね、対象とテストから推移的に辿った project の compiler 入力を集める。
+assembly 名や出力 directory では参照関係を推測しない。
+増分 build で参照先の compiler 呼び出しが省かれた場合も、記録を照合できない入力は強制再 build で補う。
+変更は、production、テスト、参照先、build 入力、削除、関係不明に分類する。
+compiler 入力に現れないことだけでは影響なしにせず、関係不明なら全範囲へ広げる。
+`bin` と `obj` という directory 名を、入力ではない根拠にしない。
+届く関係が一つもなければ `no-impact` で候補は空である。
+届く関係があれば、変えたソースの未変更の呼び出し元と、変えたテストが検出する production を file より細かく選べないので、対象の全範囲(`full-production`)を候補にし、呼び出し元を `callers-of-changed-production` として理由に加える。
+`--changed-lines` は広げず、変えたソースだけを候補にする明示した部分集合(`changed-lines`)にし、ほかの関係を `unanalysed` として残す。
+消えたファイルと、行の差分を持たない binary のファイルは、`infrastructure/git/ChangedFiles.cs` が `git diff --name-only` から拾い、`ChangedLines.Deleted` に載せる。
+選択は `CandidateSelection` として `PreparedTarget`、`TargetResult` を通り、`RunStateReport.cs` が報告の `run.selection` に書く。
+選択を見分ける鍵(`ImpactAssessment.Key`)は、全体の再構築の指紋に含める。
+振る舞いは `tests/Mutation.Tests/mutating/ChangeImpactFacts.cs`、`tests/Mutation.Tests/root/ChangedLinesRunFacts.cs` と `ChangedLinesDeletionFacts.cs`、`tests/e2e/medium/impact/verify-impact.sh` が固定する。
+
+既定の演算子とその順序の正本は `CandidateCollector.DefaultOperators` であり、各演算子は `IMutationOperator` を実装する。
 `--ignore-operators` は `IMutationOperator.Name`、既定では型名と突き合わせる。
-演算子の実装は `mutating/infrastructure/roslyn/operators/` にある。
+演算子の実装は `infrastructure/roslyn/operators/` にある。
 
 | 演算子 | 変異の内容 |
 |---|---|
 | `BinaryOperatorMutator` | 二項演算子を同系統の別演算子へ置き換える |
 | `RelationalPatternMutator` | 関係 pattern の演算子を同系統の別演算子へ置き換える |
+| `BinaryPatternMutator` | pattern の `and` と `or` を入れ替える。束縛が成立しない置換と `switch` 式の網羅性を失う置換は生成しない |
+| `IsPatternNegationMutator` | `is` 式の根の pattern を `not` で包み、根が `not` なら外す。型名とも読める定数名を右辺に取る `is` は式全体を否定する。変数を宣言する pattern を含む式は対象外 |
 | `AssignmentMutator` | 複合代入演算子を同系統の別演算子へ置き換える |
 | `UnaryMutator` | 単項演算子を除去し、増減演算子を反転する |
+| `CheckedMutator` | `checked(...)` 式を外し、桁あふれの検査を外側の文脈へ戻す。外側も checked の場合と、実行時に桁あふれを検査する演算を含まない場合は対象外 |
 | `LiteralMutator` | 真偽値と文字列のリテラルを裏返す |
+| `RegexMutator` | `Regex` の構築子と static method の pattern 引数に直接書いた文字列リテラルを、アンカーの除去、量指定子の除去・遅延化・回数の増減、文字クラスの否定の反転・要素の除去・範囲の端の増減、文字種の略記の否定、括弧の非捕捉化、先読み・後読みの肯否の反転などで書き換える。`Regex` を構築できない書き換えは生成しない |
 | `ConditionMutator` | 分岐と繰り返しの条件式を定数または否定へ置き換える |
 | `LinqMethodMutator`、`StringMethodMutator`、`MathMethodMutator` | 署名が対称な method の対を入れ替える。仕様は `MethodPairSwaps.cs` の一機構が持つ |
-| `InitializerMutator` | 配列と collection の初期化子を空にする |
-| `NullCoalesceMutator` | null 合体演算子の片側を落とす |
-| `StatementRemover` | 呼び出し文、代入文、増減文を取り除く |
+| `StringEmptyMutator` | `System.String.Empty` を `LiteralMutator` と同じ `"MUTATED"` に、`string.IsNullOrEmpty(x)` を `(x != null)` と `(x != "")` に、`string.IsNullOrWhiteSpace(x)` をそれらと `(x.Trim() != "")` に置き換える。同名の独自型の member、`nameof`、定数や `string` 以外の型の引数、束縛が成立しない置換は対象外 |
+| `InitializerMutator` | 一次元配列の宣言・生成時の初期化子とコレクションを空にする。オブジェクト初期化子はコンストラクター引数を残して外す。必須メンバーや確定代入の条件を破る候補は生成しない |
+| `NullCoalesceMutator` | 片側を残す。両辺が同じ型で右辺が null になり得る場合は優先順位も逆転し、両方に値があるときの選択を検査する。同じ識別子や同じ表記の呼び出しを入れ替えただけの変異は生成しない |
+| `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`continue`、値のない `return`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、構造上そのままジャンプ先へ抜ける末尾の `continue`・`return`・`yield break`、同じ脱出が直後に続くジャンプ、必要な戻り値や確定代入を失う編集は対象外 |
+| `BlockBodyRemover` | `for`・`foreach` の本体と `catch` 節の本体のうち、実行する文が二つ以上のものを `{}` にする。ループの見出しと `catch` の型・フィルターは残す。`while`・`do` の本体、条件か更新式のない `for` や条件が一定の真の `for` の本体、未到達の本体、`yield` やディレクティブを含む本体、戻り値・確定代入を失う編集は対象外 |
 | `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
+| `CopyOmissionMutator`（明示指定） | オブジェクト初期化子で同じ変数から異なるメンバーを同名のまま直接転記している場合に、転記一件を省く。必須メンバー、変換を伴う転記、自動実装でないアクセサーを通る転記は対象外 |
+| `KeySelectorMutator`（明示指定） | `Enumerable.ToLookup`、`ToDictionary`、`GroupBy`、`OrderBy`、`ThenBy` と両降順版の `keySelector` で、`KeyValuePair` の `p.Value.Member` を `p.Key` に替える。nullable 注釈まで同じ型で、変換を伴わない場合に限る。要素選択、独自メソッド、`IQueryable` は対象外 |
+| `CancellationForwardingMutator`（明示指定） | メソッドや delegate の呼び出しで、`CancellationToken` 型の値引数を同じ型の値引数へ直接渡す位置だけを `global::System.Threading.CancellationToken.None` に替える。取消通知の転送漏れを検査し、参照渡しや getter 呼び出し、同名の独自型は変えない |
+| `BranchBodyRemover`（明示指定） | `if` または `else` の複数文を持つ枝を `{}` にする。条件の呼び出しや反対側の枝は変えない。単独文の削除、未到達の枝、`yield` やディレクティブを含む枝、戻り値・確定代入を失う編集は対象外 |
 
 演算子ごとの振る舞いは `tests/Mutation.Tests/mutating/` の `BinaryOperatorMutatorFacts.cs`、`RelationalPatternMutatorFacts.cs`、`ExpandedOperatorFacts.cs`、`MethodBodyNullifierFacts.cs` などが固定する。
 
@@ -63,76 +91,117 @@ build そのものの失敗だけは全対象に及ぶ失敗として、実行�
 
 注入する `MutantSwitch` の source は `MutantSwitchSource.cs` の `Template` が正本である。
 このクラスは、活性化する変異の連番、probe 呼び出し回数の上限、被覆収集の状態、probe ごとの hit の記録を持つ。
-static constructor と static 初期化子の実行区間は `StaticContextRewriter.cs` が `EnterStatic`、`ExitStatic`、`TrackStatic` で包み、この区間で観測した hit を static hit として別に記録する。
-`tests/Mutation.Tests/mutating/StaticContextTrackingFacts.cs` が固定する。
+テスト別の帰属を使う経路では、`StaticContextRewriter.cs` が static constructor の本体を `EnterStatic` と `ExitStatic` で包み、static 初期化子の値を `CloseStatic<T>(OpenStatic(), 値)` の第二引数として評価する。そこから呼ばれた probe も static hit として記録する。値を delegate に移さないので、初期化中の `MethodBase.GetCurrentMethod()` は元の `.cctor` を返す。`StaticContextTrackingFacts.cs` がその区別を検査する。
+ビルドで MTP 実行体と特定した `strict --detection-matrix` では、全件対照が消費するのは走行全体の到達集合だけである。初期化子を計装せず、通過回数も加算しない。初期化中に実行した probe は通常の到達集合に残る。`--exclude-static` は従来どおり候補の構文上の位置で決まり、未到達の分類には活性化した新規 process の観測も必要である。証明付き共有実行を使う MTP の `strict` は、ほかの runner と同じく初期化を計装する。単体ソースの候補列挙にも実行時の初期化計装は不要である。
 注入クラスを変えるときは、worker の `src/Mutation.Worker/switching/SwitchAccessor.cs` の反射による束縛を揃える。
 
 emit に失敗したときは、`SchemataCompiler.cs` が rollback する。
 `RollbackAnalysis.cs` が compile error の位置から注入の目印 `mutation.id` と static 計装の目印を最内側へ遡って特定し、該当する変異を無効化して再 emit する。
 emit の試行は初回を含めて 5 回までで、位置を特定できないか上限に達したときは、書換後の source を `mutated/<対象名>/failed-sources/` に残して失敗する。
-rollback で無効化した変異は `CompileError` として報告され、判定の母数には入らない。
+`run` からの単体再検査では、既に選んだ文書と演算子に限って鍵を再計算する。
+他のプロジェクトやソースはビルドから外さない。
+直接指定する `reference --list` では従来どおり対象の候補を列挙する。
+巻き戻した候補は、それだけでは `CompileError` にしない。`SourceFallback` が `ReferenceKey` の示す一か所の編集を別の作業木に適用し、利用側も含めた build と元のテスト・変異後のテストを比較する。単体のコンパイルエラーと、作業木の準備や runner の失敗による `Pending` は別に記録する。
+`run` では、同一対象の単体候補群で元ソースの複写、元版ビルド、全テストの結果を共有する。`strict` もこれは同じで、元版の対照は一括コンパイルした変異と同じく対象ごとに一度である。変異側は毎回その原本から同じ絶対パスに作業領域を作り直し、全テストを新規プロセスで実行する。元版実行後に変わる外部入力までは固定できない。個別の `reference` は元版の実行を共有しない。
+作業領域を作る前に、compiler の検査器が候補を調べる (`SourceFallbackProbe.cs`、`infrastructure/reference/CompilerProbes.cs`、`src/Mutation.CompilerProbe/`)。対象を特定した build の binlog から対象の Csc の呼出しを一つに特定し、その csc の dll と同じ directory の Roslyn を別の process (`compiler/` に同梱) に読み込む。検査器は記録された引数から compilation を組み立て、利用者の作業木の文書に編集を当てて source generator をかけ直し、編集した文書の compiler の診断を返す。analyzer は走らせない。
+拒否を確定するのは、検査器の compilation で編集前の文書に Error が無く、編集後の文書に外せない Error がある場合である。外せない Error は、既定の重大度が Error の診断か、対象の DiagnosticSuppressor が外し得る ID になく、compilation の source の本文にも ID が現れない、警告から昇格した Error である。文書の byte 列の SHA-256 が候補を作ったときと異なる場合、csc より前の task が文書の file 名に触れた場合 (分岐と同じ判定)、検査器が起動できない場合は確定しない。確定した候補は `reference/probe.json` を証拠に `CompileError` とし、報告の `proof` は `probe` になる。拒否を確定できなかった候補だけが元版の build と全テストの共有に進む。
+元版のテストの後、残りの候補の全ての変異について compiler の分岐を先に行う (`ReplayReferenceBranch.cs`、`infrastructure/reference/CompilerBranches.cs`)。元版の build の binlog から対象の Csc の呼出しを一つに特定し、作業領域の文書に編集を当て、記録された csc の dll を同じ引数と project の directory で `dotnet exec` する。文書は原本の内容へ戻す。
+csc が終了コード 1 で終わり、全ての error が csc に渡した source の行を指せば、通常の build に戻さず `CompileError` とする。error の行は出力の末尾と別に全て集めるので、DiagnosticSuppressor の抑止を報告する大量の info 行の前に出た error も読める (`ChildOutputLines.cs`)。受け入れた編集、位置の無い error、error の行が上限の 10,000 行を超えた場合は、従来どおり通常の SDK の build とテストで判定する。
+元版の build の binlog で、target の実行の記録 (skip した target の条件の評価、item の追加、task の引数・metadata・出力) が対象の source の file 名に触れていれば、その文書は分岐しない。対象の Csc と、file 名だけを使う SDK の task (`CheckForDuplicateItems`、`Hash`、`GenerateMSBuildEditorConfigFile`、`AssignLinkMetadata`) は除く。
+切替 DLL を使わず、MTP の TRX 拡張が確認済みの版（2.2.3・2.5.1）なら、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が TRX に一度ずつ成功を記録した場合だけ、その結果を元の名簿にする。
+各単体検査の元版も、同じ UID に対応する TRX ID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
+配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めずに全候補を `Pending` にする。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
+`tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
+xUnit v2 と VSTest を併用する対象では、確認済みの adapter（`xunit.runner.visualstudio` の `2.4.5+1caef2f33e`）が一つだけ配備されているとき、worker の UID と adapter の executor URI から TRX の ID を導出する。全件が一対一に対応し、各 ID の表示名も一致したときだけ単体検査の結果を worker の名簿に載せる。ID の重複・欠落や表示名の不一致は `Pending` とし、表示名だけで同じテストにはしない。未確認の adapter では単体検査のテストを `reference/trx/` に分けて記録する。
+変異の build の非零終了を `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
+各 error は Csc が記録し、その csc に渡した source の行を指す必要がある。error を記録した csc の project と引数の列は、同じ配置で成功した元の build の記録と一致する必要がある。
+code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で error にした診断も方針による拒否に数える。
+位置の無い compiler の診断 (参照の欠落、analyzer の例外、generator の失敗)、task が位置を補った error、compiler の外の error、引数が元と異なる csc が一つでもあれば、`Pending` にする。
+`tests/Mutation.Tests/verifying/ReferenceCompilerErrorsFacts.cs` と `tests/e2e/medium/reference/verify-reference-build-failure.sh` が固定する。
 型付けの事前検査は compile error を減らすための仕組みであり、`CompileError` の発生を無くす保証ではない。
 
 ## 検査の実行
 
 変異を織り込んだ assembly は `mutated/<対象名>/` に書き出す。
-テストは常駐する worker process が実行し、隔離が要る変異を除いて、mutant ごとに process を起動しない。
-worker の起動と指示の送信は `verifying/infrastructure/workers/WorkerClient.cs` にある。
-CLI と worker は匿名パイプで一行の JSON を交わし、指示は `protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`run`、`exit` の閉じた直和である。
+既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異と、一件ずつの実行を持たない基盤の変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
+worker の起動と指示の送信は `infrastructure/workers/WorkerClient.cs` にある。
+CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`run`、`step`、`exit` の閉じた直和である。
 worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.OutputSentinel` で CLI へ伝える。
-`protocol/` は CLI 側の `Mutation` と worker の両方が使う契約で、worker は `src/Mutation.Worker/Mutation.Worker.csproj` の `Compile Include` で source を共有する。
+`WorkerClient` は応答を読んだ後も目印を待ち、その指示の処理中に worker が書いた出力を応答に添える。
+この回収は `tests/Mutation.Tests/verifying/TestingOrchestratorOutputFacts.cs` が固定する。
+`infrastructure/workers/protocol/` は CLI 側の `Mutation` と worker の両方が使う契約で、worker は `src/Mutation.Worker/Mutation.Worker.csproj` の `Compile Include` で source を共有する。
 
 worker はテスト assembly の基盤を `src/Mutation.Worker/hosts/HostSelection.cs` で判別し、`ITestHost` の実装を選ぶ。
 判別は `xunit.core.dll` があれば xunit v2、VSTest adapter があれば VSTest adapter、Microsoft.Testing.Platform の実行体なら Platform の順である。
 変異 assembly への差し替えは、worker が `AssemblyLoadContext.Default.Resolving` で対象 assembly の名前に変異版を返して行う。
-所在は `hosts/HostEnvironment.cs` である。
+他の依存は、テスト assembly の `AssemblyDependencyResolver` がテストの `.deps.json` から引き、`runtimes/<rid>` の managed 資産と、`ResolvingUnmanagedDll` での native 資産を含めてテスト本来の実行と同じ file を選ぶ。
+`.deps.json` が載せない assembly だけをテストの出力 directory の直下から探す。
+所在は `hosts/HostEnvironment.cs` で、`tests/e2e/medium/verification/verify-native-assets.sh` が固定する。
 
 | 基盤 | ホスト | 実行の形 |
 |---|---|---|
 | xunit v2 | `xunit/XunitTestHost.cs` | `xunit.runner.utility` の in-process 実行で、最初の失敗で打ち切る |
-| Microsoft.Testing.Platform | `platform/PlatformTestHost.cs` | テスト実行体の entry point を同一 process で繰り返し呼び、`--filter-uid` で選ぶ。baseline は一テストずつ、判定の run は全 uid を一度に渡す |
+| Microsoft.Testing.Platform | `platform/PlatformTestHost.cs` | テスト実行体の entry point を server mode で起動する。`strict` の対照は全名簿、`review` の被覆帰属は個別 UID。各テストの成否には server の node 通知を使う |
 | NUnit と MSTest | `vstest/VstestTestHost.cs` | テスト出力に同梱された VSTest adapter を in-process で実行する |
 
 最初の失敗での打ち切りは基盤ごとに違う。
-TUnit は `--fail-fast`、xunit v3 は `--stop-on-fail` を `platform/PlatformFlavor.cs` が付ける。
-TUnit と xunit v3 以外の Microsoft.Testing.Platform 基盤には、打ち切りの引数を付けない。
+Microsoft.Testing.Platform では失敗した UID の通知を受けてから `$/cancelRequest` を送る。テスト実行体の終了コードだけを失敗したテストに結び付けない。
 VSTest adapter は `ITestExecutor.Cancel` を使わず、最初の失敗を記録するだけで、残りの被覆テストを走らせ切る。
 理由は `vstest/VstestTestHost.cs` の実装コメントにある。
 framework 内の並列は、xunit v2 で `MaxParallelThreads` を 1 にし、VSTest の run settings で無効にして、per-test の帰属と変異の活性化を一貫させる。
 基盤の三系統の判定一致は `tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
 `--detection-matrix` を指定すると、CLI は `run` 指示の `AllFailures` を立て、worker は最初の失敗で打ち切らずに求められた全テストを実行する。
-xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗と完了を記録し、Microsoft.Testing.Platform はテストごとに entry point を呼んで失敗をテストへ帰属させる。
+xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗と完了を記録する。Microsoft.Testing.Platform は一つの `testing/runTests` に複数 UID を渡し、各 node の通知から結果を得る。
 記録の型は `src/Mutation.Worker/observation/RunObservation.cs` で、worker は失敗した全テストと結果を観測した全テストの識別子を `RunCompleted` で返す。
-`verifying/infrastructure/workers/DetectionRows.cs` がそれを変異ごとの `DetectionRow` へ写し、応答が無い run は求めた全テストを未実行とする。
+`infrastructure/workers/DetectionRows.cs` がそれを変異ごとの `DetectionRow` へ写し、応答が無い run は求めた全テストを未実行とする。
 判定は最初の失敗で決まるので、既定の実行と同じ規則である。
-通常の被覆と static または ambient の被覆を両方持つ変異は、既定の実行では共有側で検出すれば隔離側を走らせないが、行列の実行では隔離側のテストも走らせ、`DetectionRows.Merge` で両方の行を一行へ合わせる。
-判定は共有側の検出のままである。
+`review` でも、static 初期化中またはテストの外で到達した変異は、ロード前にその変異を有効にした新規プロセスで判定する。通常の被覆もあるという理由で、以前の初期値を持つ共有ホストの失敗を検出行列に足すことはない。
 検出行列は前回の判定から得られないため、この指定は `--with-baseline` の継承と再利用を止める。
-所在は `composition/operations/MutationTesting.cs` である。
-振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorFacts.cs`、`DetectionRowsFacts.cs`、`tests/e2e/medium/detection-matrix/verify-detection-matrix.sh` が固定する。
+所在は `application/usecases/run-mutation-testing/RunRequest.cs` である。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorFacts.cs`、`TestingOrchestratorRowFacts.cs`、`DetectionRowsFacts.cs`、`MutationTestingBaselineFacts.cs`、`tests/e2e/medium/detection-matrix/verify-detection-matrix.sh` が固定する。
 
-baseline は変異を全て不活性にした assembly でテストを一度実行する。
-テストごとに、結果、所要時間、被覆した変異、probe の呼び出し回数を集め、`verifying/infrastructure/workers/BaselineMapping.cs` が `BaselineProfile` へ写す。
-baseline の被覆収集は、テスト数と `--concurrency` に応じて最大 `テスト数 / 8` の worker に分担できる。
+元のテスト出力で無変異対照を実行し、別の process で全ての変異を不活性にした assembly の被覆を観測する。
+テストごとに、結果、所要時間、被覆した変異、probe の呼び出し回数を集め、`infrastructure/workers/BaselineMapping.cs` が `BaselineProfile` へ写す。
+元のテストと `strict` の基準実行は名簿を分割しない。`review` の不活性な基準実行は、テスト数と `--concurrency` に応じて worker に分担できる。
+`review` で既知の TUnit が複数 UID を分担する場合は、一つの session の中で `TestContext.Current` の UID に probe を帰属させる。実行文脈がない hit や分担外の UID は ambient のままなので、特定のテストだけに絞らない。static 初期化の hit は帰属先があっても隔離の対象に残す。個別時間には MTP の `time.duration-ms` を使い、通知にない場合は session 全体の経過時間を予算の基準にする。未対応の runner は個別 session のまま。共有状態を後続のテストが読む可能性は排除できないため、この帰属は `strict` の独立性の根拠にはしない。
 `BaselineExecution.cs` が分担し、テストが一件も見つからなければ `PipelineFailure.NoTestsFound` で対象を中断する。
-baseline で失敗したテストは以後の選択から除外する。
+元の DLL と不活性な DLL のテスト ID が食い違うか、どちらかの基準実行でテストが失敗した場合は、その対象を判定しない。
 複数 worker の観測の集計と不正な発見応答の拒否は、`tests/Mutation.Tests/verifying/BaselineExecutionFacts.cs` が実 process の worker を使って固定する。
+同じ検査が、テストを発見した worker が最初の分担を受け持つことと、分担を終えた worker へ終了の指示を送ることも固定する。
 
-`verifying/domain/services/MutantScheduler.cs` が、被覆から変異ごとの実行計画を算出する。
-被覆するテストが無い変異は実行せず `NoCoverage` にする。
-被覆するテストは baseline の所要時間の昇順に並べ、実行時間の予算は被覆テストの所要時間の合計の 2 倍に 2000ms を足した値にする。
-昇順は worker へ渡すテスト列の順であり、基盤がその列の順に実行するかは確かめていない。
+`domain/services/MutantScheduler.cs` は、直列の対照の無い `strict` では、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
+
+証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを単位ごとに直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
+単位は xUnit v2 ではテスト一件、VSTest adapter (NUnit、MSTest) では test class、MTP では TUnit なら test class (`--maximum-parallel-tests 1` で session の中を直列にする)、ほかの基盤ではテスト一件である。単位ごとに一回の実行要求 (xUnit の `RunTests`、VSTest の executor 呼び出し、MTP の session) で走らせる。
+単位を走らせた順、テストごとの被覆 (単位の中のテストの外の到達は単位の全テストに帰属させる)、static 初期化中と単位の外の到達、単位の外の fixture や hook を共有するテストを `WalkBasis` に記録する。単位の外を共有するのは、xUnit の class か collection の fixture、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly か test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class のテストである。worker の判別は `walking/UnitWalk.cs`、`vstest/VstestUnits.cs`、`platform/PlatformUnits.cs` にある。
+TUnit は test class ごとの発見と data source の列挙を process で一度だけ行い、最初の session で console と trace の listener を差し替える。そこで worker は、直列の対照と順をたどる worker のどちらでも、状態の指紋を採る前にどのテストにも当たらない UID を一つ要求した session を走らせ、基盤を整える (`PlatformUnits.Prime`)。この session がテストを走らせたり通知や異常を出したりすれば、その worker は順をたどらない。
+直列の対照では、TUnit の `TestContext.Current` の UID で hit の持ち主を読む。TUnit は `[Before(Class)]` などの hook の中でも最初のテストの文脈を `TestContext.Current` に置くので、その文脈の `Execution.TestStart` が未設定か `TestEnd` が設定済みなら、テスト本体の外として持ち主を無しにする (`platform/TUnitRoster.cs` の `BindOwner`)。持ち主の無い hit (data source の列挙、テストの前後の hook、実行文脈を引き継がない thread など、テストの実行文脈の外の hit) は単位の外の到達とし、その変異を証明に使わない。持ち主を読めない版の TUnit では記録せず、上の規則に戻る。
+data source の列挙を通る変異は、テストの識別子か件数を変える。事前活性化した新規 process の worker は、変異の下で発見した名簿に要求したテストが無い (全名簿の要求では件数が違う) とき、変異後の名簿を全件走らせ、応答に `MutatedRoster` を添える (`hosts/WorkerSession.cs`)。`RunEvidence.Judge` は変異後の名簿を要求として判定し直し、失敗を検出とする。検出したテストは、要求にあればそのテスト、なければ変異で消えた元のテストとして記録する。名簿が変わっただけでは検出に数えない。共有の worker が失敗を応えた変異は、未判定にせず新規 process で確かめ直す (`TestingOrchestratorShared`)。振る舞いは `RunEvidenceFacts`、`TestingOrchestratorTimingFacts`、`tests/e2e/medium/data-source/verify-data-source.sh` が固定する。
+VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の指紋が見ない worker 専用の directory (`MUTATION_RUNNER_DIRECTORY`) に向ける。MSTest が最初の実行で作る結果の directory を、テストの残した状態と区別するためである。
+直列では全テストが成功しない場合と、単位ごとの実行を持たないホストでは記録せず、上の規則に戻る。
+`domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・単位の外で到達した変異、単位の外を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを単位の順に並べる。検出行列にはこの実行形を使わない。
+`infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
+変わらなければ変異ごとに `step` で被覆する単位を走らせ、単位のテストの失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、被覆する全ての単位で成功すれば生存とする。
+戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。不活性の単位が失敗すれば順をたどれないので、未決の変異を全て隔離に回す。判定の規則は `WalkLedger.cs` にある。
+`--strict-concurrency N` で 2 以上を指定したときだけ、計画を被覆テストの数で均した N 組に分け、組ごとの worker が全ての単位をたどる (`TestingOrchestratorWalk.cs`)。新規 process の検査も N lane になる。
+状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
+テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
+
+以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
+要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。
 static 初期化の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異は、隔離を必要とする候補として扱う。
 隔離は、環境変数 `MUTATION_ACTIVE` で事前に活性化した新規 process で実行する。
 新規 process が走らせるテストは、static 初期化の区間で hit したテスト、被覆テスト、同じファイルの変異を被覆するテスト、全ての passing テストの順で、それぞれ所要時間の昇順に並べる。
-この隔離候補に通常の被覆テストがある場合は、共有の worker でその被覆テストを先に試し、生存したときに新規 process でも確かめる。
-実行形は閉じた直和 `MutantExecution` の `Resident`、`Isolated`、`ResidentThenIsolated` で表す。
-隔離実行の同時本数は `IsolationRuns.cs` が 2 本に絞る。
+通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
+実行形は `MutantExecution.Resident`、`Isolated`、`Certified` のいずれかである。
+`IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
+lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
-`--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。
+`--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。`strict` の生存は証明付き共有実行か新規 process で決まるので、CLI は `strict` との組み合わせを受け付けない。
 前回から継承した `Survived` は、再検証の対象に入らない。
-振る舞いは `tests/Mutation.Tests/verifying/MutantSchedulerFacts.cs` が固定する。
+振る舞いは `tests/Mutation.Tests/verifying/MutantSchedulerFacts.cs` と `VerifyMutantsFacts.cs` が固定する。
 
 共有 worker が活性の変異の枝へ一度も到達しなかったことを `RunCompleted.Reached == false` で報告した場合、`TestingOrchestrator.cs` は生存・検出のどちらも新規 process で再判定する。
 この条件で検出を返した共有 worker は破棄し、次の共有実行の直前に新しい worker を起動する。
@@ -140,20 +209,21 @@ static 初期化の文脈にある変異と、テスト境界の外か static �
 この検査は、本物の `WorkerClient` が `tests/Mutation.ScriptedWorker/` の実 process と往復し、判定・`WorkerRestarts`・worker process の残り方で確かめる。
 
 無限走行は probe の呼び出し回数の上限で即断する。
-上限は `verifying/domain/services/HitLimits.cs` が、実行するテストの baseline の probe 回数の最大値に 200 を掛けて 100,000 を足した値にする。
+上限は `domain/services/HitLimits.cs` が、実行するテストの baseline の probe 回数の最大値に 200 を掛けて 100,000 を足した値にする。
 上限を超えると、注入クラスが目印付きの例外を投げて worker が `hitlimit` を返し、判定は `TimedOut` になる。
 probe を通らないループと、例外を握り潰す包括的な catch は、実行時間の予算に応答の猶予 5 秒(`RunDeadlines.cs`)を足した期限と worker の終了で捕らえる。
 `HitLimits` の値は `tests/Mutation.Tests/verifying/VerdictVocabularyFacts.cs` が固定する。
 
-判定は `verifying/infrastructure/workers/VerdictInterpretation.cs` が決める。
-baseline で成功したテストが失敗すれば `Killed`、全て成功すれば `Survived` になる。
-応答が無く worker が終了していれば `Killed` で、検出の経緯は `(process crash)` とする。
-応答が無く worker が生きている場合と、worker が `Failed` を返した場合は `TimedOut` になる。
+判定は `infrastructure/workers/VerdictInterpretation.cs` が決める。
+`Killed` の根拠は、元の対照を通ったテストの識別可能な失敗である。runner の非ゼロ終了だけでは検出にならない。`Survived` の根拠は有効な変異に対する要求テストの完了であり、空の名簿や不足した応答は根拠にしない。
+期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。
+この未判定は検出にも未検出にも数えず、`Pending` として報告し、`unjudgedBy.runnerFailure` に数える。
+取り消しを受けた後の結果は、どの場合も採らない。
 期限切れで止めた worker は、終了済みでも `Killed` でなく `TimedOut` として扱う(`WorkerExchange.DeadlineExpired`)。
-probe 上限の超過による `TimedOut` は時間によらないので、そのまま検出に数える。
-`Killed` と `TimedOut` は score の検出に数えられるので、worker の異常終了と失敗も検出に入る。
-Microsoft.Testing.Platform の run は killer test の名前を返さないため、`TerminalOutput.cs` が端末出力の `failed <名前> (<所要時間>)` の行から取り出し、取り出せなければ `(unknown test)` とする。
-`tests/Mutation.Tests/verifying/VerdictInterpretationFacts.cs` が固定する。
+共有 worker の probe 上限に達しても時間超過とは数えず、新しい process で判定し直す。
+worker の異常終了や端末出力だけから検出テストを推定しない。
+報告では `killedBy` が runner の識別子を持ち、`testFiles` が表示名との対応を持つ。
+`tests/Mutation.Tests/verifying/VerdictInterpretationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs` が固定する。
 
 期限切れの `TimedOut` は、競合で遅れただけの変異を検出に数えないよう、`TimeoutAdjudication.cs` が確かめ直す。
 期限は基準実行の所要時間から決めた固定の値なので、機が基準より遅ければ無限走行でない変異も超えるためである。
@@ -163,6 +233,7 @@ Microsoft.Testing.Platform の run は killer test の名前を返さないた�
 Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過をそのまま timeout とし、忙しい機への手当ては定数を人が大きくすることだけなので、この確かめ直しは持たない。
 費用は、期限を超えた変異ごとの新規 process 二本と再実行一回である。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
+競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
 
 ## 取り消し
 
@@ -171,7 +242,6 @@ Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過を�
 要求は `RunMutationTesting.ExecuteAsync` から `TargetRun`、`VerifyMutants`、`IWorkerRuns` の `ExecutionControl` を通って、`TestingOrchestrator` と `WorkerClient` に届く。
 `WorkerClient.SendAsync` は、応答を待つ間に要求を受けると worker process を殺して返す。
 `TestingOrchestrator` は、要求の後に新しい変異へ取りかからず、実行中だった変異の結果を採らない。
-その結果を採ると、止めるために殺した worker の終了が `(process crash)` の検出になるためである。
 実行中だった変異は `UnjudgedCause.Interrupted`、取りかからなかった変異は `UnjudgedCause.NotRun` の未判定になり、`RunTally.Abandon` が記録する。
 `VerifyMutants` は確定した判定と未判定を保存に畳み、`RunMutationTesting` は止まった走行でも報告を書き出す。
 取り消しの要求を受けた後に始まる対象は、`PipelineFailure.Interrupted` で判定に至らなかった対象として記録する。
@@ -179,30 +249,43 @@ baseline は worker を止めて失敗として返し、`TargetRun` が `Interru
 build と変異の生成は要求を受けても終えるまで走り、その後の段階の前で止まる。
 終了コードは `RunCommand.cs` が決め、取り消しで止まった走行は信号に対応する 129(SIGHUP)、130(SIGINT)、143(SIGTERM)である。
 SIGKILL は受け取れないので、止まった走行の判定は追記の記録(継承の節)だけが残す。
-振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorCancellationFacts.cs` と `BaselineExecutionFacts.cs` が固定し、信号を受けた走行全体は `tests/e2e/medium/interruption/verify-interruption.sh` が固定する。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorCancellationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs`、`RunMutationTestingCancellationFacts.cs`、`BaselineExecutionFacts.cs` が固定し、信号を受けた走行全体は `tests/e2e/medium/interruption/verify-interruption.sh` が固定する。
 
 ## 継承
 
-`--with-baseline` を指定すると、対象ごとに `work/<対象名>/snapshot.json` へ判定を保存し、次の実行で再利用する。
-保存と再利用の所在は `verifying/infrastructure/snapshot/` にある。
-再利用には、全体の再構築と変異ごとの継承の二つの経路があり、照合する入力が違う。
+保存は、継承を求めない走行も含めて、全ての走行が対象ごとに `work/<対象名>/snapshot.json` へ書く。
+`--with-baseline` で以前の判定を再利用する。`review` は全体の再構築と変異ごとの継承を使う。`strict` は全体の再構築をせず、二つの対照と直列の対照を毎回実行したうえで変異ごとの継承だけを使い、被覆テストの照合には直列の対照の被覆を使う。継承した、実行で得た判定 (Killed、Survived、Timeout) から無作為に 1 割 (最低 1 件) を実行し直し、一件でも種類が食い違えば継承をやめて残りも実行する (`VerifyMutantsAudit.cs`)。`strict` で `--with-baseline` を付けない走行は入力の指紋を計算しない。単体ソース経路が必要な対象では、一括コンパイル部分だけの保存から全体を復元しない。
+`--recheck` は、実行で判定した変異を、計画の新規 process での全件検査の実行形でテストの順を逆にして判定し直す (`VerifyMutantsRecheck.cs`)。検出と未検出が食い違えば `UnjudgedCause.Unstable`、判定し直しが確定しなければ `RunnerFailure` の未判定にする。方式の名前に `+recheck` が付き、付けない走行とは判定を継承し合わない。
+保存と再利用の所在は `infrastructure/snapshot/` にある。
+再利用には、全体の再構築と変異ごとの継承の二つの経路があり、どちらも、入力の閉包の同一性が前回と一致することを条件にする。
+
+閉包の同一性は `infrastructure/fingerprint/CompilationFingerprint.cs` が、`InputClosure.cs` の記述から計算し、`ReuseIdentity` として返す。
+閉包には、csc 引数の文字列と、ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵の内容を含める。
+テスト assembly の directory の全 file の内容を含め、`TestResults` という名前だけでは除外しない。
+除外するのは engine が所有する作業 directory だけで、それがテスト assembly を含む場合は再利用を止める。
+起動する dotnet host、worker の配備 directory 全体(runtimeconfig、deps、依存 DLL を含む)、engine と compiler の assembly の内容も含める。
+`RunMutationTesting` は `IWorkerRuns.Host` を一度読み、同じ `WorkerHost` を同一性の計算と実際の起動に渡す。
+走行ごとの共通入力は `IFingerprints.Capture` で採り直し、runtime の版と識別子、OS の版、環境変数の名前と値、作業 directory、構造化した設定を含める。
+設定の列は JSON の配列で記述し、一要素内の区切り文字と複数要素を混同しない。
+環境変数は hash にだけ使い、値を平文で保存しない。
+読めない入力が一つでもあれば同一性は不在になり、その走行は何も継承せず、保存も継承の根拠を持たない。
+全体の指紋は、閉包に、対象のソースごとの変わった行の範囲と、`--since` が選んだ候補の範囲の鍵を加える。
+同一性は `PreparedTarget` から `VerificationRequest` と `SnapshotSaveRequest` を通り、`SnapshotDocument.ClosureIdentity` に保存される。
+判定を確定できなかった変異が残る保存も、同一性を持つ。
 
 全体の再構築は、build と対象の特定の後、変異の生成より前に判定する。
-生成入力の指紋、テスト assembly の byte hash、保存した変異 assembly の byte hash が全て前回と一致すると、`SnapshotReconstruction.cs` が変異の生成、compile、baseline、テスト実行を全て省いて前回の判定を復元する。
-指紋は `mutating/infrastructure/fingerprint/CompilationFingerprint.cs` が、csc 引数の文字列、csc が読む全ソースの path と内容 hash、差分運用なら対象のソースごとの変わった行の範囲、選別と検査の設定から計算する。
-指紋を計算するのは `--with-baseline` のときだけなので、全体の再構築には、指紋を保存した前回の実行が要る。
-参照する assembly、analyzer、generator、`AdditionalFiles`、analyzer config の内容と、tool と compiler の版は、指紋に入らない。
-それらの path が csc 引数に現れる場合は、path の文字列だけが指紋に入る。
+全体の指紋、テスト assembly の byte hash、保存した変異 assembly の byte hash が全て前回と一致すると、`SnapshotReconstruction.cs` が変異の生成、compile、baseline、テスト実行を全て省いて前回の判定を復元する。
 
 全体が一致しないときは、baseline の後に `SnapshotReuse.cs` が変異ごとに判定を継承する。
-継承する変異は、そのファイルの内容 hash、ファイル内の変異列の演算子と位置と置換、テスト assembly の byte hash、変異を被覆する通常のテストの集合が、前回と全て一致するものに限る。
+継承する変異は、閉包の同一性とテスト assembly の byte hash が前回と一致する保存の中で、そのファイルの内容 hash、ファイル内の変異列の演算子と位置と置換、変異を被覆する通常のテストの集合が、前回と全て一致するものに限る。
 継承するのは `Killed`、`Survived`、`TimedOut` である。
-この経路は生成入力の指紋と設定を照合せず、他のファイルの内容も照合しない。
-そのため、設定の変更や別のファイルの変更が継承する変異の意味を変えても、上の条件が一致すれば前回の判定を継承する。
-判定の合成は、今回の `CompileError`、`NoCoverage`、`Ignored` を先に置き、継承した判定、実行した判定の順に上書きする。
-所在は `verifying/application/workflows/verify-mutants/VerdictMerge.cs` の `Merge` である。
-この上書きの順序が今回の分類に与える影響は、実行で確かめていない。
-`tests/Mutation.Tests/verifying/SnapshotReuseFacts.cs` と `SnapshotReconstructionFacts.cs` は、上の局所的な条件を固定するもので、依存の閉包の健全性までは保証しない。
+設定、他のファイル、参照する assembly、analyzer と generator、additional file、analyzer config、テストの補助 file のどれが変わっても閉包の同一性が変わるので、継承しない。
+同一性を持たない前の版の保存も、継承しない。
+判定の合成は、今回の `CompileError`、`NoCoverage`、`Ignored` を先に置き、継承した判定は今回の分類のない変異にだけ置き、実行した判定を最後に置く。
+所在は `application/usecases/run-mutation-testing/VerdictMerge.cs` の `Merge` である。
+継承が届くのは今回の実行計画に載った変異だけで、`VerifyMutants` は継承した件数を実行計画に載った変異の中で数える。
+振る舞いは `tests/Mutation.Tests/verifying/VerifyMutantsFacts.cs`、`SnapshotReuseFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs`、`tests/Mutation.Tests/mutating/CompilationFingerprintFacts.cs`、`tests/e2e/medium/reuse/verify-reuse.sh` が固定する。
+閉包が見ない入力は [limitations.md](limitations.md) にある。
 
 判定の確定ごとに、`SnapshotJournal.cs` が保存に並べた `work/<対象名>/snapshot.verdicts.jsonl` へ一行ずつ追記する。
 一行目は、実行の前に分かっている判定(即時確定と継承した判定)を持ち、これから実行する変異を未判定の `Pending` で置いた保存の全体である。
@@ -214,11 +297,11 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 `Pending` が残る保存は、生成入力の指紋と変異 assembly の hash を持たないので、全体の再構築に一致しない。
 `Pending` が前回の結果として再利用されることはなく、確定した判定だけが変異ごとの継承で次の実行に残り、残りの変異だけが実行される。
 `--detection-matrix` の実行は継承を使わないので、この記録から続きを実行することはできない。
-振る舞いは `tests/Mutation.Tests/verifying/SnapshotJournalFacts.cs` と `VerifyMutantsResumeFacts.cs` が固定する。
+振る舞いは `tests/Mutation.Tests/verifying/SnapshotJournalFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs` が固定する。
 
 ## 出力の配置
 
-出力 directory の配置は `verifying/application/workflows/run-mutation-testing/RunLayout.cs` が一点で所有する。
+出力 directory の配置は `application/usecases/run-mutation-testing/RunLayout.cs` が一点で所有する。
 次の表の path は `--output` で指定した出力 directory からの相対であり、リポジトリ直下の作業記録用 `work/` とは別である。
 
 | 置き場 | 内容 |
@@ -227,35 +310,44 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 | `work/<対象名>/` | 対象ごとの `snapshot.json`、走行の間だけ残る追記の記録 `snapshot.verdicts.jsonl`、テスト実行体の成果物 |
 | `mutated/<対象名>/` | 変異 assembly と、失敗時の `failed-sources/` |
 | `since/work/<対象名>/`、`since/mutated/<対象名>/` | `--since` を指定した実行の保存と変異 assembly |
-| `reports/` | 対象をまたいで一つの `mutation-report.json` と `timings.json` |
+| `selections/<鍵>/work/<対象名>/`、`selections/<鍵>/mutated/<対象名>/` | `--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods` を指定した実行の保存と変異 assembly。鍵はそれらの指定から求め、`--since` と併せると `since/selections/<鍵>/` に置く |
+| `reports/` | 対象をまたいで一つの `mutation-report.json`、`mutation-report.sarif`、`timings.json` |
 
 `--since` の実行は、全量の実行の保存と変異 assembly を上書きしないよう、`since/` の下に置く。
-`--mutate`、`--ignore-operators`、`--ignore-methods` だけが違う実行は同じ置き場を共有する。
-全体の再構築は設定を含む指紋が違えば起きないが、変異ごとの継承は設定を照合しないので、これらを切り替えた実行の間で前回の判定を継承し得る。
+`--mutate`、`--ignore-operators`、`--ignore-methods` だけが違う実行は同じ置き場を共有するが、設定の要約が入力の閉包の同一性に入るので、これらを切り替えた実行は、前回の保存を継承も再構築もせず、保存を上書きする。
 
 ## 報告
 
-`reports/mutation-report.json` は mutation-testing-elements の report schema の書式で、`verifying/infrastructure/reports/StrykerReport.cs` が書き出す。
+`reports/mutation-report.json` は mutation-testing-elements の report schema の書式で、`infrastructure/reports/StrykerReport.cs` が書き出す。
 変異の id は `<対象名>:<連番>` で修飾して対象をまたいで一意にする。
-`--detection-matrix` の実行では、検出行列の行を持つ変異が、失敗した全テストの表示名を `killedBy` へ、実行を求めたテストを `coveredBy` へ、結果を観測したテストの数を `testsCompleted` へ書く。
-未実行のテストが残った変異は `statusReason` でそのテストを名指しし、行列が完全でないことを示す。
-失敗したテストを特定できない検出は、既定の実行と同じ目印を `killedBy` に残す。
-行を持たない変異と既定の実行の報告には、これらの欄を書かない。
+`sourceEdit` があれば、元ファイルのバイト列の SHA-256 が `documentSha256` に一致することを確認し、BOM を除いて復号した文書の UTF-16 位置 `start` から `length` 単位を `text` に置換すると単体変異を再現できる。位置は0始まり。改行、元の符号化、BOM の有無を保つ。`location` と `replacement` は表示用で、本文先頭への挿入や長い編集の再現には使わない。元のバイト列と照合できない場合、このフィールドは出力しない。
+`killedBy` は失敗したテストの報告内 ID、`coveredBy` は実際に baseline で到達したテストの ID であり、実行を計画しただけのテストは含めない。`testFiles` で表示名と runner の `runtimeId` を引ける。複数対象の報告では同じ runner UID が重なり得るため、報告内 ID に対象名を加える。
+行列では `plannedTestIds`、`notRunTestIds`、`testsCompleted` で完了と欠落を区別する。失敗したテストを特定できない process 停止は `Pending` とし、検出テストを作らない。
+各変異の `proof` は判定を確かめた方法で、`StrykerReportProof.cs` が決める。`walk` (証明付き共有実行)、`isolated` (新規 process)、`shared` (review の共有 worker。事前状態を確かめない)、`source` (単体ソース)、`compiler` (一括コンパイルの拒否)、`coverage` (対照のどちらも到達しない)、`inherited` (前回の保存) のいずれかで、実行を伴う判定はその変異を最初に判定した実行の形で表す。
 形式は `tests/Mutation.Tests/verifying/StrykerReportFacts.cs` が固定する。
+`reports/mutation-report.sarif` は SARIF 2.1.0 で、`SarifReport.cs` が書き出す。生存と未被覆を `warning`、判定を確定できなかった変異を `note` の結果にし、位置は `PROJECTROOT` を基点にした相対 URI と 1 始まりの行と桁で表す。形式は `tests/Mutation.Tests/verifying/SarifReportFacts.cs` が固定する。
 `reports/timings.json` は `TimingsReport.cs` が書き出し、`phases`、`counters`、`targets`、`mutants` を持つ。
 `phases` は build、mutate、compile、baseline、testing、total の段階別時間、`counters` は変異数、テスト数、score、worker の再起動回数、判定別件数、`targets` は対象別の内訳と中断、`mutants` は変異別の所要時間である。
+変異別の記録が持つ実行数、所要時間、隔離の実行だったかは、`tests/Mutation.Tests/verifying/TestingOrchestratorTimingFacts.cs` が固定する。
 `mutation-report.json` と `timings.json` は、走行が全変異の判定を確定したかを `RunStateReport.cs` が組み立てる `run` に書く。
-`state` は `MutationRunResult.State` で、全件が確定していれば `completed`、取り消しで止まっていれば `interrupted`、競合で判定できなかった変異が残れば `unjudged` である。
+`state` は `MutationRunResult.State` で、全件が確定していれば `completed`、取り消しで止まっていれば `interrupted`、取り消し以外の失敗で判定に至らなかった対象があれば `failed`、競合で判定できなかった変異か test runner の失敗で判定できなかった変異が残れば `unjudged` である(この順に優先する)。
+判定に至らなかった対象は `run.failedTargets`(取り消しで止まった対象は `run.interruptedTargets`)に名前を残し、変異の未判定がなくても `complete` は偽である。
 判定を確定できなかった変異は `MutantVerdict.Unjudged` で表し、報告の status は `Pending`、`statusReason` に理由を書く。
 検出にも未検出にも数えないので score の母数に入らず、`changed-lines` の判定は、未検出がなく未判定が残るときに合格と言わず失敗として返す。
 形式は `tests/Mutation.Tests/verifying/RunStateReportFacts.cs` が固定する。
+`--since` の実行では、`run.selection` が対象ごとに、選んだ範囲、理由、未分析の関係を持つ。
+`StrykerReport.Parse` は、`run.selection[].unanalysed` を読み戻した報告の `Unanalysed` に取り出す。
+`changed-lines` は未検出の有無を先に判定し、次に変更行の `Pending`、最後に走行の失敗・中断を判定する。
+未検出があれば終了コード 2、未検出がなくても `Pending` または `failed`・`interrupted` の走行なら終了コード 1 であり、生成 0 件を成功の根拠にしない。
+未分析の範囲は、正常な判定でもこれらの失敗の診断でも表示する。
+`run` を持たない旧形式の報告は従来どおり判定し、未知の state は読取失敗にする。
 
-`changed-lines` command は、`run --since` が書いた報告を、`composition/adapters/ChangedLinesFromGit.cs` が返す変更行と突き合わせ、変わった行に重なる未検出の mutant を判定する。
+`changed-lines` command は、`run --since` が書いた報告を、`infrastructure/git/ChangedLinesFromGit.cs` が返す変更行と突き合わせ、変わった行に重なる未検出の mutant を判定する。
 `Survived` と `NoCoverage` を未検出と数える。
-所在は `verifying/application/usecases/JudgeChangedLines.cs` で、`tests/Mutation.Tests/root/ChangedLinesGateFacts.cs` と `verifying/JudgeChangedLinesFacts.cs` が固定する。
+所在は `application/usecases/judge-changed-lines/JudgeChangedLines.cs` で、`tests/Mutation.Tests/root/ChangedLinesGateFacts.cs` と `verifying/JudgeChangedLinesFacts.cs` が固定する。
 差分は `git diff --no-renames` の一回の解決で得て、移動と改名を削除と追加とみなす。
 `--since` の file 選別と `changed-lines` の判定は、同じ解決を使う。
-所在は `mutating/infrastructure/git/` である。
+所在は `infrastructure/git/` である。
 
 ## 構造と依存方向
 
@@ -263,27 +355,32 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 
 | project | 役割 |
 |---|---|
-| `src/Mutation/` | engine。文脈、共有の値、契約、組立点を持つ |
-| `src/Mutation.Cli/` | CLI。`composition/BuildCore.cs` が返した operation を呼び、表示だけを持つ |
+| `src/Mutation/` | engine。単一の変異検査 context と組立点 |
+| `src/Mutation.Cli/` | CLI。`composition/BuildCore.cs` が返す application の入口を呼ぶ入力変換と表示 |
 | `src/Mutation.Worker/` | 常駐するテストホスト。基盤ごとのホストと、変異 assembly の切替を持つ |
 
-engine は、変異を作る `mutating/` と、検査して run を所有する `verifying/` の二つの文脈に分かれる。
-文脈の中は、`domain/`、`application/`、`infrastructure/` の層に分かれ、依存は infrastructure から application、application から domain へ向かう。
-`shared/` は二つの文脈が同じ意味で使う値と失敗を持ち、`protocol/` は CLI と worker の契約を持つ。
-`composition/` は adapter を port へ配線し、外の設定を workflow の語彙へ写して呼ぶだけで、業務判断を持たない。
-`verifying/` の `IMutantSource` は変異の取得を port として宣言し、`composition/adapters/MutantSourceFromMutating.cs` が `mutating/` の use-case へ写す。
+engine は、変異の生成から判定・保存までを一つの操作として扱う単一 context である。
+生成と判定は独立した業務ではなく、同じ変異と判定の規則を使う段階なので、別 context や業務型を置く shared kernel に分けない。
+`domain/`、`application/`、`infrastructure/` の層に分かれ、依存は infrastructure から application、application から domain へ向かう。
+`application/usecases/run-mutation-testing/` の `RunMutationTesting` が一回の操作を所有し、準備・生成・判定は同じ use-case 内の処理である。
+`RunRequest` はその公開入力であり、`ReuseEnabled` が検出行列の指定時の再利用を止める。
+`MutationSource` は準備ごとに生成入力を保持した `PreparedTarget` を返し、同じ project を後から準備しても、先の対象の入力を上書きしない。
+保存した報告の変更行判定は `application/usecases/judge-changed-lines/` の別の公開操作である。
+`composition/BuildCore.Create` は依存を組み立て、二つの application 入口を `MutationApi` として返すだけで、入力変換や業務判断を持たない。
+`infrastructure/workers/protocol/` は worker 通信の契約であり、domain の共有型ではない。
 
 依存方向と層の構成は `tests/Mutation.Tests/root/ArchitectureFacts.cs` が検査する。
 検査の内容は次のとおりである。
 
-- 二つの文脈が互いと composition を参照しない。
-- domain が application と infrastructure を参照しない。
-- application が infrastructure を参照しない。
-- domain と application の直下が、規範の単位フォルダだけで構成される。
-- 各 project の root 直下が entry point だけである。
-- shared kernel がどの文脈にも依存しない。
-- protocol がどの境界にも依存しない。
+- core が一つの context の層だけを持つ。
+- domain が application、infrastructure、composition、通信契約を参照しない。
+- application が infrastructure、composition、通信契約を参照しない。
+- infrastructure が composition を参照しない。
+- protocol が core の業務型や層へ依存しない。
 - CLI が infrastructure へ届かない。
+- domain と application の直下が規範の単位フォルダだけで構成され、project の root 直下が entry point だけである。
+
+参照は Roslyn の意味モデルで解決し、コメントや文字列中の型名を依存として数えない。
 
 engine の `Result` と閉じた直和は、隣接 checkout の typemodeling-dotnet を `src/Mutation/Mutation.csproj` の `ProjectReference` で参照する。
 
@@ -292,7 +389,7 @@ engine の `Result` と閉じた直和は、隣接 checkout の typemodeling-dot
 | 場所 | 内容 |
 |---|---|
 | `tests/Mutation.Tests/` | ユニットテストと構造検査 |
-| `tests/Mutation.ScriptedWorker/` | 台本どおりに応える worker。共有 worker と隔離 process の応答を決め、応答の前に待たせることも、応えないこともできる。`TestingOrchestratorFacts.cs` と `TestingOrchestratorCancellationFacts.cs` が使う |
+| `tests/Mutation.ScriptedWorker/` | 台本どおりに応える worker。共有 worker と隔離 process の応答を決め、応答の前に待たせることも、応えないことも、init に失敗することも、応答の後に出力を書くこともできる。`TestingOrchestrator` の各検査と `BaselineExecutionFacts.cs` が使う |
 | `tests/e2e/medium/` | 判定カテゴリ、三つのテスト基盤、変更行の判定、検出行列、SIGTERM と SIGKILL で止めた走行を実 process で検証する fixture と script |
 | `tests/performance/` | 合成対象と実 project への測定 script |
 

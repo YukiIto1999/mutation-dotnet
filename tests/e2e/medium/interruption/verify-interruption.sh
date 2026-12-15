@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 走行の途中に SIGTERM と SIGKILL を送り、判定を確定した変異が残り、走行が途中として記録され、同じ入口の続きの実行が残りだけを実行して全件の判定を確定することを照合する
+# review の継承は SIGTERM と SIGKILL の後に確認し、strict の明示的な再開は中断した同じ走行に限って新しく全件を判定することを確認する
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,17 +35,11 @@ check() {
   fi
 }
 
+# bash の exec は `_` を更新しないため、通常起動と再開の環境同一性がずれないよう dotnet の path に固定する。
 run_cli() {
-  dotnet "$cli" run --project "$projects" --test-project "$tests" --concurrency 1 "$@"
+  exec env _="$(command -v dotnet)" dotnet "$cli" run --mode review --project "$projects" --test-project "$tests" --concurrency 1 "$@"
 }
 
-# 走行を background で始める。signal が dotnet の process へ直接届くよう、subshell を exec で dotnet に置き換える
-start_cli() {
-  local log="$1"
-  shift
-  ( exec dotnet "$cli" run --project "$projects" --test-project "$tests" --concurrency 1 "$@" > "$log" 2>&1 ) &
-  background=$!
-}
 
 # 時間のかかる対象の変異ごとの判定。位置と置換と status を並べ替えた一行ずつ。Pending は含めない
 settled() {
@@ -84,7 +78,7 @@ leftover_workers() {
 }
 
 # 参照: 途中で止めない走行
-run_cli --output "$work/full" > "$work/full.log" 2>&1 || { echo "FAIL 参照の走行"; tail -20 "$work/full.log"; exit 1; }
+(run_cli --output "$work/full") > "$work/full.log" 2>&1 || { echo "FAIL 参照の走行"; tail -20 "$work/full.log"; exit 1; }
 full_report="$work/full/reports/mutation-report.json"
 settled "$full_report" > "$work/full.settled"
 check "参照の走行の状態" completed "$(jq -r '.run.state' "$full_report")"
@@ -94,7 +88,8 @@ echo "     時間のかかる対象の変異 $total 件"
 [ "$total" -ge 8 ] || { echo "FAIL 時間のかかる対象の変異が少なすぎる"; fail=1; }
 
 # SIGTERM: 三件の判定を確定した後に送る。二つ目の対象には取りかからない
-start_cli "$work/term.log" --output "$work/term"
+(run_cli --output "$work/term") > "$work/term.log" 2>&1 &
+background=$!
 wait_for_three_verdicts "$work/term/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
 kill -TERM "$background"
 status=0
@@ -121,7 +116,7 @@ check "追記の記録は snapshot に畳まれて消える" false "$([ -f "$wor
 check "SIGTERM の後に残る worker" 0 "$(leftover_workers)"
 
 # 続き: 同じ command に --with-baseline を足すと、確定済みの判定を継承して残りだけを実行する
-run_cli --output "$work/term" --with-baseline > "$work/term-resume.log" 2>&1 || { echo "FAIL SIGTERM の続きの走行"; tail -20 "$work/term-resume.log"; exit 1; }
+(run_cli --output "$work/term" --with-baseline) > "$work/term-resume.log" 2>&1 || { echo "FAIL SIGTERM の続きの走行"; tail -20 "$work/term-resume.log"; exit 1; }
 resume_report="$work/term/reports/mutation-report.json"
 check "続きの走行の状態" completed "$(jq -r '.run.state' "$resume_report")"
 check "続きの走行の判定は、止めない走行の判定と同じ" "" "$(diff <(settled "$resume_report") "$work/full.settled" || true)"
@@ -129,7 +124,8 @@ check "続きの走行が継承した判定の件数" "$kept" "$(inherited_total
 check "続きの走行が実行した変異は、残りだけ" "$(( $(executed_total "$work/full.log") - kept ))" "$(executed_total "$work/term-resume.log")"
 
 # SIGKILL: 報告は書けないが、追記の記録が判定を残し、続きの走行が使う
-start_cli "$work/kill.log" --output "$work/kill"
+(run_cli --output "$work/kill") > "$work/kill.log" 2>&1 &
+background=$!
 wait_for_three_verdicts "$work/kill/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
 kill -KILL "$background"
 wait "$background" 2>/dev/null || true
@@ -138,10 +134,81 @@ check "SIGKILL の後に報告は無い" false "$([ -f "$work/kill/reports/mutat
 kept_by_journal=$(( $(wc -l < "$work/kill/work/Pauses.Target/snapshot.verdicts.jsonl") - 1 ))
 [ "$kept_by_journal" -ge 3 ] && echo "ok   追記の記録が判定を残す = $kept_by_journal" || { echo "FAIL 追記の記録の判定が $kept_by_journal 件しか無い"; fail=1; }
 check "SIGKILL の後に残る worker" 0 "$(leftover_workers)"
-run_cli --output "$work/kill" --with-baseline > "$work/kill-resume.log" 2>&1 || { echo "FAIL SIGKILL の続きの走行"; tail -20 "$work/kill-resume.log"; exit 1; }
+(run_cli --output "$work/kill" --with-baseline) > "$work/kill-resume.log" 2>&1 || { echo "FAIL SIGKILL の続きの走行"; tail -20 "$work/kill-resume.log"; exit 1; }
 kill_report="$work/kill/reports/mutation-report.json"
 check "SIGKILL の続きの走行の状態" completed "$(jq -r '.run.state' "$kill_report")"
 check "SIGKILL の続きの走行の判定は、止めない走行の判定と同じ" "" "$(diff <(settled "$kill_report") "$work/full.settled" || true)"
 check "SIGKILL の続きの走行が継承した判定の件数" "$kept_by_journal" "$(inherited_total "$work/kill-resume.log")"
+
+strict_output="$work/strict"
+run_strict() {
+  exec env _="$(command -v dotnet)" dotnet "$cli" run --mode strict --project "${projects%%,*}" \
+    --test-project "${tests%%,*}" --concurrency 1 --output "$strict_output" "$@"
+}
+
+wait_for_checkpoint() {
+  local log="$1" pid="$2" receipt waited=0
+  while [ "$waited" -lt 480 ]; do
+    if receipt=$(grep -m 1 '^checkpoint token: ' "$log"); then
+      printf '%s\n' "$receipt"
+      return 0
+    fi
+    kill -0 "$pid" 2>/dev/null || { echo "FAIL token の発行前に走行が終わった"; return 1; }
+    sleep 0.25
+    waited=$((waited + 1))
+  done
+  echo "FAIL token の発行を待ちきれなかった"
+  return 1
+}
+
+expect_refusal() {
+  local label="$1" reason="$2" status=0
+  shift 2
+  (run_strict "$@") > "$work/strict-refused.log" 2>&1 || status=$?
+  check "$label の終了コード" 1 "$status"
+  check "$label の理由" 1 "$(grep -Fc "$reason" "$work/strict-refused.log")"
+}
+
+(run_strict --checkpoint) > "$work/strict.log" 2>&1 &
+background=$!
+receipt=$(wait_for_checkpoint "$work/strict.log" "$background") || { tail -20 "$work/strict.log"; exit 1; }
+token="${receipt#checkpoint token: }"
+token="${token%%;*}"
+attempt="${receipt#*; attempt: }"
+expect_refusal "実行中の走行" "再開記録を占有できません" --resume "$token"
+strict_journal="$attempt/work/Pauses.Target/snapshot.verdicts.jsonl"
+wait_for_three_verdicts "$strict_journal" "$background" || exit 1
+kill -KILL "$background"
+status=0
+wait "$background" 2>/dev/null || status=$?
+background=""
+check "strict SIGKILL の終了コード" 137 "$status"
+check "strict SIGKILL の後に残る worker" 0 "$(leftover_workers)"
+cp "$strict_journal" "$work/strict-before.jsonl"
+
+strict_report="$strict_output/reports/mutation-report.json"
+expect_refusal "不明な token" "対応する再開記録がない" --resume 00000000000000000000000000000000
+expect_refusal "異なる実行の指定" "実行の指定が前の試行と一致しません" --resume "$token" --break-at 1
+source_file="$work/Pauses.Target/Arithmetic.cs"
+cp "$source_file" "$work/original-source"
+printf '\n// changed input\n' >> "$source_file"
+expect_refusal "変更した入力" "入力の指紋が前の試行と一致しません" --resume "$token"
+cp "$work/original-source" "$source_file"
+check "再開の拒否で報告を書かない" false "$([ -f "$strict_report" ] && echo true || echo false)"
+
+(run_strict --resume "$token") > "$work/strict-resume.log" 2>&1 || { echo "FAIL strict の再開"; tail -20 "$work/strict-resume.log"; exit 1; }
+check "再開した走行の token" 1 "$(grep -Fc "checkpoint token: $token;" "$work/strict-resume.log")"
+check "strict の再判定の通知" 1 "$(grep -c '^resume: fresh-recheck' "$work/strict-resume.log")"
+check "strict は判定を継承しない" 0 "$(inherited_total "$work/strict-resume.log")"
+check "strict で baseline を取り直す" 1 "$(grep -c '^baseline 完了' "$work/strict-resume.log")"
+check "strict の再開後の状態" "strict:completed" "$(jq -r '.run | "\(.executionPolicy):\(.state)"' "$strict_report")"
+timings="$strict_output/reports/timings.json"
+check "strict は確定済みも含む全変異を、未被覆を除いて実際にテストで判定し直した" \
+  "$(jq -r '.counters | .mutants - (.byStatus.CompileError // 0) - (.byStatus.Ignored // 0) - (.byStatus.NoCoverage // 0)' "$timings")" \
+  "$(jq '[.mutants[] | select(.executedTests > 0) | .id] | unique | length' "$timings")"
+check "前の試行の追記を上書きしない" true "$(cmp -s "$work/strict-before.jsonl" "$strict_journal" && echo true || echo false)"
+cp "$strict_report" "$work/strict-completed.json"
+expect_refusal "完了した走行" "中断せずに終了済み" --resume "$token"
+check "完了後の拒否で報告を変えない" true "$(cmp -s "$work/strict-completed.json" "$strict_report" && echo true || echo false)"
 
 exit "$fail"

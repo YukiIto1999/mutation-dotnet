@@ -6,7 +6,8 @@ using Xunit.Abstractions;
 namespace Mutation.Worker;
 
 /// <summary>xunit v2 のテスト assembly を常駐で繰り返し実行するホスト</summary>
-public sealed class XunitTestHost : ITestHost
+/// <remarks>テストの一意識別子は ITestCase.UniqueID。theory を前もって展開し、データ行ごとに別の識別子にする</remarks>
+public sealed partial class XunitTestHost : ITestHost
 {
     /// <summary>xunit v2 の常駐実行の入口</summary>
     private readonly XunitFrontController controller;
@@ -14,76 +15,124 @@ public sealed class XunitTestHost : ITestHost
     /// <summary>変異 assembly の切替クラスへの操作</summary>
     private readonly SwitchAccessor accessor;
 
+    /// <summary>発見順のテストの一意識別子</summary>
+    private readonly IReadOnlyList<string> order;
+
     /// <summary>一意識別子から test case への対応</summary>
     private readonly Dictionary<string, ITestCase> byId;
 
-    /// <summary>並列無効を固定した実行設定</summary>
-    private readonly ITestFrameworkExecutionOptions executionOptions;
+    /// <summary>全件走査に使う、配備したテスト assembly の並列設定</summary>
+    private readonly ITestFrameworkExecutionOptions fullOptions;
+
+    /// <summary>テスト境界で被覆や予算を帰属させる実行の直列設定</summary>
+    private readonly ITestFrameworkExecutionOptions serialOptions;
+
+    /// <summary>証明付き共有実行の単位の実行。xUnit v2 の単位はテスト一件</summary>
+    private readonly UnitWalk units;
+
+    /// <summary>切替コードのない元の assembly を使う対照か</summary>
+    private readonly bool original;
 
     private XunitTestHost(
         XunitFrontController controller,
         SwitchAccessor accessor,
+        IReadOnlyList<string> order,
         Dictionary<string, ITestCase> byId,
-        ITestFrameworkExecutionOptions executionOptions
+        TestAssemblyConfiguration configuration,
+        WalkState walk,
+        bool original
     )
     {
         this.controller = controller;
         this.accessor = accessor;
+        this.order = order;
         this.byId = byId;
-        this.executionOptions = executionOptions;
+        fullOptions = TestFrameworkOptions.ForExecution(configuration);
+        serialOptions = TestFrameworkOptions.ForExecution(configuration);
+        serialOptions.SetValue("xunit.execution.DisableParallelization", true);
+        serialOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
+        serialOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
+        units = new UnitWalk(accessor, walk, Serial);
+        this.original = original;
     }
 
     /// <summary>assembly の読込先の差し替えとテスト発見によるホストの開設</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
+    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
     /// <returns>実行準備の整ったホスト</returns>
-    public static XunitTestHost Open(string testAssembly, string mutatedDirectory, string targetAssemblyName)
+    public static XunitTestHost Open(string testAssembly, string mutatedDirectory, string targetAssemblyName, bool original)
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
-        var accessor = new SwitchAccessor(mutatedAssembly);
+        var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
         var controller = new XunitFrontController(AppDomainSupport.Denied, testAssembly, shadowCopy: false);
-        var discoveryOptions = TestFrameworkOptions.ForDiscovery();
+        var configuration = ConfigReader.Load(testAssembly, null);
+        var discoveryOptions = TestFrameworkOptions.ForDiscovery(configuration);
         discoveryOptions.SetValue("xunit.discovery.PreEnumerateTheories", true);
         var discovery = new DiscoverySink();
         controller.Find(includeSourceInformation: false, discovery, discoveryOptions);
         discovery.Finished.Wait();
-        var byId = discovery.TestCases.ToDictionary(c => c.UniqueID, c => c);
-        var executionOptions = TestFrameworkOptions.ForExecution();
-        executionOptions.SetValue("xunit.execution.DisableParallelization", true);
-        executionOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
-        executionOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
-        return new XunitTestHost(controller, accessor, byId, executionOptions);
+        if (discovery.Faults.Count > 0)
+        {
+            throw new InvalidOperationException($"xunit がテストの発見中に異常を報告し、テストの欠落を否定できない: {string.Join(" / ", discovery.Faults)}");
+        }
+
+        var (order, byId) = TestSelection.Index(discovery.TestCases, c => c.UniqueID);
+        var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
+        return new XunitTestHost(controller, accessor, order, byId, configuration, walk, original);
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Discover() => byId.Keys.Distinct(StringComparer.Ordinal).ToArray();
+    public IReadOnlyList<string> Discover() => order;
 
     /// <inheritdoc />
-    public WorkerResponse.Baselined Baseline(IReadOnlyList<string> testIds)
+    public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
+        var testIds = request.TestIds;
+        if (TestSelection.Problem(testIds, byId.ContainsKey) is { } problem)
+        {
+            return new WorkerResponse.Failed(problem);
+        }
+
+        if (request.RecordOrder && !request.AttributeCoverage)
+        {
+            return new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
+        }
+
         accessor.StartCoverage();
-        var sink = new CoverageSink(accessor);
-        var cases = testIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
-        controller.RunTests(cases, sink, executionOptions);
+        var attribute = request.AttributeCoverage;
+        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, attribute);
+        var sink = new CoverageSink(ledger);
+        var recorder = new OrderSink(sink);
+        controller.RunTests(testIds.Select(id => byId[id]).ToList(), attribute ? recorder : new SerializedSink(sink), attribute ? serialOptions : fullOptions);
         sink.Finished.Wait();
         accessor.Activate(-1, long.MaxValue);
-        var ambient = sink.Ambient.Distinct().ToArray();
-        return new WorkerResponse.Baselined(sink.TakeResults(), ambient);
+        var response = ledger.Response();
+        return request.RecordOrder && response is WorkerResponse.Baselined recorded
+            ? recorded with { WalkUnits = recorder.Order.Select(id => (IReadOnlyList<string>)[id]).ToArray(), SharedFixtureTests = SharedFixture(testIds) }
+            : response;
     }
 
     /// <inheritdoc />
     public WorkerResponse Run(WorkerRequest.Run request)
     {
+        if (TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem)
+        {
+            return new WorkerResponse.Failed(problem);
+        }
+
         var stopwatch = Stopwatch.StartNew();
-        var cases = request.TestIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+        var cases = request.TestIds.Select(id => byId[id]).ToList();
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
         }
 
-        var sink = new MutantRunSink(accessor, failFast: !request.AllFailures);
-        controller.RunTests(cases, sink, executionOptions);
+        var observation = new RunObservation(request.TestIds);
+        var sink = new MutantRunSink(accessor, observation, failFast: !request.AllFailures);
+        var native = request.RequireFullRoster && request.HitLimit is null;
+        controller.RunTests(cases, native ? new SerializedSink(sink) : sink, native ? fullOptions : serialOptions);
         sink.Finished.Wait();
         var reached = accessor.TakeReached();
         if (!HostEnvironment.IsPreactivated)
@@ -91,15 +140,20 @@ public sealed class XunitTestHost : ITestHost
             accessor.Activate(-1, long.MaxValue);
         }
 
-        return RunOutcomes.Completed(
-            sink.Observation,
-            request.AllFailures,
-            sink.ExecutedTests,
-            stopwatch.Elapsed.TotalMilliseconds,
-            reached
-        );
+        return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
     }
 
     /// <inheritdoc />
     public void Dispose() => controller.Dispose();
+
+    /// <summary>テストコレクション間の同期を増やさず、台帳への通知だけを直列化する</summary>
+    private sealed class SerializedSink(IMessageSink target) : IMessageSink
+    {
+        private readonly object gate = new();
+
+        public bool OnMessage(IMessageSinkMessage message)
+        {
+            lock (gate) return target.OnMessage(message);
+        }
+    }
 }

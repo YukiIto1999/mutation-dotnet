@@ -1,16 +1,16 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.Loader;
 using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
-/// <summary>Microsoft.Testing.Platform の実行体を自 process で繰り返し起動するホスト</summary>
-public sealed class PlatformTestHost : ITestHost
+/// <summary>Microsoft.Testing.Platform の実行体を自 process で server mode として繰り返し起動するホスト</summary>
+/// <remarks>
+/// テストの一意識別子は server mode の node の uid。成功・失敗は終了コードでなく node ごとの実行状態から決める
+/// 実行体が自 process に残ったまま戻らなければ、以後の指示を失敗にして worker の作り直しに委ねる
+/// </remarks>
+public sealed partial class PlatformTestHost : ITestHost
 {
-    /// <summary>一致するテストがなかったことを表す実行体の終了コード</summary>
-    private const int ExitZeroTests = 8;
-
     /// <summary>テスト実行体の entry point</summary>
     private readonly MethodInfo entryPoint;
 
@@ -20,24 +20,47 @@ public sealed class PlatformTestHost : ITestHost
     /// <summary>テスト assembly の絶対 path</summary>
     private readonly string testAssembly;
 
-    /// <summary>基盤ごとの引数の違い</summary>
-    private readonly PlatformFlavor flavor;
+    /// <summary>発見の子 process にも読み込ませる対象 DLL</summary>
+    private readonly string targetPath;
 
     /// <summary>毎回の実行に付ける共通引数</summary>
     private readonly string[] commonArguments;
+
+    /// <summary>選択前の発見名簿との照合に対応するテスト基盤</summary>
+    private readonly TUnitRoster? nativeRoster;
+
+    /// <summary>発見順の uid と uid から発見したテストへの対応。初回の参照まで不在</summary>
+    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById)? index;
+
+    /// <summary>以前の session の実行体が戻らず残っているときの理由。健全なら不在</summary>
+    private string? stuck;
+
+    /// <summary>証明付き共有実行の session に付ける引数。session の中を直列にできない基盤では不在</summary>
+    private readonly string[]? serialArguments;
+
+    /// <summary>切替コードのない元の assembly を使う対照か</summary>
+    private readonly bool original;
+
+    /// <summary>証明付き共有実行の単位の実行。直列にできる基盤では test class、ほかではテスト一件が単位</summary>
+    private readonly UnitWalk units;
 
     private PlatformTestHost(
         MethodInfo entryPoint,
         SwitchAccessor accessor,
         string testAssembly,
+        string targetPath,
         PlatformFlavor flavor,
-        string resultsDirectory
+        string resultsDirectory,
+        WalkState walk,
+        bool original
     )
     {
         this.entryPoint = entryPoint;
         this.accessor = accessor;
         this.testAssembly = testAssembly;
-        this.flavor = flavor;
+        this.targetPath = targetPath;
+        this.original = original;
+        nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
         commonArguments =
         [
             "--no-ansi",
@@ -45,6 +68,8 @@ public sealed class PlatformTestHost : ITestHost
             resultsDirectory,
             .. flavor.CommonArguments,
         ];
+        serialArguments = flavor.SerialArguments is { } serial ? [.. commonArguments, .. serial] : null;
+        units = new UnitWalk(accessor, walk, Unit, flavor.DiscoversOncePerProcess ? new UnitHooks(Prime, nativeRoster?.BindOwner()) : null);
     }
 
     /// <summary>assembly の読込先の差し替えと実行体の入口の取得によるホストの開設</summary>
@@ -52,146 +77,106 @@ public sealed class PlatformTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">実行体が成果物を書く directory</param>
+    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static PlatformTestHost Open(
         string testAssembly,
         string mutatedDirectory,
         string targetAssemblyName,
-        string resultsDirectory
+        string resultsDirectory,
+        bool original
     )
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
-        var accessor = new SwitchAccessor(mutatedAssembly);
+        if (HostEnvironment.RunsInTestDeployment &&
+            (mutatedAssembly.Location != Path.Combine(Path.GetDirectoryName(testAssembly)!, targetAssemblyName + ".dll") ||
+             mutatedAssembly.ManifestModule.ModuleVersionId != HostEnvironment.OfFile(Path.Combine(mutatedDirectory, targetAssemblyName + ".dll")).Mvid))
+        {
+            throw new InvalidOperationException($"テストの配備先に指定した対象 DLL が読み込まれていない: {mutatedAssembly.Location}");
+        }
+        var entryPoint = HostEnvironment.OpenPlatformEntry(testAssembly);
+        var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");
-        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
-        var entryPoint =
-            assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, flavor, resultsDirectory);
+        var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
+        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, original);
     }
 
-    /// <summary>発見済みテストの控え。初回の Discover まで不在</summary>
-    private IReadOnlyList<DiscoveredTest>? discovered;
+    /// <summary>実行時の全テストを UID 付きで通知する TUnit ホスト</summary>
+    internal bool SupportsUnfilteredRoster => nativeRoster is not null;
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Discover() => Discovered().Select(t => t.Uid).Distinct(StringComparer.Ordinal).ToArray();
-
-    /// <inheritdoc />
-    public WorkerResponse.Baselined Baseline(IReadOnlyList<string> testIds)
-    {
-        var selected = Discovered()
-            .Where(t => testIds.Contains(t.Uid, StringComparer.Ordinal))
-            .DistinctBy(t => t.Uid, StringComparer.Ordinal)
-            .ToArray();
-        accessor.StartCoverage();
-        var ambient = new HashSet<int>(accessor.DrainHits());
-        ambient.UnionWith(accessor.DrainStaticHits());
-        accessor.TakeHitCount();
-        var results = new List<WorkerTestResult>(selected.Length);
-        foreach (var test in selected)
-        {
-            var stopwatch = Stopwatch.StartNew();
-            var code = Invoke(["--filter-uid", test.Uid, .. commonArguments]);
-            var elapsed = stopwatch.Elapsed.TotalMilliseconds;
-            var hits = accessor.DrainHits();
-            var staticHits = accessor.DrainStaticHits();
-            ambient.UnionWith(staticHits);
-            results.Add(
-                new WorkerTestResult(test.Uid, test.DisplayName, elapsed, code == 0, hits, accessor.TakeHitCount(), staticHits)
-            );
-        }
-
-        accessor.Activate(-1, long.MaxValue);
-        return new WorkerResponse.Baselined(results, ambient.ToArray());
-    }
+    public IReadOnlyList<string> Discover() => Index().Order;
 
     /// <inheritdoc />
     public WorkerResponse Run(WorkerRequest.Run request)
     {
-        var stopwatch = Stopwatch.StartNew();
-        if (request.AllFailures)
+        var byId = Index().ById;
+        if (Refusal(request.TestIds, byId) is { } refusal)
         {
-            return RunEach(request, stopwatch);
+            return refusal;
         }
 
-        var uids = request.TestIds;
-        if (uids.Count == 0)
-        {
-            return new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 0, 0);
-        }
-
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        }
-
-        var code = Invoke(["--filter-uid", .. uids, .. commonArguments, .. flavor.FailFastArguments]);
-        var tripped = accessor.TakeHitLimitTripped();
-        var reached = accessor.TakeReached();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(-1, long.MaxValue);
-        }
-
-        if (code == ExitZeroTests)
-        {
-            return new WorkerResponse.Failed("指定した uid に一致するテストがない");
-        }
-
-        var outcome = code switch
-        {
-            0 => WorkerContract.OutcomeSurvived,
-            _ when tripped => WorkerContract.OutcomeHitLimit,
-            _ => WorkerContract.OutcomeKilled,
-        };
-        return new WorkerResponse.RunCompleted(outcome, null, null, stopwatch.Elapsed.TotalMilliseconds, reached);
+        return Execute(request, request.TestIds.Select(id => byId[id]).ToArray());
     }
 
-    /// <summary>失敗と完了をテスト単位で観測する一件ずつの起動による実行</summary>
-    /// <remarks>
-    /// 終了コードが失敗したテストを名指ししないための一件ずつの起動による帰属の確保
-    /// probe 回数のテストごとの数え直し
-    /// </remarks>
-    private WorkerResponse.RunCompleted RunEach(WorkerRequest.Run request, Stopwatch stopwatch)
+    /// <summary>全件の最終結果を対照の名簿で照合する新規ホストの走査</summary>
+    /// <param name="request">全テストの完了を求める隔離実行</param>
+    /// <param name="publish">専用 pipe への途中結果の通知</param>
+    /// <returns>名簿の一致を確認した判定</returns>
+    internal WorkerResponse RunAll(WorkerRequest.Run request, Action<WorkerResponse.MatrixBatch> publish)
     {
+        if (stuck is not null) return new WorkerResponse.Failed(stuck);
+        if (request.MatrixRunId is not { } id) return Execute(request, null);
+        var active = Environment.GetEnvironmentVariable(InjectionContract.ActiveEnvironmentVariable);
+        if (!request.AllFailures || request.MutantId < 0 || active != request.MutantId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            return new WorkerResponse.Failed("matrix receipts require the requested preactivated mutant");
+        return Execute(request, null, new PlatformMatrixStream(id, request.TestIds, accessor, publish));
+    }
+
+    /// <summary>活性化した変異の実行観測</summary>
+    /// <param name="request">判定に必要な証拠の指定</param>
+    /// <param name="selection">テストの選択。全件走査では不在</param>
+    /// <param name="stream">同じ活性化区間の途中結果の報告先</param>
+    /// <returns>実行の判定</returns>
+    private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection, PlatformMatrixStream? stream = null)
+    {
+        var stopwatch = Stopwatch.StartNew();
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
         }
 
-        var observation = new RunObservation();
-        var names = DisplayNames();
-        foreach (var uid in request.TestIds)
-        {
-            accessor.TakeHitCount();
-            var code = Invoke(["--filter-uid", uid, .. commonArguments]);
-            var tripped = accessor.TakeHitLimitTripped();
-            if (code == ExitZeroTests)
-            {
-                continue;
-            }
-
-            observation.Complete(uid);
-            if (code != 0)
-            {
-                observation.Fail(uid, names.GetValueOrDefault(uid, uid), tripped);
-            }
-        }
-
-        var reached = accessor.TakeReached();
+        var run = nativeRoster is not null && request.RequireFullRoster
+            ? FullSession(request.TestIds, !request.AllFailures, stream)
+            : Session(selection, stopAtFirstFailure: !request.AllFailures);
+        var tripped = accessor.TakeHitLimitTripped();
+        var reached = accessor.TakeReached() || stream?.Reached == true;
         if (!HostEnvironment.IsPreactivated)
         {
             accessor.Activate(-1, long.MaxValue);
         }
 
-        return RunOutcomes.Completed(
-            observation,
-            allFailures: true,
-            observation.CompletedTestIds.Count,
-            stopwatch.Elapsed.TotalMilliseconds,
-            reached
-        );
+        if (request is { AllFailures: true, RequireFullRoster: true })
+        {
+            PlatformRoster.Results(request.TestIds, run);
+        }
+
+        var observation = new RunObservation(request.TestIds);
+        foreach (var fault in run.Faults)
+        {
+            observation.Fault(fault);
+        }
+
+        foreach (var platformEvent in run.Events)
+        {
+            Observe(observation, platformEvent, tripped);
+        }
+
+        var response = RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
+        return stream is not null && response is WorkerResponse.RunCompleted final
+            ? final with { MatrixRunId = request.MatrixRunId } : response;
     }
 
     /// <inheritdoc />
@@ -199,28 +184,77 @@ public sealed class PlatformTestHost : ITestHost
     {
     }
 
-    /// <summary>発見済みテストの取得。初回だけ子 process で発見する形</summary>
-    private IReadOnlyList<DiscoveredTest> Discovered() => discovered ??= PlatformDiscovery.List(testAssembly);
+    /// <summary>server mode の実行状態から baseline の結果の種別への写像</summary>
+    private static TestResultKind? State(string state) =>
+        state switch
+        {
+            "passed" => TestResultKind.Passed,
+            "failed" or "error" or "timed-out" => TestResultKind.Failed,
+            "skipped" => TestResultKind.Skipped,
+            _ => null,
+        };
 
-    /// <summary>初回の参照まで不在の uid から表示名への対応の控え</summary>
-    private Dictionary<string, string>? displayNames;
-
-    /// <summary>初回だけ発見済みテストから作る uid から表示名への対応</summary>
-    private Dictionary<string, string> DisplayNames() =>
-        displayNames ??= Discovered()
-            .DistinctBy(t => t.Uid, StringComparer.Ordinal)
-            .ToDictionary(t => t.Uid, t => t.DisplayName, StringComparer.Ordinal);
-
-    /// <summary>実行体の entry point の呼び出しと終了コードの取得</summary>
-    private int Invoke(string[] arguments)
+    /// <summary>要求を受け付けない理由の応答。実行体が残っているか、選択に問題があれば存在</summary>
+    private WorkerResponse.Failed? Refusal(IReadOnlyList<string> testIds, Dictionary<string, DiscoveredTest> byId)
     {
-        try
+        if (stuck is not null)
         {
-            return entryPoint.Invoke(null, [arguments]) is int code ? code : -1;
+            return new WorkerResponse.Failed(stuck);
         }
-        catch (TargetInvocationException)
-        {
-            return -1;
-        }
+
+        return TestSelection.Problem(testIds, byId.ContainsKey) is { } problem ? new WorkerResponse.Failed(problem) : null;
     }
+
+    /// <summary>実行対象の絞り込み前の名簿を照合する全件 session</summary>
+    /// <param name="expected">元の対照の名簿</param>
+    /// <param name="stopAtFirstFailure">要求した UID の失敗を観測した時点で残りを打ち切るか</param>
+    /// <param name="stream">選択前の名簿を照合した最初の session の途中報告先</param>
+    /// <returns>発見と実行の双方で帰属を確認するための観測</returns>
+    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure, PlatformMatrixStream? stream = null)
+    {
+        var roster = nativeRoster!;
+        var run = roster.Observe(expected, () => Session(null, stopAtFirstFailure, stream), out var missing, stream);
+        if (missing is null || run.Stuck || run.Faults.Count != 0 || (stopAtFirstFailure && run.Events.Any(update => update.IsFailure)))
+        {
+            return run;
+        }
+        foreach (var update in run.Events)
+        {
+            missing.Remove(update.Uid);
+        }
+        if (missing.Count == 0)
+        {
+            return run;
+        }
+        if (missing.Count != expected.Count || run.Events.Count != 0)
+        {
+            PlatformRoster.Results(expected.Where(uid => !missing.Contains(uid)).ToArray(), run);
+        }
+        var byId = Index().ById;
+        var missingIds = expected.Where(missing.Contains).ToArray();
+        var selected = Array.ConvertAll(missingIds, uid => byId[uid]);
+        var second = roster.Observe(missingIds, () => Session(selected, stopAtFirstFailure), out _);
+        if (second.ExitCode is not (null or 0))
+        {
+            return second with { Faults = [.. second.Faults, $"platform server exited abnormally: {second.ExitCode}"] };
+        }
+        return new PlatformRun([.. run.Events, .. second.Events], [.. run.Faults, .. second.Faults], second.Stuck);
+    }
+
+    /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
+    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null,
+        IReadOnlyList<string>? arguments = null)
+    {
+        var run = PlatformSession.Run(entryPoint, arguments ?? commonArguments, tests, stopAtFirstFailure, stream);
+        if (run.Stuck)
+        {
+            stuck = "以前の実行でテスト実行体が終わらず自 process に残っているため、このホストでは実行できない";
+        }
+
+        return run;
+    }
+
+    /// <summary>発見済みテストの索引。初回だけ子 process で発見し、uid の重複があれば失敗させる</summary>
+    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById) Index() =>
+        index ??= TestSelection.Index(PlatformDiscovery.List(testAssembly, targetPath, commonArguments), t => t.Uid);
 }

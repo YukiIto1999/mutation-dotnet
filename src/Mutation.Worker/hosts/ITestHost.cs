@@ -3,19 +3,29 @@ using Mutation.Protocol;
 namespace Mutation.Worker;
 
 /// <summary>一つのテスト assembly を常駐で繰り返し実行するホスト</summary>
+/// <remarks>
+/// 一意識別子は発見から実行・結果まで同じ文字列で、検出テストの同定にも使う。重複する識別子は発見で失敗させる
+/// 要求の空・重複・未知と、要求したテストの結果の欠落・skip・テスト結果の外の異常は、生存や成功に見せず理由付きの失敗にする
+/// </remarks>
 public interface ITestHost : IDisposable
 {
-    /// <summary>全テストの一意識別子の列挙</summary>
-    /// <returns>発見したテストの一意識別子</returns>
+    /// <summary>全テストの一意識別子の発見順の列挙</summary>
+    /// <returns>発見したテストの重複のない一意識別子</returns>
     IReadOnlyList<string> Discover();
 
-    /// <summary>被覆収集モードでのテスト実行</summary>
-    /// <param name="testIds">対象にするテストの一意識別子の列</param>
-    /// <returns>テストごとの結果と、隔離が要る変異の連番</returns>
-    WorkerResponse.Baselined Baseline(IReadOnlyList<string> testIds);
+    /// <summary>テストの無変異対照の実行</summary>
+    /// <param name="request">対象テストの順序と被覆の帰属方法の指定</param>
+    /// <returns>要求順の全テストの結果。帰属させない被覆は実行全体の観測。不正な要求や観測では失敗</returns>
+    WorkerResponse Baseline(WorkerRequest.Baseline request);
 
     /// <summary>一変異を活性化した選択テストの実行</summary>
     /// <param name="request">変異と対象テストと打ち切り方の指示</param>
-    /// <returns>検査の結末。テストを特定できないときは失敗</returns>
+    /// <returns>検査の結末。テストを特定できないときと、失敗がなく全テストの成功も観測できないときは失敗</returns>
     WorkerResponse Run(WorkerRequest.Run request);
+
+    /// <summary>一つのテストを今の process の状態から実行し、前後の状態を照合する</summary>
+    /// <param name="request">テストと変異と照合の指定</param>
+    /// <returns>実行と照合の結果。一件ずつの実行と照合を持たないホストでは失敗</returns>
+    WorkerResponse Step(WorkerRequest.Step request) =>
+        new WorkerResponse.Failed("this test host does not run single tests with state observation");
 }

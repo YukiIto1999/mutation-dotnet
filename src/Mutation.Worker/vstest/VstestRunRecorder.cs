@@ -3,49 +3,45 @@ using Microsoft.VisualStudio.TestPlatform.ObjectModel;
 
 namespace Mutation.Worker;
 
-/// <summary>変異検査の実行で失敗と完了を捉える VSTest の受け口</summary>
+/// <summary>変異検査の実行で、要求したテストの開始・成功・失敗・skip と adapter の異常を捉える VSTest の受け口</summary>
+/// <remarks>adapter の Cancel は engine の停止待ちが長く状態も汚すため、最初の失敗の後も全テストの結果を記録する</remarks>
 /// <param name="accessor">変異 assembly の切替クラスへの操作</param>
-/// <param name="allFailures">最初の失敗の後も失敗と完了を記録し続けるか</param>
-public sealed class VstestRunRecorder(SwitchAccessor accessor, bool allFailures) : VstestRecorder
+/// <param name="observation">観測を記録する先</param>
+public sealed class VstestRunRecorder(SwitchAccessor accessor, RunObservation observation) : VstestRecorder
 {
-    /// <summary>実行を始めたテスト数</summary>
-    public int ExecutedTests { get; private set; }
-
-    /// <summary>観測した失敗と完了の記録</summary>
-    public RunObservation Observation { get; } = new();
-
     /// <inheritdoc />
     public override void RecordStart(TestCase testCase)
     {
-        ExecutedTests++;
+        observation.Start(VstestTestHost.Id(testCase));
         accessor.TakeHitCount();
     }
 
     /// <inheritdoc />
     public override void RecordResult(TestResult testResult)
     {
-        var failed = testResult.Outcome == TestOutcome.Failed;
-        if (!allFailures && (!failed || Observation.KillerTest is not null))
+        var testId = VstestTestHost.Id(testResult.TestCase);
+        switch (State(testResult.Outcome))
         {
-            return;
+            case TestResultKind.Passed:
+                observation.Pass(testId);
+                break;
+            case TestResultKind.Failed:
+                observation.Fail(
+                    testId,
+                    testResult.TestCase.DisplayName,
+                    (testResult.ErrorMessage ?? "").Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
+                        || (testResult.ErrorStackTrace ?? "").Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
+                );
+                break;
+            case TestResultKind.Skipped:
+                observation.Skip(testId);
+                break;
+            default:
+                observation.Start(testId);
+                break;
         }
-
-        var testId = testResult.TestCase.Id.ToString();
-        if (testResult.Outcome is TestOutcome.Passed or TestOutcome.Failed or TestOutcome.Skipped)
-        {
-            Observation.Complete(testId);
-        }
-
-        if (!failed)
-        {
-            return;
-        }
-
-        Observation.Fail(
-            testId,
-            testResult.TestCase.DisplayName,
-            (testResult.ErrorMessage ?? "").Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
-                || (testResult.ErrorStackTrace ?? "").Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
-        );
     }
+
+    /// <inheritdoc />
+    protected override void Fault(string reason) => observation.Fault(reason);
 }

@@ -1,4 +1,4 @@
-using Mutation.Verifying.Domain;
+using Mutation.Domain;
 
 
 
@@ -14,6 +14,9 @@ public static class ProgressLines
         progress switch
         {
             RunProgress.BuildCompleted build => $"build 完了 {build.Ms:F0}ms",
+            RunProgress.CheckpointReady checkpoint =>
+                $"checkpoint token: {checkpoint.Token}; attempt: {checkpoint.AttemptDirectory}"
+                + (checkpoint.IsResume ? "\nresume: fresh-recheck — 外部状態の同一性を証明できないため、前の判定を継承せず全件を再判定します" : ""),
             RunProgress.TargetStarted target => $"[{target.Index}/{target.Total}] {target.Name}",
             RunProgress.TargetAbandoned abandoned =>
                 $"[中断] {abandoned.Name}: {FailureLines.Describe(abandoned.Failure)}",
@@ -23,7 +26,8 @@ public static class ProgressLines
                     + $"mutate {generated.MutateMs:F0}ms compile {generated.CompileMs:F0}ms",
             RunProgress.BaselineCompleted baseline =>
                 $"baseline 完了 {baseline.Ms:F0}ms テスト {baseline.Tests} 件"
-                    + (baseline.FailingExcluded > 0 ? $" (失敗 {baseline.FailingExcluded} 件は除外)" : ""),
+                    + (baseline.FailingExcluded > 0 ? $" (失敗 {baseline.FailingExcluded} 件は除外)" : "")
+                    + (baseline.WalkAbsence is { } absence ? $"\n直列の対照を使えず全変異を新規 process で検査する: {absence}" : ""),
             RunProgress.ExecutionPlanned planned =>
                 $"実行対象 {planned.Planned} 件 (被覆なし {planned.NoCoverage} 件は即確定"
                     + (planned.ExcludedStatic > 0 ? $"、static 除外 {planned.ExcludedStatic} 件" : "")
@@ -32,6 +36,12 @@ public static class ProgressLines
                 inherited.Count > 0
                     ? $"前回の保存から {inherited.Count} 件の判定を継承"
                     : "前回の保存から継承できる判定はない",
+            RunProgress.InheritanceAudited audited =>
+                audited.Mismatched == 0
+                    ? $"継承した判定のうち {audited.Audited} 件を実行し直して一致を確認"
+                    : $"継承した判定のうち {audited.Audited} 件を実行し直し {audited.Mismatched} 件が食い違ったので、継承をやめて全件を実行",
+            RunProgress.VerdictsRechecked rechecked =>
+                $"{rechecked.Rechecked} 件を逆順の全名簿で判定し直し、揺れた {rechecked.Unstable} 件を未判定にした",
             RunProgress.ExecutionStarted started =>
                 $"共有ホスト {started.SharedCount} 件 / 隔離 process {started.IsolatedCount} 件を {started.Lanes} lane で実行",
             RunProgress.VerdictProgress verdicts => $"  {verdicts.Done}/{verdicts.Total} 件判定",

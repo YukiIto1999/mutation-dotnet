@@ -18,27 +18,58 @@ public static class RunOutcomes
         };
 
     /// <summary>観測の記録からの run の応答の組み立て</summary>
-    /// <remarks>失敗と完了の一覧を全失敗の記録を求めた run の応答だけに持たせる形</remarks>
-    /// <param name="observation">run で観測した失敗と完了の記録</param>
-    /// <param name="allFailures">全失敗の記録を求めた run か</param>
-    /// <param name="executedTests">実行を始めたテスト数</param>
+    /// <remarks>
+    /// 検出は要求したテストの失敗の観測だけから決める。失敗がないとき、生存は要求した全テストの成功を観測し、テスト結果の外の異常もない場合に限る
+    /// それ以外は、skip、結果の欠落、基盤の異常を生存に見せず、理由付きの失敗の応答にする
+    /// </remarks>
+    /// <param name="observation">run で観測した記録</param>
     /// <param name="ms">実行の所要時間</param>
     /// <param name="reached">活性の変異の枝へ実行が一度でも入ったか</param>
-    /// <returns>最初の失敗で結末を決めた run の応答</returns>
-    public static WorkerResponse.RunCompleted Completed(
-        RunObservation observation,
-        bool allFailures,
-        int executedTests,
-        double ms,
-        bool reached
-    ) =>
-        new(
+    /// <returns>結末を決めた run の応答か、判定を確かめられなかった失敗の応答</returns>
+    public static WorkerResponse Settle(RunObservation observation, double ms, bool reached)
+    {
+        if (observation.Faults.Count > 0)
+        {
+            return new WorkerResponse.Failed($"テスト結果の外で異常を観測し、判定を裏付けられない: {string.Join(" / ", observation.Faults)}");
+        }
+
+        if (observation.KillerTest is null && Unverified(observation) is { } reason)
+        {
+            return new WorkerResponse.Failed(reason);
+        }
+
+        return new WorkerResponse.RunCompleted(
             From(observation.KillerTest, observation.HitLimitExceeded),
             observation.KillerTest,
-            executedTests,
+            observation.StartedTests,
             ms,
             reached,
-            allFailures ? [.. observation.FailedTestIds] : null,
-            allFailures ? [.. observation.CompletedTestIds] : null
+            [.. observation.FailedTestIds],
+            [.. observation.CompletedTestIds]
         );
+    }
+
+    /// <summary>失敗のない run で生存を言えない理由。全テストの成功を観測していれば不在</summary>
+    private static string? Unverified(RunObservation observation)
+    {
+        var skipped = observation.SkippedTestIds();
+        var missing = observation.MissingTestIds();
+        if (skipped.Count == 0 && missing.Count == 0)
+        {
+            return null;
+        }
+
+        var parts = new List<string>(2);
+        if (skipped.Count > 0)
+        {
+            parts.Add($"skip か判定不能の結果 {skipped.Count} 件: {TestSelection.Sample(skipped)}");
+        }
+
+        if (missing.Count > 0)
+        {
+            parts.Add($"結果のないテスト {missing.Count} 件: {TestSelection.Sample(missing)}");
+        }
+
+        return $"要求したテストの全件の成功を観測できず、生存を確かめられない。{string.Join("、", parts)}";
+    }
 }

@@ -1,0 +1,69 @@
+using Mutation.Domain;
+
+namespace Mutation.Application;
+
+/// <summary>出力 directory 配下の置き場の取り決め</summary>
+/// <param name="OutputDirectory">報告と中間物を置く root</param>
+/// <param name="Selection">対象ごとの中間物の置き場を、差分運用の実行と全量の実行、および生成する変異を絞る指定ごとに分けるための、変異対象の選別の指定</param>
+public sealed record RunLayout(string OutputDirectory, MutationSelection Selection)
+{
+    /// <summary>報告から、この一回の走行の worker 証跡を辿る相対 path</summary>
+    public string? EvidencePath { get; init; }
+
+    /// <summary>別の試行の中間物と判定記録を保持する走行の再開記録</summary>
+    internal IRunCheckpoint? Checkpoint { get; init; }
+
+    /// <summary>今回専用の中間物の置き場</summary>
+    internal string? ScratchDirectory { get; init; }
+
+    /// <summary>同じ出力先の次の build に引き継ぐ compiler 入力の記録の親 directory</summary>
+    public string CaptureWorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
+
+    /// <summary>対象間で共有する build の中間物の置き場</summary>
+    public string WorkDirectory => ScratchDirectory is { } scratch ? Path.Combine(scratch, "work") : CaptureWorkDirectory;
+
+    /// <summary>報告の置き場。対象をまたいで一つ</summary>
+    public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");
+
+    /// <summary>対象一件の置き場の取り出し</summary>
+    /// <param name="targetName">対象 project の名前</param>
+    /// <returns>対象ごとに分かれた置き場の取り決め</returns>
+    public TargetLayout For(string targetName) => new(TargetRoot, targetName);
+
+    /// <summary>対象ごとの中間物の root</summary>
+    /// <remarks>
+    /// 差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root に置く。
+    /// 生成する変異を絞る指定の実行も、指定ごとの root に置き、指定を切り替えるたびに互いの再利用を失わないようにする
+    /// </remarks>
+    private string TargetRoot =>
+        Checkpoint?.AttemptDirectory
+        ?? ScratchDirectory
+        ?? SelectionRoot(string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
+
+    private string SelectionRoot(string root) =>
+        Selection.GenerationKey is { } key ? Path.Combine(root, "selections", key) : root;
+}
+
+/// <summary>対象一件の置き場の取り決め</summary>
+/// <param name="OutputDirectory">対象ごとの中間物を置く root</param>
+/// <param name="TargetName">対象 project の名前</param>
+public sealed record TargetLayout(string OutputDirectory, string TargetName)
+{
+    /// <summary>対象の中間物の置き場</summary>
+    public string WorkDirectory => Path.Combine(OutputDirectory, "work", TargetName);
+
+    /// <summary>変異 assembly の置き場</summary>
+    public string MutatedDirectory => Path.Combine(OutputDirectory, "mutated", TargetName);
+
+    /// <summary>worker 内のテスト実行体が成果物を書く置き場</summary>
+    public string TestResultsDirectory => Path.Combine(WorkDirectory, "test-results");
+
+    /// <summary>継承元の保存 file の置き場</summary>
+    public string SnapshotPath => Path.Combine(WorkDirectory, "snapshot.json");
+
+    /// <summary>元の出力 file 名に対応する変異 assembly の path</summary>
+    /// <param name="originalOutputPath">対象 project の元の出力 path</param>
+    /// <returns>変異 assembly の絶対 path</returns>
+    public string MutatedAssemblyPath(string originalOutputPath) =>
+        Path.Combine(MutatedDirectory, Path.GetFileName(originalOutputPath));
+}

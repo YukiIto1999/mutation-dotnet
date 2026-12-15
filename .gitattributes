@@ -1,0 +1,9 @@
+# テストの置き場(tests/)の外にある判定器。変えたときは judge-diff <比較元> が挙げ、期待値の出所を添えて報告する(CONTRIBUTING.md「検証」)
+# 判定器と他の設定が同じ file にある devenv.nix と Directory.Build.props は宣言せず、検証に関わる部分の差分を判定器の変更として挙げる
+.editorconfig judge
+SonarLint.xml judge
+BannedSymbols.txt judge
+docs/conformance-baseline.json judge
+# E2E の fixture は、変異させる対象とそのテストで、E2E の script が判定する入力。判定器から外す
+tests/e2e/medium/*/*.Target/** -judge
+tests/e2e/medium/*/*.Tests/** -judge

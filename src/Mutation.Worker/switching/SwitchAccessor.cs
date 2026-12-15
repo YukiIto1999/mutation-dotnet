@@ -5,6 +5,9 @@ namespace Mutation.Worker;
 /// <summary>変異 assembly 内の切替クラスへの反射経由の操作</summary>
 public sealed class SwitchAccessor
 {
+    /// <summary>切替クラスの完全名</summary>
+    private const string SwitchTypeName = "MutationInjected.MutantSwitch";
+
     /// <summary>Activate への束ね</summary>
     private readonly Action<int, long> activate;
 
@@ -26,13 +29,13 @@ public sealed class SwitchAccessor
     /// <summary>活性の変異の枝へ入ったかの取り出しの束縛</summary>
     private readonly Func<bool> takeReached;
 
-    /// <summary>変異 assembly の切替クラスの発見と操作の束ね</summary>
-    /// <param name="mutatedAssembly">MutantSwitch を含む変異 assembly</param>
-    public SwitchAccessor(Assembly mutatedAssembly)
+    /// <summary>実行中のテスト文脈に到達を帰属できる対象の観測口</summary>
+    internal Action<Action<int, bool>?>? ObserveHits { get; }
+
+    /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
+    /// <param name="type">MutantSwitch の型</param>
+    private SwitchAccessor(Type type)
     {
-        var type =
-            mutatedAssembly.GetType("MutationInjected.MutantSwitch")
-            ?? throw new InvalidOperationException($"{mutatedAssembly.FullName} に MutantSwitch がない");
         activate = Bind<Action<int, long>>(type, "Activate");
         startCoverage = Bind<Action>(type, "StartCoverage");
         drainHits = Bind<Func<int[]>>(type, "DrainHits");
@@ -40,6 +43,44 @@ public sealed class SwitchAccessor
         takeHitCount = Bind<Func<long>>(type, "TakeHitCount");
         takeHitLimitTripped = Bind<Func<bool>>(type, "TakeHitLimitTripped");
         takeReached = Bind<Func<bool>>(type, "TakeReached");
+        ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
+    }
+
+    /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>
+    private SwitchAccessor()
+    {
+        activate = (_, _) => { };
+        startCoverage = () => { };
+        drainHits = () => [];
+        drainStaticHits = () => [];
+        takeHitCount = () => 0;
+        takeHitLimitTripped = () => false;
+        takeReached = () => false;
+    }
+
+    /// <summary>読み込んだ assembly に応じた切替クラスへの操作の束ね</summary>
+    /// <remarks>
+    /// 切替クラスのない assembly を受け入れるのは、元の assembly の対照を明示した場合に限る。通常の起動で切替クラスがなければ、被覆を空と見せずに失敗させる
+    /// 対照を明示したのに切替クラスがあれば、変異 assembly を対照と取り違えているので失敗させる
+    /// </remarks>
+    /// <param name="loadedAssembly">差し替え対象として読み込んだ assembly</param>
+    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <returns>切替クラスへの操作。元の assembly の対照では何も観測しない操作</returns>
+    public static SwitchAccessor Bind(Assembly loadedAssembly, bool original)
+    {
+        var type = loadedAssembly.GetType(SwitchTypeName);
+        if (type is null)
+        {
+            return original
+                ? new SwitchAccessor()
+                : throw new InvalidOperationException($"{loadedAssembly.FullName} に MutantSwitch がない");
+        }
+
+        return original
+            ? throw new InvalidOperationException(
+                $"元の assembly の対照を求めたのに、MutantSwitch を含む {loadedAssembly.Location} を読み込んだ"
+            )
+            : new SwitchAccessor(type);
     }
 
     /// <summary>指定した変異の活性化と probe 上限の設定</summary>

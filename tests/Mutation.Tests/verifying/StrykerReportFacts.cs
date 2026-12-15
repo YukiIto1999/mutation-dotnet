@@ -1,7 +1,6 @@
 using System.Text.Json;
-using Mutation.Shared;
-using Mutation.Verifying.Domain;
-using Mutation.Verifying.Infrastructure.Reports;
+using Mutation.Domain;
+using Mutation.Infrastructure.Reports;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -20,7 +19,7 @@ public sealed class StrykerReportFacts
         new(new TestIndex(2), "Calc.Mul", 1, true),
     ];
 
-    /// <summary>検出行列の行を持つ変異が失敗した全テストを killedBy へ書き計画したテストを coveredBy へ書くこと</summary>
+    /// <summary>検出テストと実行計画を被覆の観測から区別する報告</summary>
     /// <remarks>二件のテストが検出する変異と一件だけが検出する変異と生存した変異の対比</remarks>
     [Test]
     public async Task Detection_rows_write_every_failing_test_to_killed_by()
@@ -41,12 +40,13 @@ public sealed class StrykerReportFacts
         );
 
         await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("Calc.Sub,Calc.Mul");
-        await Assert.That(Strings(mutants[0], "coveredBy")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
+        await Assert.That(Strings(mutants[0], "plannedTestIds")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
+        await Assert.That(mutants[0].TryGetProperty("coveredBy", out _)).IsFalse();
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(3);
         await Assert.That(Strings(mutants[1], "killedBy")).IsEqualTo("Calc.Add");
         await Assert.That(mutants[1].GetProperty("testsCompleted").GetInt32()).IsEqualTo(2);
         await Assert.That(Strings(mutants[2], "killedBy")).IsEqualTo("");
-        await Assert.That(Strings(mutants[2], "coveredBy")).IsEqualTo("Calc.Mul");
+        await Assert.That(Strings(mutants[2], "plannedTestIds")).IsEqualTo("Calc.Mul");
         await Assert.That(mutants.Any(m => m.TryGetProperty("statusReason", out _))).IsFalse();
     }
 
@@ -59,22 +59,24 @@ public sealed class StrykerReportFacts
             new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [0, 1, 2], failed: [], notRun: [1, 2]) }
         );
 
-        await Assert.That(Strings(mutants[0], "coveredBy")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
+        await Assert.That(Strings(mutants[0], "plannedTestIds")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
+        await Assert.That(Strings(mutants[0], "notRunTestIds")).IsEqualTo("Calc.Sub,Calc.Mul");
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(1);
         await Assert.That(mutants[0].GetProperty("statusReason").GetString())
             .IsEqualTo("Detection matrix incomplete; not run: Calc.Sub, Calc.Mul");
     }
 
-    /// <summary>失敗したテストを特定できない検出が行を持っても従来の検出の目印を killedBy に残すこと</summary>
+    /// <summary>worker の終了で未完了になった行の検出件数からの排除</summary>
     [Test]
-    public async Task Killed_rows_without_identified_failures_keep_the_killer_marker()
+    public async Task A_worker_exit_does_not_identify_a_killing_test()
     {
         var mutants = await WriteAsync(
-            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Killed("(process crash)") },
+            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("worker exited")) },
             new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [0], failed: [], notRun: [0]) }
         );
 
-        await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("(process crash)");
+        await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("");
+        await Assert.That(mutants[0].GetProperty("status").GetString()).IsEqualTo("Pending");
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(0);
     }
 
@@ -99,6 +101,47 @@ public sealed class StrykerReportFacts
                     .Intersect(["coveredBy", "testsCompleted", "statusReason"])
             )
             .IsEmpty();
+    }
+
+    /// <summary>`--since` の選別が未分析にした関係が、報告の run.selection に残り、読み戻した報告から取り出せること</summary>
+    [Test]
+    public async Task The_selection_that_left_scope_unanalysed_survives_a_report_round_trip()
+    {
+        var selection = new CandidateSelection(
+            new SelectionScope.ExplicitSubset(),
+            [new ImpactReason(new ImpactRelation.ProductionChanged(), ["/repo/src/A.cs"])],
+            [new ImpactReason(new ImpactRelation.TestChanged(), ["/repo/tests/ATests.cs", "/repo/tests/BTests.cs"])]
+        );
+        var target = new TargetResult(
+            "T",
+            [],
+            new Dictionary<MutantId, MutantVerdict>(),
+            Tests,
+            TargetTimings.None,
+            [],
+            0,
+            new Dictionary<MutantId, DetectionRow>(),
+            selection
+        );
+        var result = new MutationRunResult([new TargetOutcome.Completed(target)], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        var path = Path.Combine(Path.GetTempPath(), $"mutation-report-{Guid.NewGuid():N}.json");
+        try
+        {
+            StrykerReport.Write(result, ProjectRoot, path);
+            var json = await File.ReadAllTextAsync(path);
+            using var document = JsonDocument.Parse(json);
+            var recorded = StrykerReport.Parse(json, path);
+            var written = document.RootElement.GetProperty("run").GetProperty("selection")[0];
+
+            await Assert.That(written.GetProperty("scope").GetString()).IsEqualTo("changed-lines");
+            await Assert.That(written.GetProperty("unanalysed")[0].GetProperty("relation").GetString()).IsEqualTo("test-changed");
+            await Assert.That(recorded.IsFailed(out _, out var report)).IsFalse();
+            await Assert.That(report!.Unanalysed!.ToArray()).IsEquivalentTo(["T: test-changed 2 件"]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>指定の判定と行を持つ対象一件の報告の書き出しと変異の連番順の読み戻し</summary>

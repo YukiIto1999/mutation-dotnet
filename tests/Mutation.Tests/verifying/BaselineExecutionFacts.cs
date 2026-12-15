@@ -1,6 +1,5 @@
 using Mutation.Protocol;
-using Mutation.Shared;
-using Mutation.Verifying.Domain;
+using Mutation.Domain;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -17,6 +16,9 @@ public sealed class BaselineExecutionFacts
 
     /// <summary>並行に走らせる worker 数</summary>
     private const int Concurrency = 2;
+
+    /// <summary>worker を一本だけ走らせる設定</summary>
+    private const int SingleLane = 1;
 
     /// <summary>テストごとに固有に被覆される変異の連番の起点</summary>
     private const int OwnMutantBase = 100;
@@ -81,7 +83,8 @@ public sealed class BaselineExecutionFacts
         var mutant = new Mutant(
             new MutantId(SharedMutant), "op", Path.GetFullPath("subject.cs"),
             new SourceSpan(1, 1, 1, 6), "a + b", "a - b", false);
-        var planned = MutantScheduler.Plan([mutant], profile!.Coverage, profile.Tests, excludeStatic: false);
+        var baseline = profile ?? throw new InvalidOperationException("The baseline observation was not returned.");
+        var planned = MutantScheduler.Plan([mutant], baseline, new ExecutionSettings(Concurrency, false, false, false, VerificationMode.Review), new Dictionary<MutantId, string>());
         var (order, budget) = planned.Plans.Single().Execution.ResidentSlice;
         await Assert.That(order.Select(profile.Roster.Id).SequenceEqual(["suite-02", "suite-05", "suite-11", "suite-14"])).IsTrue();
         await Assert.That(budget).IsEqualTo(2256d);
@@ -159,6 +162,18 @@ public sealed class BaselineExecutionFacts
         await Assert.That(execution.BaselineRuns()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
+    /// <summary>同数の別テストを返す worker による被覆の誤帰属の拒否</summary>
+    [Test]
+    public async Task An_unrequested_test_cannot_replace_a_missing_baseline_result()
+    {
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered([IdOf(0)])),
+            ($"baseline:{IdOf(0)}", new WorkerResponse.Baselined([Observation(1)], []))
+        );
+        var execution = await run.BaselineAsync(SingleLane);
+        await Assert.That(execution.Outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.WorkerFailed).IsTrue();
+    }
+
 
     /// <summary>baseline の途中で取り消すと、worker を止め、完了した基準観測を返さないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -178,6 +193,41 @@ public sealed class BaselineExecutionFacts
         await Assert.That(execution.Outcome.IsFailed(out _, out _)).IsTrue();
         await Assert.That(execution.BaselineRuns()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
+    }
+
+    /// <summary>被覆の収集を終えた worker のそれぞれへ、終了の指示を最後に送ることの検査</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task Every_worker_that_collected_a_shard_is_asked_to_exit_last()
+    {
+        using var run = new ScriptedWorkerRun(
+            [
+                ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(AllIds())),
+                .. BaselineScript(Enumerable.Range(0, TestCount)),
+            ]
+        );
+
+        var execution = await run.BaselineAsync(Concurrency);
+
+        var lastRequests = execution.Calls.GroupBy(call => call.Pid).Select(group => group.Last().Request).ToArray();
+        await Assert.That(lastRequests).IsEquivalentTo([WorkerCall.ShutdownRequest, WorkerCall.ShutdownRequest]);
+    }
+
+    /// <summary>worker が一本のとき、テストを発見した worker が被覆の収集も担い、別の worker を起こさないことの検査</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task With_one_lane_the_worker_that_discovered_the_tests_collects_the_baseline_too()
+    {
+        using var run = new ScriptedWorkerRun(
+            [
+                ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(AllIds())),
+                .. BaselineScript(Enumerable.Range(0, TestCount)),
+            ]
+        );
+
+        var execution = await run.BaselineAsync(SingleLane);
+
+        await Assert.That(execution.Calls.Select(call => call.Pid).Distinct().Count()).IsEqualTo(1);
     }
 
     /// <summary>連番順と辞書順が一致するテスト識別子の組み立て</summary>
