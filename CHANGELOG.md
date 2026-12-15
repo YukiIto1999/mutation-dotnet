@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `run` and `reference` accept `--omit-ignored GLOBS`, declaring Git-ignored paths that the build and tests do not read. Source replay omits a matching ignored entry without regeneration proof instead of ending `Pending` with an `inputs` refusal; undeclared ignored paths are still refused. Globs are relative to the current directory and support `**` and `*`, so `.devenv,node_modules,**/bin,**/obj` covers a devenv checkout with many projects. The declaration is part of the `--with-baseline` identity and is recorded as `omittedIgnored` in `reference/result.json`.
 
+### Fixed
+
+- `BinaryOperatorMutator` parenthesizes an operand that would regroup under the stronger replacement operator, so `a || b || c` mutated at the outer `||` is shown and replayed as `(a || b) && c`. Such mutants previously had no single source edit and ended `Pending` whenever they needed source replay.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added
