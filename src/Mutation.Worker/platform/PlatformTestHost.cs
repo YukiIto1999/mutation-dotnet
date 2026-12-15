@@ -29,6 +29,9 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>選択前の発見名簿との照合に対応するテスト基盤</summary>
     private readonly TUnitRoster? nativeRoster;
 
+    /// <summary>名簿から除く TUnit の明示テストの判別。TUnit のテストでなければ不在</summary>
+    private readonly TUnitExplicit? explicitTests;
+
     /// <summary>発見順の uid と uid から発見したテストへの対応。初回の参照まで不在</summary>
     private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById)? index;
 
@@ -61,6 +64,7 @@ public sealed partial class PlatformTestHost : ITestHost
         this.targetPath = targetPath;
         this.original = original;
         nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
+        explicitTests = TUnitExplicit.Bind(entryPoint.Module.Assembly);
         commonArguments =
         [
             "--no-ansi",
@@ -206,40 +210,13 @@ public sealed partial class PlatformTestHost : ITestHost
     }
 
     /// <summary>実行対象の絞り込み前の名簿を照合する全件 session</summary>
+    /// <remarks>選択のない session で TUnit が走らせない明示テストは、名簿にも含めない</remarks>
     /// <param name="expected">元の対照の名簿</param>
     /// <param name="stopAtFirstFailure">要求した UID の失敗を観測した時点で残りを打ち切るか</param>
-    /// <param name="stream">選択前の名簿を照合した最初の session の途中報告先</param>
+    /// <param name="stream">選択前の名簿を照合した session の途中報告先</param>
     /// <returns>発見と実行の双方で帰属を確認するための観測</returns>
-    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure, PlatformMatrixStream? stream = null)
-    {
-        var roster = nativeRoster!;
-        var run = roster.Observe(expected, () => Session(null, stopAtFirstFailure, stream), out var missing, stream);
-        if (missing is null || run.Stuck || run.Faults.Count != 0 || (stopAtFirstFailure && run.Events.Any(update => update.IsFailure)))
-        {
-            return run;
-        }
-        foreach (var update in run.Events)
-        {
-            missing.Remove(update.Uid);
-        }
-        if (missing.Count == 0)
-        {
-            return run;
-        }
-        if (missing.Count != expected.Count || run.Events.Count != 0)
-        {
-            PlatformRoster.Results(expected.Where(uid => !missing.Contains(uid)).ToArray(), run);
-        }
-        var byId = Index().ById;
-        var missingIds = expected.Where(missing.Contains).ToArray();
-        var selected = Array.ConvertAll(missingIds, uid => byId[uid]);
-        var second = roster.Observe(missingIds, () => Session(selected, stopAtFirstFailure), out _);
-        if (second.ExitCode is not (null or 0))
-        {
-            return second with { Faults = [.. second.Faults, $"platform server exited abnormally: {second.ExitCode}"] };
-        }
-        return new PlatformRun([.. run.Events, .. second.Events], [.. run.Faults, .. second.Faults], second.Stuck);
-    }
+    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure, PlatformMatrixStream? stream = null) =>
+        nativeRoster!.Observe(expected, () => Session(null, stopAtFirstFailure, stream), stream);
 
     /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
     private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null,
@@ -254,7 +231,10 @@ public sealed partial class PlatformTestHost : ITestHost
         return run;
     }
 
-    /// <summary>発見済みテストの索引。初回だけ子 process で発見し、uid の重複があれば失敗させる</summary>
+    /// <summary>発見済みテストの索引。初回だけ子 process で発見し、TUnit の明示テストを除く。uid の重複があれば失敗させる</summary>
+    /// <remarks>名簿は通常の起動で走るテストに揃える。明示テストは対照でも変異の検査でも走らせない</remarks>
     private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById) Index() =>
-        index ??= TestSelection.Index(PlatformDiscovery.List(testAssembly, targetPath, commonArguments), t => t.Uid);
+        index ??= TestSelection.Index(
+            PlatformDiscovery.List(testAssembly, targetPath, commonArguments).Where(test => explicitTests?.Marks(test) != true),
+            t => t.Uid);
 }

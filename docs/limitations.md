@@ -69,10 +69,11 @@ README の制約事項に加えて、source から確かめられるものを置
   strict の一括対照では、到達しても UID に帰属できない被覆を `coveredBy: []` と報告しない。
   所在は `Mutation.Worker/platform/PlatformTestHostBaseline.cs` と `Mutation/infrastructure/workers/BaselineExecution.cs` である。
 - TUnit 1.53.0 / 1.76.0 の strict では、元 DLL の名簿を独立に採る。不活性対照と全件を要求した変異では、テストの選別前の名簿を同じ実行内で照合する。全件行列は全 UID の完了を要求し、通常検査は失敗 UID の通知を受けて初めて打ち切る。照合できない版では従来どおり発見を別に行う。
-  TUnit は通常テストと `[Explicit]` の UID を一緒に指定しても明示テストを実行しない。
-  通常テストがすべて完了し、明示テストだけに通知がない場合は、足りない UID を同じ worker の別の要求で実行する。
-  この要求では、選んだ UID と発見・完了した UID を照合し、通常テストを再実行しない。
-  fixture の寿命は二つの要求にまたがるとは限らない。
+- TUnit の `[Explicit]` のテスト（test method に付いたものと、基底から継承したものを含めて test class に付いたもの）は、通常の `dotnet test` と同じく名簿に入れず、対照でも変異の検査でも走らせない。
+  明示テストだけが検出する変異は `Survived` になる。テストがすべて明示テストなら、テストが見つからないものとして失敗する。
+  明示テストは、発見の node の位置（`location.type` と `location.method`）から test class と method を引いて見分ける。位置を引けないテストは通常のテストとして扱う。
+  選別前の名簿を照合できる版では、TUnit 自身の判別と食い違えば、その実行を名簿の不一致として失敗にする。
+  所在は `Mutation.Worker/platform/TUnitExplicit.cs` と `TUnitRoster.cs` である。
 - 対応する TUnit で `strict --detection-matrix` の全件隔離実行が最終応答の前に止まると、`mutation-report.json` は、名簿を照合した後に受理できた成功・失敗を変異ごとの `interruptedMatrixRuns` に残す。`passedTestIds` と `failedTestIds` は `testFiles` の ID を参照する。失敗を載せるには、その実行で変異への到達を確認できている必要がある。
   `runId` は隔離実行一回の識別子で、再試行は別の項目になる。ある項目にない UID の結果は不明であり、別の試行の結果で穴を埋めてはならない。途中で失敗を観測しても、それだけで `Timeout` が `Killed` に変わったり `killedBy` に加わったりはしない。全 UID の途中結果がそろっても、行列の完成には最終応答が必要である。
 - 最初の失敗での打ち切りは、xunit v2 では sink、Microsoft.Testing.Platform では失敗した UID の通知後に送る取消要求を使う。取消が間に合う前に複数の結果が届く場合がある。

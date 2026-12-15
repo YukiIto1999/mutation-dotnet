@@ -182,13 +182,13 @@ jq -e '.run.state=="failed" and (.run.complete|not) and .run.unjudgedBy.runnerFa
 [[ -z $(find "$out/deployed-failure/run/reports/source" -name results.trx ! -path '*/original/*' -print -quit) ]]
 printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original left every source mutant pending without source builds'
 
-# 通常起動で省略される Explicit が唯一の検出テストでも、通常テストだけで Survived にしない
+# 名簿は通常起動と同じく Explicit を除くので、通常起動の単体ビルドで Explicit だけが検出する変異は Survived になる
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
 public class Ordinary { [Test] public async Task Passes() => await Assert.That(Calc.Limit).IsGreaterThan(0); }
 [Explicit]
 public class Deliberate { [Test] public async Task OnlyKiller() => await Assert.That(Calc.Limit).IsEqualTo(10); }
 CS
-run incomplete-control 1 Calc.cs
-jq -e '.run.state=="failed" and (.run.complete|not) and ([.files[].mutants[]]|length==2 and all(.[]; .status=="Pending" and .sourceEvidence==null))' \
-  "$out/incomplete-control/run/reports/mutation-report.json" >/dev/null
-printf '%s\n' 'ok: an unfiltered native run cannot establish survival when it omits a discovered explicit test'
+run explicit-omitted 0 Calc.cs
+report="$out/explicit-omitted/run/reports/mutation-report.json"
+jq -e '.run.complete and ([.files[].mutants[]]|length==2 and all(.[]; .status=="Survived")) and [.testFiles[].tests[].name]==["Passes"]' "$report" >/dev/null
+printf '%s\n' 'ok: an unfiltered native run established survival with the explicit test left out of the roster'

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
+### Changed
+
+- TUnit `[Explicit]` tests are left out of the test roster, as in a plain `dotnet test` run. Controls and mutant runs no longer execute them, so a mutant that only an explicit test detects is `Survived`, a failing explicit test no longer fails the run, and a suite of explicit tests alone fails as having no tests. An explicit test is recognized by `[Explicit]` on its test method or on its test class, including a base class. On TUnit versions whose pre-filter roster is verified, a disagreement with TUnit's own classification fails the run as a roster mismatch.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added
