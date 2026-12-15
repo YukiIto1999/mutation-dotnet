@@ -114,6 +114,8 @@ README の制約事項に加えて、source から確かめられるものを置
   `IgnoredInputs` は、指定の出力先に置く基準経路の既知の報告ファイルを除き、無視対象のパスが MSBuild の評価した生成先で元の隔離ビルドによって再生成された場合だけ省略を認める。
   生成したファイルの所在と種別を確認するが、元の無視ファイルの内容は読まず、内容の一致は証明しない。
   他の build 構成の生成物など、元の作業領域で再生成されない無視対象についても入力不明として拒む。
+  `--omit-ignored` で宣言した glob に自身か祖先が合う無視対象は、根拠を求めずに省く。宣言はビルドとテストがそのパスを読まないという利用者の申告であり、engine は確かめない。
+  宣言に合わない無視された directory は、glob の wildcard より前の区画がその中を名指すか、wildcard を含む glob の固定の区画がそれを含むときだけ中身を一件ずつ照合する。`**/bin` は全ての directory に届くので、拒否の診断は directory の中の最初のパスを示す。
   所在は `Mutation/infrastructure/reference/IgnoredInputs.cs` である。
 - `--with-baseline` の再利用は、入力の閉包の同一性が前回と一致するときだけ許す。
   全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋と、テスト assembly と変異 assembly の hash を照合する。
@@ -139,7 +141,7 @@ README の制約事項に加えて、source から確かめられるものを置
   `tests/e2e/medium/reuse/verify-reuse.sh` の fixture では、同じ入力の再利用と、設定を変えた後の同じ入力の再利用を実行して確かめている。
 - review は継承を求めない走行でも次回のために入力を照合して保存する。通常の strict は前回判定を使わず、そのためだけの指紋を計算しない。明示的な `--checkpoint` と `--resume` は同じ入力の確認を別に行う。
   内容照合では参照 assembly とテスト出力を読むため、保存を使う場合はこの I/O も再実行の費用に含める。
-- 設定(`--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods`、`--exclude-static`、`--validate-survivors`、`--since` の基点と `--changed-lines`)は列の要素境界を保った JSON として閉包に入る。
+- 設定(`--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods`、`--exclude-static`、`--validate-survivors`、`--since` の基点と `--changed-lines`、絶対 path に解決した `--omit-ignored` の glob)は列の要素境界を保った JSON として閉包に入る。
   これらを切り替えた走行は、同じ出力先の保存を継承せず、保存を上書きする。
   `--validate-survivors` を求めなかった走行の `Survived` を、求めた走行が継承することはない。
 - 今回の `CompileError`、`NoCoverage`、`Ignored` の分類は、継承した判定より常に優先する。
