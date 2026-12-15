@@ -71,6 +71,7 @@ public sealed partial class ChangedLinesGateFacts
             first = await RunAsync(whole);
         }
 
+        await Assert.That(first.Failures).IsEmpty();
         await Assert.That(first.Completed.Single().Verdicts.Values.OfType<MutantVerdict.Unjudged>()).IsEmpty();
         await RunAsync(whole with { Selection = whole.Selection with { SinceRef = baseRef } });
         await RunAsync(whole with { Selection = whole.Selection with { SinceRef = baseRef, ChangedLinesOnly = true } });
@@ -95,6 +96,8 @@ public sealed partial class ChangedLinesGateFacts
         var whole = await RunAsync(options);
         var subset = await RunAsync(options with { Selection = options.Selection with { ChangedLinesOnly = true }, OutputDirectory = repo.PathOf("out/test-only-lines") });
 
+        await Assert.That(whole.Failures).IsEmpty();
+        await Assert.That(subset.Failures).IsEmpty();
         var selected = whole.Completed.Single();
         await Assert.That(selected.Selection!.Scope is SelectionScope.FullProduction).IsTrue();
         await Assert.That(RelationNames(selected.Selection.Reasons)).IsEquivalentTo(["test-changed"]);
