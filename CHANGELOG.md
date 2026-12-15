@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
 ### Added
 
 - `run --checkpoint` issues a token for explicit continuation with `--resume TOKEN`. It verifies the invocation and captured inputs, rejects finished runs, and preserves interrupted attempt journals. Strict continuation runs fresh controls and rejudges all mutants; it does not inherit verdicts.
@@ -27,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `run --solution PATH` (`.sln` or `.slnx`) checks every pair of a test project and a non-test project of the solution that it references directly. Test projects are those MSBuild evaluates with `IsTestProject` or `IsTestingPlatformApplication` after restoring the solution; projects no test project references are not mutated. It cannot be combined with `--project` or `--test-project`.
 - Every run also writes `reports/mutation-report.sarif` (SARIF 2.1.0). Survived and NoCoverage mutants are `warning` results and Pending mutants `note` results, located relative to the `PROJECTROOT` base URI; killed, timed-out, compile-error and ignored mutants are omitted.
 - `run --recheck` judges every executed mutant a second time in a fresh, pre-activated process with the roster reversed. A mutant detected in one run and not the other becomes `Pending` with an unstable reason (`run.unjudgedBy.unstable`); a recheck that does not settle also leaves it `Pending`.
+- `run.selection` in `mutation-report.json` and `timings.json` records, per target of a `--since` run, the scope (`full-production`, `changed-lines`, `no-impact`), the relations that decided it, and the relations an explicit `--changed-lines` subset left unanalysed.
+  The console summary prints one line per target, and `changed-lines` prints the unanalysed relations after its verdict, so a per-change pass is not read as an analysis of the affected scope.
+  `ChangedLines.Deleted`, `ChangedLineVerdicts.Unanalysed` and `RecordedReport.Unanalysed` carry the new information to library callers.
+- `tests/e2e/medium/reuse/verify-reuse.sh` and `tests/e2e/medium/impact/verify-impact.sh`, part of `verify-push`, exercise reuse invalidation by environment, build settings, another source, tests and execution options, plus test-only, configuration, deleted-file and unknown-input selection with and without `--changed-lines`.
 
 ### Changed
 
@@ -135,13 +141,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Direct apphost launches resolve a shared dotnet host for both MSBuild and workers rather than recursively launching the CLI.
   The existing verdict-category E2E now starts the apphost with `DOTNET_HOST_PATH` unset.
 - Snapshot-reuse regression cases now change compiler settings and the process environment separately, so either invalidation path must work independently.
-
-### Added
-
-- `run.selection` in `mutation-report.json` and `timings.json` records, per target of a `--since` run, the scope (`full-production`, `changed-lines`, `no-impact`), the relations that decided it, and the relations an explicit `--changed-lines` subset left unanalysed.
-  The console summary prints one line per target, and `changed-lines` prints the unanalysed relations after its verdict, so a per-change pass is not read as an analysis of the affected scope.
-  `ChangedLines.Deleted`, `ChangedLineVerdicts.Unanalysed` and `RecordedReport.Unanalysed` carry the new information to library callers.
-- `tests/e2e/medium/reuse/verify-reuse.sh` and `tests/e2e/medium/impact/verify-impact.sh`, part of `verify-push`, exercise reuse invalidation by environment, build settings, another source, tests and execution options, plus test-only, configuration, deleted-file and unknown-input selection with and without `--changed-lines`.
 
 ## [0.5.0] - 2026-11-16
 
