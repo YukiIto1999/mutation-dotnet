@@ -81,19 +81,16 @@ public sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Prope
     /// <summary>fixture 実行前の発見名簿と同じ session の結果を結び付けた走査</summary>
     /// <param name="expected">元の対照で発見した名簿</param>
     /// <param name="execute">照合する session の実行要求</param>
-    /// <param name="explicitTests">選別前に発見した明示テストの UID</param>
     /// <param name="stream">照合結果を待つ同じ実行の途中報告先</param>
     /// <returns>名簿の一致を確認した実行観測</returns>
-    internal PlatformRun Observe(IReadOnlyList<string> expected, Func<PlatformRun> execute, out HashSet<string>? explicitTests,
-        PlatformMatrixStream? stream = null)
+    internal PlatformRun Observe(IReadOnlyList<string> expected, Func<PlatformRun> execute, PlatformMatrixStream? stream = null)
     {
         string? defect = "TUnit did not publish its pre-filter discovery roster";
-        HashSet<string>? explicitIds = null;
         Func<Task> capture = () =>
         {
             if (current.GetValue(null) is { } context && tests.GetValue(context) is IEnumerable discovered)
             {
-                defect = Compare(expected, discovered, ref explicitIds);
+                defect = Compare(expected, discovered);
             }
             Volatile.Read(ref stream)?.Roster(defect);
             return Task.CompletedTask;
@@ -108,29 +105,39 @@ public sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Prope
         {
             Interlocked.Exchange(ref stream, null);
         }
-        explicitTests = explicitIds;
         return defect is null ? run : run with { Faults = [.. run.Faults, defect] };
     }
 
     /// <summary>実行対象の絞り込み前に確定した UID 集合の照合</summary>
+    /// <remarks>
+    /// 選択のない session で TUnit が走らせない明示テストは名簿の外に置く。
+    /// TUnit 自身の判別で明示テストのものが名簿にあるか、通常テストのものが名簿に無ければ、名簿の除外と TUnit の判別が食い違っている
+    /// </remarks>
     /// <param name="expected">元の対照の名簿</param>
     /// <param name="discovered">TUnit が現在の session で発見したテスト</param>
-    /// <param name="explicitIds">UID を指定しなければ実行されないテストの集合</param>
     /// <returns>名簿不一致の理由。一致時は不在</returns>
-    private string? Compare(IReadOnlyList<string> expected, IEnumerable discovered, ref HashSet<string>? explicitIds)
+    private string? Compare(IReadOnlyList<string> expected, IEnumerable discovered)
     {
         var remaining = expected.ToHashSet(StringComparer.Ordinal);
         foreach (var item in discovered)
         {
             var test = details.GetValue(metadata.GetValue(item));
-            if (id.GetValue(test) is not string uid || !remaining.Remove(uid))
+            if (id.GetValue(test) is not string uid)
             {
-                return "unexpected or duplicate test UID in the TUnit discovery roster";
+                return "test without a UID in the TUnit discovery roster";
             }
             if ((attributes.GetValue(test) is IReadOnlyDictionary<Type, IReadOnlyList<Attribute>> byType && byType.ContainsKey(explicitType))
                 || (classType.GetValue(test) is Type type && IsExplicitClass(type)))
             {
-                (explicitIds ??= new(StringComparer.Ordinal)).Add(uid);
+                if (remaining.Contains(uid))
+                {
+                    return $"explicit test UID '{uid}' in the roster of ordinary tests";
+                }
+                continue;
+            }
+            if (!remaining.Remove(uid))
+            {
+                return "unexpected or duplicate test UID in the TUnit discovery roster";
             }
         }
         return remaining.Count == 0 ? null : $"missing test UID '{remaining.First()}' in the TUnit discovery roster";

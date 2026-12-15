@@ -152,7 +152,7 @@ public static class PlatformDiscovery
 
             var uid = node.TryGetProperty("uid", out var uidElement) ? uidElement.GetString() ?? "" : "";
             var name = node.TryGetProperty("display-name", out var displayName) ? displayName.GetString() ?? "" : "";
-            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node) });
+            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node), Method = MethodOf(node) });
         }
     }
 
@@ -168,6 +168,18 @@ public static class PlatformDiscovery
             ? $"{prefix}.{name}"
             : name;
     }
+
+    /// <summary>node の test method の名前。引数の型の並びは除く。実行体が位置を報告しなければ不在</summary>
+    private static string? MethodOf(JsonElement node)
+    {
+        if (!node.TryGetProperty("location.method", out var method) || method.ValueKind != JsonValueKind.String || method.GetString() is not { Length: > 0 } name)
+        {
+            return null;
+        }
+
+        var open = name.IndexOf('(', StringComparison.Ordinal);
+        return open < 0 ? name : name[..open];
+    }
 }
 
 /// <summary>発見したテスト一件の素性</summary>
@@ -177,4 +189,7 @@ public sealed record DiscoveredTest(string Uid, string DisplayName)
 {
     /// <summary>テストを宣言した class の完全名。実行体が位置を報告しなければ不在</summary>
     public string? Type { get; init; }
+
+    /// <summary>テストの method の名前。実行体が位置を報告しなければ不在</summary>
+    public string? Method { get; init; }
 }
