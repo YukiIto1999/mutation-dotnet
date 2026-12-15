@@ -41,7 +41,8 @@ public sealed partial class ReplayReference(
         var prepared = workspaces.Prepare(
             request.Roots,
             request.Scratch,
-            request.CopiedProjects
+            request.CopiedProjects,
+            request.OmittedIgnored
         );
         if (prepared.IsFailed(out var failed, out var layout))
         {

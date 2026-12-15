@@ -10,7 +10,7 @@ namespace Mutation.Tests;
 /// <summary>無視対象の省略の根拠にする生成先を binlog の評価から読む境界の検査</summary>
 /// <remarks>StructuredLogger の BinaryLogger は記録の間だけ process の環境変数を書き換えるため他の検査と並行させない</remarks>
 [NotInParallel]
-public sealed class IgnoredInputsFacts
+public sealed partial class IgnoredInputsFacts
 {
     /// <summary>隔離した build の作業領域の基点</summary>
     private static readonly string Workspace = Path.Combine(Path.GetTempPath(), "ignored-inputs-facts", "workspace");

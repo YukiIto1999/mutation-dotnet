@@ -84,6 +84,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
 | `--with-baseline` | 同じ出力先で入力・実行条件が一致する確定判定を再利用する。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
 | `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
+| `--omit-ignored GLOBS` | 単体ソースの判定で、ビルドとテストが読まない Git の無視対象を、再生成の根拠を求めずに省く。現在の directory 相対の glob で、`**` は任意の数の区画、`*` は一つの区画の中に合い、`,` で区切る。無視対象自身か祖先が合えば省く。宣言の真偽は確かめない。`reference` でも指定できる。例 `.devenv,.direnv,node_modules,reports,**/bin,**/obj` |
 | `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
 | `--detection-matrix` | 最初の失敗で打ち切らず全失敗を記録し、過去の verdict は継承しない |
@@ -113,7 +114,10 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 無視対象は複写せず、指定の出力先に置く既知の `reference` 報告ファイルか、MSBuild が評価した生成先で元の隔離ビルドが再生成したパスかを確認する。
 `bin` や `obj` に置かれただけの fixture は生成物とみなさない。
 根拠のない無視対象があれば、パスを示して判定を拒む。
-秘密でない fixture は無視対象から外し、不要な無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
+秘密でない fixture は無視対象から外し、ビルドとテストが読まない無視対象は `--omit-ignored` で宣言し (例 `.devenv,node_modules,**/bin,**/obj`)、それ以外の無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
+宣言した glob は利用者の申告として根拠を確かめずに省くので、テストが読むパスを宣言すると判定を誤り得る。
+宣言は `reference/result.json` の `omittedIgnored` に残り、`--with-baseline` の同一性にも入る。
+宣言に合わない無視された directory の中に合うパスがあり得るときは中身を一件ずつ確かめるので、拒否の診断はその中のパスを示すことがある。
 この確認はテストをサンドボックス化せず、root の外のファイルに依存しないことも証明しない。
 
 一件だけ再現するには `dotnet mutation reference --project Target.csproj --test-project Tests.csproj --list` で候補を確認し、`--list` を `--mutant '<referenceKey>'` に置き換える。

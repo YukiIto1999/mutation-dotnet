@@ -18,6 +18,7 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("validate-survivors")]
     [Arguments("exclude-static")]
     [Arguments("policy")]
+    [Arguments("omit-ignored")]
     public async Task A_change_to_any_setting_that_shapes_the_verdicts_changes_the_closure_identity(string setting)
     {
         using var project = new ClosureProject();
@@ -38,6 +39,7 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("ignore-operators")]
     [Arguments("operators")]
     [Arguments("ignore-methods")]
+    [Arguments("omit-ignored")]
     public async Task One_entry_holding_a_comma_and_two_entries_give_different_identities(string list)
     {
         using var project = new ClosureProject();
@@ -66,6 +68,7 @@ public sealed partial class CompilationFingerprintFacts
             "validate-survivors" => Baseline with { ValidateSurvivors = true },
             "exclude-static" => Baseline with { ExcludeStatic = true },
             "policy" => Baseline with { Policy = new ExecutionSettings(1, false, false, false, VerificationMode.Review).Policy },
+            "omit-ignored" => Listing("omit-ignored", [".devenv"]),
             _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "未知の設定"),
         };
 
@@ -77,6 +80,7 @@ public sealed partial class CompilationFingerprintFacts
             "ignore-operators" => Baseline with { Selection = Baseline.Selection with { IgnoredOperators = values } },
             "operators" => Baseline with { Selection = Baseline.Selection with { Operators = values } },
             "ignore-methods" => Baseline with { Selection = Baseline.Selection with { IgnoredMethods = values } },
+            "omit-ignored" => Baseline with { OmittedIgnored = IgnoredOmissions.From(values, "/repo").Patterns },
             _ => throw new ArgumentOutOfRangeException(nameof(list), list, "未知の列の設定"),
         };
 

@@ -36,7 +36,7 @@ internal static class SourceSnapshot
                 }
             }
 
-            if (GatherIgnored(root, entries.Ignored, ignored) is { } invalid)
+            if (GatherIgnored(root, entries.Ignored, layout.Omissions, ignored) is { } invalid)
             {
                 return Result.Failed(invalid);
             }
@@ -59,12 +59,13 @@ internal static class SourceSnapshot
         return Result.Succeeded(layout with { Files = files, Links = [.. links.Select(link => link.Relative)], IgnoredPaths = ignored });
     }
 
-    /// <summary>複写を省いた Git の無視対象を照合用に収集</summary>
+    /// <summary>複写を省いた Git の無視対象のうち利用者が省略を宣言していないものの照合用の収集</summary>
     /// <param name="root">複写対象とした Git の作業領域の基点</param>
     /// <param name="entries">Git が示した root 相対の無視 path</param>
+    /// <param name="omissions">再生成の根拠なしに省くと利用者が宣言した無視対象</param>
     /// <param name="ignored">照合する絶対 path の追加先</param>
     /// <returns>root の外を示したときの失敗か不在</returns>
-    private static ReferenceFailure? GatherIgnored(string root, string[] entries, List<string> ignored)
+    private static ReferenceFailure? GatherIgnored(string root, string[] entries, IgnoredOmissions omissions, List<string> ignored)
     {
         foreach (var entry in entries)
         {
@@ -74,7 +75,10 @@ internal static class SourceSnapshot
                 return new ReferenceFailure("inputs", $"Git が root {root} の外の無視 path を返した: {entry}");
             }
 
-            ignored.Add(path);
+            if (!omissions.Omits(path))
+            {
+                ignored.Add(path);
+            }
         }
 
         return null;

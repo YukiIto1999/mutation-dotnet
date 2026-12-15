@@ -36,6 +36,9 @@ public sealed record ReferenceRequest(
     /// <summary>集約走行で報告が参照しない中間物の置き場</summary>
     internal string? DiagnosticOutput { get; init; }
 
+    /// <summary>build とテストが読まないと利用者が宣言した、再生成の根拠なしに作業領域から省く Git の無視対象</summary>
+    public IgnoredOmissions OmittedIgnored { get; init; } = IgnoredOmissions.None;
+
     /// <summary>候補を列挙する元の文書の絶対パス。未指定なら複写した対象の全ソース</summary>
     public string? SelectedDocument { get; init; }
 

@@ -6,4 +6,8 @@ namespace Mutation.Domain;
 /// <param name="ValidateSurvivors">生存した変異を新規 process で再検証するか</param>
 /// <param name="ExcludeStatic">static 初期化でしか実行されない変異を対象外にするか</param>
 /// <param name="Policy">検査の方式の名前。strict と review、テストの順序を変える指定の有無で変わる</param>
-public sealed record ReuseSettings(MutationSelection Selection, bool ValidateSurvivors, bool ExcludeStatic, string Policy);
+public sealed record ReuseSettings(MutationSelection Selection, bool ValidateSurvivors, bool ExcludeStatic, string Policy)
+{
+    /// <summary>単体の source の判定で再生成の根拠なしに省く無視対象の、正規化した glob の列</summary>
+    public IReadOnlyList<string> OmittedIgnored { get; init; } = [];
+}

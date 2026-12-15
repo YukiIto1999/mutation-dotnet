@@ -31,7 +31,10 @@ public sealed class MutationSource(
 
         var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs
             ? fingerprints.Capture(
-                new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy),
+                new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
+                {
+                    OmittedIgnored = execution.OmittedIgnored.Patterns,
+                },
                 layout.WorkDirectory,
                 host
             )

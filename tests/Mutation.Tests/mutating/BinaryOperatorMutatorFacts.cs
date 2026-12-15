@@ -187,4 +187,25 @@ public sealed class BinaryOperatorMutatorFacts
         await Assert.That(mutated)
             .IsEqualTo("class C { bool Combine(bool a, bool b, bool c, bool d) => (a & b) == (c == d); }");
     }
+
+    /// <summary>強い演算子への交換での被演算子の結合の維持と単体編集の導出</summary>
+    /// <param name="body">変異元の式</param>
+    /// <param name="replacement">外側の演算子を交換した式の表示</param>
+    [Test]
+    [Arguments("a || b || c", "(a || b) && c")]
+    [Arguments("a | b & c", "a & (b & c)")]
+    public async Task Stronger_swaps_keep_operand_groups_and_render_a_single_edit(string body, string replacement)
+    {
+        var source = $"class C {{ bool M(bool a, bool b, bool c) => {body}; }}";
+        var (tree, model) = Snippet.Parse(source);
+        var outer = (await tree.GetRootAsync()).DescendantNodes().OfType<MethodDeclarationSyntax>().Single()
+            .ExpressionBody!.Expression;
+        var candidate = new BinaryOperatorMutator().Candidates(outer, model).Single();
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+
+        await Assert.That(candidate.ReplacementText).IsEqualTo(replacement);
+        await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
+        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..])
+            .IsEqualTo(source.Replace(body, replacement, StringComparison.Ordinal));
+    }
 }
