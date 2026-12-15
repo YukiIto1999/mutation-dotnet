@@ -51,6 +51,10 @@ public sealed record ExecutionSettings(
     /// <summary>実行で判定した変異を、全名簿を逆の順に並べた新規 process で判定し直し、判定が揺れた変異を未判定にするか</summary>
     public bool Recheck { get; init; }
 
+    /// <summary>単体の source の判定で、再生成の根拠なしに作業領域から省く Git の無視対象の宣言</summary>
+    /// <remarks>判定の根拠にする入力を変えるので再利用の同一性に含める</remarks>
+    public IgnoredOmissions OmittedIgnored { get; init; } = IgnoredOmissions.None;
+
     /// <summary>判定を左右する検査の方式の、再利用の同一性へ畳む名前</summary>
     /// <remarks>方式の違う走行の判定を互いに継承しないよう、同一性の入力に含める</remarks>
     public string Policy => (Mode, PriorKillersFirst) switch

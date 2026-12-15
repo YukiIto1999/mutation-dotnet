@@ -34,10 +34,12 @@ public static class ReferenceCommand
     /// <param name="keepWorkspace">走行後の作業 directory の保持</param>
     /// <param name="operators">列挙する演算子名のカンマ区切りの列</param>
     /// <param name="document">候補を列挙する一つのソースファイル。相対パスの基点は変異対象 project の directory</param>
+    /// <param name="omitIgnored">build とテストが読まないため再生成の根拠なしに作業領域から省く Git の無視対象の glob。現在の directory 相対。複数は `,` 区切り</param>
     /// <returns>一覧と検出は 0、未検出は 2、未判定は 3、コンパイル不能は 4、不正な入力や準備失敗は 1</returns>
     public static async Task<int> Run(string project, string testProject, bool list = false, string? mutant = null,
         string configuration = "Debug", string? framework = null, string output = ".mutation-output", string[]? root = null,
-        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false, string[]? operators = null, string? document = null)
+        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false, string[]? operators = null, string? document = null,
+        string[]? omitIgnored = null)
     {
         var problem = (list, mutant) switch
         {
@@ -45,7 +47,7 @@ public static class ReferenceCommand
             (true, _) when testUid is { Length: > 0 } => "--test-uid は --mutant と併せて指定する",
             _ when framework is not null && !FrameworkNames.IsValid(framework) => "target framework の名前が正しくない",
             _ when timeout <= 0 => "--timeout は正の整数の秒数を指定する",
-            _ => BuildCore.OperatorSelectionError(operators),
+            _ => BuildCore.OperatorSelectionError(operators) ?? IgnoredOmissions.Problem(omitIgnored),
         };
         if (problem is not null)
         {
@@ -62,6 +64,7 @@ public static class ReferenceCommand
         {
             Operators = operators,
             SelectedDocument = document is null ? null : Path.GetFullPath(document, Path.GetDirectoryName(projectPath)!),
+            OmittedIgnored = IgnoredOmissions.From(omitIgnored ?? [], Environment.CurrentDirectory),
         }).ConfigureAwait(false);
     }
 

@@ -6,6 +6,7 @@ using Mutation.Domain;
 namespace Mutation.Infrastructure.Reference;
 
 /// <summary>基準経路で複写しなかった Git の無視対象を省略できる根拠の照合</summary>
+/// <remarks>利用者が省略を宣言した無視対象は根拠を求めずに省き、宣言が中を名指す無視された directory は中身を一件ずつ照合</remarks>
 internal static class IgnoredInputs
 {
     /// <summary>build の評価から生成先を特定する MSBuild property</summary>
@@ -41,7 +42,7 @@ internal static class IgnoredInputs
             {
                 var root = layout.Roots.First(candidate => WorkspacePaths.Contains(candidate, original));
                 var unproven = PlainAncestors(root, Path.GetDirectoryName(original)!)
-                    ? Unproven(layout.Workspace, original, layout.ToWorkspace(original), outputs, reports)
+                    ? Unproven(layout.Workspace, original, layout.ToWorkspace(original), outputs, reports, layout.Omissions)
                     : original;
                 if (unproven is not null)
                 {
@@ -65,7 +66,7 @@ internal static class IgnoredInputs
     private static ReferenceFailure Refuse(string root, string path) =>
         new(
             "inputs",
-            $"Git の無視対象 '{Path.GetRelativePath(root, path)}' を元の隔離 build の生成物と確認できない。秘密でない fixture は無視対象から外し、不要な無視対象や --output は root の外へ移すか、必要な入力だけを含む作業木でやり直す"
+            $"Git の無視対象 '{Path.GetRelativePath(root, path)}' を元の隔離 build の生成物と確認できない。秘密でない fixture は無視対象から外し、build とテストが読まない無視対象は --omit-ignored で宣言し、不要な無視対象や --output は root の外へ移すか、必要な入力だけを含む作業木でやり直す"
         );
 
     /// <summary>隔離した build が評価した領域内の生成先</summary>
@@ -190,19 +191,21 @@ internal static class IgnoredInputs
         };
     }
 
-    /// <summary>生成の根拠がない無視対象の検出</summary>
+    /// <summary>生成の根拠がない無視対象の検出。省略を宣言した無視対象は収集の時点で除き、directory の中身は一件ずつ宣言と照合</summary>
     /// <param name="workspace">隔離した作業領域の基点</param>
-    /// <param name="original">link でない親 directory の下の無視対象</param>
+    /// <param name="original">link でない親 directory の下の、省略を宣言していない無視対象</param>
     /// <param name="copy">作業領域で無視対象に対応する path</param>
     /// <param name="outputs">隔離した build が評価した生成先</param>
     /// <param name="reports">基準経路が出力する既知の報告 file</param>
+    /// <param name="omissions">再生成の根拠なしに省くと利用者が宣言した無視対象</param>
     /// <returns>再生成の根拠がない最初の path か不在</returns>
     private static string? Unproven(
         string workspace,
         string original,
         string copy,
         HashSet<string> outputs,
-        HashSet<string> reports
+        HashSet<string> reports,
+        IgnoredOmissions omissions
     )
     {
         var kind = File.GetAttributes(original) & Kind;
@@ -212,14 +215,15 @@ internal static class IgnoredInputs
             return reports.Contains(original) || (inOutput && Matches(workspace, copy, kind)) ? null : original;
         }
 
-        if (kind != FileAttributes.Directory || !MayContainOutputs(workspace, original, copy, inOutput, outputs, reports))
+        if (kind != FileAttributes.Directory
+            || !(omissions.Reaches(original) || MayContainOutputs(workspace, original, copy, inOutput, outputs, reports)))
         {
             return original;
         }
 
         foreach (var entry in Directory.EnumerateFileSystemEntries(original))
         {
-            if (Unproven(workspace, entry, Path.Join(copy, Path.GetFileName(entry)), outputs, reports) is { } unproven)
+            if (!omissions.Omits(entry) && Unproven(workspace, entry, Path.Join(copy, Path.GetFileName(entry)), outputs, reports, omissions) is { } unproven)
             {
                 return unproven;
             }

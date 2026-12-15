@@ -25,13 +25,13 @@ public sealed class MutationScope
         {
             var exclude = raw.StartsWith('!');
             var glob = exclude ? raw[1..] : raw;
-            rules.Add((ToRegex(glob), exclude));
+            rules.Add((ToRegex(glob, RegexOptions.IgnoreCase), exclude));
             any |= !exclude;
         }
 
         if (!any)
         {
-            rules.Insert(0, (ToRegex("**/*.cs"), false));
+            rules.Insert(0, (ToRegex("**/*.cs", RegexOptions.IgnoreCase), false));
         }
 
         return new MutationScope(rules);
@@ -65,8 +65,11 @@ public sealed class MutationScope
         return included;
     }
 
-    /// <summary>glob から `/` 区切りの相対 path に対する正規表現への変換</summary>
-    private static Regex ToRegex(string glob)
+    /// <summary>glob から `/` 区切りで先頭の `/` を除いた path に対する正規表現への変換</summary>
+    /// <param name="glob">`**` が任意の数の区画、`*` と `?` が一つの区画の中に合う glob</param>
+    /// <param name="caseOptions">大文字と小文字の区別の指定</param>
+    /// <returns>path 全体に合う正規表現</returns>
+    internal static Regex ToRegex(string glob, RegexOptions caseOptions)
     {
         var normalized = glob.Replace('\\', '/').TrimStart('/');
         var builder = new StringBuilder("^");
@@ -96,7 +99,7 @@ public sealed class MutationScope
         builder.Append('$');
         return new Regex(
             builder.ToString(),
-            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
+            RegexOptions.CultureInvariant | caseOptions,
             TimeSpan.FromSeconds(1)
         );
     }

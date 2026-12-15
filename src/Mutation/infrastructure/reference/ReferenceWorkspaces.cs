@@ -17,7 +17,8 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
     public Result<ReferenceLayout, ReferenceFailure> Prepare(
         IReadOnlyList<string> roots,
         string? scratch,
-        IReadOnlyList<string> projects
+        IReadOnlyList<string> projects,
+        IgnoredOmissions omissions
     )
     {
         var resolved = ResolveRoots(roots, projects);
@@ -48,7 +49,10 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
             plainRoots,
             [],
             []
-        );
+        )
+        {
+            Omissions = omissions,
+        };
         var copied = SourceSnapshot.Copy(layout);
         if (copied.IsFailed(out _, out _))
         {
