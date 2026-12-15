@@ -77,10 +77,9 @@ public class Suite {
 }
 CS
 roster_run "$out/explicit" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
-[[ $rc == 0 ]]
-jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].testsCompleted==1 and .[0].matrixComplete' \
-  "$out/explicit/reports/mutation-report.json" >/dev/null
-echo 'ok: a suite requiring explicit UID selection retained its control and complete matrix'
+[[ $rc == 1 ]]
+jq -e '.run.state=="failed" and .run.failureReasons=={"Frameworks.Target":"NoTestsFound"}' "$out/explicit/reports/mutation-report.json" >/dev/null
+echo 'ok: a suite of explicit tests alone has no tests to run'
 
 export ROSTER_TRACE="$root/trace-mixed"
 cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
@@ -95,12 +94,12 @@ public class Deliberate {
 CS
 roster_run "$out/mixed" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
 [[ $rc == 0 ]]
-jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and .[0].testsCompleted==2 and .[0].matrixComplete and (.[0].killedBy | length==1)' \
+jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Survived" and .[0].testsCompleted==1 and .[0].matrixComplete and .[0].killedBy==[]' \
   "$out/mixed/reports/mutation-report.json" >/dev/null
 traces=("$ROSTER_TRACE/"*)
 [[ ${#traces[@]} == 3 ]]
-for trace in "${traces[@]}"; do [[ $(sort "$trace") == $'explicit\nordinary' ]]; done
-echo 'ok: Explicit alone killed the mutant in a complete mixed two-test suite'
+for trace in "${traces[@]}"; do [[ $(<"$trace") == ordinary ]]; done
+echo 'ok: like a plain run, the controls and the matrix left out the explicit test that alone detects the mutant'
 
 cat >"$root/Frameworks.Tunit.Tests/Suite.cs" <<'CS'
 public class Suite {
