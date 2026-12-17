@@ -99,8 +99,8 @@ public sealed class MutationScope
         builder.Append('$');
         return new Regex(
             builder.ToString(),
-            RegexOptions.CultureInvariant | caseOptions,
-            TimeSpan.FromSeconds(1)
+            RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | caseOptions,
+            Regex.InfiniteMatchTimeout
         );
     }
 }
