@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Mutation.Domain;
@@ -98,7 +97,7 @@ public sealed partial class IsolationRuns
     /// <returns>初期化の応答を得た worker</returns>
     private async Task<Started> StartAsync(int mutantId, CancellationToken cancellation)
     {
-        var total = Stopwatch.StartNew();
+        var total = launch.Timing.Clock.GetTimestamp();
         var environment = new Dictionary<string, string>
         {
             [InjectionContract.ActiveEnvironmentVariable] = mutantId.ToString(CultureInfo.InvariantCulture),
@@ -125,7 +124,7 @@ public sealed partial class IsolationRuns
     /// <param name="Sampling">常駐メモリの定期の測定</param>
     /// <param name="Init">初期化の応答</param>
     /// <param name="Total">起動からの経過</param>
-    private sealed record Started(WorkerClient Client, IDisposable Sampling, WorkerExchange Init, Stopwatch Total) : IDisposable
+    private sealed record Started(WorkerClient Client, IDisposable Sampling, WorkerExchange Init, long Total) : IDisposable
     {
         /// <inheritdoc />
         public void Dispose()

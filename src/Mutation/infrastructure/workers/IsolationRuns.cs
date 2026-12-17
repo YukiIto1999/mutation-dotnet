@@ -1,5 +1,4 @@
 using Mutation.Domain;
-using System.Diagnostics;
 using System.Globalization;
 
 using Mutation.Protocol;
@@ -133,7 +132,7 @@ public sealed partial class IsolationRuns(
         var (client, _, init, total) = started;
         if (init.Response is not WorkerResponse.Opened)
         {
-            return new Attempt(init, false, total.Elapsed.TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));
+            return new Attempt(init, false, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));
         }
         if (launch.Strict && detectionMatrix && request is { RequireFullRoster: true, AllFailures: true, MutantId: >= 0 }
             && init.Response is WorkerResponse.Opened { SupportsUnfilteredRoster: true })
@@ -141,15 +140,16 @@ public sealed partial class IsolationRuns(
             request = request with { MatrixRunId = Guid.NewGuid() };
         }
 
-        var run = Stopwatch.StartNew();
+        var clock = launch.Timing.Clock;
+        var run = clock.GetTimestamp();
         var exchange = await client.SendAsync(request, deadlines.For(budgetMs), cancellation).ConfigureAwait(false);
-        var runMs = run.Elapsed.TotalMilliseconds;
+        var runMs = clock.GetElapsedTime(run).TotalMilliseconds;
         if (exchange.Response is WorkerResponse.RunCompleted)
         {
             admission.Ran(client.ProcessId);
         }
 
-        return new Attempt(exchange, client.HasExited, total.Elapsed.TotalMilliseconds, runMs, null);
+        return new Attempt(exchange, client.HasExited, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, runMs, null);
     }
 
     /// <summary>一巡の結果からの確定結果と実行の記録</summary>
