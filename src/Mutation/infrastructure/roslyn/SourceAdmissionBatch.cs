@@ -9,14 +9,14 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>member の中に閉じた複数の単体編集をまとめた検査</summary>
 /// <remarks>
 /// member の本体の束縛と member 範囲の analyzer は他の member の本体を読まないので、member ごとに一つずつ選んだ編集を一つの compilation に入れても、各 member の範囲の診断は単独の編集と同じになる
-/// 文書範囲の analyzer があれば一つの組に一文書一編集とし、その文書の診断は単独の編集と同じになる
-/// 識別子を消す編集 (全体検査が要る編集) は、source の型と member への参照を増やさないものだけを別の組にまとめる。組の中のどの編集も参照を減らすだけなので、
-/// 単独の編集で出る未使用の宣言の診断はまとめた compilation でも出る。全体の診断は、編集の属する型と参照を減らした宣言の属する型で編集へ帰属させ、帰属した編集と帰属できない診断の組は一件ずつの検査に回す
-/// generator と抑止器の要る編集はまとめない。まとめた検査で範囲の外の診断か抑止器で外し得る Error を見たら、その編集は一件ずつの検査に回す
+/// 文書範囲の analyzer があるか、元の文書に抑止器で外し得る Error があれば一つの組に一文書一編集とし、その文書の診断と抑止は単独の編集と同じになる
+/// 識別子を消す編集 (全体検査が要る編集) の全体検査は、範囲の検査を通った後に、置き換えの範囲が文書の中で重ならない編集を一つの組にまとめて行う
+/// generator の出力は、範囲と全体の検査で拒否しなかった編集だけを一件ずつ確かめる。拒否は生成の検査と範囲の検査の論理和なので、順を入れ替えても結論は同じ
+/// まとめた検査で範囲の外の診断か、文書単位で抑止を確かめられない Error を見たら、その編集は一件ずつの検査に回す
 /// </remarks>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>一つの compilation にまとめる編集の数の上限</summary>
+    /// <summary>範囲の検査で一つの compilation にまとめる編集の数の上限</summary>
     private const int BatchLimit = 64;
 
     /// <summary>まとめた検査の結論</summary>
@@ -33,7 +33,7 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>複数の単体編集それぞれを SDK ビルドへ回すべきか</summary>
-    /// <remarks>generator の出力は編集ごとに確かめ、まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査する。元版が SDK と一致しなければ全て回す</remarks>
+    /// <remarks>まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。元版が SDK と一致しなければ全て回す</remarks>
     /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>編集ごとの、SDK ビルドへ回すなら真</returns>
@@ -52,50 +52,68 @@ internal sealed partial class SourceAdmission
         var candidates = new Batched?[edits.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
         {
-            if (generatorInputs?.RequiresSource(edits[i].Original, edits[i].Edited, token) == true) requires[i] = true;
-            else candidates[i] = Batchable(i, edits[i].Original, edits[i].Edited, scopes, token);
+            candidates[i] = Batchable(i, edits[i].Original, edits[i].Edited, scopes, token);
             return ValueTask.CompletedTask;
         }).ConfigureAwait(false);
 
-        var single = new ConcurrentQueue<int>(Enumerable.Range(0, edits.Count).Where(i => !requires[i] && candidates[i] is null));
-        await Parallel.ForEachAsync(Batches(candidates.OfType<Batched>(), !scopes.Document.IsEmpty), parallel, async (batch, token) =>
-        {
-            var verdicts = await CheckBatchAsync(batch, scopes, token).ConfigureAwait(false);
-            for (var k = 0; k < batch.Length; k++)
-            {
-                if (verdicts[k] == BatchVerdict.Undecided) single.Enqueue(batch[k].Index);
-                else requires[batch[k].Index] = verdicts[k] == BatchVerdict.Rejected;
-            }
-        }).ConfigureAwait(false);
+        var single = new ConcurrentQueue<int>(Enumerable.Range(0, edits.Count).Where(i => candidates[i] is null));
+        var wide = await CheckBatchesAsync(candidates.OfType<Batched>(), requires, single, scopes, parallel).ConfigureAwait(false);
+        await SettleWideAsync(wide, requires, single, scopes, parallel).ConfigureAwait(false);
         await Parallel.ForEachAsync(single, parallel, async (i, token) =>
             requires[i] = await RejectsEditAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false)).ConfigureAwait(false);
         if (await baseline.ConfigureAwait(false) || Failed)
         {
             Array.Fill(requires, true);
+            return requires;
+        }
+
+        if (generatorInputs is { } inputs)
+        {
+            await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count).Where(i => !requires[i]), parallel, (i, token) =>
+            {
+                requires[i] = inputs.RequiresSource(edits[i].Original, edits[i].Edited, token);
+                return ValueTask.CompletedTask;
+            }).ConfigureAwait(false);
         }
 
         return requires;
+    }
+
+    /// <summary>まとめられる編集の範囲の検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>
+    /// <returns>範囲の検査を通り、全体検査の要る編集</returns>
+    private async Task<IReadOnlyCollection<Batched>> CheckBatchesAsync(IEnumerable<Batched> batched, bool[] requires, ConcurrentQueue<int> single,
+        AdmissionReach reach, ParallelOptions parallel)
+    {
+        var wide = new ConcurrentQueue<Batched>();
+        await Parallel.ForEachAsync(Rounds(batched, !reach.Document.IsEmpty), parallel, async (batch, token) =>
+        {
+            var verdicts = await CheckBatchAsync(batch, reach, token).ConfigureAwait(false);
+            for (var k = 0; k < batch.Length; k++)
+            {
+                if (verdicts[k] == BatchVerdict.Undecided) single.Enqueue(batch[k].Index);
+                else if (verdicts[k] == BatchVerdict.Rejected) requires[batch[k].Index] = true;
+                else if (batch[k].Touched is not null) wide.Enqueue(batch[k]);
+            }
+        }).ConfigureAwait(false);
+        return wide;
     }
 
     /// <summary>まとめて検査してよい編集か。よければその記録</summary>
     private Batched? Batchable(int index, SyntaxTree original, SyntaxTree edited, AdmissionReach reach, CancellationToken cancellation)
     {
         var scope = EditScope.Of(original, edited, cancellation);
-        if (scope is not { Member: { } member, Change: { } change } || HasSuppressible(original, cancellation)) return null;
-        if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null);
-        return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched) : null;
+        if (scope is not { Member: { } member, Change: { } change }) return null;
+        var suppressing = HasSuppressible(original, cancellation);
+        if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null, suppressing);
+        return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched, suppressing) : null;
     }
 
-    /// <summary>member か文書ごとに一つずつ編集を選んだ組の列。全体検査の要る編集は別の組にし、一つの組は上限の数までに分ける</summary>
+    /// <summary>member か文書ごとに一つずつ編集を選び、一つの組を上限の数までに分けた組の列</summary>
     /// <param name="batched">まとめて検査してよい編集</param>
-    /// <param name="perDocument">文書範囲の analyzer があり、一つの組に一文書一編集とするか</param>
-    private static IEnumerable<Batched[]> Batches(IEnumerable<Batched> batched, bool perDocument) =>
-        batched.GroupBy(edit => edit.Touched is null).SelectMany(stream => Rounds(stream, perDocument));
-
-    /// <summary>同じ鍵の編集を同じ組に入れない組の列</summary>
+    /// <param name="perDocument">文書範囲の analyzer があり、一つの組に一文書一編集とするか。抑止器で外し得る Error を含む文書の編集は常に一文書一編集</param>
     private static IEnumerable<Batched[]> Rounds(IEnumerable<Batched> batched, bool perDocument)
     {
-        var queues = batched.GroupBy(edit => (edit.Original, perDocument ? 0 : edit.Member.Start)).Select(group => new Queue<Batched>(group)).ToList();
+        var queues = batched.GroupBy(edit => (edit.Original, perDocument || edit.Suppressible ? 0 : edit.Member.Start)).Select(group => new Queue<Batched>(group)).ToList();
         while (queues.Count > 0)
         {
             var round = queues.Select(queue => queue.Dequeue()).ToArray();
@@ -123,6 +141,7 @@ internal sealed partial class SourceAdmission
             verdicts[k] = CompilerVerdict(models[batch[k].Original], spans[k], cancellation);
         }
 
+        await SuppressionVerdictsAsync(modified, trees, batch, verdicts, reach, cancellation).ConfigureAwait(false);
         if (!reach.Member.IsEmpty)
         {
             var analysis = modified.WithAnalyzers(reach.Member, options!);
@@ -140,37 +159,7 @@ internal sealed partial class SourceAdmission
             await DocumentVerdictsAsync(modified, trees, batch, verdicts, reach, cancellation).ConfigureAwait(false);
         }
 
-        if (batch[0].Touched is not null)
-        {
-            await WideVerdictsAsync(batch, verdicts, reach, cancellation).ConfigureAwait(false);
-        }
-
         return verdicts;
-    }
-
-    /// <summary>一文書一編集の組での、文書範囲の analyzer の検査。文書の診断は単独の編集と同じなので Error はその編集の拒否</summary>
-    private async Task DocumentVerdictsAsync(CSharpCompilation modified, Dictionary<SyntaxTree, SyntaxTree> trees, Batched[] batch, BatchVerdict[] verdicts,
-        AdmissionReach reach, CancellationToken cancellation)
-    {
-        var syntax = modified.WithAnalyzers(reach.Document, options!);
-        var documented = modified;
-        var analyzable = new Dictionary<SyntaxTree, SyntaxTree>();
-        foreach (var tree in trees.Values)
-        {
-            (documented, analyzable[tree]) = CompilerSuppression.Analyzable(documented, tree, cancellation);
-        }
-
-        var semantic = documented.WithAnalyzers(reach.Document, options!);
-        for (var k = 0; k < batch.Length; k++)
-        {
-            if (verdicts[k] != BatchVerdict.Admitted) continue;
-            var tree = trees[batch[k].Original];
-            if (Rejects((await syntax.GetAnalysisResultAsync(tree, cancellation).ConfigureAwait(false)).GetAllDiagnostics())
-                || Rejects((await semantic.GetAnalysisResultAsync(documented.GetSemanticModel(analyzable[tree]), null, cancellation).ConfigureAwait(false)).GetAllDiagnostics()))
-            {
-                verdicts[k] = BatchVerdict.Rejected;
-            }
-        }
     }
 
     /// <summary>組の編集を文書ごとにまとめて適用した compilation と、各編集の member の範囲。範囲を対応付けられなければ不在</summary>
@@ -199,7 +188,7 @@ internal sealed partial class SourceAdmission
         return (modified, trees, spans);
     }
 
-    /// <summary>member の範囲の compiler の診断による結論。抑止器で外し得る Error だけなら一件ずつの検査に回す</summary>
+    /// <summary>member の範囲の compiler の診断による結論。抑止器で外し得る Error だけなら、文書単位の抑止の検査か一件ずつの検査に回す</summary>
     private BatchVerdict CompilerVerdict(SemanticModel model, TextSpan span, CancellationToken cancellation)
     {
         var verdict = BatchVerdict.Admitted;
@@ -229,5 +218,6 @@ internal sealed partial class SourceAdmission
     /// <param name="Change">元の文書に対する置き換え</param>
     /// <param name="Member">編集を含む member の編集後の範囲。始まりは元の文書と同じ</param>
     /// <param name="Touched">全体検査の要る編集が診断を変え得る型。全体検査の要らない編集では不在</param>
-    private sealed record Batched(int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched);
+    /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり、文書単位の抑止の検査が要るか</param>
+    private sealed record Batched(int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched, bool Suppressible);
 }

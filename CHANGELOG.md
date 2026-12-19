@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Admitting source edits into the switched assembly takes fewer compilations, with the same verdicts. Edits in a document that already holds a promoted warning a suppressor may remove are checked one per document inside a shared compilation instead of one compilation each. The whole-compilation check of identifier-removing edits puts every edit whose replacement does not overlap another into one compilation, and rechecks only the edits a failing diagnostic is attributed to, splitting them until one remains. Source generators are rerun only for edits no other check rejected.
+- Coverage runs count probe calls in per-thread slots, and per-test attribution records hits in a lock-free bit table, so concurrent tests no longer contend on one counter or lock.
+
 ## [0.8.0] - 2026-12-16
 
 ### Changed
