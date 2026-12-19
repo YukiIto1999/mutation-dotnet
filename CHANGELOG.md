@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Admitting a source edit into the switched assembly no longer depends on the run. The edited region was found by diffing syntax trees, whose result varies with Roslyn's process-wide parser cache, so the same edit was sometimes checked in its member and sometimes in its whole document, and its route between `fast` and `source` changed from one run to the next. The region now comes from the text change the edit recorded.
+- Analyzers with symbol actions are run on every declaration of the outermost type containing the edit, including `partial` declarations in other files. A type-level rule such as Sonar S3459 (unassigned auto-property) reports on a property outside the edited constructor, and that error, which fails the real build, was dropped, so removing the only assignment of such a property could be admitted and end `Killed` or `Survived` instead of being rebuilt from source.
+
 ### Changed
 
 - Admitting source edits into the switched assembly takes fewer compilations, with the same verdicts. Edits in a document that already holds a promoted warning a suppressor may remove are checked one per document inside a shared compilation instead of one compilation each. The whole-compilation check of identifier-removing edits puts every edit whose replacement does not overlap another into one compilation, and rechecks only the edits a failing diagnostic is attributed to, splitting them until one remains. Source generators are rerun only for edits no other check rejected.
