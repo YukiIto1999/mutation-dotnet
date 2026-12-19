@@ -101,7 +101,7 @@ README の制約事項に加えて、source から確かめられるものを置
 ## 判定と継承
 
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
-  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、csc と同じ analyzer と抑止器と診断の重さで抑止されない Error が出たものを、作業領域も build も作らずに `CompileError` にする。次に元の build の csc を同じ引数で起動して拒否されたものを `CompileError` にする。csc が受け入れた候補と拒否を確定できない候補は、利用側を含む通常のビルドで確かめる。
+  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、csc と同じ analyzer と抑止器と診断の重さで抑止されない Error が出たものを、作業領域も build も作らずに `CompileError` にする。検査器が受け入れた候補のうち参照用の形が元と同じものは、検査器が書いた assembly を配備済みのテスト出力へ差し替えてテストし、それ以外と検査器を使えない候補は、利用側を含む通常のビルドで確かめる。
   検査器は csc と同じ analyzer と抑止器を走らせるが、Error を探す範囲は候補の振り分けと同じく編集の及ぶ範囲に絞る (compilation の終わりと symbol の終わりの診断、未使用の宣言の警告は識別子を消す編集で compilation 全体を調べる)。analyzer が実行ごとに異なる診断を出す場合や、範囲の外の文書の analyzer の診断を編集が変える場合は、通常のビルドと結果が変わり得る。source generator が csc の process と検査器の process で異なる source を生成する場合 (環境変数や時刻に依存する場合など) は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerProbes.cs` と `src/Mutation.CompilerProbe/` である。
   compiler の検査器は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば検査器に任せないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerBranches.cs` である。
   配備済みのテスト出力の assembly の差し替えは、csc の後に obj の assembly の path を記録に残さずに書き換える処理 (評価時の property 関数や、引数に path を持たない独自の task) を見逃す。所在は `Mutation/infrastructure/reference/ReferenceBuildsRewrite.cs` である。

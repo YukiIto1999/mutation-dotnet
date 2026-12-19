@@ -6,7 +6,7 @@ namespace Mutation.Application;
 
 /// <summary>配備済みのテスト出力の対象 assembly を、compiler の検査器が書いた変異の assembly に差し替えて全テストを実行する経路</summary>
 /// <remarks>
-/// 差し替えてよいのは、配備済みの対象 assembly が対象の csc の出力と同じ bytes で、binlog で csc の後に obj の assembly を書き換え得る task が見つからず、
+/// 差し替えてよいのは、binlog で csc の後に obj の assembly を書き換え得る task が見つからず、
 /// 検査器が書いた assembly の参照用の形 (public な面) が元と同じで、テストの build を作り直す必要がない場合に限る。
 /// テスト出力は lane ごとに一度だけ写し、変異ごとに対象 assembly と pdb を書いてから元の bytes に戻す。lane の数は strict の同時検査数で、テストの実行だけが並ぶ
 /// </remarks>
@@ -33,15 +33,14 @@ internal static partial class SourceFallback
             return null;
         }
 
-        var output = Path.GetDirectoryName(target.TestAssemblyPath)!;
-        var name = target.TargetAssemblyName + ".dll";
-        var deployed = Path.Combine(output, name);
-        var compiled = Path.GetFullPath(sut.OutputPath, Path.GetDirectoryName(sut.ProjectFile)!);
-        if (!File.Exists(deployed) || !File.Exists(compiled) || !File.ReadAllBytes(deployed).AsSpan().SequenceEqual(File.ReadAllBytes(compiled))
-            || engine.AssemblyRewrite(binlog, sut) is not null)
+        // 配備済みの対象 assembly が csc の出力と同じ bytes であることは、対象の準備が確かめている
+        if (engine.AssemblyRewrite(binlog, sut) is not null)
         {
             return null;
         }
+
+        var output = Path.GetDirectoryName(target.TestAssemblyPath)!;
+        var name = target.TargetAssemblyName + ".dll";
 
         var ids = baseline.Roster.Ids.ToArray();
         var original = new NativeTestRun(
