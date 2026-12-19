@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Mutation.Protocol;
+using Mutation.Platform;
 
 namespace Mutation.Worker;
 

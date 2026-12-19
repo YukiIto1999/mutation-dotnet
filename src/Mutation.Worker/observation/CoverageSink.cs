@@ -1,3 +1,4 @@
+using Mutation.Platform;
 using Xunit.Abstractions;
 
 namespace Mutation.Worker;

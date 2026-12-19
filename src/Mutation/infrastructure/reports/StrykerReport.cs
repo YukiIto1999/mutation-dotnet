@@ -101,14 +101,26 @@ public static partial class StrykerReport
             }),
             matrixMissingSuites = row is { MissingSuites.Count: > 0 } ? row.MissingSuites : null,
             testsCompleted = row is null ? (int?)null : row.Planned.Count - row.NotRun.Count,
-            statusReason = StatusReason(verdict, target, row),
+            statusReason = StatusReason(verdict, target, row, target.ProbeUnavailable?.GetValueOrDefault(mutant.Id)),
             @static = mutant.InStaticContext,
             proof = proofs.Of(target, mutant, verdict),
         };
     }
 
-    /// <summary>判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする、変異の statusReason</summary>
-    private static string? StatusReason(MutantVerdict verdict, TargetResult target, DetectionRow? row) =>
+    /// <summary>
+    /// 判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
+    /// compile の検査器が判定できなかった変異では、その理由を続ける
+    /// </summary>
+    private static string? StatusReason(MutantVerdict verdict, TargetResult target, DetectionRow? row, string? unprobed) =>
+        (VerdictReason(verdict, target, row), unprobed) switch
+        {
+            (var reason, null) => reason,
+            (null, var probe) => $"Compiler probe unavailable, judged by the SDK build ({probe})",
+            (var reason, var probe) => $"{reason}; compiler probe unavailable ({probe})",
+        };
+
+    /// <summary>判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする記述</summary>
+    private static string? VerdictReason(MutantVerdict verdict, TargetResult target, DetectionRow? row) =>
         verdict switch
         {
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),

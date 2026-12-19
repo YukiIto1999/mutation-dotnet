@@ -41,6 +41,9 @@ public sealed record TargetResult(
     /// <summary>単体ソースの候補のうち、対象を compile した build の csc と同じ compiler の検査器が compile の失敗を確定した変異</summary>
     public IReadOnlySet<MutantId>? ProbeMutantIds { get; init; }
 
+    /// <summary>単体ソースの候補のうち、compile の検査器が判定できなかった変異と、その理由。判定は通常の SDK の build による</summary>
+    public IReadOnlyDictionary<MutantId, string>? ProbeUnavailable { get; init; }
+
     /// <summary>この走行で実際に得た単体観測の報告 directory からの相対 path</summary>
     public IReadOnlyDictionary<MutantId, string>? SourceEvidence { get; init; }
 

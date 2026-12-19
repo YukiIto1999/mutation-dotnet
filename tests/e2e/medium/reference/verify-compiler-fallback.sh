@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# run の単体ソース経路で、元の build の csc を分岐させて拒否された編集だけを CompileError にし、
-# csc より前の task が文書を読む場合は分岐せず通常の SDK の build に戻すことを、実 SDK で確かめる。
+# run の単体ソース経路で、元の build の csc と同じ Roslyn と analyzer を読み込んだ検査器が analyzer の error を CompileError と確定し、
+# csc より前の task が文書を読む場合は検査器を使わず通常の SDK の build に戻すことを、実 SDK で確かめる。
 # Mixed.cs の `[value]` を消すと、csc より前に Mixed.cs を読む task の後で compiler の外の error が出る
 set -euo pipefail
 
@@ -72,11 +72,11 @@ result() { jq -r --arg file "$1" '.files | to_entries[] | select(.key | endswith
   | select(.original == "[value]" and .replacement == "[]") | .sourceEvidence' "$reports/mutation-report.json"; }
 
 policy=$(result Policy.cs)
-jq -e '.verdict.status == "CompileError" and .mutant == null and
-  .mutantBuildFailure.stage == "compiler-branch" and (.mutantBuildFailure.detail | contains("IDE0060"))' \
-  "$reports/$policy" >/dev/null
+jq -e '.schema == "mutation-compiler-probe/1" and .verdict.status == "CompileError" and
+  .verdict.stage == "compiler-probe" and (.verdict.detail | contains("IDE0060"))' "$reports/$policy" >/dev/null
 mixed=$(result Mixed.cs)
-jq -e '.verdict.status == "Unjudged" and .mutant == null and
-  (.compilerBranch.outcome == "unavailable" and (.compilerBranch.detail | contains("ReadLinesFromFile"))) and
-  (.mutantBuildFailure.detail | contains("FIXTURE1"))' "$reports/$mixed" >/dev/null
-echo 'ok: the branched csc settled the policy rejection; a task reading the document kept the SDK build'
+jq -e '.verdict.status == "Unjudged" and .mutant == null and (.mutantBuildFailure.detail | contains("FIXTURE1"))' "$reports/$mixed" >/dev/null
+jq -e --arg file Mixed.cs '.files | to_entries[] | select(.key | endswith($file)) | .value.mutants[]
+  | select(.original == "[value]" and .replacement == "[]") | .statusReason | contains("compiler probe unavailable (ReadLinesFromFile")' \
+  "$reports/mutation-report.json" >/dev/null
+echo 'ok: the compiler probe settled the analyzer rejection; a task reading the document kept the SDK build'

@@ -69,7 +69,7 @@ internal sealed partial class TargetRun
         BaselineProfile? baseline
     )
     {
-        var final = await SourceFallback.CompleteAsync(reference, session, target, fast, artifact).ConfigureAwait(false);
+        var final = await SourceFallback.CompleteAsync(reference, workerRuns, session, target, fast, artifact, baseline).ConfigureAwait(false);
         snapshots.Save(new SnapshotSaveRequest(
             final.Mutants,
             final.Verdicts,

@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+
+[assembly: InternalsVisibleTo("Mutation.Tests")]
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>記録された csc と同じ Roslyn で、編集した文書の compile の診断を答える検査器の入口</summary>
+/// <summary>記録された csc と同じ Roslyn と analyzer で、編集を当てた compilation の error を答え、受け入れた編集の出力を書く検査器の入口</summary>
 internal static class Program
 {
     /// <summary>引数の directory の Roslyn を読む設定と、標準入出力での要求への応答の繰り返し</summary>
@@ -12,11 +15,11 @@ internal static class Program
     /// </remarks>
     /// <param name="args">記録された csc の dll を置いた directory</param>
     /// <returns>入力の終わりで 0、引数の誤りで 2</returns>
-    private static int Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         if (args is not [var compilerDirectory] || !Directory.Exists(compilerDirectory))
         {
-            Console.Error.WriteLine("usage: Mutation.CompilerProbe <csc の directory>");
+            await Console.Error.WriteLineAsync("usage: Mutation.CompilerProbe <csc の directory>").ConfigureAwait(false);
             return 2;
         }
 
@@ -26,6 +29,6 @@ internal static class Program
                 : null;
         using var responses = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
         Console.SetOut(Console.Error);
-        return ProbeLoop.Run(Console.In, responses);
+        return await ProbeLoop.RunAsync(Console.In, responses, CancellationToken.None).ConfigureAwait(false);
     }
 }

@@ -61,7 +61,7 @@ internal sealed partial class SourceAdmission
         var wide = await CheckBatchesAsync(candidates.OfType<Batched>(), requires, single, scopes, parallel).ConfigureAwait(false);
         await SettleWideAsync(wide, requires, single, scopes, parallel).ConfigureAwait(false);
         await Parallel.ForEachAsync(single, parallel, async (i, token) =>
-            requires[i] = await RejectsEditAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false)).ConfigureAwait(false);
+            requires[i] = await RejectionAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false) is not null).ConfigureAwait(false);
         if (await baseline.ConfigureAwait(false) || Failed)
         {
             Array.Fill(requires, true);
@@ -193,7 +193,8 @@ internal sealed partial class SourceAdmission
     {
         for (var k = 0; k < batch.Length; k++)
         {
-            if (verdicts[k] == BatchVerdict.Admitted && await TypeRejectsAsync(analysis, trees[batch[k].Original], spans[k], cancellation).ConfigureAwait(false))
+            if (verdicts[k] == BatchVerdict.Admitted
+                && (await TypeRejectionAsync(analysis, trees[batch[k].Original], spans[k], cancellation).ConfigureAwait(false) is not null || Volatile.Read(ref analyzerFailed) != 0))
             {
                 verdicts[k] = BatchVerdict.Rejected;
             }

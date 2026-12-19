@@ -11,7 +11,7 @@ namespace Mutation.Infrastructure.Reference;
 /// 複写は git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す
 /// 無視対象を省略する根拠は元の隔離 build の後に照合
 /// </remarks>
-public sealed class ReferenceWorkspaces : IReferenceWorkspaces
+public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
 {
     /// <inheritdoc />
     public Result<ReferenceLayout, ReferenceFailure> Prepare(
@@ -134,7 +134,8 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
     {
         try
         {
-            File.Copy(Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document)), document, overwrite: true);
+            // 写し直しでなく内容を書き戻して更新時刻を進め、次の増分 build に戻した文書の再 compile を気づかせる
+            File.WriteAllBytes(document, File.ReadAllBytes(Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document))));
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

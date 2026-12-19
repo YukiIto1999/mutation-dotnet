@@ -16,6 +16,14 @@
     <Compile Include="../Mutation/infrastructure/reference/probe/*.cs" LinkBase="protocol" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorOptions.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorExecution.cs" LinkBase="roslyn" />
+    <!-- analyzer の読み込みと拒否の検査は、CLI の候補の振り分けと同じ実装を使う -->
+    <Compile Include="../Mutation/infrastructure/roslyn/TargetAnalyzers.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmission*.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/AdmissionReach.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/EditScope.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/CompilerSuppression.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/EditedGeneratorInputs.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/LoadedTarget.cs" LinkBase="roslyn" />
   </ItemGroup>
 
   <!--

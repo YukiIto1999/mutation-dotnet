@@ -42,7 +42,7 @@ public sealed record ReferenceRequest(
     /// <summary>候補を列挙する元の文書の絶対パス。未指定なら複写した対象の全ソース</summary>
     public string? SelectedDocument { get; init; }
 
-    /// <summary>同じ対象の元の名簿。無変異 worker の観測か、TRX の testId を持つ配備済みのテストの native 実行</summary>
+    /// <summary>同じ対象の元の名簿。無変異 worker の観測か、配備済みのテストの native 実行</summary>
     internal IReadOnlyList<TestCaseInfo> ObservedTests { get; init; } = [];
 }
 
@@ -72,11 +72,7 @@ public sealed record ReferenceResult(
     NativeTestRun? Mutated,
     ReferenceFailure? MutantBuildFailure,
     ReferenceVerdict Verdict
-)
-{
-    /// <summary>通常の build の前に行った compiler の分岐の結果。分岐しなかったなら不在</summary>
-    public CompilerBranch? Branch { get; init; }
-}
+);
 
 /// <summary>基準経路の一回の操作の結果</summary>
 [Closed]
@@ -101,7 +97,7 @@ public abstract record ReferenceOutcome
         /// <summary>単体経路で比較した元と変異の native 実行。結果と同じ観測を集約に渡す</summary>
         public ReferenceResult? Observation { get; init; }
 
-        /// <summary>元の名簿が一対一に一致した場合の TRX 識別子から元の名簿の位置への対応</summary>
+        /// <summary>元の名簿が一対一に一致した場合の結果の識別子から元の名簿の位置への対応</summary>
         internal IReadOnlyDictionary<string, int>? RosterPositions { get; init; }
     }
 }

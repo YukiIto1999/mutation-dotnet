@@ -75,6 +75,13 @@ public abstract record RunProgress
     /// <param name="Lanes">同時に走らせる lane 数</param>
     public sealed record ExecutionStarted(int SharedCount, int IsolatedCount, int Lanes) : RunProgress;
 
+    /// <summary>単体の source で判定する候補の振り分けが決まり、差し替えでの判定が終わった</summary>
+    /// <param name="Candidates">候補の件数</param>
+    /// <param name="Rejected">compiler の検査器が拒否し、compile error と確定した件数</param>
+    /// <param name="Swapped">配備済みのテスト出力の対象 assembly の差し替えで判定した件数</param>
+    /// <param name="Rebuilt">増分 build で判定する候補の、差し替えなかった理由ごとの件数</param>
+    public sealed record SourceRouted(int Candidates, int Rejected, int Swapped, IReadOnlyList<(string Reason, int Count)> Rebuilt) : RunProgress;
+
     /// <summary>判定の確定が進んだ</summary>
     /// <param name="Done">確定した変異の件数</param>
     /// <param name="Total">実行対象の変異の総数</param>

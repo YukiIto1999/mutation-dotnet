@@ -1,4 +1,4 @@
-namespace Mutation.Worker;
+namespace Mutation.Platform;
 
 /// <summary>baseline で落ちたテスト一件の、原因を調べられる失敗の記述</summary>
 public static class TestFailureText

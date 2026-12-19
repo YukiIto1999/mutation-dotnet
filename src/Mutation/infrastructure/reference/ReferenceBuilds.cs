@@ -9,29 +9,6 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>警告の扱いを含む project の build 設定を変えずに元と変異を同じ条件で比較</remarks>
 public sealed partial class ReferenceBuilds : IReferenceBuilds
 {
-    /// <summary>元の build の binlog ごとの分岐の場所か特定できない理由</summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (CompilerSite? Site, string Reason)> sites = new(StringComparer.Ordinal);
-
-    /// <inheritdoc />
-    public async Task<CompilerBranch> BranchAsync(ReferenceBuild original, string document, TimeSpan timeout, CancellationToken cancellation)
-    {
-        var (site, reason) = sites.GetOrAdd(original.BinlogPath, _ => CompilerBranches.Locate(original));
-        if (site is null)
-        {
-            return new CompilerBranch.Unavailable(reason);
-        }
-
-        if (CompilerBranches.Unbranchable(site, document) is { } unbranchable)
-        {
-            return new CompilerBranch.Unavailable(unbranchable);
-        }
-
-        var exit = await ChildProcesses
-            .RunDotnetAsync(["exec", site.Compiler, .. site.Invocation.Arguments], site.Directory, timeout, cancellation, keep: CompilerBranches.IsError)
-            .ConfigureAwait(false);
-        return CompilerBranches.Judge(site, exit);
-    }
-
     /// <inheritdoc />
     public async Task<Result<ReferenceBuild, ReferenceFailure>> BuildAsync(
         TargetProjects projects,
@@ -41,20 +18,8 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         CancellationToken cancellation
     )
     {
-        Directory.CreateDirectory(evidenceDirectory);
         var binlog = Path.Combine(evidenceDirectory, "build.binlog");
-        File.Delete(binlog);
-        var directory = Path.GetDirectoryName(projects.TestProjectPath) ?? ".";
-        var entry = projects.TargetFramework is null
-            ? projects.TestProjectPath
-            : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);
-        var exit = await ChildProcesses
-            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, timeout, cancellation)
-            .ConfigureAwait(false);
-        var rejected = exit is { ExitCode: 1, TimedOut: false, Cancelled: false };
-        var unattributed = rejected ? ReferenceCompilerErrors.Unattributable(binlog, control) : null;
-        var stage = rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
-        if (Failure(exit, stage, unattributed) is { } failed)
+        if (await CompileAsync(projects, evidenceDirectory, binlog, control, timeout, cancellation).ConfigureAwait(false) is { } failed)
         {
             return Result.Failed(failed);
         }
@@ -78,6 +43,41 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             TargetFramework = projects.TargetFramework is null ? null : pair.Test.TargetFramework,
         };
         return Result.Succeeded(new ReferenceBuild(pair.Sut.Invocation, launch, binlog));
+    }
+
+    /// <inheritdoc />
+    public Task<ReferenceFailure?> RebuildAsync(
+        TargetProjects projects,
+        string evidenceDirectory,
+        string control,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    ) =>
+        CompileAsync(projects, evidenceDirectory, Path.Combine(evidenceDirectory, "build.binlog"), control, timeout, cancellation);
+
+    /// <summary>テスト project の build と、失敗の段階の分類</summary>
+    private static async Task<ReferenceFailure?> CompileAsync(
+        TargetProjects projects,
+        string evidenceDirectory,
+        string binlog,
+        string? control,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    )
+    {
+        Directory.CreateDirectory(evidenceDirectory);
+        File.Delete(binlog);
+        var directory = Path.GetDirectoryName(projects.TestProjectPath) ?? ".";
+        var entry = projects.TargetFramework is null
+            ? projects.TestProjectPath
+            : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);
+        var exit = await ChildProcesses
+            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, timeout, cancellation)
+            .ConfigureAwait(false);
+        var rejected = exit is { ExitCode: 1, TimedOut: false, Cancelled: false };
+        var unattributed = rejected ? ReferenceCompilerErrors.Unattributable(binlog, control) : null;
+        var stage = rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
+        return Failure(exit, stage, unattributed);
     }
 
     /// <summary>選んだ build 入口を build server を残さず実行する引数</summary>

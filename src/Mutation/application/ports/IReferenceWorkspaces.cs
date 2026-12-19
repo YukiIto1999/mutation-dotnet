@@ -43,6 +43,17 @@ public interface IReferenceWorkspaces
     /// <returns>戻せなければ失敗、戻せれば不在</returns>
     ReferenceFailure? Restore(ReferenceLayout layout, string document);
 
+    /// <summary>テストの実行の直前の作業領域の状態の記録</summary>
+    /// <param name="layout">作業領域の配置</param>
+    /// <returns>file と directory の状態</returns>
+    WorkspaceMark Mark(ReferenceLayout layout);
+
+    /// <summary>テストの実行が作業領域に足した file と directory の除去</summary>
+    /// <param name="layout">作業領域の配置</param>
+    /// <param name="mark">実行の直前の状態</param>
+    /// <returns>既存の file を変えたか消していて、足した分を消すだけでは戻らなければ失敗、戻れば不在</returns>
+    ReferenceFailure? Settle(ReferenceLayout layout, WorkspaceMark mark);
+
     /// <summary>作業 directory の除去</summary>
     /// <param name="layout">作業領域の配置</param>
     void Remove(ReferenceLayout layout);

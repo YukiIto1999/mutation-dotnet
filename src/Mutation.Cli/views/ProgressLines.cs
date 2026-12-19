@@ -44,6 +44,10 @@ public static class ProgressLines
                 $"{rechecked.Rechecked} 件を逆順の全名簿で判定し直し、揺れた {rechecked.Unstable} 件を未判定にした",
             RunProgress.ExecutionStarted started =>
                 $"共有ホスト {started.SharedCount} 件 / 隔離 process {started.IsolatedCount} 件を {started.Lanes} lane で実行",
+            RunProgress.SourceRouted routed =>
+                $"単体の source の候補 {routed.Candidates} 件: 検査器の拒否 {routed.Rejected} 件、差し替え {routed.Swapped} 件、"
+                    + $"増分 build {routed.Rebuilt.Sum(rebuilt => rebuilt.Count)} 件"
+                    + string.Concat(routed.Rebuilt.Select(rebuilt => $"\n増分 build へ回した理由 ({rebuilt.Count} 件): {rebuilt.Reason}")),
             RunProgress.VerdictProgress verdicts => $"  {verdicts.Done}/{verdicts.Total} 件判定",
         };
 }

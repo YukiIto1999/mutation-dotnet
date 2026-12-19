@@ -1,6 +1,7 @@
 extern alias mutationWorker;
 
 using System.Text.Json;
+using mutationWorker::Mutation.Platform;
 using mutationWorker::Mutation.Worker;
 using TUnit.Core;
 

@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestPlatform.ObjectModel;
+using Mutation.Platform;
 
 namespace Mutation.Worker;
 

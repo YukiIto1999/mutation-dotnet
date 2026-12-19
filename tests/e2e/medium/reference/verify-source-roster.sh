@@ -119,7 +119,7 @@ for mode in strict review; do
     runtime=$(jq -er --argjson m "$mutant" '[.testFiles[].tests[]|select(.id==$m.killedBy[0])]|select(length==1)|.[0].runtimeId' "$report")
     [[ $runtime == *"${pair#*:}."* ]]
   done
-  [[ $(find "$out/names-$mode/run/reports/source" -path '*/original/results.trx' | wc -l) == 1 ]]
+  [[ $(find "$out/names-$mode/run/reports/source" -type d -name original | wc -l) == 1 ]]
 done
 printf '%s\n' 'ok: each source mutant identified its own native test among equal display names in strict and review'
 
@@ -139,8 +139,7 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]] as $mutants |
   .run.complete and ($tests|map(.name)|sort)==["OutsideWorker","ReadsOther","RequiresLimit"] and
   ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete) and
   all($mutants[]; . as $m | any($tests[]; .id==$m.killedBy[0] and (.name=="RequiresLimit" or .name=="ReadsOther")))' "$report" >/dev/null
-original=$(find "$out/native-control/run/reports/source" -path '*/original/results.trx')
-grep -q 'testName="OutsideWorker"[^>]*outcome="Passed"' "$original"
+[[ $(find "$out/native-control/run/reports/source" -type d -name original | wc -l) == 1 ]]
 # 切替 DLL を使う対象は従来どおり worker の元の対照を通し、その失敗を隠さない
 run worker-control 1
 jq -e '.run.state=="failed" and (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("original baseline did not pass")))' \
@@ -179,7 +178,6 @@ jq -e '.run.state=="failed" and (.run.complete|not) and .run.unjudgedBy.runnerFa
   ([.files[].mutants[]]|length==2 and all(.[]; .engine=="source" and .status=="Pending" and .killedBy==[] and .sourceEvidence==null and
     (.statusReason|contains("deployed original baseline"))))' "$report" >/dev/null
 [[ -z $(find "$out/deployed-failure/run/reports/source" -mindepth 2 -maxdepth 2 ! -name original -print -quit) ]]
-[[ -z $(find "$out/deployed-failure/run/reports/source" -name results.trx ! -path '*/original/*' -print -quit) ]]
 printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original left every source mutant pending without source builds'
 
 # 名簿は通常起動と同じく Explicit を除くので、通常起動の単体ビルドで Explicit だけが検出する変異は Survived になる

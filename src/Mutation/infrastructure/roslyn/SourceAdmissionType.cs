@@ -13,25 +13,25 @@ namespace Mutation.Infrastructure.Roslyn;
 /// </remarks>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>編集を含む最も外側の型の宣言のどれかにビルドを失敗させる診断が出るか</summary>
+    /// <summary>編集を含む最も外側の型の宣言に出る、ビルドを失敗させる最初の診断</summary>
     /// <param name="analysis">編集を反映した compilation に型の範囲の analyzer をかけた解析</param>
     /// <param name="tree">編集後の文書</param>
     /// <param name="member">編集を含む member の編集後の範囲。不在なら文書の全ての型と文書全体</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>診断があれば真</returns>
-    private async Task<bool> TypeRejectsAsync(CompilationWithAnalyzers analysis, SyntaxTree tree, TextSpan? member, CancellationToken cancellation)
+    /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
+    private static async Task<Diagnostic?> TypeRejectionAsync(CompilationWithAnalyzers analysis, SyntaxTree tree, TextSpan? member, CancellationToken cancellation)
     {
         var compilation = (CSharpCompilation)analysis.Compilation;
         foreach (var (declared, span) in Declarations(compilation, tree, member, cancellation))
         {
             var result = await analysis.GetAnalysisResultAsync(compilation.GetSemanticModel(declared), span, cancellation).ConfigureAwait(false);
-            if (Rejects(result.GetAllDiagnostics()))
+            if (Failing(result.GetAllDiagnostics()) is { } failing)
             {
-                return true;
+                return failing;
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>解析する文書と範囲。member を含む最も外側の型の全ての宣言か、文書全体と文書の型の他の文書の宣言</summary>

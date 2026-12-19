@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Mutation.Worker;
+namespace Mutation.Platform;
 
 /// <summary>server mode の testUpdates が伝えたテスト一件の実行状態</summary>
 /// <param name="Uid">テストの一意識別子</param>

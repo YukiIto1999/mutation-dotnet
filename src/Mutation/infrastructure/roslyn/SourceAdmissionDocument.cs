@@ -21,8 +21,8 @@ internal sealed partial class SourceAdmission
                 continue;
             }
 
-            var rejected = await CompilerSuppression.RejectsAsync(modified, trees[batch[k].Original], reach.Suppressors, options!, cancellation).ConfigureAwait(false);
-            verdicts[k] = rejected ? BatchVerdict.Rejected : BatchVerdict.Admitted;
+            var rejection = await CompilerSuppression.RejectionAsync(modified, trees[batch[k].Original], reach.Suppressors, options!, cancellation).ConfigureAwait(false);
+            verdicts[k] = rejection is null ? BatchVerdict.Admitted : BatchVerdict.Rejected;
         }
     }
 
