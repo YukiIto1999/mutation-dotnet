@@ -31,7 +31,8 @@ internal sealed partial class ProbeSession
         }
 
         var baseDirectory = parsed.BaseDirectory ?? directory;
-        var documents = parsed.SourceFiles.AsParallel().AsOrdered().Select(file => Read(file.Path, parsed)).ToArray();
+        var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        var documents = parsed.SourceFiles.AsParallel().AsOrdered().Select(file => Read(file.Path, parsed, embedded.Contains(file.Path))).ToArray();
         var config = GeneratorOptions.Read(parsed.AnalyzerConfigPaths);
         var options = parsed.CompilationOptions
             .WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
@@ -73,11 +74,12 @@ internal sealed partial class ProbeSession
     }
 
     /// <summary>csc と同じ符号化と checksum での source 一つの読み込み</summary>
-    private static ProbeDocument Read(string path, CSharpCommandLineArguments parsed)
+    /// <remarks>csc と同じく、pdb に埋め込む source だけを埋め込める text として読む。そうでない text は pdb への出力で例外になる</remarks>
+    private static ProbeDocument Read(string path, CSharpCommandLineArguments parsed, bool embedded)
     {
         var bytes = File.ReadAllBytes(path);
         using var stream = new MemoryStream(bytes, writable: false);
-        var text = SourceText.From(stream, parsed.Encoding, parsed.ChecksumAlgorithm, throwIfBinaryDetected: true);
+        var text = SourceText.From(stream, parsed.Encoding, parsed.ChecksumAlgorithm, throwIfBinaryDetected: true, canBeEmbedded: embedded);
         return new ProbeDocument(CSharpSyntaxTree.ParseText(text, parsed.ParseOptions, path), Convert.ToHexStringLower(SHA256.HashData(bytes)));
     }
 }

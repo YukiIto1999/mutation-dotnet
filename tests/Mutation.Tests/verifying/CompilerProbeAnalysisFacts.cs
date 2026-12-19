@@ -1,11 +1,8 @@
 extern alias compilerProbe;
 
-using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Protocol;
 using TUnit.Core;
 using ProbeLoop = compilerProbe::Mutation.CompilerProbe.ProbeLoop;
@@ -17,7 +14,7 @@ namespace Mutation.Tests;
 /// 検査用の analyzer は、数値 42 の literal に警告 SV0001 を、呼ばれない private method に compilation の終わりで警告 SV0002 を出す。
 /// 抑止器は method `Quiet` の中の SV0001 を抑える。csc の引数は `/warnaserror+` で警告を error に昇格する
 /// </remarks>
-public sealed class CompilerProbeAnalysisFacts
+public sealed partial class CompilerProbeAnalysisFacts
 {
     /// <summary>対象の source</summary>
     private const string Subject = """
@@ -156,11 +153,23 @@ public sealed class CompilerProbeAnalysisFacts
         await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0002"]);
     }
 
+    /// <summary>source を pdb に埋め込む build でも、検査器は開いて編集を判定する</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_build_that_embeds_sources_in_the_pdb_is_probed()
+    {
+        var (opened, edited) = await ProbeAsync("return 1;", "return 42;", "/debug:portable", "/embed");
+
+        await Assert.That(opened.Failure).IsNull();
+        await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0001"]);
+    }
+
     /// <summary>検査器を開いて編集一件を調べた応答</summary>
     /// <param name="find">置き換える text。最初の出現を置き換える</param>
     /// <param name="replacement">挿入する text</param>
+    /// <param name="extra">csc に足す引数</param>
     /// <returns>開く要求と調べる要求の応答</returns>
-    private static async Task<(ProbeResponse Opened, ProbeResponse Edited)> ProbeAsync(string find, string replacement)
+    private static async Task<(ProbeResponse Opened, ProbeResponse Edited)> ProbeAsync(string find, string replacement, params string[] extra)
     {
         var directory = Directory.CreateTempSubdirectory("mutation-probe-analysis-");
         try
@@ -175,6 +184,7 @@ public sealed class CompilerProbeAnalysisFacts
                 "/target:library", "/warnaserror+", "/deterministic+",
                 $"/out:{Path.Combine(directory.FullName, "obj", "Sample.dll")}",
                 $"/analyzer:{analyzer}",
+                .. extra,
                 .. Platform("System.Runtime.dll", "System.Private.CoreLib.dll").Select(reference => $"/reference:{reference}"),
                 source,
             ];
@@ -194,36 +204,6 @@ public sealed class CompilerProbeAnalysisFacts
         finally
         {
             directory.Delete(recursive: true);
-        }
-    }
-
-    /// <summary>この process が読み込める assembly のうち、名前を挙げたもの</summary>
-    /// <param name="names">assembly の file 名</param>
-    private static IEnumerable<string> Platform(params string[] names) =>
-        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(path => names.Contains(Path.GetFileName(path), StringComparer.Ordinal));
-
-    /// <summary>検査用の analyzer と抑止器の assembly の書き出し</summary>
-    /// <param name="path">書き出す path</param>
-    private static void EmitAnalyzers(string path)
-    {
-        var references = Platform("System.Runtime.dll", "System.Private.CoreLib.dll", "netstandard.dll", "System.Collections.dll",
-                "System.Collections.Concurrent.dll", "System.Linq.dll")
-            .Append(typeof(DiagnosticDescriptor).Assembly.Location)
-            .Append(typeof(CSharpSyntaxNode).Assembly.Location)
-            .Append(typeof(ImmutableArray).Assembly.Location)
-            .Distinct(StringComparer.Ordinal)
-            .GroupBy(Path.GetFileName, StringComparer.Ordinal)
-            .Select(group => MetadataReference.CreateFromFile(group.First()));
-        var compilation = CSharpCompilation.Create(
-            "SampleAnalyzers",
-            [CSharpSyntaxTree.ParseText(Analyzers)],
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var result = compilation.Emit(path);
-        if (!result.Success)
-        {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
         }
     }
 }
