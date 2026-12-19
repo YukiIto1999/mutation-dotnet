@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
 ### Changed
 
 - Source edits the compiler probe accepts without changing the target's reference assembly are judged by swapping the target assembly in a copy of the deployed test output and running the whole passing suite in a fresh worker, without a workspace copy or SDK build. This applies when the deployed target assembly matches the recorded `csc` output, the probe reproduces that output byte for byte (including the source generator output that `csc` embeds in the PDB, the checksum algorithm `csc` applies to generated text, and warnings that `csc` would raise to errors but a suppressor removes), and no later task of the target project receives the intermediate assembly. Swap lanes follow `--strict-concurrency`; evidence is `reference/result.json` with schema `mutation-assembly-swap/1`.
