@@ -1,5 +1,3 @@
-using Microsoft.CodeAnalysis;
-using Mutation.Domain;
 using Mutation.Infrastructure.Roslyn;
 using TUnit.Core;
 
@@ -171,25 +169,6 @@ public sealed partial class GeneratorExecutionFacts
     }
 
     /// <summary>analyzer と追加の引数を与えた一文書の対象での候補の振り分け</summary>
-    private static async Task<CollectedMutations> CollectWithAsync(string? plugin, string[] options, string source, string[] operators)
-    {
-        var directory = Directory.CreateTempSubdirectory("mutation-analyzer-admission");
-        try
-        {
-            var root = directory.FullName;
-            var file = Path.Combine(root, "Number.cs");
-            await File.WriteAllTextAsync(file, source);
-            var args = new List<string> { "/target:library", "/out:Number.dll", file };
-            args.AddRange(options);
-            if (plugin is not null) args.Add($"/analyzer:{Emit(root, "Plugin", plugin, GeneratorReferences)}");
-            args.AddRange(Snippet.References.OfType<PortableExecutableReference>().Select(r => $"/reference:{r.FilePath}"));
-            var target = TargetCompilationLoader.Load(new CscInvocation(Path.Combine(root, "Number.csproj"), args, Path.Combine(root, "Number.dll")));
-            var policy = new MutationPolicy(MutationScope.FromPatterns([]), null, new HashSet<string>(), new HashSet<string>()) { Operators = operators };
-            return await MutationNumbering.CollectAsync(target, policy);
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
+    private static Task<CollectedMutations> CollectWithAsync(string? plugin, string[] options, string source, string[] operators) =>
+        CollectWithAsync(plugin, options, [("Number.cs", source)], operators);
 }

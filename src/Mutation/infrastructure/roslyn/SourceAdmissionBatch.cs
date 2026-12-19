@@ -10,6 +10,7 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <remarks>
 /// member の本体の束縛と member 範囲の analyzer は他の member の本体を読まないので、member ごとに一つずつ選んだ編集を一つの compilation に入れても、各 member の範囲の診断は単独の編集と同じになる
 /// 文書範囲の analyzer があるか、元の文書に抑止器で外し得る Error があれば一つの組に一文書一編集とし、その文書の診断と抑止は単独の編集と同じになる
+/// 型の範囲の analyzer があれば一つの組に一つの最も外側の型 (全ての partial 宣言を含む) に一編集とし、その型の宣言の診断は単独の編集と同じになる
 /// 識別子を消す編集 (全体検査が要る編集) の全体検査は、範囲の検査を通った後に、置き換えの範囲が文書の中で重ならない編集を一つの組にまとめて行う
 /// generator の出力は、範囲と全体の検査で拒否しなかった編集だけを一件ずつ確かめる。拒否は生成の検査と範囲の検査の論理和なので、順を入れ替えても結論は同じ
 /// まとめた検査で範囲の外の診断か、文書単位で抑止を確かめられない Error を見たら、その編集は一件ずつの検査に回す
@@ -103,25 +104,44 @@ internal sealed partial class SourceAdmission
     {
         var scope = EditScope.Of(original, edited, cancellation);
         if (scope is not { Member: { } member, Change: { } change }) return null;
+        string? type = null;
+        if (!reach.Type.IsEmpty && (type = OutermostType(original, OriginalSpan(member, change), cancellation)) is null) return null;
         var suppressing = HasSuppressible(original, cancellation);
-        if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null, suppressing);
-        return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched, suppressing) : null;
+        if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null, suppressing, type);
+        return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched, suppressing, type) : null;
     }
 
-    /// <summary>member か文書ごとに一つずつ編集を選び、一つの組を上限の数までに分けた組の列</summary>
+    /// <summary>member か文書ごとに一つずつ、型の範囲の検査があれば最も外側の型ごとにも一つずつ編集を選び、一つの組を上限の数までに分けた組の列</summary>
     /// <param name="batched">まとめて検査してよい編集</param>
     /// <param name="perDocument">文書範囲の analyzer があり、一つの組に一文書一編集とするか。抑止器で外し得る Error を含む文書の編集は常に一文書一編集</param>
     private static IEnumerable<Batched[]> Rounds(IEnumerable<Batched> batched, bool perDocument)
     {
-        var queues = batched.GroupBy(edit => (edit.Original, perDocument || edit.Suppressible ? 0 : edit.Member.Start)).Select(group => new Queue<Batched>(group)).ToList();
-        while (queues.Count > 0)
+        var pending = batched.ToList();
+        while (pending.Count > 0)
         {
-            var round = queues.Select(queue => queue.Dequeue()).ToArray();
-            queues.RemoveAll(queue => queue.Count == 0);
+            var slots = new HashSet<(SyntaxTree, int)>();
+            var types = new HashSet<string>(StringComparer.Ordinal);
+            var round = new List<Batched>();
+            var rest = new List<Batched>();
+            foreach (var edit in pending)
+            {
+                var slot = (edit.Original, perDocument || edit.Suppressible ? 0 : edit.Member.Start);
+                if (slots.Contains(slot) || (edit.Type is { } type && !types.Add(type)))
+                {
+                    rest.Add(edit);
+                    continue;
+                }
+
+                slots.Add(slot);
+                round.Add(edit);
+            }
+
             foreach (var chunk in round.Chunk(BatchLimit))
             {
                 yield return chunk;
             }
+
+            pending = rest;
         }
     }
 
@@ -159,7 +179,25 @@ internal sealed partial class SourceAdmission
             await DocumentVerdictsAsync(modified, trees, batch, verdicts, reach, cancellation).ConfigureAwait(false);
         }
 
+        if (!reach.Type.IsEmpty)
+        {
+            await TypeVerdictsAsync(modified.WithAnalyzers(reach.Type, options!), trees, spans, batch, verdicts, cancellation).ConfigureAwait(false);
+        }
+
         return verdicts;
+    }
+
+    /// <summary>範囲の検査を通った編集ごとの、編集を含む最も外側の型の全ての宣言の検査。組には一つの型に一編集しかないので、型の宣言の診断はその編集のもの</summary>
+    private async Task TypeVerdictsAsync(CompilationWithAnalyzers analysis, Dictionary<SyntaxTree, SyntaxTree> trees, TextSpan[] spans, Batched[] batch,
+        BatchVerdict[] verdicts, CancellationToken cancellation)
+    {
+        for (var k = 0; k < batch.Length; k++)
+        {
+            if (verdicts[k] == BatchVerdict.Admitted && await TypeRejectsAsync(analysis, trees[batch[k].Original], spans[k], cancellation).ConfigureAwait(false))
+            {
+                verdicts[k] = BatchVerdict.Rejected;
+            }
+        }
     }
 
     /// <summary>組の編集を文書ごとにまとめて適用した compilation と、各編集の member の範囲。範囲を対応付けられなければ不在</summary>
@@ -219,5 +257,7 @@ internal sealed partial class SourceAdmission
     /// <param name="Member">編集を含む member の編集後の範囲。始まりは元の文書と同じ</param>
     /// <param name="Touched">全体検査の要る編集が診断を変え得る型。全体検査の要らない編集では不在</param>
     /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり、文書単位の抑止の検査が要るか</param>
-    private sealed record Batched(int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched, bool Suppressible);
+    /// <param name="Type">編集を含む最も外側の型の文書注釈 ID。型の範囲の検査が無ければ不在</param>
+    private sealed record Batched(
+        int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched, bool Suppressible, string? Type);
 }

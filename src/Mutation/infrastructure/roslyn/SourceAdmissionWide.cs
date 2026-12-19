@@ -25,11 +25,9 @@ internal sealed partial class SourceAdmission
     /// <returns>型の文書注釈 ID の集合。source の型か member への参照を増やすか、型の外の編集なら不在</returns>
     private HashSet<string>? Touched(SyntaxTree original, SyntaxTree edited, TextSpan member, TextChange change, CancellationToken cancellation)
     {
-        var before = ordinary.GetSemanticModel(original);
-        var span = new TextSpan(member.Start, member.Length - (change.NewText?.Length ?? 0) + change.Span.Length);
-        var declaration = original.GetRoot(cancellation).FindNode(span).AncestorsAndSelf().LastOrDefault(node => node is BaseTypeDeclarationSyntax);
-        if (declaration is null || before.GetDeclaredSymbol(declaration, cancellation)?.GetDocumentationCommentId() is not { } own) return null;
-        var reduced = References(before, span, cancellation);
+        var span = OriginalSpan(member, change);
+        if (OutermostType(original, span, cancellation) is not { } own) return null;
+        var reduced = References(ordinary.GetSemanticModel(original), span, cancellation);
         foreach (var (reference, count) in References(ordinary.ReplaceSyntaxTree(original, edited).GetSemanticModel(edited), member, cancellation))
         {
             if (reduced.GetValueOrDefault(reference) < count) return null;
@@ -38,6 +36,16 @@ internal sealed partial class SourceAdmission
 
         return [own, .. reduced.Where(pair => pair.Value > 0).Select(pair => pair.Key.Type)];
     }
+
+    /// <summary>編集を含む member の、元の文書での範囲</summary>
+    private static TextSpan OriginalSpan(TextSpan member, TextChange change) =>
+        new(member.Start, member.Length - (change.NewText?.Length ?? 0) + change.Span.Length);
+
+    /// <summary>元の文書の範囲を含む最も外側の型の文書注釈 ID。型の外なら不在</summary>
+    private string? OutermostType(SyntaxTree original, TextSpan span, CancellationToken cancellation) =>
+        Outermost(original.GetRoot(cancellation).FindNode(span)) is { } declaration
+            ? ordinary.GetSemanticModel(original).GetDeclaredSymbol(declaration, cancellation)?.GetDocumentationCommentId()
+            : null;
 
     /// <summary>範囲の中の source の型と member への参照の数。暗黙の変換の演算子を含む</summary>
     private static Dictionary<(string Symbol, string Type), int> References(SemanticModel model, TextSpan span, CancellationToken cancellation)
