@@ -3,6 +3,7 @@
 # 作業領域も build も使わずに検出・生存・期限切れを判定し、csc の後に中間 assembly を受け取る task がある対象では増分の SDK の build に戻すことを、実 SDK で確かめる。
 # 増分 build では参照用の形が変わらないので利用側の csc が省かれ、テストの起動は元の build の特定を使う
 # method の中の const は schemata が注入できず、参照用の assembly にも現れない
+# 対象は SDK の regex の generator の出力を持ち、csc はそれを常に pdb に埋め込むので、検査器の出力もそれを再現しないと差し替えられない
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -58,6 +59,14 @@ public static class Loop
 
         return total;
     }
+}
+EOF
+  cat > "$root/Target/Pattern.cs" <<'EOF'
+using System.Text.RegularExpressions;
+public static partial class Pattern
+{
+    [GeneratedRegex("^[0-9]+$")]
+    public static partial Regex Digits();
 }
 EOF
   cat > "$root/Tests/Tests.csproj" <<'EOF'

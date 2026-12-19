@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 using Mutation.Protocol;
@@ -124,25 +125,52 @@ internal sealed class ProbeEmitter
         return compilation.CreateDefaultWin32Resources(versionResource: true, parsed.NoWin32Manifest, manifest, icon);
     }
 
-    /// <summary>pdb に埋め込む text。compilation の source は編集後の木の text を使う</summary>
+    /// <summary>csc と同じ順の pdb に埋め込む text</summary>
+    /// <remarks>
+    /// `/embed` の file と、埋め込む source の `#line` が指す file を先に並べ、generator が生成した source をすべて後ろに足す。
+    /// csc は generator の出力を `/embed` の有無に関わらず埋め込む。compilation の source は編集後の木の text を使う
+    /// </remarks>
     private ImmutableArray<EmbeddedText> EmbeddedTexts(CSharpCompilation compilation)
     {
+        var generated = compilation.SyntaxTrees.Skip(parsed.SourceFiles.Length);
         if (parsed.EmbeddedFiles.IsDefaultOrEmpty)
         {
-            return [];
+            return [.. generated.Select(tree => EmbeddedText.FromSource(tree.FilePath, tree.GetText()))];
         }
 
-        var trees = compilation.SyntaxTrees.GroupBy(tree => tree.FilePath, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        return [.. parsed.EmbeddedFiles.Select(file => trees.TryGetValue(file.Path, out var tree)
-            ? EmbeddedText.FromSource(file.Path, tree.GetText())
-            : FromFile(file.Path))];
+        var ordered = parsed.EmbeddedFiles.Select(file => file.Path).Distinct(StringComparer.Ordinal).ToList();
+        var embedded = ordered.ToHashSet(StringComparer.Ordinal);
+        var listed = new HashSet<string>(embedded, StringComparer.Ordinal);
+        var trees = new Dictionary<string, SyntaxTree>(StringComparer.Ordinal);
+        foreach (var tree in compilation.SyntaxTrees.Take(parsed.SourceFiles.Length))
+        {
+            if (!embedded.Contains(tree.FilePath) || !trees.TryAdd(tree.FilePath, tree))
+            {
+                continue;
+            }
+
+            ordered.AddRange(LineTargets(tree, compilation.Options.SourceReferenceResolver).Where(listed.Add));
+        }
+
+        return [.. ordered.Select(path => trees.TryGetValue(path, out var tree) ? EmbeddedText.FromSource(path, tree.GetText()) : FromFile(path)),
+            .. generated.Select(tree => EmbeddedText.FromSource(tree.FilePath, tree.GetText()))];
     }
 
-    /// <summary>compilation の source でない file の埋め込む text</summary>
-    private static EmbeddedText FromFile(string path)
+    /// <summary>有効な `#line` が指す file の解決した path。csc と同じく `#line (…) - (…)` の形は含めない</summary>
+    private static IEnumerable<string> LineTargets(SyntaxTree tree, SourceReferenceResolver? resolver) =>
+        tree.GetRoot().DescendantTrivia().Where(trivia => trivia.IsKind(SyntaxKind.LineDirectiveTrivia))
+            .Select(trivia => (LineDirectiveTriviaSyntax)trivia.GetStructure()!)
+            .Where(directive => directive.IsActive && !directive.ContainsDiagnostics)
+            .Select(directive => directive.File.Value as string)
+            .OfType<string>()
+            .Select(path => resolver?.ResolveReference(path, tree.FilePath))
+            .OfType<string>();
+
+    /// <summary>compilation の source でない file の、csc と同じ checksum の算法での埋め込む text</summary>
+    private EmbeddedText FromFile(string path)
     {
         using var stream = File.OpenRead(path);
-        return EmbeddedText.FromStream(path, stream);
+        return EmbeddedText.FromStream(path, stream, parsed.ChecksumAlgorithm);
     }
 
     /// <summary>csc と同じ path の置き換え。最初に一致した接頭辞だけを置き換える</summary>

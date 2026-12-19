@@ -48,7 +48,8 @@ internal sealed partial class ProbeSession
             return (null, new ProbeResponse(loaded.Failure));
         }
 
-        var created = loaded.Generators.IsEmpty ? null : CSharpGeneratorDriver.Create(loaded.Generators, loaded.Options.AdditionalFiles, parsed.ParseOptions, config);
+        var created = loaded.Generators.IsEmpty ? null : CSharpGeneratorDriver.Create(loaded.Generators, loaded.Options.AdditionalFiles, parsed.ParseOptions, config,
+            DriverOptions(parsed));
         var (driver, original, failure) = Generate(created, sources);
         if (failure is not null)
         {
@@ -72,6 +73,17 @@ internal sealed partial class ProbeSession
         return (new ProbeSession(sources, driver, original, byPath, admission, emitter, mismatch),
             new ProbeResponse(null, version, loaded.Analyzers.Length, mismatch));
     }
+
+    /// <summary>csc と同じ generator の実行の設定</summary>
+    /// <remarks>
+    /// 生成した source の path の基点は csc と同じく `/generatedfilesout` の directory で、無ければ出力の directory。
+    /// path は pdb に埋め込む text と文書の表に入るので、違えば元の出力を再現できない。
+    /// csc が生成した text の checksum の算法を `/checksumalgorithm` で上書きする設定は公開されていないので倣えず、
+    /// 上書きで算法が変わる対象は元の出力の照合で一致せず、増分 build へ回る
+    /// </remarks>
+    private static GeneratorDriverOptions DriverOptions(CSharpCommandLineArguments parsed) =>
+        new(IncrementalGeneratorOutputKind.Host,
+            baseDirectory: string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory) ? parsed.OutputDirectory : parsed.GeneratedFilesOutputDirectory);
 
     /// <summary>csc と同じ符号化と checksum での source 一つの読み込み</summary>
     /// <remarks>csc と同じく、pdb に埋め込む source だけを埋め込める text として読む。そうでない text は pdb への出力で例外になる</remarks>
