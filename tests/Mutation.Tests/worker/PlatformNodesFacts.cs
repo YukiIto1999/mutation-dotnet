@@ -43,6 +43,27 @@ public sealed class PlatformNodesFacts
         await Assert.That(new PlatformEvent("a", "A", "canceled", "").IsFailure).IsFalse();
     }
 
+    /// <summary>失敗の通知から、種別と message と stack trace を失敗の記述に残し、時間切れは message がなくても時間切れと分かること</summary>
+    [Test]
+    public async Task Failure_text_keeps_kind_message_and_stack_and_names_a_timeout()
+    {
+        using var notification = JsonDocument.Parse(
+            """
+            {"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"r","changes":[
+              {"node":{"uid":"a","display-name":"A","node-type":"action","execution-state":"error","error.message":"boom","error.stacktrace":"at A.Run()\n   at A.Main()"}},
+              {"node":{"uid":"b","display-name":"B","node-type":"action","execution-state":"timed-out"}},
+              {"node":{"uid":"c","display-name":"C","node-type":"action","execution-state":"passed"}}
+            ]}}
+            """
+        );
+
+        var events = PlatformNodes.Events(notification.RootElement);
+
+        await Assert.That(events[0].Failure).IsEqualTo("error: boom\nat A.Run()\nat A.Main()");
+        await Assert.That(events[1].Failure).IsEqualTo("timed-out");
+        await Assert.That(events[2].Failure).IsNull();
+    }
+
     /// <summary>testUpdates 以外の通知からは何も取り出さないこと</summary>
     [Test]
     public async Task Other_notifications_carry_no_states()

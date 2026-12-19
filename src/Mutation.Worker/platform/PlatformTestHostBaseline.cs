@@ -81,7 +81,8 @@ public sealed partial class PlatformTestHost
             var result = results[ids[i]];
             var passed = result.State == "passed";
             tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, 0, passed, [], 0, [],
-                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed);
+                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed,
+                passed ? null : result.Failure ?? result.State);
         }
         var ambient = accessor.DrainHits().Union(accessor.DrainStaticHits()).ToArray();
         accessor.Activate(-1, long.MaxValue);
@@ -120,7 +121,7 @@ public sealed partial class PlatformTestHost
 
             foreach (var result in own)
             {
-                ledger.Settle(id, elapsed, State(result.State));
+                ledger.Settle(id, elapsed, State(result.State), result.Failure);
                 elapsed = 0;
             }
 
@@ -207,7 +208,7 @@ public sealed partial class PlatformTestHost
             }
             else
             {
-                ledger.Settle(result.Uid, 0, State(result.State));
+                ledger.Settle(result.Uid, 0, State(result.State), result.Failure);
             }
         }
     }

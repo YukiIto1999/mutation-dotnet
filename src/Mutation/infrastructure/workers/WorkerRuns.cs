@@ -83,14 +83,31 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return failure;
         }
 
-        if (baseline.Tests.FirstOrDefault(test => !test.BaselinePassed) is { } failed)
+        return FailedBaseline(baseline, launch.Original) is { } reason
+            ? Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason))
+            : Result.Succeeded(baseline);
+    }
+
+    /// <summary>失敗の記述を添えて並べる、成功しなかったテストの件数の上限</summary>
+    private const int ListedFailures = 3;
+
+    /// <summary>全テストが成功しなかった基準観測の、落ちたテストと失敗の記述を含む理由</summary>
+    /// <param name="baseline">基準観測の結果</param>
+    /// <param name="original">元の成果物の対照か。偽なら全変異が不活性な成果物の対照</param>
+    /// <returns>成功しなかったテストの名前と失敗の記述。全テストが成功したときは不在</returns>
+    internal static string? FailedBaseline(BaselineProfile baseline, bool original)
+    {
+        var failed = baseline.Tests.Where(test => !test.BaselinePassed).ToList();
+        if (failed.Count == 0)
         {
-            var phase = launch.Original ? "original" : "inactive";
-            return Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(
-                $"{phase} baseline did not pass: {baseline.Roster.Id(failed.Index)} ({failed.DisplayName})"));
+            return null;
         }
 
-        return Result.Succeeded(baseline);
+        var phase = original ? "original" : "inactive";
+        var listed = failed.Take(ListedFailures).Select(test =>
+            $"{baseline.Roster.Id(test.Index)} ({test.DisplayName}): {test.Failure ?? "the runner reported no failure text"}");
+        var rest = failed.Count > ListedFailures ? $"\n(and {failed.Count - ListedFailures} more tests did not pass)" : "";
+        return $"{phase} baseline did not pass {failed.Count} of {baseline.Tests.Count} tests:\n{string.Join("\n", listed)}{rest}";
     }
 
     /// <inheritdoc />

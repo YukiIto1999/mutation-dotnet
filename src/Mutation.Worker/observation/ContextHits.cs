@@ -34,7 +34,8 @@ internal sealed class ContextHits(int mutantCount)
     /// <summary>テストの完了通知と記録した被覆からのテスト結果</summary>
     public WorkerTestResult Result(PlatformEvent update, string status, double fallbackMs) =>
         new(update.Uid, update.DisplayName, update.DurationMs ?? fallbackMs, status == WorkerContract.StatusPassed,
-            Sites(Volatile.Read(ref hits)), Interlocked.Read(ref probes), Sites(Volatile.Read(ref statics)), status);
+            Sites(Volatile.Read(ref hits)), Interlocked.Read(ref probes), Sites(Volatile.Read(ref statics)), status,
+            status == WorkerContract.StatusFailed ? update.Failure : null);
 
     /// <summary>通過した変異の全て (static 初期化の文脈を含む) の集合への追加</summary>
     public void CopyTo(HashSet<int> ambient)

@@ -12,4 +12,7 @@ public sealed record TestCaseInfo(TestIndex Index, string DisplayName, double Ba
 {
     /// <summary>報告用に名前空間を付ける前のテスト基盤が記録した識別子</summary>
     public string? NativeId { get; init; }
+
+    /// <summary>変異なし実行で失敗したときの種別、例外の型と message、stack trace の先頭。成功や記述のない基盤では不在</summary>
+    public string? Failure { get; init; }
 }
