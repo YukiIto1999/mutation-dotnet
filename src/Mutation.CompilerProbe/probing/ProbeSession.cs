@@ -1,38 +1,44 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Mutation.Infrastructure.Roslyn;
 using Mutation.Protocol;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>記録された csc の引数から組み立てた compilation と、その上での編集した文書の検査</summary>
+/// <summary>記録された csc の引数から組み立てた compilation と、その上での編集の検査</summary>
 /// <remarks>
 /// 手書きの source だけの compilation と、generator を走らせ終えた driver を持つ。
-/// 編集は手書きの source の木を置き換え、generator をかけ直してから、編集した文書の semantic model の診断を読む。
-/// analyzer は走らせないので、答えるのは compiler が文書に出す Error だけ
+/// 編集は手書きの source の木を置き換え、generator をかけ直してから、csc と同じ analyzer と抑止器と診断の設定で build を失敗させる診断を探す。
+/// 診断の探し方は CLI の候補の振り分けと同じ <see cref="SourceAdmission"/> で、generator の出力が変わらない編集は編集の及ぶ範囲を、
+/// 変わる編集は compilation 全体を調べる
 /// </remarks>
 /// <param name="sources">手書きの source だけの compilation</param>
 /// <param name="driver">元の compilation で走らせた generator。generator が無ければ不在</param>
 /// <param name="original">元の compilation に generator の出力を加えたもの</param>
 /// <param name="documents">source の絶対 path から文書への対応</param>
-/// <param name="mentioned">元の compilation の source の本文に現れる compiler の診断の ID</param>
+/// <param name="admission">元の compilation の上の、csc と同じ analyzer と抑止器と診断の設定による検査</param>
+/// <param name="emitter">元の出力を再現できた出力の手順。再現できなければ不在</param>
 internal sealed partial class ProbeSession(
     CSharpCompilation sources,
     GeneratorDriver? driver,
     CSharpCompilation original,
     IReadOnlyDictionary<string, ProbeDocument> documents,
-    IReadOnlySet<string> mentioned
+    SourceAdmission admission,
+    ProbeEmitter? emitter
 )
 {
-    /// <summary>編集前の文書ごとの Error</summary>
-    private readonly Dictionary<SyntaxTree, ProbeDiagnostic[]> originalErrors = [];
+    /// <summary>元の compilation の generator が生成した文書の path から text への対応</summary>
+    private readonly Dictionary<string, SourceText> generated = original.SyntaxTrees.Where(tree => !sources.ContainsSyntaxTree(tree))
+        .ToDictionary(tree => tree.FilePath, tree => tree.GetText(), StringComparer.Ordinal);
 
-    /// <summary>一か所の編集を当てた compilation での、編集した文書の Error</summary>
+    /// <summary>一か所の編集を当てた compilation の error と、受け入れたときの出力</summary>
     /// <param name="edit">文書と置き換え</param>
-    /// <returns>編集前後の文書の Error と、本文に現れる ID。調べられなければ理由</returns>
-    internal ProbeResponse Check(ProbeEdit edit)
+    /// <param name="emit">受け入れたときに出力を書く directory。書かなければ不在</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>抑止されない error と調べた範囲と出力。調べられなければ理由</returns>
+    internal async Task<ProbeResponse> CheckAsync(ProbeEdit edit, string? emit, CancellationToken cancellation)
     {
         if (!documents.TryGetValue(Path.GetFullPath(edit.Document), out var document))
         {
@@ -44,7 +50,7 @@ internal sealed partial class ProbeSession(
             return new ProbeResponse("文書の内容が、変異を作ったときと違う");
         }
 
-        var text = document.Tree.GetText();
+        var text = await document.Tree.GetTextAsync(cancellation).ConfigureAwait(false);
         if (edit.Start < 0 || edit.Length < 0 || edit.Start > text.Length - edit.Length)
         {
             return new ProbeResponse("編集の範囲が文書の外にある");
@@ -57,23 +63,62 @@ internal sealed partial class ProbeSession(
             return new ProbeResponse(failure);
         }
 
-        var errors = Errors(edited, editedTree);
-        var local = edited.SyntaxTrees.Where(tree => tree == editedTree || !sources.ContainsSyntaxTree(tree))
-            .SelectMany(tree => CompilerIds(tree.GetText()))
-            .ToHashSet(StringComparer.Ordinal);
-        var named = errors.Select(error => error.Id).Where(id => mentioned.Contains(id) || local.Contains(id)).Distinct(StringComparer.Ordinal).ToArray();
-        return new ProbeResponse(null, Original: OriginalErrors(document.Tree), Edited: errors, Mentioned: named);
-    }
-
-    /// <summary>編集前の文書の Error。文書ごとに一度だけ求める</summary>
-    private ProbeDiagnostic[] OriginalErrors(SyntaxTree tree)
-    {
-        if (!originalErrors.TryGetValue(tree, out var errors))
+        var scoped = SameGenerated(edited, editedTree, cancellation);
+        var verdict = scoped
+            ? await admission.JudgeAsync(document.Tree, editedTree, cancellation).ConfigureAwait(false)
+            : await admission.JudgeWholeAsync(edited, cancellation).ConfigureAwait(false);
+        var scope = scoped ? "edit" : "compilation";
+        switch (verdict)
         {
-            originalErrors[tree] = errors = Errors(original, tree);
+            case AdmissionVerdict.Undecided undecided:
+                return new ProbeResponse(undecided.Reason);
+            case AdmissionVerdict.Rejected rejected:
+                return new ProbeResponse(null, Errors: [Project(rejected.Diagnostic)], Scope: scope);
         }
 
-        return errors;
+        if (emit is null)
+        {
+            return new ProbeResponse(null, Errors: [], Scope: scope);
+        }
+
+        if (emitter is null)
+        {
+            return new ProbeResponse(null, Errors: [], Scope: scope, EmitFailure: "元の compilation の出力を再現できない");
+        }
+
+        var (emission, emitFailure) = emitter.Write(edited, emit, cancellation);
+        return new ProbeResponse(null, Errors: [], Scope: scope, Emission: emission, EmitFailure: emitFailure);
+    }
+
+    /// <summary>応答の書式への写像</summary>
+    /// <param name="diagnostic">build を失敗させる診断</param>
+    /// <returns>csc の行と同じ位置と本文</returns>
+    internal static ProbeDiagnostic Project(Diagnostic diagnostic)
+    {
+        if (!diagnostic.Location.IsInSource)
+        {
+            return new ProbeDiagnostic(diagnostic.Id, null, 0, 0, diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        }
+
+        var span = diagnostic.Location.GetLineSpan();
+        return new ProbeDiagnostic(diagnostic.Id, Path.GetFullPath(span.Path), span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1,
+            diagnostic.GetMessage(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>編集を当てた compilation の generator の出力が、元の compilation と同じ文書の組と text か</summary>
+    private bool SameGenerated(CSharpCompilation edited, SyntaxTree editedTree, CancellationToken cancellation)
+    {
+        var count = 0;
+        foreach (var tree in edited.SyntaxTrees.Where(tree => tree != editedTree && !sources.ContainsSyntaxTree(tree)))
+        {
+            count++;
+            if (!generated.TryGetValue(tree.FilePath, out var before) || !before.ContentEquals(tree.GetText(cancellation)))
+            {
+                return false;
+            }
+        }
+
+        return count == generated.Count;
     }
 
     /// <summary>generator を走らせた compilation と、走らせ終えた driver。generator が失敗すれば理由</summary>
@@ -91,26 +136,6 @@ internal sealed partial class ProbeSession(
         var broken = diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error || d.Id is "CS8784" or "CS8785");
         return (ran, (CSharpCompilation)output, broken is null ? null : $"generator が失敗した: {broken.Id}: {broken.GetMessage(CultureInfo.InvariantCulture)}");
     }
-
-    /// <summary>文書の semantic model の、抑止されない Error</summary>
-    private static ProbeDiagnostic[] Errors(CSharpCompilation compilation, SyntaxTree tree) =>
-        compilation.GetSemanticModel(tree).GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed)
-            .Select(d =>
-            {
-                var start = d.Location.GetLineSpan().StartLinePosition;
-                return new ProbeDiagnostic(d.Id, start.Line + 1, start.Character + 1, d.GetMessage(CultureInfo.InvariantCulture),
-                    d.DefaultSeverity == DiagnosticSeverity.Error);
-            })
-            .ToArray();
-
-    /// <summary>本文に現れる compiler の診断の ID</summary>
-    private static IEnumerable<string> CompilerIds(SourceText text) =>
-        CompilerId().Matches(text.ToString()).Select(match => match.Value);
-
-    /// <summary>compiler の診断の ID の形</summary>
-    [GeneratedRegex(@"\bCS[0-9]{4,5}\b")]
-    private static partial Regex CompilerId();
 }
 
 /// <summary>compilation の source の文書一つ</summary>

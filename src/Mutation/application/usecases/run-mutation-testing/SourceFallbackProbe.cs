@@ -19,7 +19,7 @@ internal static partial class SourceFallback
             return new Dictionary<MutantId, CompilerBranch.Rejected>();
         }
 
-        var branches = await engine.ProbeAsync(binlog, sut, probeable, Timeout(session), session.Cancellation).ConfigureAwait(false);
+        var branches = await engine.ProbeAsync(binlog, sut, probeable, null, Timeout(session), session.Cancellation).ConfigureAwait(false);
         return probeable.Zip(branches)
             .Where(pair => pair.Second is CompilerBranch.Rejected)
             .ToDictionary(pair => pair.First.Id, pair => (CompilerBranch.Rejected)pair.Second);

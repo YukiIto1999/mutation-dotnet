@@ -101,8 +101,8 @@ README の制約事項に加えて、source から確かめられるものを置
 ## 判定と継承
 
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
-  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、外せない compiler の error が出たものを、作業領域も build も作らずに `CompileError` にする。次に元の build の csc を同じ引数で起動して拒否されたものを `CompileError` にする。csc が受け入れた候補と拒否を確定できない候補は、利用側を含む通常のビルドで確かめる。
-  検査器は analyzer を走らせないので、analyzer の診断だけで拒否される編集は確定しない。抑止器が外し得る ID と、source の本文 (`#pragma`、`SuppressMessage` を含む) に ID が現れる昇格した警告も確定しない。source generator が csc の process と検査器の process で異なる source を生成する場合 (環境変数や時刻に依存する場合など) は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerProbes.cs` と `src/Mutation.CompilerProbe/` である。
+  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、csc と同じ analyzer と抑止器と診断の重さで抑止されない Error が出たものを、作業領域も build も作らずに `CompileError` にする。次に元の build の csc を同じ引数で起動して拒否されたものを `CompileError` にする。csc が受け入れた候補と拒否を確定できない候補は、利用側を含む通常のビルドで確かめる。
+  検査器は csc と同じ analyzer と抑止器を走らせるが、Error を探す範囲は候補の振り分けと同じく編集の及ぶ範囲に絞る (compilation の終わりと symbol の終わりの診断、未使用の宣言の警告は識別子を消す編集で compilation 全体を調べる)。analyzer が実行ごとに異なる診断を出す場合や、範囲の外の文書の analyzer の診断を編集が変える場合は、通常のビルドと結果が変わり得る。source generator が csc の process と検査器の process で異なる source を生成する場合 (環境変数や時刻に依存する場合など) は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerProbes.cs` と `src/Mutation.CompilerProbe/` である。
   csc の分岐と検査器は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば分岐しないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerBranches.cs` である。
   単体ソースの元版のビルドとテストは、`strict` でも対象ごとに一度だけ行い、候補の間で共有する。
   作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。

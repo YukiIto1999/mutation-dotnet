@@ -46,12 +46,13 @@ public sealed partial class ReplayReference
     /// <param name="binlogPath">対象を compile した build の binlog</param>
     /// <param name="sut">対象の csc の呼出し</param>
     /// <param name="mutants">source の編集で表せる変異</param>
+    /// <param name="emitDirectory">受け入れた変異の assembly を書く directory。書かせなければ不在</param>
     /// <param name="timeout">検査器の応答一つを待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>mutants と同じ順の、拒否か確定できない理由</returns>
+    /// <returns>mutants と同じ順の、拒否、受け入れ、確定できない理由のいずれか</returns>
     internal Task<IReadOnlyList<CompilerBranch>> ProbeAsync(
-        string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, TimeSpan timeout, CancellationToken cancellation) =>
-        builds.ProbeAsync(binlogPath, sut, mutants, timeout, cancellation);
+        string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, TimeSpan timeout, CancellationToken cancellation) =>
+        builds.ProbeAsync(binlogPath, sut, mutants, emitDirectory, timeout, cancellation);
 
     /// <summary>compile の検査器が拒否を確定した変異の記録の書き出し</summary>
     /// <param name="outputDirectory">出力 directory</param>

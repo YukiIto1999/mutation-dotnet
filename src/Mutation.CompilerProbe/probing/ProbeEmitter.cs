@@ -1,0 +1,161 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
+using Mutation.Protocol;
+
+namespace Mutation.CompilerProbe;
+
+/// <summary>csc と同じ引数での compilation の出力。元の出力の再現の確認と、編集を当てた compilation の出力</summary>
+/// <remarks>
+/// csc の出力の手順に倣い、出力名と pdb の path、既定の Win32 資源、manifest 資源、source link、埋め込む text を引数から決める。
+/// 元の compilation の出力が記録された出力の file と byte 単位で一致したときだけ、編集を当てた compilation の出力を書く
+/// </remarks>
+internal sealed class ProbeEmitter
+{
+    /// <summary>記録された csc の引数</summary>
+    private readonly CSharpCommandLineArguments parsed;
+
+    /// <summary>csc と同じ出力名と pdb の path を持つ出力の設定</summary>
+    private readonly EmitOptions options;
+
+    /// <summary>元の compilation の参照 assembly</summary>
+    private byte[] originalReference = [];
+
+    /// <summary>出力の設定の組み立て</summary>
+    /// <remarks>参照 assembly を常に書くので、csc が `/refout` を受けたときと同じく private member を参照 assembly に含めない</remarks>
+    /// <param name="parsed">記録された csc の引数</param>
+    private ProbeEmitter(CSharpCommandLineArguments parsed)
+    {
+        this.parsed = parsed;
+        var pdb = parsed.PdbPath ?? Path.ChangeExtension(Output, ".pdb");
+        options = parsed.EmitOptions.WithOutputNameOverride(parsed.OutputFileName!).WithPdbFilePath(PathMapped(pdb, parsed.PathMap))
+            .WithIncludePrivateMembers(false);
+    }
+
+    /// <summary>元の build が書いた assembly の絶対 path</summary>
+    private string Output => Path.Combine(parsed.OutputDirectory, parsed.OutputFileName!);
+
+    /// <summary>元の compilation の出力と記録された出力の照合</summary>
+    /// <param name="parsed">記録された csc の引数</param>
+    /// <param name="original">元の compilation</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>出力の手順と、一致しない理由。一致すれば理由は不在で、一致しなければ手順は不在</returns>
+    internal static (ProbeEmitter? Emitter, string? Mismatch) Open(CSharpCommandLineArguments parsed, CSharpCompilation original, CancellationToken cancellation)
+    {
+        if (parsed.OutputFileName is null || parsed.EmitOptions.EmitMetadataOnly)
+        {
+            return (null, "csc の引数が出力の file 名を持たないか、参照 assembly だけを書く");
+        }
+
+        var emitter = new ProbeEmitter(parsed);
+        using var pe = new MemoryStream();
+        using var pdb = parsed.EmitPdbFile ? new MemoryStream() : null;
+        using var reference = new MemoryStream();
+        var (emitted, failure) = emitter.Emit(original, pe, pdb, reference, cancellation);
+        if (!emitted)
+        {
+            return (null, $"元の compilation を出力できない: {failure}");
+        }
+
+        if (!File.Exists(emitter.Output) || !File.ReadAllBytes(emitter.Output).AsSpan().SequenceEqual(pe.ToArray()))
+        {
+            return (null, $"元の compilation の出力が記録された出力 '{emitter.Output}' と一致しない");
+        }
+
+        if (parsed.OutputRefFilePath is { } recorded && (!File.Exists(recorded) || !File.ReadAllBytes(recorded).AsSpan().SequenceEqual(reference.ToArray())))
+        {
+            return (null, $"元の compilation の参照 assembly が記録された出力 '{recorded}' と一致しない");
+        }
+
+        emitter.originalReference = reference.ToArray();
+        return (emitter, null);
+    }
+
+    /// <summary>編集を当てた compilation の出力の書き出し</summary>
+    /// <param name="compilation">編集を当てた compilation</param>
+    /// <param name="directory">出力を書く directory</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>書いた出力か、書けない理由</returns>
+    internal (ProbeEmission? Emission, string? Failure) Write(CSharpCompilation compilation, string directory, CancellationToken cancellation)
+    {
+        Directory.CreateDirectory(directory);
+        var assembly = Path.Combine(directory, parsed.OutputFileName!);
+        var symbols = parsed.EmitPdbFile ? Path.Combine(directory, Path.GetFileName(parsed.PdbPath ?? Path.ChangeExtension(Output, ".pdb"))) : null;
+        using var reference = new MemoryStream();
+        bool emitted;
+        string? failure;
+        using (var pe = File.Create(assembly))
+        using (var pdb = symbols is null ? null : File.Create(symbols))
+        {
+            (emitted, failure) = Emit(compilation, pe, pdb, reference, cancellation);
+        }
+
+        return emitted
+            ? (new ProbeEmission(assembly, symbols, reference.ToArray().AsSpan().SequenceEqual(originalReference)), null)
+            : (null, failure);
+    }
+
+    /// <summary>csc と同じ資源と設定での出力</summary>
+    private (bool Emitted, string? Failure) Emit(CSharpCompilation compilation, Stream pe, Stream? pdb, Stream reference, CancellationToken cancellation)
+    {
+        using var win32 = Win32Resources(compilation);
+        using var sourceLink = parsed.SourceLink is { } link ? File.OpenRead(link) : null;
+        var result = compilation.Emit(pe, pdb, xmlDocumentationStream: null, win32, parsed.ManifestResources, options, debugEntryPoint: null,
+            sourceLink, EmbeddedTexts(compilation), reference, cancellation);
+        return result.Success
+            ? (true, null)
+            : (false, string.Join("; ", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(3)
+                .Select(d => $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}")));
+    }
+
+    /// <summary>csc と同じ Win32 資源。資源の file が無ければ版の情報と manifest と icon から作る既定の資源</summary>
+    private Stream? Win32Resources(CSharpCompilation compilation)
+    {
+        if (parsed.Win32ResourceFile is { } file)
+        {
+            return File.OpenRead(file);
+        }
+
+        using var manifest = parsed.Win32Manifest is { } path ? File.OpenRead(path) : null;
+        using var icon = parsed.Win32Icon is { } iconPath ? File.OpenRead(iconPath) : null;
+        return compilation.CreateDefaultWin32Resources(versionResource: true, parsed.NoWin32Manifest, manifest, icon);
+    }
+
+    /// <summary>pdb に埋め込む text。compilation の source は編集後の木の text を使う</summary>
+    private ImmutableArray<EmbeddedText> EmbeddedTexts(CSharpCompilation compilation)
+    {
+        if (parsed.EmbeddedFiles.IsDefaultOrEmpty)
+        {
+            return [];
+        }
+
+        var trees = compilation.SyntaxTrees.GroupBy(tree => tree.FilePath, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        return [.. parsed.EmbeddedFiles.Select(file => trees.TryGetValue(file.Path, out var tree)
+            ? EmbeddedText.FromSource(file.Path, tree.GetText())
+            : FromFile(file.Path))];
+    }
+
+    /// <summary>compilation の source でない file の埋め込む text</summary>
+    private static EmbeddedText FromFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return EmbeddedText.FromStream(path, stream);
+    }
+
+    /// <summary>csc と同じ path の置き換え。最初に一致した接頭辞だけを置き換える</summary>
+    private static string PathMapped(string path, ImmutableArray<KeyValuePair<string, string>> map)
+    {
+        foreach (var (from, to) in map)
+        {
+            if (path.StartsWith(from, StringComparison.Ordinal))
+            {
+                return to + path[from.Length..];
+            }
+        }
+
+        return path;
+    }
+}
