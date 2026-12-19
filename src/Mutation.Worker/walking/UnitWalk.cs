@@ -121,8 +121,9 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     private WorkerTestResult[]? Control(IReadOnlyList<string> unit, Func<string, string> name, HashSet<int> ambient)
     {
         long peak = 0;
-        var inside = new TUnitRoster.ContextHits();
-        var outside = new TUnitRoster.ContextHits();
+        var count = accessor.MutantCount;
+        var inside = new ContextHits(count);
+        var outside = new ContextHits(count);
         var owner = hooks?.Owner;
         var observe = owner is null ? null : accessor.ObserveHits;
         observe?.Invoke((site, inStatic) => (owner!() is null ? outside : inside).Record(site, inStatic));

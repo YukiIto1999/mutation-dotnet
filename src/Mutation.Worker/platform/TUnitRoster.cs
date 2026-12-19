@@ -151,45 +151,4 @@ public sealed class TUnitRoster(MethodInfo register, PropertyInfo current, Prope
         }
         return found;
     }
-
-    /// <summary>同じテスト文脈を引き継いだ複数の task が通過した変異</summary>
-    internal sealed class ContextHits
-    {
-        private readonly object gate = new();
-        private HashSet<int>? hits;
-        private HashSet<int>? statics;
-        private long probes;
-
-        public void Record(int site, bool inStatic)
-        {
-            lock (gate)
-            {
-                if (inStatic) (statics ??= []).Add(site);
-                else (hits ??= []).Add(site);
-                probes++;
-            }
-        }
-
-        public WorkerTestResult Result(PlatformEvent update, string status, double fallbackMs)
-        {
-            lock (gate)
-                return new WorkerTestResult(update.Uid, update.DisplayName, update.DurationMs ?? fallbackMs, status == WorkerContract.StatusPassed,
-                    hits?.ToArray() ?? [], probes, statics?.ToArray() ?? [], status);
-        }
-
-        public void CopyTo(HashSet<int> ambient)
-        {
-            lock (gate)
-            {
-                if (hits is not null) ambient.UnionWith(hits);
-                if (statics is not null) ambient.UnionWith(statics);
-            }
-        }
-
-        public (int[] Hits, int[] Statics, long Probes) Snapshot()
-        {
-            lock (gate)
-                return (hits?.ToArray() ?? [], statics?.ToArray() ?? [], probes);
-        }
-    }
 }
