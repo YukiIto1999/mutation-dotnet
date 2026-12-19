@@ -46,11 +46,11 @@ internal static partial class SourceFallback
         Mutant[] candidates = artifact.CompileErrorIds.Count == 0 ? [.. artifact.SourceOnly]
             : [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
         var probed = await ProbeAsync(engine, session, target, candidates).ConfigureAwait(false);
-        using var shared = Share(engine, session, target, candidates.Where(mutant => !probed.ContainsKey(mutant.Id)), batch, fast.Tests);
+        using var shared = Share(engine, session, target, candidates.Where(mutant => probed.GetValueOrDefault(mutant.Id) is not CompilerBranch.Rejected), batch, fast.Tests);
         foreach (var mutant in candidates)
         {
             sourceIds.Add(mutant.Id);
-            if (probed.TryGetValue(mutant.Id, out var rejected))
+            if (probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Rejected rejected)
             {
                 verdicts[mutant.Id] = new MutantVerdict.CompileError();
                 evidence[mutant.Id] = Relative(session, engine!.WriteProbe(Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture)).Output, mutant, rejected));
@@ -85,6 +85,8 @@ internal static partial class SourceFallback
             MutantTimings = timings, Timings = fast.Timings with { TestingMs = fast.Timings.TestingMs + total.Elapsed.TotalMilliseconds },
             SourceMutantIds = sourceIds,
             ProbeMutantIds = probeIds,
+            ProbeUnavailable = probed.Where(pair => pair.Value is CompilerBranch.Unavailable)
+                .ToDictionary(pair => pair.Key, pair => ((CompilerBranch.Unavailable)pair.Value).Reason),
             SourceEvidence = evidence,
         };
     }
