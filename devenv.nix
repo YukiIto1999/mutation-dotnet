@@ -84,8 +84,9 @@ let
     bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
     bash tests/e2e/medium/reference/verify-source-cohort.sh
     bash tests/e2e/medium/reference/verify-source-roster.sh
-    bash tests/e2e/medium/reference/verify-compiler-branch.sh
+    bash tests/e2e/medium/reference/verify-compiler-fallback.sh
     bash tests/e2e/medium/reference/verify-compiler-probe.sh
+    bash tests/e2e/medium/reference/verify-assembly-swap.sh
     bash tests/e2e/medium/solution/verify-solution.sh
     bash tests/e2e/medium/verification/verify-recheck.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
