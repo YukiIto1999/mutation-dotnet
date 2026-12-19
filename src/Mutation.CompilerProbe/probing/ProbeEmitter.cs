@@ -100,16 +100,58 @@ internal sealed class ProbeEmitter
     }
 
     /// <summary>csc と同じ資源と設定での出力</summary>
+    /// <remarks>
+    /// build を失敗させる診断は、抑止器を含めて検査が判定済みである。csc は抑止器が抑止した警告を Error に上げずに出力するが、
+    /// <see cref="Compilation.Emit(Stream, Stream?, Stream?, Stream?, IEnumerable{ResourceDescription}?, EmitOptions?, IMethodSymbol?, Stream?, IEnumerable{EmbeddedText}?, Stream?, CancellationToken)"/>
+    /// は抑止器を走らせないので、警告を Error に上げない設定で出力する。診断の重さは出力の byte 列に入らない
+    /// </remarks>
     private (bool Emitted, string? Failure) Emit(CSharpCompilation compilation, Stream pe, Stream? pdb, Stream reference, CancellationToken cancellation)
     {
         using var win32 = Win32Resources(compilation);
         using var sourceLink = parsed.SourceLink is { } link ? File.OpenRead(link) : null;
-        var result = compilation.Emit(pe, pdb, xmlDocumentationStream: null, win32, parsed.ManifestResources, options, debugEntryPoint: null,
+        var result = Unescalated(compilation).Emit(pe, pdb, xmlDocumentationStream: null, win32, parsed.ManifestResources, options, debugEntryPoint: null,
             sourceLink, EmbeddedTexts(compilation), reference, cancellation);
         return result.Success
             ? (true, null)
             : (false, string.Join("; ", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(3)
                 .Select(d => $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}")));
+    }
+
+    /// <summary>警告を Error に上げる設定を、全体の設定と診断ごとの設定と文書ごとの設定から外した compilation</summary>
+    private static CSharpCompilation Unescalated(CSharpCompilation compilation)
+    {
+        var options = compilation.Options;
+        return compilation.WithOptions(options
+            .WithGeneralDiagnosticOption(options.GeneralDiagnosticOption == ReportDiagnostic.Error ? ReportDiagnostic.Default : options.GeneralDiagnosticOption)
+            .WithSpecificDiagnosticOptions(options.SpecificDiagnosticOptions.Select(pair => KeyValuePair.Create(pair.Key, Unescalated(pair.Value))))
+            .WithSyntaxTreeOptionsProvider(options.SyntaxTreeOptionsProvider is { } provider ? new UnescalatedTreeOptions(provider) : null));
+    }
+
+    /// <summary>Error を Warning に下げた診断の重さ</summary>
+    private static ReportDiagnostic Unescalated(ReportDiagnostic report) => report == ReportDiagnostic.Error ? ReportDiagnostic.Warn : report;
+
+    /// <summary>文書ごとの診断の設定から Error を Warning に下げた設定。生成された code かの判定はそのまま使う</summary>
+    /// <param name="inner">元の文書ごとの設定</param>
+    private sealed class UnescalatedTreeOptions(SyntaxTreeOptionsProvider inner) : SyntaxTreeOptionsProvider
+    {
+        /// <inheritdoc/>
+        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) => inner.IsGenerated(tree, cancellationToken);
+
+        /// <inheritdoc/>
+        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity)
+        {
+            var found = inner.TryGetDiagnosticValue(tree, diagnosticId, cancellationToken, out severity);
+            severity = Unescalated(severity);
+            return found;
+        }
+
+        /// <inheritdoc/>
+        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity)
+        {
+            var found = inner.TryGetGlobalDiagnosticValue(diagnosticId, cancellationToken, out severity);
+            severity = Unescalated(severity);
+            return found;
+        }
     }
 
     /// <summary>csc と同じ Win32 資源。資源の file が無ければ版の情報と manifest と icon から作る既定の資源</summary>
