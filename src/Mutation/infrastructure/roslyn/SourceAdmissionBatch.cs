@@ -68,7 +68,7 @@ internal sealed partial class SourceAdmission
             }
         }).ConfigureAwait(false);
         await Parallel.ForEachAsync(single, parallel, async (i, token) =>
-            requires[i] = await RejectsEditAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false)).ConfigureAwait(false);
+            requires[i] = await RejectionAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false) is not null).ConfigureAwait(false);
         if (await baseline.ConfigureAwait(false) || Failed)
         {
             Array.Fill(requires, true);

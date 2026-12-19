@@ -21,14 +21,14 @@ internal static class CompilerSuppression
     /// <summary>文書単位で検査できるか。できなければ compilation 全体で検査する</summary>
     internal static bool Available => Compiler is not null;
 
-    /// <summary>編集後の文書に抑止されない Error が残るか</summary>
+    /// <summary>編集後の文書に残る、抑止されない Error</summary>
     /// <param name="modified">編集を反映した compilation</param>
     /// <param name="edited">編集後の文書</param>
     /// <param name="suppressors">対象の抑止器</param>
     /// <param name="options">analyzer の実行設定</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>残る Error があれば真</returns>
-    internal static async Task<bool> RejectsAsync(
+    /// <returns>残る最初の Error。無ければ不在</returns>
+    internal static async Task<Diagnostic?> RejectionAsync(
         CSharpCompilation modified,
         SyntaxTree edited,
         ImmutableArray<DiagnosticAnalyzer> suppressors,
@@ -41,7 +41,7 @@ internal static class CompilerSuppression
         var semantic = await compilation.WithAnalyzers([Compiler!, .. suppressors], options)
             .GetAnalysisResultAsync(compilation.GetSemanticModel(tree), null, cancellation).ConfigureAwait(false);
         return syntax.GetAllDiagnostics().Concat(semantic.GetAllDiagnostics())
-            .Any(d => !d.IsSuppressed && d.Severity == DiagnosticSeverity.Error);
+            .FirstOrDefault(d => !d.IsSuppressed && d.Severity == DiagnosticSeverity.Error);
     }
 
     /// <summary>文書単位の解析で semantic model の動作を走らせられる compilation と文書</summary>
