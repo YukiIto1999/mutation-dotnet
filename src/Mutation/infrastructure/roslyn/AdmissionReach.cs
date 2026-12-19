@@ -6,7 +6,8 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>単体編集のビルドを失敗させ得る診断の出どころの区分</summary>
-/// <param name="Member">編集を含む member の範囲で検査する analyzer と抑止器</param>
+/// <param name="Member">編集を含む member の範囲で検査する analyzer と抑止器。symbol の動作を持たないもの</param>
+/// <param name="Type">編集を含む最も外側の型の全ての宣言で検査する analyzer と抑止器。symbol の動作を持つもの</param>
 /// <param name="Document">文書全体で検査する analyzer と抑止器。semantic model 全体を見る動作を持つもの</param>
 /// <param name="Whole">compilation 全体で検査する analyzer と抑止器。compilation 終了か symbol 終了の動作を持つもの</param>
 /// <param name="Suppressors">昇格した警告を外し得る抑止器</param>
@@ -14,6 +15,7 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <param name="CompilerWide">未使用の field と event の警告が Error になり得るか</param>
 internal sealed record AdmissionReach(
     ImmutableArray<DiagnosticAnalyzer> Member,
+    ImmutableArray<DiagnosticAnalyzer> Type,
     ImmutableArray<DiagnosticAnalyzer> Document,
     ImmutableArray<DiagnosticAnalyzer> Whole,
     ImmutableArray<DiagnosticAnalyzer> Suppressors,
@@ -31,8 +33,10 @@ internal sealed record AdmissionReach(
 
     /// <summary>設定と各 analyzer の登録から、編集ごとに走らせる範囲の決定</summary>
     /// <remarks>
+    /// 範囲を絞った Roslyn の解析は、範囲と交わる宣言を持つ symbol (編集を含む member を囲む型を含む) の symbol の動作を走らせ、範囲の外の診断を捨てる
+    /// 型の symbol の動作は型の全ての宣言を読み、別の member や別の partial 宣言に報告し得るので、symbol の動作を持つ analyzer は型の全ての宣言で検査する
     /// 実効の重大度が Error になり得ない診断しか持たない analyzer はビルドを失敗させないので走らせない
-    /// ただし analyzer の例外 AD0001 が Error になる設定では、例外を観測するため member の範囲で全 analyzer を走らせる
+    /// ただし analyzer の例外 AD0001 が Error になる設定では、例外を観測するため編集ごとの範囲で全 analyzer を走らせる
     /// </remarks>
     /// <param name="ordinary">対象の設定を反映した元の compilation</param>
     /// <param name="analyzers">対象が読み込む analyzer と抑止器</param>
@@ -53,10 +57,11 @@ internal sealed record AdmissionReach(
         var reporting = analyzers.Where(a => a is not DiagnosticSuppressor && (crashFails || severity.CanFailAny(a))).ToImmutableArray();
         if (reporting.IsEmpty || options is null)
         {
-            return new AdmissionReach([], [], [], suppressors, suppressors, compilerWide);
+            return new AdmissionReach([], [], [], [], suppressors, suppressors, compilerWide);
         }
 
         var member = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
+        var type = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
         var document = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
         var whole = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
         var telemetry = ordinary.WithAnalyzers(reporting, options);
@@ -69,11 +74,25 @@ internal sealed record AdmissionReach(
                 whole.Add(analyzer);
             }
 
-            (actions.SemanticModelActionsCount > 0 || actions.SyntaxTreeActionsCount > 0 ? document : member).Add(analyzer);
+            var documentWide = actions.SemanticModelActionsCount > 0 || actions.SyntaxTreeActionsCount > 0;
+            if (documentWide)
+            {
+                document.Add(analyzer);
+            }
+
+            if (actions.SymbolActionsCount > 0)
+            {
+                type.Add(analyzer);
+            }
+            else if (!documentWide)
+            {
+                member.Add(analyzer);
+            }
         }
 
         return new AdmissionReach(
-            With(member, suppressors), With(document, suppressors), With(whole, suppressors), suppressors, [.. reporting, .. suppressors], compilerWide);
+            With(member, suppressors), With(type, suppressors), With(document, suppressors), With(whole, suppressors), suppressors, [.. reporting, .. suppressors],
+            compilerWide);
     }
 
     /// <summary>検査する analyzer があるときだけ抑止器を加えた組</summary>

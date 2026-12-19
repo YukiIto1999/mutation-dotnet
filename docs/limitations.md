@@ -26,8 +26,11 @@ README の制約事項に加えて、source から確かめられるものを置
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
 - 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が元版と単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
   編集ごとの検査は範囲を絞る。実効の重大度が Error になり得ない診断だけを持つ analyzer は走らせず (`TreatWarningsAsErrors` などで analyzer の例外 AD0001 が Error になる設定では全 analyzer を走らせる)、残りを編集した member か文書の範囲で走らせる。
+  symbol の動作を持つ analyzer は、型の symbol の動作が別の member や別の partial 宣言に報告し得るので、編集を含む最も外側の型の全ての宣言 (別の文書の partial 宣言を含む) の範囲で走らせる。symbol の動作は自身の symbol の宣言だけを読んで報告することが前提である。
+  編集の位置は、編集後の文書が記録した元の text からの置き換えで決める。構文木どうしの照合は再解析の cache の状態で結果が変わり、同じ編集の範囲が走行ごとに変わるので使わない。
   compilation 終了か symbol 終了の動作を持つ analyzer と、未使用の field・event・primary constructor の引数の compiler の警告は、識別子を消す編集でだけ compilation 全体で調べる。値だけを変える編集がこれらの診断を新たに生む場合は見逃す。
-  member の中に閉じた編集は、member ごとに一つずつ選んだ編集を一つの compilation にまとめ、各 member の範囲の診断で振り分ける (`SourceAdmissionBatch.cs`)。member の本体の束縛は他の member の本体に依存しないことが前提で、範囲の外の診断か抑止器で外し得る Error が出た編集は一件ずつ調べ直す。文書範囲の analyzer を持つ対象、抑止器で外し得る Error を元から含む文書、識別子を消す編集で compilation 全体を調べる設定ではまとめない。generator の出力は編集ごとに照合する。
+  member の中に閉じた編集は、member ごとに一つずつ選んだ編集を一つの compilation にまとめ、各 member の範囲の診断で振り分ける (`SourceAdmissionBatch.cs`)。member の本体の束縛は他の member の本体に依存しないことが前提で、範囲の外の診断が出た編集は一件ずつ調べ直す。文書範囲の analyzer を持つ対象と、抑止器で外し得る Error を元から含む文書では、一つの compilation に一文書一編集とし、その文書に analyzer と抑止器をかける。symbol の動作を持つ analyzer がある対象では、一つの compilation に最も外側の型ごとに一編集とし、その型の全ての宣言に analyzer をかける (`SourceAdmissionType.cs`)。
+  識別子を消す編集の compilation 全体の検査は、範囲の検査を通った編集のうち置き換えの範囲が重ならないものを一つの compilation にまとめる (`SourceAdmissionWide.cs`)。診断は編集の属する型と参照を減らした宣言の型で編集へ帰属させ、帰属した編集を分けて調べ直し、一件で残る診断をその編集の拒否とする。参照を減らすだけの編集を重ねても、単独の編集で出る全体の診断は消えないことが前提である。generator の出力は、それまでの検査で拒否しなかった編集ごとに照合する。
   警告から昇格した Error の抑止は、抑止器の判断が診断のある文書だけで決まるとみなし、編集した文書で抑止器をかけ直す。
   範囲の決め方は `AdmissionReach.cs`、`EditScope.cs`、`CompilerSuppression.cs` にある。
 - MTP と、`.runtimeconfig.json` を配備する xUnit v2・VSTest では、そのファイルで worker の CLR、共有フレームワーク、`AppContext` 設定を選ぶ。CLI 自体は .NET 10、worker は `net8.0`。非 MTP の DLL に設定ファイルがない場合だけ worker 自身の設定を使う。

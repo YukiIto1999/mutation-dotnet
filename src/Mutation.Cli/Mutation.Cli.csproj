@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- 変異の受入検査は全 core で Roslyn の compilation を並行に組み、確保が多い。workstation GC の単一 heap では GC が並行の作業を止める -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <!-- 一つの .NET tool package。SDK と外部 service は同梱せず、導入先の .NET 10 SDK で対象を build する -->
   <PropertyGroup>

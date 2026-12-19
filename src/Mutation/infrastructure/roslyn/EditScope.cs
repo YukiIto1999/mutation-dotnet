@@ -11,15 +11,20 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <param name="Change">元の文書に対する置き換え。一か所に定まらなければ不在</param>
 internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferences, TextChange? Change)
 {
-    /// <summary>元の木と編集後の木の差分から求めた範囲</summary>
-    /// <remarks>field の初期化子、属性、引数の既定値の中は他の宣言の評価を変え得るので文書全体を範囲とする</remarks>
+    /// <summary>元の木から編集後の木を作った置き換えから求めた範囲</summary>
+    /// <remarks>
+    /// 置き換えは編集後の文書の text が記録している元の text からの変更を読む。構文木どうしの照合 (<see cref="SyntaxTree.GetChanges"/>) は node の同一性で比べ、
+    /// 再解析した node が元の node と同一になるかは process 全体で共有する解析器の cache の状態で変わるので、同じ編集でも走行ごとに置き換えの位置が変わり得る
+    /// 記録が元の text に届かなければ文書全体の置き換えとなり、範囲は文書全体になる
+    /// field の初期化子、属性、引数の既定値の中は他の宣言の評価を変え得るので文書全体を範囲とする
+    /// </remarks>
     /// <param name="original">元の文書</param>
     /// <param name="edited">一か所を置き換えた文書</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>診断を見る範囲</returns>
     internal static EditScope Of(SyntaxTree original, SyntaxTree edited, CancellationToken cancellation)
     {
-        var changes = edited.GetChanges(original);
+        var changes = edited.GetText(cancellation).GetTextChanges(original.GetText(cancellation));
         if (changes.Count != 1)
         {
             return new EditScope(null, true, null);

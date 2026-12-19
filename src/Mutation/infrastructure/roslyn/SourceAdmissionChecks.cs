@@ -52,7 +52,7 @@ internal sealed partial class SourceAdmission
             || (scope.RemovesReferences && !reached.Whole.IsEmpty && await RejectedAsync(modified, reached.Whole, cancellation).ConfigureAwait(false));
     }
 
-    /// <summary>member と文書の範囲で走らせる analyzer の検査</summary>
+    /// <summary>member と型と文書の範囲で走らせる analyzer の検査</summary>
     private async Task<bool> LocalRejectsAsync(CSharpCompilation modified, SemanticModel model, EditScope scope, AdmissionReach reached, CancellationToken cancellation)
     {
         if (!reached.Member.IsEmpty)
@@ -62,6 +62,12 @@ internal sealed partial class SourceAdmission
             {
                 return true;
             }
+        }
+
+        if (!reached.Type.IsEmpty
+            && await TypeRejectsAsync(modified.WithAnalyzers(reached.Type, options!), model.SyntaxTree, scope.Member, cancellation).ConfigureAwait(false))
+        {
+            return true;
         }
 
         if (reached.Document.IsEmpty)

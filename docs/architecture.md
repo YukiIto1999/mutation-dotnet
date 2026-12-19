@@ -91,6 +91,8 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 
 注入する `MutantSwitch` の source は `MutantSwitchSource.cs` の `Template` が正本である。
 このクラスは、活性化する変異の連番、probe 呼び出し回数の上限、被覆収集の状態、probe ごとの hit の記録を持つ。
+観測口の無い被覆の観測では、probe の通過回数を thread ごとに別の cache line の欄へ数え、取り出すときに合計する。並行するテストが一つの欄を奪い合わないためである。
+worker がテスト文脈ごとに到達を帰属させるときは、`MutantCount` が返す変異の総数の大きさの bit の表へ、lock を取らずに記録する (`src/Mutation.Worker/observation/ContextHits.cs`)。
 テスト別の帰属を使う経路では、`StaticContextRewriter.cs` が static constructor の本体を `EnterStatic` と `ExitStatic` で包み、static 初期化子の値を `CloseStatic<T>(OpenStatic(), 値)` の第二引数として評価する。そこから呼ばれた probe も static hit として記録する。値を delegate に移さないので、初期化中の `MethodBase.GetCurrentMethod()` は元の `.cctor` を返す。`StaticContextTrackingFacts.cs` がその区別を検査する。
 ビルドで MTP 実行体と特定した `strict --detection-matrix` では、全件対照が消費するのは走行全体の到達集合だけである。初期化子を計装せず、通過回数も加算しない。初期化中に実行した probe は通常の到達集合に残る。`--exclude-static` は従来どおり候補の構文上の位置で決まり、未到達の分類には活性化した新規 process の観測も必要である。証明付き共有実行を使う MTP の `strict` は、ほかの runner と同じく初期化を計装する。単体ソースの候補列挙にも実行時の初期化計装は不要である。
 注入クラスを変えるときは、worker の `src/Mutation.Worker/switching/SwitchAccessor.cs` の反射による束縛を揃える。

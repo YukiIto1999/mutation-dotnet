@@ -32,6 +32,12 @@ public sealed class SwitchAccessor
     /// <summary>実行中のテスト文脈に到達を帰属できる対象の観測口</summary>
     internal Action<Action<int, bool>?>? ObserveHits { get; }
 
+    /// <summary>MutantCount への束ね</summary>
+    private readonly Func<int> mutantCount;
+
+    /// <summary>切替クラスが持つ変異の総数。変異の連番はこれより小さい。元の assembly では 0</summary>
+    internal int MutantCount => mutantCount();
+
     /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
     /// <param name="type">MutantSwitch の型</param>
     private SwitchAccessor(Type type)
@@ -43,6 +49,7 @@ public sealed class SwitchAccessor
         takeHitCount = Bind<Func<long>>(type, "TakeHitCount");
         takeHitLimitTripped = Bind<Func<bool>>(type, "TakeHitLimitTripped");
         takeReached = Bind<Func<bool>>(type, "TakeReached");
+        mutantCount = Bind<Func<int>>(type, "MutantCount");
         ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
     }
 
@@ -56,6 +63,7 @@ public sealed class SwitchAccessor
         takeHitCount = () => 0;
         takeHitLimitTripped = () => false;
         takeReached = () => false;
+        mutantCount = () => 0;
     }
 
     /// <summary>読み込んだ assembly に応じた切替クラスへの操作の束ね</summary>

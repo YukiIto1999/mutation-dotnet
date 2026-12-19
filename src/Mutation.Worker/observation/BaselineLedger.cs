@@ -63,7 +63,8 @@ public sealed class BaselineLedger
     /// <param name="testId">結果を観測したテストの一意識別子</param>
     /// <param name="ms">実行の所要時間</param>
     /// <param name="state">観測した結果。結果を得られなかったときは不在</param>
-    public void Settle(string testId, double ms, TestResultKind? state)
+    /// <param name="failure">失敗したときの記述。失敗でなければ不在</param>
+    public void Settle(string testId, double ms, TestResultKind? state, string? failure = null)
     {
         if (Lookup(testId) is not { } entry)
         {
@@ -77,6 +78,10 @@ public sealed class BaselineLedger
         }
 
         RecordOutcome(entry, state);
+        if (state == TestResultKind.Failed)
+        {
+            entry.Failure ??= failure;
+        }
     }
 
     /// <summary>テスト境界内の観測の帰属</summary>
@@ -151,7 +156,8 @@ public sealed class BaselineLedger
                     entry.Hits?.ToArray() ?? [],
                     entry.ProbeCount,
                     entry.StaticHits?.ToArray() ?? [],
-                    status
+                    status,
+                    status == WorkerContract.StatusFailed ? entry.Failure : null
                 );
             })
             .ToArray();
@@ -193,6 +199,9 @@ public sealed class BaselineLedger
 
         /// <summary>結果を得られなかった終了の観測</summary>
         public bool Incomplete { get; set; }
+
+        /// <summary>最初に観測した失敗の記述</summary>
+        public string? Failure { get; set; }
 
         public long ProbeCount { get; set; }
 
