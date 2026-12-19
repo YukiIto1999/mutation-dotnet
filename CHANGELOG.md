@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Admitting source edits into the switched assembly takes fewer compilations, with the same verdicts. Edits in a document that already holds a promoted warning a suppressor may remove are checked one per document inside a shared compilation instead of one compilation each. The whole-compilation check of identifier-removing edits puts every edit whose replacement does not overlap another into one compilation, and rechecks only the edits a failing diagnostic is attributed to, splitting them until one remains. Source generators are rerun only for edits no other check rejected.
 - Coverage runs count probe calls in per-thread slots, and per-test attribution records hits in a lock-free bit table, so concurrent tests no longer contend on one counter or lock.
+- The `run` process uses the server garbage collector. Checking source edits builds Roslyn compilations on every core at once, and the single-heap workstation collector serialized that work; collecting the mutants of a large project takes less than half as long.
 
 ## [0.8.0] - 2026-12-16
 
