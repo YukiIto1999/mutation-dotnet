@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The compiler probe also runs the target's analyzers and diagnostic suppressors with the project's severities, using the same loading and scoped checks as the switching preflight. An edit that gains an unsuppressed error — a default error, or a promoted warning such as `CS8602` or an analyzer rule such as `S1144` under `TreatWarningsAsErrors` — is a `CompileError` with proof `probe`, without a workspace copy or build.
 - When the compiler probe cannot judge a source edit, the report's `statusReason` keeps why (`Compiler probe unavailable`), both for an edit then judged by the SDK build and for one left unjudged.
+- Native runs of Microsoft.Testing.Platform applications — the deployed control, source trials and `reference` — start the test application in server mode and take each test's result from its own updates, identified by the test UID. A test project no longer needs the TRX extension, and any TRX extension version works: the source control, source verdicts and `reference --test-uid` no longer depend on the verified 2.2.3 and 2.5.1 reporters. These runs no longer write `results.trx`; `reference/result.json` and the source evidence record each test's UID and state. VSTest projects still run through `dotnet test` with the TRX logger.
 
 ## [0.8.0] - 2026-12-16
 

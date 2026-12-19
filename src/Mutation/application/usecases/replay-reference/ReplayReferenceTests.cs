@@ -5,14 +5,7 @@ namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
-    /// <summary>TRX の testId がテスト UID だけから決まると確認できる起動か</summary>
-    /// <remarks>MTP の起動で、テスト出力の TRX 拡張が UID からの導出を確認した版のときだけ真。testId の一致が UID の一致を意味する</remarks>
-    /// <param name="launch">テストの起動の特定</param>
-    /// <returns>確認できれば真</returns>
-    internal bool ProvesTestIdentity(NativeTestLaunch launch) =>
-        launch.SelectsByUid && !tests.ExpectedTestIds(launch, []).IsFailed(out _, out _);
-
-    /// <summary>発見済みの各 UID に確認済みの TRX 拡張が記録する testId と、その UID の位置</summary>
+    /// <summary>発見済みの各 UID について native 実行の結果が記録する識別子と、その UID の位置</summary>
     internal Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
         tests.ExpectedTestIds(launch, uids);
 
@@ -20,7 +13,7 @@ public sealed partial class ReplayReference
     /// <remarks>切替 DLL を使わない対象で worker の代わりに使う独立な対照。作業領域を作らず、元の build の出力をそのまま起動する</remarks>
     /// <param name="launch">元の build のテストの起動の特定</param>
     /// <param name="resultsDirectory">テスト基盤が結果 file を書く directory</param>
-    /// <param name="publishedDirectory">TRX の公開先。未指定時は実行先に全件を保存</param>
+    /// <param name="publishedDirectory">VSTest の TRX の公開先。未指定時は実行先に全件を保存</param>
     /// <param name="timeout">process の期限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の観測</returns>
@@ -44,8 +37,8 @@ public sealed partial class ReplayReference
     /// <param name="observed">集約する場合の元の名簿の観測。集約しなければ空</param>
     /// <param name="launch">元のソースのビルドで得たテストの起動条件</param>
     /// <param name="baseline">元のソースから得た native テスト結果</param>
-    /// <param name="expected">単独の reference で明示したテストの TRX 識別子</param>
-    /// <param name="positions">元の名簿との一致を確認した TRX 識別子から元の名簿の位置への対応</param>
+    /// <param name="expected">単独の reference で明示したテストの結果の識別子</param>
+    /// <param name="positions">元の名簿との一致を確認した結果の識別子から元の名簿の位置への対応</param>
     /// <returns>未判定の理由か不在</returns>
     internal static ReferenceVerdict.Unjudged? BaselineProblem(
         INativeTestRuns runs,

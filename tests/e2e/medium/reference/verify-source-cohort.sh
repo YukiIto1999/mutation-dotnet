@@ -47,7 +47,6 @@ cat > "$fixture/Tests/Tests.csproj" <<'EOF'
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.1" />
-    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.1" />
     <ProjectReference Include="../Target/Target.csproj" />
   </ItemGroup>
 </Project>
@@ -130,11 +129,11 @@ check_verdicts() {
   jq -e '.verdict.reason == "roster-mismatch"' "$(dirname "$report")/$rows" >/dev/null
 }
 
-# 各変異の判定記録が参照する元のテストの TRX の、重複を除いた一覧
-baseline_reports() {
+# 各変異の判定記録が参照する元のテストの native 実行の起動の、重複を除いた一覧
+baseline_runs() {
   local report=$1
   jq -r '.files[].mutants[] | select(.engine == "source") | .sourceEvidence' "$report" |
-    while read -r relative; do jq -er '.baseline.reportPath' "$(dirname "$report")/$relative"; done | sort -u
+    while read -r relative; do jq -er '.baseline.command | join(" ")' "$(dirname "$report")/$relative"; done | sort -u
 }
 
 for mode in review strict; do
@@ -145,8 +144,7 @@ for mode in review strict; do
   [[ $(wc -l <"$output/$mode/reference-builds") == 4 ]]
   [[ $(wc -l <"$output/$mode/reference-tests") == 4 ]]
   [[ $(sort -u "$output/$mode/reference-builds" | wc -l) == 1 ]]
-  mapfile -t shared < <(baseline_reports "$report")
-  [[ ${#shared[@]} == 1 && -s ${shared[0]} && ${shared[0]} == "$output/$mode/run/reports/"* ]]
-  [[ $(find "$output/$mode/run/reports" -path '*/evidence/baseline/results/results.trx' | wc -l) == 1 ]]
+  mapfile -t shared < <(baseline_runs "$report")
+  [[ ${#shared[@]} == 1 && ${shared[0]} == *" --server "* ]]
   echo "ok: $mode shares one original build and native test run across three source mutants"
 done

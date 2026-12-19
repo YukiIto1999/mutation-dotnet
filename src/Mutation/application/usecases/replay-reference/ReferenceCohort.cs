@@ -70,7 +70,7 @@ internal sealed class ReferenceCohort : IDisposable
     /// <summary>元の出力を置き換える前に確定した基準実行の不一致</summary>
     public ReferenceVerdict.Unjudged? OriginalProblem { get; init; }
 
-    /// <summary>共有する元の名簿で検証した TRX 識別子から元の名簿の位置への対応</summary>
+    /// <summary>共有する元の名簿で検証した結果の識別子から元の名簿の位置への対応</summary>
     public IReadOnlyDictionary<string, int>? RosterPositions { get; init; }
 
     /// <summary>members と同じ順の compiler の分岐の結果。分岐しなかった変異は不在か範囲外</summary>

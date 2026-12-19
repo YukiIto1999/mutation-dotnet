@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Mutation.Worker;
+namespace Mutation.Platform;
 
 /// <summary>Microsoft.Testing.Platform の server mode のテスト実行体との、Content-Length 枠付き JSON-RPC の一接続</summary>
 public sealed class PlatformChannel : IDisposable

@@ -30,7 +30,6 @@ cat > "$fixture/Tests/Tests.csproj" <<'EOF'
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.1" />
-    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.1" />
     <ProjectReference Include="../Target/Target.csproj" />
   </ItemGroup>
   <Target Name="MarkCompletedBuild" AfterTargets="Build">
@@ -93,10 +92,10 @@ jq -e --slurpfile native "$output/full/reference/result.json" '
 ' "$output/worker/reports/mutation-report.json" >/dev/null
 printf '%s\n' 'ok: MSTest worker discovery and both kills matched the native application UIDs'
 
-# TUnit の UID は GUID として読めず TRX 拡張は UID の UTF-16LE の XxHash128 から testId を導出
-# 表示名が同じ二件を製品の名簿の UID だけで選び分けた確認済みの二つの版の TRX 拡張での検出と生存の分岐
+# TUnit の UID は GUID として読めない。TRX 拡張を参照しないテスト実行体で、server mode の結果が UID そのものを記録すること
+# 表示名が同じ二件を製品の名簿の UID だけで選び分けた、二つの版の TUnit での検出と生存の分岐
 tunit() {
-  local version=$1 reporter=$2
+  local version=$1
   local root="$work/tunit-$version" label="tunit-$version"
   mkdir -p "$root"/{Target,Tests} "$output/$label"
   printf 'bin/\nobj/\n' > "$root/.gitignore"
@@ -117,7 +116,8 @@ EOF
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="$version" />
+    <PackageReference Include="TUnit.Engine" Version="$version" />
+    <PackageReference Include="TUnit.Assertions" Version="$version" />
     <ProjectReference Include="../Target/Target.csproj" />
   </ItemGroup>
 </Project>
@@ -161,22 +161,22 @@ EOF
   jq -e --arg uid "$detecting" '
     .runner.kind == "mtp-app" and .testUids == [$uid] and .verdict.status == "Killed" and
     [.baseline.results[].name] == ["Shared name"] and [.mutant.results[].testId] == [.baseline.results[].testId] and
-    .baseline.results[0].testId != $uid and (.verdict.killedBy | length == 1)
+    .baseline.results[0].testId == $uid and (.verdict.killedBy | length == 1)
   ' "$detected" >/dev/null
   local deps
   deps=$(jq -er '.runner.targetPath | sub("\\.dll$"; ".deps.json")' "$detected")
-  jq -e --arg library "Microsoft.Testing.Extensions.TrxReport/$reporter" '.libraries | has($library)' "$deps" >/dev/null
+  jq -e '.libraries | keys | any(startswith("Microsoft.Testing.Extensions.TrxReport/")) | not' "$deps" >/dev/null
 
   invoke "$label/tolerates" 2 --mutant "$key" --test-uid "$tolerating"
   jq -e --arg uid "$tolerating" --slurpfile detected "$detected" '
     .runner.kind == "mtp-app" and .testUids == [$uid] and .verdict.status == "Survived" and
     [.baseline.results[].name] == ["Shared name"] and [.mutant.results[].testId] == [.baseline.results[].testId] and
-    .baseline.results[0].testId != $uid and .baseline.results[0].testId != $detected[0].baseline.results[0].testId
+    .baseline.results[0].testId == $uid and .baseline.results[0].testId != $detected[0].baseline.results[0].testId
   ' "$output/$label/tolerates/reference/result.json" >/dev/null
-  printf '%s\n' "ok: TRX $reporter matched each non-GUID TUnit UID to only its own same-named test"
+  printf '%s\n' "ok: TUnit $version without a TRX extension matched each non-GUID UID to only its own same-named test"
 }
 
-tunit 1.53.0 2.2.3
+tunit 1.53.0
 if [[ $(uname -s) == Linux ]]; then
   (
     export TMPDIR="$work/temporary-directory-for-testing-platform-where-the-default-unix-domain-socket-path-exceeds-the-platform-limit"
@@ -185,12 +185,12 @@ if [[ $(uname -s) == Linux ]]; then
     export XDG_RUNTIME_DIR
     trap 'rm -rf -- "$XDG_RUNTIME_DIR"' EXIT
     unset TESTINGPLATFORM_PIPE_DIRECTORY
-    tunit 1.76.0 2.5.1
+    tunit 1.76.0
     if compgen -G "$XDG_RUNTIME_DIR/mtp-*" >/dev/null; then
       echo "MTP socket directory survived its run" >&2
       exit 1
     fi
   )
 else
-  tunit 1.76.0 2.5.1
+  tunit 1.76.0
 fi

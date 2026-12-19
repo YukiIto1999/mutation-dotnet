@@ -10,7 +10,7 @@ public interface INativeTestRuns
     /// <param name="launch">テストの起動の特定</param>
     /// <param name="uids">実行するテストの識別子。空なら全件</param>
     /// <param name="resultsDirectory">テスト基盤が結果 file を書く directory</param>
-    /// <param name="publishedDirectory">TRX の公開先。未指定時は実行先に全件を保存</param>
+    /// <param name="publishedDirectory">VSTest の TRX の公開先。未指定時は実行先に全件を保存。MTP の server mode の実行は結果 file を書かないので使わない</param>
     /// <param name="timeout">process の期限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の観測</returns>
@@ -23,13 +23,14 @@ public interface INativeTestRuns
         CancellationToken cancellation
     );
 
-    /// <summary>識別子を指定した実行で、結果 file に記録されるべきテストの識別子の導出</summary>
+    /// <summary>識別子を指定した実行で、結果に記録されるべきテストの識別子の導出</summary>
+    /// <remarks>MTP の server mode の結果は UID そのものを記録する</remarks>
     /// <param name="launch">テストの起動の特定</param>
     /// <param name="uids">テスト基盤に渡すテストの識別子</param>
     /// <returns>記録される識別子から入力 UID の位置への一対一対応か対応を証明できない失敗</returns>
     Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids);
 
-    /// <summary>worker が観測した元の名簿の識別子と、全件実行の結果 file に記録される識別子の対応の導出</summary>
+    /// <summary>worker が観測した元の名簿の識別子と、全件実行の結果に記録される識別子の対応の導出</summary>
     /// <remarks>
     /// MTP の起動は <see cref="ExpectedTestIds"/> と同じ導出。
     /// VSTest の起動は worker が xunit v2 の UID を観測し、その UID から testId への導出を source で確認した adapter を配備したときだけ導出する

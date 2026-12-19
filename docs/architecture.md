@@ -108,8 +108,9 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 元版のテストの後、残りの候補の全ての変異について compiler の分岐を先に行う (`ReplayReferenceBranch.cs`、`infrastructure/reference/CompilerBranches.cs`)。元版の build の binlog から対象の Csc の呼出しを一つに特定し、作業領域の文書に編集を当て、記録された csc の dll を同じ引数と project の directory で `dotnet exec` する。文書は原本の内容へ戻す。
 csc が終了コード 1 で終わり、全ての error が csc に渡した source の行を指せば、通常の build に戻さず `CompileError` とする。error の行は出力の末尾と別に全て集めるので、DiagnosticSuppressor の抑止を報告する大量の info 行の前に出た error も読める (`ChildOutputLines.cs`)。受け入れた編集、位置の無い error、error の行が上限の 10,000 行を超えた場合は、従来どおり通常の SDK の build とテストで判定する。
 元版の build の binlog で、target の実行の記録 (skip した target の条件の評価、item の追加、task の引数・metadata・出力) が対象の source の file 名に触れていれば、その文書は分岐しない。対象の Csc と、file 名だけを使う SDK の task (`CheckForDuplicateItems`、`Hash`、`GenerateMSBuildEditorConfigFile`、`AssignLinkMetadata`) は除く。
-切替 DLL を使わず、MTP の TRX 拡張が確認済みの版（2.2.3・2.5.1）なら、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が TRX に一度ずつ成功を記録した場合だけ、その結果を元の名簿にする。
-各単体検査の元版も、同じ UID に対応する TRX ID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
+切替 DLL を使わない MTP の対象では、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が一度ずつ成功を報告した場合だけ、その結果を元の名簿にする。
+各単体検査の元版も、同じ UID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
+MTP のテスト実行体の native 実行 (配備済みの対照、単体検査の元と変異のテスト、`reference`) は、`infrastructure/reference/PlatformTestRuns.cs` が実行体を server mode の子プロセスで起動し、`testing/runTests` で UID を選んで、テストごとの最終状態を受ける。結果の識別子は UID そのもので、TRX 拡張の有無と版に依らない。server とのやり取りは worker と同じ `infrastructure/platform/` の client を使う。server mode の実行体は合否によらず終了コード 0 で終わるので、失敗は各テストの状態から、異常は接続・要求の失敗、0 以外の終了コード、`timed-out` などの状態から決める。VSTest は `dotnet test --no-build` の TRX logger で受ける。
 配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めずに全候補を `Pending` にする。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
 `tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
 xUnit v2 と VSTest を併用する対象では、確認済みの adapter（`xunit.runner.visualstudio` の `2.4.5+1caef2f33e`）が一つだけ配備されているとき、worker の UID と adapter の executor URI から TRX の ID を導出する。全件が一対一に対応し、各 ID の表示名も一致したときだけ単体検査の結果を worker の名簿に載せる。ID の重複・欠落や表示名の不一致は `Pending` とし、表示名だけで同じテストにはしない。未確認の adapter では単体検査のテストを `reference/trx/` に分けて記録する。

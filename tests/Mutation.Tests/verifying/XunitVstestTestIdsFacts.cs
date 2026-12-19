@@ -32,11 +32,8 @@ public sealed class XunitVstestTestIdsFacts
     /// <summary>SecondUid の worker と native TRX が記録した表示名</summary>
     private const string SecondName = "FluentResults.Test.CheckReasonsTests.HasExceptionWithPredicate_WithRootError";
 
-    /// <summary>Tec の独立した native 実行で発見した MTP の UID。MtpTestIdsFacts と同じ値</summary>
+    /// <summary>Tec の独立した native 実行で発見した MTP の UID</summary>
     private const string MtpUid = "Tec.Core.Assigning.Tests.OrderAssigning.1.1.Handing_an_order_to_a_member_stacks_who_holds_it_and_the_day_it_was_handed.1.1.0";
-
-    /// <summary>MtpUid の native TRX の testId</summary>
-    private const string MtpTrx = "64aa9b94-f0ae-c1b4-efa5-4722f7a6d6ce";
 
     /// <summary>source で確認した adapter の版</summary>
     private const string Known = "2.4.5+1caef2f33e";
@@ -142,15 +139,15 @@ public sealed class XunitVstestTestIdsFacts
         await Assert.That(positions).IsNull();
     }
 
-    /// <summary>MTP の worker の名簿は従来どおり識別子だけで対応させ、表示名の違いで未判定にしないこと</summary>
+    /// <summary>MTP の worker の名簿は server mode の結果の UID だけで対応させ、表示名の違いで未判定にしないこと</summary>
     [Test]
     public async Task Mtp_worker_roster_keeps_matching_by_identifier()
     {
         var launch = new NativeTestLaunch(
             NativeRunner.TestingPlatformApplication, "Tests.csproj", typeof(XunitVstestTestIdsFacts).Assembly.Location, "Release");
-        var problem = Correlate(launch, [(MtpUid, "worker の表示名")], [(MtpTrx, "TRX の表示名")], out var positions);
+        var problem = Correlate(launch, [(MtpUid, "worker の表示名")], [(MtpUid, "実行体の表示名")], out var positions);
         await Assert.That(problem).IsNull();
-        await Assert.That(positions![MtpTrx]).IsEqualTo(0);
+        await Assert.That(positions![MtpUid]).IsEqualTo(0);
     }
 
     /// <summary>同じ表示名の二件の worker の名簿と、同じ表示名を記録して全件成功した単体ビルドの TRX の照合</summary>
