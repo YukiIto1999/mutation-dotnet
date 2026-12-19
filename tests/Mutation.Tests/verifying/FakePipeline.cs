@@ -191,6 +191,10 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     }
 
     /// <inheritdoc />
+    public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, IReadOnlyList<string> ids, double budgetMs, CancellationToken cancellation) =>
+        throw new NotSupportedException();
+
+    /// <inheritdoc />
     public Task<OrchestrationResult> ExecuteAsync(
         WorkerLaunchPlan launch,
         BaselineProfile baseline,

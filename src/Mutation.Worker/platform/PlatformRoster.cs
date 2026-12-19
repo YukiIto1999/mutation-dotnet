@@ -1,3 +1,5 @@
+using Mutation.Platform;
+
 namespace Mutation.Worker;
 
 /// <summary>UID 選択のない走査で得た結果と対照の名簿との照合</summary>

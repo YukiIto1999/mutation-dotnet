@@ -1,10 +1,9 @@
-using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Mutation.Infrastructure.Roslyn;
 using Mutation.Protocol;
@@ -13,15 +12,18 @@ namespace Mutation.CompilerProbe;
 
 internal sealed partial class ProbeSession
 {
-    /// <summary>記録された csc の引数からの compilation の組み立て</summary>
+    /// <summary>記録された csc の引数からの compilation の組み立てと、元の build の再現の確認</summary>
     /// <remarks>
-    /// csc と同じく、source の符号化と checksum、参照、診断の設定、analyzer config、XML 文書と source の解決、generator を引数から決める。
-    /// 抑止器は走らせず、外し得る診断の ID だけを返す。analyzer を読めなければ、抑止器を知り尽くせないので開かない
+    /// csc と同じく、source の符号化と checksum、参照、診断の設定、analyzer config、XML 文書と source の解決、generator、analyzer と抑止器を引数から決める。
+    /// analyzer の読み込みと検査は CLI の候補の振り分けと同じ <see cref="TargetAnalyzers"/> と <see cref="SourceAdmission"/> による。
+    /// 元の compilation が build を失敗させる診断を出さないことを確かめ、元の出力が記録された出力と一致するかを調べる。
+    /// analyzer を読めなければ、csc と同じ診断を言えないので開かない
     /// </remarks>
     /// <param name="directory">csc を起動した作業 directory</param>
     /// <param name="arguments">記録された csc の引数</param>
-    /// <returns>開いた検査と、読み込んだ compiler の版と外し得る ID。開けなければ理由</returns>
-    internal static (ProbeSession? Session, ProbeResponse Response) Open(string directory, IReadOnlyList<string> arguments)
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>開いた検査と、読み込んだ compiler の版と analyzer と出力の再現の結果。開けなければ理由</returns>
+    internal static async Task<(ProbeSession? Session, ProbeResponse Response)> OpenAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellation)
     {
         var parsed = CSharpCommandLineParser.Default.Parse(arguments, directory, sdkDirectory: null);
         if (parsed.Errors.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } invalid)
@@ -30,7 +32,8 @@ internal sealed partial class ProbeSession
         }
 
         var baseDirectory = parsed.BaseDirectory ?? directory;
-        var documents = parsed.SourceFiles.AsParallel().AsOrdered().Select(file => Read(file.Path, parsed)).ToArray();
+        var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        var documents = parsed.SourceFiles.AsParallel().AsOrdered().Select(file => Read(file.Path, parsed, embedded.Contains(file.Path))).ToArray();
         var config = GeneratorOptions.Read(parsed.AnalyzerConfigPaths);
         var options = parsed.CompilationOptions
             .WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
@@ -40,71 +43,69 @@ internal sealed partial class ProbeSession
         var references = parsed.MetadataReferences
             .Select(reference => (MetadataReference)MetadataReference.CreateFromFile(Path.GetFullPath(reference.Reference, baseDirectory), reference.Properties));
         var sources = CSharpCompilation.Create(parsed.CompilationName, documents.Select(document => document.Tree), references, options);
-        var (generators, suppressible, loadFailure) = Load(parsed);
-        if (loadFailure is not null)
+        var loaded = TargetAnalyzers.Load(parsed, config, new GeneratorExecution.GeneratorLoadContext());
+        if (loaded.Failure is not null)
         {
-            return (null, new ProbeResponse(loadFailure));
+            return (null, new ProbeResponse(loaded.Failure));
         }
 
-        var additional = parsed.AdditionalFiles.Select(file => (AdditionalText)new GeneratorExecution.FileAdditionalText(file.Path)).ToImmutableArray();
-        var created = generators.IsEmpty ? null : CSharpGeneratorDriver.Create(generators, additional, parsed.ParseOptions, config);
+        var created = loaded.Generators.IsEmpty ? null : CSharpGeneratorDriver.Create(loaded.Generators, loaded.Options.AdditionalFiles, parsed.ParseOptions, config,
+            DriverOptions(parsed));
         var (driver, original, failure) = Generate(created, sources);
         if (failure is not null)
         {
             return (null, new ProbeResponse(failure));
         }
 
-        var mentioned = original.SyntaxTrees.SelectMany(tree => CompilerIds(tree.GetText())).ToHashSet(StringComparer.Ordinal);
+        var admission = new SourceAdmission(original, loaded);
+        switch (await admission.JudgeOriginalAsync(cancellation).ConfigureAwait(false))
+        {
+            case AdmissionVerdict.Undecided undecided:
+                return (null, new ProbeResponse(undecided.Reason));
+            case AdmissionVerdict.Rejected { Diagnostic: var rejection }:
+                var present = Project(rejection);
+                return (null, new ProbeResponse($"検査器の元の compilation が error を出す: {present.Document}({present.Line},{present.Column}): error {present.Id}: {present.Message}"));
+        }
+
+        var (emitter, mismatch) = ProbeEmitter.Open(parsed, original, cancellation);
         var byPath = documents.GroupBy(document => Path.GetFullPath(document.Tree.FilePath), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var version = typeof(CSharpCompilation).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        return (new ProbeSession(sources, driver, original, byPath, mentioned), new ProbeResponse(null, version, [.. suppressible]));
+        return (new ProbeSession(sources, driver, original, byPath, admission, emitter, mismatch),
+            new ProbeResponse(null, version, loaded.Analyzers.Length, mismatch));
+    }
+
+    /// <summary>csc と同じ generator の実行の設定</summary>
+    /// <remarks>
+    /// 生成した source の path の基点は csc と同じく `/generatedfilesout` の directory で、無ければ出力の directory。
+    /// path は pdb に埋め込む text と文書の表に入るので、違えば元の出力を再現できない。
+    /// csc は generator が足した text の checksum の算法を `/checksumalgorithm` で上書きする (既定は SHA-256、generator の既定は SHA-1)。
+    /// checksum は pdb の文書の表に入るので、同じく上書きする。上書きの設定は Roslyn の内部の設定なので、読み込んだ Roslyn に設定があるときに限って設定する。
+    /// 設定が無い Roslyn は、その Roslyn の csc も上書きしない
+    /// </remarks>
+    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
+        Justification = "csc が generator の実行に渡す内部の設定を、同じ Roslyn に同じ値で渡して csc の出力を再現する")]
+    private static GeneratorDriverOptions DriverOptions(CSharpCommandLineArguments parsed)
+    {
+        var options = new GeneratorDriverOptions(IncrementalGeneratorOutputKind.Host,
+            baseDirectory: string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory) ? parsed.OutputDirectory : parsed.GeneratedFilesOutputDirectory);
+        if (typeof(GeneratorDriverOptions).GetProperty("ChecksumAlgorithm", BindingFlags.Instance | BindingFlags.NonPublic) is not { CanWrite: true } checksum)
+        {
+            return options;
+        }
+
+        object boxed = options;
+        checksum.SetValue(boxed, parsed.ChecksumAlgorithm);
+        return (GeneratorDriverOptions)boxed;
     }
 
     /// <summary>csc と同じ符号化と checksum での source 一つの読み込み</summary>
-    private static ProbeDocument Read(string path, CSharpCommandLineArguments parsed)
+    /// <remarks>csc と同じく、pdb に埋め込む source だけを埋め込める text として読む。そうでない text は pdb への出力で例外になる</remarks>
+    private static ProbeDocument Read(string path, CSharpCommandLineArguments parsed, bool embedded)
     {
         var bytes = File.ReadAllBytes(path);
         using var stream = new MemoryStream(bytes, writable: false);
-        var text = SourceText.From(stream, parsed.Encoding, parsed.ChecksumAlgorithm, throwIfBinaryDetected: true);
+        var text = SourceText.From(stream, parsed.Encoding, parsed.ChecksumAlgorithm, throwIfBinaryDetected: true, canBeEmbedded: embedded);
         return new ProbeDocument(CSharpSyntaxTree.ParseText(text, parsed.ParseOptions, path), Convert.ToHexStringLower(SHA256.HashData(bytes)));
-    }
-
-    /// <summary>analyzer 参照の generator と、抑止器が外し得る診断の ID</summary>
-    /// <remarks>analyzer の実行を省く引数では、抑止器も走らないので外し得る ID は無い</remarks>
-    /// <returns>generator、外し得る ID、読めなければ理由</returns>
-    private static (ImmutableArray<ISourceGenerator> Generators, IReadOnlySet<string> Suppressible, string? Failure) Load(CSharpCommandLineArguments parsed)
-    {
-        var loader = new GeneratorExecution.PathAnalyzerAssemblyLoader(new GeneratorExecution.GeneratorLoadContext());
-        var generators = ImmutableArray.CreateBuilder<ISourceGenerator>();
-        var suppressible = new SortedSet<string>(StringComparer.Ordinal);
-        string? failure = null;
-        void Observe(object? sender, AnalyzerLoadFailureEventArgs loadFailure)
-        {
-            if (loadFailure.ErrorCode != AnalyzerLoadFailureEventArgs.FailureErrorCode.NoAnalyzers)
-            {
-                failure ??= $"analyzer を読めない: {loadFailure.Message}";
-            }
-        }
-
-        foreach (var reference in parsed.ResolveAnalyzerReferences(loader))
-        {
-            if (reference is not AnalyzerFileReference file)
-            {
-                return ([], suppressible, $"analyzer を読めない: {reference.Display}");
-            }
-
-            file.AnalyzerLoadFailed += Observe;
-            generators.AddRange(file.GetGenerators(LanguageNames.CSharp));
-            if (!parsed.SkipAnalyzers)
-            {
-                suppressible.UnionWith(file.GetAnalyzers(LanguageNames.CSharp).OfType<DiagnosticSuppressor>()
-                    .SelectMany(suppressor => suppressor.SupportedSuppressions).Select(descriptor => descriptor.SuppressedDiagnosticId));
-            }
-
-            file.AnalyzerLoadFailed -= Observe;
-        }
-
-        return (generators.ToImmutable(), suppressible, failure);
     }
 }

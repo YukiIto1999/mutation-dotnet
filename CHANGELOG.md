@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
+### Changed
+
+- Source edits the compiler probe accepts without changing the target's reference assembly are judged by swapping the target assembly in a copy of the deployed test output and running the whole passing suite in a fresh worker, without a workspace copy or SDK build. This applies when the deployed target assembly matches the recorded `csc` output, the probe reproduces that output byte for byte (including the source generator output that `csc` embeds in the PDB, the checksum algorithm `csc` applies to generated text, and warnings that `csc` would raise to errors but a suppressor removes), and no later task of the target project receives the intermediate assembly. Swap lanes follow `--strict-concurrency`; evidence is `reference/result.json` with schema `mutation-assembly-swap/1`.
+- After the compiler probe, `run` prints one line per target with the number of source candidates, how many the probe rejected, how many were swapped and how many went to the incremental build, followed by one line per reason an edit was not swapped, with its count.
+- The remaining source edits of a target build incrementally in the shared workspace, one build at a time, instead of copying the workspace again for every edit. The separate rerun of the original build's `csc` before each SDK build is gone, along with the `compilerBranch` field of `reference/result.json`.
+- The compiler probe also runs the target's analyzers and diagnostic suppressors with the project's severities, using the same loading and scoped checks as the switching preflight. An edit that gains an unsuppressed error — a default error, or a promoted warning such as `CS8602` or an analyzer rule such as `S1144` under `TreatWarningsAsErrors` — is a `CompileError` with proof `probe`, without a workspace copy or build.
+- When the compiler probe cannot judge a source edit, the report's `statusReason` keeps why (`Compiler probe unavailable`), both for an edit then judged by the SDK build and for one left unjudged.
+- Native runs of Microsoft.Testing.Platform applications — the deployed control, source trials and `reference` — start the test application in server mode and take each test's result from its own updates, identified by the test UID. A test project no longer needs the TRX extension, and any TRX extension version works: the source control, source verdicts and `reference --test-uid` no longer depend on the verified 2.2.3 and 2.5.1 reporters. These runs no longer write `results.trx`; `reference/result.json` and the source evidence record each test's UID and state. VSTest projects still run through `dotnet test` with the TRX logger.
+- Admitting source edits into the switched assembly takes fewer compilations, with the same verdicts. Edits in a document that already holds a promoted warning a suppressor may remove are checked one per document inside a shared compilation instead of one compilation each. The whole-compilation check of identifier-removing edits puts every edit whose replacement does not overlap another into one compilation, and rechecks only the edits a failing diagnostic is attributed to, splitting them until one remains. Source generators are rerun only for edits no other check rejected.
+- Coverage runs count probe calls in per-thread slots, and per-test attribution records hits in a lock-free bit table, so concurrent tests no longer contend on one counter or lock.
+- The `run` process uses the server garbage collector. Checking source edits builds Roslyn compilations on every core at once, and the single-heap workstation collector serialized that work; collecting the mutants of a large project takes less than half as long.
+
+### Fixed
+
+- Admitting a source edit into the switched assembly no longer depends on the run. The edited region was found by diffing syntax trees, whose result varies with Roslyn's process-wide parser cache, so the same edit was sometimes checked in its member and sometimes in its whole document, and its route between `fast` and `source` changed from one run to the next. The region now comes from the text change the edit recorded.
+- Analyzers with symbol actions are run on every declaration of the outermost type containing the edit, including `partial` declarations in other files. A type-level rule such as Sonar S3459 (unassigned auto-property) reports on a property outside the edited constructor, and that error, which fails the real build, was dropped, so removing the only assignment of such a property could be admitted and end `Killed` or `Survived` instead of being rebuilt from source.
+
 ## [0.8.0] - 2026-12-16
 
 ### Changed

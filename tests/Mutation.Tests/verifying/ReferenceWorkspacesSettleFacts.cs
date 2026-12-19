@@ -1,0 +1,74 @@
+using Mutation.Domain;
+using Mutation.Infrastructure.Reference;
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>候補群が共有する作業領域で、テストの実行が残した状態を次の変異へ渡さない片付けの検査</summary>
+public sealed class ReferenceWorkspacesSettleFacts
+{
+    /// <summary>実行が足した file と directory は消え、元からあった file はそのまま残ること</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task Files_and_directories_added_by_a_test_run_are_removed()
+    {
+        using var scratch = new Scratch();
+        var layout = scratch.Layout;
+        await File.WriteAllTextAsync(Path.Combine(layout.Workspace, "bin", "Target.dll"), "built");
+        var workspaces = new ReferenceWorkspaces();
+        var mark = workspaces.Mark(layout);
+
+        await File.WriteAllTextAsync(Path.Combine(layout.Workspace, "bin", "state.marker"), "used");
+        await File.WriteAllTextAsync(Path.Combine(layout.Workspace, ".cache"), "used");
+        Directory.CreateDirectory(Path.Combine(layout.Workspace, "bin", "TestResults", "logs"));
+        await File.WriteAllTextAsync(Path.Combine(layout.Workspace, "bin", "TestResults", "logs", "run.log"), "log");
+
+        await Assert.That(workspaces.Settle(layout, mark)).IsNull();
+        await Assert.That(Directory.EnumerateFileSystemEntries(layout.Workspace, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            .IsEquivalentTo([Path.Combine(layout.Workspace, "bin"), Path.Combine(layout.Workspace, "bin", "Target.dll")]);
+    }
+
+    /// <summary>実行が元からあった file を書き換えるか消せば、足した分を消すだけでは戻らないと報告すること</summary>
+    /// <param name="change">実行による元の file の変更</param>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    [Arguments("rewrite")]
+    [Arguments("delete")]
+    public async Task A_test_run_that_changes_an_existing_file_cannot_be_settled(string change)
+    {
+        using var scratch = new Scratch();
+        var layout = scratch.Layout;
+        var data = Path.Combine(layout.Workspace, "bin", "data.db");
+        await File.WriteAllTextAsync(data, "seed");
+        File.SetLastWriteTimeUtc(data, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var workspaces = new ReferenceWorkspaces();
+        var mark = workspaces.Mark(layout);
+
+        if (change == "rewrite")
+        {
+            await File.WriteAllTextAsync(data, "rows");
+        }
+        else
+        {
+            File.Delete(data);
+        }
+
+        await Assert.That(workspaces.Settle(layout, mark)?.Stage).IsEqualTo("settle");
+    }
+
+    /// <summary>作業領域だけを持つ一時の配置</summary>
+    private sealed class Scratch : IDisposable
+    {
+        private readonly string root = Directory.CreateTempSubdirectory("settle-").FullName;
+
+        public Scratch()
+        {
+            Directory.CreateDirectory(Path.Combine(root, "workspace", "bin"));
+            Layout = new ReferenceLayout(root, Path.Combine(root, "source"), Path.Combine(root, "workspace"), root, [root], [], []);
+        }
+
+        public ReferenceLayout Layout { get; }
+
+        public void Dispose() => Directory.Delete(root, recursive: true);
+    }
+}

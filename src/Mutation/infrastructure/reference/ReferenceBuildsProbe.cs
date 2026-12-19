@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mutation.Domain;
 using Mutation.Protocol;
 
@@ -10,6 +11,7 @@ public sealed partial class ReferenceBuilds
         string binlogPath,
         CscInvocation sut,
         IReadOnlyList<Mutant> mutants,
+        string? emitDirectory,
         TimeSpan timeout,
         CancellationToken cancellation
     )
@@ -37,11 +39,11 @@ public sealed partial class ReferenceBuilds
             return Unavailable(mutants, $"compiler の検査器: {failure}");
         }
 
-        var suppressible = (opened.Suppressible ?? []).ToHashSet(StringComparer.Ordinal);
         var results = new CompilerBranch[mutants.Count];
         for (var i = 0; i < mutants.Count; i++)
         {
-            results[i] = await ProbeAsync(client, site, suppressible, mutants[i], timeout, cancellation).ConfigureAwait(false);
+            var emit = emitDirectory is null ? null : Path.Combine(emitDirectory, mutants[i].Id.Value.ToString(CultureInfo.InvariantCulture));
+            results[i] = await ProbeAsync(client, site, mutants[i], emit, timeout, cancellation).ConfigureAwait(false);
         }
 
         return results;
@@ -51,8 +53,8 @@ public sealed partial class ReferenceBuilds
     private static async Task<CompilerBranch> ProbeAsync(
         CompilerProbeClient client,
         CompilerSite site,
-        IReadOnlySet<string> suppressible,
         Mutant mutant,
+        string? emit,
         TimeSpan timeout,
         CancellationToken cancellation
     )
@@ -69,8 +71,8 @@ public sealed partial class ReferenceBuilds
         }
 
         var edit = new ProbeEdit(document, sha, patch.Start, patch.Length, patch.Text);
-        var response = await client.SendAsync(new ProbeRequest(null, null, edit), timeout, cancellation).ConfigureAwait(false);
-        return CompilerProbes.Judge(document, suppressible, response);
+        var response = await client.SendAsync(new ProbeRequest(null, null, edit, emit), timeout, cancellation).ConfigureAwait(false);
+        return CompilerProbes.Judge(response);
     }
 
     /// <summary>全ての変異を同じ理由で確定できない結果</summary>

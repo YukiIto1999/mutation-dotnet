@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Mutation.Protocol;
-using ContextHits = Mutation.Worker.TUnitRoster.ContextHits;
 
 namespace Mutation.Worker;
 
@@ -82,7 +81,8 @@ public sealed partial class PlatformTestHost
             var result = results[ids[i]];
             var passed = result.State == "passed";
             tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, 0, passed, [], 0, [],
-                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed);
+                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed,
+                passed ? null : result.Failure ?? result.State);
         }
         var ambient = accessor.DrainHits().Union(accessor.DrainStaticHits()).ToArray();
         accessor.Activate(-1, long.MaxValue);
@@ -121,7 +121,7 @@ public sealed partial class PlatformTestHost
 
             foreach (var result in own)
             {
-                ledger.Settle(id, elapsed, State(result.State));
+                ledger.Settle(id, elapsed, State(result.State), result.Failure);
                 elapsed = 0;
             }
 
@@ -136,16 +136,13 @@ public sealed partial class PlatformTestHost
     private WorkerResponse ContextBaseline(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest>? byId,
         Action<Action<int, bool>?> observe, Func<string?> owner)
     {
-        var entries = ids.ToDictionary(id => id, _ => new ContextHits(), StringComparer.Ordinal);
-        var ambient = new ContextHits();
+        var count = accessor.MutantCount;
+        var entries = ids.ToDictionary(id => id, _ => new ContextHits(count), StringComparer.Ordinal);
+        var ambient = new ContextHits(count);
         var watch = Stopwatch.StartNew();
         accessor.StartCoverage();
         PlatformRun run;
-        observe((site, inStatic) =>
-        {
-            var entry = owner() is { } uid && entries.TryGetValue(uid, out var known) ? known : ambient;
-            entry.Record(site, inStatic);
-        });
+        observe(new ContextAttribution(entries, ambient, owner).Record);
         try
         {
             run = byId is null ? FullSession(ids, false) : Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
@@ -211,7 +208,7 @@ public sealed partial class PlatformTestHost
             }
             else
             {
-                ledger.Settle(result.Uid, 0, State(result.State));
+                ledger.Settle(result.Uid, 0, State(result.State), result.Failure);
             }
         }
     }

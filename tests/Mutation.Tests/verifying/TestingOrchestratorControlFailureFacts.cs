@@ -6,16 +6,15 @@ using TUnit.Core;
 namespace Mutation.Tests;
 
 /// <summary>timeout の対照実行の障害を検出や競合と区別する検査</summary>
-/// <remarks>応える対照の実行の成否を、負荷の高い機でプロセス間通信が間に合うかどうかで決めないよう、実時間に余裕のある予算を使う</remarks>
+/// <remarks>期限切れは台本の worker が指示を受けた記録で起こす。応答を受け取るまでの実時間は判定に使わない</remarks>
 [NotInParallel]
 public sealed class TestingOrchestratorControlFailureFacts
 {
     /// <summary>名簿の先頭のテスト名</summary>
     private const string AddTest = "Calc.Add";
 
-    /// <summary>変異の実行時間予算。応えない台本の実行はこの期限で殺され、応える対照の実行はこの期限に余裕を持って収まる</summary>
-    /// <remarks>応える実行がこの期限に収まるかは検査の対象でないので、load average が数百の機で応答の往復が止まっても届く上限にする</remarks>
-    private const double BudgetMs = 20_000;
+    /// <summary>台本で使う変異の実行予算</summary>
+    private const double BudgetMs = 300;
 
     /// <summary>変異のない対照の run を指す連番</summary>
     private const int ControlId = -1;
@@ -68,7 +67,7 @@ public sealed class TestingOrchestratorControlFailureFacts
         Dictionary<string, int> delays,
         RunDeadlines deadlines,
         params (string Key, WorkerResponse Answer)[] script
-    ) => new(delays, script) { Deadlines = deadlines };
+    ) => ScriptedWorkerRun.WithScriptedTiming(delays, deadlines, script);
 
     /// <summary>共有 worker で実行する計画の組み立て</summary>
     private static MutantPlan Resident(int mutantId, params int[] tests) =>

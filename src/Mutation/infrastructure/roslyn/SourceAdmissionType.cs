@@ -1,0 +1,62 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Mutation.Infrastructure.Roslyn;
+
+/// <summary>symbol の動作を持つ analyzer の、編集を含む最も外側の型の全ての宣言での検査</summary>
+/// <remarks>
+/// 型の symbol の動作は型の全ての partial 宣言を読み、編集した member の外の宣言に報告し得る。範囲を絞った解析では、範囲と交わる型の symbol の動作は走るが範囲の外の診断は捨てられる
+/// symbol の動作は自身の symbol の宣言だけを読んで報告するとみなし、最も外側の型の宣言ごとにその範囲を解析する
+/// </remarks>
+internal sealed partial class SourceAdmission
+{
+    /// <summary>編集を含む最も外側の型の宣言に出る、ビルドを失敗させる最初の診断</summary>
+    /// <param name="analysis">編集を反映した compilation に型の範囲の analyzer をかけた解析</param>
+    /// <param name="tree">編集後の文書</param>
+    /// <param name="member">編集を含む member の編集後の範囲。不在なら文書の全ての型と文書全体</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
+    private static async Task<Diagnostic?> TypeRejectionAsync(CompilationWithAnalyzers analysis, SyntaxTree tree, TextSpan? member, CancellationToken cancellation)
+    {
+        var compilation = (CSharpCompilation)analysis.Compilation;
+        foreach (var (declared, span) in Declarations(compilation, tree, member, cancellation))
+        {
+            var result = await analysis.GetAnalysisResultAsync(compilation.GetSemanticModel(declared), span, cancellation).ConfigureAwait(false);
+            if (Failing(result.GetAllDiagnostics()) is { } failing)
+            {
+                return failing;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>解析する文書と範囲。member を含む最も外側の型の全ての宣言か、文書全体と文書の型の他の文書の宣言</summary>
+    private static IEnumerable<(SyntaxTree Tree, TextSpan? Span)> Declarations(CSharpCompilation compilation, SyntaxTree tree, TextSpan? member, CancellationToken cancellation)
+    {
+        var root = tree.GetRoot(cancellation);
+        var model = compilation.GetSemanticModel(tree);
+        if (member is { } span)
+        {
+            if (Outermost(root.FindNode(span)) is not { } declaration || model.GetDeclaredSymbol(declaration, cancellation) is not { } type)
+            {
+                return [(tree, span)];
+            }
+
+            return type.DeclaringSyntaxReferences.Select(reference => (reference.SyntaxTree, (TextSpan?)reference.Span));
+        }
+
+        var elsewhere = root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<BaseTypeDeclarationSyntax>()
+            .Select(declaration => model.GetDeclaredSymbol(declaration, cancellation))
+            .SelectMany(type => type?.DeclaringSyntaxReferences ?? [])
+            .Where(reference => reference.SyntaxTree != tree)
+            .Select(reference => (reference.SyntaxTree, (TextSpan?)reference.Span));
+        return [(tree, null), .. elsewhere];
+    }
+
+    /// <summary>node を含む最も外側の型の宣言。型の外なら不在</summary>
+    private static BaseTypeDeclarationSyntax? Outermost(SyntaxNode node) => node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().LastOrDefault();
+}

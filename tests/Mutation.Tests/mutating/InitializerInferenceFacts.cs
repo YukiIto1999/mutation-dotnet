@@ -9,19 +9,24 @@ namespace Mutation.Tests;
 /// <summary>型引数の推論に関わる collection 式の初期化子の除去の検査</summary>
 public sealed partial class InitializerRemovalFacts
 {
-    /// <summary>型引数の推論に要素が要る collection 式を候補にせず、残りの schemata が成立すること</summary>
+    /// <summary>型引数の推論に要素が要る collection 式を候補にせず、同じ file の残りの schemata が成立すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Collection_expressions_that_drive_type_inference_make_no_candidate()
     {
         const string source = """
             using System.Collections.Generic;
+            using System.Collections.Immutable;
             public static class Subject
             {
+                private static readonly ImmutableDictionary<char, char> Wrappers = ImmutableDictionary.CreateRange([
+                    new KeyValuePair<char, char>('(', ')'),
+                    new KeyValuePair<char, char>('[', ']'),
+                ]);
                 private static readonly List<int> Field = [1, 2];
                 private static List<T> Echo<T>(List<T> values) => values;
                 private static int Count(List<int> values) => values.Count;
-                public static int Observe() => Field.Count * 100 + Echo([3, 4]).Count * 10 + Count([5]);
+                public static int Observe() => Wrappers.Count * 1000 + Field.Count * 100 + Echo([3, 4]).Count * 10 + Count([5]);
             }
             """;
         var (tree, model) = Snippet.Parse(source);
@@ -43,6 +48,6 @@ public sealed partial class InitializerRemovalFacts
             activate(numbered.Single(pair => pair.candidate.ReportTarget.ToString() == "[5]").id, long.MaxValue);
             return (baseline, observe());
         });
-        await Assert.That(observed).IsEqualTo((221, 220));
+        await Assert.That(observed).IsEqualTo((2221, 2220));
     }
 }

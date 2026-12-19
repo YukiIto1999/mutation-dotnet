@@ -15,7 +15,7 @@ namespace Mutation.Tests;
 /// テスト識別子ごとに設定する baseline の観測
 /// 他の検査と状態を共有しない専用の一時 directory
 /// </remarks>
-internal sealed class ScriptedWorkerRun : IDisposable
+internal sealed partial class ScriptedWorkerRun : IDisposable
 {
     /// <summary>台本の worker の assembly 名</summary>
     private const string WorkerAssembly = "Mutation.ScriptedWorker.dll";
@@ -57,7 +57,7 @@ internal sealed class ScriptedWorkerRun : IDisposable
     private readonly string directory = Path.Combine(Path.GetTempPath(), $"mutation-tests-{Guid.NewGuid():N}");
 
     /// <summary>worker の起動情報</summary>
-    private readonly WorkerLaunchPlan launch;
+    private WorkerLaunchPlan launch;
 
     /// <summary>run 応答を待つ上限の決め方。期限を縮めた検査が置き換える</summary>
     public RunDeadlines Deadlines { get; init; } = RunDeadlines.Standard;
@@ -85,6 +85,19 @@ internal sealed class ScriptedWorkerRun : IDisposable
         : this(script) =>
         File.WriteAllText(Path.Combine(directory, DelayFileName), JsonSerializer.Serialize(delaysMs, Serializer));
 
+    /// <summary>要求を受けた記録に基づいて、実時間ではなく台本で run の所要時間と期限切れを与える</summary>
+    public static ScriptedWorkerRun WithScriptedTiming(
+        IReadOnlyDictionary<string, int> elapsedByRun,
+        RunDeadlines deadlines,
+        params (string Key, WorkerResponse Answer)[] script
+    )
+    {
+        var silent = elapsedByRun.Where(entry => entry.Value == NeverAnswers).ToDictionary();
+        var run = new ScriptedWorkerRun(silent, script) { Deadlines = deadlines };
+        run.launch = run.launch with { Timing = new ScriptedTiming(run.ReadJournalAsync, elapsedByRun) };
+        return run;
+    }
+
     /// <summary>run の応答の後で完了の目印の前に、worker が実 stdout へ書く行を持つ台本</summary>
     /// <param name="lateOutput">台本のキーから、応答の後に書く行への対応</param>
     /// <param name="script">指示のキーに対する応答の台本</param>
@@ -110,62 +123,12 @@ internal sealed class ScriptedWorkerRun : IDisposable
     /// <summary>stdout の完了を保留した worker が応答を書いた印</summary>
     public bool AnswerWritten => File.Exists(Path.Combine(directory, "response-written"));
 
-    /// <summary>共有の worker が変異の run に答える台本のキー</summary>
-    /// <param name="mutantId">変異の連番</param>
-    /// <returns>台本のキー</returns>
-    public static string SharedKey(int mutantId) => $"{WorkerCall.SharedMode}:{mutantId}";
-
-    /// <summary>隔離 process が変異の run に答える台本のキー。連番に負を渡すと、変異のない対照の run を指す</summary>
-    /// <param name="mutantId">変異の連番</param>
-    /// <returns>台本のキー</returns>
-    public static string IsolatedKey(int mutantId) => $"{WorkerCall.IsolatedMode}:{mutantId}";
-
     /// <summary>起動情報に載せたテスト assembly の path</summary>
     /// <value>worker の初期化へ渡すテスト実行体の path</value>
     public string TestAssemblyPath => launch.TestAssemblyPath;
 
     /// <summary>worker 実行境界へ直接渡せる台本の起動情報</summary>
     public WorkerLaunchPlan Launch => launch;
-
-    /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
-    /// <param name="mutantId">変異の連番</param>
-    /// <param name="answer">返す応答</param>
-    /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) SharedAnswer(int mutantId, WorkerResponse answer) =>
-        ($"{WorkerCall.SharedMode}:{mutantId}", answer);
-
-    /// <summary>隔離 process が変異の run に返す応答の台本の一件</summary>
-    /// <param name="mutantId">変異の連番</param>
-    /// <param name="answer">返す応答</param>
-    /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) IsolatedAnswer(int mutantId, WorkerResponse answer) =>
-        ($"{WorkerCall.IsolatedMode}:{mutantId}", answer);
-
-    /// <summary>discover に返す応答の台本の一件</summary>
-    /// <param name="answer">不正な種類も指定できる discover の応答</param>
-    /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) DiscoverAnswer(WorkerResponse answer) =>
-        (WorkerCall.DiscoverRequest, answer);
-
-    /// <summary>baseline がテスト一件に返す観測の台本の一件</summary>
-    /// <param name="observation">識別子を台本のキーに使うテストの観測</param>
-    /// <param name="ambient">そのテストの実行で境界の外に観測された変異の連番</param>
-    /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) BaselineAnswer(WorkerTestResult observation, params int[] ambient) =>
-        ($"{WorkerCall.BaselineRequest}:{observation.Id}", new WorkerResponse.Baselined([observation], ambient));
-
-    /// <summary>baseline の指示に失敗で応えさせるテスト一件の台本の一件</summary>
-    /// <param name="testId">baseline に失敗を返させるテストの識別子</param>
-    /// <param name="error">失敗の理由</param>
-    /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) BaselineFailure(string testId, string error) =>
-        ($"{WorkerCall.BaselineRequest}:{testId}", new WorkerResponse.Failed(error));
-
-    /// <summary>init に返す応答の台本の一件</summary>
-    /// <param name="key">SharedInitKey か IsolatedInitKey</param>
-    /// <param name="answer">開設の失敗など台本が決める応答</param>
-    /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) InitAnswer(string key, WorkerResponse answer) => (key, answer);
 
     /// <summary>隔離 process での一件の実行と worker の起動の記録の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
@@ -278,7 +241,8 @@ internal sealed class ScriptedWorkerRun : IDisposable
     /// <returns>基準観測の収集結果と操作の記録および終了後の process の状態</returns>
     public async Task<ScriptedBaseline> BaselineAsync(int concurrency)
     {
-        var outcome = await BaselineExecution.RunAsync(launch, concurrency, attributeCoverage: true, CancellationToken.None);
+        var untimed = launch with { Timing = new ScriptedTiming(ReadJournalAsync) };
+        var outcome = await BaselineExecution.RunAsync(untimed, concurrency, attributeCoverage: true, CancellationToken.None);
         var calls = await ReadJournalAsync();
         var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
         return new ScriptedBaseline(outcome, calls, surviving);

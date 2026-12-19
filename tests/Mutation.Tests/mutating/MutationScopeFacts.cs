@@ -28,6 +28,16 @@ public sealed class MutationScopeFacts
         await Assert.That(scope.Includes("infrastructure/Db.cs")).IsFalse();
     }
 
+    /// <summary>多数の位置に割り当てられる wildcard でも、末尾が一致しない path を除外すること</summary>
+    [Test]
+    public async Task Repeated_wildcards_match_without_a_backtracking_deadline()
+    {
+        var prefix = new string('a', 180);
+        var scope = MutationScope.FromPatterns([string.Concat(Enumerable.Repeat("*a", 12)) + "*z.cs"]);
+        await Assert.That(scope.Includes(prefix + "x.cs")).IsFalse();
+        await Assert.That(scope.Includes(prefix + "z.cs")).IsTrue();
+    }
+
     /// <summary>`*` が directory 区切りを跨がないこと</summary>
     [Test]
     public async Task Single_star_does_not_cross_directories()

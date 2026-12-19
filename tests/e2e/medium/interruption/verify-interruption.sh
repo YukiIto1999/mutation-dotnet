@@ -141,8 +141,11 @@ check "SIGKILL の続きの走行の判定は、止めない走行の判定と�
 check "SIGKILL の続きの走行が継承した判定の件数" "$kept_by_journal" "$(inherited_total "$work/kill-resume.log")"
 
 strict_output="$work/strict"
+# SIGKILL で止めた走行は、証明付き共有実行の一時 directory を消せない。作業領域の中に置き、後始末で一緒に消す
+strict_temporary="$work/temporary"
+mkdir "$strict_temporary"
 run_strict() {
-  exec env _="$(command -v dotnet)" dotnet "$cli" run --mode strict --project "${projects%%,*}" \
+  exec env _="$(command -v dotnet)" TMPDIR="$strict_temporary" dotnet "$cli" run --mode strict --project "${projects%%,*}" \
     --test-project "${tests%%,*}" --concurrency 1 --output "$strict_output" "$@"
 }
 

@@ -16,6 +16,9 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>worker の process</summary>
     private readonly Process process;
 
+    /// <summary>応答の期限を測る時計</summary>
+    private readonly WorkerTiming timing;
+
     /// <summary>指示を流す側の匿名パイプ</summary>
     private readonly AnonymousPipeServerStream requestPipe;
 
@@ -45,14 +48,17 @@ public sealed partial class WorkerClient : IDisposable
     /// <param name="requestPipe">要求を送る側の pipe</param>
     /// <param name="responsePipe">応答を読む側の pipe</param>
     /// <param name="evidenceDirectory">証跡を求める場合の保存先</param>
+    /// <param name="timing">応答の期限を測る時計</param>
     private WorkerClient(
         Process process,
         AnonymousPipeServerStream requestPipe,
         AnonymousPipeServerStream responsePipe,
-        string? evidenceDirectory
+        string? evidenceDirectory,
+        WorkerTiming timing
     )
     {
         this.process = process;
+        this.timing = timing;
         this.requestPipe = requestPipe;
         this.responsePipe = responsePipe;
         this.evidenceDirectory = evidenceDirectory;
@@ -98,7 +104,7 @@ public sealed partial class WorkerClient : IDisposable
 
         requestPipe.DisposeLocalCopyOfClientHandle();
         responsePipe.DisposeLocalCopyOfClientHandle();
-        var client = new WorkerClient(process, requestPipe, responsePipe, host.EvidenceDirectory);
+        var client = new WorkerClient(process, requestPipe, responsePipe, host.EvidenceDirectory, launch.Timing);
         try
         {
             client.StartDraining();
@@ -178,7 +184,8 @@ public sealed partial class WorkerClient : IDisposable
         {
             try
             {
-                line = await responseReader.ReadLineAsync(CancellationToken.None).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
+                var pending = responseReader.ReadLineAsync(CancellationToken.None).AsTask();
+                line = await timing.WaitAsync(pending, process.Id, seq, timeout, cancellation).ConfigureAwait(false);
                 if (line is not null)
                 {
                     await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);

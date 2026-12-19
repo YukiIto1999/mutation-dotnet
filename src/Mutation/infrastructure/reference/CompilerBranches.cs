@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Microsoft.Build.Logging.StructuredLogger;
 using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
@@ -23,14 +22,13 @@ internal sealed record CompilerSite(
     public string Directory => Path.GetDirectoryName(Invocation.ProjectFile)!;
 }
 
-/// <summary>元の build の csc を、編集した文書だけが異なる同じ入力で起動する compiler の分岐の準備と判定</summary>
+/// <summary>元の build の対象の csc の場所と、編集した文書を compiler の検査器に任せられるかの判定</summary>
 /// <remarks>
-/// 拒否を確定するのは、csc が終了コード 1 で終わり、全ての error が csc に渡した source の行を指す場合に限る。
 /// csc の前に対象の source を読む target や task があると、通常の build の csc の入力は元の build と変わり得る。
 /// そこで binlog の target の実行の記録で対象の source の file 名に触れた節点を調べ、file 名だけを使う SDK の task のほかにあれば分岐しない。
 /// 記録に file 名を残さずに source を読む処理は見つけられない
 /// </remarks>
-internal static partial class CompilerBranches
+internal static class CompilerBranches
 {
     /// <summary>source の file 名を受け取っても内容を読まない SDK の task</summary>
     private static readonly HashSet<string> NameOnly = new(StringComparer.Ordinal)
@@ -120,44 +118,6 @@ internal static partial class CompilerBranches
         return site.Readers.TryGetValue(Path.GetFileName(document), out var reader) ? $"{reader} が編集した文書の file 名に触れる" : null;
     }
 
-    /// <summary>分岐した csc の終わり方からの判定</summary>
-    /// <remarks>error は末尾の出力でなく、<see cref="IsError"/> で集めた全ての行から読む</remarks>
-    /// <param name="site">分岐の場所</param>
-    /// <param name="exit">csc の子 process の終わり方と出力</param>
-    /// <returns>拒否、受け入れ、確定できない理由のいずれか</returns>
-    internal static CompilerBranch Judge(CompilerSite site, ChildExit exit)
-    {
-        if (exit.ExitCode is not { } code)
-        {
-            return new CompilerBranch.Unavailable($"csc が正常に終わらない: {exit.StartFailure ?? (exit.TimedOut ? "期限切れ" : "取り消し")}");
-        }
-
-        if (code == 0)
-        {
-            return new CompilerBranch.Compiled();
-        }
-
-        if (code != 1 || exit.Kept is not { } kept)
-        {
-            return new CompilerBranch.Unavailable($"csc の終了コード {code} か error の行の数で全ての error を確かめられない");
-        }
-
-        var errors = kept.Select(line => line.TrimEnd('\r')).Where(IsError).ToArray();
-        if (errors.FirstOrDefault(line => !Positioned(site, line)) is { } stray)
-        {
-            return new CompilerBranch.Unavailable($"csc に渡した source の行を指さない error: {stray}");
-        }
-
-        return errors.Length == 0
-            ? new CompilerBranch.Unavailable("csc が error を出さずに失敗した")
-            : new CompilerBranch.Rejected(string.Join(Environment.NewLine, errors.Take(5)));
-    }
-
-    /// <summary>error の行が csc に渡した source の行を指すか</summary>
-    private static bool Positioned(CompilerSite site, string line) =>
-        PositionedError().Match(line) is { Success: true } match
-        && site.Sources.Contains(Path.GetFullPath(match.Groups["file"].Value, site.Directory));
-
     /// <summary>binlog の二つの csc 呼出しが同じ project と出力か</summary>
     private static bool Same(CscInvocation found, CscInvocation sut) =>
         RecordedBuild.Paths.Equals(found.ProjectFile, sut.ProjectFile) && RecordedBuild.Paths.Equals(found.OutputPath, sut.OutputPath);
@@ -215,17 +175,4 @@ internal static partial class CompilerBranches
 
     /// <summary>file 名の一部になり得る文字か</summary>
     private static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c is '_' or '-' or '.';
-
-    /// <summary>csc が出力する error の行か</summary>
-    /// <param name="line">出力の一行</param>
-    /// <returns>error の行なら true</returns>
-    internal static bool IsError(string line) => ErrorLine().IsMatch(line);
-
-    /// <summary>csc が出力する error の行</summary>
-    [GeneratedRegex(@"(^|: )error [A-Za-z]+[0-9]*: ")]
-    private static partial Regex ErrorLine();
-
-    /// <summary>source の位置を持つ csc の error の行</summary>
-    [GeneratedRegex(@"^(?<file>.+?)\((?<line>[0-9]+),(?<column>[0-9]+)(,[0-9]+,[0-9]+)?\): error [A-Za-z]+[0-9]*: ")]
-    private static partial Regex PositionedError();
 }

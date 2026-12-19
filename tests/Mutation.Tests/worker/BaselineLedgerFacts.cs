@@ -42,6 +42,22 @@ public sealed class BaselineLedgerFacts
         await Assert.That(((WorkerResponse.Baselined)ledger.Response()).Tests[0].Status).IsEqualTo(WorkerContract.StatusFailed);
     }
 
+    /// <summary>失敗したテストの結果に最初の失敗の記述が残り、成功したテストには残らないこと</summary>
+    [Test]
+    public async Task Failed_result_keeps_the_first_failure_text()
+    {
+        var ledger = new BaselineLedger(Inert(), ["row", "ok"], id => id, attributeCoverage: false);
+
+        ledger.Settle("row", 1, TestResultKind.Failed, "failed: System.InvalidOperationException: first");
+        ledger.Settle("row", 1, TestResultKind.Failed, "failed: System.InvalidOperationException: second");
+        ledger.Settle("ok", 1, TestResultKind.Passed);
+        ledger.Finish();
+
+        var tests = ((WorkerResponse.Baselined)ledger.Response()).Tests;
+        await Assert.That(tests[0].Failure).IsEqualTo("failed: System.InvalidOperationException: first");
+        await Assert.That(tests[1].Failure).IsNull();
+    }
+
     /// <summary>結果が欠けた実行を後続の成功で置き換えないことの検査</summary>
     /// <returns>対照の結果の検査</returns>
     [Test]

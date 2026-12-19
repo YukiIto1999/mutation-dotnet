@@ -26,8 +26,11 @@ README の制約事項に加えて、source から確かめられるものを置
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
 - 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が元版と単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
   編集ごとの検査は範囲を絞る。実効の重大度が Error になり得ない診断だけを持つ analyzer は走らせず (`TreatWarningsAsErrors` などで analyzer の例外 AD0001 が Error になる設定では全 analyzer を走らせる)、残りを編集した member か文書の範囲で走らせる。
+  symbol の動作を持つ analyzer は、型の symbol の動作が別の member や別の partial 宣言に報告し得るので、編集を含む最も外側の型の全ての宣言 (別の文書の partial 宣言を含む) の範囲で走らせる。symbol の動作は自身の symbol の宣言だけを読んで報告することが前提である。
+  編集の位置は、編集後の文書が記録した元の text からの置き換えで決める。構文木どうしの照合は再解析の cache の状態で結果が変わり、同じ編集の範囲が走行ごとに変わるので使わない。
   compilation 終了か symbol 終了の動作を持つ analyzer と、未使用の field・event・primary constructor の引数の compiler の警告は、識別子を消す編集でだけ compilation 全体で調べる。値だけを変える編集がこれらの診断を新たに生む場合は見逃す。
-  member の中に閉じた編集は、member ごとに一つずつ選んだ編集を一つの compilation にまとめ、各 member の範囲の診断で振り分ける (`SourceAdmissionBatch.cs`)。member の本体の束縛は他の member の本体に依存しないことが前提で、範囲の外の診断か抑止器で外し得る Error が出た編集は一件ずつ調べ直す。文書範囲の analyzer を持つ対象、抑止器で外し得る Error を元から含む文書、識別子を消す編集で compilation 全体を調べる設定ではまとめない。generator の出力は編集ごとに照合する。
+  member の中に閉じた編集は、member ごとに一つずつ選んだ編集を一つの compilation にまとめ、各 member の範囲の診断で振り分ける (`SourceAdmissionBatch.cs`)。member の本体の束縛は他の member の本体に依存しないことが前提で、範囲の外の診断が出た編集は一件ずつ調べ直す。文書範囲の analyzer を持つ対象と、抑止器で外し得る Error を元から含む文書では、一つの compilation に一文書一編集とし、その文書に analyzer と抑止器をかける。symbol の動作を持つ analyzer がある対象では、一つの compilation に最も外側の型ごとに一編集とし、その型の全ての宣言に analyzer をかける (`SourceAdmissionType.cs`)。
+  識別子を消す編集の compilation 全体の検査は、範囲の検査を通った編集のうち置き換えの範囲が重ならないものを一つの compilation にまとめる (`SourceAdmissionWide.cs`)。診断は編集の属する型と参照を減らした宣言の型で編集へ帰属させ、帰属した編集を分けて調べ直し、一件で残る診断をその編集の拒否とする。参照を減らすだけの編集を重ねても、単独の編集で出る全体の診断は消えないことが前提である。generator の出力は、それまでの検査で拒否しなかった編集ごとに照合する。
   警告から昇格した Error の抑止は、抑止器の判断が診断のある文書だけで決まるとみなし、編集した文書で抑止器をかけ直す。
   範囲の決め方は `AdmissionReach.cs`、`EditScope.cs`、`CompilerSuppression.cs` にある。
 - MTP と、`.runtimeconfig.json` を配備する xUnit v2・VSTest では、そのファイルで worker の CLR、共有フレームワーク、`AppContext` 設定を選ぶ。CLI 自体は .NET 10、worker は `net8.0`。非 MTP の DLL に設定ファイルがない場合だけ worker 自身の設定を使う。
@@ -101,9 +104,11 @@ README の制約事項に加えて、source から確かめられるものを置
 ## 判定と継承
 
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
-  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、外せない compiler の error が出たものを、作業領域も build も作らずに `CompileError` にする。次に元の build の csc を同じ引数で起動して拒否されたものを `CompileError` にする。csc が受け入れた候補と拒否を確定できない候補は、利用側を含む通常のビルドで確かめる。
-  検査器は analyzer を走らせないので、analyzer の診断だけで拒否される編集は確定しない。抑止器が外し得る ID と、source の本文 (`#pragma`、`SuppressMessage` を含む) に ID が現れる昇格した警告も確定しない。source generator が csc の process と検査器の process で異なる source を生成する場合 (環境変数や時刻に依存する場合など) は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerProbes.cs` と `src/Mutation.CompilerProbe/` である。
-  csc の分岐と検査器は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば分岐しないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerBranches.cs` である。
+  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、csc と同じ analyzer と抑止器と診断の重さで抑止されない Error が出たものを、作業領域も build も作らずに `CompileError` にする。検査器が受け入れた候補のうち参照用の形が元と同じものは、検査器が書いた assembly を配備済みのテスト出力へ差し替えてテストし、それ以外と検査器を使えない候補は、利用側を含む通常のビルドで確かめる。
+  検査器は csc と同じ analyzer と抑止器を走らせるが、Error を探す範囲は候補の振り分けと同じく編集の及ぶ範囲に絞る (compilation の終わりと symbol の終わりの診断、未使用の宣言の警告は識別子を消す編集で compilation 全体を調べる)。analyzer が実行ごとに異なる診断を出す場合や、範囲の外の文書の analyzer の診断を編集が変える場合は、通常のビルドと結果が変わり得る。source generator が csc の process と検査器の process で異なる source を生成する場合 (環境変数や時刻に依存する場合など) は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerProbes.cs` と `src/Mutation.CompilerProbe/` である。
+  compiler の検査器は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば検査器に任せないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerBranches.cs` である。
+  配備済みのテスト出力の assembly の差し替えは、csc の後に obj の assembly の path を記録に残さずに書き換える処理 (評価時の property 関数や、引数に path を持たない独自の task) を見逃す。所在は `Mutation/infrastructure/reference/ReferenceBuildsRewrite.cs` である。
+  検査器は csc が generator の生成した text の checksum の算法を `/checksumalgorithm` で上書きする設定を、Roslyn の内部の設定 `GeneratorDriverOptions.ChecksumAlgorithm` で倣う。読み込んだ Roslyn がこの設定の名前を変えると、generator の生成した text を持つ対象では元の出力を再現できず、単体の source の候補はすべて増分 build に回る。所在は `Mutation.CompilerProbe/probing/ProbeSessionOpen.cs` である。
   単体ソースの元版のビルドとテストは、`strict` でも対象ごとに一度だけ行い、候補の間で共有する。
   作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。
 - 変異の build の失敗を `CompileError` にする根拠は binlog の task、位置、元の build の csc 引数に限る。

@@ -1,3 +1,4 @@
+using Mutation.Platform;
 using Xunit.Abstractions;
 
 namespace Mutation.Worker;
@@ -21,7 +22,9 @@ public sealed class CoverageSink(BaselineLedger ledger) : IMessageSink
                 ledger.Settle(passed.TestCase.UniqueID, Milliseconds(passed.ExecutionTime), TestResultKind.Passed);
                 break;
             case ITestFailed failed:
-                ledger.Settle(failed.TestCase.UniqueID, Milliseconds(failed.ExecutionTime), TestResultKind.Failed);
+                ledger.Settle(failed.TestCase.UniqueID, Milliseconds(failed.ExecutionTime), TestResultKind.Failed,
+                    TestFailureText.Of("failed", failed.ExceptionTypes.FirstOrDefault(), failed.Messages.FirstOrDefault(),
+                        failed.StackTraces.FirstOrDefault()));
                 break;
             case ITestSkipped skipped:
                 ledger.Settle(skipped.TestCase.UniqueID, 0, TestResultKind.Skipped);

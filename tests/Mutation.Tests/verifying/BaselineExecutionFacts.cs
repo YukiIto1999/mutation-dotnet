@@ -79,6 +79,7 @@ public sealed class BaselineExecutionFacts
 
         var execution = await run.BaselineAsync(Concurrency);
 
+        await Assert.That(WorkerFailureReason(execution)).IsNull();
         await Assert.That(execution.Outcome.IsFailed(out _, out var profile)).IsFalse();
         var mutant = new Mutant(
             new MutantId(SharedMutant), "op", Path.GetFullPath("subject.cs"),

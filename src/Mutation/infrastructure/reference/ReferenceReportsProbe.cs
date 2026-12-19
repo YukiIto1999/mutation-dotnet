@@ -25,4 +25,26 @@ public sealed partial class ReferenceReports
         };
         return Write(outputDirectory, "probe.json", report);
     }
+
+    /// <summary>差し替えの記録の schema の名前と版</summary>
+    public const string SwapSchema = "mutation-assembly-swap/1";
+
+    /// <inheritdoc />
+    public string WriteSwap(string outputDirectory, Mutant mutant, CompiledAssembly assembly, NativeTestRun run, ReferenceVerdict verdict)
+    {
+        var report = new
+        {
+            schema = SwapSchema,
+            key = mutant.ReferenceKey,
+            @operator = mutant.OperatorName,
+            document = mutant.FilePath,
+            span = Span(mutant.Span),
+            original = mutant.Original,
+            replacement = mutant.Replacement,
+            assembly = new { path = assembly.Assembly, symbols = assembly.Symbols, referenceUnchanged = assembly.ReferenceUnchanged },
+            mutant = Run(run),
+            verdict = Verdict(verdict),
+        };
+        return Write(outputDirectory, "result.json", report);
+    }
 }

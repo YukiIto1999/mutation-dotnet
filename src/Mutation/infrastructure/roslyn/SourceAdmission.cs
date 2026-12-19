@@ -5,16 +5,19 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>単体編集を schemata で実行してよいかの検査。拒否の最終判断は通常の SDK ビルド</summary>
+/// <summary>単体編集が通常の build で拒否されるかの検査。csc と同じ analyzer、抑止器、診断の重さを使う</summary>
 /// <remarks>
 /// 編集ごとに compilation 全体へ全 analyzer をかけず、Error になり得る診断だけを編集の及ぶ範囲で調べる
 /// 範囲の決め方は <see cref="AdmissionReach"/> と <see cref="EditScope"/> による
+/// CLI では候補を schemata と単体の source のどちらで実行するかの振り分けに、compiler の検査器では記録された csc と同じ Roslyn の上での拒否の確定に使う。
+/// この file 群は検査器の project にも compile される
 /// </remarks>
 internal sealed partial class SourceAdmission : IDisposable
 {
-    private readonly GeneratorExecution.GeneratorLoadContext context = new();
+    /// <summary>自分で analyzer を読み込んだときの load context。読み込み済みの組を受け取った検査では不在</summary>
+    private readonly GeneratorExecution.GeneratorLoadContext? context;
     private readonly CSharpCompilation ordinary;
-    private readonly ImmutableArray<DiagnosticAnalyzer> analyzers = [];
+    private readonly ImmutableArray<DiagnosticAnalyzer> analyzers;
     private readonly CompilationWithAnalyzersOptions? options;
     private readonly EditedGeneratorInputs? generatorInputs;
     private readonly bool needsSdk;
@@ -29,52 +32,44 @@ internal sealed partial class SourceAdmission : IDisposable
         ordinary = target.OriginalCompilation.WithOptions(arguments.CompilationOptions);
         try
         {
-            var analyzerOptions = GeneratorOptions.Read(arguments.AnalyzerConfigPaths);
-            ordinary = ordinary.WithOptions(ordinary.Options.WithSyntaxTreeOptionsProvider(analyzerOptions?.DiagnosticOptions));
-            if (arguments.AnalyzerReferences.IsDefaultOrEmpty)
+            var config = GeneratorOptions.Read(arguments.AnalyzerConfigPaths);
+            ordinary = ordinary.WithOptions(ordinary.Options.WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions));
+            context = new GeneratorExecution.GeneratorLoadContext();
+            var loaded = TargetAnalyzers.Load(arguments, config, context);
+            needsSdk = loaded.Failure is not null;
+            analyzers = loaded.Analyzers;
+            options = Options(loaded);
+            if (!needsSdk && loaded.Generators.Length != 0)
             {
-                return;
-            }
-            var loaded = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
-            var generators = ImmutableArray.CreateBuilder<ISourceGenerator>();
-            var loader = new GeneratorExecution.PathAnalyzerAssemblyLoader(context);
-            var loadFailed = false;
-            void ObserveFailure(object? sender, AnalyzerLoadFailureEventArgs failure) =>
-                loadFailed |= failure.ErrorCode != AnalyzerLoadFailureEventArgs.FailureErrorCode.NoAnalyzers;
-            var references = arguments.ResolveAnalyzerReferences(loader).ToArray();
-            if (references.Length != arguments.AnalyzerReferences.Length)
-            {
-                needsSdk = true;
-                return;
-            }
-            foreach (var reference in references)
-            {
-                if (reference is not AnalyzerFileReference file)
-                {
-                    needsSdk = true;
-                    return;
-                }
-                file.AnalyzerLoadFailed += ObserveFailure;
-                if (!arguments.SkipAnalyzers) loaded.AddRange(file.GetAnalyzers(LanguageNames.CSharp));
-                generators.AddRange(file.GetGenerators(LanguageNames.CSharp));
-                file.AnalyzerLoadFailed -= ObserveFailure;
-            }
-            analyzers = loaded.ToImmutable();
-            needsSdk = loadFailed;
-            var files = arguments.AdditionalFiles.Select(f => (AdditionalText)new GeneratorExecution.FileAdditionalText(f.Path)).ToImmutableArray();
-            options = new CompilationWithAnalyzersOptions(analyzerOptions is null ? new AnalyzerOptions(files) : new AnalyzerOptions(files, analyzerOptions),
-                onAnalyzerException: (_, _, _) => Volatile.Write(ref analyzerFailed, 1),
-                concurrentAnalysis: true, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: false);
-            if (!loadFailed && generators.Count != 0)
-            {
-                generatorInputs = new EditedGeneratorInputs(ordinary, target, generators.ToImmutable(), files, analyzerOptions, cancellation);
+                generatorInputs = new EditedGeneratorInputs(ordinary, target, loaded.Generators, loaded.Options.AdditionalFiles, config, cancellation);
             }
         }
         catch (Exception failure) when (failure is IOException or BadImageFormatException or UnauthorizedAccessException)
         {
+            analyzers = [];
             needsSdk = true;
         }
     }
+
+    /// <summary>読み込み済みの analyzer による、generator の出力を変えない編集の検査</summary>
+    /// <remarks>generator の出力が変わるかは呼び出し側が確かめる</remarks>
+    /// <param name="ordinary">csc と同じ設定と analyzer config の診断の設定を持つ、生成した source を含む元の compilation</param>
+    /// <param name="loaded">対象の analyzer と設定</param>
+    internal SourceAdmission(CSharpCompilation ordinary, TargetAnalyzers loaded)
+    {
+        this.ordinary = ordinary;
+        needsSdk = loaded.Failure is not null;
+        analyzers = loaded.Analyzers;
+        options = Options(loaded);
+    }
+
+    /// <summary>analyzer の例外を記録し、抑止された診断を返さない実行の設定。analyzer が無ければ不在</summary>
+    private CompilationWithAnalyzersOptions? Options(TargetAnalyzers loaded) =>
+        loaded.Analyzers.IsEmpty
+            ? null
+            : new CompilationWithAnalyzersOptions(loaded.Options,
+                onAnalyzerException: (_, _, _) => Volatile.Write(ref analyzerFailed, 1),
+                concurrentAnalysis: true, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: false);
 
     /// <summary>読み込みか analyzer の実行に失敗し、以後の検査を信頼できないか</summary>
     private bool Failed => needsSdk || Volatile.Read(ref analyzerFailed) != 0;
@@ -95,18 +90,17 @@ internal sealed partial class SourceAdmission : IDisposable
     /// <param name="selected">かける analyzer と抑止器</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>抑止されない Error か analyzer の例外があれば真</returns>
-    private async Task<bool> RejectedAsync(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> selected, CancellationToken cancellation)
-    {
-        var diagnostics = selected.IsEmpty
-            ? compilation.GetDiagnostics(cancellation)
-            : await compilation.WithAnalyzers(selected, options!).GetAllDiagnosticsAsync(cancellation).ConfigureAwait(false);
-        return Rejects(diagnostics);
-    }
+    private async Task<bool> RejectedAsync(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> selected, CancellationToken cancellation) =>
+        await RejectionAsync(compilation, selected, cancellation).ConfigureAwait(false) is not null || Volatile.Read(ref analyzerFailed) != 0;
 
     /// <summary>診断の中にビルドを失敗させるものがあるか</summary>
     private bool Rejects(IEnumerable<Diagnostic> diagnostics) =>
-        Volatile.Read(ref analyzerFailed) != 0 || diagnostics.Any(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002"));
+        Volatile.Read(ref analyzerFailed) != 0 || Failing(diagnostics) is not null;
+
+    /// <summary>診断の中でビルドを失敗させる最初の一件。抑止されない Error か analyzer の例外</summary>
+    private static Diagnostic? Failing(IEnumerable<Diagnostic> diagnostics) =>
+        diagnostics.FirstOrDefault(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002"));
 
     /// <inheritdoc />
-    public void Dispose() => context.Unload();
+    public void Dispose() => context?.Unload();
 }

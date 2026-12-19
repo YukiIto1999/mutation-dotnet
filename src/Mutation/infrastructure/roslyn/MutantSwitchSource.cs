@@ -47,9 +47,12 @@ public static class MutantSwitchSource
             .Replace("__COVERAGE_OBSERVER__", aggregateCoverageOnly ? "" :
                 "private static volatile global::System.Action<int, bool> observer; public static void ObserveHits(global::System.Action<int, bool> value) { observer = value; }", StringComparison.Ordinal)
             .Replace("__COVERAGE_PROBE__", aggregateCoverageOnly ? "Mark(hits, id);" :
-                "var observe = observer; if (observe != null) observe(id, staticDepth > 0); else { Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref hitCount); }", StringComparison.Ordinal);
+                "var observe = observer; if (observe != null) observe(id, staticDepth > 0); else { Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref probeCounts[(global::System.Environment.CurrentManagedThreadId & (ProbeStripes - 1)) * ProbeStride]); }", StringComparison.Ordinal);
 
     /// <summary>対象へ注入する切替クラスの雛形。__COUNT__ を変異数で置く</summary>
+    /// <remarks>
+    /// 被覆の観測の probe の回数は thread ごとに別の cache line の欄へ数え、取り出しで合計する。並行するテストが一つの欄を奪い合わないため
+    /// </remarks>
     private const string Template = $$"""
         namespace {{Namespace}}
         {
@@ -59,7 +62,10 @@ public static class MutantSwitchSource
                     global::System.Environment.GetEnvironmentVariable("{{CoverageEnvironmentVariable}}") == "1";
                 private static volatile int active = (int)ReadInt("{{ActiveEnvironmentVariable}}", -1);
                 private static long hitLimit = ReadInt("{{HitLimitEnvironmentVariable}}", long.MaxValue);
+                private const int ProbeStripes = 64;
+                private const int ProbeStride = 16;
                 private static long hitCount;
+                private static readonly long[] probeCounts = new long[ProbeStripes * ProbeStride];
                 private static int hitLimitTripped;
                 private static int reached;
                 private static readonly int[] hits = new int[(__COUNT__ + 31L) / 32];
@@ -124,6 +130,7 @@ public static class MutantSwitchSource
                     coverage = false;
                     hitLimit = limit;
                     hitCount = 0;
+                    ClearProbeCounts();
                     hitLimitTripped = 0;
                     reached = 0;
                     active = id;
@@ -147,7 +154,26 @@ public static class MutantSwitchSource
 
                 public static long TakeHitCount()
                 {
-                    return global::System.Threading.Interlocked.Exchange(ref hitCount, 0);
+                    var total = global::System.Threading.Interlocked.Exchange(ref hitCount, 0);
+                    for (var i = 0; i < probeCounts.Length; i += ProbeStride)
+                    {
+                        total += global::System.Threading.Interlocked.Exchange(ref probeCounts[i], 0);
+                    }
+
+                    return total;
+                }
+
+                public static int MutantCount()
+                {
+                    return __COUNT__;
+                }
+
+                private static void ClearProbeCounts()
+                {
+                    for (var i = 0; i < probeCounts.Length; i += ProbeStride)
+                    {
+                        global::System.Threading.Volatile.Write(ref probeCounts[i], 0);
+                    }
                 }
 
                 public static int[] DrainHits()

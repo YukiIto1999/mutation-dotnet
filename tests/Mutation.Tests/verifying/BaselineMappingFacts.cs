@@ -40,4 +40,26 @@ public sealed class BaselineMappingFacts
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(9))).IsTrue();
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(0))).IsFalse();
     }
+
+    /// <summary>baseline の不成立の理由に、落ちたテストの名前と worker が伝えた失敗の記述が残ること</summary>
+    [Test]
+    public async Task Failed_baseline_reason_carries_the_failure_text_of_the_failing_test()
+    {
+        var outcome = BaselineMapping.Map(
+            [
+                new WorkerTestResult("t-a", "A", 10, true, [], 0, [], WorkerContract.StatusPassed),
+                new WorkerTestResult("t-b", "B", 20, false, [], 0, [], WorkerContract.StatusFailed,
+                    "failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()"),
+            ],
+            []
+        );
+
+        var reason = WorkerRuns.FailedBaseline(outcome, original: false);
+
+        await Assert.That(reason).IsNotNull();
+        await Assert.That(reason!).Contains("inactive baseline did not pass 1 of 2 tests");
+        await Assert.That(reason).Contains("t-b (B): failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()");
+        var passing = BaselineMapping.Map([new WorkerTestResult("t-a", "A", 10, true, [], 0, [], WorkerContract.StatusPassed)], []);
+        await Assert.That(WorkerRuns.FailedBaseline(passing, original: true)).IsNull();
+    }
 }
