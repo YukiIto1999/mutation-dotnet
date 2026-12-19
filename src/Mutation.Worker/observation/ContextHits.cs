@@ -50,7 +50,7 @@ internal sealed class ContextHits(int mutantCount)
 
     /// <summary>最初の記録での表の作成。競合した側は先に置かれた表を使う</summary>
     private int[] Create(ref int[]? slot) =>
-        Interlocked.CompareExchange(ref slot, new int[(mutantCount + 31) / 32], null) ?? slot!;
+        Interlocked.CompareExchange(ref slot, new int[(mutantCount + 31) / 32], null) ?? slot;
 
     /// <summary>bit の立った連番の昇順の列</summary>
     private static int[] Sites(int[]? table)
@@ -78,6 +78,9 @@ internal sealed class ContextHits(int mutantCount)
 /// <param name="owner">今の非同期文脈で走っているテストの一意識別子。テストの外では不在</param>
 internal sealed class ContextAttribution(IReadOnlyDictionary<string, ContextHits> entries, ContextHits ambient, Func<string?> owner)
 {
+    private readonly IReadOnlyDictionary<string, ContextHits> entries = entries;
+    private readonly ContextHits ambient = ambient;
+
     [ThreadStatic] private static ContextAttribution? cachedBy;
     [ThreadStatic] private static string? cachedUid;
     [ThreadStatic] private static ContextHits? cachedEntry;
@@ -93,13 +96,21 @@ internal sealed class ContextAttribution(IReadOnlyDictionary<string, ContextHits
             return;
         }
 
-        if (!ReferenceEquals(cachedBy, this) || !ReferenceEquals(cachedUid, uid))
+        Entry(this, uid).Record(site, inStatic);
+    }
+
+    /// <summary>この thread が直前に引いた記録先か、識別子から引き直した記録先</summary>
+    /// <param name="by">振り分けを行う観測者</param>
+    /// <param name="uid">今の非同期文脈で走っているテストの一意識別子</param>
+    private static ContextHits Entry(ContextAttribution by, string uid)
+    {
+        if (!ReferenceEquals(cachedBy, by) || !ReferenceEquals(cachedUid, uid) || cachedEntry is null)
         {
-            cachedEntry = entries.TryGetValue(uid, out var known) ? known : ambient;
+            cachedEntry = by.entries.TryGetValue(uid, out var known) ? known : by.ambient;
             cachedUid = uid;
-            cachedBy = this;
+            cachedBy = by;
         }
 
-        cachedEntry!.Record(site, inStatic);
+        return cachedEntry;
     }
 }
