@@ -51,7 +51,7 @@ public sealed partial class ReplayReference
 
             var selected = SelectMembers(layout, baseline, members);
             var original = selected.Any(selection => !selection.IsFailed(out _, out _))
-                ? await RunTestsAsync(request, baseline.Launch, "baseline", cancellation).ConfigureAwait(false)
+                ? await RunSettledAsync(request, layout, baseline.Launch, "baseline", cancellation).ConfigureAwait(false)
                 : null;
             IReadOnlyDictionary<string, int>? positions = null;
             var problem = original is null ? null : BaselineProblem(tests, request.ObservedTests, baseline.Launch, original, null, out positions);
@@ -75,7 +75,8 @@ public sealed partial class ReplayReference
     /// <remarks>
     /// 元の build を済ませた作業領域の文書の file と SHA-256 を確かめて編集を当て、元の build の binlog を対照に増分の SDK の build をし、文書を原本の内容に書き戻してから新規 process でテストする。
     /// 基準は候補群の元の build と元のテストの実行で、変異の間で source の編集・テストの状態・判定を引き継がない。
-    /// bin と obj は引き継ぐが、書き戻した文書の更新時刻が進むので次の build はそれを compile し直す
+    /// bin と obj は引き継ぐが、書き戻した文書の更新時刻が進むので次の build はそれを compile し直す。
+    /// テストの実行が作業領域に残した file は消し、既存の file を書き換えていれば作業領域を原本から写し直す
     /// </remarks>
     /// <param name="cohort">開いた候補群</param>
     /// <param name="index">候補群の変異の位置</param>

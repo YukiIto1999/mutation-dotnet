@@ -11,7 +11,7 @@ namespace Mutation.Infrastructure.Reference;
 /// 複写は git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す
 /// 無視対象を省略する根拠は元の隔離 build の後に照合
 /// </remarks>
-public sealed class ReferenceWorkspaces : IReferenceWorkspaces
+public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
 {
     /// <inheritdoc />
     public Result<ReferenceLayout, ReferenceFailure> Prepare(

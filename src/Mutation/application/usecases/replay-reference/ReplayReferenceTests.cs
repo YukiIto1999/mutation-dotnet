@@ -121,6 +121,34 @@ public sealed partial class ReplayReference
     }
 
 
+    /// <summary>次の変異と共有する作業領域でのテストの実行と、実行が残した状態の除去</summary>
+    /// <remarks>
+    /// 実行が足した file と directory は消す。既存の file を書き換えたか消していれば、作業領域を原本から写し直す。
+    /// どちらも次の変異のテストが前の実行の状態を読まないためで、写し直した後の次の build は増分にならない
+    /// </remarks>
+    private async Task<NativeTestRun> RunSettledAsync(
+        ReferenceRequest request,
+        ReferenceLayout layout,
+        NativeTestLaunch launch,
+        string phase,
+        CancellationToken cancellation
+    )
+    {
+        var mark = workspaces.Mark(layout);
+        try
+        {
+            return await RunTestsAsync(request, launch, phase, cancellation).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (workspaces.Settle(layout, mark) is not null)
+            {
+                // 写し直せなければ次の変異の編集の適用が失敗し、その変異は未判定になる
+                _ = workspaces.Materialize(layout);
+            }
+        }
+    }
+
     /// <summary>テストの実行一回</summary>
     private Task<NativeTestRun> RunTestsAsync(
         ReferenceRequest request,
