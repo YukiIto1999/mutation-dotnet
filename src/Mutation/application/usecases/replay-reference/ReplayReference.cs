@@ -158,7 +158,7 @@ public sealed partial class ReplayReference(
         progress("変異を当てた source の build");
         var built = incremental
             ? await BuildInPlaceAsync(judgement, cancellation).ConfigureAwait(false)
-            : await MaterializeAndBuildAsync(
+            : Launched(await MaterializeAndBuildAsync(
                     judgement.Layout,
                     judgement.Mutant,
                     judgement.Projects,
@@ -167,8 +167,8 @@ public sealed partial class ReplayReference(
                     judgement.Request.Timeout,
                     cancellation
                 )
-                .ConfigureAwait(false);
-        if (built.IsFailed(out var failed, out var mutated))
+                .ConfigureAwait(false));
+        if (built.IsFailed(out var failed, out var launch))
         {
             ReferenceVerdict verdict = failed.Failure.Stage == IReferenceBuilds.BuildStage
                 ? new ReferenceVerdict.CompileError(failed.Failure.Detail)
@@ -176,7 +176,7 @@ public sealed partial class ReplayReference(
             return judgement.Recorded(baseline, null, failed.Failure, verdict);
         }
 
-        if (mutated.Launch != judgement.Launch)
+        if (launch != judgement.Launch)
         {
             return judgement.Recorded(
                 baseline,
@@ -187,7 +187,9 @@ public sealed partial class ReplayReference(
         }
 
         progress("変異の build のテストを新規 process で実行");
-        var run = await RunTestsAsync(judgement.Request, mutated.Launch, "mutant", cancellation).ConfigureAwait(false);
+        var run = incremental
+            ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", cancellation).ConfigureAwait(false)
+            : await RunTestsAsync(judgement.Request, launch, "mutant", cancellation).ConfigureAwait(false);
         return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, expected));
     }
 
@@ -198,16 +200,16 @@ public sealed partial class ReplayReference(
     /// </remarks>
     /// <param name="judgement">一件の変異の判定の文脈</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>変異の build の成果か、段階の名前付きの失敗</returns>
-    private async Task<Result<ReferenceBuild, ReferenceFailure>> BuildInPlaceAsync(ReferenceTrial judgement, CancellationToken cancellation)
+    /// <returns>元の build のテストの起動か、段階の名前付きの失敗</returns>
+    private async Task<Result<NativeTestLaunch, ReferenceFailure>> BuildInPlaceAsync(ReferenceTrial judgement, CancellationToken cancellation)
     {
         if (workspaces.Apply(judgement.Layout, judgement.Mutant).IsFailed(out var unapplied, out _))
         {
-            return unapplied;
+            return Result.Failed(unapplied.Failure);
         }
 
-        var built = await builds
-            .BuildAsync(judgement.Projects, BuildEvidence(judgement.Request, "mutant"), judgement.Control, judgement.Request.Timeout, cancellation)
+        var failure = await builds
+            .RebuildAsync(judgement.Projects, BuildEvidence(judgement.Request, "mutant"), judgement.Control, judgement.Request.Timeout, cancellation)
             .ConfigureAwait(false);
         if (workspaces.Restore(judgement.Layout, judgement.Mutant.DocumentPath) is { } unrestored
             && workspaces.Materialize(judgement.Layout).IsFailed(out _, out _))
@@ -215,7 +217,18 @@ public sealed partial class ReplayReference(
             return Result.Failed(unrestored);
         }
 
-        return built;
+        return failure is null ? Result.Succeeded(judgement.Launch) : Result.Failed(failure);
+    }
+
+    /// <summary>build の成果のテストの起動</summary>
+    private static Result<NativeTestLaunch, ReferenceFailure> Launched(Result<ReferenceBuild, ReferenceFailure> built)
+    {
+        if (built.IsFailed(out var failed, out var build))
+        {
+            return Result.Failed(failed.Failure);
+        }
+
+        return Result.Succeeded(build.Launch);
     }
 
     /// <summary>元の project の作業領域での位置</summary>

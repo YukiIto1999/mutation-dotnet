@@ -17,6 +17,22 @@ public interface IReferenceBuilds
     /// <summary>元の build の csc と同じ compiler の検査器が編集を拒否した段階の名前。通常の build に戻した場合と同じ compile の失敗である</summary>
     const string ProbeStage = "compiler-probe";
 
+    /// <summary>元の build を済ませた作業領域での増分 build</summary>
+    /// <remarks>参照用の形が変わらない編集では利用側の csc が省かれ binlog から特定できないので、テストの起動は元の build の特定を使い、ここでは特定しない</remarks>
+    /// <param name="projects">作業領域での対象とテストの project</param>
+    /// <param name="evidenceDirectory">binlog を置く directory</param>
+    /// <param name="control">同じ作業領域で成功した無変異の build の binlog</param>
+    /// <param name="timeout">子 process 一つの期限</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>build できなければ段階の名前付きの失敗、できれば不在</returns>
+    Task<ReferenceFailure?> RebuildAsync(
+        TargetProjects projects,
+        string evidenceDirectory,
+        string control,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    );
+
     /// <summary>テスト project の build と、対象とテストの特定</summary>
     /// <param name="projects">作業領域での対象とテストの project</param>
     /// <param name="evidenceDirectory">binlog を置く directory</param>
