@@ -69,7 +69,7 @@ internal sealed partial class ProbeSession
         var byPath = documents.GroupBy(document => Path.GetFullPath(document.Tree.FilePath), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var version = typeof(CSharpCompilation).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        return (new ProbeSession(sources, driver, original, byPath, admission, emitter),
+        return (new ProbeSession(sources, driver, original, byPath, admission, emitter, mismatch),
             new ProbeResponse(null, version, loaded.Analyzers.Length, mismatch));
     }
 

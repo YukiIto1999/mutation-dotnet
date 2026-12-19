@@ -25,18 +25,26 @@ internal static partial class SourceFallback
     /// <param name="engine">基準経路</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="baseline">観測済みの元の全テスト。無ければ差し替えない</param>
-    /// <returns>差し替えの文脈か、差し替えられなければ不在</returns>
-    private static SwapContext? SwapReady(ReplayReference engine, PreparedTarget target, BaselineProfile? baseline)
+    /// <returns>差し替えの文脈か、差し替えられなければその理由</returns>
+    private static (SwapContext? Context, string? Absence) SwapReady(ReplayReference engine, PreparedTarget target, BaselineProfile? baseline)
     {
-        if (baseline is null || target is not { SubjectBinlog: { } binlog, Subject: { } sut } || baseline.Tests.Any(test => !test.BaselinePassed))
+        if (baseline is null)
         {
-            return null;
+            return (null, "元の全テストの観測が無い");
+        }
+        if (target is not { SubjectBinlog: { } binlog, Subject: { } sut })
+        {
+            return (null, "対象を compile した csc の記録が無い");
+        }
+        if (baseline.Tests.Any(test => !test.BaselinePassed))
+        {
+            return (null, "元で失敗するテストがある");
         }
 
         // 配備済みの対象 assembly が csc の出力と同じ bytes であることは、対象の準備が確かめている
-        if (engine.AssemblyRewrite(binlog, sut) is not null)
+        if (engine.AssemblyRewrite(binlog, sut) is { } rewrite)
         {
-            return null;
+            return (null, rewrite);
         }
 
         var output = Path.GetDirectoryName(target.TestAssemblyPath)!;
@@ -48,7 +56,7 @@ internal static partial class SourceFallback
             [.. baseline.Tests.Select((test, i) => new NativeTestResult(ids[i], test.DisplayName, NativeTestOutcome.Passed, "Passed"))],
             null, [], null, "", baseline.BatchMs ?? baseline.Tests.Sum(test => test.BaselineMs)
         );
-        return new SwapContext(output, name, baseline, ids, original, MutantScheduler.PassingSuite(baseline).BudgetMs);
+        return (new SwapContext(output, name, baseline, ids, original, MutantScheduler.PassingSuite(baseline).BudgetMs), null);
     }
 
     /// <summary>差し替えで判定できる候補の、lane ごとのテスト出力の写しでの並列の判定</summary>

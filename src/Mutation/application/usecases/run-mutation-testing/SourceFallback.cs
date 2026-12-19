@@ -55,9 +55,10 @@ internal static partial class SourceFallback
                 .Where(pair => pair.Assembly is not null)
                 .Select(pair => (pair.Mutant, pair.Assembly!))
                 .ToArray();
-            var context = engine is not null && compiled.Length > 0 ? SwapReady(engine, target, baseline) : null;
+            var (context, absence) = engine is not null && compiled.Length > 0 ? SwapReady(engine, target, baseline) : (null, null);
             var swapped = context is null ? new Dictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>()
                 : await SwapAsync(engine!, workerRuns, session, target, context, compiled, batch).ConfigureAwait(false);
+            session.Progress(Routed(session, candidates, probed, swapped, absence));
             return await JoinAsync(engine, session, target, fast, artifact, candidates, probed, swapped, batch, total).ConfigureAwait(false);
         }
         finally

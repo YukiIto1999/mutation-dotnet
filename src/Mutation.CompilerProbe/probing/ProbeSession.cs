@@ -20,13 +20,15 @@ namespace Mutation.CompilerProbe;
 /// <param name="documents">source の絶対 path から文書への対応</param>
 /// <param name="admission">元の compilation の上の、csc と同じ analyzer と抑止器と診断の設定による検査</param>
 /// <param name="emitter">元の出力を再現できた出力の手順。再現できなければ不在</param>
+/// <param name="fidelity">元の出力を再現できない理由。再現できれば不在</param>
 internal sealed partial class ProbeSession(
     CSharpCompilation sources,
     GeneratorDriver? driver,
     CSharpCompilation original,
     IReadOnlyDictionary<string, ProbeDocument> documents,
     SourceAdmission admission,
-    ProbeEmitter? emitter
+    ProbeEmitter? emitter,
+    string? fidelity
 )
 {
     /// <summary>元の compilation の generator が生成した文書の path から text への対応</summary>
@@ -83,7 +85,7 @@ internal sealed partial class ProbeSession(
 
         if (emitter is null)
         {
-            return new ProbeResponse(null, Errors: [], Scope: scope, EmitFailure: "元の compilation の出力を再現できない");
+            return new ProbeResponse(null, Errors: [], Scope: scope, EmitFailure: fidelity);
         }
 
         var (emission, emitFailure) = emitter.Write(edited, emit, cancellation);
