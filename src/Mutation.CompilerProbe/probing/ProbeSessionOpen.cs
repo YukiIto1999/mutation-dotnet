@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -78,12 +79,25 @@ internal sealed partial class ProbeSession
     /// <remarks>
     /// 生成した source の path の基点は csc と同じく `/generatedfilesout` の directory で、無ければ出力の directory。
     /// path は pdb に埋め込む text と文書の表に入るので、違えば元の出力を再現できない。
-    /// csc が生成した text の checksum の算法を `/checksumalgorithm` で上書きする設定は公開されていないので倣えず、
-    /// 上書きで算法が変わる対象は元の出力の照合で一致せず、増分 build へ回る
+    /// csc は generator が足した text の checksum の算法を `/checksumalgorithm` で上書きする (既定は SHA-256、generator の既定は SHA-1)。
+    /// checksum は pdb の文書の表に入るので、同じく上書きする。上書きの設定は Roslyn の内部の設定なので、読み込んだ Roslyn に設定があるときに限って設定する。
+    /// 設定が無い Roslyn は、その Roslyn の csc も上書きしない
     /// </remarks>
-    private static GeneratorDriverOptions DriverOptions(CSharpCommandLineArguments parsed) =>
-        new(IncrementalGeneratorOutputKind.Host,
+    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
+        Justification = "csc が generator の実行に渡す内部の設定を、同じ Roslyn に同じ値で渡して csc の出力を再現する")]
+    private static GeneratorDriverOptions DriverOptions(CSharpCommandLineArguments parsed)
+    {
+        var options = new GeneratorDriverOptions(IncrementalGeneratorOutputKind.Host,
             baseDirectory: string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory) ? parsed.OutputDirectory : parsed.GeneratedFilesOutputDirectory);
+        if (typeof(GeneratorDriverOptions).GetProperty("ChecksumAlgorithm", BindingFlags.Instance | BindingFlags.NonPublic) is not { CanWrite: true } checksum)
+        {
+            return options;
+        }
+
+        object boxed = options;
+        checksum.SetValue(boxed, parsed.ChecksumAlgorithm);
+        return (GeneratorDriverOptions)boxed;
+    }
 
     /// <summary>csc と同じ符号化と checksum での source 一つの読み込み</summary>
     /// <remarks>csc と同じく、pdb に埋め込む source だけを埋め込める text として読む。そうでない text は pdb への出力で例外になる</remarks>

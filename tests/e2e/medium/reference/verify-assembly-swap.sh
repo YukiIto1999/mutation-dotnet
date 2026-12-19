@@ -4,6 +4,8 @@
 # 増分 build では参照用の形が変わらないので利用側の csc が省かれ、テストの起動は元の build の特定を使う
 # method の中の const は schemata が注入できず、参照用の assembly にも現れない
 # 対象は SDK の regex の generator の出力を持ち、csc はそれを常に pdb に埋め込むので、検査器の出力もそれを再現しないと差し替えられない
+# 対象は SHA-1 の checksum の text を足す generator の出力も持ち、csc はその算法を `/checksumalgorithm` (既定は SHA-256) で上書きするので、
+# 検査器もそれを再現しないと差し替えられない
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -13,6 +15,36 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 output=$(realpath -m "${1:-$scratch/out}")
 mkdir -p "$output"
+
+# 符号化だけを指定した text を足す generator。その text の checksum の算法は SHA-1 で、csc が上書きする
+mkdir -p "$scratch/Generator"
+cat > "$scratch/Generator/Generator.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis">
+      <HintPath>$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>
+EOF
+cat > "$scratch/Generator/MarkerGenerator.cs" <<'EOF'
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+[Generator]
+public sealed class MarkerGenerator : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.CompilationProvider, (output, _) =>
+            output.AddSource("Marker.g.cs", SourceText.From("internal static class Marker { public const int Value = 1; }", Encoding.UTF8)));
+}
+EOF
+dotnet build "$scratch/Generator/Generator.csproj" -c Debug --nologo -v:q > "$output/generator.log" 2>&1 || { tail -n 30 "$output/generator.log"; exit 1; }
 
 # 対象と利用側の fixture。$1 は置き場、$2 は対象 project に足す MSBuild の要素
 fixture() {
@@ -28,7 +60,9 @@ fixture() {
   </PropertyGroup>
 </Project>
 EOF
-  printf '<Project Sdk="Microsoft.NET.Sdk">%s</Project>\n' "$target_extra" > "$root/Target/Target.csproj"
+  cp "$scratch/Generator/bin/Debug/net10.0/Generator.dll" "$root/Target/"
+  printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Analyzer Include="Generator.dll" /></ItemGroup>%s</Project>\n' "$target_extra" \
+    > "$root/Target/Target.csproj"
   cat > "$root/Target/Rules.cs" <<'EOF'
 public static class Rules
 {
