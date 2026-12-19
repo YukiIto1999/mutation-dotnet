@@ -73,9 +73,6 @@ internal sealed class ReferenceCohort : IDisposable
     /// <summary>共有する元の名簿で検証した結果の識別子から元の名簿の位置への対応</summary>
     public IReadOnlyDictionary<string, int>? RosterPositions { get; init; }
 
-    /// <summary>members と同じ順の compiler の分岐の結果。分岐しなかった変異は不在か範囲外</summary>
-    public IReadOnlyList<CompilerBranch?> Branches { get; init; } = [];
-
     /// <summary>作業 directory の除去。保持を求めた入力では残す</summary>
     public void Dispose()
     {

@@ -9,9 +9,10 @@ internal static partial class SourceFallback
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
+    /// <param name="emitDirectory">受け入れた変異の assembly を書く directory。書かせなければ不在</param>
     /// <returns>変異の連番から検査器の結果への対応。基準経路が無いか取り消されていれば空</returns>
     private static async Task<IReadOnlyDictionary<MutantId, CompilerBranch>> ProbeAsync(
-        ReplayReference? engine, PipelineSession session, PreparedTarget target, IReadOnlyList<Mutant> candidates)
+        ReplayReference? engine, PipelineSession session, PreparedTarget target, IReadOnlyList<Mutant> candidates, string? emitDirectory)
     {
         var eligible = candidates.Where(mutant => !Excluded(session, mutant)).ToArray();
         if (engine is null || eligible.Length == 0 || session.Cancellation.IsCancellationRequested)
@@ -39,7 +40,7 @@ internal static partial class SourceFallback
 
         if (probeable.Count > 0 && target is { SubjectBinlog: { } binlog, Subject: { } sut })
         {
-            var branches = await engine.ProbeAsync(binlog, sut, probeable, null, Timeout(session), session.Cancellation).ConfigureAwait(false);
+            var branches = await engine.ProbeAsync(binlog, sut, probeable, emitDirectory, Timeout(session), session.Cancellation).ConfigureAwait(false);
             foreach (var (mutant, branch) in probeable.Zip(branches))
             {
                 results[mutant.Id] = branch;

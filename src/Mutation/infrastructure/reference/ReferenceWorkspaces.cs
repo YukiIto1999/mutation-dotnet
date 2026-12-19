@@ -134,7 +134,8 @@ public sealed class ReferenceWorkspaces : IReferenceWorkspaces
     {
         try
         {
-            File.Copy(Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document)), document, overwrite: true);
+            // 写し直しでなく内容を書き戻して更新時刻を進め、次の増分 build に戻した文書の再 compile を気づかせる
+            File.WriteAllBytes(document, File.ReadAllBytes(Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document))));
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

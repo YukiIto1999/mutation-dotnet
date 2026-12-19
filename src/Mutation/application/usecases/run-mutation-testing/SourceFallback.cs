@@ -6,9 +6,9 @@ namespace Mutation.Application;
 
 /// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
 /// <remarks>
-/// 先に、対象を compile した build の csc と同じ compiler の検査器で、作業領域を作らずに編集の compile の失敗を確かめる。
-/// 拒否を確定できなかった対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、
-/// 元の build の csc の分岐で拒否された候補を compile の失敗とし、残りの各候補は同じ作業領域を原本から写し直して判定する
+/// 先に、対象を compile した build の csc と同じ compiler の検査器で、作業領域を作らずに編集の compile の失敗を確かめ、受け入れた変異の assembly を書かせる。
+/// 参照用の形が元と同じ assembly は、配備済みのテスト出力の対象 assembly を差し替えて全テストを実行して判定する。
+/// 残った対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、各候補は同じ作業領域で編集を当てた増分 build で判定する
 /// </remarks>
 internal static partial class SourceFallback
 {
@@ -26,7 +26,16 @@ internal static partial class SourceFallback
         session.BuildElapsed * BuildMultiple is var scaled && scaled > MinimumTimeout ? scaled : MinimumTimeout;
 
     /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
-    public static async Task<TargetResult> CompleteAsync(ReplayReference? engine, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact)
+    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <param name="workerRuns">差し替えたテスト出力を実行する worker の起動</param>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="fast">単体検査前の対象結果</param>
+    /// <param name="artifact">高速経路の生成成果</param>
+    /// <param name="baseline">観測済みの元の全テスト。無ければ差し替えずに増分 build で判定する</param>
+    /// <returns>単体検査を合流した対象結果</returns>
+    public static async Task<TargetResult> CompleteAsync(
+        ReplayReference? engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact, BaselineProfile? baseline)
     {
         if (!artifact.RequiresSourceReplay)
         {
@@ -34,61 +43,30 @@ internal static partial class SourceFallback
         }
 
         var total = Stopwatch.StartNew();
-        var verdicts = new Dictionary<MutantId, MutantVerdict>(fast.Verdicts);
-        var rows = new Dictionary<MutantId, DetectionRow>(fast.Detections);
-        var tests = fast.Tests.ToList();
-        var timings = fast.MutantTimings.ToList();
-        var sourceIds = new HashSet<MutantId>();
-        var probeIds = new HashSet<MutantId>();
-        var evidence = new Dictionary<MutantId, string>();
         var batch = $"source/{Guid.NewGuid():N}";
-        var roster = new Dictionary<string, TestIndex>(StringComparer.Ordinal);
         Mutant[] candidates = artifact.CompileErrorIds.Count == 0 ? [.. artifact.SourceOnly]
             : [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
-        var probed = await ProbeAsync(engine, session, target, candidates).ConfigureAwait(false);
-        using var shared = Share(engine, session, target, candidates.Where(mutant => probed.GetValueOrDefault(mutant.Id) is not CompilerBranch.Rejected), batch, fast.Tests);
-        foreach (var mutant in candidates)
+        var emit = Path.Combine(session.Layout.WorkDirectory, "emit", Guid.NewGuid().ToString("N"));
+        try
         {
-            sourceIds.Add(mutant.Id);
-            if (probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Rejected rejected)
-            {
-                verdicts[mutant.Id] = new MutantVerdict.CompileError();
-                evidence[mutant.Id] = Relative(session, engine!.WriteProbe(Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture)).Output, mutant, rejected));
-                probeIds.Add(mutant.Id);
-                timings.Add(new MutantTiming(mutant.Id, 0, 0, true));
-                continue;
-            }
-
-            var start = Stopwatch.GetTimestamp();
-            var (verdict, judged) = await RunAsync(engine, shared, session, target, mutant, batch, fast.Tests).ConfigureAwait(false);
-            var observation = judged?.Observation;
-            verdicts[mutant.Id] = verdict;
-            if (judged is not null)
-            {
-                evidence[mutant.Id] = Relative(session, judged.ReportPath);
-            }
-            if (observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed)
-            {
-                var row = Evidence(observation, tests, roster, judged!.RosterPositions);
-                if (session.Request.Execution.DetectionMatrix && !row.IsComplete)
-                {
-                    verdicts[mutant.Id] = Unknown("単体変異で全テストの完了を観測できない");
-                }
-                rows[mutant.Id] = row;
-            }
-            timings.Add(new MutantTiming(mutant.Id, Stopwatch.GetElapsedTime(start).TotalMilliseconds, observation?.Mutated?.Results.Count ?? 0, true));
+            var probed = await ProbeAsync(engine, session, target, candidates, emit).ConfigureAwait(false);
+            var compiled = candidates
+                .Select(mutant => (Mutant: mutant, Assembly: probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Compiled { Output: { ReferenceUnchanged: true } output } ? output : null))
+                .Where(pair => pair.Assembly is not null)
+                .Select(pair => (pair.Mutant, pair.Assembly!))
+                .ToArray();
+            var context = engine is not null && compiled.Length > 0 ? SwapReady(engine, target, baseline) : null;
+            var swapped = context is null ? new Dictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>()
+                : await SwapAsync(engine!, workerRuns, session, target, context, compiled, batch).ConfigureAwait(false);
+            return await JoinAsync(engine, session, target, fast, artifact, candidates, probed, swapped, batch, total).ConfigureAwait(false);
         }
-
-        return fast with
+        finally
         {
-            Mutants = [.. fast.Mutants, .. artifact.SourceOnly], Verdicts = verdicts, Tests = tests, Detections = rows,
-            MutantTimings = timings, Timings = fast.Timings with { TestingMs = fast.Timings.TestingMs + total.Elapsed.TotalMilliseconds },
-            SourceMutantIds = sourceIds,
-            ProbeMutantIds = probeIds,
-            ProbeUnavailable = probed.Where(pair => pair.Value is CompilerBranch.Unavailable)
-                .ToDictionary(pair => pair.Key, pair => ((CompilerBranch.Unavailable)pair.Value).Reason),
-            SourceEvidence = evidence,
-        };
+            if (Directory.Exists(emit))
+            {
+                Directory.Delete(emit, recursive: true);
+            }
+        }
     }
 
     /// <summary>報告の置き場からの、区切りを `/` にした相対 path</summary>

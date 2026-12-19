@@ -28,6 +28,18 @@ public interface IWorkerRuns
         CancellationToken cancellation
     );
 
+    /// <summary>テスト出力の一式を、元の成果物の対照と同じ形の新規 worker で、全名簿を一括して一度走らせる</summary>
+    /// <remarks>
+    /// 単体の source の変異 assembly を差し替えたテスト出力の写しで使う。切替コードの無い assembly として読み込み、
+    /// 名簿の全テストを要求の順で一度ずつ実行した結果を、新規 process での native 実行と同じ記録の形で返す
+    /// </remarks>
+    /// <param name="launch">テスト出力の写しを指す起動情報</param>
+    /// <param name="ids">元の対照で全件成功した名簿</param>
+    /// <param name="budgetMs">実行時間予算。応答はこれに標準の猶予を足した上限まで待つ</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>終わり方とテストごとの結果</returns>
+    Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, IReadOnlyList<string> ids, double budgetMs, CancellationToken cancellation);
+
     /// <summary>変異計画の実行と判定の集計</summary>
     /// <remarks>取り消しの要求を受けたら、実行中の変異は結果を採らず、残りの変異には取りかからない。計画した全変異の判定を、確定できなかったものは未判定で返す</remarks>
     /// <param name="launch">worker の起動情報</param>

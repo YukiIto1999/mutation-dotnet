@@ -10,7 +10,6 @@ public sealed partial class ReplayReference
     /// 集約走行専用。単独の reference は変異ごとに元の build と元のテストをやり直す <see cref="ExecuteAsync"/> を使う。
     /// 候補の一覧は元の build の compile から、選んだ文書と演算子の和について一度だけ列挙し、
     /// 各変異の文書と演算子に絞ってから鍵の一意な一致を求める。元のテストは選べた候補があるときだけ全件を一度実行する。
-    /// 元のテストの後、選べた全ての変異について元の build の csc を分岐させる。
     /// 失敗した場合は作業 directory を消し、どの変異の判定も作らない
     /// </remarks>
     /// <param name="request">共有する元の build とテストの入力。鍵もテスト識別子も持たない</param>
@@ -56,12 +55,9 @@ public sealed partial class ReplayReference
                 : null;
             IReadOnlyDictionary<string, int>? positions = null;
             var problem = original is null ? null : BaselineProblem(tests, request.ObservedTests, baseline.Launch, original, null, out positions);
-            var branches = original is null || problem is not null
-                ? []
-                : await BranchAsync(layout, baseline, selected, request.Timeout, cancellation).ConfigureAwait(false);
             var cohort = new ReferenceCohort(workspaces, request, layout, projects, baseline, members, selected, original)
             {
-                OriginalProblem = problem, RosterPositions = positions, Branches = branches,
+                OriginalProblem = problem, RosterPositions = positions,
             };
             opened = cohort;
             return Result.Succeeded(cohort);
@@ -77,9 +73,9 @@ public sealed partial class ReplayReference
 
     /// <summary>候補群の一件の変異の判定と書き出し</summary>
     /// <remarks>
-    /// compiler の分岐が拒否した変異は、その拒否を compile の失敗とする。
-    /// それ以外は作業領域を原本から同じ絶対 path へ写し直し、文書の file と SHA-256 を確かめて編集を当て、元の build の binlog を対照に通常の SDK の build をし、新規 process でテストする。
-    /// 基準は候補群の元の build と元のテストの実行で、変異の間で bin・obj・テストの状態・判定を引き継がない
+    /// 元の build を済ませた作業領域の文書の file と SHA-256 を確かめて編集を当て、元の build の binlog を対照に増分の SDK の build をし、文書を原本の内容に書き戻してから新規 process でテストする。
+    /// 基準は候補群の元の build と元のテストの実行で、変異の間で source の編集・テストの状態・判定を引き継がない。
+    /// bin と obj は引き継ぐが、書き戻した文書の更新時刻が進むので次の build はそれを compile し直す
     /// </remarks>
     /// <param name="cohort">開いた候補群</param>
     /// <param name="index">候補群の変異の位置</param>
@@ -110,17 +106,11 @@ public sealed partial class ReplayReference
         {
             result = judgement.Recorded(baseline, null, null, problem);
         }
-        else if (cohort.Branches.ElementAtOrDefault(index) is CompilerBranch.Rejected rejected)
-        {
-            var failure = new ReferenceFailure(IReferenceBuilds.BranchStage, rejected.Detail);
-            result = judgement.Recorded(baseline, null, failure, new ReferenceVerdict.CompileError(rejected.Detail));
-        }
         else
         {
-            result = await MutateAsync(judgement, baseline, null, _ => { }, cancellation).ConfigureAwait(false);
+            result = await MutateAsync(judgement, baseline, null, _ => { }, incremental: true, cancellation).ConfigureAwait(false);
         }
 
-        result = result with { Branch = cohort.Branches.ElementAtOrDefault(index) };
         var path = reports.WriteResult(judgement.Request.Output, result);
         return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, RosterPositions = cohort.RosterPositions });
     }
