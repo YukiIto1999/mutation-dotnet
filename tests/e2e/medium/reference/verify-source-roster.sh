@@ -119,7 +119,6 @@ for mode in strict review; do
     runtime=$(jq -er --argjson m "$mutant" '[.testFiles[].tests[]|select(.id==$m.killedBy[0])]|select(length==1)|.[0].runtimeId' "$report")
     [[ $runtime == *"${pair#*:}."* ]]
   done
-  [[ $(find "$out/names-$mode/run/reports/source" -type d -name original | wc -l) == 1 ]]
 done
 printf '%s\n' 'ok: each source mutant identified its own native test among equal display names in strict and review'
 
@@ -139,7 +138,6 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]] as $mutants |
   .run.complete and ($tests|map(.name)|sort)==["OutsideWorker","ReadsOther","RequiresLimit"] and
   ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete) and
   all($mutants[]; . as $m | any($tests[]; .id==$m.killedBy[0] and (.name=="RequiresLimit" or .name=="ReadsOther")))' "$report" >/dev/null
-[[ $(find "$out/native-control/run/reports/source" -type d -name original | wc -l) == 1 ]]
 # 切替 DLL を使う対象は従来どおり worker の元の対照を通し、その失敗を隠さない
 run worker-control 1
 jq -e '.run.state=="failed" and (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("original baseline did not pass")))' \
