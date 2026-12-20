@@ -9,30 +9,29 @@ namespace Mutation.Infrastructure.Workers;
 /// <remarks>
 /// 新規 process には probe 上限を課さない。上限は共有 host で無限走行を早く打ち切るための推定で、新規 process では期限と対照の実行が時間切れを決める
 /// 判定は要求したテストの識別子の観測で裏付ける。裏付けの規則は RunEvidence が持つ。検出行列を求めない run は最初の失敗で打ち切る。対照の run は全テストの結果を求める
-/// テスト実行体の内部並列を考慮した隔離 process の同時起動上限は二つ
+/// 同時に走る隔離 process は lane ごとに一つと、先に起動した一つまで。テスト実行体が内部で並列に走っても lane 数より絞らない。重ねると一本ずつは遅くなるが、全体は早く終わる
 /// </remarks>
 /// <param name="launch">worker の起動情報</param>
 /// <param name="roster">連番順のテストの名簿</param>
 /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
 /// <param name="deadlines">run 応答を待つ上限の決め方</param>
+/// <param name="lanes">隔離の計画を同時に消化する lane の数</param>
 public sealed partial class IsolationRuns(
     WorkerLaunchPlan launch,
     TestRoster roster,
     bool detectionMatrix,
-    RunDeadlines deadlines
+    RunDeadlines deadlines,
+    int lanes
 ) : IDisposable
 {
-    // 隔離 process はテスト実行体が内部で全並列に走るため、lane 数のまま重ねると CPU を奪い合う
-    private const int ConcurrentIsolations = 2;
-
     /// <summary>どの変異にも当たらない連番。活性化する変異のない対照の run が指す</summary>
     private const int NoMutant = -1;
 
     /// <summary>probe 上限を課さないことを切替クラスへ伝える値。既に設定された環境変数も上書きする</summary>
     private static readonly string Unlimited = long.MaxValue.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>隔離実行の同時本数の絞り</summary>
-    private readonly SemaphoreSlim gate = new(ConcurrentIsolations, ConcurrentIsolations);
+    /// <summary>隔離実行の同時本数の絞り。lane ごとの実行と、先に起動する一つの枠</summary>
+    private readonly SemaphoreSlim gate = new(lanes + 1, lanes + 1);
 
     /// <summary>実測したメモリによる起動の待たせ</summary>
     private readonly MemoryAdmission admission = new();

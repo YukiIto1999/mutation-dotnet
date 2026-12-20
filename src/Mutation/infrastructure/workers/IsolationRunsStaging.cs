@@ -8,7 +8,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>次の隔離実行の worker を前の実行の間に起動して初期化しておく段取り</summary>
 /// <remarks>
 /// 新規 process の起動、assembly の読み込み、テストの発見を前の変異のテストと重ねる。次の変異のテストは前の実行が終わるまで走らせない
-/// 先に起動した worker は同時本数とメモリの枠を一つ占める。枠が空いていなければ先に起動しない
+/// 先に起動した worker は同時本数とメモリの枠を一つ占める。枠が空いていなければ先に起動しない。lane が一つのときだけ先に起動する
 /// </remarks>
 public sealed partial class IsolationRuns
 {

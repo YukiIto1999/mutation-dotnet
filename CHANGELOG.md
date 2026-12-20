@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Isolated mutant processes are no longer capped at two at a time: each lane of `--concurrency` or `--strict-concurrency` runs its own. Each process runs slower when they overlap, but the run finishes sooner. On a 24-core machine, a target with 725 tests and 178 isolated mutants took 14% less testing time with four lanes than four lanes under the old cap, and 19% less with eight, with the same verdicts.
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
