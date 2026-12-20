@@ -12,6 +12,7 @@ public sealed partial class ReferenceBuilds
         CscInvocation sut,
         IReadOnlyList<Mutant> mutants,
         string? emitDirectory,
+        Action probed,
         TimeSpan timeout,
         CancellationToken cancellation
     )
@@ -44,6 +45,7 @@ public sealed partial class ReferenceBuilds
         {
             var emit = emitDirectory is null ? null : Path.Combine(emitDirectory, mutants[i].Id.Value.ToString(CultureInfo.InvariantCulture));
             results[i] = await ProbeAsync(client, site, mutants[i], emit, timeout, cancellation).ConfigureAwait(false);
+            probed();
         }
 
         return results;

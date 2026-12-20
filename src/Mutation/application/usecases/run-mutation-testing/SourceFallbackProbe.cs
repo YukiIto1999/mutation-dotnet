@@ -40,7 +40,8 @@ internal static partial class SourceFallback
 
         if (probeable.Count > 0 && target is { SubjectBinlog: { } binlog, Subject: { } sut })
         {
-            var branches = await engine.ProbeAsync(binlog, sut, probeable, emitDirectory, Timeout(session), session.Cancellation).ConfigureAwait(false);
+            var progress = new StageProgress(session, probeable.Count, (done, total) => new RunProgress.SourceProbed(done, total));
+            var branches = await engine.ProbeAsync(binlog, sut, probeable, emitDirectory, progress.Step, Timeout(session), session.Cancellation).ConfigureAwait(false);
             foreach (var (mutant, branch) in probeable.Zip(branches))
             {
                 results[mutant.Id] = branch;

@@ -57,11 +57,12 @@ public interface IReferenceBuilds
     /// <param name="sut">対象の csc の呼出し</param>
     /// <param name="mutants">source の編集で表せる変異</param>
     /// <param name="emitDirectory">受け入れた変異の assembly を、変異の連番の名前の下位 directory に書く directory。書かせなければ不在</param>
+    /// <param name="probed">検査器が変異一件を調べ終えるたびに呼ぶ通知先。検査器を使えず全件を同じ理由で確定できないときは呼ばない</param>
     /// <param name="timeout">検査器の応答一つを待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>mutants と同じ順の、拒否、受け入れ、確定できない理由のいずれか</returns>
     Task<IReadOnlyList<CompilerBranch>> ProbeAsync(
-        string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, TimeSpan timeout, CancellationToken cancellation);
+        string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation);
 
     /// <summary>csc の後で対象の中間 assembly を書き換えうる task の検出</summary>
     /// <remarks>

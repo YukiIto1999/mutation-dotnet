@@ -70,6 +70,28 @@ internal static partial class SourceFallback
         }
     }
 
+    /// <summary>単体検査の一つの段の、終えた件数の進行の通知。総数の 20 分の 1 ごとと最後の一件で伝える</summary>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="total">この段で扱う候補の件数</param>
+    /// <param name="describe">終えた件数と総数からの出来事</param>
+    private sealed class StageProgress(PipelineSession session, int total, Func<int, int, RunProgress> describe)
+    {
+        /// <summary>進行を通知する間隔</summary>
+        private readonly int reportEvery = Math.Max(1, total / 20);
+        /// <summary>終えた件数</summary>
+        private int done;
+
+        /// <summary>一件を終えたことの加算と、区切りでの通知</summary>
+        public void Step()
+        {
+            var count = Interlocked.Increment(ref done);
+            if (count % reportEvery == 0 || count == total)
+            {
+                session.Progress(describe(count, total));
+            }
+        }
+    }
+
     /// <summary>報告の置き場からの、区切りを `/` にした相対 path</summary>
     private static string Relative(PipelineSession session, string path) =>
         Path.GetRelativePath(session.Layout.ReportsDirectory, path).Replace(Path.DirectorySeparatorChar, '/');

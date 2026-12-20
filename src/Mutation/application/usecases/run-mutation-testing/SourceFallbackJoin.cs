@@ -24,8 +24,9 @@ internal static partial class SourceFallback
         string batch, Stopwatch total)
     {
         var join = new SourceJoin(session, fast);
-        using var shared = Share(engine, session, target,
-            candidates.Where(mutant => probed.GetValueOrDefault(mutant.Id) is not CompilerBranch.Rejected && !swapped.ContainsKey(mutant.Id)), batch, fast.Tests);
+        var rebuilding = candidates.Where(mutant => probed.GetValueOrDefault(mutant.Id) is not CompilerBranch.Rejected && !swapped.ContainsKey(mutant.Id)).ToArray();
+        var progress = new StageProgress(session, rebuilding.Length, (done, all) => new RunProgress.SourceRebuilt(done, all));
+        using var shared = Share(engine, session, target, rebuilding, batch, fast.Tests);
         foreach (var mutant in candidates)
         {
             join.SourceIds.Add(mutant.Id);
@@ -49,6 +50,7 @@ internal static partial class SourceFallback
                 var row = observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed ? Evidence(observation, join.Tests, join.Roster, judged!.RosterPositions) : null;
                 join.Observed(mutant.Id, verdict, judged?.ReportPath, row, "単体変異で全テストの完了を観測できない");
                 join.Timings.Add(new MutantTiming(mutant.Id, Stopwatch.GetElapsedTime(start).TotalMilliseconds, observation?.Mutated?.Results.Count ?? 0, true));
+                progress.Step();
             }
         }
 

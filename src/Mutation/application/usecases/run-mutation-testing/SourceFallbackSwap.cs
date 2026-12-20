@@ -73,6 +73,7 @@ internal static partial class SourceFallback
         (Mutant Mutant, CompiledAssembly Assembly)[] swappable, string batch)
     {
         var results = new ConcurrentDictionary<MutantId, (MutantVerdict, string, DetectionRow?)>();
+        var progress = new StageProgress(session, swappable.Length, (done, total) => new RunProgress.SourceSwapped(done, total));
         var root = Path.Combine(session.Layout.WorkDirectory, "swap", Guid.NewGuid().ToString("N"));
         var lanes = new ConcurrentBag<string>();
         try
@@ -96,6 +97,7 @@ internal static partial class SourceFallback
                 {
                     results[item.Mutant.Id] = await SwapOneAsync(engine, workerRuns, session, target, context, lane, item.Mutant, item.Assembly, batch)
                         .ConfigureAwait(false);
+                    progress.Step();
                 }
                 finally
                 {
