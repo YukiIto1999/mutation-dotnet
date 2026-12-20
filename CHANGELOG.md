@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `run` reports progress through the source stages: the compiler probe, assembly swaps and incremental builds each print `N/M` lines every twentieth of their candidates and on the last one. The probe checks candidates one at a time and can run for an hour on a large target with no other output.
 
+### Changed
+
+- A mutant whose worker exits without answering — for example a stack overflow from infinite recursion that takes down the test host — is no longer left `Pending` as a runner failure. A shared-worker exit is retried in a fresh process; if that also exits, the unmutated tests run once in a fresh process, and when they all pass, the tests are run under the mutant in halves, each in a fresh process, narrowing to the half that exits until one test remains. The mutant is `Killed` by that test. It stays `Pending` when the unmutated run fails, when neither half exits (the exit needs tests from both halves or does not recur), or when a single requested test does not exit again on a second run. Detection-matrix rows record the narrowed test as the only failure and the others as not run.
+
 ### Fixed
 
 - Negating a type pattern on a nested type (`x is Outer.Nested` to `x is not Outer.Nested`) no longer fails to render the source edit, which left the mutant `Pending`. The negated pattern is reparsed, so `Outer.Nested` keeps the meaning the compiler gives it in that position.

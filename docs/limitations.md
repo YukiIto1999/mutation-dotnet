@@ -92,11 +92,13 @@ README の制約事項に加えて、source から確かめられるものを置
   実行全体を包む期限は持たず、外側の期限は SIGTERM などの信号で与える。
   SDK build の途中では、起動した build のプロセスツリーを終了して中断を報告する。候補列挙と単体編集の診断は取消要求を確認する。すでに始まった一括 emit が即座に停止することは保証しない。
   所在は `Mutation/infrastructure/msbuild/BuildExecution.cs`、`Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
-- worker の異常終了だけでは変異が原因か環境の障害かを識別できないため、失敗したテストの記録がない場合は未判定にする。
+- worker が応答を返さず終了した変異は、変異のない対照の実行が全テストを成功させ、変異の下でテスト列を半分ずつ走らせて落とすテストを一件に絞れた場合だけ検出に数え、それ以外は未判定にする。
+  二つ以上のテストが揃って初めて落ちる変異と、落ちたり落ちなかったりする変異は、変異が原因でも未判定になる。
+  絞る間に環境の障害で落ちた場合は、検出と区別できない。
   期限切れだけは、競合による遅れと区別して未判定にする。
   対照の実行が予算に収まり、再実行も期限を超えた場合に限って、期限切れを検出に数える。
   競合が一時で、対照の実行が収まった後に再び遅れた場合は、検出と区別できない。
-  所在は `Mutation/infrastructure/workers/VerdictInterpretation.cs`、`TimeoutAdjudication.cs` と `Mutation/domain/aggregates/run-result/TargetResult.cs` である。
+  所在は `Mutation/infrastructure/workers/VerdictInterpretation.cs`、`TimeoutAdjudication.cs`、`CrashAdjudication.cs` と `Mutation/domain/aggregates/run-result/TargetResult.cs` である。
 - `--exclude-static` が外す変異は、static 初期化でしか実行されない変異より広い。
   構文上 static の文脈にある変異は、通常の被覆テストがあっても外す。
   所在は `Mutation/domain/services/MutantScheduler.cs` の `Plan` である。

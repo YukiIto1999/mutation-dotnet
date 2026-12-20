@@ -223,12 +223,12 @@ probe を通らないループと、例外を握り潰す包括的な catch は�
 
 判定は `infrastructure/workers/VerdictInterpretation.cs` が決める。
 `Killed` の根拠は、元の対照を通ったテストの識別可能な失敗である。runner の非ゼロ終了だけでは検出にならない。`Survived` の根拠は有効な変異に対する要求テストの完了であり、空の名簿や不足した応答は根拠にしない。
-期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。
+期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。ただし応答を返さず終了した worker は、下の確かめで落とすテストを一件に絞れれば検出にする。
 この未判定は検出にも未検出にも数えず、`Pending` として報告し、`unjudgedBy.runnerFailure` に数える。
 取り消しを受けた後の結果は、どの場合も採らない。
 期限切れで止めた worker は、終了済みでも `Killed` でなく `TimedOut` として扱う(`WorkerExchange.DeadlineExpired`)。
 共有 worker の probe 上限に達しても時間超過とは数えず、新しい process で判定し直す。
-worker の異常終了や端末出力だけから検出テストを推定しない。
+端末出力から検出テストを推定しない。worker の異常終了は、落とすテストを実行し直して特定する。
 報告では `killedBy` が runner の識別子を持ち、`testFiles` が表示名との対応を持つ。
 `tests/Mutation.Tests/verifying/VerdictInterpretationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs` が固定する。
 
@@ -241,6 +241,16 @@ Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過を�
 費用は、期限を超えた変異ごとの新規 process 二本と再実行一回である。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
 競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
+
+run の応答を返さず終了した worker は、無限再帰の stack overflow のように変異が test host ごと落とした疑いがあるので、`CrashAdjudication.cs` が確かめる。
+共有 worker で落ちた変異は、process 内に残った状態が落とした疑いもあるので、まず新規 process で走らせ直し、そこでも落ちたときに確かめる。
+変異のない同じテスト列を新規 process で走らせる対照の実行が全テストを成功させなければ、環境の失敗として `RunnerFailure` の未判定にする。
+成功すれば、変異の下でテスト列を半分ずつ新規 process で走らせて落ちる側へ絞り、一件まで絞れたらそのテストの `Killed` にする。部分の実行が失敗したテストを示せば、その検出を採る。
+どちらの半分も落ちなければ、テストの組み合わせか実行ごとに変わる原因なので `RunnerFailure` の未判定にする。最初から一件のテスト列は、もう一度走らせて落ちたときだけ検出にする。
+検出行列の行は、絞ったテストだけを失敗、他を未実行とする。
+費用は、落ちた変異ごとの対照の実行一本と、テスト数の二を底とする対数の倍ほどの部分の実行である。
+PIT は実行中に JVM が落ちた変異を `MEMORY_ERROR` や `RUN_ERROR` として検出に数えるが、落とすテストを特定せず、環境の障害による終了とも区別しない。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorCrashFacts.cs` が固定する。
 
 ## 取り消し
 

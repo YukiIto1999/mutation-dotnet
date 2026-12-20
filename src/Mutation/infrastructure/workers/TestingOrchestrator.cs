@@ -30,6 +30,9 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>期限を超えた変異の、検出か競合による遅れかの確かめ</summary>
     private readonly TimeoutAdjudication adjudication;
 
+    /// <summary>run の応答を返さず終了した変異の、検出かの確かめ</summary>
+    private readonly CrashAdjudication crashes;
+
     /// <summary>分配に要る情報を束ねる構築</summary>
     /// <param name="launch">worker の起動情報</param>
     /// <param name="roster">連番順のテストの名簿</param>
@@ -51,6 +54,7 @@ public sealed partial class TestingOrchestrator : IDisposable
         this.deadlines = deadlines;
         isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines);
         adjudication = new TimeoutAdjudication(isolationRuns, roster, detectionMatrix);
+        crashes = new CrashAdjudication(isolationRuns, roster, detectionMatrix);
     }
 
     /// <inheritdoc />

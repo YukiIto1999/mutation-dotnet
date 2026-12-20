@@ -53,6 +53,30 @@ public sealed partial class IsolationRuns(
             : Outcome(plan, attempt, order, request.TestIds);
     }
 
+    /// <summary>変異を活性化した新規 process で、隔離側のテスト列の一部だけを走らせる実行。最初の失敗で打ち切る</summary>
+    /// <remarks>worker の異常終了を引き起こすテストへ絞るための実行で、検出行列の行は残さない</remarks>
+    /// <param name="plan">変異計画。その隔離側の予算を使う</param>
+    /// <param name="tests">走らせる、隔離側のテスト列の一部</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>部分のテスト列での確定結果と、worker が応答せず終了したかの記録</returns>
+    public async Task<IsolationOutcome> RunSubsetAsync(MutantPlan plan, IReadOnlyList<TestIndex> tests, CancellationToken cancellation)
+    {
+        var request = Request(plan.MutantId.Value, tests, allFailures: false);
+        var attempt = await AttemptAsync(request, plan.Execution.IsolatedSlice.BudgetMs, null, cancellation).ConfigureAwait(false);
+        if (attempt is null)
+        {
+            return new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, null);
+        }
+
+        if (attempt.InitFailure is { } initFailure)
+        {
+            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, null);
+        }
+
+        var verdict = RunEvidence.Judge(attempt.Exchange, attempt.WorkerExited, new RunExpectation(request.TestIds, false, false));
+        return new IsolationOutcome(verdict, Executed(attempt.Exchange), attempt.TotalMs, null, attempt.Exchange.DeadlineExpired, Crashed(attempt));
+    }
+
     /// <summary>変異のない同じテスト列を新規 process で走らせる対照の実行。今の機が予算に収まるかを測る</summary>
     /// <remarks>
     /// 途中で打ち切らず全テストを走らせ、所要時間を実行全体の長さにする
@@ -166,19 +190,27 @@ public sealed partial class IsolationRuns(
         }
 
         var exchange = attempt.Exchange;
-
-        var executed = exchange.Response is WorkerResponse.RunCompleted completed
-            ? completed.ExecutedTests ?? completed.CompletedTestIds?.Count ?? 0
-            : exchange.Interrupted?.Count ?? 0;
         var verdict = RunEvidence.Judge(exchange, attempt.WorkerExited, new RunExpectation(requested, detectionMatrix, plan.NoCoverageIfUnreached));
         return new IsolationOutcome(
             verdict,
-            executed,
+            Executed(exchange),
             attempt.TotalMs,
             exchange.Interrupted?.Row(order, roster) ?? Row(order, verdict is MutantVerdict.Unjudged ? null : exchange.Response),
-            exchange.DeadlineExpired
+            exchange.DeadlineExpired,
+            Crashed(attempt)
         );
     }
+
+    /// <summary>実行を始めたテスト数。最終応答が無ければ受理済みの途中結果の数</summary>
+    private static int Executed(WorkerExchange exchange) =>
+        exchange.Response is WorkerResponse.RunCompleted completed
+            ? completed.ExecutedTests ?? completed.CompletedTestIds?.Count ?? 0
+            : exchange.Interrupted?.Count ?? 0;
+
+    /// <summary>開いた worker が、期限内に証跡の失敗なく run の応答を返さないまま終了したか</summary>
+    /// <remarks>取り消しで止めた worker もこの形になるので、取り消しの有無は呼び出し側が見る</remarks>
+    private static bool Crashed(Attempt attempt) =>
+        attempt is { InitFailure: null, WorkerExited: true, Exchange: { Response: null, DeadlineExpired: false, EvidenceFailure: null } };
 
     /// <summary>全件を要求したときは変異をロードした後の追加のテストも見逃さない指示の構築</summary>
     private WorkerRequest.Run Request(int mutantId, IReadOnlyList<TestIndex> order, bool allFailures) =>
