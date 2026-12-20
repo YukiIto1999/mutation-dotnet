@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Mutation.Application;
 using Mutation.Domain;
@@ -30,6 +31,10 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Workspaces.Prepared).IsEqualTo(0);
         await Assert.That(stage.Builds.Built).IsEqualTo(0);
         await Assert.That(stage.Runs.Seen).IsEquivalentTo([("kill", "kill-pdb"), ("survive", (string?)null)]);
+        await Assert.That(stage.Progress).IsEquivalentTo(new RunProgress[]
+        {
+            new RunProgress.SourceProbed(1, 2), new RunProgress.SourceProbed(2, 2), new RunProgress.SourceSwapped(1, 2), new RunProgress.SourceSwapped(2, 2),
+        });
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.dll"))).IsEqualTo("original");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.pdb"))).IsEqualTo("original-pdb");
     }
@@ -50,6 +55,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         await Assert.That(stage.Runs.Seen).IsEmpty();
         await Assert.That(stage.Workspaces.Prepared).IsEqualTo(1);
+        await Assert.That(stage.Progress).IsEquivalentTo(new RunProgress[] { new RunProgress.SourceProbed(1, 1), new RunProgress.SourceRebuilt(1, 1) });
         await Assert.That(result.Verdicts[new MutantId(1)])
             .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure($"{Workspaces.Stage}: {Workspaces.Detail}")));
     }
@@ -114,6 +120,9 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>差し替えたテスト出力を実行する worker の代役</summary>
         public Runs Runs { get; } = new();
 
+        /// <summary>単体検査の段の進行の出来事。振り分けの一行は除く</summary>
+        public ConcurrentQueue<RunProgress> Progress { get; } = new();
+
         /// <summary>全変異を単体ソースの候補とした対象の単体検査</summary>
         public Task<TargetResult> CompleteAsync()
         {
@@ -124,7 +133,13 @@ public sealed partial class SourceFallbackSwapFacts
             var projects = new TargetProjects(Path.Combine(root, "Target.csproj"), Path.Combine(root, "Tests.csproj"), "Debug");
             var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, Path.Combine(root, "out"), false);
             var session = new PipelineSession(request, new RunLayout(Path.Combine(root, "out"), request.Selection), new WorkerHost("dotnet", "worker.dll"),
-                _ => { }, new PhaseClock(), CancellationToken.None);
+                progress =>
+                {
+                    if (progress is not RunProgress.SourceRouted)
+                    {
+                        Progress.Enqueue(progress);
+                    }
+                }, new PhaseClock(), CancellationToken.None);
             var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
             {
                 Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),
@@ -162,10 +177,11 @@ public sealed partial class SourceFallbackSwapFacts
         }
 
         public Task<IReadOnlyList<CompilerBranch>> ProbeAsync(
-            string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, TimeSpan timeout, CancellationToken cancellation)
+            string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation)
         {
             var branches = mutants.Select(mutant =>
             {
+                probed();
                 var (assembly, symbols) = emitted[mutant.Id.Value - 1];
                 var directory = Directory.CreateDirectory(Path.Combine(emitDirectory!, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
                 File.WriteAllText(Path.Combine(directory, "Target.dll"), assembly);

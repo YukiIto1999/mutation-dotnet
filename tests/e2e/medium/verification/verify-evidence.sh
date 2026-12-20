@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Public CLI verdicts for a failing original, an unreported process exit and a real assertion.
+# Public CLI verdicts for a failing original, a process exit narrowed to the test that causes it and a real assertion.
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cli=${MUTATION_CLI_DLL:-"$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"}
@@ -63,8 +63,8 @@ for scenario in normal review original-fail crash; do
       jq -e '.run.state == "failed" and (.files | length) == 0 and any(.run.failureReasons[]; contains("original baseline"))' "$report" >/dev/null
       ;;
     crash)
-      test "$status" = 3
-      jq -e '.run.state == "unjudged" and .run.unjudgedBy.runnerFailure == 1 and ([.files[].mutants[] | [.location.start.line,.status]] | sort == [[2,"Pending"],[3,"Survived"],[4,"Killed"],[5,"NoCoverage"]])' "$report" >/dev/null
+      test "$status" = 0
+      jq -e '([.testFiles[].tests[]] | INDEX(.id)) as $tests | .run.complete and .run.unjudgedBy.runnerFailure == 0 and ([.files[].mutants[] | [.location.start.line,.status]] | sort == [[2,"Killed"],[3,"Survived"],[4,"Killed"],[5,"NoCoverage"]]) and ([.files[].mutants[] | select(.location.start.line == 2) | [.killedBy[] | $tests[.].name]] == [["Suite.A"]])' "$report" >/dev/null
       ;;
   esac
   evidence="$out/reports/$(jq -er .run.evidencePath "$report")"

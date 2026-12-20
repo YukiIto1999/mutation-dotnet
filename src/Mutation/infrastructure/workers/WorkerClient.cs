@@ -13,6 +13,9 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
 
+    /// <summary>応答 pipe が閉じた後に、worker の終了の通知を待つ上限</summary>
+    private static readonly TimeSpan ExitAfterClosedPipe = TimeSpan.FromSeconds(5);
+
     /// <summary>worker の process</summary>
     private readonly Process process;
 
@@ -190,6 +193,10 @@ public sealed partial class WorkerClient : IDisposable
                 {
                     await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
                 }
+                else
+                {
+                    await AwaitExitAfterClosedPipeAsync().ConfigureAwait(false);
+                }
             }
             catch (TimeoutException) when (line is not null)
             {
@@ -212,6 +219,23 @@ public sealed partial class WorkerClient : IDisposable
         }
 
         return new WorkerExchange(response, output.Take(), DeadlineExpired: expired);
+    }
+
+    /// <summary>応答 pipe が閉じた worker の終了を、短い上限まで待つ</summary>
+    /// <remarks>
+    /// pipe の終端は process の消滅と同時に届くが、終了の通知はその後に届くことがあり、すぐに見ると終了前と区別できない。
+    /// 上限を過ぎても終了していなければ、終了の観測が無いまま進む
+    /// </remarks>
+    private async Task AwaitExitAfterClosedPipeAsync()
+    {
+        try
+        {
+            await process.WaitForExitAsync(CancellationToken.None).WaitAsync(ExitAfterClosedPipe).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // 終了を観測できなかったことは HasExited が偽のまま伝える
+        }
     }
 
     /// <summary>応答を中断した原因を示す証跡の値</summary>
