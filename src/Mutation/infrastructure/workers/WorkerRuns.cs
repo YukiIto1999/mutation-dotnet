@@ -131,8 +131,8 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         launch = WithPipes(launch, pipes);
-        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard) { Walk = baseline.Walk };
-        return await orchestrator.ExecuteAsync(plans, concurrency, control).ConfigureAwait(false);
+        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard, concurrency) { Walk = baseline.Walk };
+        return await orchestrator.ExecuteAsync(plans, control).ConfigureAwait(false);
     }
 
     /// <summary>指定のある場合だけ子 worker の起動に渡す MTP の通信先</summary>

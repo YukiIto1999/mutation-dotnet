@@ -33,18 +33,23 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>run の応答を返さず終了した変異の、検出かの確かめ</summary>
     private readonly CrashAdjudication crashes;
 
+    /// <summary>同時に走らせる worker 数</summary>
+    private readonly int lanes;
+
     /// <summary>分配に要る情報を束ねる構築</summary>
     /// <param name="launch">worker の起動情報</param>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="progress">進行を伝える通知先</param>
     /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
     /// <param name="deadlines">run 応答を待つ上限の決め方</param>
+    /// <param name="concurrency">同時に走らせる worker 数。1 未満は 1 にする</param>
     public TestingOrchestrator(
         WorkerLaunchPlan launch,
         TestRoster roster,
         Action<RunProgress> progress,
         bool detectionMatrix,
-        RunDeadlines deadlines
+        RunDeadlines deadlines,
+        int concurrency
     )
     {
         this.launch = launch;
@@ -52,7 +57,8 @@ public sealed partial class TestingOrchestrator : IDisposable
         this.progress = progress;
         this.detectionMatrix = detectionMatrix;
         this.deadlines = deadlines;
-        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines);
+        lanes = Math.Max(1, concurrency);
+        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines, lanes);
         adjudication = new TimeoutAdjudication(isolationRuns, roster, detectionMatrix);
         crashes = new CrashAdjudication(isolationRuns, roster, detectionMatrix);
     }
@@ -63,12 +69,10 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>全計画の実行と、この呼び出し分に閉じた判定の集計</summary>
     /// <remarks>取り消しの要求を受けたら、実行中の変異は結果を採らず、残りの変異には取りかからない</remarks>
     /// <param name="plans">実行する変異計画の列</param>
-    /// <param name="concurrency">同時に走らせる worker 数</param>
     /// <param name="control">判定が確定するたびの通知先と取り消しの要求</param>
     /// <returns>変異ごとの判定と実行の記録。判定を確定できなかった変異は未判定</returns>
     public async Task<OrchestrationResult> ExecuteAsync(
         IReadOnlyList<MutantPlan> plans,
-        int concurrency,
         ExecutionControl control
     )
     {
@@ -76,19 +80,19 @@ public sealed partial class TestingOrchestrator : IDisposable
         var shared = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is not (MutantExecution.Isolated or MutantExecution.Certified)));
         var isolated = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is MutantExecution.Isolated));
         var tally = new RunTally(plans.Count, progress, control.Settled);
-        progress(new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, Math.Max(1, concurrency)));
-        var staging = Math.Max(1, concurrency) == 1;
+        progress(new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, lanes));
+        var staging = lanes == 1;
         if (staging && isolated.TryPeek(out var first))
         {
             isolationRuns.Prepare(first, control.Cancellation);
         }
 
-        await WalkAsync(certified, isolated, tally, Math.Max(1, concurrency), control.Cancellation).ConfigureAwait(false);
-        var lanes = Enumerable
-            .Range(0, Math.Max(1, concurrency))
+        await WalkAsync(certified, isolated, tally, lanes, control.Cancellation).ConfigureAwait(false);
+        var running = Enumerable
+            .Range(0, lanes)
             .Select(_ => Task.Run(() => LaneAsync(shared, isolated, staging, tally, control.Cancellation), CancellationToken.None))
             .ToArray();
-        await Task.WhenAll(lanes).ConfigureAwait(false);
+        await Task.WhenAll(running).ConfigureAwait(false);
         await isolationRuns.DiscardStagedAsync().ConfigureAwait(false);
         tally.AbandonAll([.. shared, .. isolated]);
         return tally.Result();
