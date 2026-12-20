@@ -70,7 +70,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--framework TFMS` | テスト project の TFM を `,` 区切りで指定する。複数 TFM を持つテスト project では必須。コンパイルは絞るが、SDK の restore 対象は変えない |
 | `--mode strict\|review` | 既定の `strict` は二つの対照の後、テストか test class の単位で直列の対照と証明付きの共有実行を行い、証明できない変異は新規プロセスで全テストを実行。`review` は被覆による選択、ホストの共有と過去の判定の再利用を許す |
 | `--prior-killers-first` | `review` 専用。順序によらず独立に実行できるテストで、前回の検出テストを先に試す |
-| `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。より大きな値を指定しても、変異ごとの隔離プロセスは同時に最大2件 |
+| `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N 件 |
 | `--strict-concurrency N` | `strict` 専用。同時に検査する変異の数 (既定 1)。テストが固定のファイル・ポート・DB を共有しない場合に限って上げる。engine はこれを確かめない |
 | `--configuration NAME` | build 構成。既定 Debug |
 | `--mutate GLOBS` | 変異対象の glob。project directory 相対、`!` で除外、`,` 区切り |
