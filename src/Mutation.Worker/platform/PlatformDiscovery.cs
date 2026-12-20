@@ -153,7 +153,7 @@ public static class PlatformDiscovery
 
             var uid = node.TryGetProperty("uid", out var uidElement) ? uidElement.GetString() ?? "" : "";
             var name = node.TryGetProperty("display-name", out var displayName) ? displayName.GetString() ?? "" : "";
-            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node), Method = MethodOf(node) });
+            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node), Method = MethodOf(node), Traits = TraitsOf(node) });
         }
     }
 
@@ -168,6 +168,21 @@ public static class PlatformDiscovery
         return node.TryGetProperty("location.namespace", out var space) && space.ValueKind == JsonValueKind.String && space.GetString() is { Length: > 0 } prefix
             ? $"{prefix}.{name}"
             : name;
+    }
+
+    /// <summary>node の trait の key と value の組。実行体は `traits` を key 一つの object の配列で報告し、value のない trait の value は空文字列になる</summary>
+    private static KeyValuePair<string, string>[] TraitsOf(JsonElement node)
+    {
+        if (!node.TryGetProperty("traits", out var traits) || traits.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return traits.EnumerateArray()
+            .Where(trait => trait.ValueKind == JsonValueKind.Object)
+            .SelectMany(trait => trait.EnumerateObject())
+            .Select(pair => KeyValuePair.Create(pair.Name, pair.Value.ValueKind == JsonValueKind.String ? pair.Value.GetString() ?? "" : pair.Value.GetRawText()))
+            .ToArray();
     }
 
     /// <summary>node の test method の名前。引数の型の並びは除く。実行体が位置を報告しなければ不在</summary>
@@ -193,4 +208,7 @@ public sealed record DiscoveredTest(string Uid, string DisplayName)
 
     /// <summary>テストの method の名前。実行体が位置を報告しなければ不在</summary>
     public string? Method { get; init; }
+
+    /// <summary>実行体が報告したテストの trait の key と value の組</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Traits { get; init; } = [];
 }

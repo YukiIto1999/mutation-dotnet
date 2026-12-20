@@ -37,7 +37,11 @@ public abstract record WorkerResponse
 
     /// <summary>discover に応える全テストの列挙</summary>
     /// <param name="TestIds">全テストの一意識別子の列</param>
-    public sealed record Discovered(IReadOnlyList<string> TestIds) : WorkerResponse;
+    public sealed record Discovered(IReadOnlyList<string> TestIds) : WorkerResponse
+    {
+        /// <summary>trait の除外の条件に一致して名簿から除いたテストの件数</summary>
+        public int Excluded { get; init; }
+    }
 
     /// <summary>baseline に応える被覆収集の結果</summary>
     /// <param name="Tests">観測した全テストの結果</param>

@@ -109,7 +109,7 @@ internal static partial class SourceFallback
         var request = new ReferenceRequest(target.Request, [], null, output, null, [], Timeout(session), false)
         {
             DiagnosticOutput = diagnostics, ObservedTests = observed, ReferencedProjects = target.ReferencedProjects,
-            OmittedIgnored = session.Request.Execution.OmittedIgnored,
+            OmittedIgnored = session.Request.Execution.OmittedIgnored, RosterSelection = RosterSelection(session, observed),
         };
         return new SourceCohort(engine, request, members, positions);
     }
@@ -140,8 +140,13 @@ internal static partial class SourceFallback
             ObservedTests = observed,
             ReferencedProjects = target.ReferencedProjects,
             OmittedIgnored = session.Request.Execution.OmittedIgnored,
+            RosterSelection = RosterSelection(session, observed),
         };
     }
+
+    /// <summary>trait で除いたテストがあるときに、単体の実行を元の名簿に絞る識別子。除外が無ければ不在で全件を走らせる</summary>
+    private static string[]? RosterSelection(PipelineSession session, IReadOnlyList<TestCaseInfo> observed) =>
+        session.Request.Execution.ExcludedTestTraits.IsEmpty ? null : [.. observed.Select(test => test.Id).OfType<string>()];
 
     /// <summary>static 初期化文脈の除外を指定した走行で、判定から外す変異か</summary>
     internal static bool Excluded(PipelineSession session, Mutant mutant) =>

@@ -89,6 +89,7 @@ let
     bash tests/e2e/medium/reference/verify-assembly-swap.sh
     bash tests/e2e/medium/solution/verify-solution.sh
     bash tests/e2e/medium/verification/verify-recheck.sh
+    bash tests/e2e/medium/verification/verify-trait-exclusion.sh
     bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
     bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
     bash tests/e2e/medium/interruption/verify-interruption.sh

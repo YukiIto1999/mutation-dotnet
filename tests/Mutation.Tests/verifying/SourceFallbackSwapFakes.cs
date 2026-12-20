@@ -68,7 +68,7 @@ public sealed partial class SourceFallbackSwapFacts
             });
         }
 
-        public Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
+        public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
             throw new NotSupportedException();
 
         public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(

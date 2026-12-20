@@ -73,7 +73,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
                 request switch
                 {
                     WorkerRequest.Init init => Open(init),
-                    WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()),
+                    WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()) { Excluded = Host().Excluded },
                     WorkerRequest.Baseline baseline => Host().Baseline(baseline),
                     WorkerRequest.Run run => RunMutant(run),
                     WorkerRequest.Step step => Host().Step(step),
@@ -98,7 +98,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
     private WorkerResponse.Opened Open(WorkerRequest.Init init)
     {
         host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original,
-            init.TestingPlatformApplication);
+            init.ExcludedTraits, init.TestingPlatformApplication);
         original = init.Original;
         return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
         {

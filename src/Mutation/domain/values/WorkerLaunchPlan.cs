@@ -23,6 +23,9 @@ public sealed record WorkerLaunchPlan(
     /// <summary>テスト実行体と同じ配備環境を要求できる、結果を継承しない厳密走行</summary>
     internal bool Strict { get; init; }
 
+    /// <summary>worker が発見した名簿から除くテストの trait の条件</summary>
+    internal TestTraitExclusion ExcludedTraits { get; init; } = TestTraitExclusion.None;
+
     /// <summary>worker の応答を待つ時計。指定しなければ実時間を測る</summary>
     internal WorkerTiming Timing { get; init; } = WorkerTiming.System;
 }

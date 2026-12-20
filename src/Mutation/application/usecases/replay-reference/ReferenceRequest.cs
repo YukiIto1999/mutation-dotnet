@@ -44,6 +44,10 @@ public sealed record ReferenceRequest(
 
     /// <summary>同じ対象の元の名簿。無変異 worker の観測か、配備済みのテストの native 実行</summary>
     internal IReadOnlyList<TestCaseInfo> ObservedTests { get; init; } = [];
+
+    /// <summary>テストの識別子を指定しない実行で、全件の代わりに走らせる元の名簿の識別子。trait で除いたテストがあるときだけ存在</summary>
+    /// <remarks>指定しない実行の結果は、元の名簿との一致だけで照合する。全件を走らせると除いたテストの結果が混ざり、照合できない</remarks>
+    internal IReadOnlyList<string>? RosterSelection { get; init; }
 }
 
 /// <summary>基準経路が列挙した候補の一覧</summary>

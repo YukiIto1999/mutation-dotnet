@@ -10,7 +10,13 @@
     <WarningsAsErrors>$(WarningsAsErrors);CS1591;CS4014</WarningsAsErrors>
     <NuGetAudit>true</NuGetAudit>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
+    <!-- package と CLI の version option と SARIF の tool の版の出所は CHANGELOG.md の最新のリリースの節の見出し -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)CHANGELOG.md')), '(?m)(?&lt;=^## \[)\d+\.\d+\.\d+(?=\])'))</Version>
   </PropertyGroup>
+
+  <Target Name="RequireReleaseVersion" BeforeTargets="BeforeBuild;GenerateNuspec" Condition="'$(Version)' == ''">
+    <Error Text="CHANGELOG.md にリリースの節の見出し（## [X.Y.Z]）が無く、版を決められない" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers"

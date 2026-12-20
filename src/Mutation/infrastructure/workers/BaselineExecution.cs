@@ -29,7 +29,7 @@ public static partial class BaselineExecution
             return openFailure;
         }
 
-        var (first, allIds, nativeRoster) = openedWorker;
+        var (first, allIds, nativeRoster, excluded) = openedWorker;
         using var firstClient = first;
         if (originalOrder is not null && !allIds.SequenceEqual(originalOrder, StringComparer.Ordinal))
         {
@@ -48,9 +48,10 @@ public static partial class BaselineExecution
                 ? failure : Result.Succeeded(BaselineMapping.Map(batch.Tests, batch.Ambient));
         }
 
-        return attributeCoverage
+        var profile = attributeCoverage
             ? await RunShardedAsync(launch, firstClient, allIds, concurrency, cancellation).ConfigureAwait(false)
             : await RunBatchAsync(launch, firstClient, allIds, cancellation).ConfigureAwait(false);
+        return profile.IsFailed(out var notObserved, out var baseline) ? notObserved : Result.Succeeded(baseline with { ExcludedTests = excluded });
     }
 
     /// <summary>要求全体を fixture の寿命を保つ一回の対照で観測</summary>

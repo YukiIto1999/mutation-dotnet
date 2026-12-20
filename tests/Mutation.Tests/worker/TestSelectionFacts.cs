@@ -1,5 +1,6 @@
 extern alias mutationWorker;
 
+using mutationWorker::Mutation.Protocol;
 using mutationWorker::Mutation.Worker;
 using TUnit.Core;
 
@@ -25,6 +26,27 @@ public sealed class TestSelectionFacts
 
         await Assert.That(string.Join(',', order)).IsEqualTo("b,a,c");
         await Assert.That(byId.Count).IsEqualTo(3);
+    }
+
+    /// <summary>trait の条件のどれかに key だけ、または key と value の両方で大文字と小文字まで一致するテストを名簿から除き、件数を数えること</summary>
+    [Test]
+    public async Task Tests_matching_an_excluded_trait_leave_the_roster_and_are_counted()
+    {
+        (string Id, string Key, string Value)[] discovered =
+        [
+            ("small", "Category", "Small"),
+            ("medium", "Medium", ""),
+            ("large", "Size", "Large"),
+            ("sized", "Size", "Huge"),
+            ("cased", "medium", ""),
+        ];
+        ExcludedTrait[] exclusion = [new("Medium"), new("Size", "Large")];
+
+        var (order, byId, excluded) = TestSelection.Index(discovered, test => test.Id, test => [KeyValuePair.Create(test.Key, test.Value)], exclusion);
+
+        await Assert.That(string.Join(',', order)).IsEqualTo("small,sized,cased");
+        await Assert.That(byId.Count).IsEqualTo(3);
+        await Assert.That(excluded).IsEqualTo(2);
     }
 
     /// <summary>同じ識別子を持つテストがあれば、どれかを黙って捨てずに発見を失敗させること</summary>

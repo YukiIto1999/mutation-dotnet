@@ -26,6 +26,7 @@ public static class ProgressLines
                     + $"mutate {generated.MutateMs:F0}ms compile {generated.CompileMs:F0}ms",
             RunProgress.BaselineCompleted baseline =>
                 $"baseline 完了 {baseline.Ms:F0}ms テスト {baseline.Tests} 件"
+                    + (baseline.ExcludedByTrait > 0 ? $" (trait で {baseline.ExcludedByTrait} 件を除外)" : "")
                     + (baseline.FailingExcluded > 0 ? $" (失敗 {baseline.FailingExcluded} 件は除外)" : "")
                     + (baseline.WalkAbsence is { } absence ? $"\n直列の対照を使えず全変異を新規 process で検査する: {absence}" : ""),
             RunProgress.ExecutionPlanned planned =>

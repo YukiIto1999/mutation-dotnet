@@ -75,13 +75,15 @@ public sealed partial class VstestTestHost : ITestHost
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="adapterPath">adapter assembly の絶対 path</param>
     /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static VstestTestHost Open(
         string testAssembly,
         string mutatedDirectory,
         string targetAssemblyName,
         string adapterPath,
-        bool original
+        bool original,
+        IReadOnlyList<ExcludedTrait> exclusion
     )
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
@@ -90,13 +92,20 @@ public sealed partial class VstestTestHost : ITestHost
         var discoverer = Instantiate<ITestDiscoverer>(adapter);
         var sink = new VstestSession.CaseSink();
         discoverer.DiscoverTests([testAssembly], VstestSession.Context(), VstestSession.Logger, sink);
-        var (order, byId) = TestSelection.Index(sink.Cases, Id);
+        var (order, byId, excluded) = TestSelection.Index(
+            sink.Cases, Id, testCase => testCase.Traits.Select(trait => KeyValuePair.Create(trait.Name, trait.Value)), exclusion);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk, original);
+        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk, original)
+        {
+            Excluded = excluded,
+        };
     }
 
     /// <inheritdoc />
     public IReadOnlyList<string> Discover() => order;
+
+    /// <inheritdoc />
+    public int Excluded { get; private init; }
 
     /// <inheritdoc />
     public WorkerResponse Baseline(WorkerRequest.Baseline request)
