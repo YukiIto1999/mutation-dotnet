@@ -33,6 +33,9 @@ package="${packages[0]}"
 package_name="$(basename "$package" .nupkg)"
 check "package id" mutation-dotnet "${package_name%%.[0-9]*}"
 version="${package_name#mutation-dotnet.}"
+# 版の出所は CHANGELOG.md の最新のリリースの節
+release="$(sed -n 's/^## \[\([0-9]*\.[0-9]*\.[0-9]*\)\].*/\1/p' "$repo_root/CHANGELOG.md" | head -n 1)"
+check "package version" "$release" "$version"
 
 # 共有の package cache に同じ版が残っていると、今回の pack ではない中身を導入しかねない。導入と実行は空の cache に閉じる
 # フィクスチャの restore だけは共有の cache を読み取り専用の fallback として使い、download を避ける
@@ -91,6 +94,8 @@ check "compiler probe runtimeconfig" present "$(present compiler/Mutation.Compil
 check "roslyn inside probe"        absent  "$(present compiler/Microsoft.CodeAnalysis.dll)"
 check "doc xml files"              0 "$(find "$tool_root" -name '*.xml' ! -name DotnetToolSettings.xml | wc -l | tr -d ' ')"
 check "test assemblies"            0 "$(find "$tool_root" \( -name 'Mutation.Tests*' -o -name 'Mutation.ScriptedWorker*' -o -name 'TUnit*' -o -name 'CsCheck*' \) | wc -l | tr -d ' ')"
+tool_version="$(cd "$work" && dotnet mutation --version)"
+check "tool version" "$release" "${tool_version%%+*}"
 
 # 導入した tool の実行。worker の path も host も渡さない
 output_dir="$work/output"
@@ -115,5 +120,6 @@ check "NoCoverage"       1 "$(jq '.counters.byStatus.NoCoverage // 0' "$timings"
 check "Timeout"          2 "$(jq '.counters.byStatus.Timeout // 0' "$timings")"
 check "CompileError"     0 "$(jq '.counters.byStatus.CompileError // 0' "$timings")"
 check "Pending"          0 "$(jq '.counters.byStatus.Pending // 0' "$timings")"
+check "sarif tool version" "$release" "$(jq -r '.runs[0].tool.driver.semanticVersion' "$output_dir/reports/mutation-report.sarif")"
 
 exit "$fail"

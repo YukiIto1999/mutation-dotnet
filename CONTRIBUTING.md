@@ -129,6 +129,7 @@ commit の件名、実装コメント、ドキュメントコメントの日本�
 ## リリース
 
 1. `develop` で `CHANGELOG.md` に該当バージョンの節を追記する(セマンティックバージョニング)。
+   package、`--version`、SARIF の tool の版は、build がこの節の見出しから取る。
 2. `chore: X.Y.Z のリリースを準備` でコミットし `develop` へマージする。
 3. マージした commit で `devenv shell verify-push` を一度走らせる。
 4. `main` を該当コミットへ進め、`vX.Y.Z` タグを付ける。

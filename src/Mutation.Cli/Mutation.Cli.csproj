@@ -10,7 +10,6 @@
     <PackAsTool>true</PackAsTool>
     <PackageId>mutation-dotnet</PackageId>
     <ToolCommandName>dotnet-mutation</ToolCommandName>
-    <Version>0.6.0-dev</Version>
     <Authors>YukiIto1999</Authors>
     <Description>Mutation testing tool for C# / .NET projects with mutant schemata and resident test workers.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

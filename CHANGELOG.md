@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The package version, `--version` and the SARIF driver's `semanticVersion` report the release version, taken from the latest release heading of this changelog. Releases 0.6.0 to 0.9.0 reported `0.6.0-dev` and `1.0.0`.
+
 ## [0.9.0] - 2026-12-20
 
 ### Changed
