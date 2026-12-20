@@ -1,3 +1,5 @@
+using Mutation.Protocol;
+
 namespace Mutation.Worker;
 
 /// <summary>テストの一意識別子の一意性と、要求されたテストの選択の検査</summary>
@@ -5,6 +7,35 @@ public static class TestSelection
 {
     /// <summary>理由の文に並べる一意識別子の上限</summary>
     private const int SampleSize = 5;
+
+    /// <summary>trait の除外の条件に一致するテストを除いた、発見したテストの一意識別子による索引の構築</summary>
+    /// <remarks>どの基盤のホストも名簿をここで決め、対照、被覆、変異の検査、隔離実行は全てこの名簿だけを使う</remarks>
+    /// <typeparam name="T">発見したテストの型</typeparam>
+    /// <param name="discovered">発見順のテスト</param>
+    /// <param name="id">テストの一意識別子の取り出し</param>
+    /// <param name="traits">テスト基盤が報告したテストの trait の取り出し</param>
+    /// <param name="exclusion">名簿から除く trait の条件</param>
+    /// <returns>除いた後の索引と、除いたテストの件数</returns>
+    public static (IReadOnlyList<string> Order, Dictionary<string, T> ById, int Excluded) Index<T>(
+        IEnumerable<T> discovered, Func<T, string> id, Func<T, IEnumerable<KeyValuePair<string, string>>> traits, IReadOnlyList<ExcludedTrait> exclusion)
+    {
+        var kept = new List<T>();
+        var excluded = 0;
+        foreach (var test in discovered)
+        {
+            if (ExcludedTrait.Excludes(exclusion, traits(test)))
+            {
+                excluded++;
+            }
+            else
+            {
+                kept.Add(test);
+            }
+        }
+
+        var (order, byId) = Index(kept, id);
+        return (order, byId, excluded);
+    }
 
     /// <summary>発見したテストの一意識別子による索引の構築。重複か空の識別子があれば失敗</summary>
     /// <remarks>同じ識別子を持つテストは、要求・実行・結果のどれでも区別できないため、どれかを黙って捨てずに発見を失敗させる</remarks>

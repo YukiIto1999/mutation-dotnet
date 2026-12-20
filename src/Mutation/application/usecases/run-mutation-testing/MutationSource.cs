@@ -34,6 +34,7 @@ public sealed class MutationSource(
                 new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
                 {
                     OmittedIgnored = execution.OmittedIgnored.Patterns,
+                    ExcludedTestTraits = execution.ExcludedTestTraits.Patterns,
                 },
                 layout.WorkDirectory,
                 host

@@ -29,11 +29,17 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>選択前の発見名簿との照合に対応するテスト基盤</summary>
     private readonly TUnitRoster? nativeRoster;
 
+    /// <summary>選択なしの全件 session を名簿の実行に使える基盤。trait で除くテストがあれば、選択なしの session は除いたテストも走らせるため不在</summary>
+    private readonly TUnitRoster? unfilteredRoster;
+
+    /// <summary>発見した名簿から除くテストの trait の条件</summary>
+    private readonly IReadOnlyList<ExcludedTrait> exclusion;
+
     /// <summary>名簿から除く TUnit の明示テストの判別。TUnit のテストでなければ不在</summary>
     private readonly TUnitExplicit? explicitTests;
 
-    /// <summary>発見順の uid と uid から発見したテストへの対応。初回の参照まで不在</summary>
-    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById)? index;
+    /// <summary>発見順の uid、uid から発見したテストへの対応、trait で除いた件数。初回の参照まで不在</summary>
+    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById, int Excluded)? index;
 
     /// <summary>以前の session の実行体が戻らず残っているときの理由。健全なら不在</summary>
     private string? stuck;
@@ -55,7 +61,8 @@ public sealed partial class PlatformTestHost : ITestHost
         PlatformFlavor flavor,
         string resultsDirectory,
         WalkState walk,
-        bool original
+        bool original,
+        IReadOnlyList<ExcludedTrait> exclusion
     )
     {
         this.entryPoint = entryPoint;
@@ -65,6 +72,8 @@ public sealed partial class PlatformTestHost : ITestHost
         this.original = original;
         nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
         explicitTests = TUnitExplicit.Bind(entryPoint.Module.Assembly);
+        this.exclusion = exclusion;
+        unfilteredRoster = exclusion.Count == 0 ? nativeRoster : null;
         commonArguments =
         [
             "--no-ansi",
@@ -82,13 +91,15 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">実行体が成果物を書く directory</param>
     /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static PlatformTestHost Open(
         string testAssembly,
         string mutatedDirectory,
         string targetAssemblyName,
         string resultsDirectory,
-        bool original
+        bool original,
+        IReadOnlyList<ExcludedTrait> exclusion
     )
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
@@ -104,14 +115,17 @@ public sealed partial class PlatformTestHost : ITestHost
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, original);
+        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, original, exclusion);
     }
 
-    /// <summary>実行時の全テストを UID 付きで通知する TUnit ホスト</summary>
-    internal bool SupportsUnfilteredRoster => nativeRoster is not null;
+    /// <summary>実行時の全テストを UID 付きで通知し、選択なしの session の名簿が対照の名簿と一致する TUnit ホスト</summary>
+    internal bool SupportsUnfilteredRoster => unfilteredRoster is not null;
 
     /// <inheritdoc />
     public IReadOnlyList<string> Discover() => Index().Order;
+
+    /// <inheritdoc />
+    public int Excluded => Index().Excluded;
 
     /// <inheritdoc />
     public WorkerResponse Run(WorkerRequest.Run request)
@@ -152,7 +166,7 @@ public sealed partial class PlatformTestHost : ITestHost
             accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
         }
 
-        var run = nativeRoster is not null && request.RequireFullRoster
+        var run = unfilteredRoster is not null && request.RequireFullRoster
             ? FullSession(request.TestIds, !request.AllFailures, stream)
             : Session(selection, stopAtFirstFailure: !request.AllFailures);
         var tripped = accessor.TakeHitLimitTripped();
@@ -216,7 +230,7 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="stream">選択前の名簿を照合した session の途中報告先</param>
     /// <returns>発見と実行の双方で帰属を確認するための観測</returns>
     private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure, PlatformMatrixStream? stream = null) =>
-        nativeRoster!.Observe(expected, () => Session(null, stopAtFirstFailure, stream), stream);
+        unfilteredRoster!.Observe(expected, () => Session(null, stopAtFirstFailure, stream), stream);
 
     /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
     private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null,
@@ -231,10 +245,10 @@ public sealed partial class PlatformTestHost : ITestHost
         return run;
     }
 
-    /// <summary>発見済みテストの索引。初回だけ子 process で発見し、TUnit の明示テストを除く。uid の重複があれば失敗させる</summary>
-    /// <remarks>名簿は通常の起動で走るテストに揃える。明示テストは対照でも変異の検査でも走らせない</remarks>
-    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById) Index() =>
+    /// <summary>発見済みテストの索引。初回だけ子 process で発見し、TUnit の明示テストと trait の除外の条件に一致するテストを除く。uid の重複があれば失敗させる</summary>
+    /// <remarks>名簿は通常の起動で走るテストに揃える。明示テストと除いたテストは対照でも変異の検査でも走らせない</remarks>
+    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById, int Excluded) Index() =>
         index ??= TestSelection.Index(
             PlatformDiscovery.List(testAssembly, targetPath, commonArguments).Where(test => explicitTests?.Marks(test) != true),
-            t => t.Uid);
+            t => t.Uid, t => t.Traits, exclusion);
 }

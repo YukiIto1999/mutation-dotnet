@@ -171,6 +171,7 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 元のテストと `strict` の基準実行は名簿を分割しない。`review` の不活性な基準実行は、テスト数と `--concurrency` に応じて worker に分担できる。
 `review` で既知の TUnit が複数 UID を分担する場合は、一つの session の中で `TestContext.Current` の UID に probe を帰属させる。実行文脈がない hit や分担外の UID は ambient のままなので、特定のテストだけに絞らない。static 初期化の hit は帰属先があっても隔離の対象に残す。個別時間には MTP の `time.duration-ms` を使い、通知にない場合は session 全体の経過時間を予算の基準にする。未対応の runner は個別 session のまま。共有状態を後続のテストが読む可能性は排除できないため、この帰属は `strict` の独立性の根拠にはしない。
 `BaselineExecution.cs` が分担し、テストが一件も見つからなければ `PipelineFailure.NoTestsFound` で対象を中断する。
+`--exclude-test-trait` の条件は `WorkerLaunchPlan` から worker の init へ渡り、各ホストが発見した名簿を `observation/TestSelection.cs` の一か所で絞る。MTP は node の `traits`、xUnit v2 は `ITestCase.Traits`、VSTest は `TestCase.Traits` を照合する。除いたテストは対照、被覆、変異の検査、隔離実行のどれにも現れない。選択なしの session は除いたテストも走らせるので、条件のある TUnit のホストは全件 session を使わず (`SupportsUnfilteredRoster` が偽)、明示した UID の session で全名簿を走らせる。単体ソース経路と配備済みの対照の native 実行は、発見した名簿の UID に絞る (`ReferenceRequest.RosterSelection`)。UID で選べない VSTest の native 実行は `Abnormal` になり、その変異は未判定になる。
 元の DLL と不活性な DLL のテスト ID が食い違うか、どちらかの基準実行でテストが失敗した場合は、その対象を判定しない。
 複数 worker の観測の集計と不正な発見応答の拒否は、`tests/Mutation.Tests/verifying/BaselineExecutionFacts.cs` が実 process の worker を使って固定する。
 同じ検査が、テストを発見した worker が最初の分担を受け持つことと、分担を終えた worker へ終了の指示を送ることも固定する。
@@ -271,6 +272,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 起動する dotnet host、worker の配備 directory 全体(runtimeconfig、deps、依存 DLL を含む)、engine と compiler の assembly の内容も含める。
 `RunMutationTesting` は `IWorkerRuns.Host` を一度読み、同じ `WorkerHost` を同一性の計算と実際の起動に渡す。
 走行ごとの共通入力は `IFingerprints.Capture` で採り直し、runtime の版と識別子、OS の版、環境変数の名前と値、作業 directory、構造化した設定を含める。
+設定には `--exclude-test-trait` の正規化した条件を含める。条件の違う保存は、除いたテストが出した判定を含みうるので、全体の再構築にも変異ごとの継承にも中断からの再開にも使わない。
 設定の列は JSON の配列で記述し、一要素内の区切り文字と複数要素を混同しない。
 環境変数は hash にだけ使い、値を平文で保存しない。
 読めない入力が一つでもあれば同一性は不在になり、その走行は何も継承せず、保存も継承の根拠を持たない。

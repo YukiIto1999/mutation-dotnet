@@ -57,10 +57,10 @@ public sealed partial class PlatformTestHost
     /// <summary>選別前の名簿を同じ実行内で照合できる場合の全件対照</summary>
     private WorkerResponse? NativeBaseline(WorkerRequest.Baseline request)
     {
-        if (nativeRoster is null) return null;
+        if (unfilteredRoster is null) return null;
         if (stuck is not null) return new WorkerResponse.Failed(stuck);
         if (!request.AttributeCoverage) return FullBaseline(request.TestIds, null);
-        return accessor.ObserveHits is { } observe && nativeRoster.BindOwner() is { } owner
+        return accessor.ObserveHits is { } observe && unfilteredRoster.BindOwner() is { } owner
             ? ContextBaseline(request.TestIds, null, observe, owner) : null;
     }
 
@@ -72,7 +72,7 @@ public sealed partial class PlatformTestHost
     {
         accessor.StartCoverage();
         var started = Stopwatch.GetTimestamp();
-        var run = nativeRoster is not null ? FullSession(ids, false) : Session(selection, stopAtFirstFailure: false);
+        var run = unfilteredRoster is not null ? FullSession(ids, false) : Session(selection, stopAtFirstFailure: false);
         var results = PlatformRoster.Results(ids, run);
         var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var tests = new WorkerTestResult[ids.Count];

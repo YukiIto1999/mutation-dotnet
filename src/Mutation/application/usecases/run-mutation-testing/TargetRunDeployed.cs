@@ -41,11 +41,12 @@ internal sealed partial class TargetRun
         session.Clock.StartPhase();
         var discovered = await workerRuns.DiscoverOriginalAsync(discovery, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested) return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
-        if (discovered.IsFailed(out var notDiscovered, out var uids))
+        if (discovered.IsFailed(out var notDiscovered, out var roster))
         {
             return Result.Succeeded(Unsettled(session, layout, target, artifact, session.Clock.EndPhase(),
                 new PipelineFailure.NativeBaselineFailed($"deployed-discovery: {notDiscovered.Failure}")));
         }
+        var uids = roster.Ids;
         if (reference.ExpectedTestIds(launch, uids).IsFailed(out var notMapped, out var ids))
         {
             return Result.Succeeded(Unsettled(session, layout, target, artifact, session.Clock.EndPhase(),
@@ -53,7 +54,8 @@ internal sealed partial class TargetRun
         }
         var (output, diagnostics) = SourceFallback.Placement(session, $"source/{Guid.NewGuid():N}", "original");
         var run = await reference
-            .RunDeployedAsync(launch, diagnostics ?? output, diagnostics is null ? null : output, SourceFallback.Timeout(session), session.Cancellation)
+            .RunDeployedAsync(launch, session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
+                diagnostics ?? output, diagnostics is null ? null : output, SourceFallback.Timeout(session), session.Cancellation)
             .ConfigureAwait(false);
         var baselineMs = session.Clock.EndPhase();
         if (session.Cancellation.IsCancellationRequested || run.Completion is NativeTestCompletion.Cancelled)
@@ -70,7 +72,7 @@ internal sealed partial class TargetRun
         }
 
         var original = NativeRoster(run.Results, uids, ids);
-        session.Progress(new RunProgress.BaselineCompleted(baselineMs, original.Tests.Count, 0));
+        session.Progress(new RunProgress.BaselineCompleted(baselineMs, original.Tests.Count, 0) { ExcludedByTrait = roster.Excluded });
         return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, baselineMs, null, original).ConfigureAwait(false));
     }
 

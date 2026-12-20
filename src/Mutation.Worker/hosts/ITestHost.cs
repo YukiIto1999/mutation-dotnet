@@ -13,6 +13,9 @@ public interface ITestHost : IDisposable
     /// <returns>発見したテストの重複のない一意識別子</returns>
     IReadOnlyList<string> Discover();
 
+    /// <summary>trait の除外の条件に一致して、発見の名簿から除いたテストの件数</summary>
+    int Excluded { get; }
+
     /// <summary>テストの無変異対照の実行</summary>
     /// <param name="request">対象テストの順序と被覆の帰属方法の指定</param>
     /// <returns>要求順の全テストの結果。帰属させない被覆は実行全体の観測。不正な要求や観測では失敗</returns>

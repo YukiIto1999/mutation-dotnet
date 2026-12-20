@@ -61,8 +61,10 @@ public sealed partial class XunitTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
-    public static XunitTestHost Open(string testAssembly, string mutatedDirectory, string targetAssemblyName, bool original)
+    public static XunitTestHost Open(string testAssembly, string mutatedDirectory, string targetAssemblyName, bool original,
+        IReadOnlyList<ExcludedTrait> exclusion)
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
         var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
@@ -78,13 +80,20 @@ public sealed partial class XunitTestHost : ITestHost
             throw new InvalidOperationException($"xunit がテストの発見中に異常を報告し、テストの欠落を否定できない: {string.Join(" / ", discovery.Faults)}");
         }
 
-        var (order, byId) = TestSelection.Index(discovery.TestCases, c => c.UniqueID);
+        var (order, byId, excluded) = TestSelection.Index(discovery.TestCases, c => c.UniqueID, Traits, exclusion);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new XunitTestHost(controller, accessor, order, byId, configuration, walk, original);
+        return new XunitTestHost(controller, accessor, order, byId, configuration, walk, original) { Excluded = excluded };
     }
 
     /// <inheritdoc />
     public IReadOnlyList<string> Discover() => order;
+
+    /// <inheritdoc />
+    public int Excluded { get; private init; }
+
+    /// <summary>test case の trait の key と value の組。一つの key の複数の value は別の組にする</summary>
+    private static IEnumerable<KeyValuePair<string, string>> Traits(ITestCase testCase) =>
+        testCase.Traits?.SelectMany(trait => trait.Value.Select(value => KeyValuePair.Create(trait.Key, value))) ?? [];
 
     /// <inheritdoc />
     public WorkerResponse Baseline(WorkerRequest.Baseline request)

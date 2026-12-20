@@ -55,6 +55,10 @@ public sealed record ExecutionSettings(
     /// <remarks>判定の根拠にする入力を変えるので再利用の同一性に含める</remarks>
     public IgnoredOmissions OmittedIgnored { get; init; } = IgnoredOmissions.None;
 
+    /// <summary>判定に使う名簿から除くテストの trait の条件</summary>
+    /// <remarks>判定の根拠にするテストを変えるので再利用の同一性に含める</remarks>
+    public TestTraitExclusion ExcludedTestTraits { get; init; } = TestTraitExclusion.None;
+
     /// <summary>判定を左右する検査の方式の、再利用の同一性へ畳む名前</summary>
     /// <remarks>方式の違う走行の判定を互いに継承しないよう、同一性の入力に含める</remarks>
     public string Policy => (Mode, PriorKillersFirst) switch
