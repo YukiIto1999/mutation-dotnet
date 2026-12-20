@@ -98,6 +98,7 @@ internal sealed partial class TargetRun(
         {
             TestRunner = target.TestRunner,
             Strict = session.Request.Execution.Mode == VerificationMode.Strict,
+            ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
             Original = artifact.MutatedAssemblyPath is null,
         };
         var deployed = await DeployedOriginalAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
@@ -162,7 +163,7 @@ internal sealed partial class TargetRun(
                 baseline.Tests.Count,
                 baseline.Tests.Count(t => !t.BaselinePassed),
                 baseline.WalkAbsence
-            )
+            ) { ExcludedByTrait = baseline.ExcludedTests }
         );
         if (artifact.MutatedAssemblyPath is not { } mutatedPath)
         {

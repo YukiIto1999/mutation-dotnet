@@ -12,6 +12,7 @@ public sealed partial class ReplayReference
     /// <summary>配備済みのテスト実行体の、元の名簿を決める新規 process での全件実行</summary>
     /// <remarks>切替 DLL を使わない対象で worker の代わりに使う独立な対照。作業領域を作らず、元の build の出力をそのまま起動する</remarks>
     /// <param name="launch">元の build のテストの起動の特定</param>
+    /// <param name="selection">全件の代わりに走らせるテストの識別子。trait で除いたテストがあるときの発見した名簿。空なら全件</param>
     /// <param name="resultsDirectory">テスト基盤が結果 file を書く directory</param>
     /// <param name="publishedDirectory">VSTest の TRX の公開先。未指定時は実行先に全件を保存</param>
     /// <param name="timeout">process の期限</param>
@@ -19,12 +20,13 @@ public sealed partial class ReplayReference
     /// <returns>実行の観測</returns>
     internal Task<NativeTestRun> RunDeployedAsync(
         NativeTestLaunch launch,
+        IReadOnlyList<string> selection,
         string resultsDirectory,
         string? publishedDirectory,
         TimeSpan timeout,
         CancellationToken cancellation
     ) =>
-        tests.RunAsync(launch, [], resultsDirectory, publishedDirectory, timeout, cancellation);
+        tests.RunAsync(launch, selection, resultsDirectory, publishedDirectory, timeout, cancellation);
 
     /// <summary>単体ソースの基準実行を同じ対象のテスト結果として使えない理由</summary>
     /// <remarks>
@@ -158,7 +160,7 @@ public sealed partial class ReplayReference
     ) =>
         tests.RunAsync(
             launch,
-            request.TestUids,
+            request.TestUids.Count > 0 ? request.TestUids : request.RosterSelection ?? [],
             Path.Combine(BuildEvidence(request, phase), "results"),
             request.DiagnosticOutput is null ? null : Path.Combine(request.Output, "reference", "evidence", phase, "results"),
             request.Timeout,

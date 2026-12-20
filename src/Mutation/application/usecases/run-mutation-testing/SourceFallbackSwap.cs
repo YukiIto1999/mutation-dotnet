@@ -125,6 +125,7 @@ internal static partial class SourceFallback
             Path.Combine(lane, "results"), Original: true)
         {
             TestRunner = target.TestRunner, Strict = session.Request.Execution.Mode == VerificationMode.Strict,
+            ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
         };
         NativeTestRun run;
         try

@@ -26,6 +26,9 @@ public abstract record WorkerRequest
     {
         /// <summary>このテスト assembly のビルドで MTP 実行体と宣言された場合の明示起動</summary>
         public bool TestingPlatformApplication { get; init; }
+
+        /// <summary>発見した名簿から除くテストの trait の条件。空なら何も除かない</summary>
+        public IReadOnlyList<ExcludedTrait> ExcludedTraits { get; init; } = [];
     }
 
     /// <summary>全テストの一意識別子を列挙する指示</summary>

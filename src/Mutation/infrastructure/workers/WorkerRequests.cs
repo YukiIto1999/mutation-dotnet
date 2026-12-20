@@ -13,5 +13,6 @@ public static class WorkerRequests
         new(launch.TestAssemblyPath, launch.MutatedDirectory, launch.TargetAssemblyName, launch.Original)
         {
             TestingPlatformApplication = launch.TestRunner == NativeRunner.TestingPlatformApplication,
+            ExcludedTraits = [.. launch.ExcludedTraits.Conditions.Select(condition => new ExcludedTrait(condition.Key, condition.Value))],
         };
 }

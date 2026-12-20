@@ -47,7 +47,11 @@ public abstract record RunProgress
     /// <param name="Tests">発見したテストの件数</param>
     /// <param name="FailingExcluded">baseline で失敗し対象から外したテストの件数</param>
     /// <param name="WalkAbsence">strict で直列の対照を使えず全変異を新規 process で検査する理由。使えたか試みていなければ不在</param>
-    public sealed record BaselineCompleted(double Ms, int Tests, int FailingExcluded, string? WalkAbsence = null) : RunProgress;
+    public sealed record BaselineCompleted(double Ms, int Tests, int FailingExcluded, string? WalkAbsence = null) : RunProgress
+    {
+        /// <summary>trait の除外の条件に一致して名簿から除いたテストの件数</summary>
+        public int ExcludedByTrait { get; init; }
+    }
 
     /// <summary>実行計画が確定した</summary>
     /// <param name="Planned">テスト実行にかける変異の件数</param>

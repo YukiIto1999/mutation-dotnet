@@ -41,4 +41,7 @@ public sealed record BaselineProfile
 
     /// <summary>直列の対照を試みて使えなかった理由。試みていないか使えた場合は不在</summary>
     public string? WalkAbsence { get; init; }
+
+    /// <summary>trait の除外の条件に一致して名簿から除いたテストの件数</summary>
+    public int ExcludedTests { get; init; }
 }

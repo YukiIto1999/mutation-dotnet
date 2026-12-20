@@ -75,8 +75,8 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     public WorkerHost Host => new("/host/dotnet", $"/worker-{++hostReads}/Mutation.Worker.dll");
 
     /// <inheritdoc />
-    public Task<Result<IReadOnlyList<string>, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
-        Task.FromResult<Result<IReadOnlyList<string>, PipelineFailure>>(Result.Succeeded(Baseline.Roster.Ids));
+    public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
+        Task.FromResult<Result<DiscoveredRoster, PipelineFailure>>(Result.Succeeded(new DiscoveredRoster(Baseline.Roster.Ids, 0)));
 
     /// <summary>host を読まれた回数</summary>
     public int HostReads => hostReads;

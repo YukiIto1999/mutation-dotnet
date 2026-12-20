@@ -10,4 +10,7 @@ public sealed record ReuseSettings(MutationSelection Selection, bool ValidateSur
 {
     /// <summary>単体の source の判定で再生成の根拠なしに省く無視対象の、正規化した glob の列</summary>
     public IReadOnlyList<string> OmittedIgnored { get; init; } = [];
+
+    /// <summary>判定に使う名簿から除くテストの trait の、正規化した条件の列</summary>
+    public IReadOnlyList<string> ExcludedTestTraits { get; init; } = [];
 }
