@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-20
+
 ### Added
 
 - `run --exclude-test-trait TRAITS` leaves tests carrying a matching trait out of the baseline, coverage, mutant runs and source trials, so a suite can be judged by its fast tests while slower ones (for example `[Category("Medium")]` tests that start containers) stay in the same assembly. `key` matches a trait key and `key=value` a key and value, case-sensitively, for TUnit and other Microsoft.Testing.Platform frameworks, xUnit v2 and VSTest adapters. The baseline line reports how many tests were left out. The conditions are part of the `--with-baseline` identity: verdicts saved without them, which an excluded test may have produced, are not inherited. Source trials of a VSTest project, which cannot select tests, end `Pending` while conditions are given.
