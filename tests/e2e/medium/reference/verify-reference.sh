@@ -161,13 +161,16 @@ dotnet "$cli" run --project "$fixture/Target/Target.csproj" --test-project "$fix
   --framework net10.0 --output "$output/hybrid" --keep-work --ignore-operators MethodBodyNullifier --detection-matrix >"$output/hybrid.log" 2>&1
 status=$?
 set -e
-# Available の変異だけが exit 23。他の変異、とりわけ利用側に埋め込まれた const を巻き添えにしない。
+# Available の変異だけが exit 23 で worker を落とし、落とすテスト CrashOnMutatedInput に絞って検出にする。他の変異、とりわけ利用側に埋め込まれた const を巻き添えにしない。
+# 絞った行は他のテストを走らせないので検出行列がそろわず、行列を求めた走行は判定がそろっていても終了コード 3 になる
 [[ $status == 3 ]] || { cat "$output/hybrid.log"; exit 1; }
 report="$output/hybrid/reports/mutation-report.json"
 jq -e --arg const "$const_key" --arg runtime "$runtime_key" --arg crash "$crash_key" '
   [.files[].mutants[]] as $mutants | [.testFiles[].tests[]] as $tests |
   ($mutants | any(.referenceKey == $runtime and .engine == "schemata" and .status == "Killed")) and
-  ($mutants | any(.referenceKey == $crash and .status == "Pending")) and
+  .run.unjudged == 0 and (.run.incompleteSuiteMatrices | length == 1) and
+  ($mutants | map(select(.referenceKey == $crash)) | length == 1 and .[0].status == "Killed" and .[0].matrixComplete == false and
+    (.[0].killedBy[0] as $id | $tests | any(.id == $id and (.name | endswith("CrashOnMutatedInput"))))) and
   ($mutants | map(select(.referenceKey == $const and .engine == "source" and .matrixComplete == true and .status == "Killed")) |
     length == 1 and (.[0].killedBy[0] as $id | $tests | any(.id == $id and (.name | endswith("ConsumerUsesInlinedConst")))))
 ' "$report" >/dev/null
