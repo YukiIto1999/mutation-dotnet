@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
 ### Added
 
 - `run` reports progress through the source stages: the compiler probe, assembly swaps and incremental builds each print `N/M` lines every twentieth of their candidates and on the last one. The probe checks candidates one at a time and can run for an hour on a large target with no other output.
