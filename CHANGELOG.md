@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `run` reports progress through the source stages: the compiler probe, assembly swaps and incremental builds each print `N/M` lines every twentieth of their candidates and on the last one. The probe checks candidates one at a time and can run for an hour on a large target with no other output.
 
+### Fixed
+
+- Negating a type pattern on a nested type (`x is Outer.Nested` to `x is not Outer.Nested`) no longer fails to render the source edit, which left the mutant `Pending`. The negated pattern is reparsed, so `Outer.Nested` keeps the meaning the compiler gives it in that position.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

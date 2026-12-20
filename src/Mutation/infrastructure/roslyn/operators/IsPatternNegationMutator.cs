@@ -58,27 +58,34 @@ public sealed class IsPatternNegationMutator : IMutationOperator
     }
 
     /// <summary>根の pattern の反転</summary>
+    /// <remarks>
+    /// 型名と定数の参照は同じ綴りになり、解析器は is に直接続く型名を is 型構文に、not に続く修飾名を定数 pattern にする。
+    /// 組み立てた構文木はこの解析と形が分かれるため、単体 source と同じ形に揃える再解析
+    /// </remarks>
     private static ExpressionSyntax? Reverse(IsPatternExpressionSyntax expression, CSharpParseOptions options)
     {
+        ExpressionSyntax reversed;
         if (expression.Pattern is UnaryPatternSyntax negated)
         {
-            var positive = expression.WithPattern(negated.Pattern.WithTriviaFrom(negated));
-            // is に直接続く型名は is 型構文として解析されるため単体 source と同じ形への再解析
-            return SyntaxFactory.ParseExpression(positive.ToFullString(), options: options);
+            reversed = expression.WithPattern(negated.Pattern.WithTriviaFrom(negated));
         }
-
-        if (options.LanguageVersion < LanguageVersion.CSharp9)
+        else
         {
-            return null;
+            if (options.LanguageVersion < LanguageVersion.CSharp9)
+            {
+                return null;
+            }
+
+            var keyword = expression.IsKeyword;
+            if (keyword.TrailingTrivia.Count == 0)
+            {
+                keyword = keyword.WithTrailingTrivia(SyntaxFactory.Space);
+            }
+
+            reversed = expression.WithIsKeyword(keyword).WithPattern(Negate(expression.Pattern));
         }
 
-        var keyword = expression.IsKeyword;
-        if (keyword.TrailingTrivia.Count == 0)
-        {
-            keyword = keyword.WithTrailingTrivia(SyntaxFactory.Space);
-        }
-
-        return expression.WithIsKeyword(keyword).WithPattern(Negate(expression.Pattern));
+        return SyntaxFactory.ParseExpression(reversed.ToFullString(), options: options);
     }
 
     /// <summary>pattern の not による否定。and と or は not より弱く結合するため括弧で包む形</summary>
