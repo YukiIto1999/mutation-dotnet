@@ -110,6 +110,7 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 検査器は受け入れた編集の assembly と pdb を書き出し、参照用の形 (public な面) が元と同じかを返す (`CompiledAssembly`)。参照用の形が同じ候補は、作業領域も build も作らずに配備済みのテスト出力の対象 assembly を差し替えて判定する (`SourceFallbackSwap.cs`)。差し替えるのは、元の全テストが worker の元版対照で成功し、配備済みのテスト出力の対象 assembly が binlog の対象の csc の出力と同じ bytes で (対象の準備が確かめ、違えば対象ごと中断する)、binlog で csc の後に対象 project の task が obj の assembly を受け取らない場合に限る。task の判定は `infrastructure/reference/ReferenceBuildsRewrite.cs` が行い、写す・hash を取るなど内容を書き換えない SDK の task だけを除く。判定できない場合は差し替えず、増分 build に回す。
 検査器が書く assembly を信じられるのは、検査器が編集前の compilation を記録された引数で出力したものが obj の assembly と参照 assembly に byte 単位で一致する場合に限る (`ProbeEmitter.cs`)。一致させるため、csc と同じく generator の生成した source の path の基点を `/generatedfilesout` の directory (無ければ出力の directory) にし、`/embed` の file と埋め込む source の `#line` の指す file に続けて、generator の生成した source をすべて pdb に埋め込む。generator の生成した text の checksum の算法も csc と同じく `/checksumalgorithm` で上書きする。build を失敗させる診断は抑止器を含めて検査が判定済みなので、出力のときは警告を Error に上げる設定を外す。Roslyn の出力は抑止器を走らせず、抑止器が抑止する警告を Error に上げる対象 (`WarningsAsErrors` と抑止器の組) を出力できないからである。一致しない対象の候補は差し替えず、増分 build に回す。
 候補の振り分けが決まり差し替えでの判定が終わると、対象ごとに一行、単体の source の候補の件数と、検査器の拒否、差し替え、増分 build の件数を進行の表示に出す。増分 build に回した候補があれば、差し替えなかった理由ごとに件数を一行ずつ続ける (`RunProgress.SourceRouted`、`SourceFallbackRoute.cs`)。
+検査器、差し替え、増分 build の各段は、終えた候補の件数を段の総数の 20 分の 1 ごとと最後の一件で進行の表示に出す (`RunProgress.SourceProbed`、`SourceSwapped`、`SourceRebuilt`)。検査器は候補を一件ずつ調べ、候補が数千件ある対象では一時間ほど他の出力が無いので、この行で止まっていないことを確かめられる。
 差し替えはテスト出力を lane ごとに一度だけ写し、変異ごとに対象 assembly と pdb を書き、元の対照と同じ形の新規 worker で元版で成功した全テストを一括実行してから元の bytes に戻す (`BaselineSuite.cs`)。lane の数は `--strict-concurrency` で、テストの実行だけが lane の数で並ぶ。lane の写しは対象の差し替えが終わると消す。期限を超えた変異は、同じ lane で元の bytes の対照を実行し、対照も予算を超えれば競合による遅れとして未判定、収まれば `Timeout` とする。判定の根拠は `reference/result.json` (schema `mutation-assembly-swap/1`) に残す。
 差し替えられなかった候補の増分 build は対象ごとに一つの作業領域で直列に行う。参照用の形が変わらない編集では利用側の csc が省かれるので、テストの起動は元の build の特定を使う。テストの実行が作業領域に足した file と directory は実行の後に消し、既存の file を書き換えたか消していれば作業領域を原本から写し直して、次の変異のテストに前の実行の状態を渡さない (`ReferenceWorkspacesSettle.cs`)。build は SDK の build server と compiler server を使い記憶域を多く取るので、同時に一つだけにして強制終了を避ける。
 切替 DLL を使わない MTP の対象では、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が一度ずつ成功を報告した場合だけ、その結果を元の名簿にする。
@@ -222,12 +223,12 @@ probe を通らないループと、例外を握り潰す包括的な catch は�
 
 判定は `infrastructure/workers/VerdictInterpretation.cs` が決める。
 `Killed` の根拠は、元の対照を通ったテストの識別可能な失敗である。runner の非ゼロ終了だけでは検出にならない。`Survived` の根拠は有効な変異に対する要求テストの完了であり、空の名簿や不足した応答は根拠にしない。
-期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。
+期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。ただし応答を返さず終了した worker は、下の確かめで落とすテストを一件に絞れれば検出にする。
 この未判定は検出にも未検出にも数えず、`Pending` として報告し、`unjudgedBy.runnerFailure` に数える。
 取り消しを受けた後の結果は、どの場合も採らない。
 期限切れで止めた worker は、終了済みでも `Killed` でなく `TimedOut` として扱う(`WorkerExchange.DeadlineExpired`)。
 共有 worker の probe 上限に達しても時間超過とは数えず、新しい process で判定し直す。
-worker の異常終了や端末出力だけから検出テストを推定しない。
+端末出力から検出テストを推定しない。worker の異常終了は、落とすテストを実行し直して特定する。
 報告では `killedBy` が runner の識別子を持ち、`testFiles` が表示名との対応を持つ。
 `tests/Mutation.Tests/verifying/VerdictInterpretationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs` が固定する。
 
@@ -240,6 +241,16 @@ Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過を�
 費用は、期限を超えた変異ごとの新規 process 二本と再実行一回である。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
 競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
+
+run の応答を返さず終了した worker は、無限再帰の stack overflow のように変異が test host ごと落とした疑いがあるので、`CrashAdjudication.cs` が確かめる。
+共有 worker で落ちた変異は、process 内に残った状態が落とした疑いもあるので、まず新規 process で走らせ直し、そこでも落ちたときに確かめる。
+変異のない同じテスト列を新規 process で走らせる対照の実行が全テストを成功させなければ、環境の失敗として `RunnerFailure` の未判定にする。
+成功すれば、変異の下でテスト列を半分ずつ新規 process で走らせて落ちる側へ絞り、一件まで絞れたらそのテストの `Killed` にする。部分の実行が失敗したテストを示せば、その検出を採る。
+どちらの半分も落ちなければ、テストの組み合わせか実行ごとに変わる原因なので `RunnerFailure` の未判定にする。最初から一件のテスト列は、もう一度走らせて落ちたときだけ検出にする。
+検出行列の行は、絞ったテストだけを失敗、他を未実行とする。
+費用は、落ちた変異ごとの対照の実行一本と、テスト数の二を底とする対数の倍ほどの部分の実行である。
+PIT は実行中に JVM が落ちた変異を `MEMORY_ERROR` や `RUN_ERROR` として検出に数えるが、落とすテストを特定せず、環境の障害による終了とも区別しない。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorCrashFacts.cs` が固定する。
 
 ## 取り消し
 

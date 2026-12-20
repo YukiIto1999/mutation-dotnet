@@ -18,6 +18,7 @@ namespace Mutation.ScriptedWorker;
 /// delays.json は同じキーの応答の前に待つ ms で、負なら応えない。run と discover と init だけが読む。応答を待たせる検査のための台本
 /// init のキーは init:shared と init:isolated で、環境変数で活性化済みの process が isolated を読む。台本にない init は開設の応答
 /// outputs.json は run のキーごとに、応答を書いた後で完了の目印の前に実 stdout へ書く行。応答の後に出る出力を再現する検査のための台本
+/// crashes.json は run のキーごとのテスト識別子の列で、要求したテストがそれを全て含めば応答せずに process を終える。空の列なら常に終える。テストが test host ごと落とす異常終了を再現する台本
 /// exit の指示も journal.log に書く
 /// step のキーは step:{変異の連番}:{識別子} で、不活性の step の連番は -1。台本にない不活性の step は状態を変えない成功、台本にない変異の step は失敗
 /// </remarks>
@@ -31,6 +32,12 @@ internal sealed partial class ScriptedBehavior
 
     /// <summary>応答の後に実 stdout へ書く行の台本の file 名</summary>
     private const string OutputFileName = "outputs.json";
+
+    /// <summary>応答せずに process を終える run の台本の file 名</summary>
+    private const string CrashFileName = "crashes.json";
+
+    /// <summary>stack overflow で落ちた .NET の process と同じ終了コード</summary>
+    private const int CrashExitCode = 134;
 
     /// <summary>応答を書いてから後続の出力を書くまでの間隔(ms)。応答が先に読まれ、出力の回収が完了の目印の待ち合わせに頼る状況を作る。負荷で取り消しの到着が遅れても、この間に届く長さ</summary>
     public const int LateOutputGapMs = 1000;
@@ -66,6 +73,9 @@ internal sealed partial class ScriptedBehavior
     /// <summary>台本のキーから、応答の後に実 stdout へ書く行への対応</summary>
     private readonly Dictionary<string, string[]> lateOutputs;
 
+    /// <summary>run のキーから、要求に全て含まれれば process を終えるテスト識別子の列への対応</summary>
+    private readonly Dictionary<string, string[]> crashes;
+
     /// <summary>受けた指示の記録の path</summary>
     private readonly string journalPath;
 
@@ -79,17 +89,20 @@ internal sealed partial class ScriptedBehavior
     /// <param name="script">指示のキー別の応答</param>
     /// <param name="delaysMs">指示のキー別の応答前の待ち</param>
     /// <param name="lateOutputs">run のキー別の、応答の後に実 stdout へ書く行</param>
+    /// <param name="crashes">run のキー別の、要求に全て含まれれば process を終えるテスト識別子の列</param>
     /// <param name="journalPath">この実行だけが使う記録の path</param>
     private ScriptedBehavior(
         Dictionary<string, WorkerResponse> script,
         Dictionary<string, int> delaysMs,
         Dictionary<string, string[]> lateOutputs,
+        Dictionary<string, string[]> crashes,
         string journalPath
     )
     {
         this.script = script;
         this.delaysMs = delaysMs;
         this.lateOutputs = lateOutputs;
+        this.crashes = crashes;
         this.journalPath = journalPath;
     }
 
@@ -106,12 +119,20 @@ internal sealed partial class ScriptedBehavior
         var delays = File.Exists(delayPath)
             ? JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(delayPath), Serializer) ?? []
             : [];
-        var outputPath = Path.Combine(resultsDirectory, OutputFileName);
-        var outputs = File.Exists(outputPath)
-            ? JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(outputPath), Serializer) ?? []
-            : [];
-        return new ScriptedBehavior(script, delays, outputs, Path.Combine(resultsDirectory, JournalFileName));
+        return new ScriptedBehavior(
+            script,
+            delays,
+            Lines(Path.Combine(resultsDirectory, OutputFileName)),
+            Lines(Path.Combine(resultsDirectory, CrashFileName)),
+            Path.Combine(resultsDirectory, JournalFileName)
+        );
     }
+
+    /// <summary>キーごとの文字列の列を持つ台本の読み込み</summary>
+    /// <param name="path">台本の path</param>
+    /// <returns>台本の対応。file が無ければ空</returns>
+    private static Dictionary<string, string[]> Lines(string path) =>
+        File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(path), Serializer) ?? [] : [];
 
     /// <summary>一指示の記録と応答</summary>
     /// <param name="request">受信した指示または解釈できない場合の不在</param>
@@ -208,6 +229,11 @@ internal sealed partial class ScriptedBehavior
         }
 
         var key = $"{mode}:{run.MutantId}";
+        if (crashes.TryGetValue(key, out var triggers) && triggers.All(run.TestIds.Contains))
+        {
+            Environment.Exit(CrashExitCode);
+        }
+
         await DelayAsync(key);
         var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない run: {key}");
         polluted = answer is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, Reached: false };

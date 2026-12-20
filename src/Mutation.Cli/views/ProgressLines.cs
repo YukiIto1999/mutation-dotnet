@@ -49,6 +49,9 @@ public static class ProgressLines
                 $"単体の source の候補 {routed.Candidates} 件: 検査器の拒否 {routed.Rejected} 件、差し替え {routed.Swapped} 件、"
                     + $"増分 build {routed.Rebuilt.Sum(rebuilt => rebuilt.Count)} 件"
                     + string.Concat(routed.Rebuilt.Select(rebuilt => $"\n増分 build へ回した理由 ({rebuilt.Count} 件): {rebuilt.Reason}")),
+            RunProgress.SourceProbed probed => $"  検査器 {probed.Done}/{probed.Total} 件検査",
+            RunProgress.SourceSwapped swapped => $"  差し替え {swapped.Done}/{swapped.Total} 件判定",
+            RunProgress.SourceRebuilt rebuilt => $"  増分 build {rebuilt.Done}/{rebuilt.Total} 件判定",
             RunProgress.VerdictProgress verdicts => $"  {verdicts.Done}/{verdicts.Total} 件判定",
         };
 }

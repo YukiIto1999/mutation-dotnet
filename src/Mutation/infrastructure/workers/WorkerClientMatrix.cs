@@ -19,6 +19,7 @@ public sealed partial class WorkerClient
         {
             (line, response, recordFailure) = await ReadMatrixFramesAsync(receipts, seq, timeout, writer, cancellation).ConfigureAwait(false);
             if (recordFailure is not null) return new WorkerExchange(null, output.Take()) { EvidenceFailure = recordFailure };
+            if (line is null) await AwaitExitAfterClosedPipeAsync().ConfigureAwait(false);
             if (receipts.Defect is { } defect) throw new InvalidDataException(defect);
             if (line is not null && !FinalMatrixResponse(response, receipts))
                 throw new InvalidDataException("invalid final matrix response or disagreement with terminal receipts");

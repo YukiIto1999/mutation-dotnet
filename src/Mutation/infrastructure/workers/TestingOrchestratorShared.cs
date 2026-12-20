@@ -43,10 +43,11 @@ public sealed partial class TestingOrchestrator
         {
             client.Dispose();
             tally.CountRestart();
-            if (exchange is { Response: WorkerResponse.Failed, DeadlineExpired: false })
+            if (exchange is { Response: WorkerResponse.Failed or null, DeadlineExpired: false, EvidenceFailure: null })
             {
-                // 活性化の下で data source の列挙が変わり要求したテストが消えたか、process 内に残った状態が実行を壊した疑いがあり、
-                // 変異の下で名簿を発見し直す新規 process で確かめ直す
+                // 失敗の応答は、活性化の下で data source の列挙が変わり要求したテストが消えたか、process 内に残った状態が実行を壊した疑いがある。
+                // 応答の喪失は、変異か process 内に残った状態が worker を落とした疑いがある。
+                // どちらも変異の下で名簿を発見し直す新規 process で確かめ直す
                 isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
                 return null;
             }

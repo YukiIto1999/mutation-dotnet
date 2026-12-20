@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mutation.Protocol;
 
 namespace Mutation.Tests;
@@ -5,6 +6,20 @@ namespace Mutation.Tests;
 /// <summary>台本 worker に渡す台本のキーと応答の組み立て</summary>
 internal sealed partial class ScriptedWorkerRun
 {
+    /// <summary>Mutation.ScriptedWorker と共有する、応答せずに process を終える run の台本の file 名</summary>
+    private const string CrashFileName = "crashes.json";
+
+    /// <summary>テストが test host ごと落とすように、run の応答を返さず process を終える台本</summary>
+    /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
+    /// <param name="script">指示のキーに対する応答の台本</param>
+    /// <returns>異常終了の台本を書いた検査環境</returns>
+    public static ScriptedWorkerRun WithCrashes(IReadOnlyDictionary<string, string[]> crashes, params (string Key, WorkerResponse Answer)[] script)
+    {
+        var run = new ScriptedWorkerRun(script);
+        File.WriteAllText(Path.Combine(run.directory, CrashFileName), JsonSerializer.Serialize(crashes, Serializer));
+        return run;
+    }
+
     /// <summary>共有の worker が変異の run に答える台本のキー</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <returns>台本のキー</returns>

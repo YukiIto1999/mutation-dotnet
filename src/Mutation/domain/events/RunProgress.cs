@@ -86,6 +86,21 @@ public abstract record RunProgress
     /// <param name="Rebuilt">増分 build で判定する候補の、差し替えなかった理由ごとの件数</param>
     public sealed record SourceRouted(int Candidates, int Rejected, int Swapped, IReadOnlyList<(string Reason, int Count)> Rebuilt) : RunProgress;
 
+    /// <summary>compiler の検査器で調べ終えた単体の source の候補が増えた</summary>
+    /// <param name="Done">調べ終えた候補の件数</param>
+    /// <param name="Total">検査器に渡した候補の件数</param>
+    public sealed record SourceProbed(int Done, int Total) : RunProgress;
+
+    /// <summary>配備済みのテスト出力の対象 assembly の差し替えで判定した候補が増えた</summary>
+    /// <param name="Done">判定を終えた候補の件数</param>
+    /// <param name="Total">差し替えで判定する候補の件数</param>
+    public sealed record SourceSwapped(int Done, int Total) : RunProgress;
+
+    /// <summary>作業領域の増分 build で判定した候補が増えた</summary>
+    /// <param name="Done">判定を終えた候補の件数</param>
+    /// <param name="Total">増分 build で判定する候補の件数</param>
+    public sealed record SourceRebuilt(int Done, int Total) : RunProgress;
+
     /// <summary>判定の確定が進んだ</summary>
     /// <param name="Done">確定した変異の件数</param>
     /// <param name="Total">実行対象の変異の総数</param>

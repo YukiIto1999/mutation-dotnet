@@ -8,12 +8,14 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="ElapsedMs">起動から確定までの所要時間</param>
 /// <param name="Detection">検出行列を求めた実行での検出行列の行</param>
 /// <param name="DeadlineExpired">応答の期限が尽きて止めたか</param>
+/// <param name="WorkerCrashed">開いた worker が、期限内に run の応答を返さず終了したか。取り消しで止めた worker も真になるので、取り消しの有無は呼び出し側が見る</param>
 public sealed record IsolationOutcome(
     MutantVerdict Verdict,
     int ExecutedTests,
     double ElapsedMs,
     DetectionRow? Detection,
-    bool DeadlineExpired = false
+    bool DeadlineExpired = false,
+    bool WorkerCrashed = false
 );
 
 /// <summary>変異のない対照の実行の観測</summary>
