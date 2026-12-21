@@ -152,7 +152,7 @@ public sealed partial class IsolationRuns(
     private async Task<Attempt> StartAndRunAsync(WorkerRequest.Run request, double budgetMs, Task<Started> ready, CancellationToken cancellation)
     {
         using var started = await ready.ConfigureAwait(false);
-        var (client, _, init, total) = started;
+        var (client, sampling, init, total) = started;
         if (init.Response is not WorkerResponse.Opened)
         {
             return new Attempt(init, false, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));
@@ -169,7 +169,7 @@ public sealed partial class IsolationRuns(
         var runMs = clock.GetElapsedTime(run).TotalMilliseconds;
         if (exchange.Response is WorkerResponse.RunCompleted)
         {
-            admission.Ran(client.ProcessId);
+            sampling.Ran();
         }
 
         return new Attempt(exchange, client.HasExited, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, runMs, null);

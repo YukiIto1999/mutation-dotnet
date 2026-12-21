@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 
 namespace Mutation.Worker;
 
@@ -77,11 +78,12 @@ internal sealed class GraphHash
         };
     }
 
-    /// <summary>中身ではなく同一性で表す object か。実行基盤の資源と反映の情報</summary>
+    /// <summary>中身ではなく同一性で表す object か。実行基盤の資源と反映の情報と、正規表現</summary>
+    /// <remarks>正規表現は作った後に意味が変わらず、照合のたびに書き換わるのは作業用の runner の cache だけなので、別の instance への差し替えだけを変化とみなす</remarks>
     private static bool Opaque(object item) =>
         item is Type or MemberInfo or Assembly or Module or ParameterInfo or Thread or SafeHandle or WaitHandle or ExecutionContext
             or SynchronizationContext or TaskScheduler or CultureInfo or System.Text.Encoding or TimeZoneInfo or WeakReference
-            or StringComparer or AssemblyLoadContext
+            or StringComparer or AssemblyLoadContext or Regex
         || item.GetType().FullName is { } name
             && (name.StartsWith("System.Runtime.CompilerServices.ConditionalWeakTable", StringComparison.Ordinal)
                 || name.StartsWith("System.Reflection.", StringComparison.Ordinal)
