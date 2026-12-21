@@ -98,6 +98,7 @@ README の制約事項に加えて、source から確かめられるものを置
   期限切れだけは、競合による遅れと区別して未判定にする。
   対照の実行が予算に収まり、再実行も期限を超えた場合に限って、期限切れを検出に数える。
   競合が一時で、対照の実行が収まった後に再び遅れた場合は、検出と区別できない。
+  対照の測り直しの待ちは合わせて 7.5 分なので、それより長く続く負荷の下では未判定のまま残る。
   所在は `Mutation/infrastructure/workers/VerdictInterpretation.cs`、`TimeoutAdjudication.cs`、`CrashAdjudication.cs` と `Mutation/domain/aggregates/run-result/TargetResult.cs` である。
 - `--exclude-static` が外す変異は、static 初期化でしか実行されない変異より広い。
   構文上 static の文脈にある変異は、通常の被覆テストがあっても外す。

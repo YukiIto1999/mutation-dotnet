@@ -58,7 +58,7 @@ public sealed class TestingOrchestratorTimeoutFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>期限を超えたとき、変異のない対照の実行が予算を超えて遅ければ、検出に数えず、再実行もせず未判定にすること</summary>
+    /// <summary>期限を超えたとき、変異のない対照の実行が待ちを置いて測り直しても予算を超えて遅ければ、検出に数えず、再実行もせず未判定にすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_timeout_while_unmutated_tests_run_slower_than_the_budget_is_unjudged()
@@ -81,12 +81,37 @@ public sealed class TestingOrchestratorTimeoutFacts
         await Assert.That(cause).IsNotNull();
         await Assert.That(cause!.BudgetMs).IsEqualTo(BudgetMs);
         await Assert.That(cause.ControlMs!.Value).IsGreaterThan(BudgetMs);
-        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1");
+        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,-1,-1,-1,-1");
+        await Assert.That(string.Join(',', run.Pauses)).IsEqualTo(string.Join(',', TimeoutJudgement.ContentionRetryWaits));
         await Assert.That(settled).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>期限を超えたとき、変異のない対照の実行も終わらなければ、検出に数えず所要時間のない未判定にすること</summary>
+    /// <summary>一度目の対照が予算を超えても、待ちの後の対照が予算に収まれば、変異を再実行してその判定を採ること</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task A_control_run_that_meets_the_budget_after_a_pause_lets_the_mutant_be_re_run()
+    {
+        using var run = Scripted(
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+                [ScriptedWorkerRun.Nth(ScriptedWorkerRun.IsolatedKey(ControlId), 1)] = ControlDelayMs,
+            },
+            AnsweringGrace,
+            ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
+            ScriptedWorkerRun.IsolatedAnswer(1, Killed())
+        );
+
+        var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
+        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,-1,1");
+        await Assert.That(run.Pauses).IsEquivalentTo([TimeoutJudgement.ContentionRetryWaits[0]]);
+        await Assert.That(execution.SurvivingProcesses).IsEmpty();
+    }
+
+    /// <summary>期限を超えたとき、変異のない対照の実行が測り直しても終わらなければ、検出に数えず所要時間のない未判定にすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_timeout_while_the_control_run_does_not_finish_is_unjudged_without_a_control_time()
@@ -104,7 +129,7 @@ public sealed class TestingOrchestratorTimeoutFacts
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(null, BudgetMs)));
-        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1");
+        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,-1,-1,-1,-1");
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
