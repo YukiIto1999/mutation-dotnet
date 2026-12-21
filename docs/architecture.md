@@ -235,12 +235,14 @@ probe を通らないループと、例外を握り潰す包括的な catch は�
 期限切れの `TimedOut` は、競合で遅れただけの変異を検出に数えないよう、`TimeoutAdjudication.cs` が確かめ直す。
 期限は基準実行の所要時間から決めた固定の値なので、機が基準より遅ければ無限走行でない変異も超えるためである。
 超えた変異ごとに、変異のない同じテスト列を新規 process で走らせる対照の実行(`IsolationRuns.ControlAsync`)の所要時間が、その変異の予算に収まるかを `TimeoutJudgement.cs` が判定する。
-収まらないか終わらなければ、対照のテストさえ予算の外なので、`UnjudgedCause.ContendedTimeout` の未判定にし、検出にも未検出にも数えない。
+収まらないか終わらなければ、`TimeoutJudgement.ContentionRetryWaits` の 30、60、120、240 秒の待ちを順に置いて対照の実行を測り直す。他の走行の負荷が数分続く共有の機で、一度の測定で未判定にしないためである。待ちは `WorkerTiming.PauseAsync` を通るので、試験は実時間を待たない。
+どの対照の実行も収まらなければ、対照のテストさえ予算の外なので、`UnjudgedCause.ContendedTimeout` の未判定にし、検出にも未検出にも数えない。
 収まれば新規 process で変異をもう一度実行し、終われば再実行の判定を採り、また期限を超えたときだけ検出に数える `TimedOut` にする。
 Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過をそのまま timeout とし、忙しい機への手当ては定数を人が大きくすることだけなので、この確かめ直しは持たない。
-費用は、期限を超えた変異ごとの新規 process 二本と再実行一回である。
+費用は、期限を超えた変異ごとの新規 process 二本と再実行一回で、対照が収まらないときは測り直しの新規 process が最大四本と待ちの 7.5 分が加わる。待つ間も他の lane は判定を続ける。
+単体ソースの差し替えの期限切れ(`SourceFallbackSwap.cs`)も、元の bytes の対照を同じ待ちで測り直す。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
-競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
+競合で判定できなかった変異の所要時間には、対照の実行に費やした時間の合計が入る。待ちは入らない。
 
 run の応答を返さず終了した worker は、無限再帰の stack overflow のように変異が test host ごと落とした疑いがあるので、`CrashAdjudication.cs` が確かめる。
 共有 worker で落ちた変異は、process 内に残った状態が落とした疑いもあるので、まず新規 process で走らせ直し、そこでも落ちたときに確かめる。

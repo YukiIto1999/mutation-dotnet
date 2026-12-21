@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-21
+
+### Changed
+
+- A mutant whose time budget expired is no longer left `Pending` by a single slow control run. When the unmutated tests do not fit the budget in a fresh process, the engine waits 30, 60, 120 and 240 seconds in turn and runs them again; the mutant stays `Pending` with `unjudgedBy.contendedTimeout` only when none of the five control runs fits. On a shared machine another job's load can last a few minutes: in one full run, a mutant's control took 5.1 seconds against a 3.6-second budget while another session's verification ran, and that single measurement left the run `unjudged`. Assembly swaps of source-only mutants re-measure their control the same way.
+
 ## [0.12.0] - 2026-12-21
 
 ### Changed

@@ -21,6 +21,9 @@ internal sealed record PipelineSession(
 {
     /// <summary>この走行の全対象の build と特定にかかった時間。基準経路の子 process の期限の目安</summary>
     public TimeSpan BuildElapsed { get; init; }
+
+    /// <summary>単体ソースの差し替えで起動する worker の、応答の期限と測り直しの待ちの境界</summary>
+    public WorkerTiming Timing { get; init; } = WorkerTiming.System;
 }
 
 /// <summary>段階と全体の所要時間の計測</summary>

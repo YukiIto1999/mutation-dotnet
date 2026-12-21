@@ -127,7 +127,7 @@ internal static partial class SourceFallback
             Path.Combine(lane, "results"), Original: true)
         {
             TestRunner = target.TestRunner, Strict = session.Request.Execution.Mode == VerificationMode.Strict,
-            ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
+            ExcludedTraits = session.Request.Execution.ExcludedTestTraits, Timing = session.Timing,
         };
         NativeTestRun run;
         try
@@ -165,13 +165,27 @@ internal static partial class SourceFallback
     }
 
     /// <summary>期限切れの後の、元の bytes に戻した同じ lane での対照の実行による、競合の遅れと無限走行の切り分け</summary>
+    /// <remarks>対照が予算を超えたら TimeoutJudgement の待ちを置いて測り直し、待ちが尽きても収まらなければ未判定にする</remarks>
     private static async Task<MutantVerdict> TimeoutAsync(IWorkerRuns workerRuns, PipelineSession session, SwapContext context, WorkerLaunchPlan launch)
     {
-        var control = await workerRuns.RunSuiteAsync(launch, context.Ids, context.BudgetMs, session.Cancellation).ConfigureAwait(false);
-        var elapsed = control.Completion is NativeTestCompletion.Passed ? control.ElapsedMs : (double?)null;
-        return TimeoutJudgement.Contention(elapsed, context.BudgetMs) is { } contention
-            ? new MutantVerdict.Unjudged(contention)
-            : new MutantVerdict.TimedOut();
+        var contention = await ContentionAsync().ConfigureAwait(false);
+        foreach (var wait in TimeoutJudgement.ContentionRetryWaits)
+        {
+            if (contention is null || !await launch.Timing.PauseAsync(wait, session.Cancellation).ConfigureAwait(false))
+            {
+                break;
+            }
+
+            contention = await ContentionAsync().ConfigureAwait(false);
+        }
+
+        return contention is null ? new MutantVerdict.TimedOut() : new MutantVerdict.Unjudged(contention);
+
+        async Task<UnjudgedCause?> ContentionAsync()
+        {
+            var control = await workerRuns.RunSuiteAsync(launch, context.Ids, context.BudgetMs, session.Cancellation).ConfigureAwait(false);
+            return TimeoutJudgement.Contention(control.Completion is NativeTestCompletion.Passed ? control.ElapsedMs : null, context.BudgetMs);
+        }
     }
 
     /// <summary>元の名簿に、差し替えた実行で観測した失敗と未完了を対応させる</summary>
