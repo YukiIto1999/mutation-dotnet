@@ -70,7 +70,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--framework TFMS` | テスト project の TFM を `,` 区切りで指定する。複数 TFM を持つテスト project では必須。コンパイルは絞るが、SDK の restore 対象は変えない |
 | `--mode strict\|review` | 既定の `strict` は二つの対照の後、テストか test class の単位で直列の対照と証明付きの共有実行を行い、証明できない変異は新規プロセスで全テストを実行。`review` は被覆による選択、ホストの共有と過去の判定の再利用を許す |
 | `--prior-killers-first` | `review` 専用。順序によらず独立に実行できるテストで、前回の検出テストを先に試す |
-| `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N 件 |
+| `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N + 1 件（lane ごとの一件と、先に起動する一件） |
 | `--strict-concurrency N` | `strict` 専用。同時に検査する変異の数 (既定 1)。テストが固定のファイル・ポート・DB を共有しない場合に限って上げる。engine はこれを確かめない |
 | `--configuration NAME` | build 構成。既定 Debug |
 | `--mutate GLOBS` | 変異対象の glob。project directory 相対、`!` で除外、`,` 区切り |
@@ -175,7 +175,8 @@ build と mutant の生成は、取り消しの要求を受けても終えるま
 
 テストが予算の時間を超えた mutant は、すぐには検出に数えない。
 予算は基準実行の所要時間から決めた固定の値(被覆するテストの 2 倍に 2 秒と、猶予 5 秒)なので、基準より忙しい機でも超える。
-超えた後、mutant のない同じテストを新規 process で走らせ、その対照の実行も予算に収まらなければ、`Timeout` でなく `Pending` にして `unjudgedBy.contendedTimeout` へ数える。
+超えた後、mutant のない同じテストを新規 process で走らせる。その対照の実行も予算に収まらなければ、30 秒、60 秒、120 秒、240 秒と間を空けて走らせ直すので、7.5 分のうちに去る負荷は判定を左右しない。
+どの対照の実行も収まらなければ、`Timeout` でなく `Pending` にして `unjudgedBy.contendedTimeout` へ数える。
 収まれば mutant を新規 process でもう一度実行し、終われば再実行の判定を採り、二度目も超えたときだけ `Timeout` とする。
 probe 回数の上限は時間によらないので、`Timeout` のままである。
 Stryker.NET、StrykerJS、PIT は固定の期限のままで、忙しい機には人が大きくする定数で対処する。

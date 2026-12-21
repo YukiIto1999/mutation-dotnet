@@ -18,4 +18,21 @@ internal class WorkerTiming
     /// <returns>期限に間に合った応答</returns>
     public virtual Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation) =>
         response.WaitAsync(timeout, cancellation);
+
+    /// <summary>対照の実行を測り直す前の待ち</summary>
+    /// <param name="delay">待つ長さ</param>
+    /// <param name="cancellation">取り消しの要求。受けたら待ちを抜ける</param>
+    /// <returns>待ち終えたら真、取り消しで抜けたら偽</returns>
+    public virtual async Task<bool> PauseAsync(TimeSpan delay, CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(delay, cancellation).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
 }

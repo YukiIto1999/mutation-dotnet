@@ -58,7 +58,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--framework TFMS` | Test target frameworks, comma separated. Required for a multi-target test project. Limits compilation, not the SDK restore graph |
 | `--mode strict\|review` | Default `strict`: two controls, a serial control and certified shared runs per test or test class, and full-roster isolation for anything uncertified. `review` permits coverage-based selection, host sharing and explicit reuse |
 | `--prior-killers-first` | Review only. Prioritize a previous killing test when the caller can attest that tests are order-independent |
-| `--concurrency N` | Review worker lanes; defaults to half the logical cores. Up to N isolated mutant processes run at once |
+| `--concurrency N` | Review worker lanes; defaults to half the logical cores. Up to N + 1 isolated mutant processes run at once: one per lane plus one started ahead |
 | `--strict-concurrency N` | Strict only. Check N mutants at once (default 1). Use it only when the tests share no fixed files, ports or databases; the engine does not verify this |
 | `--configuration NAME` | Build configuration. Defaults to Debug |
 | `--mutate GLOBS` | Globs of files to mutate, relative to the project directory. `!` excludes, `,` separates |
@@ -134,7 +134,7 @@ The separate `--mode review --with-baseline` path still inherits compatible verd
 | 129, 130, 143 | The run was stopped by `SIGHUP`, `SIGINT` or `SIGTERM` (128 plus the signal number) and wrote a partial report |
 | 3 | The run finished, but some mutants have no verdict (`run.state` is `unjudged`) |
 
-A mutant whose tests exceed their time budget is not counted as detected at once. The budget is fixed from the baseline durations (twice the covering tests plus two seconds, and five seconds of grace), so a machine busier than the baseline also exceeds it. After an expiry the engine runs the same tests without the mutant in a fresh process: when that control run does not fit the budget either, the mutant is `Pending` with `unjudgedBy.contendedTimeout` instead of `Timeout`. When it fits, the mutant runs once more in a fresh process; its verdict is taken if it finishes, and only a second expiry is a `Timeout`. A probe-count limit is independent of time and stays a `Timeout`. Stryker.NET, StrykerJS and PIT keep the fixed deadline and leave a busy machine to a larger constant tuned by hand.
+A mutant whose tests exceed their time budget is not counted as detected at once. The budget is fixed from the baseline durations (twice the covering tests plus two seconds, and five seconds of grace), so a machine busier than the baseline also exceeds it. After an expiry the engine runs the same tests without the mutant in a fresh process. When that control run does not fit the budget either, the engine waits and runs it again, after 30, 60, 120 and 240 seconds in turn, so a load that passes within those 7.5 minutes does not decide the verdict. When no control run fits, the mutant is `Pending` with `unjudgedBy.contendedTimeout` instead of `Timeout`. When one fits, the mutant runs once more in a fresh process; its verdict is taken if it finishes, and only a second expiry is a `Timeout`. A probe-count limit is independent of time and stays a `Timeout`. Stryker.NET, StrykerJS and PIT keep the fixed deadline and leave a busy machine to a larger constant tuned by hand.
 
 ## Selecting by change
 

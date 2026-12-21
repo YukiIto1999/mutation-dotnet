@@ -9,6 +9,12 @@ internal sealed partial class ScriptedWorkerRun
     /// <summary>Mutation.ScriptedWorker と共有する、応答せずに process を終える run の台本の file 名</summary>
     private const string CrashFileName = "crashes.json";
 
+    /// <summary>台本で所要時間を与える時計。実時間で走る実行では不在</summary>
+    private ScriptedTiming? timing;
+
+    /// <summary>測り直す前に求められた待ちの列。台本の時計を使う実行だけが記録する</summary>
+    public TimeSpan[] Pauses => timing?.Pauses.ToArray() ?? [];
+
     /// <summary>テストが test host ごと落とすように、run の応答を返さず process を終える台本</summary>
     /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
     /// <param name="script">指示のキーに対する応答の台本</param>
@@ -29,6 +35,12 @@ internal sealed partial class ScriptedWorkerRun
     /// <param name="mutantId">変異の連番</param>
     /// <returns>台本のキー</returns>
     public static string IsolatedKey(int mutantId) => $"{WorkerCall.IsolatedMode}:{mutantId}";
+
+    /// <summary>同じキーの run のうち n 回目だけを指す、台本の時計の所要時間のキー。応えない指定には使えない</summary>
+    /// <param name="key">SharedKey か IsolatedKey で作ったキー</param>
+    /// <param name="occurrence">1 から数えた回数</param>
+    /// <returns>台本の時計のキー</returns>
+    public static string Nth(string key, int occurrence) => $"{key}#{occurrence}";
 
     /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
     /// <param name="mutantId">変異の連番</param>
