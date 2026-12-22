@@ -64,13 +64,46 @@ public sealed class WorkerAdmissionFacts
         using var admission = new MemoryAdmission(() => Volatile.Read(ref free), _ => 100L);
 
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
-        admission.Ran(processId: 1);
+        using (var host = admission.Sample(processId: 1))
+        {
+            host.Ran();
+        }
         await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
 
         Volatile.Write(ref free, 50L);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
         await Assert.That(await admission.EnterAsync(cancellation.Token)).IsFalse();
+    }
+
+    /// <summary>run の応答まで終えなかった host は、常駐メモリが膨らんでいても必要量に入れず、後の host の起動を絞らないこと</summary>
+    [Test]
+    public async Task A_host_that_never_finished_its_run_does_not_set_the_footprint()
+    {
+        var runawayMeasured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var admission = new MemoryAdmission(() => 1000L, processId =>
+        {
+            if (processId == 1)
+            {
+                return 100L;
+            }
+
+            runawayMeasured.TrySetResult();
+            return 10_000L;
+        });
+
+        using (admission.Sample(processId: 2))
+        {
+            await runawayMeasured.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        using (var finished = admission.Sample(processId: 1))
+        {
+            finished.Ran();
+        }
+
+        await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
+        await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
+        await Assert.That(admission.TryEnter()).IsTrue();
     }
 
     /// <summary>使えるメモリを測れない機では、必要量が分からなくても同時に入場させること</summary>
