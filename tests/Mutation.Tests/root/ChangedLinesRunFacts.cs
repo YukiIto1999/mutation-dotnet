@@ -142,7 +142,8 @@ public sealed partial class ChangedLinesGateFacts
         await Assert.That(RelationNames(removed.Selection.Reasons)).IsEquivalentTo(["config-changed", "file-removed"]);
     }
 
-    /// <summary>対象が参照する project のソースの変更が、対象のソースが変わらなくても、対象の全範囲を選び、変更行の部分集合では未分析に残ること</summary>
+    /// <summary>対象が参照する project のソースの変更が、対象のソースが変わらなくても、対象の全範囲を選び、変更行の部分集合では対象を build せずに未分析に残すこと</summary>
+    /// <remarks>build しない対象は参照先の入力を読めないので、参照先の変更を関係不明として残す</remarks>
     [Test, Category(Tiers.Medium)]
     public async Task A_change_in_a_referenced_project_selects_the_whole_scope_and_is_left_unanalysed_by_the_subset()
     {
@@ -166,7 +167,8 @@ public sealed partial class ChangedLinesGateFacts
         await Assert.That(whole.Mutants.Any(m => m.Span.Line == 9)).IsTrue();
         await Assert.That(subset.Selection!.Scope is SelectionScope.ExplicitSubset).IsTrue();
         await Assert.That(subset.Mutants).IsEmpty();
-        await Assert.That(RelationNames(subset.Selection.Unanalysed)).IsEquivalentTo(["dependency-changed"]);
+        await Assert.That(subset.Unbuilt is UnbuiltReason.NoChangedSource).IsTrue();
+        await Assert.That(RelationNames(subset.Selection.Unanalysed)).IsEquivalentTo(["unknown-input"]);
     }
 
     /// <summary>検証フィクスチャを書いて commit し、生存する 11 行目だけを作業木で書き換えた、その commit の id</summary>

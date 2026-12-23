@@ -70,6 +70,10 @@ public static class ConsoleSummary
     private static string Describe(TargetOutcome outcome) =>
         outcome switch
         {
+            TargetOutcome.Completed { Result.Unbuilt: { } unbuilt } completed => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{completed.Result.Name,-40} build せず  {Unbuilt(unbuilt)}"
+            ),
             TargetOutcome.Completed completed => string.Create(
                 CultureInfo.InvariantCulture,
                 $"{completed.Result.Name,-40} 変異 {completed.Result.Mutants.Count,6}  score {Percent(Score(completed.Result))}"
@@ -78,6 +82,16 @@ public static class ConsoleSummary
                 CultureInfo.InvariantCulture,
                 $"{failed.Name,-40} 中断  {FailureLines.Describe(failed.Failure)}"
             ),
+        };
+
+    /// <summary>build の前に変異を一件も作らないと決まった理由の説明</summary>
+    private static string Unbuilt(UnbuiltReason reason) =>
+        reason switch
+        {
+            UnbuiltReason.NoChangedSource =>
+                $"{reason.Name}: 変更行の部分集合で、対象の Compile item にも置き場の下の .cs にも変更がない",
+            UnbuiltReason.OutsideMutateScope =>
+                $"{reason.Name}: 対象の Compile item がどれも --mutate の範囲に入らない",
         };
 
     /// <summary>`--since` の実行で、対象の変異候補を選んだ範囲と理由の一行</summary>

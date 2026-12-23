@@ -32,6 +32,9 @@ public sealed record TargetResult(
     /// <summary>変異を生成した対象の compile の記録。別の compile の変異は集約しない</summary>
     public CscInvocation? Subject { get; init; }
 
+    /// <summary>build の前に変異を一件も作らないと決まり、build しなかった理由。build した対象では不在</summary>
+    public UnbuiltReason? Unbuilt { get; init; }
+
     /// <summary>同じ対象の compile を検査した suite ごとの判定。単独の結果では空</summary>
     public IReadOnlyList<TargetResult> Suites { get; init; } = [];
 

@@ -103,7 +103,7 @@ public static class SolutionTargets
         string.Equals(properties.GetProperty(name).GetString(), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>dotnet の子 process の終了コードと標準出力。失敗時は標準エラーを足す</summary>
-    private static async Task<(int Code, string Output)> DotnetAsync(IReadOnlyList<string> arguments, string directory, CancellationToken cancellation)
+    internal static async Task<(int Code, string Output)> DotnetAsync(IReadOnlyList<string> arguments, string directory, CancellationToken cancellation)
     {
         var start = new ProcessStartInfo(DotnetHost.Resolve())
         {

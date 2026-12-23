@@ -176,6 +176,20 @@ README の制約事項に加えて、source から確かめられるものを置
   名前や配置で「入力ではない」と推測せず、関係不明の変更を全範囲へ広げる。このため文書だけの変更でも全範囲を分析しうる。
   `bin` と `obj` の下の file は、既知の compiler 入力なら先にその関係を採り、それ以外の build 成果物だけを除外する。
 - 消えたファイルの変更前の参照は追わず、build 成果物以外の削除は、場所や拡張子によらず全範囲を選ぶ。
-- 候補が空でも、build と baseline のテストは全件実行する。
+- build の前に対象を外す判定は、`--since` に `--changed-lines` を併せた走行と `--mutate` を指定した走行に限る。
+  `--changed-lines` も `--mutate` も無い `--since` の走行は、既知の入力に無い file の変更も関係不明として全対象へ広げるので、build の前には外せず、全対象を build する。
+  判定は production の project の MSBuild の評価が示す `Compile` item で行い、build しない。
+  build の途中で target が足す `Compile` item（source generator の出力や、独自の target が足す file）は見えない。
+  `--changed-lines` では、project の置き場の下の `.cs` も変更として拾うので、置き場の下に足される file は外す根拠にならない。
+  置き場の外の file を build の途中でだけ足す project では、その file の変更だけの走行で対象を外し、変異を作らない。
+  `--mutate` では、評価に現れず build の途中でだけ足す file が glob に入っても、評価した `Compile` item がどれも glob に入らなければ対象を外す。
+  所在は `Mutation/domain/services/BuildScope.cs` と `Mutation/infrastructure/msbuild/ProjectEvaluations.cs` である。
+- build から外した対象の `run.selection` は、対象とテストの project の評価した `Compile` item だけから作る。
+  参照する project の入力と、binlog から読む build 入力は build しないと読めない。
+  そのため参照する project の source の変更は `dependency-changed` でなく `unknown-input` として `unanalysed` に残る。
+  対象かテストの project の置き場かその祖先に置いた慣例の名前と拡張子の build 設定（`Directory.Build.props` など）だけを `config-changed` とし、それ以外の build 入力の変更は `unknown-input` になる。
+- build から外した対象は判定の保存を読みも書きもしないので、前回の `--with-baseline` の判定は次に build する走行まで残る。
+  `--checkpoint` の入力の照合には、外した理由と変わった file の並びを対象の同一性として使う。
+- 外さなかった対象では、候補が空でも、build と baseline のテストは全件実行する。
 - 分類の結果は、報告の `run.selection` と console 要約に残る。
   `changed-lines` が出力する未分析の記述は、報告の `run.selection[].unanalysed` を読むので、この項を持たない前の版の報告では出力しない。

@@ -7,10 +7,12 @@ namespace Mutation.Application;
 /// <param name="prepareTarget">対象の準備</param>
 /// <param name="generateMutants">変異の生成</param>
 /// <param name="fingerprints">再利用の同一性の計算</param>
-public sealed class MutationSource(
+/// <param name="evaluations">build の前に対象を外す判定に使う、project の評価</param>
+public sealed partial class MutationSource(
     PrepareTarget prepareTarget,
     GenerateMutants generateMutants,
-    IFingerprints fingerprints
+    IFingerprints fingerprints,
+    IProjectEvaluations evaluations
 ) : IMutantSource
 {
     /// <inheritdoc />
@@ -23,13 +25,22 @@ public sealed class MutationSource(
     )
     {
         var selection = layout.Selection;
-        var located = await prepareTarget.ExecuteAsync(targets, layout.WorkDirectory, layout.CaptureWorkDirectory, cancellation).ConfigureAwait(false);
-        if (located.IsFailed(out var failure, out var projectResults))
+        var captures = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs;
+        var unbuilt = await UnbuiltAsync(targets, selection, captures, cancellation).ConfigureAwait(false);
+        TargetProjects[] kept = [.. targets.Where((_, index) => !unbuilt[index].HasValue)];
+        IReadOnlyList<Result<PreparedProject, PipelineFailure>> projectResults = [];
+        if (kept.Length > 0)
         {
-            return failure;
+            var located = await prepareTarget.ExecuteAsync(kept, layout.WorkDirectory, layout.CaptureWorkDirectory, cancellation).ConfigureAwait(false);
+            if (located.IsFailed(out var failure, out var builtResults))
+            {
+                return failure;
+            }
+
+            projectResults = builtResults;
         }
 
-        var run = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs
+        var run = captures
             ? fingerprints.Capture(
                 new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
                 {
@@ -41,9 +52,10 @@ public sealed class MutationSource(
             )
             : null;
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
-        foreach (var (target, project) in targets.Zip(projectResults))
+        var built = 0;
+        for (var index = 0; index < targets.Count; index++)
         {
-            results.Add(Describe(target, project, selection, run, execution));
+            results.Add(unbuilt[index].HasValue ? unbuilt[index].GetValueOrDefault() : Describe(targets[index], projectResults[built++], selection, run, execution));
         }
 
         return Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(results);

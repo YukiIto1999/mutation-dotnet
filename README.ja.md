@@ -49,6 +49,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 
 module ごとに project を分けている場合は、対を `,` 区切りで並べて一度に渡す。
 対象は build を共有し、報告も一つにまとまる。
+`--changed-lines` か `--mutate` を指定した走行では、先に production の project を build せずに評価し、変異を作りえない対象をその build から外す（[変更による選別](#変更による選別)を参照）。
 
 ```bash
 dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
@@ -133,7 +134,7 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 二つの報告は、走行が全 mutant の判定を確定したかを示す `run` を持つ。
 `state` は、全対象が判定に至り全 mutant の判定が確定していれば `completed`、そうでなければ `interrupted`、`failed`、`unjudged` のいずれかである(この順に優先する)。
 `interrupted` は取り消しを受けた走行、`failed` は取り消し以外の理由(build、対象の特定、生成、基準実行の失敗)で判定に至らなかった対象がある走行、`unjudged` は判定のない mutant が残った走行である。
-`complete` は `completed` のときだけ真で、`unjudged` は判定のない mutant の件数、`unjudgedBy` はその理由別の内訳(`notRun`、`interrupted`、`contendedTimeout`、`runnerFailure`)、`interruptedTargets` は取り消しで止まった対象の名前、`failedTargets` は判定に至る前に失敗した対象の名前である。
+`complete` は `completed` のときだけ真で、`unjudged` は判定のない mutant の件数、`unjudgedBy` はその理由別の内訳(`notRun`、`interrupted`、`contendedTimeout`、`runnerFailure`)、`interruptedTargets` は取り消しで止まった対象の名前、`failedTargets` は判定に至る前に失敗した対象の名前、`unbuiltTargets` は変異を作りえないので build から外した対象とその理由（`reason` が `no-changed-source` か `outside-mutate-scope`）である。
 判定のない mutant は status が `Pending` で、`statusReason` を持つ。
 検出にも未検出にも数えないので、mutation score の母数に入らない。
 
@@ -197,6 +198,14 @@ compiler 入力に含まれない file も、外部 import や実行時の fixtu
 全範囲を選んだ理由と file は、`run.selection[].reasons` に残す。
 変更行の部分集合が外すテスト、build 入力、参照先、削除、未変更の呼び出し元などの関係は、`run.selection[].unanalysed` と console 要約に残す。
 `changed-lines` も判定の後に未分析の関係を出力する。
+`--since` に `--changed-lines` を併せた走行と、`--mutate` を指定した走行は、build の前に production の project の `Compile` item を MSBuild の評価で読む。
+評価は build しない。
+`--changed-lines` では、`Compile` item にも project の置き場の下にも、消えずに残る変わった `.cs` が無い対象を、`no-changed-source` として build から外す。
+`--mutate` では、どの `Compile` item も glob に入らない対象を、`outside-mutate-scope` として build から外す。
+両方を指定したときは、両方の条件を満たす対象だけを残す。
+外した対象は、変異を持たない対象として報告の `run.unbuiltTargets` と console 要約に残り、`run.selection` の項目は対象とテストの project の評価した `Compile` item から作る。
+評価に失敗した対象は外さず、今と同じに build する。
+全対象を外したときは何も build せず、変異の無い走行と同じに終わる。
 選別は対象ごとに報告する。
 関係不明の file は、文書に見えるものも含め、指定した全対象を広げる場合がある。
 project 間の参照は、StructuredLogger が MSBuild の評価から作る `ProjectReference` graph を推移的に辿る。

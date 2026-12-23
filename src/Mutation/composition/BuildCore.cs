@@ -23,7 +23,8 @@ public static class BuildCore
         var mutantSource = new MutationSource(
             new PrepareTarget(new BinlogBuilds(), new TargetLocations()),
             new GenerateMutants(new MutationCompilation(), new ChangeSets()),
-            new Fingerprints()
+            new Fingerprints(),
+            new ProjectEvaluations()
         );
         return new MutationApi(
             new RunMutationTesting(
