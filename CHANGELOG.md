@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
 ### Changed
 
 - A run with `--since` and `--changed-lines`, or with `--mutate`, no longer builds the test projects of targets that cannot produce a mutant. Before the build, each production project's `Compile` items are read by MSBuild evaluation; a target with no changed `.cs` among them or under its directory, or with none inside the `--mutate` globs, is left out of the build and reported in `run.unbuiltTargets` with its reason (`no-changed-source` or `outside-mutate-scope`) and in the console summary. Building every target at once had run a large solution out of memory when only one target had changed. A target whose evaluation fails is built as before, and a target left out keeps its saved verdicts for the next run that builds it.
