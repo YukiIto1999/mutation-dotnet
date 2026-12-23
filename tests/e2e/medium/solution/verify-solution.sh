@@ -10,7 +10,7 @@ fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 output=$(realpath -m "${1:-$fixture/out}")
 git -C "$fixture" init -q
-printf 'bin/\nobj/\n' > "$fixture/.gitignore"
+printf 'bin/\nobj/\nout/\nout.*\n' > "$fixture/.gitignore"
 cat > "$fixture/Directory.Build.props" <<'EOF'
 <Project>
   <PropertyGroup>
@@ -75,3 +75,39 @@ jq -e --slurpfile report "$report" '
   | $undetected > 0 and .version == "2.1.0" and (.runs[0].results | length) == $undetected
   and all(.runs[0].results[]; .locations[0].physicalLocation.artifactLocation.uriBaseId == "PROJECTROOT")' "$sarif" >/dev/null
 echo 'ok: --solution checked every library a test project references, skipped the unreferenced one, and wrote SARIF'
+
+# 変更行の部分集合の走行は、変わった .cs を Compile item に持たない対象を build の前に外し、その試験 project を build しない
+mapfile -t repository_variables < <(git rev-parse --local-env-vars)
+unset "${repository_variables[@]}"
+export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
+export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
+# binlog の再生の文言を作業機の言語設定によらず英語に固定
+export DOTNET_CLI_UI_LANGUAGE=en
+git -C "$fixture" add -A
+base=$(git -C "$fixture" commit-tree -m base "$(git -C "$fixture" write-tree)")
+sed -i 's/a - b/b - a/' "$fixture/Arith/Arith.cs"
+dotnet "$cli" run --solution "$fixture/Sample.slnx" --since "$base" --changed-lines --keep-work --output "$output/scoped" \
+  > "$output.scoped.log" 2>&1 || { tail -n 30 "$output.scoped.log"; exit 1; }
+scoped="$output/scoped/reports/mutation-report.json"
+jq -e '(.files | keys | map(split("/")[-1])) == ["Arith.cs"] and ([.files[].mutants[]] | length > 0)
+  and ([.run.unbuiltTargets[] | select(.target | startswith("Words"))] | length > 0 and all(.reason == "no-changed-source"))
+  and ([.run.unbuiltTargets[] | select(.target | startswith("Arith"))] | length == 0)' "$scoped" >/dev/null
+grep -q '^Words.* build せず  no-changed-source' "$output.scoped.log"
+replayed="$output/scoped.build.txt"
+dotnet msbuild "$output/scoped/work/build.binlog" -noconlog "-flp:logfile=$replayed;verbosity=diagnostic" > /dev/null
+# 先の走行が同じ場所へ build した後なので、compile の要否でなく project が build に入ったかで比べる
+grep -q 'Arith.Tests/Arith.Tests.csproj' "$replayed"
+if grep -q 'Words.Tests/Words.Tests.csproj' "$replayed"; then echo 'FAIL: the unbuilt target still built Words.Tests'; exit 1; fi
+echo 'ok: --changed-lines left the target without a changed source unbuilt and reported why'
+
+# P の置き場の外の共有の入力だけの変更は、どの対象の Compile item にも当たらず、build せずに変異の無い走行で終える
+git -C "$fixture" add -A
+shared_base=$(git -C "$fixture" commit-tree -p "$base" -m shared-base "$(git -C "$fixture" write-tree)")
+sed -i 's|<PropertyGroup>|<!-- shared input changed -->\n  <PropertyGroup>|' "$fixture/Directory.Build.props"
+dotnet "$cli" run --solution "$fixture/Sample.slnx" --since "$shared_base" --changed-lines --keep-work --output "$output/shared" \
+  > "$output.shared.log" 2>&1 || { tail -n 30 "$output.shared.log"; exit 1; }
+shared="$output/shared/reports/mutation-report.json"
+jq -e '([.files[].mutants[]] | length) == 0 and .run.state == "completed"
+  and ([.run.unbuiltTargets[].reason] | length > 0 and all(. == "no-changed-source"))' "$shared" >/dev/null
+[[ ! -e "$output/shared/work/build.binlog" ]]
+echo 'ok: a shared-input-only --changed-lines run built nothing and ended with no mutants'

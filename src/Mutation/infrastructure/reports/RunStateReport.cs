@@ -49,6 +49,9 @@ internal static class RunStateReport
                 .ToArray(),
             incompleteSuites = result.IncompleteSuites.Select(suite => suite.Name).ToArray(),
             incompleteSuiteMatrices = result.IncompleteSuiteMatrices.Select(target => target.Name).ToArray(),
+            unbuiltTargets = result.Completed.Where(target => target.Unbuilt is not null)
+                .Select(target => new { target = target.Name, reason = target.Unbuilt!.Name })
+                .ToArray(),
             selection = result
                 .Completed.SelectMany(target => target.Suites.Count > 0 ? target.Suites : [target])
                 .Where(target => target.Selection is not null)

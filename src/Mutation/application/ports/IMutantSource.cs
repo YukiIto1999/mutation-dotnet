@@ -6,8 +6,11 @@ namespace Mutation.Application;
 /// <summary>検査対象の変異一式の提供を担う port。準備と生成の二段で、間に前回結果の照合を挟める</summary>
 public interface IMutantSource
 {
-    /// <summary>全対象の build と特定、差分運用の基点からの差分の解決、および再利用の同一性の算出。build は一度だけ</summary>
-    /// <remarks>build の失敗は全対象に及ぶ失敗、特定と差分の解決の失敗は対象ごとの失敗。指紋は解決した差分を含む</remarks>
+    /// <summary>対象の build と特定、差分運用の基点からの差分の解決、および再利用の同一性の算出。build は一度だけ</summary>
+    /// <remarks>
+    /// build の失敗は全対象に及ぶ失敗、特定と差分の解決の失敗は対象ごとの失敗。指紋は解決した差分を含む
+    /// 変更行の部分集合か `--mutate` の走行では、build の前の評価で変異を一件も作らないと決まった対象を build せず、<see cref="PreparedTarget.Unbuilt"/> に理由を持たせて返す
+    /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="layout">変異対象の選別と今回の build および永続的な compiler 入力記録の置き場</param>
     /// <param name="execution">実行と判定の制御。そのうち判定を左右する設定が同一性に入る。同時実行数や、前回の保存を読むかの指定は入らない</param>
@@ -42,6 +45,9 @@ public abstract record PreparedTarget(
 
     /// <summary>対象とテストが推移的に参照する project の絶対 path。基準経路の作業領域へ、これらを含む作業木も写す</summary>
     public IReadOnlyList<string> ReferencedProjects { get; init; } = [];
+
+    /// <summary>build の前に変異を一件も作らないと決まり、build しなかった理由。build した対象では不在で、理由があれば生成も検査もしない</summary>
+    public UnbuiltReason? Unbuilt { get; init; }
 
     /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
     public CscInvocation? Subject { get; init; }
