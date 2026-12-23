@@ -12,6 +12,18 @@ source を変える変更と同じ変更で、対応する節を直し、対応�
 入口は `src/Mutation.Cli/commands/RunCommand.cs` の `Run` である。対象とテストを位置で対にするか、一つの対象に複数のテストを指定する。テストごとに判定し、同じコンパイルに対する同じ変異だけを集約する。
 流れ全体の所有者は `application/usecases/run-mutation-testing/RunMutationTesting.cs` であり、対象一件の遂行は同じ directory の `TargetRun.cs` にある。
 
+build の前に、変異を一件も作らないと決まる対象を外す。
+`--since` に `--changed-lines` を併せた走行と `--mutate` を指定した走行だけが、`MutationSource` から `IProjectEvaluations`（`infrastructure/msbuild/ProjectEvaluations.cs`）で production の project の `Compile` item の絶対 path を `dotnet msbuild -getItem:Compile` の評価で読み、`domain/services/BuildScope.cs` の `Exclusion` が外す理由（`UnbuiltReason`）を決める。
+`--changed-lines` は、消えていない変更 file のどれも project の `Compile` item でも置き場の下の `.cs` でもない対象を外す。
+`--mutate` は、どの `Compile` item も変異の生成と同じ `MutationScope` に入らない対象を外す。
+評価か差分の解決に失敗した対象は外さず、build の後の今の扱いに任せる。
+外した対象は、build も生成も検査もしない `PreparedTarget`（`Unbuilt` を持つ）になり、`TargetRun` が変異の無い `TargetResult` を作る。
+保存した判定は読みも書きもしないので、次に build する走行の `--with-baseline` に前回の判定が残る。
+外した対象の `run.selection` は、対象とテストの project の評価した `Compile` item だけの `TargetGraph` から `ChangeImpact` で作る。
+`RunStateReport.cs` は外した対象を `run.unbuiltTargets` に理由とともに書き、console 要約は「build せず」と理由を出す。
+残した対象だけを build の入口に渡し、全対象を外したときは build しない。
+振る舞いは `tests/Mutation.Tests/mutating/BuildScopeFacts.cs`、`MutationSourceFacts.cs`、`tests/e2e/medium/solution/verify-solution.sh` が固定する。
+
 最初に通常の build を行う。`BuildExecution.BuildSelectedAsync` は、TFM 指定があるときは選択した内側の build を実行する。`BinlogCompilations.Read` は一つの binlog を各 suite で共有し、project・構成・TFM を区別して `TargetLocation` に渡す。
 増分 build が csc を実行しなかった場合、`CompilerCaptures` が以前の実引数と今回の入力・出力を内容で照合する。未対応の generator や target、変わった入力、曖昧な評価など、対応を証明できない場合は `PrepareTarget` が `--no-incremental` の再 build に戻す。この記録でテスト結果を継承することはない。
 build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.cs` が解決し、CLI の apphost 自体を再起動しない。
@@ -327,7 +339,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 
 | 置き場 | 内容 |
 |---|---|
-| `work/` | 対象間で共有する build の中間物と binlog |
+| `work/` | 対象間で共有する build の中間物と binlog。build から外した対象の試験 project は含まない |
 | `work/<対象名>/` | 対象ごとの `snapshot.json`、走行の間だけ残る追記の記録 `snapshot.verdicts.jsonl`、テスト実行体の成果物 |
 | `mutated/<対象名>/` | 変異 assembly と、失敗時の `failed-sources/` |
 | `since/work/<対象名>/`、`since/mutated/<対象名>/` | `--since` を指定した実行の保存と変異 assembly |

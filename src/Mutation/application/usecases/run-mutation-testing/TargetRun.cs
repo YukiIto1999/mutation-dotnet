@@ -27,6 +27,24 @@ internal sealed partial class TargetRun(
     )
     {
         var layout = session.Layout.For(name);
+        if (target.Unbuilt is { } unbuilt)
+        {
+            // 保存を読みも書きもせず、前回の判定を次に build する走行の継承へ残す
+            return Result.Succeeded(
+                new TargetResult(
+                    layout.TargetName,
+                    [],
+                    new Dictionary<MutantId, MutantVerdict>(),
+                    [],
+                    TargetTimings.None,
+                    [],
+                    0,
+                    new Dictionary<MutantId, DetectionRow>(),
+                    target.Selection
+                ) { Unbuilt = unbuilt }
+            );
+        }
+
         session.Clock.StartPhase();
         if (session.Request.ReuseEnabled && TryRebuild(session, layout, target) is { } reused)
         {
