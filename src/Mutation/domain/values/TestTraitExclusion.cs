@@ -38,7 +38,7 @@ public sealed class TestTraitExclusion
 
     /// <summary>条件の列の集合への正規化</summary>
     /// <param name="patterns">`key` か `key=value` の列</param>
-    /// <returns>正規化した集合。列が空なら <see cref="None"/></returns>
+    /// <returns>正規化した集合。列が空なら何も除かない集合</returns>
     /// <exception cref="ArgumentException">key が空の条件を含む列を渡したときに送出</exception>
     public static TestTraitExclusion From(IReadOnlyList<string> patterns)
     {
@@ -47,7 +47,7 @@ public sealed class TestTraitExclusion
             throw new ArgumentException(problem, nameof(patterns));
         }
 
-        return patterns.Count == 0 ? None : new([.. patterns.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+        return new([.. patterns.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
     }
 
     /// <summary>最初の `=` での key と value への分割。`=` が無ければ value は不在</summary>

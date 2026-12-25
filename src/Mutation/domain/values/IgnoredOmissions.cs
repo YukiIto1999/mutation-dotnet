@@ -39,7 +39,7 @@ public sealed class IgnoredOmissions
     /// <summary>相対 glob の列の、基点に対する絶対 path の glob への解決</summary>
     /// <param name="patterns">基点からの相対 glob の列</param>
     /// <param name="baseDirectory">glob の基点の絶対 path</param>
-    /// <returns>解決した集合。列が空なら <see cref="None"/></returns>
+    /// <returns>解決した集合。列が空なら何も省かない集合</returns>
     /// <exception cref="ArgumentException">空か絶対 path の glob を含む列を渡したときに送出</exception>
     public static IgnoredOmissions From(IReadOnlyList<string> patterns, string baseDirectory)
     {
@@ -48,9 +48,7 @@ public sealed class IgnoredOmissions
             throw new ArgumentException(problem, nameof(patterns));
         }
 
-        return patterns.Count == 0
-            ? None
-            : new([.. patterns.Select(pattern => Resolve(pattern, baseDirectory)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+        return new([.. patterns.Select(pattern => Resolve(pattern, baseDirectory)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
     }
 
     /// <summary>path かその祖先の directory が宣言に合うか</summary>
