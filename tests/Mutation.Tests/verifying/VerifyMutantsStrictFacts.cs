@@ -80,7 +80,7 @@ public sealed partial class VerifyMutantsFacts
             Baseline = new BaselineProfile(
                 [new(new(0), "first", 1, true), new(new(1), "second", 1, true)],
                 new TestRoster(["first", "second"], [1, 1]),
-                FakePipeline.ProfileOf(mutants).Coverage),
+                FakePipeline.ProfileOf(mutants).Coverage, 2),
             OnExecute = plans =>
             {
                 var pass = ++calls;
@@ -111,7 +111,8 @@ public sealed partial class VerifyMutantsFacts
             Baseline = new BaselineProfile(
                 [new TestCaseInfo(new TestIndex(0), FakePipeline.TestName, 1, false)],
                 FakePipeline.Roster,
-                new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null)
+                new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null),
+                1
             ),
         };
 

@@ -59,15 +59,12 @@ public static partial class MutantScheduler
     }
 
     /// <summary>被覆に依存しない隔離検証のテスト列</summary>
-    /// <param name="baseline">元版でのテストごとの成否</param>
+    /// <param name="baseline">元版でのテストごとの成否と、全テストの所要時間</param>
     /// <returns>元版で成功した全テストを発見順に実行する計画</returns>
     internal static MutantExecution.Isolated PassingSuite(BaselineProfile baseline)
     {
         var order = baseline.Tests.Where(t => t.BaselinePassed).Select(t => t.Index).OrderBy(i => i.Value).ToArray();
-        var elapsed = order.Length == baseline.Tests.Count && baseline.BatchMs is { } batch
-            ? batch
-            : baseline.Tests.Sum(t => t.BaselinePassed ? t.BaselineMs : 0);
-        return new(order, TimeBudget(elapsed));
+        return new(order, TimeBudget(baseline.SuiteMs));
     }
 
     /// <summary>無変異の所要時間からの実行時間予算。これを超えたら無限走行を疑う</summary>

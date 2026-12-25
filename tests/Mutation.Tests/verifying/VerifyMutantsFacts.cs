@@ -104,7 +104,7 @@ public sealed partial class VerifyMutantsFacts
             Baseline = new BaselineProfile(
                 [new(new(0), "writer", 1, true), new(new(1), "broken", 1, false), new(new(2), "reader", 5, true)],
                 new TestRoster(["writer", "broken", "reader"], [1, 1, 1]),
-                FakePipeline.ProfileOf([mutant]).Coverage),
+                FakePipeline.ProfileOf([mutant]).Coverage, 7),
             OnExecute = plans => FakePipeline.Verdicts(plans, RunStatefulTests),
         };
 

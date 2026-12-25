@@ -57,7 +57,7 @@ public sealed class BaselineMappingFacts
         var reason = WorkerRuns.FailedBaseline(outcome, original: false);
 
         await Assert.That(reason).IsNotNull();
-        await Assert.That(reason!).Contains("inactive baseline did not pass 1 of 2 tests");
+        await Assert.That(reason!).Contains("inactive baseline did not pass 1 of 2 tests: B\n");
         await Assert.That(reason).Contains("t-b (B): failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()");
         var passing = BaselineMapping.Map([new WorkerTestResult("t-a", "A", 10, true, [], 0, [], WorkerContract.StatusPassed)], []);
         await Assert.That(WorkerRuns.FailedBaseline(passing, original: true)).IsNull();

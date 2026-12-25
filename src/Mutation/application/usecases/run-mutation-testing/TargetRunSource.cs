@@ -121,6 +121,6 @@ internal sealed partial class TargetRun
             ? new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null)
                 { UnknownMutants = final.Mutants.Select(mutant => mutant.Id).ToHashSet() }
             : baseline.Coverage with { UnknownMutants = unknownCoverage };
-        return new BaselineProfile(final.Tests, roster, coverage);
+        return new BaselineProfile(final.Tests, roster, coverage, baseline?.SuiteMs ?? final.Tests.Sum(test => test.BaselineMs));
     }
 }

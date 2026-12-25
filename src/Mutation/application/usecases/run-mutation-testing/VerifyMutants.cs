@@ -147,7 +147,7 @@ public sealed partial class VerifyMutants(IWorkerRuns workerRuns, ISnapshots sna
     /// <remarks>strict の不活性対照はテストごとの被覆を採らないので、直列の対照の被覆を使う</remarks>
     private static BaselineProfile ReuseBasis(VerificationRequest request) =>
         request.Execution.Mode == VerificationMode.Strict && request.Baseline.Walk is { } walk
-            ? new BaselineProfile(request.Baseline.Tests, request.Baseline.Roster, walk.Coverage, request.Baseline.BatchMs) { Walk = walk }
+            ? new BaselineProfile(request.Baseline.Tests, request.Baseline.Roster, walk.Coverage, request.Baseline.SuiteMs) { Walk = walk }
             : request.Baseline;
 
     /// <summary>テストの順序を決める前回の検出テスト。前回の検出テストを先に回す指定のときだけ読み、それ以外は空</summary>

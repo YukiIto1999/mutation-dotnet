@@ -9,9 +9,9 @@ public sealed record BaselineProfile
     /// <param name="tests">連番順のテストの素性</param>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="coverage">変異と被覆テストの対応表</param>
-    /// <param name="batchMs">fixture の寿命を保った一括対照の所要時間。分担観測では不在</param>
+    /// <param name="suiteMs">全テストの所要時間の実測。一括の実行ではその全体、分担観測ではテストごとの合計</param>
     /// <exception cref="ArgumentException">素性と名簿の件数が食い違うときに送出</exception>
-    public BaselineProfile(IReadOnlyList<TestCaseInfo> tests, TestRoster roster, CoverageMap coverage, double? batchMs = null)
+    public BaselineProfile(IReadOnlyList<TestCaseInfo> tests, TestRoster roster, CoverageMap coverage, double suiteMs)
     {
         if (tests.Count != roster.Ids.Count)
         {
@@ -21,7 +21,7 @@ public sealed record BaselineProfile
         Tests = tests;
         Roster = roster;
         Coverage = coverage;
-        BatchMs = batchMs;
+        SuiteMs = suiteMs;
     }
 
     /// <summary>連番順のテストの素性</summary>
@@ -33,8 +33,9 @@ public sealed record BaselineProfile
     /// <summary>変異と被覆テストの対応表</summary>
     public CoverageMap Coverage { get; }
 
-    /// <summary>テスト境界外の時間を含む一括対照の所要時間。分担観測では不在</summary>
-    public double? BatchMs { get; }
+    /// <summary>全テストの所要時間の実測。全テストを走らせる変異一件の実行時間予算の基になる</summary>
+    /// <remarks>一括の実行では、fixture などテスト境界外の時間を含む全体。テストごとに分けて観測したときは、その合計</remarks>
+    public double SuiteMs { get; }
 
     /// <summary>証明付き共有実行の根拠になる直列の対照の観測。観測できないホストでは不在</summary>
     public WalkBasis? Walk { get; init; }

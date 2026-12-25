@@ -71,7 +71,7 @@ internal sealed partial class TargetRun
             return Result.Succeeded(Unsettled(session, layout, target, artifact, baselineMs, failure));
         }
 
-        var original = NativeRoster(run.Results, uids, ids);
+        var original = NativeRoster(run, uids, ids);
         session.Progress(new RunProgress.BaselineCompleted(baselineMs, original.Tests.Count, 0) { ExcludedByTrait = roster.Excluded });
         return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, baselineMs, null, original).ConfigureAwait(false));
     }
@@ -119,14 +119,14 @@ internal sealed partial class TargetRun
     }
 
     /// <summary>全件成功した native 実行を、発見した元の UID 順に復元した名簿</summary>
-    /// <param name="results">重複のない全件成功の記録</param>
+    /// <param name="run">重複のない全件成功の記録を持つ実行。テストごとの所要時間は記録に無いので、実行全体の所要時間だけを引き継ぐ</param>
     /// <param name="uids">発見順の UID</param>
     /// <param name="positions">対応を確認した結果の UID から発見順の位置への対応</param>
     /// <returns>被覆を持たない元のテストの名簿</returns>
-    private static BaselineProfile NativeRoster(IReadOnlyList<NativeTestResult> results, IReadOnlyList<string> uids, Dictionary<string, int> positions)
+    private static BaselineProfile NativeRoster(NativeTestRun run, IReadOnlyList<string> uids, Dictionary<string, int> positions)
     {
         var tests = new TestCaseInfo[uids.Count];
-        foreach (var row in results)
+        foreach (var row in run.Results)
         {
             var index = positions[row.TestId];
             var uid = uids[index];
@@ -136,7 +136,8 @@ internal sealed partial class TargetRun
         return new BaselineProfile(
             tests,
             new TestRoster(uids, new long[uids.Count]),
-            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null)
+            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null),
+            run.ElapsedMs
         );
     }
 }

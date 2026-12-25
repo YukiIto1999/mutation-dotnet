@@ -159,7 +159,7 @@ public sealed partial class MutantSchedulerFacts
         MutantScheduler.Plan(mutants, baseline, execution, new Dictionary<MutantId, string>());
 
     private static BaselineProfile Profile(IReadOnlyList<TestCaseInfo> tests, CoverageMap coverage) =>
-        new(tests, new TestRoster(tests.Select(t => $"id-{t.Index.Value}").ToArray(), tests.Select(_ => 0L).ToArray()), coverage);
+        new(tests, new TestRoster(tests.Select(t => $"id-{t.Index.Value}").ToArray(), tests.Select(_ => 0L).ToArray()), coverage, tests.Sum(t => t.BaselineMs));
 
     private static TestCaseInfo[] Passing(int count) =>
         Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"t{i}", i, BaselinePassed: true)).ToArray();

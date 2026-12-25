@@ -35,7 +35,7 @@ public static class BaselineMapping
             ambientSet,
             staticTestsByMutant.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TestIndex>)pair.Value)
         ) { UnknownMutants = batchMs.HasValue ? ambientSet : null };
-        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage, batchMs);
+        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage, batchMs ?? tests.Sum(test => test.BaselineMs));
     }
 
     /// <summary>観測された変異の、そのテスト連番への帰属</summary>

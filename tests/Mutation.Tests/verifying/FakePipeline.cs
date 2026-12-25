@@ -124,7 +124,8 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
                 covered.ToDictionary(m => m.Id, _ => (IReadOnlyList<TestIndex>)[new TestIndex(0)]),
                 new HashSet<MutantId>(),
                 null
-            )
+            ),
+            1
         );
 
     /// <summary>前回の保存から再構築された体の、全変異を検出した確定結果</summary>
