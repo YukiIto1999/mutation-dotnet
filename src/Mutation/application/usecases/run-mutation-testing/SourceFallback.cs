@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using Mutation.Domain;
@@ -55,9 +56,14 @@ internal static partial class SourceFallback
                 .Where(pair => pair.Branch is not null)
                 .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
                 .ToArray();
-            var (context, absence) = compiled.Length > 0 ? SwapReady(target, baseline) : (null, null);
-            var swapped = context is null ? new Dictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>()
-                : await SwapAsync(engine!, workerRuns, session, target, context, compiled, batch).ConfigureAwait(false);
+            var (context, absence) = compiled.Length > 0 ? SwapReady(engine!, workerRuns, session, target, baseline, batch) : (null, null);
+            IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped =
+                ReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>.Empty;
+            if (context is not null)
+            {
+                (swapped, absence) = await SwapAsync(context, compiled).ConfigureAwait(false);
+            }
+
             session.Progress(Routed(session, candidates, probed, swapped, absence));
             return await JoinAsync(engine, session, target, fast, artifact, candidates, probed, swapped, batch, total).ConfigureAwait(false);
         }

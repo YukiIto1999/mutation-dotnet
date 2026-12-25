@@ -54,8 +54,14 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>"added" の変異が増やすテストの表示名</summary>
         public const string AddedName = "Calc.Add(row: 3)";
 
-        /// <summary>元の bytes の対照の結末</summary>
+        /// <summary>元の bytes の実行で見える対象 assembly と pdb の中身</summary>
+        public static readonly (string Assembly, string Symbols) Original = ("original", "original-pdb");
+
+        /// <summary>期限切れの後に測る、元の bytes の対照の結末</summary>
         public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
+
+        /// <summary>差し替えの前に写しを確かめる、元の bytes の最初の実行の結末</summary>
+        public string Displaced { get; set; } = nameof(NativeTestCompletion.Passed);
 
         /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ空</summary>
         public List<(string Assembly, string Symbols)> Seen { get; } = [];
@@ -75,8 +81,10 @@ public sealed partial class SourceFallbackSwapFacts
             var pdb = Path.Combine(lane, "Target.pdb");
             var files = Directory.GetFiles(lane, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                 .Select(file => $"{Path.GetRelativePath(lane, file).Replace('\\', '/')}={File.ReadAllText(file)}");
+            string control;
             lock (Seen)
             {
+                control = Seen.Contains(Original) ? Control : Displaced;
                 Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : ""));
                 Lanes.Add(string.Join('\n', files));
             }
@@ -94,7 +102,7 @@ public sealed partial class SourceFallbackSwapFacts
                 new(completion, [new NativeTestResult(TestId, "Calc.Add", outcome, outcome.ToString())], null, [], null, "", elapsed);
             static NativeTestRun Unfinished(NativeTestCompletion completion, double elapsed) => new(completion, [], null, [], null, "", elapsed);
             var timedOut = Unfinished(new NativeTestCompletion.TimedOut(budgetMs / 1000), budgetMs);
-            return Task.FromResult((assembly, Control) switch
+            return Task.FromResult((assembly, control) switch
             {
                 ("kill", _) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
                 ("added", _) => new NativeTestRun(new NativeTestCompletion.TestsFailed(1),

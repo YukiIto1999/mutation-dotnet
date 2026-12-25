@@ -33,7 +33,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(result.Verdicts[new MutantId(3)]).IsEqualTo(new MutantVerdict.Killed(Runs.AddedId) { KillerName = Runs.AddedName });
         await Assert.That(stage.Workspaces.Prepared).IsEqualTo(0);
         await Assert.That(stage.Builds.Built).IsEqualTo(0);
-        await Assert.That(stage.Runs.Seen).IsEquivalentTo([("kill", "kill-pdb"), ("survive", "original-pdb"), ("added", "added-pdb")]);
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original, ("kill", "kill-pdb"), ("survive", "original-pdb"), ("added", "added-pdb")]);
         await Assert.That(stage.Progress).IsEquivalentTo(new RunProgress[]
         {
             new RunProgress.SourceProbed(1, 3), new RunProgress.SourceProbed(2, 3), new RunProgress.SourceProbed(3, 3),
@@ -41,6 +41,7 @@ public sealed partial class SourceFallbackSwapFacts
         });
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.dll"))).IsEqualTo("original");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.pdb"))).IsEqualTo("original-pdb");
+        await Assert.That(stage.Beside).IsEmpty();
     }
 
     /// <summary>作り直した利用側を含む全ての assembly を配備された全ての場所で差し替え、テストが書いた file を次の変異に残さないこと</summary>
@@ -55,7 +56,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Killed(TestId));
-        await Assert.That(stage.Runs.Lanes.Count).IsEqualTo(2);
+        await Assert.That(stage.Runs.Lanes.Count).IsEqualTo(3);
         foreach (var assembly in new[] { "survive", "kill" })
         {
             await Assert.That(stage.Runs.Lanes).Contains(string.Join(
@@ -81,6 +82,28 @@ public sealed partial class SourceFallbackSwapFacts
             .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure($"{Workspaces.Stage}: {Workspaces.Detail}")));
     }
 
+    /// <summary>元の bytes のままの写しで元の全テストが成功しなければ、写しの場所のせいで失敗するテストを検出と数えず、理由を添えて増分 build へ回すこと</summary>
+    /// <param name="control">元の bytes のままの写しでの実行の結末</param>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    [Arguments(nameof(NativeTestCompletion.TimedOut))]
+    [Arguments(nameof(NativeTestCompletion.TestsFailed))]
+    [Arguments(nameof(NativeTestCompletion.Abnormal))]
+    [Arguments(Runs.OtherRoster)]
+    public async Task A_copy_whose_original_tests_do_not_pass_judges_nothing(string control)
+    {
+        using var stage = new Stage(("kill", null), ("survive", null));
+        stage.Runs.Displaced = control;
+
+        await stage.CompleteAsync();
+
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original]);
+        await Assert.That(stage.Workspaces.Prepared).IsEqualTo(1);
+        var routed = stage.Routed!;
+        await Assert.That((routed.Swapped, routed.Rebuilt.Sum(reason => reason.Count))).IsEqualTo((0, 2));
+        await Assert.That(stage.Beside).IsEmpty();
+    }
+
     /// <summary>期限を超えた変異は、元の bytes に戻した同じ lane の対照の所要時間から予算を作り直して再実行し、また超えたときだけ期限切れとすること</summary>
     /// <param name="assembly">検査器が書く変異の assembly の中身</param>
     /// <returns>判定を待つ非同期検査</returns>
@@ -94,7 +117,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         var result = await stage.CompleteAsync();
 
-        await Assert.That(stage.Runs.Seen).IsEquivalentTo([(assembly, "original-pdb"), ("original", "original-pdb"), (assembly, "original-pdb")]);
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original, (assembly, "original-pdb"), Runs.Original, (assembly, "original-pdb")]);
         await Assert.That(result.Verdicts[new MutantId(1)])
             .IsEqualTo(assembly == "hang" ? new MutantVerdict.TimedOut() : new MutantVerdict.Killed(TestId));
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.dll"))).IsEqualTo("original");
@@ -116,7 +139,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         var result = await stage.CompleteAsync();
 
-        await Assert.That(stage.Runs.Seen).IsEquivalentTo([("hang", "original-pdb"), ("original", "original-pdb")]);
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original, ("hang", "original-pdb"), Runs.Original]);
         var cause = result.Verdicts[new MutantId(1)] is MutantVerdict.Unjudged unjudged ? unjudged.Cause : null;
         await Assert.That(cause).IsNotNull();
         await Assert.That(cause!.GetType().Name).IsEqualTo(control switch
@@ -160,6 +183,9 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>配備済みのテスト出力</summary>
         public string Deployed => Path.Combine(root, "deployed");
 
+        /// <summary>配備済みのテスト出力の隣に残ったもの</summary>
+        public IEnumerable<string> Beside => Directory.EnumerateFileSystemEntries(root, "deployed.mutation-*");
+
         /// <summary>検査器が作り直した利用側の assembly の中身。利用側が変わらなければ不在</summary>
         public string? Consumer { get; init; }
 
@@ -175,6 +201,9 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>単体検査の段の進行の出来事。振り分けの一行は除く</summary>
         public ConcurrentQueue<RunProgress> Progress { get; } = new();
 
+        /// <summary>単体検査の候補の振り分け</summary>
+        public RunProgress.SourceRouted? Routed { get; private set; }
+
         /// <summary>全変異を単体ソースの候補とした対象の単体検査</summary>
         public Task<TargetResult> CompleteAsync()
         {
@@ -187,7 +216,11 @@ public sealed partial class SourceFallbackSwapFacts
             var session = new PipelineSession(request, new RunLayout(Path.Combine(root, "out"), request.Selection), new WorkerHost("dotnet", "worker.dll"),
                 progress =>
                 {
-                    if (progress is not RunProgress.SourceRouted)
+                    if (progress is RunProgress.SourceRouted routed)
+                    {
+                        Routed = routed;
+                    }
+                    else
                     {
                         Progress.Enqueue(progress);
                     }

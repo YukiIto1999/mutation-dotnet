@@ -8,6 +8,8 @@
 # 対象は SDK の regex の generator の出力を持ち、csc はそれを常に pdb に埋め込むので、検査器の出力もそれを再現しないと差し替えられない
 # 対象は SHA-1 の checksum の text を足す generator の出力も持ち、csc はその算法を `/checksumalgorithm` (既定は SHA-256) で上書きするので、
 # 検査器もそれを再現しないと差し替えられない
+# テストは自分の出力の場所から上へ辿って project を探す。差し替えの写しが配備と違う深さにあると、変異と関係なく失敗して検出に見える
+# 出力の directory の名前に依るテストは写しで必ず失敗するので、その対象は差し替えずに増分の build で判定する
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -154,6 +156,8 @@ public sealed class RuleTests
     [Fact] public void Counts() => Assert.Equal(3, Loop.Count(3));
     [Fact] public void Charges() => Assert.Equal(90, Desk.Charge(100));
     [Fact] public void Waits() => Assert.Equal(7, Terms.Days);
+    [Fact] public void Finds_its_project() =>
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "Tests.csproj")));
 
     public static TheoryData<int> Rows => [.. System.Linq.Enumerable.Range(0, Terms.Rows)];
     [Theory, MemberData(nameof(Rows))] public void Fits(int row) => Assert.True(row < 2);
@@ -207,6 +211,10 @@ if find "$output/swap" -name '*.binlog' -path '*source*' | grep -q .; then
   echo 'a swapped mutant still started a source build' >&2
   exit 1
 fi
+if find "$scratch/swap" -name '*.mutation-*' | grep .; then
+  echo 'a copy of the deployed test output was left beside it' >&2
+  exit 1
+fi
 echo 'ok: swapped assemblies settled a kill, a survivor, a timeout, edits reaching dependents, changed theory rows and an edit a dependent rejects, all without a source build'
 
 # csc の後に、写すだけでない task が対象の中間 assembly を受け取る
@@ -216,3 +224,19 @@ run rewrite --mutate Rules.cs
 [[ $(verdict rewrite '50 + 10') == 'Killed mutation-reference-result/1' ]]
 [[ $(verdict rewrite '5 + 1') == 'Survived mutation-reference-result/1' ]]
 echo 'ok: a task receiving the intermediate assembly after csc kept the source build'
+
+# 出力の directory の名前に依るテストは、変異が無くても写しで失敗する
+fixture "$scratch/named" ''
+cat > "$scratch/named/Tests/PlaceTests.cs" <<'EOF'
+using Xunit;
+public sealed class PlaceTests
+{
+    [Fact] public void Runs_in_the_output_of_the_framework() =>
+        Assert.Equal("net10.0", new System.IO.DirectoryInfo(System.AppContext.BaseDirectory).Name);
+}
+EOF
+run named --mutate Rules.cs
+[[ $(verdict named '50 + 10') == 'Killed mutation-reference-result/1' ]]
+[[ $(verdict named '5 + 1') == 'Survived mutation-reference-result/1' ]]
+grep -F 'PlaceTests.Runs_in_the_output_of_the_framework' "$output/named.log"
+echo 'ok: a test that fails in the copy without any mutant kept the source build and was not counted as a kill'

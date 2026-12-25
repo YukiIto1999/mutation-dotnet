@@ -25,7 +25,7 @@ public sealed class SwapLaneFacts : IDisposable
         var deployed = Deploy();
         var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
         await File.WriteAllTextAsync(Path.Combine(outside, "input.txt"), "kept");
-        var lane = new SwapLane(deployed, Path.Combine(root, "lane"));
+        var lane = new SwapLane(deployed, Path.Combine(root, "lane"), Path.Combine(root, "results"));
         Leave(lane.Output, outside, change);
 
         lane.Restore();
@@ -44,7 +44,7 @@ public sealed class SwapLaneFacts : IDisposable
         }
 
         var deployed = Deploy();
-        var lane = new SwapLane(deployed, Path.Combine(root, "lane"));
+        var lane = new SwapLane(deployed, Path.Combine(root, "lane"), Path.Combine(root, "results"));
         var data = Path.Combine(lane.Output, "data");
         var added = Directory.CreateDirectory(Path.Combine(lane.Output, "locked")).FullName;
         await File.WriteAllTextAsync(Path.Combine(added, "entry.bin"), "cached");
@@ -63,7 +63,7 @@ public sealed class SwapLaneFacts : IDisposable
     public async Task Symbols_replace_only_those_the_build_deployed()
     {
         var deployed = Deploy();
-        var lane = new SwapLane(deployed, Path.Combine(root, "lane"));
+        var lane = new SwapLane(deployed, Path.Combine(root, "lane"), Path.Combine(root, "results"));
         var assembly = Path.Combine(root, "mutant.dll");
         var symbols = Path.Combine(root, "mutant.pdb");
         await File.WriteAllTextAsync(assembly, "mutant");

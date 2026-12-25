@@ -13,9 +13,6 @@ internal sealed class SwapLane
     /// <summary>配備済みのテスト出力の directory</summary>
     private readonly string source;
 
-    /// <summary>写しと実行の結果だけを置く directory</summary>
-    private readonly DirectoryInfo root;
-
     /// <summary>写した file の絶対 path ごとの、写した元と、写した直後の状態</summary>
     private readonly Dictionary<string, (string Source, FileState? State)> files = new(StringComparer.Ordinal);
 
@@ -24,13 +21,13 @@ internal sealed class SwapLane
 
     /// <summary>テスト出力の写しの作成</summary>
     /// <param name="testOutput">配備済みのテスト出力の directory</param>
-    /// <param name="directory">写しと実行の結果を置く、まだ無い directory</param>
-    public SwapLane(string testOutput, string directory)
+    /// <param name="output">写しになる、まだ無い directory の絶対 path</param>
+    /// <param name="results">worker が実行の結果を書く directory。写しの外に置く</param>
+    public SwapLane(string testOutput, string output, string results)
     {
         source = testOutput;
-        root = Directory.CreateDirectory(directory);
-        Output = Path.Combine(root.FullName, "output");
-        Results = Path.Combine(root.FullName, "results");
+        Output = Path.GetFullPath(output);
+        Results = results;
         string[] copied = [Output, .. Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories).Select(Placed)];
         foreach (var path in copied)
         {
@@ -46,7 +43,7 @@ internal sealed class SwapLane
     /// <summary>テスト出力の写しの directory</summary>
     public string Output { get; }
 
-    /// <summary>worker が実行の結果を書く directory。写しの外に置く</summary>
+    /// <summary>worker が実行の結果を書く directory</summary>
     public string Results { get; }
 
     /// <summary>変異で変わる assembly と pdb の、写しへの配置</summary>
@@ -70,7 +67,16 @@ internal sealed class SwapLane
     /// <summary>写しを配備済みのテスト出力と同じ内容に戻し、実行の結果を消す</summary>
     public void Restore()
     {
-        Prune(root);
+        if (Directory.Exists(Results))
+        {
+            Directory.Delete(Results, recursive: true);
+        }
+
+        foreach (var entry in new DirectoryInfo(Path.GetDirectoryName(Output)!).GetFileSystemInfos().Where(entry => entry.FullName == Output))
+        {
+            Prune(entry);
+        }
+
         foreach (var directory in directories.Keys)
         {
             Directory.CreateDirectory(directory);
@@ -82,29 +88,29 @@ internal sealed class SwapLane
         }
     }
 
-    /// <summary>写していないものと、写したものと種類の違うものの、directory の中からの除去</summary>
-    /// <param name="directory">link でない directory</param>
-    private void Prune(DirectoryInfo directory)
+    /// <summary>写していないものと、写したものと種類の違うものの除去。directory は中も調べる</summary>
+    /// <param name="entry">写しの directory か、その中のもの</param>
+    private void Prune(FileSystemInfo entry)
     {
-        if (!OperatingSystem.IsWindows())
+        var linked = entry.LinkTarget is not null;
+        if (!linked && entry is DirectoryInfo directory)
         {
-            // テストが権限を外した directory も、中を読んで消せるようにする
-            directory.UnixFileMode = directories.TryGetValue(directory.FullName, out var mode)
-                ? mode : directory.UnixFileMode | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        }
+            if (!OperatingSystem.IsWindows())
+            {
+                // テストが権限を外した directory も、中を読んで消せるようにする
+                directory.UnixFileMode = directories.TryGetValue(directory.FullName, out var mode)
+                    ? mode : directory.UnixFileMode | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            }
 
-        foreach (var entry in directory.EnumerateFileSystemInfos())
-        {
-            var linked = entry.LinkTarget is not null;
-            if (!linked && entry is DirectoryInfo inner)
+            foreach (var inner in directory.EnumerateFileSystemInfos())
             {
                 Prune(inner);
             }
+        }
 
-            if (linked || !(entry is DirectoryInfo ? directories.ContainsKey(entry.FullName) : files.ContainsKey(entry.FullName)))
-            {
-                entry.Delete();
-            }
+        if (linked || !(entry is DirectoryInfo ? directories.ContainsKey(entry.FullName) : files.ContainsKey(entry.FullName)))
+        {
+            entry.Delete();
         }
     }
 
