@@ -64,6 +64,11 @@ let
     }
     candidate 開始時
 
+    # .NET SDK は build のたびに空の一時 directory を消さずに残す(dotnet/sdk#35353)。走行の一時 file を一か所に集め、成立したら消す
+    # 不成立なら、失敗した検査の作業先を調べられるよう残す
+    scratch=$(mktemp -d)
+    export TMPDIR="$scratch"
+
     ${verifySteps}
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     bash tests/e2e/medium/verification/verify.sh
@@ -98,6 +103,7 @@ let
     bash tests/e2e/medium/impact/verify-impact.sh
 
     candidate 終了時
+    rm -rf "$scratch"
   '';
 in
 {
@@ -220,10 +226,12 @@ in
     # 単独で実行しても engine の CLI と test project の成果物がそろうよう、build を先に通す
     dotnet build Mutation.slnx || failed "分析の前の build" 1
     # Mutation.Tests は既定で並列に走り process の外の資源を共有しないので、strict の検査も 2 本重ねる
+    # Medium のテストは一件ごとに実際の SDK の build を数回走らせ、全名簿の一回を数倍に延ばすので外す。Medium だけが通る変異は NoCoverage に出る
     status=0
     dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
       --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
+      --exclude-test-trait Medium \
       --concurrency 2 --strict-concurrency 2 --output "$out" || status=$?
     printf '%s\n' "$status" > "$out/exit-status"
     echo "mutation-full: 全量の mutation の終了 status $status"
@@ -375,6 +383,7 @@ in
     bounded dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
       --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
+      --exclude-test-trait Medium \
       --since "$base" --changed-lines --mode review --with-baseline \
       --concurrency 2 --output "$out" 2>&1 | tee "$out/engine.log"
     engine=''${PIPESTATUS[0]}
