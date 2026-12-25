@@ -30,7 +30,7 @@ build は `BuildExecution.RunAsync` の一回だけで、TFM 指定があると�
 restore、参照の解決、複写は増分のまま残る。以前の build の引数を保存して照合する仕組みは持たず、csc の引数は常にその走行の記録から取る。
 analyzer は利用者の build と同じに走らせる。止めれば compile は数分の一の時間で済むが、元のソースが対象の analyzer を通ることを確かめる build が無くなり、analyzer を止めた build を失敗にする project も扱えない。
 binlog は `BinlogEvents` が event の列として一度だけ読み、`RecordedBuild` が project の評価、project の実行、csc の command line を対応づける。`BinlogCompilations.Read` はその一つの記録を各 suite で共有し、`TargetLocations` が project・構成・TFM を区別して対象の呼び出しを決める。
-途中で切れた binlog や読めない binlog は走行全体の `BuildRecordUnreadable`、対象の compile が記録に無い場合はその対象の `CompilationUnresolved` の失敗にし、別の build で補わない。
+途中で切れた binlog や読めない binlog は走行全体の `BuildRecordUnreadable`、対象の compile が記録に無ければその対象の `CompilerArgumentsNotFound`、どの compile かを一つに決められなければ `CompilationUnresolved` の失敗にし、別の build で補わない。
 build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.cs` が解決し、CLI の apphost 自体を再起動しない。
 
 対象は順に処理し、対象の間は並列にしない。
