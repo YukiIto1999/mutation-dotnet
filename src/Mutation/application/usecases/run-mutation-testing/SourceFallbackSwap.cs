@@ -161,7 +161,7 @@ internal static partial class SourceFallback
         var target = context.Target;
         var execution = context.Session.Request.Execution;
         var launch = new WorkerLaunchPlan(context.Session.Host, Path.Combine(lane.Output, Path.GetFileName(target.TestAssemblyPath)), lane.Output,
-            target.TargetAssemblyName, lane.Results, Original: true)
+            target.TargetAssemblyName, lane.Results, SwitchAddress: null)
         {
             TestRunner = target.TestRunner, Strict = execution.Mode == VerificationMode.Strict, ExcludedTraits = execution.ExcludedTestTraits,
         };

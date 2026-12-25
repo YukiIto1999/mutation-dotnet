@@ -97,15 +97,12 @@ public sealed partial class IsolationRuns
     private async Task<Started> StartAsync(int mutantId, CancellationToken cancellation)
     {
         var total = launch.Timing.Clock.GetTimestamp();
-        var environment = new Dictionary<string, string>
-        {
-            [InjectionContract.SwitchEnvironmentVariable] = InjectionContract.Activation(mutantId, launch.TargetAssemblyName),
-        };
-        var client = await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false);
+        var instruction = InjectionContract.Activation(mutantId);
+        var client = await WorkerClient.StartAsync(launch, WorkerRequests.Environment(launch, instruction)).ConfigureAwait(false);
         var sampling = admission.Sample(client.ProcessId);
         try
         {
-            var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+            var init = await client.SendAsync(WorkerRequests.Init(launch, instruction), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
             return new Started(client, sampling, init, total);
         }
         catch

@@ -27,7 +27,7 @@ internal sealed partial class TargetRun
         WorkerLaunchPlan discovery
     )
     {
-        if (reference is null || artifact.MutatedAssemblyPath is not null || target.TestRunner != NativeRunner.TestingPlatformApplication)
+        if (reference is null || artifact.Assembly is not null || target.TestRunner != NativeRunner.TestingPlatformApplication)
         {
             return null;
         }

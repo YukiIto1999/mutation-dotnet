@@ -76,7 +76,7 @@ internal sealed partial class TargetRun
             SnapshotBaseline(final, baseline),
             null,
             target.TestAssemblyPath,
-            artifact.MutatedAssemblyPath,
+            artifact.Assembly?.Path,
             artifact.CompileErrorIds,
             layout.SnapshotPath
         ));

@@ -44,8 +44,16 @@ public sealed class SwitchAccessor
 
     /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
     /// <param name="type">MutantSwitch の型</param>
-    private SwitchAccessor(Type type)
+    /// <param name="instruction">起動時に従ったはずの指示</param>
+    private SwitchAccessor(Type type, string instruction)
     {
+        var instructed = Bind<Func<string>>(type, "Instructed")();
+        if (instructed != instruction)
+        {
+            throw new InvalidOperationException(
+                $"{type.Assembly.Location} の切替クラスへの起動時の指示は「{instruction}」のはずなのに、「{instructed}」に従っている");
+        }
+
         activate = Bind<Action<int, long>>(type, "Activate");
         startCoverage = Bind<Action>(type, "StartCoverage");
         drainHits = Bind<Func<int[]>>(type, "DrainHits");
@@ -55,7 +63,7 @@ public sealed class SwitchAccessor
         takeReached = Bind<Func<bool>>(type, "TakeReached");
         mutantCount = Bind<Func<int>>(type, "MutantCount");
         ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
-        Preactivated = InjectionContract.Activated(type.Assembly.GetName().Name);
+        Preactivated = InjectionContract.Activated(instruction);
     }
 
     /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>
@@ -75,25 +83,26 @@ public sealed class SwitchAccessor
     /// <remarks>
     /// 切替クラスのない assembly を受け入れるのは、元の assembly の対照を明示した場合に限る。通常の起動で切替クラスがなければ、被覆を空と見せずに失敗させる
     /// 対照を明示したのに切替クラスがあれば、変異 assembly を対照と取り違えているので失敗させる
+    /// 切替クラスが指示に従っていなければ、活性化していない変異の実行を生存と見せずに失敗させる
     /// </remarks>
     /// <param name="loadedAssembly">差し替え対象として読み込んだ assembly</param>
-    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="instruction">切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
     /// <returns>切替クラスへの操作。元の assembly の対照では何も観測しない操作</returns>
-    public static SwitchAccessor Bind(Assembly loadedAssembly, bool original)
+    public static SwitchAccessor Bind(Assembly loadedAssembly, string? instruction)
     {
         var type = loadedAssembly.GetType(SwitchTypeName);
         if (type is null)
         {
-            return original
+            return instruction is null
                 ? new SwitchAccessor()
                 : throw new InvalidOperationException($"{loadedAssembly.FullName} に MutantSwitch がない");
         }
 
-        return original
+        return instruction is null
             ? throw new InvalidOperationException(
                 $"元の assembly の対照を求めたのに、MutantSwitch を含む {loadedAssembly.Location} を読み込んだ"
             )
-            : new SwitchAccessor(type);
+            : new SwitchAccessor(type, instruction);
     }
 
     /// <summary>指定した変異の活性化と probe 上限の設定</summary>

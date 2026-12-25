@@ -294,7 +294,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         {
             Owner.Generated.Add(TargetAssemblyName);
             return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
-                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), 0, 0)
+                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address"), 0, 0)
             ));
         }
     }

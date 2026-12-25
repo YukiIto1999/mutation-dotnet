@@ -74,7 +74,8 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
             Path.Combine(directory, "Scripted.Tests.dll"),
             directory,
             "Scripted.Target",
-            directory
+            directory,
+            SwitchAddress: "scripted"
         )
         {
             // 台本が期限切れを決めない限り、機の混み具合で応答が遅れても期限切れにしない

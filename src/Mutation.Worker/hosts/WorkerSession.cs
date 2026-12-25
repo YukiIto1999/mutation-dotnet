@@ -101,10 +101,10 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
 
     private WorkerResponse.Opened Open(WorkerRequest.Init init)
     {
-        host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original,
+        host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Instruction,
             init.ExcludedTraits, init.TestingPlatformApplication);
-        original = init.Original;
-        preactivated = InjectionContract.Activated(init.TargetAssemblyName) is not null;
+        original = init.Instruction is null;
+        preactivated = InjectionContract.Activated(init.Instruction) is not null;
         return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
         {
             SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },

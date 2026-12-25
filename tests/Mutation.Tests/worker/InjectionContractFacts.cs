@@ -1,66 +1,72 @@
 extern alias mutationWorker;
 
 using mutationWorker::Mutation.Protocol;
+using mutationWorker::Mutation.Worker;
 using System.Reflection;
 using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>起動時の活性化の指示が、名指しした対象だけに効くことの検査</summary>
+/// <summary>起動時の指示が、名指しした変異 assembly だけに効くことの検査</summary>
 public sealed class InjectionContractFacts
 {
-    /// <summary>宛先の一致した活性化の指示だけを、活性化済みの変異として読むこと</summary>
-    /// <param name="instruction">環境変数の値</param>
-    /// <param name="expected">対象 Subject に活性化した変異の連番</param>
-    [Test]
-    [Arguments("5@Subject", 5)]
-    [Arguments("5@subject", 5)]
-    [Arguments("-1@Subject", -1)]
-    [Arguments("5@Other", null)]
-    [Arguments("5@Other@Subject", null)]
-    [Arguments("coverage@Subject", null)]
-    [Arguments("5", null)]
-    [Arguments("", null)]
-    [Arguments(null, null)]
-    public async Task Only_an_activation_addressed_to_the_target_counts(string? instruction, int? expected) =>
-        await Assert.That(InjectionContract.Activated(instruction, "Subject")).IsEqualTo(expected);
+    /// <summary>注入先の、変異を一つ持つソース</summary>
+    private const string Source = "public static class Sample { public static bool Below(int a, int b) => a < b; }";
 
-    /// <summary>注入した切替クラスが、自分の assembly を宛先とする指示だけに起動時から従うこと</summary>
+    /// <summary>活性化の指示だけを、活性化した変異として読むこと</summary>
+    /// <param name="instruction">起動時の指示</param>
+    /// <param name="expected">活性化した変異の連番</param>
+    [Test]
+    [Arguments("5", 5)]
+    [Arguments("-1", -1)]
+    [Arguments(InjectionContract.CoverageInstruction, null)]
+    [Arguments(InjectionContract.NoInstruction, null)]
+    [Arguments(null, null)]
+    public async Task Only_an_activation_names_a_mutant(string? instruction, int? expected) =>
+        await Assert.That(InjectionContract.Activated(instruction)).IsEqualTo(expected);
+
+    /// <summary>注入した切替クラスが、自分を宛先とする指示だけに起動時から従うこと</summary>
     [Test]
     [NotInParallel]
     public async Task An_instrumented_assembly_ignores_an_instruction_for_another_assembly()
     {
-        const string source = "public static class Sample { public static bool Below(int a, int b) => a < b; }";
-        var addressed = Snippet.EmitWithSchemata(source).Assembly;
-        var covered = Snippet.EmitWithSchemata(source).Assembly;
-        var bystander = Snippet.EmitWithSchemata(source).Assembly;
+        var (activated, unactivated) = Pair(InjectionContract.Activation(0));
+        var (covered, uncovered) = Pair(InjectionContract.CoverageInstruction);
 
-        Use(addressed, InjectionContract.Activation(0, addressed.GetName().Name!));
-        Use(bystander, InjectionContract.Activation(0, addressed.GetName().Name!));
-        Use(covered, InjectionContract.Coverage(covered.GetName().Name!));
-
-        await Assert.That(Switch<bool>(addressed, "TakeReached")).IsTrue();
-        await Assert.That(Switch<bool>(bystander, "TakeReached")).IsFalse();
-        await Assert.That(Switch<int[]>(covered, "DrainHits")).IsNotEmpty();
-        await Assert.That(Switch<int[]>(bystander, "DrainHits")).IsEmpty();
+        await Assert.That(StartupSwitch.Ask<bool>(activated, "TakeReached")).IsTrue();
+        await Assert.That(StartupSwitch.Ask<bool>(unactivated, "TakeReached")).IsFalse();
+        await Assert.That(StartupSwitch.Ask<int[]>(covered, "DrainHits")).IsNotEmpty();
+        await Assert.That(StartupSwitch.Ask<int[]>(uncovered, "DrainHits")).IsEmpty();
     }
 
-    /// <summary>指示を環境変数に置いた、変異を埋めた assembly の最初の使用</summary>
-    private static void Use(Assembly assembly, string instruction)
+    /// <summary>worker が、渡されたはずの指示に従っていない切替クラスを受け入れないこと</summary>
+    [Test]
+    [NotInParallel]
+    public async Task A_worker_refuses_a_switch_that_did_not_follow_its_instruction()
     {
-        var outer = Environment.GetEnvironmentVariable(InjectionContract.SwitchEnvironmentVariable);
-        Environment.SetEnvironmentVariable(InjectionContract.SwitchEnvironmentVariable, instruction);
-        try
-        {
-            assembly.GetType("Sample")!.GetMethod("Below")!.Invoke(null, [1, 2]);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(InjectionContract.SwitchEnvironmentVariable, outer);
-        }
+        var instruction = InjectionContract.Activation(0);
+        var (followed, ignored) = Pair(instruction);
+
+        await Assert.That(() => SwitchAccessor.Bind(followed, instruction)).ThrowsNothing();
+        await Assert.That(() => SwitchAccessor.Bind(ignored, instruction)).Throws<InvalidOperationException>();
+        await Assert.That(() => SwitchAccessor.Bind(followed, InjectionContract.NoInstruction)).Throws<InvalidOperationException>();
     }
 
-    /// <summary>切替クラスの観測の取り出し</summary>
-    private static T Switch<T>(Assembly assembly, string method) =>
-        (T)assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod(method)!.Invoke(null, [])!;
+    /// <summary>同じソースを埋めた二つの assembly を、片方だけを宛先とする指示の下で使った結果</summary>
+    /// <param name="instruction">起動時の指示</param>
+    /// <returns>宛先の assembly と、宛先でない assembly</returns>
+    private static (Assembly Addressed, Assembly Bystander) Pair(string instruction)
+    {
+        var addressed = Snippet.EmitWithSchemata(Source).Assembly;
+        var bystander = Snippet.EmitWithSchemata(Source).Assembly;
+        // Snippet は、その都度変わる assembly の名前をそのまま宛先にする
+        StartupSwitch.Under(addressed.GetName().Name!, instruction, () =>
+        {
+            foreach (var assembly in new[] { addressed, bystander })
+            {
+                assembly.GetType("Sample")!.GetMethod("Below")!.Invoke(null, [1, 2]);
+            }
+        });
+        return (addressed, bystander);
+    }
 }

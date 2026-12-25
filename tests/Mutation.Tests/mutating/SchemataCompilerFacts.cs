@@ -22,7 +22,7 @@ public sealed class SchemataCompilerFacts
             var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
 
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
-            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath!));
+            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.Assembly!.Path));
             var control = assembly.GetType($"{MutantSwitchSource.Namespace}.{MutantSwitchSource.ClassName}")!;
             control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
             var value = assembly.GetType("Number")!.GetMethod("Value")!.Invoke(null, null);
@@ -31,6 +31,39 @@ public sealed class SchemataCompilerFacts
         finally
         {
             directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>同じ対象から作った同じ名前の変異 assembly でも、起動時の指示には自分の宛先のものだけに従うことの検査</summary>
+    /// <returns>二度のコンパイルの成果物が指示を受け入れたかの検査</returns>
+    [Test]
+    [NotInParallel]
+    public async Task Each_compilation_answers_only_to_its_own_address()
+    {
+        var directory = Directory.CreateTempSubdirectory("schemata-address");
+        try
+        {
+            var target = Target("public static class Number { public static int Value() => 7; }", directory.FullName);
+            var addressed = await CompiledAsync(target, Path.Combine(directory.FullName, "addressed"));
+            var namesake = await CompiledAsync(target, Path.Combine(directory.FullName, "namesake"));
+
+            var instructed = new List<string>();
+            StartupSwitch.Under(addressed.Address, "0", () => instructed.AddRange(
+                new[] { addressed.Assembly, namesake.Assembly }.Select(assembly => StartupSwitch.Ask<string>(assembly, "Instructed"))));
+
+            await Assert.That(namesake.Assembly.GetName().Name).IsEqualTo(addressed.Assembly.GetName().Name);
+            await Assert.That(instructed).IsEquivalentTo(["0", ""], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+
+        static async Task<(System.Reflection.Assembly Assembly, string Address)> CompiledAsync(LoadedTarget target, string output)
+        {
+            var outcome = await SchemataCompiler.CompileAsync(target, output, MutationPolicy.Everything);
+            await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
+            return (System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.Assembly!.Path)), artifact.Assembly.SwitchAddress);
         }
     }
 
@@ -55,7 +88,7 @@ public sealed class SchemataCompilerFacts
 
             var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
-            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.MutatedAssemblyPath!));
+            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.Assembly!.Path));
             await Assert.That(assembly.GetType("Pair")!.GetField("Copy")!.GetValue(null)).IsEqualTo(7);
         }
         finally

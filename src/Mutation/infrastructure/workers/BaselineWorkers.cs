@@ -68,15 +68,12 @@ public static partial class BaselineExecution
     /// <param name="launch">被覆を観測するテスト実行体の起動情報</param>
     /// <returns>被覆収集モードで起動済みの worker</returns>
     private static ValueTask<WorkerClient> StartCoverageWorkerAsync(WorkerLaunchPlan launch) =>
-        WorkerClient.StartAsync(
-            launch,
-            new Dictionary<string, string> { [InjectionContract.SwitchEnvironmentVariable] = InjectionContract.Coverage(launch.TargetAssemblyName) }
-        );
+        WorkerClient.StartAsync(launch, WorkerRequests.Environment(launch, InjectionContract.CoverageInstruction));
 
-    /// <summary>ホストが全件対照の方式を通知する初期化</summary>
+    /// <summary>被覆収集モードで起動した worker の、ホストが全件対照の方式を通知する初期化</summary>
     private static async Task<Result<WorkerResponse.Opened, PipelineFailure>> InitAsync(WorkerClient client, WorkerLaunchPlan launch, CancellationToken cancellation)
     {
-        var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+        var init = await client.SendAsync(WorkerRequests.Init(launch, InjectionContract.CoverageInstruction), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
         return init.Response switch
         {
             _ when init.EvidenceFailure is { } evidenceFailure => Failure(evidenceFailure),

@@ -50,8 +50,9 @@ public static class SchemataCompiler
         }
 
         stopwatch.Restart();
+        var address = Guid.NewGuid().ToString("N");
         var switchTree = CSharpSyntaxTree.ParseText(
-            MutantSwitchSource.Render(collected.Mutants.Count, target.Arguments.CompilationName!, target.AggregateCoverageOnly),
+            MutantSwitchSource.Render(collected.Mutants.Count, address, target.AggregateCoverageOnly),
             target.ParseOptions,
             path: "MutantSwitch.g.cs"
         );
@@ -83,7 +84,7 @@ public static class SchemataCompiler
                     new MutatedArtifact(
                         collected.Mutants,
                         disabled.Select(id => new MutantId(id)).ToHashSet(),
-                        outputPath,
+                        new MutatedAssembly(outputPath, address),
                         mutateMs,
                         stopwatch.Elapsed.TotalMilliseconds
                     ) { SourceOnly = collected.SourceOnly }

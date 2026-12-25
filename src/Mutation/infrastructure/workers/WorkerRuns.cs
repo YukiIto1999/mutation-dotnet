@@ -20,8 +20,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     public async Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation)
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
-        var original = launch with { Original = true, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
-        return await BaselineExecution.DiscoverAsync(WithPipes(original, pipes), cancellation).ConfigureAwait(false);
+        return await BaselineExecution.DiscoverAsync(Deployed(WithPipes(launch, pipes)), cancellation).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -35,8 +34,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         launch = WithPipes(launch, pipes);
-        var original = launch with { MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)!, Original = true };
-        var control = await ObservePassingAsync(original, concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
+        var control = await ObservePassingAsync(Deployed(launch), concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
         if (launch.Original)
         {
             return control;
@@ -119,8 +117,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     public async Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation)
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
-        var original = WithPipes(launch, pipes) with { Original = true, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
-        return await BaselineExecution.RunSuiteAsync(original, RunDeadlines.Standard.For(budgetMs), cancellation).ConfigureAwait(false);
+        return await BaselineExecution.RunSuiteAsync(Deployed(WithPipes(launch, pipes)), RunDeadlines.Standard.For(budgetMs), cancellation).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -146,4 +143,10 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     /// <returns>worker の子孫まで同じ通信先を使う起動条件</returns>
     private static WorkerLaunchPlan WithPipes(WorkerLaunchPlan launch, MtpPipeDirectory? pipes) =>
         pipes is null ? launch : launch with { Host = launch.Host with { PipeEnvironment = pipes.EnvironmentEntry } };
+
+    /// <summary>ビルドが配置した元の成果物をそのまま動かす対照の起動条件</summary>
+    /// <param name="launch">変異 assembly を指す起動条件</param>
+    /// <returns>切替コードを持たない成果物を指す起動条件</returns>
+    private static WorkerLaunchPlan Deployed(WorkerLaunchPlan launch) =>
+        launch with { SwitchAddress = null, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
 }

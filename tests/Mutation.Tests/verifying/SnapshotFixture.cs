@@ -86,7 +86,7 @@ internal sealed class SnapshotFixture : IDisposable
         );
 
     /// <summary>worker の起動情報。判定の検査では起動しないので path だけを持つ</summary>
-    public WorkerLaunchPlan Launch => new(new WorkerHost("host", "worker.dll"), TestAssemblyPath, directory, "Target", directory);
+    public WorkerLaunchPlan Launch => new(new WorkerHost("host", "worker.dll"), TestAssemblyPath, directory, "Target", directory, "address");
 
     /// <summary>未判定の三件目までを置いた保存の内容に使う未判定</summary>
     public static MutantVerdict Pending => new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());

@@ -111,13 +111,13 @@ internal sealed partial class TargetRun(
             target.TestAssemblyPath,
             layout.MutatedDirectory,
             target.TargetAssemblyName,
-            layout.TestResultsDirectory
+            layout.TestResultsDirectory,
+            artifact.Assembly?.SwitchAddress
         )
         {
             TestRunner = target.TestRunner,
             Strict = session.Request.Execution.Mode == VerificationMode.Strict,
             ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
-            Original = artifact.MutatedAssemblyPath is null,
         };
         var deployed = await DeployedOriginalAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
         if (deployed.HasValue)
@@ -183,7 +183,7 @@ internal sealed partial class TargetRun(
                 baseline.WalkAbsence
             ) { ExcludedByTrait = baseline.ExcludedTests }
         );
-        if (artifact.MutatedAssemblyPath is not { } mutatedPath)
+        if (artifact.Assembly is not { Path: var mutatedPath })
         {
             return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, baselineMs, null, baseline)
                 .ConfigureAwait(false));

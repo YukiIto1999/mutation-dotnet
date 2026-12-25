@@ -87,7 +87,8 @@ public sealed class WorkerClientFacts
                 Path.Combine(directory, "Scripted.Tests.dll"),
                 directory,
                 "Scripted.Target",
-                directory
+                directory,
+                SwitchAddress: null
             );
             return await WorkerClient.StartAsync(launch, environment);
         }
@@ -97,7 +98,7 @@ public sealed class WorkerClientFacts
         /// <returns>応答を確かめるまでの非同期処理</returns>
         public static async Task OpenAsync(WorkerClient client)
         {
-            var opened = await client.SendAsync(new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target"), AnswerPatience);
+            var opened = await client.SendAsync(new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null), AnswerPatience);
             await Assert.That(opened.Response).IsTypeOf<WorkerResponse.Opened>();
         }
 

@@ -22,8 +22,8 @@ public abstract record WorkerRequest
     /// <param name="TestAssembly">テスト assembly の絶対 path</param>
     /// <param name="MutatedDirectory">変異 assembly の置き場</param>
     /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
-    /// <param name="Original">切替コードのない元の assembly を使う対照の指定</param>
-    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName, bool Original = false) : WorkerRequest
+    /// <param name="Instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
+    public sealed record Init(string TestAssembly, string MutatedDirectory, string TargetAssemblyName, string? Instruction) : WorkerRequest
     {
         /// <summary>このテスト assembly のビルドで MTP 実行体と宣言された場合の明示起動</summary>
         public bool TestingPlatformApplication { get; init; }

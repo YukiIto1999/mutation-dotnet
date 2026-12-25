@@ -85,7 +85,7 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">実行体が成果物を書く directory</param>
-    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static PlatformTestHost Open(
@@ -93,7 +93,7 @@ public sealed partial class PlatformTestHost : ITestHost
         string mutatedDirectory,
         string targetAssemblyName,
         string resultsDirectory,
-        bool original,
+        string? instruction,
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
@@ -105,7 +105,7 @@ public sealed partial class PlatformTestHost : ITestHost
             throw new InvalidOperationException($"テストの配備先に指定した対象 DLL が読み込まれていない: {mutatedAssembly.Location}");
         }
         var entryPoint = HostEnvironment.OpenPlatformEntry(testAssembly);
-        var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
+        var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");

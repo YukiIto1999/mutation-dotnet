@@ -150,13 +150,13 @@ internal sealed partial class ScriptedBehavior
             _ => new WorkerResponse.Failed("台本にない指示"),
         };
 
-    /// <summary>init の記録と開設の応答。環境変数で活性化済みの process は isolated のキーで台本を読む</summary>
+    /// <summary>init の記録と開設の応答。起動時に活性化した process は isolated のキーで台本を読む</summary>
     /// <param name="init">開く対象の指定</param>
     /// <returns>台本が決める応答。台本になければ開設済みを示す応答</returns>
     private async Task<WorkerResponse> OpenAsync(WorkerRequest.Init init)
     {
         await JournalAsync("init", NoValue, NoValue, [], NoValue);
-        var activated = InjectionContract.Activated(init.TargetAssemblyName) is not null;
+        var activated = InjectionContract.Activated(init.Instruction) is not null;
         var key = $"{InitKeyPrefix}:{(activated ? "isolated" : "shared")}";
         await DelayAsync(key);
         return script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Opened();
