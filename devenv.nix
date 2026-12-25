@@ -111,7 +111,15 @@ in
   env = {
     DOTNET_CLI_TELEMETRY_OPTOUT = "1";
     DOTNET_NOLOGO = "1";
+    # csc などの apphost は PATH の dotnet でなく DOTNET_ROOT の runtime で動く。別の SDK を指す呼び出し元の値を引き継ぐと、
+    # 同じ SDK の build でも compiler の runtime が変わり、PDB の内容が揃わない
+    DOTNET_ROOT = "${pkgs.dotnet-sdk_10}/share/dotnet";
   };
+
+  # DOTNET_ROOT より優先される、呼び出し元の host の指定を引き継がない
+  enterShell = ''
+    unset DOTNET_HOST_PATH DOTNET_ROOT_X64 DOTNET_ROOT_ARM64
+  '';
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う
   # 上限 690 秒は、他の検証が並走して load average が 23 から 34 だった 2026-11-18 の最も遅い完走 229.2 秒の 3 倍
