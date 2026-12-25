@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
@@ -52,12 +51,13 @@ public sealed partial class WorkerClient
     private async Task<(string? Line, WorkerResponse? Final, string? WriteFailure)> ReadMatrixFramesAsync(
         MatrixReceipts receipts, int seq, TimeSpan timeout, StreamWriter? writer, CancellationToken cancellation)
     {
-        var start = Stopwatch.GetTimestamp();
+        var start = timing.Clock.GetTimestamp();
         while (true)
         {
-            var remaining = timeout - Stopwatch.GetElapsedTime(start);
+            var remaining = timeout - timing.Clock.GetElapsedTime(start);
             if (remaining <= TimeSpan.Zero) throw new TimeoutException();
-            var line = await responseReader.ReadLineAsync(CancellationToken.None).AsTask().WaitAsync(remaining, cancellation).ConfigureAwait(false);
+            var pending = responseReader.ReadLineAsync(CancellationToken.None).AsTask();
+            var line = await timing.WaitAsync(pending, process.Id, seq, remaining, cancellation).ConfigureAwait(false);
             if (line is null) return (null, null, null);
             var response = Parse(line);
             if (response is not WorkerResponse.MatrixBatch batch) return (line, response, null);

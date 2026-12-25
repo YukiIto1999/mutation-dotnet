@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Mutation.Domain;
 using Mutation.Protocol;
 
@@ -23,9 +22,11 @@ public sealed partial class TestingOrchestrator
     )
     {
         var (order, budget) = plan.Execution.ResidentSlice;
-        var stopwatch = Stopwatch.StartNew();
+        var clock = launch.Timing.Clock;
+        var started = clock.GetTimestamp();
         var request = new WorkerRequest.Run(plan.MutantId.Value, order.Select(roster.Id).ToArray(), HitLimits.For(roster, order), detectionMatrix);
         var exchange = await client.SendAsync(request, deadlines.For(budget), cancellation).ConfigureAwait(false);
+        var elapsedMs = clock.GetElapsedTime(started).TotalMilliseconds;
         if (cancellation.IsCancellationRequested)
         {
             client.Dispose();
@@ -52,11 +53,11 @@ public sealed partial class TestingOrchestrator
                 return null;
             }
 
-            await RecordLostRunAsync(plan, exchange, settled, stopwatch.Elapsed.TotalMilliseconds, tally, cancellation).ConfigureAwait(false);
+            await RecordLostRunAsync(plan, exchange, settled, elapsedMs, tally, cancellation).ConfigureAwait(false);
             return null;
         }
 
-        return SettleCompleted(client, plan, completed, settled, stopwatch.Elapsed.TotalMilliseconds, isolated, tally);
+        return SettleCompleted(client, plan, completed, settled, elapsedMs, isolated, tally);
     }
 
 }

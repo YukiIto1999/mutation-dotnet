@@ -1,5 +1,6 @@
 using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Infrastructure.Workers;
 using TUnit.Assertions.Enums;
 using TUnit.Core;
 
@@ -18,11 +19,8 @@ public sealed class TestingOrchestratorTimingFacts
     /// <summary>台本 worker の即時応答に対する実行時間予算</summary>
     private const double BudgetMs = 30_000;
 
-    /// <summary>隔離側の応答を遅らせる時間。記録の所要時間がこれを含むかを見る</summary>
-    private const int IsolatedDelayMs = 300;
-
-    /// <summary>遅らせた隔離側の所要時間として 記録に要る下限。待ちの刻みの誤差を見込む</summary>
-    private const double MinimumElapsedMs = 250;
+    /// <summary>台本の時計での隔離側の所要時間</summary>
+    private const int IsolatedElapsedMs = 300;
 
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, SubTest], [10, 10]);
@@ -63,14 +61,15 @@ public sealed class TestingOrchestratorTimingFacts
     [Test]
     public async Task Isolated_matrix_time_includes_the_run_to_completion()
     {
-        using var run = new ScriptedWorkerRun(
-            new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = IsolatedDelayMs },
+        using var run = ScriptedWorkerRun.WithScriptedTiming(
+            new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = IsolatedElapsedMs },
+            RunDeadlines.Standard,
             ScriptedWorkerRun.IsolatedAnswer(1, Recorded(failed: [SubTest], completed: [AddTest, SubTest]))
         );
 
         var execution = await run.ExecuteDetectionMatrixAsync(Roster, Isolated(1, 0, 1));
 
-        await Assert.That(execution.Result.Timings.Single().ElapsedMs).IsGreaterThanOrEqualTo(MinimumElapsedMs);
+        await Assert.That(execution.Result.Timings.Single().ElapsedMs).IsEqualTo(IsolatedElapsedMs);
     }
 
     /// <summary>失敗を応えた共有の実行が 確定せずに新規 process で確かめ直され、その実行が記録されること</summary>
