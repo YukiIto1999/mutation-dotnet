@@ -97,7 +97,7 @@ public static class ConsoleSummary
             EmptyReason.NotBuilt { Reason: UnbuiltReason.NoChangedSource } =>
                 "変更行の部分集合で、対象の Compile item にも置き場の下の .cs にも変更がない",
             EmptyReason.NotBuilt { Reason: UnbuiltReason.OutsideMutateScope } =>
-                "対象の Compile item がどれも --mutate の範囲に入らない",
+                "対象の Compile item がどれも --mutate の範囲に入らない（glob は対象の project の directory から見た path と比べる）",
             EmptyReason.NoImpact => "基点からの変更が対象の入力に届かない",
             EmptyReason.NoMutantOnChangedLines => "変異できる箇所が変更行に重ならない",
             EmptyReason.NoMutableCode => "指定した範囲に変異できる箇所がない",
