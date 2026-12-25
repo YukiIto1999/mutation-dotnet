@@ -3,7 +3,7 @@ namespace Mutation.Domain;
 /// <summary>証明付き共有実行の根拠になる、直列の不活性対照の観測</summary>
 /// <remarks>
 /// 一つの process でテストを単位ごとに直列に流し、走らせた順とテストごとの被覆を採る
-/// 単位は xUnit v2 ではテスト一件、VSTest と MTP では test class で、証明付き共有実行も同じ単位で順をたどる
+/// 単位は fixture や hook の寿命を保つまとまり (test class など) かテスト一件で、証明付き共有実行も同じ単位で順をたどる
 /// </remarks>
 /// <param name="Units">単位を走らせた順。各単位は対照の名簿のテストの連番の列で、全テストをちょうど一度ずつ含む</param>
 /// <param name="Coverage">直列の実行で観測した、変異ごとの被覆テスト、static 初期化中の到達、テストの外の到達</param>

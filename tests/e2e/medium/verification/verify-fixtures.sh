@@ -40,8 +40,8 @@ for scenario in original-fail shared-pass; do
       and $controls[0].testIds == $controls[1].testIds
       and ([.[] | select(.response.kind == "baselined" and .response.batchMs != null) | .response] | length == 2
         and all(.[]; .batchMs > 0 and all(.tests[]; .status == "passed" and .hits == [] and .staticHits == [])))
-      and ([$requests[] | select(.recordOrder)] | length) == 1
-      and any(.[]; .response.kind == "baselined" and (.response.walkUnits | length) == 1 and (.response.walkUnits[0] | length) == 2)
+      and ([.[] | select(.request.cmd == "serial-control")] | length) == 1
+      and ([.[] | select(.response.kind == "serial-controlled") | .response.units | map(length)]) == [[2]]
       and any($workers[];
         any(.[]; .request.cmd == "init" and .request.original == false)
         and any(.[]; .response.kind == "baselined" and .response.batchMs != null and (.response.ambient

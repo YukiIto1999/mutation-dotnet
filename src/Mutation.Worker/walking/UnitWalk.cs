@@ -5,7 +5,7 @@ namespace Mutation.Worker;
 
 /// <summary>証明付き共有実行の単位を走らせる、ホストに共通の手順</summary>
 /// <remarks>
-/// 単位は xUnit v2 ではテスト一件、VSTest と MTP では test class で、単位のテストは一回の実行要求で直列に走る
+/// 単位は fixture や hook の寿命を保つ最小のまとまりで、ホストが決める。単位のテストは一回の実行要求で直列に走る
 /// 直列の対照と各歩は同じ単位で走らせるので、単位の中の fixture と hook の寿命は対照と揃う
 /// TUnit は初回の実行要求で console の差し替えや trace の listener の追加をし、test class ごとの発見と data source の列挙を process で一度だけ行う。
 /// そこで、テストを一件も走らせない実行で基盤を整えてから最初の状態を採り、直列の対照ではテストの文脈の外の到達をテストの外の到達にする。
@@ -73,11 +73,12 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     /// ただし発見を process で一度だけするテスト基盤では、単位の実行中でもテストの文脈の外の到達をテストの外の到達にする
     /// probe 回数は単位の中のテスト一件あたりの最大を単位の先頭のテストに持たせ、上限の算出に使わせる
     /// </remarks>
-    /// <param name="units">走らせる順の単位</param>
+    /// <param name="request">走らせるテストと所要時間</param>
+    /// <param name="key">一意識別子から、テストの属する単位の名前への対応</param>
     /// <param name="name">一意識別子からテストの表示名への対応</param>
     /// <param name="shared">単位の外の fixture や hook をほかのテストと共有するテスト</param>
     /// <returns>全テストの結果と単位の順。どれかの単位で全テストの成功を観測できなければ失敗</returns>
-    internal WorkerResponse Baseline(IReadOnlyList<IReadOnlyList<string>> units, Func<string, string> name, IReadOnlyList<string> shared)
+    internal WorkerResponse SerialControl(WorkerRequest.SerialControl request, Func<string, string> key, Func<string, string> name, IReadOnlyList<string> shared)
     {
         accessor.StartCoverage();
         if (hooks is not null && (hooks.Owner is null || accessor.ObserveHits is null))
@@ -93,6 +94,7 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         started = true;
         var ambient = new HashSet<int>();
         var results = new List<WorkerTestResult>();
+        var units = WalkOrder.Arrange(request, key);
         try
         {
             foreach (var unit in units)
@@ -113,7 +115,7 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
             accessor.Activate(-1, long.MaxValue);
         }
 
-        return new WorkerResponse.Baselined(results, ambient.ToArray()) { WalkUnits = units, SharedFixtureTests = shared };
+        return new WorkerResponse.SerialControlled(results, ambient.ToArray(), units, shared);
     }
 
     /// <summary>一つの単位の不活性の実行と、単位の全テストへの観測の帰属。全テストの成功を観測できなければ不在</summary>

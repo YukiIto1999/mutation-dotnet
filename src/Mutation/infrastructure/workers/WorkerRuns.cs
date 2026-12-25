@@ -59,7 +59,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return Result.Succeeded(inactiveProfile);
         }
 
-        var observed = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile.Roster, cancellation).ConfigureAwait(false);
+        var observed = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile, cancellation).ConfigureAwait(false);
         return Result.Succeeded(observed.IsFailed(out var absence, out var basis)
             ? inactiveProfile with { WalkAbsence = absence.Failure }
             : inactiveProfile with { Walk = basis });

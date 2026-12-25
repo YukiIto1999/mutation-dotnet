@@ -76,6 +76,9 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
                     WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()) { Excluded = Host().Excluded },
                     WorkerRequest.Baseline baseline => Host().Baseline(baseline),
                     WorkerRequest.Run run => RunMutant(run),
+                    WorkerRequest.SerialControl or WorkerRequest.Step when original =>
+                        new WorkerResponse.Failed("元の assembly の対照として開いたホストでは、単位ごとの実行と状態の照合ができない"),
+                    WorkerRequest.SerialControl control => Host().SerialControl(control),
                     WorkerRequest.Step step => Host().Step(step),
                     _ => new WorkerResponse.Failed("未知の指示"),
                 }
@@ -103,7 +106,6 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
         return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
         {
             SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
-            SupportsStep = !init.Original,
         };
     }
 

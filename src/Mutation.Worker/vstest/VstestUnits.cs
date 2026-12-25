@@ -18,10 +18,13 @@ public sealed partial class VstestTestHost
     private static readonly string[] AssemblyHooks = ["AssemblyInitializeAttribute", "AssemblyCleanupAttribute"];
 
     /// <inheritdoc />
-    public WorkerResponse Step(WorkerRequest.Step request) =>
-        original
-            ? new WorkerResponse.Failed("a host opened on the original assembly does not run units with state observation")
-            : units.Step(request, byId.ContainsKey);
+    public WorkerResponse SerialControl(WorkerRequest.SerialControl request) =>
+        TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem
+            ? new WorkerResponse.Failed(problem)
+            : units.SerialControl(request, id => ClassOf(byId[id].FullyQualifiedName), id => byId[id].DisplayName, Shared(request.TestIds));
+
+    /// <inheritdoc />
+    public WorkerResponse Step(WorkerRequest.Step request) => units.Step(request, byId.ContainsKey);
 
     /// <summary>完全名から test class の部分。括弧の外の最後の区切りより前</summary>
     /// <param name="fullyQualifiedName">adapter が報告した test case の完全名</param>
@@ -56,10 +59,6 @@ public sealed partial class VstestTestHost
         Execute(Cases(ids), new VstestRunRecorder(accessor, observation));
         return observation;
     }
-
-    /// <summary>test class ごとの単位。class は名簿での最初の出現の順、class の中は名簿の順</summary>
-    private IReadOnlyList<string>[] ClassUnits(IReadOnlyList<string> ids) =>
-        ids.GroupBy(id => ClassOf(byId[id].FullyQualifiedName), StringComparer.Ordinal).Select(group => (IReadOnlyList<string>)group.ToArray()).ToArray();
 
     /// <summary>単位の外の hook を共有するテスト。テスト assembly を調べられなければ全テスト</summary>
     private string[] Shared(IReadOnlyList<string> ids)

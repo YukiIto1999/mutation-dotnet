@@ -146,9 +146,9 @@ code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で e
 ## 検査の実行
 
 変異を織り込んだ assembly は `mutated/<対象名>/` に書き出す。
-既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異と、一件ずつの実行を持たない基盤の変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
+既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
 worker の起動と指示の送信は `infrastructure/workers/WorkerClient.cs` にある。
-CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`run`、`step`、`exit` の閉じた直和である。
+CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`serial-control`、`run`、`step`、`exit` の閉じた直和である。
 worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.OutputSentinel` で CLI へ伝える。
 `WorkerClient` は応答を読んだ後も目印を待ち、その指示の処理中に worker が書いた出力を応答に添える。
 この回収は `tests/Mutation.Tests/verifying/TestingOrchestratorOutputFacts.cs` が固定する。
@@ -199,13 +199,14 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 `domain/services/MutantScheduler.cs` は、直列の対照の無い `strict` では、被覆が無いだけで未被覆と断定しない。新規 host で全名簿に対する到達を観測する。
 
 証明付き共有実行の根拠は、並列の不活性対照の後に別の新規 worker で全テストを単位ごとに直列に流す対照である (`infrastructure/workers/BaselineWalk.cs`)。
-単位は xUnit v2 ではテスト一件、VSTest adapter (NUnit、MSTest) では test class、MTP では TUnit なら test class (`--maximum-parallel-tests 1` で session の中を直列にする)、ほかの基盤ではテスト一件である。単位ごとに一回の実行要求 (xUnit の `RunTests`、VSTest の executor 呼び出し、MTP の session) で走らせる。
-単位を走らせた順、テストごとの被覆 (単位の中のテストの外の到達は単位の全テストに帰属させる)、static 初期化中と単位の外の到達、単位の外の fixture や hook を共有するテストを `WalkBasis` に記録する。単位の外を共有するのは、xUnit の class か collection の fixture、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly か test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class のテストである。worker の判別は `walking/UnitWalk.cs`、`vstest/VstestUnits.cs`、`platform/PlatformUnits.cs` にある。
+単位は、xUnit v2 では collection fixture を持つ collection、class fixture を持つ test class、どちらも無ければテスト一件、VSTest adapter (NUnit、MSTest) では test class、MTP では TUnit なら test class (`--maximum-parallel-tests 1` で session の中を直列にする)、ほかの基盤ではテスト一件である。単位ごとに一回の実行要求 (xUnit の `RunTests`、VSTest の executor 呼び出し、MTP の session) で走らせる。
+変異は通る単位の最初の失敗で確定するので、並列の不活性対照で測った所要時間の合計が短い単位から走らせる (`walking/WalkOrder.cs`)。元のテストに決まった順はなく、選んだ順で全テストが成功した対照だけを根拠にするので、並べ替えは証明の根拠を変えない。前のテストの残した状態に頼るテストがその順で失敗したときは、別の新規 worker で名簿の順に採り直す。
+単位を走らせた順、テストごとの被覆 (単位の中のテストの外の到達は単位の全テストに帰属させる)、static 初期化中と単位の外の到達、単位の外の fixture や hook を共有するテストを `WalkBasis` に記録する。単位の外を共有するのは、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly か test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class のテストである。worker の判別は `xunit/XunitTestHostSteps.cs`、`vstest/VstestUnits.cs`、`platform/PlatformUnits.cs` にある。
 TUnit は test class ごとの発見と data source の列挙を process で一度だけ行い、最初の session で console と trace の listener を差し替える。そこで worker は、直列の対照と順をたどる worker のどちらでも、状態の指紋を採る前にどのテストにも当たらない UID を一つ要求した session を走らせ、基盤を整える (`PlatformUnits.Prime`)。この session がテストを走らせたり通知や異常を出したりすれば、その worker は順をたどらない。
 直列の対照では、TUnit の `TestContext.Current` の UID で hit の持ち主を読む。TUnit は `[Before(Class)]` などの hook の中でも最初のテストの文脈を `TestContext.Current` に置くので、その文脈の `Execution.TestStart` が未設定か `TestEnd` が設定済みなら、テスト本体の外として持ち主を無しにする (`platform/TUnitRoster.cs` の `BindOwner`)。持ち主の無い hit (data source の列挙、テストの前後の hook、実行文脈を引き継がない thread など、テストの実行文脈の外の hit) は単位の外の到達とし、その変異を証明に使わない。持ち主を読めない版の TUnit では記録せず、上の規則に戻る。
 data source の列挙を通る変異は、テストの識別子か件数を変える。事前活性化した新規 process の worker は、変異の下で発見した名簿に要求したテストが無い (全名簿の要求では件数が違う) とき、変異後の名簿を全件走らせ、応答に `MutatedRoster` を添える (`hosts/WorkerSession.cs`)。`RunEvidence.Judge` は変異後の名簿を要求として判定し直し、失敗を検出とする。検出したテストは、要求にあればそのテスト、なければ変異で消えた元のテストとして記録する。名簿が変わっただけでは検出に数えない。共有の worker が失敗を応えた変異は、未判定にせず新規 process で確かめ直す (`TestingOrchestratorShared`)。振る舞いは `RunEvidenceFacts`、`TestingOrchestratorTimingFacts`、`tests/e2e/medium/data-source/verify-data-source.sh` が固定する。
 VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の指紋が見ない worker 専用の directory (`MUTATION_RUNNER_DIRECTORY`) に向ける。MSTest が最初の実行で作る結果の directory を、テストの残した状態と区別するためである。
-直列では全テストが成功しない場合と、単位ごとの実行を持たないホストでは記録せず、上の規則に戻る。
+どちらの順でも直列では全テストが成功しない場合は記録せず、上の規則に戻る。
 `domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・単位の外で到達した変異、単位の外を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを単位の順に並べる。検出行列にはこの実行形を使わない。
 `infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
 変わらなければ変異ごとに `step` で被覆する単位を走らせ、単位のテストの失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、被覆する全ての単位で成功すれば生存とする。
@@ -216,7 +217,7 @@ VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の�
 `--strict-concurrency N` で 2 以上を指定したときだけ、計画を被覆テストの数で均した N 組に分け、組ごとの worker が全ての単位をたどる (`TestingOrchestratorWalk.cs`)。新規 process の検査も N lane になる。
 状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field (generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型) から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
 テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
-振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
 以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
 要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。

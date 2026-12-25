@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 同一 target を 4 つのテスト基盤で検査し、判定が一致し、実行した変異を全て証明付き共有実行で判定することを確かめる
+# 直列の対照が、並列の対照で測った所要時間の合計の短い単位から一度で採れることも確かめる
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,7 +24,7 @@ for framework in Nunit Mstest Tunit Xunit; do
     dotnet "$cli" run \
       --project "$fixture_dir/Frameworks.Target/Frameworks.Target.csproj" \
       --test-project "$fixture_dir/Frameworks.$framework.Tests/Frameworks.$framework.Tests.csproj" \
-      --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue 2; }
+      --evidence --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue 2; }
     # 実行した変異が新規 process に回らないこと。TUnit は engine が書き換える登録の型を状態に含めると全て回る
     isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
     [ "$isolated" != 0 ] || break
@@ -32,6 +33,12 @@ for framework in Nunit Mstest Tunit Xunit; do
   done
   counts[$framework]=$(jq -c '{m:.counters.mutants,k:(.counters.byStatus.Killed//0),s:(.counters.byStatus.Survived//0),n:(.counters.byStatus.NoCoverage//0),c:(.counters.byStatus.CompileError//0)}' "$out/reports/timings.json")
   echo "$framework: ${counts[$framework]}"
+  evidence="$out/reports/$(jq -er .run.evidencePath "$out/reports/mutation-report.json")"
+  jq -ne '[inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add | select(.request.cmd == "serial-control"))
+    | length == 1 and .[0].response.kind == "serial-controlled" and any(.[0].request.costsMs[]; . > 0)
+      and (.[0] | ([.request.testIds, .request.costsMs] | transpose | map({(.[0]): .[1]}) | add) as $costs
+        | [.response.units[] | map($costs[.]) | add] | length > 1 and . == sort)' "$evidence"/*/*.jsonl >/dev/null ||
+    { echo "FAIL $framework の直列の対照が、所要時間の短い単位の順に一度で採れていない"; fail=1; }
   [ "$isolated" = 0 ] || { echo "FAIL $framework の実行した変異のうち $isolated 件が、$walk_attempts 回とも証明付き共有実行で判定されていない"; fail=1; }
 done
 

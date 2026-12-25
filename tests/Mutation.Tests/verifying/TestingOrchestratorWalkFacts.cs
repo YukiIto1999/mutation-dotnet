@@ -16,9 +16,9 @@ public sealed class TestingOrchestratorWalkFacts
     /// <summary>三件のテストの名簿</summary>
     private static readonly TestRoster Roster = new(Ids, [10, 10, 10]);
 
-    /// <summary>一件ずつの実行を受け付ける worker の開設</summary>
+    /// <summary>順をたどる worker の開設</summary>
     private static readonly (string, WorkerResponse) Steppable =
-        ScriptedWorkerRun.InitAnswer(ScriptedWorkerRun.SharedInitKey, new WorkerResponse.Opened { SupportsStep = true });
+        ScriptedWorkerRun.InitAnswer(ScriptedWorkerRun.SharedInitKey, new WorkerResponse.Opened());
 
     /// <summary>事前状態から走らせた被覆テストの失敗と、全ての被覆テストの成功を、新規 process を使わずに確定すること</summary>
     [Test]

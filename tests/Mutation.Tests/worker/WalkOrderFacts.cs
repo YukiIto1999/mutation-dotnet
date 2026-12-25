@@ -1,0 +1,37 @@
+extern alias mutationWorker;
+
+using mutationWorker::Mutation.Protocol;
+using mutationWorker::Mutation.Worker;
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>証明付き共有実行の単位を走らせる順の検査</summary>
+public sealed class WalkOrderFacts
+{
+    /// <summary>単位の境目をまたいで並ぶテスト。識別子の先頭の文字が単位の名前</summary>
+    private static readonly string[] Ids = ["a1", "b1", "a2", "c1", "b2"];
+
+    /// <summary>一件だけ短いテストのある単位を先にせず、所要時間の合計の短い単位から並べ、単位の中は要求の順を保つこと</summary>
+    [Test]
+    public async Task Units_run_from_the_shortest_total_and_keep_the_requested_order_inside()
+    {
+        var units = WalkOrder.Arrange(new WorkerRequest.SerialControl(Ids, [1, 5, 90, 20, 5]), id => id[..1]);
+
+        await Assert.That(Text(units)).IsEqualTo("b1,b2 c1 a1,a2");
+    }
+
+    /// <summary>所要時間が同じ単位と、所要時間の無い要求では、要求での最初の出現の順に並べること</summary>
+    [Test]
+    public async Task Ties_and_requests_without_costs_keep_the_first_appearance()
+    {
+        var tied = WalkOrder.Arrange(new WorkerRequest.SerialControl(Ids, [4, 2, 0, 1, 2]), id => id[..1]);
+        var unmeasured = WalkOrder.Arrange(new WorkerRequest.SerialControl(Ids), id => id[..1]);
+
+        await Assert.That(Text(tied)).IsEqualTo("c1 a1,a2 b1,b2");
+        await Assert.That(Text(unmeasured)).IsEqualTo("a1,a2 b1,b2 c1");
+    }
+
+    /// <summary>単位を空白で、単位の中のテストを読点で区切った並び</summary>
+    private static string Text(IReadOnlyList<IReadOnlyList<string>> units) => string.Join(' ', units.Select(unit => string.Join(',', unit)));
+}

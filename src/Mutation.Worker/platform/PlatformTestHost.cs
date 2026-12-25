@@ -47,9 +47,6 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>証明付き共有実行の session に付ける引数。session の中を直列にできない基盤では不在</summary>
     private readonly string[]? serialArguments;
 
-    /// <summary>切替コードのない元の assembly を使う対照か</summary>
-    private readonly bool original;
-
     /// <summary>証明付き共有実行の単位の実行。直列にできる基盤では test class、ほかではテスト一件が単位</summary>
     private readonly UnitWalk units;
 
@@ -61,7 +58,6 @@ public sealed partial class PlatformTestHost : ITestHost
         PlatformFlavor flavor,
         string resultsDirectory,
         WalkState walk,
-        bool original,
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
@@ -69,7 +65,6 @@ public sealed partial class PlatformTestHost : ITestHost
         this.accessor = accessor;
         this.testAssembly = testAssembly;
         this.targetPath = targetPath;
-        this.original = original;
         nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
         explicitTests = TUnitExplicit.Bind(entryPoint.Module.Assembly);
         this.exclusion = exclusion;
@@ -115,7 +110,7 @@ public sealed partial class PlatformTestHost : ITestHost
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, original, exclusion);
+        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, exclusion);
     }
 
     /// <summary>実行時の全テストを UID 付きで通知し、選択なしの session の名簿が対照の名簿と一致する TUnit ホスト</summary>

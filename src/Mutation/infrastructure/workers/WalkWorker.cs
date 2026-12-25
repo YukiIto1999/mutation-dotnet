@@ -39,7 +39,7 @@ internal sealed class WalkWorker : IDisposable
     /// <param name="basis">直列の対照の観測</param>
     /// <param name="deadlines">応答を待つ上限の決め方</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>単位ごとの実行を受け付ける worker。開けなければ不在</returns>
+    /// <returns>初期化の済んだ worker。開けなければ不在</returns>
     internal static async Task<WalkWorker?> OpenAsync(
         WorkerLaunchPlan launch, WalkBasis basis, RunDeadlines deadlines, CancellationToken cancellation)
     {
@@ -52,7 +52,7 @@ internal sealed class WalkWorker : IDisposable
         };
         var worker = new WalkWorker(await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false), scratch, basis, deadlines);
         var init = await worker.client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
-        if (init is { EvidenceFailure: null, Response: WorkerResponse.Opened { SupportsStep: true } })
+        if (init is { EvidenceFailure: null, Response: WorkerResponse.Opened })
         {
             return worker;
         }

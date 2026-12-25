@@ -8,6 +8,7 @@ namespace Mutation.Protocol;
 [JsonDerivedType(typeof(Opened), "opened")]
 [JsonDerivedType(typeof(Discovered), "discovered")]
 [JsonDerivedType(typeof(Baselined), "baselined")]
+[JsonDerivedType(typeof(SerialControlled), "serial-controlled")]
 [JsonDerivedType(typeof(RunCompleted), "run")]
 [JsonDerivedType(typeof(Stepped), "stepped")]
 [JsonDerivedType(typeof(MatrixBatch), "matrix-batch")]
@@ -30,9 +31,6 @@ public abstract record WorkerResponse
     {
         /// <summary>全件走査の結果を対照の名簿と照合できるホスト</summary>
         public bool SupportsUnfilteredRoster { get; init; }
-
-        /// <summary>一件ずつのテストの実行と状態の指紋の照合を受け付けるホスト</summary>
-        public bool SupportsStep { get; init; }
     }
 
     /// <summary>discover に応える全テストの列挙</summary>
@@ -48,15 +46,19 @@ public abstract record WorkerResponse
     /// <param name="Ambient">テストに帰属させない観測で得た変異の連番</param>
     /// <param name="BatchMs">対照の一括実行全体で観測した所要時間。テストごとの被覆収集では不在</param>
     public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient, double? BatchMs = null)
-        : WorkerResponse
-    {
-        /// <summary>証明付き共有実行の単位を直列の実行で走らせた順。順の記録を求めた対照だけ</summary>
-        /// <remarks>xUnit v2 はテスト一件ずつ、VSTest と MTP は test class ごとの単位で、単位の中は対照と同じ並び</remarks>
-        public IReadOnlyList<IReadOnlyList<string>>? WalkUnits { get; init; }
+        : WorkerResponse;
 
-        /// <summary>単位の外の fixture や hook をほかのテストと共有するテストの一意識別子。順の記録を求めた対照だけ</summary>
-        public IReadOnlyList<string>? SharedFixtureTests { get; init; }
-    }
+    /// <summary>serial-control に応える、全テストの成功を観測した直列の対照</summary>
+    /// <param name="Tests">観測した全テストの結果。被覆は単位の全テストに帰属させる</param>
+    /// <param name="Ambient">どの単位にも帰属させない観測で得た変異の連番</param>
+    /// <param name="Units">単位を走らせた順。各単位は要求の並びのテストの一意識別子の列</param>
+    /// <param name="SharedFixtureTests">単位の外の fixture や hook をほかのテストと共有するテストの一意識別子</param>
+    public sealed record SerialControlled(
+        IReadOnlyList<WorkerTestResult> Tests,
+        IReadOnlyList<int> Ambient,
+        IReadOnlyList<IReadOnlyList<string>> Units,
+        IReadOnlyList<string> SharedFixtureTests
+    ) : WorkerResponse;
 
     /// <summary>run に応える検査の結末</summary>
     /// <remarks>

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # strict の証明付き共有実行が、状態を共有するテストの変異を新規 process に回し、残りを一つの常駐 worker で確定すること
+# 所要時間の短い順では失敗するテストがあるとき、名簿の順で採り直した対照を根拠にすること
 # 期待する判定は、全変異を新規 process で全件検査した strict の結果と同じ
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
@@ -58,6 +59,8 @@ public static class Relay
     public static int Thread(int x) => x + 1;
     public static int File(int x) => x + 1;
     public static int Once(int x) => x + 1;
+    public static int ClassFixture(int x) => x + 1;
+    public static int CollectionFixture(int x) => x + 1;
 }
 CS
 cat >Oracle.Target.Tests/Tests.cs <<'CS'
@@ -66,26 +69,18 @@ using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
 
-[assembly: TestCollectionOrderer("ByCollection", "Oracle.Target.Tests")]
-
 public sealed class ByName : ITestCaseOrderer
 {
     public IEnumerable<T> OrderTestCases<T>(IEnumerable<T> tests) where T : ITestCase => tests.OrderBy(t => t.TestMethod.Method.Name);
 }
 
-// 指紋に見えない file を使う class を、純粋な関数の class より先に走らせる
-public sealed class ByCollection : ITestCollectionOrderer
-{
-    public IEnumerable<ITestCollection> OrderTestCollections(IEnumerable<ITestCollection> collections) =>
-        collections.OrderBy(c => c.DisplayName, StringComparer.Ordinal);
-}
-
 // A が Left の結果を保存し、B がそれを Right と照合する。Left の変異は A しか通らないが、B が検出する
+// A は B より長く掛かるので、短い順の対照では B が先に走って失敗する
 [TestCaseOrderer("ByName", "Oracle.Target.Tests")]
 public class C
 {
     static int saved; static bool ready;
-    [Fact] public void A() { saved = Switches.Left(0); ready = true; }
+    [Fact] public void A() { Thread.Sleep(500); saved = Switches.Left(0); ready = true; }
     [Fact] public void B() { Assert.True(ready); Assert.Equal(Switches.Right(0), saved); }
 }
 
@@ -140,6 +135,20 @@ public class OncePerProcess
     }
 }
 
+// fixture の instance に A が保存し、B が照合する。fixture を共有するテストを一つの単位で走らせるので、常駐 worker で検出する
+public sealed class Box { public int Value; }
+
+[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
+public class ClassBox(Box box) : IClassFixture<Box>
+{
+    [Fact] public void A() => box.Value = Relay.ClassFixture(0);
+    [Fact] public void B() => Assert.Equal(1, box.Value);
+}
+
+[CollectionDefinition("boxed")] public class Boxed : ICollectionFixture<Box>;
+[Collection("boxed")] public class CollectionBoxA(Box box) { [Fact] public void Saves() => box.Value = Relay.CollectionFixture(0); }
+[Collection("boxed")] public class CollectionBoxB(Box box) { [Fact] public void Reads() => Assert.Equal(1, box.Value); }
+
 // 型の初期化で保存した値と直接の呼び出しが一致する。Value の変異は両辺を変えるので生存する
 public class Agreement
 {
@@ -172,20 +181,25 @@ jq -e '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)
     "5|x - 1|Killed", "6|x - 1|Killed", "11|x - 1|Survived", "12|x - 1|Survived", "24|Count -= step|Killed",
     "29|x / 2|Killed", "30|x >= 0|Survived", "30|x <= 0|Killed", "30|x < 0|Killed", "37|x * 2|Killed",
     "42|x - 1|Killed", "43|x - 1|Killed", "44|x - 1|Killed",
-    "45|x - 1|Killed", "46|x - 1|Survived"] | sort)' "$report" >/dev/null || { jq -c '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"]' "$report"; exit 1; }
+    "45|x - 1|Killed", "46|x - 1|Survived", "47|x - 1|Killed", "48|x - 1|Killed"] | sort)' "$report" >/dev/null || { jq -c '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"]' "$report"; exit 1; }
 id() { jq -er --argjson line "$1" --arg replacement "$2" \
     '.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement) | .id | split(":")[-1] | tonumber' "$report"; }
 # 状態を書き換えるテスト (C.A、Counting) と型の初期化の中だけが通る変異は新規 process で全件を検査し、純粋な関数の変異は常駐 worker の一件ずつの実行で確定する
 # 正規表現を使うテスト (WordFacts) の変異も常駐 worker で確定する
+# fixture を介して検出する変異も、fixture を共有するテストの単位で確定する
 # 指紋に見えない状態を通す変異は、常駐 worker での扱いを後の不活性の実行の失敗で取り下げ、新規 process で検査し直す
-jq -se --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
+jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
     --argjson twice "$(id 29 'x / 2')" --argjson positive "$(id 30 'x >= 0')" --argjson half "$(id 37 'x * 2')" \
-    --argjson file "$(id 45 'x - 1')" --argjson once "$(id 46 'x - 1')" '
-    [.[] | .request | select(.cmd == "run") | .mutantId] as $isolated
+    --argjson file "$(id 45 'x - 1')" --argjson once "$(id 46 'x - 1')" \
+    --argjson class_fixture "$(id 47 'x - 1')" --argjson collection_fixture "$(id 48 'x - 1')" '
+    [inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add)
+    | [.[] | .request | select(.cmd == "run") | .mutantId] as $isolated
     | [.[] | .request | select(.cmd == "step" and .mutantId >= 0) | .mutantId] as $stepped
-    | ($isolated | index($left) and index($value) and index($counter))
-      and ($stepped | index($twice) and index($positive) and index($half))
-      and ($isolated | index($twice) == null and index($positive) == null and index($half) == null)
+    | ([.[] | select(.request.cmd == "serial-control") | [.request.costsMs != null, .response.kind]] | sort)
+        == [[false, "serial-controlled"], [true, "failed"]]
+      and ($isolated | index($left) and index($value) and index($counter))
+      and ([$twice, $positive, $half, $class_fixture, $collection_fixture]
+        | all(. as $settled | ($stepped | index($settled)) and ($isolated | index($settled) == null)))
       and ($stepped | index($left) == null)
       and ([$file, $once] | all(. as $refuted | ($stepped | index($refuted)) and ($isolated | index($refuted))))' "$evidence"/*/*.jsonl >/dev/null
 echo "PASS strict certified walk isolates state-sharing tests and settles the rest in one worker"

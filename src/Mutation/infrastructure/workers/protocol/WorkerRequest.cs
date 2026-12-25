@@ -7,6 +7,7 @@ namespace Mutation.Protocol;
 [JsonDerivedType(typeof(Init), "init")]
 [JsonDerivedType(typeof(Discover), "discover")]
 [JsonDerivedType(typeof(Baseline), "baseline")]
+[JsonDerivedType(typeof(SerialControl), "serial-control")]
 [JsonDerivedType(typeof(Run), "run")]
 [JsonDerivedType(typeof(Step), "step")]
 [JsonDerivedType(typeof(Shutdown), "exit")]
@@ -41,10 +42,12 @@ public abstract record WorkerRequest
     {
         /// <summary>選択ではなく名簿照合に使う全件対照の指定</summary>
         public bool RequireFullRoster { get; init; }
-
-        /// <summary>証明付き共有実行の単位ごとに直列に実行した順と、fixture を共有するテストを返す指定</summary>
-        public bool RecordOrder { get; init; }
     }
+
+    /// <summary>証明付き共有実行の根拠にするため、全テストを単位ごとに一回ずつ直列に実行する無変異の対照の指示</summary>
+    /// <param name="TestIds">対象にするテストの一意識別子の列。単位の中の要求の順もこの並び</param>
+    /// <param name="CostsMs">TestIds と同じ並びの、テストごとの所要時間。指定すれば合計の短い単位から、不在なら TestIds での最初の出現の順に走らせる</param>
+    public sealed record SerialControl(IReadOnlyList<string> TestIds, IReadOnlyList<double>? CostsMs = null) : WorkerRequest;
 
     /// <summary>一変異を活性化して選択テストを実行する指示</summary>
     /// <param name="MutantId">活性化する変異の連番</param>

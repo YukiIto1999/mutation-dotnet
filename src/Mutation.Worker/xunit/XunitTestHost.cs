@@ -27,11 +27,8 @@ public sealed partial class XunitTestHost : ITestHost
     /// <summary>テスト境界で被覆や予算を帰属させる実行の直列設定</summary>
     private readonly ITestFrameworkExecutionOptions serialOptions;
 
-    /// <summary>証明付き共有実行の単位の実行。xUnit v2 の単位はテスト一件</summary>
+    /// <summary>証明付き共有実行の単位の実行</summary>
     private readonly UnitWalk units;
-
-    /// <summary>切替コードのない元の assembly を使う対照か</summary>
-    private readonly bool original;
 
     private XunitTestHost(
         XunitFrontController controller,
@@ -39,8 +36,7 @@ public sealed partial class XunitTestHost : ITestHost
         IReadOnlyList<string> order,
         Dictionary<string, ITestCase> byId,
         TestAssemblyConfiguration configuration,
-        WalkState walk,
-        bool original
+        WalkState walk
     )
     {
         this.controller = controller;
@@ -53,7 +49,6 @@ public sealed partial class XunitTestHost : ITestHost
         serialOptions.SetValue("xunit.execution.MaxParallelThreads", 1);
         serialOptions.SetValue("xunit.execution.SynchronousMessageReporting", true);
         units = new UnitWalk(accessor, walk, Serial);
-        this.original = original;
     }
 
     /// <summary>assembly の読込先の差し替えとテスト発見によるホストの開設</summary>
@@ -82,7 +77,7 @@ public sealed partial class XunitTestHost : ITestHost
 
         var (order, byId, excluded) = TestSelection.Index(discovery.TestCases, c => c.UniqueID, Traits, exclusion);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new XunitTestHost(controller, accessor, order, byId, configuration, walk, original) { Excluded = excluded };
+        return new XunitTestHost(controller, accessor, order, byId, configuration, walk) { Excluded = excluded };
     }
 
     /// <inheritdoc />
@@ -104,23 +99,14 @@ public sealed partial class XunitTestHost : ITestHost
             return new WorkerResponse.Failed(problem);
         }
 
-        if (request.RecordOrder && !request.AttributeCoverage)
-        {
-            return new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
-        }
-
         accessor.StartCoverage();
         var attribute = request.AttributeCoverage;
         var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, attribute);
         var sink = new CoverageSink(ledger);
-        var recorder = new OrderSink(sink);
-        controller.RunTests(testIds.Select(id => byId[id]).ToList(), attribute ? recorder : new SerializedSink(sink), attribute ? serialOptions : fullOptions);
+        controller.RunTests(testIds.Select(id => byId[id]).ToList(), attribute ? sink : new SerializedSink(sink), attribute ? serialOptions : fullOptions);
         sink.Finished.Wait();
         accessor.Activate(-1, long.MaxValue);
-        var response = ledger.Response();
-        return request.RecordOrder && response is WorkerResponse.Baselined recorded
-            ? recorded with { WalkUnits = recorder.Order.Select(id => (IReadOnlyList<string>)[id]).ToArray(), SharedFixtureTests = SharedFixture(testIds) }
-            : response;
+        return ledger.Response();
     }
 
     /// <inheritdoc />

@@ -32,9 +32,6 @@ public sealed partial class VstestTestHost : ITestHost
     /// <summary>テスト assembly の絶対 path</summary>
     private readonly string testAssembly;
 
-    /// <summary>切替コードのない元の assembly を使う対照か</summary>
-    private readonly bool original;
-
     /// <summary>証明付き共有実行の単位の実行。VSTest の単位は test class</summary>
     private readonly UnitWalk units;
 
@@ -45,8 +42,7 @@ public sealed partial class VstestTestHost : ITestHost
         IReadOnlyList<string> order,
         Dictionary<string, TestCase> byId,
         string testAssembly,
-        WalkState walk,
-        bool original
+        WalkState walk
     )
     {
         this.accessor = accessor;
@@ -54,7 +50,6 @@ public sealed partial class VstestTestHost : ITestHost
         this.order = order;
         this.byId = byId;
         this.testAssembly = testAssembly;
-        this.original = original;
         units = new UnitWalk(accessor, walk, (ids, _, starting) => Unit(ids, starting));
     }
 
@@ -95,7 +90,7 @@ public sealed partial class VstestTestHost : ITestHost
         var (order, byId, excluded) = TestSelection.Index(
             sink.Cases, Id, testCase => testCase.Traits.Select(trait => KeyValuePair.Create(trait.Name, trait.Value)), exclusion);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk, original)
+        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk)
         {
             Excluded = excluded,
         };
@@ -114,13 +109,6 @@ public sealed partial class VstestTestHost : ITestHost
         if (TestSelection.Problem(testIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
-        }
-
-        if (request.RecordOrder)
-        {
-            return request.AttributeCoverage
-                ? units.Baseline(ClassUnits(testIds), id => byId[id].DisplayName, Shared(testIds))
-                : new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
         }
 
         accessor.StartCoverage();

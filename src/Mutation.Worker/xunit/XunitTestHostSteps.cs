@@ -3,14 +3,21 @@ using Xunit.Abstractions;
 
 namespace Mutation.Worker;
 
-/// <summary>証明付き共有実行の一件ずつの実行と、そのための実行順の記録</summary>
+/// <summary>証明付き共有実行の単位ごとの実行</summary>
+/// <remarks>
+/// 単位は collection fixture を持つ collection、class fixture を持つ test class、どちらも無ければテスト一件である
+/// fixture を使うテストを一つの実行要求で走らせるので、fixture の寿命は元の一括実行と揃う
+/// </remarks>
 public sealed partial class XunitTestHost
 {
     /// <inheritdoc />
-    public WorkerResponse Step(WorkerRequest.Step request) =>
-        original
-            ? new WorkerResponse.Failed("a host opened on the original assembly does not run units with state observation")
-            : units.Step(request, byId.ContainsKey);
+    public WorkerResponse SerialControl(WorkerRequest.SerialControl request) =>
+        TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem
+            ? new WorkerResponse.Failed(problem)
+            : units.SerialControl(request, id => Unit(byId[id]), id => byId[id].DisplayName, []);
+
+    /// <inheritdoc />
+    public WorkerResponse Step(WorkerRequest.Step request) => units.Step(request, byId.ContainsKey);
 
     /// <summary>単位のテストを今の活性化のまま直列に走らせた観測</summary>
     /// <param name="ids">走らせるテストの一意識別子</param>
@@ -26,35 +33,22 @@ public sealed partial class XunitTestHost
         return observation;
     }
 
-    /// <summary>class か collection の fixture をほかのテストと共有するテスト</summary>
-    /// <remarks>一件ずつの実行では fixture を毎回作り直すので、元の一括実行と fixture の状態が揃わない</remarks>
-    private string[] SharedFixture(IEnumerable<string> testIds) =>
-        testIds.Where(id => Fixtured(byId[id].TestMethod.TestClass)).ToArray();
+    /// <summary>テストの属する単位の名前</summary>
+    private static string Unit(ITestCase testCase)
+    {
+        var testClass = testCase.TestMethod.TestClass;
+        if (testClass.TestCollection.CollectionDefinition is { } definition && Declares(definition, "Xunit.ICollectionFixture`1"))
+        {
+            return $"collection {testClass.TestCollection.UniqueID}";
+        }
 
-    /// <summary>class fixture か collection fixture を持つ test class か</summary>
-    private static bool Fixtured(ITestClass testClass) =>
-        Declares(testClass.Class, "Xunit.IClassFixture`1")
-        || testClass.TestCollection.CollectionDefinition is { } definition && Declares(definition, "Xunit.ICollectionFixture`1");
+        return Declares(testClass.Class, "Xunit.IClassFixture`1")
+            || testClass.TestCollection.CollectionDefinition is { } shared && Declares(shared, "Xunit.IClassFixture`1")
+                ? $"class {testClass.Class.Name}"
+                : $"test {testCase.UniqueID}";
+    }
 
     /// <summary>型が指定の generic interface を実装するか</summary>
     private static bool Declares(ITypeInfo type, string interfaceName) =>
         type.Interfaces.Any(candidate => candidate.Name.StartsWith(interfaceName, StringComparison.Ordinal));
-
-    /// <summary>直列の実行でテストを始めた順を記録して、通知を先へ渡す受け口</summary>
-    private sealed class OrderSink(IMessageSink target) : IMessageSink
-    {
-        /// <summary>始めた順の一意識別子</summary>
-        public List<string> Order { get; } = [];
-
-        /// <inheritdoc />
-        public bool OnMessage(IMessageSinkMessage message)
-        {
-            if (message is ITestStarting starting)
-            {
-                Order.Add(starting.TestCase.UniqueID);
-            }
-
-            return target.OnMessage(message);
-        }
-    }
 }

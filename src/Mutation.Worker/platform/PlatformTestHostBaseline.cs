@@ -21,12 +21,6 @@ public sealed partial class PlatformTestHost
             return refusal;
         }
 
-        if (request.RecordOrder)
-        {
-            return request.AttributeCoverage
-                ? units.Baseline(WalkUnits(testIds, byId), id => byId[id].DisplayName, Shared(testIds, byId))
-                : new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
-        }
         if (!request.AttributeCoverage && request.RequireFullRoster)
         {
             return FullBaseline(testIds, testIds.Select(id => byId[id]).ToArray());
@@ -80,7 +74,7 @@ public sealed partial class PlatformTestHost
         {
             var result = results[ids[i]];
             var passed = result.State == "passed";
-            tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, 0, passed, [], 0, [],
+            tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, result.DurationMs ?? 0, passed, [], 0, [],
                 passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed,
                 passed ? null : result.Failure ?? result.State);
         }

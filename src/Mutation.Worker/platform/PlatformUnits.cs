@@ -25,15 +25,16 @@ public sealed partial class PlatformTestHost
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
     /// <inheritdoc />
-    public WorkerResponse Step(WorkerRequest.Step request)
+    public WorkerResponse SerialControl(WorkerRequest.SerialControl request)
     {
-        if (original)
-        {
-            return new WorkerResponse.Failed("a host opened on the original assembly does not run units with state observation");
-        }
-
-        return stuck is not null ? new WorkerResponse.Failed(stuck) : units.Step(request, Index().ById.ContainsKey);
+        var byId = Index().ById;
+        return Refusal(request.TestIds, byId)
+            ?? units.SerialControl(request, id => serialArguments is null ? id : byId[id].Type ?? id, id => byId[id].DisplayName, Shared(request.TestIds, byId));
     }
+
+    /// <inheritdoc />
+    public WorkerResponse Step(WorkerRequest.Step request) =>
+        stuck is not null ? new WorkerResponse.Failed(stuck) : units.Step(request, Index().ById.ContainsKey);
 
     /// <summary>単位のテストを一つの session で今の活性化のまま走らせた観測</summary>
     private RunObservation Unit(IReadOnlyList<string> ids, bool failFast, Action? starting)
@@ -97,12 +98,6 @@ public sealed partial class PlatformTestHost
                 break;
         }
     }
-
-    /// <summary>証明付き共有実行の単位。直列にできる基盤では class ごと、ほかではテスト一件ずつ。並びは名簿の最初の出現の順</summary>
-    private IReadOnlyList<string>[] WalkUnits(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId) =>
-        serialArguments is null
-            ? ids.Select(id => (IReadOnlyList<string>)[id]).ToArray()
-            : ids.GroupBy(id => byId[id].Type ?? id, StringComparer.Ordinal).Select(group => (IReadOnlyList<string>)group.ToArray()).ToArray();
 
     /// <summary>単位の外で状態を共有するテスト。テスト assembly を調べられなければ全テスト</summary>
     private string[] Shared(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId)
