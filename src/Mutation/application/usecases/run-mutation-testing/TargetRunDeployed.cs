@@ -63,7 +63,7 @@ internal sealed partial class TargetRun
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
         }
 
-        if (ReferenceJudgement.BaselineProblem(run, ids.Keys) is { } problem)
+        if (ReferenceJudgement.BaselineProblem(run, ids.Keys.ToHashSet(StringComparer.Ordinal)) is { } problem)
         {
             var failure = new PipelineFailure.NativeBaselineFailed(
                 $"{problem.Reason}: {problem.Detail} (command: {string.Join(' ', run.Command)}, 終了コード: {run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "なし"})"

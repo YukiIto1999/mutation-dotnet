@@ -32,7 +32,7 @@ public sealed class ReferenceJudgementReasonFacts
         var one = Result("one", NativeTestOutcome.Passed);
         var two = Result("two", NativeTestOutcome.Passed);
         var three = Result("three", NativeTestOutcome.Passed);
-        string[] selected = ["one", "two"];
+        var selected = new HashSet<string>(["one", "two"]);
 
         await Assert.That(ReferenceJudgement.BaselineProblem(Passed(one, two), selected)).IsNull();
         await Assert.That(ReferenceJudgement.Judge(Passed(one, two), Passed(two, one), selected)).IsEqualTo(new ReferenceVerdict.Survived(2));

@@ -48,11 +48,17 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>元の bytes の対照が、元の名簿と違うテストだけを走らせて成功したことにする結末の名前</summary>
         public const string OtherRoster = nameof(OtherRoster);
 
+        /// <summary>"added" の変異が増やすテストの識別子</summary>
+        public const string AddedId = "test-added";
+
+        /// <summary>"added" の変異が増やすテストの表示名</summary>
+        public const string AddedName = "Calc.Add(row: 3)";
+
         /// <summary>元の bytes の対照の結末</summary>
         public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
 
-        /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ不在</summary>
-        public List<(string Assembly, string? Symbols)> Seen { get; } = [];
+        /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ空</summary>
+        public List<(string Assembly, string Symbols)> Seen { get; } = [];
 
         /// <summary>実行ごとの、始まる前の lane の全 file の相対 path と中身</summary>
         public List<string> Lanes { get; } = [];
@@ -71,7 +77,7 @@ public sealed partial class SourceFallbackSwapFacts
                 .Select(file => $"{Path.GetRelativePath(lane, file).Replace('\\', '/')}={File.ReadAllText(file)}");
             lock (Seen)
             {
-                Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : null));
+                Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : ""));
                 Lanes.Add(string.Join('\n', files));
             }
 
@@ -91,6 +97,11 @@ public sealed partial class SourceFallbackSwapFacts
             return Task.FromResult((assembly, Control) switch
             {
                 ("kill", _) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
+                ("added", _) => new NativeTestRun(new NativeTestCompletion.TestsFailed(1),
+                [
+                    new NativeTestResult(TestId, "Calc.Add", NativeTestOutcome.Passed, "Passed"),
+                    new NativeTestResult(AddedId, AddedName, NativeTestOutcome.Failed, "Failed"),
+                ], null, [], null, "", Stage.BatchMs),
                 ("survive", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs),
                 ("slow", _) when budgetMs >= SlowMs => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, SlowMs),
                 ("hang" or "slow", _) or (_, nameof(NativeTestCompletion.TimedOut)) => timedOut,

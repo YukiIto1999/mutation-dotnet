@@ -47,7 +47,7 @@ public sealed partial class ReplayReference
         IReadOnlyList<TestCaseInfo> observed,
         NativeTestLaunch launch,
         NativeTestRun baseline,
-        IReadOnlyCollection<string>? expected,
+        IReadOnlySet<string>? expected,
         out IReadOnlyDictionary<string, int>? positions
     )
     {

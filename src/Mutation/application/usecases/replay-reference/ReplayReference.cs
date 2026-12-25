@@ -118,7 +118,7 @@ public sealed partial class ReplayReference(
     )
     {
         var request = judgement.Request;
-        IReadOnlyCollection<string>? expected = null;
+        IReadOnlySet<string>? expected = null;
         if (request.TestUids.Count > 0)
         {
             if (!judgement.Launch.SelectsByUid)
@@ -133,7 +133,7 @@ public sealed partial class ReplayReference(
                 return unmapped;
             }
 
-            expected = ids.Keys;
+            expected = ids.Keys.ToHashSet(StringComparer.Ordinal);
         }
 
         progress("元の build のテストを新規 process で実行");
@@ -146,10 +146,14 @@ public sealed partial class ReplayReference(
     }
 
     /// <summary>原本を写し直した作業領域への変異の適用、build、テストの実行と判定</summary>
+    /// <remarks>
+    /// 識別子で絞った実行では、変異で消えたテストは黙って実行から外れ、増えたテストは実行されない。
+    /// どちらも結果に現れないので、変異の実行が元と同じ識別子の組を記録したときだけ判定する
+    /// </remarks>
     private async Task<ReferenceResult> MutateAsync(
         ReferenceTrial judgement,
         NativeTestRun baseline,
-        IReadOnlyCollection<string>? expected,
+        IReadOnlySet<string>? expected,
         Action<string> progress,
         bool incremental,
         CancellationToken cancellation
@@ -190,7 +194,9 @@ public sealed partial class ReplayReference(
         var run = incremental
             ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", cancellation).ConfigureAwait(false)
             : await RunTestsAsync(judgement.Request, launch, "mutant", cancellation).ConfigureAwait(false);
-        return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, expected));
+        var selected = expected
+            ?? (judgement.Request.RosterSelection is null ? null : baseline.Results.Select(test => test.TestId).ToHashSet(StringComparer.Ordinal));
+        return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, selected));
     }
 
     /// <summary>元の build を済ませた作業領域の文書に編集を当てた増分 build と、文書の書き戻し</summary>
