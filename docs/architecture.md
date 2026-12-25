@@ -92,13 +92,18 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `NullCoalesceMutator` | 片側を残す。両辺が同じ型で右辺が null になり得る場合は優先順位も逆転し、両方に値があるときの選択を検査する。同じ識別子や同じ表記の呼び出しを入れ替えただけの変異は生成しない |
 | `StatementRemover` | 呼び出し・代入・増減のほか、ループの `break`、`continue`、値のない `return`、`throw` 文、後続の動作が変わる `yield` 文を取り除く。`switch` の出口、構造上そのままジャンプ先へ抜ける末尾の `continue`・`return`・`yield break`、同じ脱出が直後に続くジャンプ、必要な戻り値や確定代入を失う編集は対象外 |
 | `BlockBodyRemover` | `for`・`foreach` の本体と `catch` 節の本体のうち、実行する文が二つ以上のものを `{}` にする。ループの見出しと `catch` の型・フィルターは残す。`while`・`do` の本体、条件か更新式のない `for` や条件が一定の真の `for` の本体、未到達の本体、`yield` やディレクティブを含む本体、戻り値・確定代入を失う編集は対象外 |
-| `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる |
+| `MethodBodyNullifier` | member 本体の先頭で早期に脱出させる。戻り値は `default`、null を返せないと宣言した文字列では `""`、collection 式を書ける collection では `[]`。もともと同じ値を返すだけの本体は対象外 |
 | `CopyOmissionMutator`（明示指定） | オブジェクト初期化子で同じ変数から異なるメンバーを同名のまま直接転記している場合に、転記一件を省く。必須メンバー、変換を伴う転記、自動実装でないアクセサーを通る転記は対象外 |
 | `KeySelectorMutator`（明示指定） | `Enumerable.ToLookup`、`ToDictionary`、`GroupBy`、`OrderBy`、`ThenBy` と両降順版の `keySelector` で、`KeyValuePair` の `p.Value.Member` を `p.Key` に替える。nullable 注釈まで同じ型で、変換を伴わない場合に限る。要素選択、独自メソッド、`IQueryable` は対象外 |
 | `CancellationForwardingMutator`（明示指定） | メソッドや delegate の呼び出しで、`CancellationToken` 型の値引数を同じ型の値引数へ直接渡す位置だけを `global::System.Threading.CancellationToken.None` に替える。取消通知の転送漏れを検査し、参照渡しや getter 呼び出し、同名の独自型は変えない |
 | `BranchBodyRemover`（明示指定） | `if` または `else` の複数文を持つ枝を `{}` にする。条件の呼び出しや反対側の枝は変えない。単独文の削除、未到達の枝、`yield` やディレクティブを含む枝、戻り値・確定代入を失う編集は対象外 |
 
 演算子ごとの振る舞いは `tests/Mutation.Tests/mutating/` の `BinaryOperatorMutatorFacts.cs`、`RelationalPatternMutatorFacts.cs`、`ExpandedOperatorFacts.cs`、`MethodBodyNullifierFacts.cs` などが固定する。
+
+条件を定数にする、本体の先頭で脱出する、文か block を取り除く、という編集をそのままソースに当てると、到達しないコードや空の block が残る。警告を Error にするプロジェクトでは、変異の中身と関係なくその警告で build が落ち、変異を実行できない。
+そこで候補は、同じ振る舞いを、残骸を残さずに書く別の編集を持てる (`MutationCandidate.Rephrase`、`operators/Rephrasings.cs`)。たとえば `if` の条件を `true` にする変異なら、条件を満たす枝だけを残し、それで到達しなくなる後続の文も取り除く。範囲にディレクティブがある場合と、取り除く文にラベルがある場合は作らない。
+単体編集の検査 (`SourceAdmission.RouteAsync`) が演算子の編集を拒否したときだけ別の編集を検査し、拒否されなければそれを変異の単体編集と再現の鍵にする (`MutationNumberingRouting.cs`)。どちらも拒否されたら演算子の編集のまま単体のソースの経路へ回す。切替 DLL への織り込み方は編集の書き方によらない。`reference` は両方の編集を候補として並べる。
+`tests/Mutation.Tests/mutating/RephrasingFacts.cs` が二つの編集の振る舞いの一致を、`RephrasedAdmissionFacts.cs` が振り分けを固定する。
 
 `SchemataRewriter.cs` が対象の各 syntax tree へ変異を織り込み、一括 emit した assembly で実行時に一つずつ活性化する。
 式は `MutationInjected.MutantSwitch.IsActive(id)` を条件にした三項演算子の連鎖へ、文は同じ条件の `if` と `else` へ、member 本体は先頭に挿入した `if (IsActive(id))` の早期脱出へ織り込む。

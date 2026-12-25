@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Roslyn;
@@ -31,6 +32,10 @@ public abstract class MutationCandidate(SyntaxNode target, string operatorName, 
     /// <summary>文脈への正規化の前に演算子が生成した候補。正規化で作り直していなければ不在</summary>
     /// <remarks>単体の source 編集と鍵は、schemata の織り込み方によらないこの候補から導く</remarks>
     public MutationCandidate? Origin { get; init; }
+
+    /// <summary>同じ振る舞いを、到達しないコードと空の block を残さずに書く、元の文書への編集の導出。別の書き方が無い候補では不在</summary>
+    /// <remarks>演算子の編集を build が拒否したときだけ使うので、要るまで導かない</remarks>
+    internal Func<TextChange?>? Rephrase { get; init; }
 
     /// <summary>式を別の式へ置き換える候補。三項演算子の schemata への織り込み</summary>
     /// <param name="expression">変異元の式</param>

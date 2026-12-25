@@ -26,7 +26,10 @@ internal static class CompoundBlockRemoval
             yield break;
         }
 
-        yield return new MutationCandidate.StatementSwap(block, static _ => Empty, operatorName, "{}", MutationContexts.IsStaticContext(block));
+        yield return new MutationCandidate.StatementSwap(block, static _ => Empty, operatorName, "{}", MutationContexts.IsStaticContext(block))
+        {
+            Rephrase = () => Rephrasings.Emptying(block),
+        };
     }
 
     /// <summary>空文と local 関数を除いた文が二つ以上あるかの判定</summary>

@@ -32,7 +32,7 @@ public sealed class StatementRemover : IMutationOperator
             nameof(StatementRemover),
             omit ? "" : "{}",
             MutationContexts.IsStaticContext(statement)
-        ) { OmitFromSourceList = omit };
+        ) { OmitFromSourceList = omit, Rephrase = () => Rephrasings.Omission(statement) };
     }
 
     /// <summary>元の文の種類に応じた除去の可否</summary>

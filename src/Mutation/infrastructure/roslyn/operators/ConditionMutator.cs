@@ -44,27 +44,29 @@ public sealed class ConditionMutator : IMutationOperator
 
         if (allowTrue)
         {
-            yield return LiteralCandidate(condition, SyntaxKind.TrueLiteralExpression, inStatic);
+            yield return LiteralCandidate(owner!, condition, true, model, inStatic);
         }
 
-        yield return LiteralCandidate(condition, SyntaxKind.FalseLiteralExpression, inStatic);
+        yield return LiteralCandidate(owner!, condition, false, model, inStatic);
     }
 
     /// <summary>条件式を true / false リテラルへ置き換える候補の生成</summary>
     private static MutationCandidate.ExpressionSwap LiteralCandidate(
+        SyntaxNode owner,
         ExpressionSyntax condition,
-        SyntaxKind literalKind,
+        bool value,
+        SemanticModel model,
         bool inStatic
     )
     {
-        var replacement = SyntaxFactory.LiteralExpression(literalKind);
+        var replacement = SyntaxFactory.LiteralExpression(value ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression);
         return new MutationCandidate.ExpressionSwap(
             condition,
             _ => replacement,
             nameof(ConditionMutator),
             replacement.ToString(),
             inStatic
-        );
+        ) { Rephrase = () => Rephrasings.ConstantCondition(owner, value, model) };
     }
 
     /// <summary>変数を宣言する条件式を否定へ置き換える候補の生成</summary>

@@ -98,10 +98,15 @@ internal sealed partial class SourceAdmission : IDisposable
     /// <summary>元の compilation に、設定で重さを変えられない compiler の Error があるか</summary>
     /// <remarks>
     /// 解決できない型は、それを使う別の member の Error を compiler に黙らせるので、範囲の検査を信頼できない。
-    /// analyzer の Error と警告から昇格した Error は他の場所の診断を消さない。範囲に入る編集は SDK へ回り、入らない編集の結論は変わらないので、ここでは調べない
+    /// analyzer の Error と警告から昇格した Error は他の場所の診断を消さない。範囲に入る編集は拒否と結論し、入らない編集の結論は変わらないので、ここでは調べない
     /// </remarks>
-    private Task<bool> UnresolvedAsync(CancellationToken cancellation) =>
-        Task.Run(() => ordinary.GetDiagnostics(cancellation).Any(d => d is { IsSuppressed: false, Severity: DiagnosticSeverity.Error, DefaultSeverity: DiagnosticSeverity.Error }), cancellation);
+    private Task<bool> UnresolvedAsync(CancellationToken cancellation)
+    {
+        lock (starting)
+        {
+            return unresolved ??= Task.Run(() => ordinary.GetDiagnostics(cancellation).Any(d => d is { IsSuppressed: false, Severity: DiagnosticSeverity.Error, DefaultSeverity: DiagnosticSeverity.Error }), cancellation);
+        }
+    }
 
     /// <summary>compilation 全体に analyzer をかけた検査</summary>
     /// <param name="compilation">調べる compilation</param>

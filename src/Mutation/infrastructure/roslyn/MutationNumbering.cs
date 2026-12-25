@@ -82,15 +82,12 @@ public static partial class MutationNumbering
     /// <summary>元の候補の単体編集による識別</summary>
     /// <param name="candidate">正規化前の候補</param>
     /// <param name="document">元のソース文書</param>
-    /// <param name="edited">同じ編集を適用した構文木</param>
+    /// <param name="patch">元の文書への単体編集。表せなければ不在</param>
     /// <returns>単体編集と識別に使った文書。元のバイト列を照合できなければ鍵と編集は不在</returns>
-    private static Identified Identify(MutationCandidate candidate, SourceDocument document, out SyntaxTree? edited)
-    {
-        var rendering = SourceEdits.Render(candidate, document.Tree, out edited);
-        return document.Sha256 is { } sha && rendering is SourceRendering.Rendered rendered
-            ? new(candidate, ReferenceKeys.Of(document.RelativePath, sha, candidate.OperatorName, rendered.Patch), rendered.Patch, sha)
+    private static Identified Identify(MutationCandidate candidate, SourceDocument document, SourcePatch? patch) =>
+        document.Sha256 is { } sha && patch is not null
+            ? new(candidate, ReferenceKeys.Of(document.RelativePath, sha, candidate.OperatorName, patch), patch, sha)
             : new(candidate, null, null, null);
-    }
 
     /// <summary>候補から報告用の変異の素性への写像。断片は 200 字で切る</summary>
     private static Mutant ToMutant(int id, Identified entry, SyntaxTree tree)

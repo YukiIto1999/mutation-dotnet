@@ -16,6 +16,8 @@ internal sealed partial class SourceAdmission
     private readonly Lock starting = new();
     private Task<AdmissionReach>? reach;
     private Task<bool>? baselineRejected;
+    /// <summary>元の compilation に compiler が解決できない型か member があるかの、一度だけの検査</summary>
+    private Task<bool>? unresolved;
     private HashSet<string>? suppressible;
 
     /// <summary>編集が及ぶ範囲に現れる、ビルドを失敗させる診断</summary>

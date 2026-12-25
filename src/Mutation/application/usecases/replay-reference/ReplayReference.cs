@@ -100,10 +100,9 @@ public sealed partial class ReplayReference(
             );
         }
 
-        var matches = candidates.Where(c => c.Key == key).Take(2).ToArray();
-        if (matches is not [var mutant])
+        if (candidates.FirstOrDefault(c => c.Key == key) is not { } mutant)
         {
-            return Result.Failed(new ReferenceFailure("select", $"鍵 {key} の候補が現在の source で一意に決まらない"));
+            return Result.Failed(new ReferenceFailure("select", $"鍵 {key} の候補が現在の source に無い"));
         }
 
         var judgement = new ReferenceTrial(request, layout, projects, mutant, baseline.Launch, baseline.BinlogPath);

@@ -66,6 +66,30 @@ public static class SourceEdits
         return new SourceRendering.Unrepresentable("no-source-form-reparses-to-the-replacement");
     }
 
+    /// <summary>同じ振る舞いの別の書き方の編集と、それを当てた構文木の取得</summary>
+    /// <param name="candidate">正規化前の候補</param>
+    /// <param name="tree">元の文書</param>
+    /// <param name="edited">編集を当てた構文木</param>
+    /// <returns>文書への編集。別の書き方が無いか、構文の誤りを増やせば不在</returns>
+    internal static SourcePatch? Rephrase(MutationCandidate candidate, SyntaxTree tree, out SyntaxTree? edited)
+    {
+        edited = null;
+        if (candidate.Target.SyntaxTree != tree || candidate.Rephrase?.Invoke() is not { NewText: { } insert } change)
+        {
+            return null;
+        }
+
+        var text = tree.GetText();
+        var reparsed = tree.WithChangedText(text.WithChanges(change));
+        if (!KeepsSyntax(tree.GetRoot(), reparsed.GetRoot()))
+        {
+            return null;
+        }
+
+        edited = reparsed;
+        return Minimal(text, change.Span, insert);
+    }
+
     /// <summary>候補の種類ごとの、試す text の形と期待する構文木の列</summary>
     private static IEnumerable<SourceForm> Forms(MutationCandidate candidate, SyntaxNode root) =>
         candidate switch
@@ -132,11 +156,10 @@ public static class SourceEdits
     /// <summary>本体の開き括弧の直後へ脱出文を挿す形</summary>
     private static SourceForm GuardForm(SyntaxNode root, MutationCandidate.BodyGuard guard)
     {
-        var statement = guard.Guard.WithoutTrivia();
         return new SourceForm(
             new TextSpan(guard.Body.OpenBraceToken.Span.End, 0),
-            " " + statement.NormalizeWhitespace().ToFullString(),
-            () => root.ReplaceNode(guard.Body, guard.Body.WithStatements(guard.Body.Statements.Insert(0, statement)))
+            " " + guard.Guard,
+            () => root.ReplaceNode(guard.Body, guard.Body.WithStatements(guard.Body.Statements.Insert(0, guard.Guard)))
         );
     }
 
@@ -152,22 +175,15 @@ public static class SourceEdits
         };
 
     /// <summary>再解析した構文木が期待する構文木と等価で、構文の誤りを増やしていないかの判定</summary>
-    private static bool Faithful(SyntaxNode original, SyntaxNode reparsed, SyntaxNode expected)
-    {
-        if (!SourceSyntax.Matches(reparsed, expected))
-        {
-            return false;
-        }
+    private static bool Faithful(SyntaxNode original, SyntaxNode reparsed, SyntaxNode expected) =>
+        SourceSyntax.Matches(reparsed, expected) && KeepsSyntax(original, reparsed);
 
-        if (!reparsed.ContainsDiagnostics)
-        {
-            return true;
-        }
-
-        return original.ContainsDiagnostics
+    /// <summary>再解析した構文木が構文の誤りを増やしていないかの判定</summary>
+    private static bool KeepsSyntax(SyntaxNode original, SyntaxNode reparsed) =>
+        !reparsed.ContainsDiagnostics
+        || (original.ContainsDiagnostics
             && reparsed.GetDiagnostics().Count(d => d.Severity == DiagnosticSeverity.Error)
-                <= original.GetDiagnostics().Count(d => d.Severity == DiagnosticSeverity.Error);
-    }
+                <= original.GetDiagnostics().Count(d => d.Severity == DiagnosticSeverity.Error));
 
     /// <summary>置換範囲と挿入 text の共通の前後を除いた最小の置換</summary>
     private static SourcePatch Minimal(SourceText text, TextSpan span, string insert)

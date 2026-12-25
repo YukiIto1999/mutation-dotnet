@@ -23,31 +23,35 @@ internal sealed partial class SourceAdmission
     /// <summary>まとめた検査の結論</summary>
     private enum BatchVerdict
     {
-        /// <summary>schemata で実行してよい</summary>
+        /// <summary>範囲の検査を通った</summary>
         Admitted,
 
-        /// <summary>SDK ビルドへ回す</summary>
+        /// <summary>build を失敗させる診断が範囲に出る</summary>
         Rejected,
 
         /// <summary>まとめた検査では決められず、一件ずつ検査する</summary>
         Undecided,
     }
 
-    /// <summary>複数の単体編集それぞれを SDK ビルドへ回すべきか</summary>
-    /// <remarks>まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。元版の型か member を compiler が解決できなければ全て回す</remarks>
+    /// <summary>複数の単体編集それぞれの実行経路</summary>
+    /// <remarks>
+    /// まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。
+    /// analyzer を読み込めないか、元版の型か member を compiler が解決できなければ、拒否とも言えないので全て SDK ビルドへ回す
+    /// </remarks>
     /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>編集ごとの、SDK ビルドへ回すなら真</returns>
-    internal async Task<bool[]> RequireSourceAsync(IReadOnlyList<(SyntaxTree Original, SyntaxTree Edited)> edits, CancellationToken cancellation)
+    /// <returns>編集ごとの実行経路</returns>
+    internal async Task<SourceRoute[]> RouteAsync(IReadOnlyList<(SyntaxTree Original, SyntaxTree Edited)> edits, CancellationToken cancellation)
     {
-        var requires = new bool[edits.Count];
+        var routes = new SourceRoute[edits.Count];
         if (Failed)
         {
-            Array.Fill(requires, true);
-            return requires;
+            Array.Fill(routes, SourceRoute.Build);
+            return routes;
         }
 
-        var unresolved = UnresolvedAsync(cancellation);
+        var requires = new bool[edits.Count];
+        var resolution = UnresolvedAsync(cancellation);
         var scopes = await ReachAsync(cancellation).ConfigureAwait(false);
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellation };
         var candidates = new Batched?[edits.Count];
@@ -62,22 +66,23 @@ internal sealed partial class SourceAdmission
         await SettleWideAsync(wide, requires, single, scopes, parallel).ConfigureAwait(false);
         await Parallel.ForEachAsync(single, parallel, async (i, token) =>
             requires[i] = await RejectionAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false) is not null).ConfigureAwait(false);
-        if (await unresolved.ConfigureAwait(false) || Failed)
+        if (await resolution.ConfigureAwait(false) || Failed)
         {
-            Array.Fill(requires, true);
-            return requires;
+            Array.Fill(routes, SourceRoute.Build);
+            return routes;
         }
 
-        if (generatorInputs is { } inputs)
+        await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
         {
-            await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count).Where(i => !requires[i]), parallel, (i, token) =>
+            routes[i] = (requires[i], generatorInputs) switch
             {
-                requires[i] = inputs.RequiresSource(edits[i].Original, edits[i].Edited, token);
-                return ValueTask.CompletedTask;
-            }).ConfigureAwait(false);
-        }
-
-        return requires;
+                (true, _) => SourceRoute.Rejected,
+                (_, { } inputs) when inputs.RequiresSource(edits[i].Original, edits[i].Edited, token) => SourceRoute.Build,
+                _ => SourceRoute.Schemata,
+            };
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+        return routes;
     }
 
     /// <summary>まとめられる編集の範囲の検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>

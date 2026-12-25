@@ -149,14 +149,15 @@ public sealed partial class ReplayReference
 
         var operators = members.SelectMany(member => member.Operators!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         IReadOnlyList<ReferenceMutant> candidates = documents.Count == 0 ? [] : mutants.Enumerate(baseline.Sut, documents, operators);
-        var keyed = new Dictionary<string, ReferenceMutant?>(StringComparer.Ordinal);
+        var keyed = new Dictionary<string, ReferenceMutant>(StringComparer.Ordinal);
         foreach (var candidate in candidates)
         {
-            if (candidate.Key is { } key && !keyed.TryAdd(key, candidate))
+            if (candidate.Key is { } key)
             {
-                keyed[key] = null;
+                keyed.TryAdd(key, candidate);
             }
         }
+
         var selected = new Result<ReferenceMutant, ReferenceFailure>[members.Count];
         for (var i = 0; i < members.Count; i++)
         {
@@ -171,7 +172,7 @@ public sealed partial class ReplayReference
                 && mutant.DocumentPath == path
                 && StringComparer.OrdinalIgnoreCase.Equals(member.Operators![0], mutant.OperatorName)
                 ? Result.Succeeded(mutant)
-                : Result.Failed(new ReferenceFailure("select", $"鍵 {member.MutantKey} の候補が現在の source で一意に決まらない"));
+                : Result.Failed(new ReferenceFailure("select", $"鍵 {member.MutantKey} の候補が現在の source に無い"));
         }
 
         return selected;

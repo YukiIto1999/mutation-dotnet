@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A mutant that the strict walk sends to a fresh process first meets the short test units that reach it, up to half the duration of the suite. A unit is what the walk runs in one step, usually a test class. If one fails and the same tests pass in a fresh process without a mutant, the mutant is killed; the whole roster runs only for the others. Suites shorter than five seconds still run whole.
 - A replaced worker of the strict walk skips the units that left every compared state unchanged, instead of running all earlier tests again. If a later unmutated test fails because of that, the walk stops skipping. The walk no longer gives up after a fixed number of replaced workers, and it ends as soon as no remaining unit can change a verdict.
 - xUnit v2 tests that use a class or collection fixture are certified by the strict walk. The class or collection runs as one unit, so the fixture lives as long as in a normal run. Until now every mutant reached by such a test went to a fresh process with the full roster.
+- Projects that treat warnings as errors get far fewer `CompileError` mutants. A constant condition, an early return or a removed statement used to leave unreachable code or an empty block behind, and the warning about that failed the build whatever the mutant did. When the build rejects such an edit, the engine now looks for the same behaviour written without the leftover code, for example only the taken branch of an `if`, and uses that edit and its replay key if the build accepts it. `reference --list` shows both edits.
+- `MethodBodyNullifier` returns `""` or `[]` instead of `default` from a member whose declared string or collection type must not be null, and leaves alone a body that only returns the value it would insert.
+- A `CompileError` mutant carries the diagnostic that rejected it in `statusReason`.
 
 ### Fixed
 

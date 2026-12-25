@@ -24,7 +24,8 @@ public sealed record ReferenceCandidate(
 /// <summary>基準経路が実行する、schemata の禁則で除かない演算子の全候補の列挙</summary>
 /// <remarks>
 /// schemata が定数要求文脈や式木で注入しない候補も、単体の source 編集では元の build がそのまま compile するので母集団に残す。
-/// 選別方針(glob、演算子、呼び出し名、変更行)は適用しない
+/// 選別方針(glob、演算子、呼び出し名、変更行)は適用しない。
+/// 走行は、build が拒否する編集を同じ振る舞いの別の書き方へ替えることがある。どちらの鍵でも再現できるよう、両方の書き方を並べる
 /// </remarks>
 public static class ReferenceCandidates
 {
@@ -58,12 +59,17 @@ public static class ReferenceCandidates
             .GetRoot()
             .DescendantNodesAndSelf()
             .SelectMany(node => operators.SelectMany(o => o.Candidates(node, model)))
-            .Select(candidate => new ReferenceCandidate(
-                candidate,
-                document,
-                CandidateCollector.SchemataExclusion(candidate, model),
-                SourceEdits.Render(candidate, tree)
-            ))
+            .SelectMany(candidate => Forms(candidate, document, CandidateCollector.SchemataExclusion(candidate, model)))
             .ToList();
+    }
+
+    /// <summary>候補一件の、演算子の編集と、あれば別の書き方の編集</summary>
+    private static IEnumerable<ReferenceCandidate> Forms(MutationCandidate candidate, SourceDocument document, string? exclusion)
+    {
+        yield return new ReferenceCandidate(candidate, document, exclusion, SourceEdits.Render(candidate, document.Tree));
+        if (SourceEdits.Rephrase(candidate, document.Tree, out _) is { } patch)
+        {
+            yield return new ReferenceCandidate(candidate, document, exclusion, new SourceRendering.Rendered(patch));
+        }
     }
 }
