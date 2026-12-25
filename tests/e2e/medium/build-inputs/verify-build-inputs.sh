@@ -127,9 +127,22 @@ run_reference() {
   run_cli "$work/ref-$name" "$work/out-ref-$name" "ref-$name"
 }
 
+# 走行の判定を行に並べる。変異が一件も無い報告と読めない報告は失敗にする
 settled() {
-  jq -r '[.files[].mutants[] | "\(.location.start.line):\(.location.start.column) \(.replacement) \(.status)"] | sort | .[]' \
-    "$work/state-$1/mutation-report.json"
+  jq -er '[.files[].mutants[] | "\(.location.start.line):\(.location.start.column) \(.replacement) \(.status)"] | sort
+    | if length == 0 then error("no mutants") else .[] end' \
+    "$work/state-$1/mutation-report.json" > "$work/$1.verdicts"
+}
+
+# 二つの走行の判定の照合
+same_verdicts() {
+  if ! settled "$1" || ! settled "$2"; then
+    echo unreadable
+  elif diff "$work/$1.verdicts" "$work/$2.verdicts" >&2; then
+    echo same
+  else
+    echo different
+  fi
 }
 
 # 走行が残した binlog の数。対象の特定は一回の build だけに基づく
@@ -143,13 +156,14 @@ compiled() {
 }
 
 # compile の成果物の path と内容 hash。deterministic な compile なので強制再 build と比べられる
-outputs() { find "$tree/src" -path '*/obj/Debug/*' -name '*.dll' -print0 | sort -z | xargs -0 sha256sum; }
+outputs() { find "$tree/src" -path '*/obj/Debug/*' -name '*.dll' -print0 | sort -z | xargs -0 -r sha256sum; }
 
 # 走行が使った成果物と、CLI と同じ入口と構成の強制再 build の成果物の照合
 # 常駐の compiler server は、それを起動した shell の runtime で動き、PDB はその版を記録する。CLI と同じく build server を使わず、compiler の runtime を揃える
 matches_forced() {
   local name="$1"
   outputs > "$work/$name.used"
+  [ -s "$work/$name.used" ] || { echo "no outputs"; return; }
   dotnet build "$tree/src/Clamp.Tests/Clamp.Tests.csproj" -c Debug --no-incremental --disable-build-servers --nologo -v:q > "$work/forced-$name.log" 2>&1 \
     || { echo "FAIL forced build $name"; tail -20 "$work/forced-$name.log"; exit 1; }
   if diff "$work/$name.used" <(outputs) > "$work/forced-$name.diff"; then echo same; else cat "$work/forced-$name.diff" >&2; echo different; fi
@@ -160,13 +174,12 @@ matches_clean() {
   local name="$1" label="$2"
   check "$label の走行は全評価を compile する" 3 "$(compiled "$name")"
   check "$label の走行は一回だけ build する" 1 "$(builds "$name")"
-  check "$label の判定は成果物の無い build と同じ" "" "$(diff <(settled "ref-$name") <(settled "$name") || true)"
+  check "$label の判定は成果物の無い build と同じ" same "$(same_verdicts "ref-$name" "$name")"
   check "$label の成果物は強制再 build と同じ" same "$(matches_forced "$name")"
 }
 
 run_reference cold
 run_tree cold
-check "変異は判定される" 1 "$( [ -n "$(settled cold)" ] && echo 1 || echo 0)"
 check "言語ごとの resource は satellite assembly になる" 1 "$(find "$tree/src/Clamp/bin" -path '*/ja/Clamp.resources.dll' | wc -l | tr -d ' ')"
 matches_clean cold "初回"
 
