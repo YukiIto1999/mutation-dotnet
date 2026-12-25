@@ -23,8 +23,8 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     /// <summary>static field の根</summary>
     private readonly StateRoots roots = new(testAssembly, targetAssemblyName);
 
-    /// <summary>見張る書き込み先</summary>
-    private readonly IReadOnlyList<string> watched = ProcessState.Watched(testAssembly);
+    /// <summary>static field の外の観測</summary>
+    private readonly IReadOnlyList<ProcessProbe> probes = ProcessState.Probes(testAssembly);
 
     /// <summary>根から辿る graph の hash。最初の採取で作る</summary>
     private GraphHash? graph;
@@ -36,8 +36,7 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
         graph ??= new GraphHash(roots.OwnerOf);
         return
         [
-            new RootHash(ProcessState.Knobs(), 0),
-            .. watched.Select(directory => new RootHash(ProcessState.Listing(directory), 0)),
+            .. probes.Select(probe => new RootHash(probe.Read(), 0)),
             .. graph.Take([.. roots.Current().Select(root => new GraphRoot(Read(root.Field), root.Owner))]),
         ];
     }
@@ -69,15 +68,10 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     }
 
     /// <summary>指紋のこの位置が第三者の library の根か</summary>
-    private bool IsLibrary(int index) => index > watched.Count && roots.Current()[index - 1 - watched.Count].Owner == StateOwner.Library;
+    private bool IsLibrary(int index) => index >= probes.Count && roots.Current()[index - probes.Count].Owner == StateOwner.Library;
 
     /// <summary>指紋のこの位置の根の名前</summary>
-    private string Name(int index) => index switch
-    {
-        0 => "<process>",
-        _ when index <= watched.Count => "<directory>" + watched[index - 1],
-        _ => roots.Current()[index - 1 - watched.Count].Name,
-    };
+    private string Name(int index) => index < probes.Count ? probes[index].Name : roots.Current()[index - probes.Count].Name;
 
     /// <summary>static field の値。型の初期化が失敗した field は失敗の型で表す</summary>
     private static object? Read(FieldInfo field)
