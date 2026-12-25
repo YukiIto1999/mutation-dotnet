@@ -8,7 +8,7 @@ namespace Mutation.Worker;
 /// 変異は通る単位を順にたどり、最初の失敗で確定する。短い単位を先に走らせると、多くの変異が長い単位の前に確定する
 /// 利用者が順を宣言したテストどうしは一つの単位に入り、単位の中は基盤が自ら決める順で走る。単位の間には宣言した順が無く、
 /// 選んだ順で全テストが成功した対照だけを根拠にするので、単位の並びを変えても証明の根拠は変わらない
-/// 一つの単位には、テストの時間のほかに実行要求と状態の照合の固定の時間が掛かる。短いテストどうしは test class の中で束ね、固定の時間を分け合う
+/// 一つの単位には、テストの時間のほかに実行要求と状態の照合の固定の時間が掛かる。短い method どうしは test class の中で束ね、固定の時間を分け合う
 /// </remarks>
 public static class WalkOrder
 {
@@ -19,45 +19,60 @@ public static class WalkOrder
     public const string Whole = "whole";
 
     /// <summary>テストを単位にまとめ、所要時間の合計の短い順に並べる</summary>
-    /// <remarks>所要時間の無い要求は、並べ替えた順で失敗した対照の採り直しなので、束ねられる最大の単位を要求の順に並べる</remarks>
+    /// <remarks>
+    /// 基盤が続けて走らせる範囲は、並べ替えても続けて走らせる。間にほかの範囲のテストを挟むと、範囲の途中の状態を基盤のどの順でも起きない形で見せ、そこでの失敗を検出と取り違える
+    /// 所要時間の無い要求は、並べ替えた順で失敗した対照の採り直しなので、束ねられる最大の単位を要求の順に並べる
+    /// </remarks>
     /// <param name="request">走らせるテストと所要時間</param>
-    /// <param name="keys">テストの属する単位</param>
+    /// <param name="keys">テストの属する単位と範囲</param>
     /// <returns>走らせる順の単位。所要時間が同じか不在なら、要求での最初の出現の順。単位の中は要求の順</returns>
     public static IReadOnlyList<IReadOnlyList<string>> Arrange(WorkerRequest.SerialControl request, UnitKeys keys)
     {
         var ids = request.TestIds;
-        if (request.CostsMs is not { } costs)
+        Func<string, string>[] levels = [.. keys.Blocks, id => id];
+        var units = Enumerable.Range(0, ids.Count)
+            .GroupBy(position => keys.Range(ids[position]), StringComparer.Ordinal)
+            .SelectMany(Pack);
+        return [.. Sort(units, 0).Select(unit => (IReadOnlyList<string>)[.. unit.Select(position => ids[position])])];
+
+        double Cost(IEnumerable<int> positions) => request.CostsMs is { } costs ? positions.Sum(position => costs[position]) : 0;
+
+        IEnumerable<int[]> Pack(IEnumerable<int> range)
         {
-            return [.. ids.GroupBy(keys.Largest, StringComparer.Ordinal).Select(unit => (IReadOnlyList<string>)[.. unit])];
+            var blocks = range.GroupBy(position => keys.Innermost(ids[position]), StringComparer.Ordinal).ToLookup(block => Cost(block) <= PackMs);
+            return Bundle(blocks[true]).Concat(blocks[false].SelectMany(block => Bundle(block.GroupBy(position => keys.Unit(ids[position]), StringComparer.Ordinal))));
         }
 
-        return [.. Enumerable.Range(0, ids.Count)
-            .GroupBy(position => keys.Largest(ids[position]), StringComparer.Ordinal)
-            .SelectMany(largest => Pack(largest.GroupBy(position => keys.Smallest(ids[position]), StringComparer.Ordinal), costs))
-            .OrderBy(unit => unit.Sum(position => costs[position]))
-            .ThenBy(unit => unit[0])
-            .Select(unit => (IReadOnlyList<string>)[.. unit.Select(position => ids[position])])];
-    }
-
-    /// <summary>短い単位からの、所要時間の合計が上限に収まる束ね。上限を超える単位は一つで一束にする</summary>
-    private static IEnumerable<int[]> Pack(IEnumerable<IEnumerable<int>> units, IReadOnlyList<double> costs)
-    {
-        List<int> pack = [];
-        var total = 0.0;
-        foreach (var (unit, ms) in units.Select(unit => (unit, Ms: unit.Sum(position => costs[position]))).OrderBy(unit => unit.Ms))
+        IEnumerable<int[]> Bundle(IEnumerable<IEnumerable<int>> parts)
         {
-            if (pack.Count > 0 && total + ms > PackMs)
+            List<int> pack = [];
+            var total = 0.0;
+            foreach (var (part, ms) in parts.Select(part => (part, Ms: Cost(part))).OrderBy(part => part.Ms))
             {
-                yield return [.. pack.Order()];
-                pack = [];
-                total = 0;
+                if (pack.Count > 0 && total + ms > PackMs)
+                {
+                    yield return [.. pack.Order()];
+                    pack = [];
+                    total = 0;
+                }
+
+                pack.AddRange(part);
+                total += ms;
             }
 
-            pack.AddRange(unit);
-            total += ms;
+            if (pack.Count > 0)
+            {
+                yield return [.. pack.Order()];
+            }
         }
 
-        yield return [.. pack.Order()];
+        IEnumerable<int[]> Sort(IEnumerable<int[]> parts, int level) =>
+            level == levels.Length
+                ? parts
+                : parts.GroupBy(unit => levels[level](ids[unit[0]]), StringComparer.Ordinal)
+                    .OrderBy(block => block.Sum(Cost))
+                    .ThenBy(block => block.Min(unit => unit[0]))
+                    .SelectMany(block => Sort(block, level + 1));
     }
 
     /// <summary>順を宣言した範囲を共有する単位の併合</summary>
@@ -141,15 +156,4 @@ public static class WalkOrder
 
         return root;
     }
-}
-
-/// <summary>テストの一意識別子から、テストの属する単位の名前への対応</summary>
-/// <param name="Smallest">fixture の寿命と宣言した順を保つ最小の単位</param>
-/// <param name="Largest">短い単位を束ねてよい範囲。最小の単位を分けない</param>
-public sealed record UnitKeys(Func<string, string> Smallest, Func<string, string> Largest)
-{
-    /// <summary>単位を束ねない対応</summary>
-    /// <param name="key">一意識別子から単位の名前への対応</param>
-    /// <returns>最小の単位と同じ範囲だけを束ねる対応</returns>
-    public static UnitKeys Fixed(Func<string, string> key) => new(key, key);
 }

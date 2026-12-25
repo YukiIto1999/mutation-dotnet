@@ -7,7 +7,7 @@ namespace Mutation.Worker;
 /// <summary>VSTest adapter での証明付き共有実行の単位と、単位の外で状態を共有するテストの判別</summary>
 /// <remarks>
 /// 単位は一回の executor 呼び出しで直列に走らせる。NUnit は fixture の instance を class の全テストで共有するので test class、MSTest は ClassInitialize か ClassCleanup のある class なら test class、無ければテスト一件が単位である。
-/// class の短いテストは一つの単位に束ねる。利用者が fixture の間の順か依存を宣言した範囲 (NUnit の class の Order なら名前空間の suite、MSTest の DependsOn なら依存する class と依存される class) は、さらに一つの単位にまとめる
+/// 並べ替えても class、method の順に続けて走らせ、class の短い method は一つの単位に束ねる。利用者が fixture の間の順か依存を宣言した範囲 (NUnit の class の Order なら名前空間の suite、MSTest の DependsOn なら依存する class と依存される class) は、さらに一つの単位にまとめる
 /// </remarks>
 public sealed partial class VstestTestHost
 {
@@ -32,18 +32,17 @@ public sealed partial class VstestTestHost
         }
 
         var ordered = OrderScopes(types);
-        var lifetimes = new SharedLifetimes(types, assembly.CustomAttributes, DeployedLifetimes.Read(Path.GetDirectoryName(testAssembly)!));
+        var lifetimes = new SharedLifetimes(types, assembly.CustomAttributes, DeployedLifetimes.Read(testAssembly));
         var scopes = classes.Values.Distinct(StringComparer.Ordinal).ToDictionary(
             name => name,
             name => (Order: ordered(name).ToArray(), Lifetime: lifetimes.Scopes(assembly.GetType(name.Split('(')[0]), name).ToArray()),
             StringComparer.Ordinal);
-        return units.SerialControl(
-            request,
-            new UnitKeys(
-                WalkOrder.Merge(request.TestIds, id => id, id => scopes[classes[id]].Order.Concat(scopes[classes[id]].Lifetime)),
-                WalkOrder.Merge(request.TestIds, id => classes[id], id => scopes[classes[id]].Order)),
-            id => byId[id].DisplayName,
-            [.. request.TestIds.Where(id => lifetimes.Outlive(null, classes[id]))]);
+        var keys = UnitKeys.Merged(
+            request.TestIds,
+            id => scopes[classes[id]].Order.Concat(scopes[classes[id]].Lifetime),
+            id => classes[id],
+            [id => classes[id], id => MethodOf(byId[id].FullyQualifiedName)]);
+        return units.SerialControl(request, keys, id => byId[id].DisplayName, [.. request.TestIds.Where(id => lifetimes.Outlive(null, classes[id]))]);
     }
 
     /// <inheritdoc />
@@ -73,6 +72,13 @@ public sealed partial class VstestTestHost
         }
 
         return last < 0 ? fullyQualifiedName : fullyQualifiedName[..last];
+    }
+
+    /// <summary>完全名から、テストケースの引数と型の引数を除いた method の名前</summary>
+    private static string MethodOf(string fullyQualifiedName)
+    {
+        var end = fullyQualifiedName.IndexOfAny(['(', '<'], ClassOf(fullyQualifiedName).Length);
+        return end < 0 ? fullyQualifiedName : fullyQualifiedName[..end];
     }
 
     /// <summary>NUnit と MSTest で利用者が宣言した順を共有する範囲</summary>

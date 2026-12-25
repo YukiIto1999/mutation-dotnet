@@ -8,7 +8,7 @@ namespace Mutation.Worker;
 /// <remarks>
 /// 単位は collection fixture を持つ collection、class fixture を持つ test class、どちらも無ければテスト一件である
 /// fixture を使うテストを一つの実行要求で走らせるので、fixture の寿命は元の一括実行と揃う
-/// test class の短いテストは一つの単位に束ねる。利用者が順を宣言した範囲 (test class の中の順なら test class、collection の間の順なら全テスト) は、さらに一つの単位にまとめる
+/// 並べ替えても collection、test class、method の順に続けて走らせ、test class の短い method は一つの単位に束ねる。利用者が順を宣言した範囲 (test class の中の順なら test class、collection の間の順なら全テスト) は、さらに一つの単位にまとめる
 /// </remarks>
 public sealed partial class XunitTestHost
 {
@@ -18,6 +18,9 @@ public sealed partial class XunitTestHost
     /// <summary>test class の中の順を宣言する xUnit の属性の完全名</summary>
     private static readonly string[] ClassOrderers = ["Xunit.TestCaseOrdererAttribute", "Xunit.TestMethodOrdererAttribute"];
 
+    /// <summary>test class の全テストが共有する fixture を宣言する interface の名前</summary>
+    private const string ClassFixture = "Xunit.IClassFixture`1";
+
     /// <inheritdoc />
     public WorkerResponse SerialControl(WorkerRequest.SerialControl request)
     {
@@ -26,11 +29,14 @@ public sealed partial class XunitTestHost
             return new WorkerResponse.Failed(problem);
         }
 
-        var ids = request.TestIds;
-        var keys = new UnitKeys(
-            WalkOrder.Merge(ids, id => Unit(byId[id]), id => Ordered(byId[id])),
-            WalkOrder.Merge(ids, id => byId[id].TestMethod.TestClass.Class.Name, id => Ordered(byId[id]).Append(Unit(byId[id]))));
+        var keys = UnitKeys.Merged(
+            request.TestIds,
+            id => Ordered(byId[id]).Concat(Shared(byId[id])),
+            Class,
+            [id => byId[id].TestMethod.TestClass.TestCollection.UniqueID.ToString(), Class, id => $"{Class(id)}.{byId[id].TestMethod.Method.Name}"]);
         return units.SerialControl(request, keys, id => byId[id].DisplayName, []);
+
+        string Class(string id) => byId[id].TestMethod.TestClass.Class.Name;
     }
 
     /// <inheritdoc />
@@ -75,19 +81,17 @@ public sealed partial class XunitTestHost
         return observation;
     }
 
-    /// <summary>テストの属する単位の名前</summary>
-    private static string Unit(ITestCase testCase)
+    /// <summary>テストの属する、fixture を共有する範囲。共有するものが無ければ空</summary>
+    private static IEnumerable<string> Shared(ITestCase testCase)
     {
         var testClass = testCase.TestMethod.TestClass;
-        if (testClass.TestCollection.CollectionDefinition is { } definition && Declares(definition, "Xunit.ICollectionFixture`1"))
+        var definition = testClass.TestCollection.CollectionDefinition;
+        if (definition is not null && Declares(definition, "Xunit.ICollectionFixture`1"))
         {
-            return $"collection {testClass.TestCollection.UniqueID}";
+            return [$"collection {testClass.TestCollection.UniqueID}"];
         }
 
-        return Declares(testClass.Class, "Xunit.IClassFixture`1")
-            || testClass.TestCollection.CollectionDefinition is { } shared && Declares(shared, "Xunit.IClassFixture`1")
-                ? $"class {testClass.Class.Name}"
-                : $"test {testCase.UniqueID}";
+        return Declares(testClass.Class, ClassFixture) || definition is not null && Declares(definition, ClassFixture) ? [$"fixture {testClass.Class.Name}"] : [];
     }
 
     /// <summary>テストの属する、利用者が宣言した順の範囲。in-process の発見が与える reflection の型を引けなければ全体</summary>

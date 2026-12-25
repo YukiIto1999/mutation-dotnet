@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 同一 target を 4 つのテスト基盤で検査し、判定が一致し、実行した変異を全て証明付き共有実行で判定することを確かめる
-# 直列の対照が、並列の対照で測った所要時間の合計の短い単位から一度で採れることも確かめる
+# 直列の対照が、並列の対照で測った所要時間の合計の短い test class から、class の中は短い単位から、一度で採れることも確かめる
+# class の順に走らせない TUnit では、短い単位から採れることを確かめる
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,11 +35,14 @@ for framework in Nunit Mstest Tunit Xunit; do
   counts[$framework]=$(jq -c '{m:.counters.mutants,k:(.counters.byStatus.Killed//0),s:(.counters.byStatus.Survived//0),n:(.counters.byStatus.NoCoverage//0),c:(.counters.byStatus.CompileError//0)}' "$out/reports/timings.json")
   echo "$framework: ${counts[$framework]}"
   evidence="$out/reports/$(jq -er .run.evidencePath "$out/reports/mutation-report.json")"
-  jq -ne '[inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add | select(.request.cmd == "serial-control"))
+  names=$(jq -c '[.testFiles[].tests[] | {(.runtimeId): .name}] | add' "$out/reports/mutation-report.json")
+  jq -ne --argjson names "$names" --arg framework "$framework" '
+    [inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add | select(.request.cmd == "serial-control"))
     | length == 1 and .[0].response.kind == "serial-controlled" and any(.[0].request.costsMs[]; . > 0)
       and (.[0] | ([.request.testIds, .request.costsMs] | transpose | map({(.[0]): .[1]}) | add) as $costs
-        | [.response.units[] | map($costs[.]) | add] | length > 1 and . == sort)' "$evidence"/*/*.jsonl >/dev/null ||
-    { echo "FAIL $framework の直列の対照が、所要時間の短い単位の順に一度で採れていない"; fail=1; }
+        | [.response.units[] | {ms: (map($costs[.]) | add), calc: ($framework != "Tunit" and ($names[.[0]] | test("(^|[.])Add_")))}]
+        | length > 1 and map(.ms) == (group_by(.calc) | map(map(.ms) | sort) | sort_by(add) | add))' "$evidence"/*/*.jsonl >/dev/null ||
+    { echo "FAIL $framework の直列の対照が、所要時間の短い class と単位の順に一度で採れていない"; fail=1; }
   [ "$isolated" = 0 ] || { echo "FAIL $framework の実行した変異のうち $isolated 件が、$walk_attempts 回とも証明付き共有実行で判定されていない"; fail=1; }
 done
 

@@ -3,14 +3,16 @@ using System.Reflection.PortableExecutable;
 
 namespace Mutation.Worker;
 
-/// <summary>配置した assembly のどこかに宣言すれば全ての test class に及ぶ、hook と通知の受け手の有無</summary>
+/// <summary>配置した assembly のどこかにあれば全ての test class に及ぶ、テストをまたぐ hook と通知の受け手と基盤の object の有無</summary>
 /// <remarks>
 /// TUnit の hook と event receiver、MSTest の assembly の hook は、テスト assembly の参照する library に宣言しても走る。
+/// TUnit と xUnit v3 の基盤は、class か session の全テストで共有する object を宣言なしに渡すので、それを得る呼び出しがあれば共有するとみなす。
 /// 読み込みは process の状態を変えるので、assembly を読み込まずに metadata だけを読む
 /// </remarks>
-/// <param name="BeyondClasses">test class をまたいで一度だけ走るものがあるか</param>
-/// <param name="EveryClass">どの test class でも、class に一度だけ走るものか class の全テストが共有する instance があるか</param>
-public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass)
+/// <param name="BeyondClasses">test class をまたいで一度だけ走るものか、test class をまたいで共有する object があるか</param>
+/// <param name="EveryClass">どの test class でも、class に一度だけ走るものか class の全テストが共有する object があるか</param>
+/// <param name="SharedData">テスト assembly の外の型が、TUnit の data source の object を共有しうるか</param>
+public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool SharedData)
 {
     /// <summary>fixture の instance を class の全テストで共有する基盤の file 名</summary>
     private const string SharedInstanceFramework = "nunit.framework.dll";
@@ -27,25 +29,55 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass)
         ["AfterEveryAttribute"] = true,
     };
 
-    /// <summary>directory の直下の managed assembly の宣言の読み取り</summary>
-    /// <param name="directory">テスト assembly の directory</param>
-    /// <returns>全ての assembly の宣言を合わせた有無</returns>
-    public static DeployedLifetimes Read(string directory)
+    /// <summary>基盤が共有する object を得る呼び出し。値は、class の全テストで共有するものか。false は test class をまたぐ</summary>
+    private static readonly Dictionary<(string Type, string Member), bool> SharedObjects = new()
     {
-        var beyond = false;
-        var every = File.Exists(Path.Combine(directory, SharedInstanceFramework));
-        foreach (var path in Directory.EnumerateFiles(directory, "*.dll"))
+        [("TUnit.Core.TestContext", "get_ClassContext")] = true,
+        [("TUnit.Core.ClassHookContext", "get_Current")] = true,
+        [("TUnit.Core.ClassHookContext", "get_AssemblyContext")] = false,
+        [("TUnit.Core.AssemblyHookContext", "get_Current")] = false,
+        [("TUnit.Core.TestSessionContext", "get_Current")] = false,
+        [("TUnit.Core.TestDiscoveryContext", "get_Current")] = false,
+        [("TUnit.Core.BeforeTestDiscoveryContext", "get_Current")] = false,
+        [("TUnit.Core.Interfaces.ITestDependencies", "GetTests")] = false,
+        [("Xunit.ITestContext", "get_KeyValueStorage")] = false,
+    };
+
+    /// <summary>基盤自身の、共有する object を扱う assembly の file 名</summary>
+    private static readonly string[] Frameworks = ["TUnit.Core.dll", "TUnit.Engine.dll"];
+
+    /// <summary>テスト assembly と、その隣に配置した managed assembly の宣言の読み取り</summary>
+    /// <param name="testAssembly">テスト assembly の path</param>
+    /// <returns>全ての assembly の宣言を合わせた有無</returns>
+    public static DeployedLifetimes Read(string testAssembly)
+    {
+        var directory = Path.GetDirectoryName(testAssembly)!;
+        var name = Path.GetFileName(testAssembly);
+        var found = new DeployedLifetimes(false, File.Exists(Path.Combine(directory, SharedInstanceFramework)), false);
+        foreach (var path in Directory.EnumerateFiles(directory, "*.dll").Where(path => !Frameworks.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)))
         {
-            using var image = new PEReader(File.OpenRead(path));
-            if (Managed(image))
-            {
-                var found = Read(image.GetMetadataReader());
-                beyond |= found.BeyondClasses;
-                every |= found.EveryClass;
-            }
+            var one = ReadFile(path);
+            found = new DeployedLifetimes(
+                found.BeyondClasses || one.BeyondClasses,
+                found.EveryClass || one.EveryClass,
+                found.SharedData || one.SharedData && !string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase));
         }
 
-        return new DeployedLifetimes(beyond, every);
+        return found;
+    }
+
+    /// <summary>一つの file の宣言の有無。読めない file は、何でも共有するとみなす</summary>
+    private static DeployedLifetimes ReadFile(string path)
+    {
+        try
+        {
+            using var image = new PEReader(File.OpenRead(path));
+            return Managed(image) ? Read(image.GetMetadataReader()) : new DeployedLifetimes(false, false, false);
+        }
+        catch (Exception exception) when (exception is BadImageFormatException or IOException or UnauthorizedAccessException)
+        {
+            return new DeployedLifetimes(true, true, true);
+        }
     }
 
     /// <summary>managed の metadata を持つ file か。PE でない file は持たない</summary>
@@ -69,9 +101,27 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass)
         var assemblyHooks = Applied(reader, References(reader, "Microsoft.VisualStudio.TestTools.UnitTesting", name => name is "AssemblyInitializeAttribute" or "AssemblyCleanupAttribute"));
         var hooks = Applied(reader, References(reader, "TUnit.Core", TUnitHooks.ContainsKey))
             .Select(hook => (EveryClass: TUnitHooks[hook.Name], Range: FirstArgument(reader.GetBlobReader(hook.Value)))).ToArray();
+        var objects = Obtained(reader);
         return new DeployedLifetimes(
-            assemblyHooks.Count > 0 || Array.Exists(hooks, hook => hook.Range > ClassHook) || receivers.Exists(name => !PerClass(name)),
-            Array.Exists(hooks, hook => hook.EveryClass && hook.Range == ClassHook) || receivers.Exists(PerClass));
+            objects.Contains(false) || assemblyHooks.Count > 0 || Array.Exists(hooks, hook => hook.Range > ClassHook) || receivers.Exists(name => !PerClass(name)),
+            objects.Contains(true) || Array.Exists(hooks, hook => hook.EveryClass && hook.Range == ClassHook) || receivers.Exists(PerClass),
+            References(reader, "TUnit.Core", name => name.StartsWith("ClassDataSourceAttribute", StringComparison.Ordinal)).Count > 0);
+    }
+
+    /// <summary>assembly の呼び出す、基盤が共有する object を得る member。値は、class の全テストで共有するものか</summary>
+    private static HashSet<bool> Obtained(MetadataReader reader)
+    {
+        var obtained = new HashSet<bool>();
+        foreach (var member in reader.MemberReferences.Select(reader.GetMemberReference).Where(member => member.Parent.Kind == HandleKind.TypeReference))
+        {
+            var type = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
+            if (SharedObjects.TryGetValue(($"{reader.GetString(type.Namespace)}.{reader.GetString(type.Name)}", reader.GetString(member.Name)), out var perClass))
+            {
+                obtained.Add(perClass);
+            }
+        }
+
+        return obtained;
     }
 
     /// <summary>test class ごとの通知の受け手の interface か</summary>

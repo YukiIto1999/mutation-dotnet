@@ -37,16 +37,51 @@ public sealed class WalkOrderFacts
     public async Task Short_tests_share_a_unit_within_their_range_up_to_the_limit()
     {
         string[] ids = ["a1", "a2", "a3", "a4", "b1", "b2"];
-        var units = WalkOrder.Arrange(new WorkerRequest.SerialControl(ids, [70, 5000, 20, 40, 1, 1]), new UnitKeys(id => id, id => id[..1]));
+        var units = WalkOrder.Arrange(new WorkerRequest.SerialControl(ids, [70, 5000, 20, 40, 1, 1]), new UnitKeys(id => id, id => id[..1], []));
 
         await Assert.That(Text(units)).IsEqualTo("b1,b2 a3,a4 a1 a2");
+    }
+
+    /// <summary>短い一件をほかの method のテストと束ねず、基盤が続けて走らせる method と class のテストの間に、ほかのテストを挟まないこと</summary>
+    /// <remarks>識別子の先頭の文字が class、次の文字が method の名前</remarks>
+    [Test]
+    public async Task Blocks_the_framework_keeps_together_stay_contiguous()
+    {
+        string[] ids = ["ar1", "ar2", "ap", "ac", "bx", "by"];
+        var units = WalkOrder.Arrange(
+            new WorkerRequest.SerialControl(ids, [42, 90, 46, 110, 1, 5000]),
+            new UnitKeys(id => id, id => id[..1], [id => id[..1], id => id[..2]]));
+
+        await Assert.That(Text(units)).IsEqualTo("ap ac ar1 ar2 bx by");
+    }
+
+    /// <summary>短い method は、method を分けずに束ねること</summary>
+    [Test]
+    public async Task Short_methods_are_packed_whole()
+    {
+        string[] ids = ["ar1", "ap", "ar2", "ac"];
+        var units = WalkOrder.Arrange(
+            new WorkerRequest.SerialControl(ids, [35, 20, 60, 70]),
+            new UnitKeys(id => id, id => id[..1], [id => id[..1], id => id[..2]]));
+
+        await Assert.That(Text(units)).IsEqualTo("ap,ac ar1,ar2");
+    }
+
+    /// <summary>分けられない範囲が method と class をまたげば、またいだ範囲を一つの単位と一つの続きにすること</summary>
+    [Test]
+    public async Task Merged_keys_never_split_a_scope()
+    {
+        string[] ids = ["ar", "ap", "br", "bp", "cr"];
+        var keys = UnitKeys.Merged(ids, id => id is "ap" or "br" ? ["scope"] : [], id => id, [id => id[..1], id => id]);
+
+        await Assert.That(Text(WalkOrder.Arrange(new WorkerRequest.SerialControl(ids, [500, 400, 300, 1, 900]), keys))).IsEqualTo("cr bp ar ap,br");
     }
 
     /// <summary>所要時間の無い要求では、束ねてよい範囲の全テストを一つの単位にすること</summary>
     [Test]
     public async Task Requests_without_costs_use_the_largest_units()
     {
-        var units = WalkOrder.Arrange(new WorkerRequest.SerialControl(Ids), new UnitKeys(id => id, id => id[..1]));
+        var units = WalkOrder.Arrange(new WorkerRequest.SerialControl(Ids), new UnitKeys(id => id, id => id[..1], []));
 
         await Assert.That(Text(units)).IsEqualTo("a1,a2 b1,b2 c1");
     }

@@ -74,15 +74,15 @@ public sealed partial class PlatformTestHost
         }
 
         var attributes = assembly.CustomAttributes.ToArray();
-        var definitions = types.Where(type => WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, SharedLifetimes.CollectionDefinition))).ToArray();
+        var definitions = SharedLifetimes.Definitions(types);
         var fixtures = VstestTestHost.OrderScopes(types);
-        var lifetimes = new SharedLifetimes(types, attributes, DeployedLifetimes.Read(Path.GetDirectoryName(testAssembly)!));
-        var classes = ids.Select(id => byId[id].Type).OfType<string>().Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
+        var lifetimes = new SharedLifetimes(types, attributes, DeployedLifetimes.Read(testAssembly));
+        var classes = ids.Select(id => ClassOf(byId[id])).OfType<string>().Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
         {
-            var type = Resolve(assembly, name);
+            var type = assembly.GetType(name);
             return (Type: type, Order: type is null ? [] : Ordered(type).ToArray(), Lifetime: lifetimes.Scopes(type, name).ToArray(), Shared: type is null || lifetimes.Outlive(type, name));
         }, StringComparer.Ordinal);
-        var resolved = ids.Distinct(StringComparer.Ordinal).ToDictionary(id => id, id => byId[id].Type is { } name ? classes[name] : (null, [], [], true), StringComparer.Ordinal);
+        var resolved = ids.Distinct(StringComparer.Ordinal).ToDictionary(id => id, id => ClassOf(byId[id]) is { } name ? classes[name] : (null, [], [], true), StringComparer.Ordinal);
         var lanes = TUnitOrderScopes(resolved.Where(test => test.Value.Type is not null)
             .ToDictionary(test => test.Key, test => Attributes(test.Value.Type!, byId[test.Key].Method, attributes), StringComparer.Ordinal));
         string[] shared = [.. ids.Where(id => resolved[id].Shared)];
@@ -91,15 +91,18 @@ public sealed partial class PlatformTestHost
             return (UnitKeys.Fixed(_ => WalkOrder.Whole), shared);
         }
 
-        var smallest = WalkOrder.Merge(ids, id => id, Scopes);
-        return (serialArguments is null ? UnitKeys.Fixed(smallest) : new UnitKeys(smallest, WalkOrder.Merge(ids, id => byId[id].Type ?? id, Scopes)), shared);
+        // session の中を直列にできる TUnit はテストを並列に走らせ、どの順でも起こる。ほかの基盤は session の中の並列を止められないので束ねない
+        return (serialArguments is null ? UnitKeys.Merged(ids, Scopes, id => id, [Collection, Class, id => $"{Class(id)}.{byId[id].Method}"]) : UnitKeys.Merged(ids, Scopes, Class, []), shared);
 
+        string Class(string id) => ClassOf(byId[id]) ?? id;
+        string Collection(string id) => resolved[id].Type is { } type ? lifetimes.Collection(type) ?? Class(id) : id;
         IEnumerable<string> Ordered(Type type) => XunitTestHost.OrderScopes(type, definitions, attributes).Concat(fixtures(type.FullName ?? ""));
         IEnumerable<string> Scopes(string id) => [.. resolved[id].Order, .. lanes[id], .. resolved[id].Lifetime];
     }
 
-    /// <summary>位置の class 名からの test class の解決。TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付ける</summary>
-    private static Type? Resolve(Assembly assembly, string name) => assembly.GetType(name.Split('(')[0]);
+    /// <summary>位置の class 名からの test class の完全名</summary>
+    /// <remarks>TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付ける。引数の違う class も同じ型の fixture と hook を共有するので、引数を除いて一つの class とみなす</remarks>
+    private static string? ClassOf(DiscoveredTest test) => test.Type?.Split('(')[0];
 
     /// <summary>テストの method (名前が不在なら class の全 method)、class とその基底、assembly の属性</summary>
     private static CustomAttributeData[] Attributes(Type type, string? method, CustomAttributeData[] assembly) =>
