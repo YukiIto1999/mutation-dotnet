@@ -45,7 +45,7 @@ internal sealed partial class ScriptedBehavior
         }
 
         return step.MutantId < 0
-            ? new WorkerResponse.Stepped(WorkerContract.OutcomeSurvived, 1, false, [], [], [])
+            ? new WorkerResponse.Stepped(WorkerContract.OutcomeSurvived, 1, false, [], [], [], step.TestIds.Count)
             : new WorkerResponse.Failed($"台本にない step: {key}");
     }
 }

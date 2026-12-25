@@ -103,6 +103,10 @@ public sealed class WalkLedger
             .DistinctBy(plan => plan.MutantId)
             .ToArray();
 
+    /// <summary>扱いを全て決め終え、今の worker でこの先を走らせても取り下げうる扱いがないか</summary>
+    /// <remarks>生存は後に続く不活性の実行を対照に使うので、生存を確かめた worker では順の最後までたどる</remarks>
+    public bool Finished => decided.Count == remaining.Count && held.Count == 0 && resting.Count == 0;
+
     /// <summary>走らせた時間とテストの数</summary>
     /// <param name="mutant">変異の連番</param>
     /// <returns>この変異の一歩の所要時間の和と走らせた被覆テストの数</returns>
@@ -189,7 +193,7 @@ public sealed class WalkLedger
     {
         var mutant = plan.MutantId;
         var (elapsed, executed) = effort[mutant];
-        effort[mutant] = (elapsed + step.Ms, executed + testIds.Count);
+        effort[mutant] = (elapsed + step.Ms, executed + (step.ExecutedTests ?? testIds.Count));
         if (step.LibraryChanges.Count > 0)
         {
             Doubt([plan], $"the mutant changed the state of a third-party library: {string.Join(", ", step.LibraryChanges.Take(3))}");

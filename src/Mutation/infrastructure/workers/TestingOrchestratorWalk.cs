@@ -104,7 +104,7 @@ public sealed partial class TestingOrchestrator
                 tally.Record(plan, new MutantVerdict.Survived(), executed, elapsed, isolated: false, null);
                 break;
             case WalkDecision.Isolate unproven:
-                tally.Withdraw(plan);
+                tally.Withdraw(plan, elapsed, executed);
                 reasons[plan.MutantId] = unproven.Reason;
                 isolated.Enqueue(plan with { Execution = ledger.Fallback(plan) });
                 break;

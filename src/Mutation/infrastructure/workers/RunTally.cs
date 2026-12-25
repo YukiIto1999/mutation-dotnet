@@ -15,6 +15,8 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
     private readonly ConcurrentDictionary<MutantId, DetectionRow> detections = [];
     /// <summary>変異ごとの実行の記録</summary>
     private readonly ConcurrentDictionary<MutantId, MutantTiming> timings = [];
+    /// <summary>判定に至らず別の実行に引き継いだ変異の、それまでに費やした時間とテストの数</summary>
+    private readonly ConcurrentDictionary<MutantId, (double ElapsedMs, int ExecutedTests)> carried = [];
     /// <summary>進行を通知する間隔</summary>
     private readonly int reportEvery = Math.Max(1, total / 20);
     /// <summary>確定した件数</summary>
@@ -44,7 +46,8 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
             detections[plan.MutantId] = detection;
         }
 
-        timings[plan.MutantId] = new MutantTiming(plan.MutantId, elapsedMs, executedTests, isolated);
+        carried.TryRemove(plan.MutantId, out var before);
+        timings[plan.MutantId] = new MutantTiming(plan.MutantId, before.ElapsedMs + elapsedMs, before.ExecutedTests + executedTests, isolated);
         if (verdict is not MutantVerdict.Unjudged)
         {
             settled(plan.MutantId, verdict);
@@ -57,10 +60,13 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
         }
     }
 
-    /// <summary>確定した判定の取り下げ。根拠を後から失った変異を、もう一度検査するまで未判定に戻す</summary>
-    /// <param name="plan">取り下げる変異計画。確定していなければ何もしない</param>
-    public void Withdraw(MutantPlan plan)
+    /// <summary>変異の別の実行への引き継ぎ。確定した判定があれば取り下げ、もう一度検査するまで未判定に戻す</summary>
+    /// <param name="plan">引き継ぐ変異計画</param>
+    /// <param name="elapsedMs">ここまでにこの変異に費やした時間。次の記録に足す</param>
+    /// <param name="executedTests">ここまでにこの変異で実行を始めたテスト数。次の記録に足す</param>
+    public void Withdraw(MutantPlan plan, double elapsedMs, int executedTests)
     {
+        carried[plan.MutantId] = (elapsedMs, executedTests);
         if (!verdicts.TryRemove(plan.MutantId, out _))
         {
             return;

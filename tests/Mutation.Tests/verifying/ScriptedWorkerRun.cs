@@ -145,7 +145,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         CancellationToken cancellation
     )
     {
-        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: false, Deadlines, lanes: 1);
+        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: false, Deadlines, lanes: 1, new MemoryAdmission());
         var outcome = await isolations.RunAsync(plan, cancellation);
         return (outcome, await ReadJournalAsync());
     }

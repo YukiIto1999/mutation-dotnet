@@ -44,12 +44,15 @@ internal sealed class CertifiedWalk(
     /// <summary>今の worker が、たどり直しで状態を変えない位置を省いたか</summary>
     private bool abridged;
 
-    /// <summary>worker を作り直した回数。作り直すたびに変異を一つ以上走らせ終えているか、省かないたどり直しに切り替えるので、限りがある</summary>
-    internal int Restarts { get; private set; }
+    /// <summary>開いた worker の数。作り直すたびに変異を一つ以上走らせ終えているか、省かないたどり直しに切り替えるので、限りがある</summary>
+    private int opened;
 
-    /// <summary>順を最後までたどる。途中で終えれば、残りの変異の扱いを台帳に未決のまま残す</summary>
+    /// <summary>worker を作り直した回数。捨てた後に開き直さずに終えた分は数えない</summary>
+    internal int Restarts => Math.Max(0, opened - 1);
+
+    /// <summary>順を、扱いを変えうる位置がなくなるまでたどる。途中で終えれば、残りの変異の扱いを台帳に未決のまま残す</summary>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>順をたどれなくなった理由。最後までたどれば不在。取り消しを受けたときの有無は決まらない</returns>
+    /// <returns>順をたどれなくなった理由。たどり終えれば不在。取り消しを受けたときの有無は決まらない</returns>
     internal async Task<string?> RunAsync(CancellationToken cancellation)
     {
         try
@@ -66,7 +69,7 @@ internal sealed class CertifiedWalk(
     private async Task<string?> FollowAsync(CancellationToken cancellation)
     {
         var position = 0;
-        while (position < basis.Units.Count && !cancellation.IsCancellationRequested)
+        while (position < basis.Units.Count && !ledger.Finished && !cancellation.IsCancellationRequested)
         {
             var obstacle = await ReadyAsync(position, cancellation).ConfigureAwait(false)
                 ?? await AdvanceAsync(position, cancellation).ConfigureAwait(false);
@@ -124,6 +127,7 @@ internal sealed class CertifiedWalk(
             return "the walk could not open a worker";
         }
 
+        opened++;
         for (var i = 0; i < position; i++)
         {
             if (!thorough && steady.Contains(i))
@@ -265,7 +269,6 @@ internal sealed class CertifiedWalk(
         worker?.Dispose();
         worker = null;
         ledger.ChangeWorker();
-        Restarts++;
     }
 
     /// <summary>開いている worker。開く前に使えば状態の誤り</summary>

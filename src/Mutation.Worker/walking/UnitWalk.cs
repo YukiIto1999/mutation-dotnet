@@ -65,7 +65,8 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         }
 
         var delta = Observe(request);
-        return new WorkerResponse.Stepped(completed.Outcome, completed.Ms, completed.Reached, completed.FailedTestIds ?? [], delta.Program, delta.Library);
+        return new WorkerResponse.Stepped(
+            completed.Outcome, completed.Ms, completed.Reached, completed.FailedTestIds ?? [], delta.Program, delta.Library, completed.ExecutedTests);
     }
 
     /// <summary>単位ごとに一回ずつ直列に走らせた不活性の対照</summary>

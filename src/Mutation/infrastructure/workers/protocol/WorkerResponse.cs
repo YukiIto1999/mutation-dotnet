@@ -103,8 +103,10 @@ public abstract record WorkerResponse
     /// <param name="FailedTestIds">失敗したテストの一意識別子</param>
     /// <param name="Changes">対象とテストの状態、大域設定、書き込み先のうち、基準から変わったものの名前。照合を求めなかった実行では空</param>
     /// <param name="LibraryChanges">第三者の library の自身の状態だけが変わった根の名前。照合を求めなかった実行では空</param>
+    /// <param name="ExecutedTests">実行を始めたテスト数。最初の失敗で打ち切れば単位のテスト数より少ない。数えられないホストでは不在</param>
     public sealed record Stepped(
-        string Outcome, double Ms, bool? Reached, IReadOnlyList<string> FailedTestIds, IReadOnlyList<string> Changes, IReadOnlyList<string> LibraryChanges)
+        string Outcome, double Ms, bool? Reached, IReadOnlyList<string> FailedTestIds, IReadOnlyList<string> Changes, IReadOnlyList<string> LibraryChanges,
+        int? ExecutedTests)
         : WorkerResponse;
 
     /// <summary>照合済みの選別前名簿に属する一通知分の途中結果</summary>

@@ -24,8 +24,8 @@ internal static class WalkScript
 
     /// <summary>一件ずつの実行の応答</summary>
     internal static WorkerResponse.Stepped Stepped(
-        string outcome, bool reached = true, string? failed = null, string? changes = null, string? libraryChanges = null) =>
-        new(outcome, 1, reached, failed is null ? [] : [failed], changes is null ? [] : [changes], libraryChanges is null ? [] : [libraryChanges]);
+        string outcome, bool reached = true, string? failed = null, string? changes = null, string? libraryChanges = null, int executed = 1) =>
+        new(outcome, 1, reached, failed is null ? [] : [failed], changes is null ? [] : [changes], libraryChanges is null ? [] : [libraryChanges], executed);
 
     /// <summary>名簿の連番で被覆テストを指す証明付きの計画</summary>
     internal static MutantPlan Certified(int mutantId, params int[] observers) =>

@@ -56,18 +56,57 @@ public sealed class TestingOrchestratorWalkFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(7, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
+            Step(7, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
             Step(8, "W.C", Stepped(WorkerContract.OutcomeSurvived))
         );
 
         var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 2, Certified(7, 0), Certified(8, 2));
 
-        await Assert.That(execution.Verdict(7)).IsEqualTo(new MutantVerdict.Killed("W.A"));
+        await Assert.That(execution.Verdict(7)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(8)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.IsolatedRuns()).IsEmpty();
         var walkers = execution.Calls.Where(call => call.Request == "step").GroupBy(call => call.Pid).ToArray();
         await Assert.That(walkers.Length).IsEqualTo(2);
         await Assert.That(walkers.All(walker => walker.Where(call => call.MutantId == -1).DistinctBy(call => string.Join(",", call.TestIds)).Count() == 3)).IsTrue();
+    }
+
+    /// <summary>後の位置で変わりうる扱いが残っていなければ、残りの単位を走らせず、捨てた worker を開き直さずに終えること</summary>
+    [Test]
+    public async Task A_walk_with_nothing_left_to_settle_ends_without_another_worker()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
+            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
+            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1));
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.A"));
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
+        await Assert.That(Steps(execution)).IsEquivalentTo(
+            ["observe:-1:W.A", "observe:1:W.A", "plain:-1:W.A", "observe:-1:W.B", "observe:2:W.B"],
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    /// <summary>走らせたテストの数に、単位を途中で打ち切れば始めたテストだけを数え、新規 process に回した変異では共有実行の分も足すこと</summary>
+    [Test]
+    public async Task Executed_tests_count_what_started_and_include_the_walk_before_a_fresh_process()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A,W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.A", executed: 1)),
+            Step(2, "W.A,W.B", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items", executed: 2)),
+            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Units([0, 1], [2]), 1, Certified(1, 0, 1), Certified(2, 0, 1));
+
+        var executed = execution.Result.Timings.ToDictionary(timing => timing.MutantId.Value, timing => timing.ExecutedTests);
+        await Assert.That(executed[1]).IsEqualTo(1);
+        await Assert.That(executed[2]).IsEqualTo(5);
     }
 
     /// <summary>変異を走らせた worker で後の不活性のテストが失敗すれば、確定した生存も取り下げて新規 process で検査し、新しい worker で同じ位置から続けること。検出は直後の対照で裏付けたので残す</summary>
