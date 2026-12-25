@@ -41,6 +41,21 @@ public sealed class BaselineMappingFacts
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(0))).IsFalse();
     }
 
+    /// <summary>連番で引く列の件数が食い違う名簿と観測を、両方の件数を示して拒むこと</summary>
+    [Test]
+    public async Task Rosters_with_disagreeing_lengths_are_rejected_with_both_counts()
+    {
+        var roster = Assert.Throws<ArgumentException>(() => _ = new TestRoster(["a", "b", "c"], [1, 2, 3, 4, 5]));
+        await Assert.That(roster.Message).Contains("3");
+        await Assert.That(roster.Message).Contains("5");
+
+        var coverage = new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null);
+        var profile = Assert.Throws<ArgumentException>(
+            () => _ = new BaselineProfile([new TestCaseInfo(new TestIndex(0), "A", 1, true)], new TestRoster(["a", "b"], [1, 2]), coverage, 1));
+        await Assert.That(profile.Message).Contains("1");
+        await Assert.That(profile.Message).Contains("2");
+    }
+
     /// <summary>baseline の不成立の理由に、落ちたテストの名前と worker が伝えた失敗の記述が残ること</summary>
     [Test]
     public async Task Failed_baseline_reason_carries_the_failure_text_of_the_failing_test()

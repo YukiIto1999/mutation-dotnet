@@ -20,6 +20,15 @@ public sealed class TestTraitExclusionFacts
         await Assert.That(problem).Contains($"'{pattern}'");
     }
 
+    /// <summary>条件を一つも指定しないときだけ空の集合になること</summary>
+    [Test]
+    public async Task Only_a_set_without_conditions_is_empty()
+    {
+        await Assert.That(TestTraitExclusion.None.IsEmpty).IsTrue();
+        await Assert.That(TestTraitExclusion.From([]).IsEmpty).IsTrue();
+        await Assert.That(TestTraitExclusion.From(["Medium"]).IsEmpty).IsFalse();
+    }
+
     /// <summary>条件の重複を除いて並べ、最初の `=` で key と value に分け、`=` の無い条件は key だけで一致させること</summary>
     [Test]
     public async Task Conditions_are_deduplicated_ordered_and_split_at_the_first_equals_sign()

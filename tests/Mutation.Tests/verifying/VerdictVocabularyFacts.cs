@@ -28,6 +28,32 @@ public sealed class VerdictVocabularyFacts
         }
     }
 
+    /// <summary>報告に書く状態名が Stryker の schema の値と一致すること</summary>
+    [Test]
+    public async Task Verdict_names_follow_the_stryker_schema()
+    {
+        MutantVerdict[] verdicts =
+        [
+            new MutantVerdict.Killed("t"),
+            new MutantVerdict.Survived(),
+            new MutantVerdict.TimedOut(),
+            new MutantVerdict.NoCoverage(),
+            new MutantVerdict.CompileError(),
+            new MutantVerdict.Ignored(),
+            new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
+        ];
+        await Assert.That(string.Join(' ', verdicts.Select(VerdictNames.For)))
+            .IsEqualTo("Killed Survived Timeout NoCoverage CompileError Ignored Pending");
+    }
+
+    /// <summary>build しなかった理由ごとに、報告に書く名前が決まること</summary>
+    [Test]
+    public async Task Unbuilt_reasons_have_their_recorded_names()
+    {
+        await Assert.That(new UnbuiltReason.NoChangedSource().Name).IsEqualTo("no-changed-source");
+        await Assert.That(new UnbuiltReason.OutsideMutateScope().Name).IsEqualTo("outside-mutate-scope");
+    }
+
     /// <summary>未知の状態名が Ignored へ縮退すること</summary>
     [Test]
     public async Task Unknown_status_degrades_to_ignored()

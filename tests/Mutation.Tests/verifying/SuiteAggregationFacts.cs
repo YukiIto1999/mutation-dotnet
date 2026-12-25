@@ -157,6 +157,62 @@ public sealed class SuiteAggregationFacts
         }
     }
 
+    /// <summary>組に入らない対象の帰結を、束ねた結果の後にもそのまま残すこと</summary>
+    [Test]
+    public async Task A_target_outside_every_group_keeps_its_outcome()
+    {
+        var alone = new TargetOutcome.Completed(Suite("Alone", 2, new MutantVerdict.Survived()));
+        var run = SuiteAggregation.Merge(
+            new MutationRunResult(
+                [
+                    new TargetOutcome.Completed(Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"))),
+                    new TargetOutcome.Completed(Suite("Integration", 6, new MutantVerdict.Survived())),
+                    alone,
+                ],
+                new PhaseTimings(0, 0, 0, 0, 0, 0)
+            ),
+            [new SuiteGroup("Target", [0, 1])]
+        );
+
+        await Assert.That(run.Outcomes.Select(outcome => outcome.Name).SequenceEqual(["Target", "Alone"])).IsTrue();
+        await Assert.That(run.Outcomes[1]).IsEqualTo(alone);
+    }
+
+    /// <summary>一つの suite の中で見分けられない二件の変異は、片方の判定を採らずその suite を未判定に数えること</summary>
+    [Test]
+    public async Task Indistinguishable_mutants_in_a_suite_leave_the_verdict_open()
+    {
+        var ambiguous = Suite("Unit", 4, new MutantVerdict.Survived()) with
+        {
+            Mutants = [FakePipeline.MutantOf(4), FakePipeline.MutantOf(5)],
+            Verdicts = new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(4)] = new MutantVerdict.Survived(),
+                [new MutantId(5)] = new MutantVerdict.Killed("shared-uid"),
+            },
+        };
+
+        var verdict = Merge(ambiguous, Suite("Integration", 6, new MutantVerdict.Survived())).Completed.Single().Verdicts.Values.Single();
+
+        var cause = (UnjudgedCause.SuitesIncomplete)((MutantVerdict.Unjudged)verdict).Cause;
+        await Assert.That(cause.Suites.Single()).IsEqualTo("Unit");
+    }
+
+    /// <summary>途中で終わった実行の観測も、束ねた後の通し番号でテストを指すこと</summary>
+    [Test]
+    public async Task Interrupted_runs_refer_to_the_merged_test_numbers()
+    {
+        var interrupted = new DetectionRow([new(0), new(1)], [], []) { InterruptedRuns = [new InterruptedMatrixRun(Guid.Empty, [new(0)], [new(1)])] };
+        var second = Suite("Integration", 6, new MutantVerdict.Survived(), interrupted);
+        second = second with { Tests = [second.Tests[0], second.Tests[0] with { Index = new TestIndex(1), Id = "other-uid" }] };
+
+        var row = Merge(Suite("Unit", 4, new MutantVerdict.Survived(), new DetectionRow([new(0)], [], [])), second, detectionMatrix: true)
+            .Completed.Single().Detections.Values.Single();
+
+        await Assert.That(row.InterruptedRuns.Single().Passed.Single()).IsEqualTo(new TestIndex(1));
+        await Assert.That(row.InterruptedRuns.Single().Failed.Single()).IsEqualTo(new TestIndex(2));
+    }
+
     /// <summary>同じ変異を異なる連番で観測した一件の結果</summary>
     private static TargetResult Suite(string name, int id, MutantVerdict verdict, DetectionRow? row = null)
     {
