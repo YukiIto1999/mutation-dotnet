@@ -15,6 +15,15 @@ internal static class InPlaceBinding
     internal static bool IsValid(SemanticModel model, SyntaxNode original, SyntaxNode replacement) =>
         BindReplacement(model, original, replacement) is not null;
 
+    /// <summary>pattern を置き換えると、その位置へ届く値がなくなるかの判定</summary>
+    /// <param name="model">元の構文木の意味解析</param>
+    /// <param name="original">元の構文木上の pattern</param>
+    /// <param name="replacement">置換後の pattern</param>
+    /// <returns>先の腕か case が全てを受けるか、式の値が決して一致しないと compiler が断定すれば真</returns>
+    internal static bool IsUnreachable(SemanticModel model, PatternSyntax original, PatternSyntax replacement) =>
+        Place(model, original, replacement) is { } placed
+        && placed.Errors.Any(error => error.Id is "CS8120" or "CS8510" or "CS8518");
+
     /// <summary>式の単体置換の成立と三項化による型の共有可否</summary>
     /// <param name="model">元の構文木の意味解析</param>
     /// <param name="original">元の構文木上の置換元の式</param>
@@ -59,6 +68,17 @@ internal static class InPlaceBinding
         SemanticModel model,
         SyntaxNode original,
         SyntaxNode replacement
+    ) =>
+        Place(model, original, replacement) is { } placed && !placed.Errors.Any() && KeepsSwitchCoverage(model, original, placed.Model, placed.Node)
+            ? (placed.Model, placed.Node)
+            : null;
+
+    /// <summary>元の位置へ置いた node と、それを含む member の compiler の Error</summary>
+    /// <returns>置いた node と意味解析と Error。member の外の node なら不在</returns>
+    private static (SemanticModel Model, SyntaxNode Node, IEnumerable<Diagnostic> Errors)? Place(
+        SemanticModel model,
+        SyntaxNode original,
+        SyntaxNode replacement
     )
     {
         var tree = original.SyntaxTree;
@@ -73,24 +93,18 @@ internal static class InPlaceBinding
         var mutatedModel = model.Compilation.ReplaceSyntaxTree(tree, mutatedTree).GetSemanticModel(mutatedTree);
         var mutated = mutatedTree.GetRoot().GetAnnotatedNodes(marker).Single();
         return Owner(mutated) is { } owner
-            && !mutatedModel.GetDiagnostics(owner.Span).Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
-            && KeepsSwitchCoverage(mutatedModel, mutated)
-            ? (mutatedModel, mutated)
+            ? (mutatedModel, mutated, mutatedModel.GetDiagnostics(owner.Span).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
             : null;
     }
 
-    /// <summary>switch 式の pattern を置換した後の網羅性</summary>
-    private static bool KeepsSwitchCoverage(SemanticModel model, SyntaxNode mutated)
-    {
-        if (mutated is not PatternSyntax)
-        {
-            return true;
-        }
+    /// <summary>switch 式の pattern の置換が網羅性を失わせないか。元から網羅的でない式は失わない</summary>
+    private static bool KeepsSwitchCoverage(SemanticModel model, SyntaxNode original, SemanticModel mutatedModel, SyntaxNode mutated) =>
+        mutated is not PatternSyntax || IsExhaustive(mutatedModel, mutated) || !IsExhaustive(model, original);
 
-        var arm = mutated.Ancestors().OfType<SwitchExpressionArmSyntax>().FirstOrDefault();
-        return arm?.Parent is not SwitchExpressionSyntax expression
-            || model.GetOperation(expression) is ISwitchExpressionOperation { IsExhaustive: true };
-    }
+    /// <summary>pattern を含む switch 式が網羅的か。switch 式の腕の外なら真</summary>
+    private static bool IsExhaustive(SemanticModel model, SyntaxNode pattern) =>
+        pattern.Ancestors().OfType<SwitchExpressionArmSyntax>().FirstOrDefault()?.Parent is not SwitchExpressionSyntax expression
+        || model.GetOperation(expression) is ISwitchExpressionOperation { IsExhaustive: true };
 
     /// <summary>置換が診断へ影響し得る同じ束縛単位</summary>
     /// <param name="node">置換位置を含む構文 node</param>

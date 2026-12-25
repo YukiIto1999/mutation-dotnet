@@ -77,8 +77,8 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | 演算子 | 変異の内容 |
 |---|---|
 | `BinaryOperatorMutator` | 二項演算子を同系統の別演算子へ置き換える |
-| `RelationalPatternMutator` | 関係 pattern の演算子を同系統の別演算子へ置き換える |
-| `BinaryPatternMutator` | pattern の `and` と `or` を入れ替える。束縛が成立しない置換と `switch` 式の網羅性を失う置換は生成しない |
+| `RelationalPatternMutator` | 関係 pattern の演算子を、境界の扱いだけが違う演算子と向きが逆の演算子へ置き換える。成立は compiler の束縛で決め、腕や case が到達不能になる置換と、網羅的だった `switch` 式の網羅性を失わせる置換は生成しない。境界の値を先の腕か隣の条件が除いている場合は、境界の置換も生成しない |
+| `BinaryPatternMutator` | pattern の `and` と `or` を入れ替える。束縛が成立しない置換と、網羅的だった `switch` 式の網羅性を失わせる置換は生成しない |
 | `IsPatternNegationMutator` | `is` 式の根の pattern を `not` で包み、根が `not` なら外す。型名とも読める定数名を右辺に取る `is` は式全体を否定する。変数を宣言する pattern を含む式は対象外 |
 | `AssignmentMutator` | 複合代入演算子を同系統の別演算子へ置き換える |
 | `UnaryMutator` | 単項演算子を除去し、増減演算子を反転する |
