@@ -8,7 +8,7 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>
 /// root と project の path は symbolic link を含んではならず、作業 directory は root と重なってはならない。
 /// root の外の祖先 directory が暗黙に読む build 入力は、元と作業領域で同じ file でなければ拒む。
-/// 複写は git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す
+/// 複写は root と、その中の別の作業木と submodule の git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す。
 /// 無視対象に入力でありうるものが無いことは、build の生成先が分かる元の隔離 build の後に確かめる
 /// </remarks>
 public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces

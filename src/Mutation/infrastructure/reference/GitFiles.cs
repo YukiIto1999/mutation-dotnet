@@ -19,10 +19,8 @@ internal static class GitFiles
             return failed;
         }
 
-        var top = output.Trim();
-        return top.Length > 0
-            ? Result.Succeeded(Path.GetFullPath(top))
-            : Result.Failed(new ReferenceFailure("roots", $"{directory} を含む git の作業木を特定できない"));
+        // git は path の後に改行を一つだけ足す。path 自身の空白は保つ
+        return Result.Succeeded(Path.GetFullPath(output.TrimEnd('\r', '\n')));
     }
 
     /// <summary>複写候補の file と無視 path の列挙</summary>
