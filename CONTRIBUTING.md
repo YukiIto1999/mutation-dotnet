@@ -72,7 +72,7 @@ mutation は検出力の分析であり、commit、push、統合、release の�
 上限で止まった走行は未完了として、timeout の生の終了 status(124 か 137)を残し、上限か中断で止めた走行の子孫は猶予の 30 秒の後に止める。
 `mutation-full` は答える問いを一つの引数で取り、作業木に差分の無い commit に対してだけ走らせ、build と集計を含む入口全体に上限を掛ける。
 
-`mutation-select` の比較元は、前回完了した分析が `.mutation-output/select/analyzed-commit` に記録した commit である。
+`mutation-select` の比較元は、前回完了した分析(`mutation-full` か `mutation-select`)が `.mutation-output/select/analyzed-commit` に記録した commit である。
 記録が無ければ upstream との merge-base(未 push の変更)、upstream も無ければ既定 branch まで遡らず、導入時点の HEAD を比較元にして同じ `analyzed-commit` へ記録する。
 既定 branch まで遡ると、記録の無い初回に前回の分析からの変更ではなく分岐からの全変更を分析することになるため遡らない。
 導入時点の HEAD より前の source は選択型の分析の対象外として、`selection.json` の `baseSource` と `outsideScope` に記録する。全量が要る問いには `mutation-full` を使う。

@@ -251,11 +251,14 @@ in
       { printf '\n%s\n\n' "$heading"; sed 's/^/- [ ] /' "$out/delta.txt"; } >> work/backlog.md
     fi
     mv "$out/undetected.next.json" "$out/undetected.json"
+    # 全量は選択型の範囲を含むので、mutation-select の次の比較元もこの commit へ進める
+    mkdir -p .mutation-output/select
+    cp "$out/commit" .mutation-output/select/analyzed-commit
     echo "mutation-full: 変異 $mutants 件、前回の分析から増えた未検出 $(wc -l < "$out/delta.txt") 件(work/backlog.md)"
   '';
 
   # 分析: 選択型の mutation(受入の合否に結ばない)。比較元からの変更部分を engine の --since --changed-lines で選ぶ
-  # 比較元は前回完了した分析の commit(記録)で 記録が無ければ upstream との merge-base で どちらも無ければ導入時点の HEAD
+  # 比較元は前回完了した分析(全量か選択型)の commit(記録)で 記録が無ければ upstream との merge-base で どちらも無ければ導入時点の HEAD
   # 既定 branch まで遡らない 遡ると記録の無い初回に 前回の分析からの変更でなく分岐からの全変更を分析することになるため
   # 導入時点の HEAD を使った走行は それより前の source を選択型の分析の対象外として selection.json の baseSource と未分析の範囲へ記録し 全量が要る問いには mutation-full を使う
   # 変更部分は engine が選ぶ変わった行に重なる mutant で 残した影響は engine が報告する未分析の関係と file(run.selection[].unanalysed)をそのまま記録
