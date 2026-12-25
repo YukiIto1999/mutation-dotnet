@@ -54,8 +54,8 @@ devenv が .NET SDK と検証入口を管理する。
 hook は置いていないので、統合とリリースの前に作業者が走らせる。
 `verify-push` は、送る候補として HEAD の commit を受け入れ、作業木の未 commit の変更は含めない。
 候補を受入専用の worktree(既定は `$DEVENV_STATE/accept/mutation-dotnet`、置き場は `MUTATION_ACCEPT_TREE` で変えられる)へ取り出し、その中の devenv で候補自身の `verify-push-run` を走らせる。
-build は隣の `typemodeling-dotnet` を相対の path で参照するので、受入専用の worktree と同じ親へ、`devenv.yaml` の `typemodeling-dotnet` input が release タグの commit で固定した写しを置く。
-受入は隣の live checkout の版に左右されない。作業中の `verify` は、共同開発の便のため隣の live checkout で build する。
+build は隣の `typemodeling-dotnet` を相対の path で参照するので、受入専用の worktree と同じ親へ、`main`(最新の release)を取り直した専用の clone を置く。
+受入は隣の live checkout の作業中の版に左右されない。使った commit は走行の最初の行に出る。作業中の `verify` は、共同開発の便のため隣の live checkout で build する。
 走行中に作業木を変えても受入に混ざらないので、受入の間も作業木で作業を続けられる。
 受入専用の worktree は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す。
 git が無視する build の出力は前の候補から持ち越すので、消した project の古い出力など持ち越しが疑わしいときは、`git -C .devenv/state/accept/mutation-dotnet clean -ffdx` で受入専用の worktree を空にしてから走らせる。
