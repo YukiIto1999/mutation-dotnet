@@ -22,6 +22,9 @@ internal sealed class WalkWorker : IDisposable
     /// <summary>応答を待つ上限の決め方</summary>
     private readonly RunDeadlines deadlines;
 
+    /// <summary>最後の不活性の実行にかかった時間</summary>
+    private double controlMs;
+
     /// <summary>起動した worker と一時 directory の組の構築</summary>
     private WalkWorker(WorkerClient client, DirectoryInfo scratch, WalkBasis basis, RunDeadlines deadlines)
     {
@@ -61,7 +64,7 @@ internal sealed class WalkWorker : IDisposable
         return null;
     }
 
-    /// <summary>一単位の、変異を活性化しない実行</summary>
+    /// <summary>一単位の、変異を活性化しない実行。終わるはずの実行なので、他の走行の負荷による遅れを見込んで待つ</summary>
     /// <param name="position">単位のたどる順の位置</param>
     /// <param name="observe">実行の前後の状態を照合するか</param>
     /// <param name="cancellation">取り消しの要求</param>
@@ -69,17 +72,23 @@ internal sealed class WalkWorker : IDisposable
     internal async Task<Result<WorkerResponse.Stepped, string>> InertAsync(int position, bool observe, CancellationToken cancellation)
     {
         var ids = basis.Ids(position);
-        var exchange = await client.SendAsync(new WorkerRequest.Step(ids, Observe: observe), Deadline(position), cancellation).ConfigureAwait(false);
+        var limit = deadlines.For(TimeoutJudgement.ControlCeiling(Budget(position)));
+        var exchange = await client.SendAsync(new WorkerRequest.Step(ids, Observe: observe), limit, cancellation).ConfigureAwait(false);
+        if (exchange is { EvidenceFailure: null, Response: WorkerResponse.Stepped { Outcome: WorkerContract.OutcomeSurvived } passed })
+        {
+            controlMs = passed.Ms;
+            return Result.Succeeded(passed);
+        }
+
         return exchange switch
         {
-            { EvidenceFailure: null, Response: WorkerResponse.Stepped { Outcome: WorkerContract.OutcomeSurvived } stepped } => Result.Succeeded(stepped),
             { EvidenceFailure: null, Response: WorkerResponse.Stepped stepped } =>
                 Result.Failed($"the unmutated run of {Name(stepped.FailedTestIds.Append(ids[0]).First(ids.Contains))} failed"),
             _ => Result.Failed($"the unmutated run of {Name(ids[0])} gave no result: {Lost(exchange)}"),
         };
     }
 
-    /// <summary>一単位の、変異を活性化した実行。前後の状態を照合する</summary>
+    /// <summary>一単位の、変異を活性化した実行。前後の状態を照合する。待つ上限は、同じ単位の直前の不活性の実行の所要時間に合わせる</summary>
     /// <param name="position">単位のたどる順の位置</param>
     /// <param name="mutant">活性化する変異の連番</param>
     /// <param name="cancellation">取り消しの要求</param>
@@ -88,7 +97,8 @@ internal sealed class WalkWorker : IDisposable
     {
         Activated = true;
         var request = new WorkerRequest.Step(basis.Ids(position), mutant.Value, HitLimits.For(basis.Roster, basis.Units[position]), Observe: true);
-        var exchange = await client.SendAsync(request, Deadline(position), cancellation).ConfigureAwait(false);
+        var limit = deadlines.For(TimeoutJudgement.Rebudget(Budget(position), controlMs));
+        var exchange = await client.SendAsync(request, limit, cancellation).ConfigureAwait(false);
         return exchange is { EvidenceFailure: null, Response: WorkerResponse.Stepped stepped } ? Result.Succeeded(stepped) : Result.Failed(Lost(exchange));
     }
 
@@ -106,9 +116,8 @@ internal sealed class WalkWorker : IDisposable
         }
     }
 
-    /// <summary>一単位の実行を待つ上限。単位のテストの所要時間の和から決める</summary>
-    private TimeSpan Deadline(int position) =>
-        deadlines.For(MutantScheduler.TimeBudget(basis.Units[position].Sum(test => basis.Tests[test.Value].BaselineMs)));
+    /// <summary>一単位の実行時間予算。単位のテストの基準の所要時間の和から決める</summary>
+    private double Budget(int position) => MutantScheduler.TimeBudget(basis.Units[position].Sum(test => basis.Tests[test.Value].BaselineMs));
 
     /// <summary>人が読むテストの名前</summary>
     private string Name(string id) => basis.Tests.First(test => basis.Roster.Id(test.Index) == id).DisplayName;

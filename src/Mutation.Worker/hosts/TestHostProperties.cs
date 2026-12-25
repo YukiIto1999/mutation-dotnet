@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.Loader;
-using System.Text.Json;
 
 namespace Mutation.Worker;
 
@@ -20,59 +19,33 @@ internal static class TestHostProperties
     {
         var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
         var worker = Path.GetDirectoryName(typeof(TestHostProperties).Assembly.Location) ?? ".";
-        var depsFile = Path.ChangeExtension(testAssembly, ".deps.json");
+        var declared = DependencyManifest.Read(testAssembly);
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
         AppContext.SetData("TRUSTED_PLATFORM_ASSEMBLIES",
-            string.Join(Path.PathSeparator, TrustedAssemblies(worker, testDirectory, depsFile, dependencies, targetAssemblyName, targetPath)));
-        if (File.Exists(depsFile))
+            string.Join(Path.PathSeparator, TrustedAssemblies(worker, testDirectory, declared, dependencies, targetAssemblyName, targetPath)));
+        if (declared is not null)
         {
             AppContext.SetData("APP_CONTEXT_DEPS_FILES",
-                string.Join(';', Entries("APP_CONTEXT_DEPS_FILES", ';').Where(path => !IsIn(path, worker)).Prepend(depsFile)));
+                string.Join(';', Entries("APP_CONTEXT_DEPS_FILES", ';').Where(path => !IsIn(path, worker)).Prepend(DependencyManifest.PathFor(testAssembly))));
         }
     }
 
     /// <summary>この process が使う共有 framework の assembly と、テストの依存の assembly の path の列</summary>
     /// <remarks>共有 framework とテストの依存が同じ名前を持てば、この process が読み込む共有 framework の側だけを残す</remarks>
-    private static IEnumerable<string> TrustedAssemblies(string worker, string testDirectory, string depsFile,
+    private static IEnumerable<string> TrustedAssemblies(string worker, string testDirectory, IReadOnlyList<DeclaredLibrary>? libraries,
         AssemblyDependencyResolver dependencies, string targetAssemblyName, string targetPath)
     {
         var shared = Entries("TRUSTED_PLATFORM_ASSEMBLIES", Path.PathSeparator).Where(path => !IsIn(path, worker)).ToArray();
         var names = shared.Select(path => Path.GetFileNameWithoutExtension(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // deps.json が無いテストでは、host はテストの directory の全 assembly をテストの依存とみなす
-        var declared = File.Exists(depsFile)
-            ? DeclaredAssemblies(depsFile)
-            : Directory.EnumerateFiles(testDirectory, "*.dll").Select(path => Path.GetFileNameWithoutExtension(path));
+        var declared = libraries?.SelectMany(library => library.Assemblies)
+            ?? Directory.EnumerateFiles(testDirectory, "*.dll").Select(path => Path.GetFileNameWithoutExtension(path));
         return shared.Concat(declared
             .Where(names.Add)
             .Select(name => string.Equals(name, targetAssemblyName, StringComparison.OrdinalIgnoreCase)
                 ? targetPath
                 : dependencies.ResolveAssemblyToPath(new AssemblyName(name)))
             .OfType<string>());
-    }
-
-    /// <summary>deps.json が載せる managed assembly の単純名の列 RID ごとの資産を含み、重複があり得る</summary>
-    private static List<string> DeclaredAssemblies(string depsFile)
-    {
-        using var stream = File.OpenRead(depsFile);
-        using var document = JsonDocument.Parse(stream);
-        var names = new List<string>();
-        var libraries = document.RootElement.GetProperty("targets").EnumerateObject()
-            .SelectMany(target => target.Value.EnumerateObject())
-            .Select(library => library.Value);
-        foreach (var library in libraries)
-        {
-            if (library.TryGetProperty("runtime", out var portable))
-            {
-                names.AddRange(portable.EnumerateObject().Select(asset => Path.GetFileNameWithoutExtension(asset.Name)));
-            }
-            if (library.TryGetProperty("runtimeTargets", out var specific))
-            {
-                names.AddRange(specific.EnumerateObject()
-                    .Where(asset => asset.Value.TryGetProperty("assetType", out var type) && type.ValueEquals("runtime"))
-                    .Select(asset => Path.GetFileNameWithoutExtension(asset.Name)));
-            }
-        }
-        return names;
     }
 
     /// <summary>host が決めた path の列の値</summary>

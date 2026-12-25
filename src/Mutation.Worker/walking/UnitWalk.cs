@@ -64,7 +64,8 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
             return settled;
         }
 
-        return new WorkerResponse.Stepped(completed.Outcome, completed.Ms, completed.Reached, completed.FailedTestIds ?? [], Observe(request));
+        var delta = Observe(request);
+        return new WorkerResponse.Stepped(completed.Outcome, completed.Ms, completed.Reached, completed.FailedTestIds ?? [], delta.Program, delta.Library);
     }
 
     /// <summary>単位ごとに一回ずつ直列に走らせた不活性の対照</summary>
@@ -159,12 +160,12 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     }
 
     /// <summary>照合の指定に従う基準の更新と、基準からの変化</summary>
-    private IReadOnlyList<string> Observe(WorkerRequest.Step request)
+    private StateDelta Observe(WorkerRequest.Step request)
     {
         if (!request.Observe)
         {
             walk.Invalidate();
-            return [];
+            return StateDelta.None;
         }
 
         return request.MutantId < 0 ? walk.Advance() : walk.Compare();

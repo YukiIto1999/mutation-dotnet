@@ -95,14 +95,16 @@ public abstract record WorkerResponse
     /// <summary>step に応える一単位の実行と状態の照合の結果</summary>
     /// <remarks>
     /// 不活性の実行では、照合の基準を実行前の状態とし、実行後の状態を次の基準にする。変異の実行では、基準のまま実行後の状態と比べる
-    /// テスト assembly だけが使う第三者の library は照合せず、変異 assembly が使い得る library の根が null から値を得た変化は、初期化とみなして基準に取り込み Changes に含めない
+    /// テスト assembly だけが使う第三者の library は照合せず、変異 assembly が使い得る library の自身の状態だけの変化は LibraryChanges に分ける
     /// </remarks>
     /// <param name="Outcome">結末。killed / survived / hitlimit</param>
     /// <param name="Ms">単位の実行の所要時間</param>
     /// <param name="Reached">活性の変異の枝へ実行が一度でも入ったか</param>
     /// <param name="FailedTestIds">失敗したテストの一意識別子</param>
-    /// <param name="Changes">基準から変わった状態の根の名前。照合を求めなかった実行では空</param>
-    public sealed record Stepped(string Outcome, double Ms, bool? Reached, IReadOnlyList<string> FailedTestIds, IReadOnlyList<string> Changes)
+    /// <param name="Changes">対象とテストの状態、大域設定、書き込み先のうち、基準から変わったものの名前。照合を求めなかった実行では空</param>
+    /// <param name="LibraryChanges">第三者の library の自身の状態だけが変わった根の名前。照合を求めなかった実行では空</param>
+    public sealed record Stepped(
+        string Outcome, double Ms, bool? Reached, IReadOnlyList<string> FailedTestIds, IReadOnlyList<string> Changes, IReadOnlyList<string> LibraryChanges)
         : WorkerResponse;
 
     /// <summary>照合済みの選別前名簿に属する一通知分の途中結果</summary>

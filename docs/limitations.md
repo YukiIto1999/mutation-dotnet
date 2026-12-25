@@ -58,8 +58,11 @@ README の制約事項に加えて、source から確かめられるものを置
   - 証明付き共有実行の事前状態の一致は、static field から辿れる状態、環境変数などの大域設定、テスト assembly の directory と worker 専用の一時 directory の一覧で確かめる。generic 型の static field は、変異 assembly とテスト assembly の metadata に閉じた型として現れるものを照合する。
   - 指紋に見えないのは、ほかの directory のファイル、外部サービス、unmanaged の状態、`[ThreadStatic]` の field、generic の文脈の中か反映だけで閉じる型の static field である。これらを介した汚染は、変異を活性化しない実行の失敗で見つける。変異を走らせた後に別の単位が変異なしで失敗すれば、同じ worker で確かめた生存を取り下げ、新規 process の全件検査に回す。検出のあった単位は最後に変異なしでもう一度走らせ、失敗すれば、その単位で走らせた変異を全て新規 process に回す。
   - 指紋に見えない状態の変化が、変異なしのどの実行も失敗させず、変異を活性化したときの後のテストだけを失敗させる場合は見逃す。汚染した worker を、別の変異が残した見える変化のために先に捨てた場合も見逃す。
-  - 状態の指紋を採ると、未初期化の型の static 初期化子が元の実行より早く走る。初期化子が他のテストの書き換える状態を読む場合は、元の実行と結果が変わり得る。
-  - テスト assembly だけが使う第三者の library (assertion や mock の library、テスト基盤) の状態は照合しない。変異 assembly が使い得る library は、null の static field が値を得た変化だけを初期化とみなす。
+  - 状態の指紋を採ると、対象とテストの assembly、変異 assembly が使い得る library の static 初期化子が元の実行より早く走る。初期化子が他のテストの書き換える状態を読む場合は、元の実行と結果が変わり得る。
+  - テスト assembly だけが使う第三者の library (assertion や mock の library、テスト基盤) の状態は照合しない。
+  - 変異 assembly が使い得る第三者の library の状態は、cache や object pool の中身と区別できない。変異なしでも library の状態が変わる単位では、検出は直前と直後の変異なしの成功だけで採り、library の状態が元の実行と同じことは確かめない。生存は新規 process で確かめる。
+  - 変異なしの実行で一度でも変わった library の static field は、その後に変異が書き換えても worker を作り直さない。書き換えた値が後の変異の検出を作る場合は、その単位の変異なしの実行も失敗しなければ見逃す。
+  - `deps.json` が project として載せない assembly (assembly の file を直接参照する自作の library など) は第三者の library とみなす。
   - 単位の外の fixture や hook を共有するテストが通る変異は、単位ごとの実行で fixture や hook を作り直すので証明に使わず、全名簿の隔離で検査する。対象は NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize がある assembly、TUnit の assembly・test session の範囲の hook がある assembly と、共有する ClassDataSource か DependsOn を宣言する class である。判別は属性の名前で行い、同じ働きをする独自の仕組みは見逃す。xUnit v2 の拡張が加える assembly の範囲の fixture も判別しない。並列でしか成功しないテストがあると直列の対照がどちらの順でも失敗し、その対象では全名簿の隔離に戻る。
   - TUnit の単位は `--maximum-parallel-tests 1` を付けた session で直列に走らせる。test class が分からないテストは一件ずつの session で走らせる。
   - TUnit は data source の列挙を process で一度だけ行うので、worker はどのテストにも当たらない UID を要求した session で基盤を整えてから状態の指紋を採る。直列の対照で `TestContext.Current` の外に到達した変異は証明に使わない。`[Before(Class)]` などテストの開始前か終了後の hook の中の到達は、`TestContext.Current` が最初のテストを指していても持ち主の無い到達として数える。テストの実行文脈を引き継いだ別の task がテストの終了後も走り続けると、その到達は終わったテストのものとして数えない (持ち主無し) が、終了の記録より前に走った分は終わったテストのものとして数える。

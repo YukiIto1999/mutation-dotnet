@@ -208,16 +208,21 @@ data source の列挙を通る変異は、テストの識別子か件数を変�
 VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の指紋が見ない worker 専用の directory (`MUTATION_RUNNER_DIRECTORY`) に向ける。MSTest が最初の実行で作る結果の directory を、テストの残した状態と区別するためである。
 どちらの順でも直列では全テストが成功しない場合は記録せず、上の規則に戻る。
 `domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・単位の外で到達した変異、単位の外を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを単位の順に並べる。検出行列にはこの実行形を使わない。
-`infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
+`infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合する。指紋は、対象とテストの状態と、対象が使う第三者の library の状態に分かれる。対象とテストの状態が変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
+library の状態だけが変わる位置では、変異を走らせて検出だけを採り、最後まで生き残った変異を隔離に回す。library の cache や object pool は使うたびに中身が変わるので、変わった根だけでは事前状態の違いを意味のあるものと区別できない。検出は直前と直後の不活性の成功で裏付け、生存はその状態に頼らない新規 process で確かめる。
 変わらなければ変異ごとに `step` で被覆する単位を走らせ、単位のテストの失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、被覆する全ての単位で成功すれば生存とする。
-戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。判定の規則は `WalkLedger.cs` にある。
+対象とテストの状態が戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。library の状態が変わった変異は、検出なら確定し、生き残れば隔離に回す。変わった根が、それまでの不活性の実行で変わるのを見たことのない根なら、変異が書き換えた設定かもしれないので worker も作り直す。判定の規則は `WalkLedger.cs` にある。
 指紋に見えない状態は、不活性の実行の失敗で確かめる。変異を走らせた worker で後の位置の不活性の単位が失敗すれば、その worker での成功に基づく生存と途中の扱いを取り下げて隔離に回し、新しい worker で同じ位置から続ける。確定済みの判定は `RunTally.Withdraw` が消し、保存の追記にも未判定を重ねる。
+不活性の一歩を待つ上限は対照の上限 (`TimeoutJudgement.ControlCeiling`) とし、変異の一歩の上限は同じ単位の直前の不活性の所要時間から決め直す。ほかの走行の負荷で遅れただけの対照が、残りの変異を全て隔離に回すことを防ぐ。
 検出のあった位置では、変異を全て走らせた後に単位を不活性でもう一度走らせる。成功すれば検出は直前と直後の成功に挟まれるので確定し、後の失敗でも取り下げない。失敗すれば、その位置で走らせた変異を全て隔離に回す。
 変異を走らせていない worker で不活性の単位が失敗すれば順をたどれないので、未決の変異を全て隔離に回す。隔離に回した理由と件数は `RunProgress.WalkIsolated` で進行表示に出る。
 `--strict-concurrency N` で 2 以上を指定したときだけ、計画を被覆テストの数で均した N 組に分け、組ごとの worker が全ての単位をたどる (`TestingOrchestratorWalk.cs`)。新規 process の検査も N lane になる。
-状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field (generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型) から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
-テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
-振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
+状態の指紋は worker の `walking/` にある。static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
+根は、変異 assembly、テスト assembly、テストの `deps.json` が project として載せる assembly と、変異 assembly が参照をたどって使い得る第三者の library の全 static field である (`StateRoots.cs`)。generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型を根にする。テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。
+対象とテストの assembly は最初の採取で全て読み込み、根を持つ型の初期化子は根を見つけた時点で走らせる。後のテストが初めて使った型の初期化を、状態の変化と取り違えないためである。
+object の中身は、型を定義した側の状態とみなす (`GraphHash.cs`)。library の static field から対象の object に辿り着けば、その中身は対象の状態に入る。標準の型と配列と第三者の値型は、先にそれを抱えていた側の状態とみなす。二度目に辿り着いた object を表す番号も側ごとに振るので、library の cache が伸び縮みしても対象とテストの hash は変わらない。
+中身の読み取りは、型ごとに field の番地から直接読む手続きを実行時に生成する (`GraphReader.cs`)。照合は一歩ごとに全ての根を辿り直すので、反映で一つずつ読むと、変異の実行より照合のほうが長くかかる。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`TestingOrchestratorWalkStateFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`GraphHashFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
 以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
 要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。

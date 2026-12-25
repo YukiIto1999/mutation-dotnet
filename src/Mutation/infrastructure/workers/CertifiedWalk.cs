@@ -5,8 +5,9 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>直列の対照の順をたどる常駐 worker での証明付き共有実行</summary>
 /// <remarks>
 /// テストを対照の順に一件ずつ不活性で流し、未決の変異が通る位置では実行の前後の状態を照合する
-/// 不活性の実行で状態が変わる位置の変異は、事前状態を揃えられないので新規 process での検査に回す
-/// 変異の実行で状態が戻らなければ worker を作り直し、同じ位置まで不活性でたどり直す
+/// 不活性の実行で対象とテストの状態が変わる位置の変異は、事前状態を揃えられないので新規 process での検査に回す
+/// 第三者の library の状態だけが変わる位置の変異は、そのまま走らせて検出だけを採り、最後まで生き残れば新規 process での検査に回す
+/// 変異の実行で対象とテストの状態が戻らないか、不活性の実行では変わらない library の状態が変われば、worker を作り直して前の位置まで不活性でたどり直す
 /// 照合する状態には見えない所があるので、不活性の実行の成功を対照に使う
 /// 変異を走らせた worker で後の位置の不活性のテストが失敗すれば、その worker での成功に基づく扱いを取り下げて新規 process での検査に回す
 /// 検出のあった位置では最後に不活性でもう一度走らせ、失敗すれば繰り返しに耐えない単位なので、その位置で走らせた変異を同じく回す
@@ -31,6 +32,9 @@ internal sealed class CertifiedWalk(
     /// <summary>今使っている worker</summary>
     private WalkWorker? worker;
 
+    /// <summary>不活性の実行でも変わることを見た、第三者の library の状態の根。cache のように、変異によらず変わる</summary>
+    private readonly HashSet<string> shifting = new(StringComparer.Ordinal);
+
     /// <summary>worker を作り直した回数</summary>
     internal int Restarts { get; private set; }
 
@@ -53,15 +57,14 @@ internal sealed class CertifiedWalk(
     private async Task<string?> FollowAsync(CancellationToken cancellation)
     {
         var position = 0;
-        var resume = false;
         while (position < basis.Units.Count && !cancellation.IsCancellationRequested)
         {
-            if (await ReadyAsync(position, resume, cancellation).ConfigureAwait(false) is { } unready)
+            if (await ReadyAsync(position, cancellation).ConfigureAwait(false) is { } unready)
             {
                 return unready;
             }
 
-            if (!resume && await AdvanceAsync(position, cancellation).ConfigureAwait(false) is { } obstacle)
+            if (await AdvanceAsync(position, cancellation).ConfigureAwait(false) is { } obstacle)
             {
                 if (!Active.Activated || cancellation.IsCancellationRequested)
                 {
@@ -73,8 +76,7 @@ internal sealed class CertifiedWalk(
                 continue;
             }
 
-            resume = !await MutantsAsync(position, cancellation).ConfigureAwait(false);
-            if (!resume)
+            if (await MutantsAsync(position, cancellation).ConfigureAwait(false))
             {
                 await ConfirmAsync(position, cancellation).ConfigureAwait(false);
                 position++;
@@ -84,8 +86,8 @@ internal sealed class CertifiedWalk(
         return null;
     }
 
-    /// <summary>worker がなければ開き、再開ではこの位置まで不活性でたどり直す。できなければその理由</summary>
-    private async Task<string?> ReadyAsync(int position, bool resume, CancellationToken cancellation)
+    /// <summary>worker がなければ開き、この位置の前まで不活性でたどり直す。できなければその理由</summary>
+    private async Task<string?> ReadyAsync(int position, CancellationToken cancellation)
     {
         if (worker is not null)
         {
@@ -103,10 +105,9 @@ internal sealed class CertifiedWalk(
             return "the walk could not open a worker";
         }
 
-        var replay = resume ? position + 1 : position;
-        for (var i = 0; i < replay; i++)
+        for (var i = 0; i < position; i++)
         {
-            var stepped = await worker.InertAsync(i, observe: resume && i == replay - 1, cancellation).ConfigureAwait(false);
+            var stepped = await worker.InertAsync(i, observe: false, cancellation).ConfigureAwait(false);
             if (stepped.IsFailed(out var obstacle, out _))
             {
                 return obstacle.Failure;
@@ -116,7 +117,7 @@ internal sealed class CertifiedWalk(
         return null;
     }
 
-    /// <summary>この位置のテストを不活性で流す。未決の変異が通る位置で状態が変われば、その変異を新規 process に回す。成功しなければその理由</summary>
+    /// <summary>この位置のテストを不活性で流し、状態の変化に応じて未決の変異の扱いを決める。成功しなければその理由</summary>
     private async Task<string?> AdvanceAsync(int position, CancellationToken cancellation)
     {
         var pending = ledger.Pending(position);
@@ -134,6 +135,11 @@ internal sealed class CertifiedWalk(
             }
 
             Isolate(pending, $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}");
+        }
+        else if (stepped.LibraryChanges.Count > 0)
+        {
+            shifting.UnionWith(stepped.LibraryChanges);
+            ledger.Doubt(pending, $"the covering test changed the state of a third-party library: {string.Join(", ", stepped.LibraryChanges.Take(3))}");
         }
 
         return null;
@@ -163,7 +169,7 @@ internal sealed class CertifiedWalk(
                 settle(plan, unproven);
             }
 
-            if (stepped.Changes.Count > 0)
+            if (stepped.Changes.Count > 0 || !shifting.IsSupersetOf(stepped.LibraryChanges))
             {
                 Restart();
                 return false;

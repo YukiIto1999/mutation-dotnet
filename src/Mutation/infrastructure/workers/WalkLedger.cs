@@ -34,6 +34,7 @@ public abstract record WalkDecision
 /// 検出は事前状態が元の実行と同じことだけで決まり、生存は被覆する全単位の成功と状態の復帰で決まる
 /// 状態の指紋には見えない所がある。後に続く不活性の対照が失敗すれば、同じ worker で確かめた成功は状態が戻った証明を失うので取り下げる
 /// 検出は、同じ単位の不活性の実行が直前と直後に成功したことで裏付けるので、後の対照の失敗では取り下げない
+/// 第三者の library の状態は cache の中身だけでも変わる。その変化の後の検出は同じ裏付けで採り、生存だけを疑う
 /// </remarks>
 public sealed class WalkLedger
 {
@@ -45,6 +46,9 @@ public sealed class WalkLedger
 
     /// <summary>変異ごとの、走らせた時間とテストの数</summary>
     private readonly Dictionary<MutantId, (double ElapsedMs, int Executed)> effort = [];
+
+    /// <summary>生き残っても生存と言えない変異と、その理由</summary>
+    private readonly Dictionary<MutantId, string> doubts = [];
 
     /// <summary>扱いを決めた変異</summary>
     private readonly HashSet<MutantId> decided = [];
@@ -144,6 +148,17 @@ public sealed class WalkLedger
         resting.Remove(mutant);
     }
 
+    /// <summary>元の実行と違う library の状態で走る変異の記録。検出は採り、全ての被覆テストが成功したら新規 process での検査に回す</summary>
+    /// <param name="plans">変異の計画</param>
+    /// <param name="reason">生存と言えない理由</param>
+    public void Doubt(IReadOnlyList<MutantPlan> plans, string reason)
+    {
+        foreach (var plan in plans)
+        {
+            doubts.TryAdd(plan.MutantId, reason);
+        }
+    }
+
     /// <summary>被覆する一つの単位を変異を活性化して走らせた一歩からの扱い。証明できない扱いだけを直ちに決め、残りは位置の対照まで留める</summary>
     /// <param name="plan">変異の計画</param>
     /// <param name="position">走らせた単位のたどる順の位置</param>
@@ -155,7 +170,12 @@ public sealed class WalkLedger
         var mutant = plan.MutantId;
         var (elapsed, executed) = effort[mutant];
         effort[mutant] = (elapsed + step.Ms, executed + testIds.Count);
-        var decision = Judge(remaining[mutant], position, testIds, step);
+        if (step.LibraryChanges.Count > 0)
+        {
+            Doubt([plan], $"the mutant changed the state of a third-party library: {string.Join(", ", step.LibraryChanges.Take(3))}");
+        }
+
+        var decision = Judge(mutant, position, testIds, step);
         if (decision is WalkDecision.Isolate)
         {
             Isolate(mutant);
@@ -180,8 +200,8 @@ public sealed class WalkLedger
         return decision;
     }
 
-    /// <summary>一歩の結果だけから決まる扱い</summary>
-    private static WalkDecision Judge(HashSet<int> left, int position, IReadOnlyList<string> testIds, WorkerResponse.Stepped step) =>
+    /// <summary>一歩の結果と、残りの被覆する単位と、生存を疑う理由から決まる扱い</summary>
+    private WalkDecision Judge(MutantId mutant, int position, IReadOnlyList<string> testIds, WorkerResponse.Stepped step) =>
         step.Outcome switch
         {
             WorkerContract.OutcomeKilled when step.FailedTestIds.Count > 0 && step.FailedTestIds.All(id => testIds.Contains(id, StringComparer.Ordinal)) =>
@@ -190,7 +210,8 @@ public sealed class WalkLedger
             WorkerContract.OutcomeHitLimit => new WalkDecision.Isolate("the probe budget was exhausted"),
             WorkerContract.OutcomeSurvived when step.Reached != true => new WalkDecision.Isolate("the covering unit did not reach the mutant"),
             WorkerContract.OutcomeSurvived when step.Changes.Count > 0 => new WalkDecision.Isolate("the mutant left the process state changed"),
-            WorkerContract.OutcomeSurvived => left.Remove(position) && left.Count == 0 ? new WalkDecision.Survived() : new WalkDecision.Pending(),
+            WorkerContract.OutcomeSurvived when !remaining[mutant].Remove(position) || remaining[mutant].Count > 0 => new WalkDecision.Pending(),
+            WorkerContract.OutcomeSurvived => doubts.TryGetValue(mutant, out var doubt) ? new WalkDecision.Isolate(doubt) : new WalkDecision.Survived(),
             _ => new WalkDecision.Isolate($"the worker reported an unknown outcome '{step.Outcome}'"),
         };
 }
