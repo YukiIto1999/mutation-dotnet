@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A mutant whose time budget expired is re-run under a budget measured on the machine as it is now. The engine runs the unmutated tests once in a fresh process, waiting up to five times the budget or five minutes, whichever is longer, and derives the budget of the second run from that time. Until now the control had to fit the original budget, and the engine waited 30, 60, 120 and 240 seconds in turn to measure it again; when the machine was simply slower than during the baseline, every expired mutant spent those 7.5 minutes and stayed `Pending`. `unjudgedBy.contendedTimeout` now counts only mutants whose control run did not finish at all.
+- `run.failureReasons` keeps the whole failure text of a target instead of its first line, the first line of a failed baseline names the failing tests, and the console summary prints the reason of every target whose baseline failed.
+
+### Fixed
+
+- A target whose mutants all go through the single-source path took its time budget from per-test durations that this path does not have, so every mutant got the minimum budget. The duration of the whole original run is now the basis.
+- Tests that read `TRUSTED_PLATFORM_ASSEMBLIES` from `AppContext`, typically to build Roslyn metadata references, see the assemblies of their own deployment. The worker exposed the list of its own `.deps.json`, so the test dependencies were missing and the original run of such a target failed. `APP_CONTEXT_DEPS_FILES` follows the test in the same way.
+- The tool and its compiler probe run where only a newer .NET SDK than 10 is installed. The probe loaded the Roslyn of the SDK that built the target into a .NET 10 process, which failed for an SDK 11 Roslyn, so every source-only candidate fell back to an incremental build.
+
 ## [0.15.0] - 2026-12-23
 
 ### Changed

@@ -28,11 +28,11 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 
 ## 動作要件
 
-- .NET SDK 10 が必要で、本リポジトリの `devenv shell` が用意する。
+- .NET SDK 10 以降が必要で、本リポジトリの `devenv shell` は SDK 10 を用意する。より新しい SDK だけがある機では、ツールはその SDK の runtime で動く。
 - Linux の単体ソース経路には `setsid`、`/bin/sh`、`/proc` が必要である。同じプロセスグループに残る子孫は終了時に停止する。自ら別グループやセッションへ移るプロセスまでは隔離しない。
 - 隣接する [typemodeling-dotnet](../typemodeling-dotnet) の checkout は、ツール自体をソースからビルドするときだけ必要である。
 - 対象 project は SDK-style の .NET project で、net8.0 と net10.0 で実測確認済みである。
-  worker が .NET 10 プロセスのため、.NET Framework は対象外である。
+  worker が net8.0 以降の .NET プロセスのため、.NET Framework は対象外である。
 - テスト基盤は、xunit v2(in-process front controller)、TUnit と xunit v3(Microsoft.Testing.Platform 1.x と 2.x)、NUnit と MSTest(VSTest adapter の in-process 実行)に対応する。
 
 ## 利用を始める

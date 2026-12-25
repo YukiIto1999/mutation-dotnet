@@ -33,7 +33,7 @@ README の制約事項に加えて、source から確かめられるものを置
   識別子を消す編集の compilation 全体の検査は、範囲の検査を通った編集のうち置き換えの範囲が重ならないものを一つの compilation にまとめる (`SourceAdmissionWide.cs`)。診断は編集の属する型と参照を減らした宣言の型で編集へ帰属させ、帰属した編集を分けて調べ直し、一件で残る診断をその編集の拒否とする。参照を減らすだけの編集を重ねても、単独の編集で出る全体の診断は消えないことが前提である。generator の出力は、それまでの検査で拒否しなかった編集ごとに照合する。
   警告から昇格した Error の抑止は、抑止器の判断が診断のある文書だけで決まるとみなし、編集した文書で抑止器をかけ直す。
   範囲の決め方は `AdmissionReach.cs`、`EditScope.cs`、`CompilerSuppression.cs` にある。
-- MTP と、`.runtimeconfig.json` を配備する xUnit v2・VSTest では、そのファイルで worker の CLR、共有フレームワーク、`AppContext` 設定を選ぶ。CLI 自体は .NET 10、worker は `net8.0`。非 MTP の DLL に設定ファイルがない場合だけ worker 自身の設定を使う。
+- MTP と、`.runtimeconfig.json` を配備する xUnit v2・VSTest では、そのファイルで worker の CLR、共有フレームワーク、`AppContext` 設定を選ぶ。CLI は `net10.0`、worker は `net8.0` でビルドし、CLI は .NET 10 が無い機ではより新しいメジャーの runtime で動く (`RollForward=Major`)。非 MTP の DLL に設定ファイルがない場合だけ worker 自身の設定を使う。
   Linux では xUnit v2 の .NET 8 テストを、その CLR 上で同じ単体編集の通常実行と照合した。MTP の in-process server には `Assembly.SetEntryAssembly` が必要で、この API がない CLR や self-contained 配備を別の CLR で代行して成功扱いにはしない。
 - Linux の `strict` では `MUTATION_MTP_BWRAP` に `bwrap` の絶対パスを指定すると、元版・不活性・活性の全 worker がテストの `.deps.json` を使う。
   自分のマウント名前空間の中だけで対象 DLL をテストの配備先に読み取り専用で重ねるため、テストが CLR の `TRUSTED_PLATFORM_ASSEMBLIES` を列挙しても、本来のパスからその走行の DLL を読める。
