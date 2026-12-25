@@ -74,16 +74,34 @@ internal sealed partial class SourceAdmission : IDisposable
     /// <summary>読み込みか analyzer の実行に失敗し、以後の検査を信頼できないか</summary>
     private bool Failed => needsSdk || Volatile.Read(ref analyzerFailed) != 0;
 
+    /// <summary>範囲の算出の、最初の呼び出しでの開始</summary>
+    /// <returns>範囲ごとの analyzer</returns>
+    private Task<AdmissionReach> ReachAsync(CancellationToken cancellation)
+    {
+        lock (starting)
+        {
+            return reach ??= AdmissionReach.ComputeAsync(ordinary, analyzers, options, cancellation);
+        }
+    }
+
     /// <summary>範囲の算出と元版の全体検査の、最初の呼び出しでの開始。元版の全体検査は編集ごとの範囲検査と並行させる</summary>
     /// <returns>範囲ごとの analyzer と、元版の全体検査の結果</returns>
     private (Task<AdmissionReach> Reached, Task<bool> Baseline) Start(CancellationToken cancellation)
     {
         lock (starting)
         {
-            var reached = reach ??= AdmissionReach.ComputeAsync(ordinary, analyzers, options, cancellation);
+            var reached = ReachAsync(cancellation);
             return (reached, baselineRejected ??= Task.Run(async () => await RejectedAsync(ordinary, (await reached.ConfigureAwait(false)).Checked, cancellation).ConfigureAwait(false), cancellation));
         }
     }
+
+    /// <summary>元の compilation に、設定で重さを変えられない compiler の Error があるか</summary>
+    /// <remarks>
+    /// 解決できない型は、それを使う別の member の Error を compiler に黙らせるので、範囲の検査を信頼できない。
+    /// analyzer の Error と警告から昇格した Error は他の場所の診断を消さない。範囲に入る編集は SDK へ回り、入らない編集の結論は変わらないので、ここでは調べない
+    /// </remarks>
+    private Task<bool> UnresolvedAsync(CancellationToken cancellation) =>
+        Task.Run(() => ordinary.GetDiagnostics(cancellation).Any(d => d is { IsSuppressed: false, Severity: DiagnosticSeverity.Error, DefaultSeverity: DiagnosticSeverity.Error }), cancellation);
 
     /// <summary>compilation 全体に analyzer をかけた検査</summary>
     /// <param name="compilation">調べる compilation</param>

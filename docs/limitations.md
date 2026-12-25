@@ -24,7 +24,7 @@ README の制約事項に加えて、source から確かめられるものを置
   別のディレクトリにある依存 DLL も、csc の analyzer 参照に含まれていれば、generator より後に指定されていても読み込める。
   generator が時刻などコンパイル外の状態を読む場合まで、元と同じ生成結果になる保証はない。
   所在は `Mutation/infrastructure/roslyn/GeneratorExecution.cs` と `GeneratorOptions.cs` である。
-- 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が元版と単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
+- 切替 DLL に載せる前に、`Mutation/infrastructure/roslyn/SourceAdmission.cs` が単体編集に対象プロジェクトのコンパイラ設定・analyzer・診断抑止器を適用する。元版は compiler の Error だけを調べ、解決できない型か member があれば全ての候補を通常 SDK で検査する。元版に analyzer が Error を出す食い違いは、その範囲の編集だけを通常 SDK に回す。`EditedGeneratorInputs.cs` は、編集後の生成ソースのパス・構文解析設定・内容を切替 DLL の元の生成ソースと照合する。出力が違う場合、診断が残る場合、拡張を読み込めない場合は、通常 SDK で再検査し、その場では `CompileError` にしない。独自の MSBuild target や実ファイルを直接読む拡張まで再現するものではない。それらが結論を左右する場合は、`reference` で実ファイルの編集を検証する。
   編集ごとの検査は範囲を絞る。実効の重大度が Error になり得ない診断だけを持つ analyzer は走らせず (`TreatWarningsAsErrors` などで analyzer の例外 AD0001 が Error になる設定では全 analyzer を走らせる)、残りを編集した member か文書の範囲で走らせる。
   symbol の動作を持つ analyzer は、型の symbol の動作が別の member や別の partial 宣言に報告し得るので、編集を含む最も外側の型の全ての宣言 (別の文書の partial 宣言を含む) の範囲で走らせる。symbol の動作は自身の symbol の宣言だけを読んで報告することが前提である。
   編集の位置は、編集後の文書が記録した元の text からの置き換えで決める。構文木どうしの照合は再解析の cache の状態で結果が変わり、同じ編集の範囲が走行ごとに変わるので使わない。

@@ -34,7 +34,7 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>複数の単体編集それぞれを SDK ビルドへ回すべきか</summary>
-    /// <remarks>まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。元版が SDK と一致しなければ全て回す</remarks>
+    /// <remarks>まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。元版の型か member を compiler が解決できなければ全て回す</remarks>
     /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>編集ごとの、SDK ビルドへ回すなら真</returns>
@@ -47,8 +47,8 @@ internal sealed partial class SourceAdmission
             return requires;
         }
 
-        var (reached, baseline) = Start(cancellation);
-        var scopes = await reached.ConfigureAwait(false);
+        var unresolved = UnresolvedAsync(cancellation);
+        var scopes = await ReachAsync(cancellation).ConfigureAwait(false);
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellation };
         var candidates = new Batched?[edits.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
@@ -62,7 +62,7 @@ internal sealed partial class SourceAdmission
         await SettleWideAsync(wide, requires, single, scopes, parallel).ConfigureAwait(false);
         await Parallel.ForEachAsync(single, parallel, async (i, token) =>
             requires[i] = await RejectionAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false) is not null).ConfigureAwait(false);
-        if (await baseline.ConfigureAwait(false) || Failed)
+        if (await unresolved.ConfigureAwait(false) || Failed)
         {
             Array.Fill(requires, true);
             return requires;
