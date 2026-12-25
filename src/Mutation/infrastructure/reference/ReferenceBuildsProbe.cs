@@ -28,7 +28,7 @@ public sealed partial class ReferenceBuilds
             return Unavailable(mutants, $"compiler の検査器が配置に無い: {CompilerProbes.Assembly}");
         }
 
-        using var client = CompilerProbeClient.Start(CompilerProbes.Assembly, Path.GetDirectoryName(site.Compiler)!);
+        using var client = CompilerProbeClient.Start(CompilerProbes.Assembly, site.Compiler);
         if (client is null)
         {
             return Unavailable(mutants, "compiler の検査器を起動できない");

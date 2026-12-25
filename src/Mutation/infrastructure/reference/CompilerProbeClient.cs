@@ -44,10 +44,14 @@ internal sealed class CompilerProbeClient : IDisposable
     }
 
     /// <summary>検査器の起動</summary>
+    /// <remarks>
+    /// Roslyn と、csc が読む analyzer と generator は、csc を動かした runtime 向けに作られている。csc の求める runtime が検査器自身の runtime より新しければ、csc の設定で起動する。
+    /// csc の設定は server GC を選ぶ。検査器は要求を一件ずつ処理するので、core ごとの heap を持たせない
+    /// </remarks>
     /// <param name="probe">検査器の assembly の絶対 path</param>
-    /// <param name="compilerDirectory">読み込ませる Roslyn を置いた directory</param>
+    /// <param name="compiler">記録された csc の dll の絶対 path。同じ directory の Roslyn を読み込ませる</param>
     /// <returns>起動した検査器。起動できなければ不在</returns>
-    internal static CompilerProbeClient? Start(string probe, string compilerDirectory)
+    internal static CompilerProbeClient? Start(string probe, string compiler)
     {
         var start = new ProcessStartInfo(DotnetHost.Resolve())
         {
@@ -59,10 +63,13 @@ internal sealed class CompilerProbeClient : IDisposable
             StandardOutputEncoding = Encoding.UTF8,
         };
         start.ArgumentList.Add("exec");
+        start.ArgumentList.Add("--runtimeconfig");
+        start.ArgumentList.Add(RuntimeConfigs.Newer(Path.ChangeExtension(probe, ".runtimeconfig.json"), Path.ChangeExtension(compiler, ".runtimeconfig.json")));
         start.ArgumentList.Add(probe);
-        start.ArgumentList.Add(compilerDirectory);
+        start.ArgumentList.Add(Path.GetDirectoryName(compiler)!);
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
+        start.Environment.TryAdd("DOTNET_gcServer", "0");
         RuntimeFiles.Suppress(start);
         try
         {

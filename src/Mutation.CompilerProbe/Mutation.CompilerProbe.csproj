@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- .NET 10 の runtime が無い機械でも起動する。csc が新しい runtime を求めるときは CompilerProbeClient が csc の設定で起動する -->
+    <RollForward>Major</RollForward>
     <!-- 検査器は単独の package にせず、CLI の tool package の compiler/ に入る -->
     <IsPackable>false</IsPackable>
     <!-- 常に dotnet host が assembly を開いて起動する。apphost は要らない -->

@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- .NET 10 の runtime が無く、より新しい SDK だけを入れた機械でも起動する -->
+    <RollForward>Major</RollForward>
     <!-- 変異の受入検査は全 core で Roslyn の compilation を並行に組み、確保が多い。workstation GC の単一 heap では GC が並行の作業を止める -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
-  <!-- 一つの .NET tool package。SDK と外部 service は同梱せず、導入先の .NET 10 SDK で対象を build する -->
+  <!-- 一つの .NET tool package。SDK と外部 service は同梱せず、導入先の .NET SDK(10 以降)で対象を build する -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
