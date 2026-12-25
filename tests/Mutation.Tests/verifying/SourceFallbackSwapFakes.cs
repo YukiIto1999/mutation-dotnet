@@ -60,8 +60,11 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>期限切れの後に測る、元の bytes の対照の結末</summary>
         public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
 
-        /// <summary>差し替えの前に写しを確かめる、元の bytes の最初の実行の結末</summary>
+        /// <summary>差し替えの前に写しを確かめる、写しごとの元の bytes の最初の実行の結末</summary>
         public string Displaced { get; set; } = nameof(NativeTestCompletion.Passed);
+
+        /// <summary>最初の実行が Displaced の結末になる写しの名前の末尾。空なら全ての写し</summary>
+        public string DisplacedLane { get; set; } = "";
 
         /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ空</summary>
         public List<(string Assembly, string Symbols)> Seen { get; } = [];
@@ -71,6 +74,8 @@ public sealed partial class SourceFallbackSwapFacts
 
         /// <summary>テストが自分の出力 directory の file を足し、書き換え、消したことにするか</summary>
         public bool Litters { get; set; }
+
+        private readonly HashSet<string> visited = new(StringComparer.Ordinal);
 
         public WorkerHost Host { get; } = new("dotnet", "worker.dll");
 
@@ -84,7 +89,7 @@ public sealed partial class SourceFallbackSwapFacts
             string control;
             lock (Seen)
             {
-                control = Seen.Contains(Original) ? Control : Displaced;
+                control = visited.Add(lane) ? First(lane) : Control;
                 Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : ""));
                 Lanes.Add(string.Join('\n', files));
             }
@@ -123,6 +128,9 @@ public sealed partial class SourceFallbackSwapFacts
                 _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs),
             });
         }
+
+        private string First(string lane) =>
+            lane.EndsWith(DisplacedLane, StringComparison.Ordinal) ? Displaced : nameof(NativeTestCompletion.Passed);
 
         public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
             throw new NotSupportedException();

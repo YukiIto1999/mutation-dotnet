@@ -1,3 +1,4 @@
+using System.Buffers;
 using Mutation.Domain;
 
 namespace Mutation.Application;
@@ -10,6 +11,9 @@ namespace Mutation.Application;
 /// </remarks>
 internal sealed class SwapLane
 {
+    /// <summary>内容の照合で一度に読む長さ</summary>
+    private const int ComparedBytes = 128 * 1024;
+
     /// <summary>配備済みのテスト出力の directory</summary>
     private readonly string source;
 
@@ -67,14 +71,10 @@ internal sealed class SwapLane
     /// <summary>写しを配備済みのテスト出力と同じ内容に戻し、実行の結果を消す</summary>
     public void Restore()
     {
-        if (Directory.Exists(Results))
+        Discard(Results);
+        if (Entry(Output) is { } output)
         {
-            Directory.Delete(Results, recursive: true);
-        }
-
-        foreach (var entry in new DirectoryInfo(Path.GetDirectoryName(Output)!).GetFileSystemInfos().Where(entry => entry.FullName == Output))
-        {
-            Prune(entry);
+            Prune(output);
         }
 
         foreach (var directory in directories.Keys)
@@ -82,35 +82,74 @@ internal sealed class SwapLane
             Directory.CreateDirectory(directory);
         }
 
-        foreach (var (path, (origin, _)) in files.Where(file => file.Value.State != FileState.Of(file.Key)).ToArray())
+        foreach (var (path, (origin, state)) in files.ToArray())
         {
-            Copy(origin, path);
+            // 長さを保って書き換え、更新時刻を戻すテストもあるので、状態が同じ file は内容も比べる
+            if (state != FileState.Of(path) || !SameContent(origin, path))
+            {
+                Copy(origin, path);
+            }
         }
     }
+
+    /// <summary>種類を問わない、path にあるものの除去。directory の権限が外されていても消し、link は辿らずに link だけを消す</summary>
+    /// <param name="path">消すものの絶対 path。何も無くてもよい</param>
+    public static void Discard(string path)
+    {
+        if (Entry(path) is { } entry)
+        {
+            Discard(entry);
+        }
+    }
+
+    /// <summary>種類を問わない、一つのものの除去</summary>
+    private static void Discard(FileSystemInfo entry)
+    {
+        if (entry is DirectoryInfo { LinkTarget: null } directory)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                directory.UnixFileMode |= UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            }
+
+            foreach (var inner in directory.EnumerateFileSystemInfos())
+            {
+                Discard(inner);
+            }
+        }
+
+        entry.Delete();
+    }
+
+    /// <summary>path にあるもの。指す先の無い link も見つける。何も無ければ不在</summary>
+    private static FileSystemInfo? Entry(string path) =>
+        new DirectoryInfo(Path.GetDirectoryName(path)!) is { Exists: true } parent
+            ? parent.EnumerateFileSystemInfos().FirstOrDefault(entry => entry.Name == Path.GetFileName(path))
+            : null;
 
     /// <summary>写していないものと、写したものと種類の違うものの除去。directory は中も調べる</summary>
     /// <param name="entry">写しの directory か、その中のもの</param>
     private void Prune(FileSystemInfo entry)
     {
-        var linked = entry.LinkTarget is not null;
-        if (!linked && entry is DirectoryInfo directory)
+        switch (entry)
         {
-            if (!OperatingSystem.IsWindows())
-            {
-                // テストが権限を外した directory も、中を読んで消せるようにする
-                directory.UnixFileMode = directories.TryGetValue(directory.FullName, out var mode)
-                    ? mode : directory.UnixFileMode | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-            }
+            case { LinkTarget: null } and DirectoryInfo directory when directories.TryGetValue(directory.FullName, out var mode):
+                if (!OperatingSystem.IsWindows())
+                {
+                    directory.UnixFileMode = mode;
+                }
 
-            foreach (var inner in directory.EnumerateFileSystemInfos())
-            {
-                Prune(inner);
-            }
-        }
+                foreach (var inner in directory.EnumerateFileSystemInfos())
+                {
+                    Prune(inner);
+                }
 
-        if (linked || !(entry is DirectoryInfo ? directories.ContainsKey(entry.FullName) : files.ContainsKey(entry.FullName)))
-        {
-            entry.Delete();
+                break;
+            case { LinkTarget: null } and FileInfo file when files.ContainsKey(file.FullName):
+                break;
+            default:
+                Discard(entry);
+                break;
         }
     }
 
@@ -132,10 +171,42 @@ internal sealed class SwapLane
         files[path] = (origin, FileState.Of(path));
     }
 
+    /// <summary>長さの等しい二つの file の内容が等しいか</summary>
+    private static bool SameContent(string left, string right)
+    {
+        using var a = File.OpenHandle(left, options: FileOptions.SequentialScan);
+        using var b = File.OpenHandle(right, options: FileOptions.SequentialScan);
+        var buffer = ArrayPool<byte>.Shared.Rent(2 * ComparedBytes);
+        try
+        {
+            var x = buffer.AsSpan(0, ComparedBytes);
+            var y = buffer.AsSpan(ComparedBytes, ComparedBytes);
+            for (var offset = 0L; ;)
+            {
+                var read = RandomAccess.Read(a, x, offset);
+                if (read != RandomAccess.Read(b, y, offset) || !x[..read].SequenceEqual(y[..read]))
+                {
+                    return false;
+                }
+
+                if (read == 0)
+                {
+                    return true;
+                }
+
+                offset += read;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     /// <summary>配備済みのテスト出力の path の、写しの中の絶対 path</summary>
     private string Placed(string deployed) => Path.Combine(Output, Path.GetRelativePath(source, deployed));
 
-    /// <summary>内容を読まずに、書き換えを見分ける file の状態</summary>
+    /// <summary>内容の他に、テストが見分けられる file の状態</summary>
     /// <param name="Length">長さ</param>
     /// <param name="Written">更新時刻</param>
     /// <param name="Mode">権限</param>

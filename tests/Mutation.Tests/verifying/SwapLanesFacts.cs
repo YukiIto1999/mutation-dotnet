@@ -31,7 +31,7 @@ public sealed class SwapLanesFacts : IDisposable
         await Assert.That(Directory.Exists(results)).IsFalse();
     }
 
-    /// <summary>次の走行が、強制終了した走行の写しだけを消し、使用中の写し、名前の始まりが同じ別の出力、配備は残すこと</summary>
+    /// <summary>次の走行が、強制終了した走行の占有の file に書かれた写しだけを消し、使用中の写し、名前の似た別のもの、配備は残すこと</summary>
     [Test]
     public async Task Only_lanes_of_a_run_that_died_are_swept()
     {
@@ -40,15 +40,65 @@ public sealed class SwapLanesFacts : IDisposable
         var output = await used.UseAsync(lane => Task.FromResult(lane.Output));
         var abandoned = deployed + ".mutation-0badc0de";
         Directory.CreateDirectory(Path.Combine(abandoned + "-0", "data"));
-        await File.WriteAllTextAsync(abandoned + ".lock", "");
-        var other = Directory.CreateDirectory(deployed + ".other").FullName;
+        Directory.CreateDirectory(abandoned + "-10");
+        var name = Path.GetFileName(abandoned);
+        await File.WriteAllTextAsync(abandoned + ".lock", $"{name}-0\n{name}-1\n{name}-10\n");
+        string[] kept = [Directory.CreateDirectory(deployed + ".other").FullName, Directory.CreateDirectory(abandoned + "-backup").FullName];
 
         using var next = new SwapLanes(deployed, Path.Combine(root, "next"), 1);
 
-        await Assert.That(Beside(deployed)).DoesNotContain(entry => entry.StartsWith(abandoned, StringComparison.Ordinal));
+        await Assert.That(Beside(deployed).Where(entry => entry.StartsWith(abandoned, StringComparison.Ordinal))).IsEquivalentTo([kept[1]]);
         await Assert.That(File.Exists(Path.Combine(output, "Tests.dll"))).IsTrue();
-        await Assert.That(Directory.Exists(other)).IsTrue();
+        await Assert.That(Directory.Exists(kept[0])).IsTrue();
         await Assert.That(File.Exists(Path.Combine(deployed, "Tests.dll"))).IsTrue();
+    }
+
+    /// <summary>この道具の記録でない file と、記録の名前でも写しでないものを挙げる file は、挙げられたものごと残ること</summary>
+    /// <param name="record">配備の名前に続く、隣にある file の名前</param>
+    /// <param name="named">その file が挙げる、配備の名前に続く directory の名前</param>
+    [Test]
+    [Arguments(".mutation-notes.lock", ".mutation-notes-0")]
+    [Arguments(".mutation-0BADC0DE.lock", ".mutation-0BADC0DE-0")]
+    [Arguments(".mutation-0badc0de.lock.bak", ".mutation-0badc0de-0")]
+    [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0de-backup")]
+    [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0de-")]
+    [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0df-0")]
+    [Arguments(".mutation-0badc0de.lock", ".other")]
+    public async Task Files_written_by_others_are_kept(string record, string named)
+    {
+        var deployed = Deploy();
+        var directory = Directory.CreateDirectory(deployed + named).FullName;
+        await File.WriteAllTextAsync(deployed + record, Path.GetFileName(directory));
+
+        new SwapLanes(deployed, Path.Combine(root, "results"), 1).Dispose();
+
+        await Assert.That(Beside(deployed)).IsEquivalentTo([directory, deployed + record]);
+    }
+
+    /// <summary>消せない写しは占有の file とともに残り、消せるようになった後の走行が消すこと</summary>
+    [Test]
+    public async Task Lanes_that_cannot_be_removed_are_left_to_the_next_run()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var deployed = Deploy();
+        var beside = Path.GetDirectoryName(deployed)!;
+        var writable = File.GetUnixFileMode(beside);
+        using (new SwapLanes(deployed, Path.Combine(root, "results"), 1))
+        {
+            // 親に書けない間は、写しの directory そのものを消せない
+            File.SetUnixFileMode(beside, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        File.SetUnixFileMode(beside, writable);
+        await Assert.That(Beside(deployed)).Count().IsEqualTo(2);
+
+        new SwapLanes(deployed, Path.Combine(root, "next"), 1).Dispose();
+
+        await Assert.That(Beside(deployed)).IsEmpty();
     }
 
     /// <summary>一時 directory の除去</summary>

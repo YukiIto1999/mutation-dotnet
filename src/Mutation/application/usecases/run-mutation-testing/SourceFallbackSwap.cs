@@ -6,7 +6,7 @@ namespace Mutation.Application;
 
 /// <summary>配備済みのテスト出力の、変異で変わる assembly を、compiler の検査器が書いた assembly に差し替えて全テストを実行する経路</summary>
 /// <remarks>
-/// 差し替えてよいのは、変異で変わる全ての assembly を検査器が元の build と同じ仕方で書け、配備の隣の写しで元の全テストが成功する場合に限る。
+/// 差し替えてよいのは、変異で変わる全ての assembly を検査器が元の build と同じ仕方で書け、配備の隣の全ての写しで元の全テストが同時に成功する場合に限る。
 /// テスト出力は lane ごとに一度だけ写し、実行のたびに元の内容へ戻す。lane の数は strict の同時検査数で、テストの実行だけが並ぶ
 /// </remarks>
 internal static partial class SourceFallback
@@ -76,7 +76,8 @@ internal static partial class SourceFallback
 
         using (lanes)
         {
-            if (await lanes.UseAsync(lane => DisplacedAsync(context, lane)).ConfigureAwait(false) is { } displaced)
+            var displacements = await lanes.EachAsync(lane => DisplacedAsync(context, lane)).ConfigureAwait(false);
+            if (displacements.FirstOrDefault(displacement => displacement is not null) is { } displaced)
             {
                 return (results, displaced);
             }
@@ -99,7 +100,10 @@ internal static partial class SourceFallback
     }
 
     /// <summary>元の内容のままの写しで元の全テストが成功しない理由。成功するか、取り消されたら不在</summary>
-    /// <remarks>写しは末端の directory の名前が配備と違う。名前に依るテストは変異が無くても写しで失敗し、確かめずに差し替えると全ての変異の検出に見える</remarks>
+    /// <remarks>
+    /// 写しは末端の directory の名前が配備とも他の写しとも違い、変異の実行は写しの数だけ並ぶ。名前に依るテストと、固定の port などを同時の実行と取り合うテストは変異が無くても失敗し、確かめずに差し替えると変異の検出に見える。
+    /// 変異の実行と同じだけ並べて、全ての写しで確かめる
+    /// </remarks>
     private static async Task<string?> DisplacedAsync(SwapContext context, SwapLane lane)
     {
         var limitMs = TimeoutJudgement.ControlCeiling(context.BudgetMs);

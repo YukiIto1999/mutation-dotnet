@@ -104,6 +104,26 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Beside).IsEmpty();
     }
 
+    /// <summary>元の全テストが成功しない写しが一つでもあれば、その写しで走る変異だけを検出と数えないよう、差し替えで判定しないこと</summary>
+    /// <param name="lane">元の全テストが失敗する写しの名前の末尾</param>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    [Arguments("-0")]
+    [Arguments("-1")]
+    public async Task One_copy_whose_original_tests_fail_judges_nothing(string lane)
+    {
+        using var stage = new Stage(("kill", null), ("survive", null)) { Lanes = 2 };
+        stage.Runs.Displaced = nameof(NativeTestCompletion.TestsFailed);
+        stage.Runs.DisplacedLane = lane;
+
+        await stage.CompleteAsync();
+
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original, Runs.Original]);
+        await Assert.That(stage.Workspaces.Prepared).IsEqualTo(1);
+        await Assert.That(stage.Routed!.Swapped).IsEqualTo(0);
+        await Assert.That(stage.Beside).IsEmpty();
+    }
+
     /// <summary>期限を超えた変異は、元の bytes に戻した同じ lane の対照の所要時間から予算を作り直して再実行し、また超えたときだけ期限切れとすること</summary>
     /// <param name="assembly">検査器が書く変異の assembly の中身</param>
     /// <returns>判定を待つ非同期検査</returns>
@@ -189,6 +209,9 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>検査器が作り直した利用側の assembly の中身。利用側が変わらなければ不在</summary>
         public string? Consumer { get; init; }
 
+        /// <summary>strict の同時検査数</summary>
+        public int Lanes { get; init; } = 1;
+
         /// <summary>build と検査器の代役</summary>
         public ProbingBuilds Builds { get; }
 
@@ -210,7 +233,7 @@ public sealed partial class SourceFallbackSwapFacts
             var tests = new[] { new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, true, TestId) };
             var baseline = new BaselineProfile(tests, new TestRoster([TestId], [(long)BatchMs]),
                 new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), BatchMs);
-            var execution = new ExecutionSettings(1, false, false, false);
+            var execution = new ExecutionSettings(1, false, false, false) { StrictConcurrency = Lanes };
             var projects = new TargetProjects(Path.Combine(root, "Target.csproj"), Path.Combine(root, "Tests.csproj"), "Debug");
             var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, Path.Combine(root, "out"), false);
             var session = new PipelineSession(request, new RunLayout(Path.Combine(root, "out"), request.Selection), new WorkerHost("dotnet", "worker.dll"),

@@ -14,6 +14,7 @@ public sealed class SwapLaneFacts : IDisposable
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(Change.FileRewritten)]
+    [Arguments(Change.FileRewrittenKeepingTime)]
     [Arguments(Change.FileBecameDirectory)]
     [Arguments(Change.DirectoryBecameFile)]
     [Arguments(Change.DirectoryBecameLinkOutside)]
@@ -58,6 +59,48 @@ public sealed class SwapLaneFacts : IDisposable
         await Assert.That(File.GetUnixFileMode(data)).IsEqualTo(File.GetUnixFileMode(Path.Combine(deployed, "data")));
     }
 
+    /// <summary>テストが実行の結果の directory をどう変えても、復元で消え、link の先は残ること</summary>
+    /// <param name="left">実行が結果の directory の場所に残したもの</param>
+    [Test]
+    [Arguments("directory")]
+    [Arguments("file")]
+    [Arguments("link")]
+    [Arguments("dangling")]
+    [Arguments("locked")]
+    public async Task Results_of_a_run_are_removed_whatever_they_became(string left)
+    {
+        var results = Path.Combine(root, "results");
+        var lane = new SwapLane(Deploy(), Path.Combine(root, "lane"), results);
+        var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(outside, "input.txt"), "kept");
+        switch (left)
+        {
+            case "file":
+                await File.WriteAllTextAsync(results, "file");
+                break;
+            case "link":
+                Directory.CreateSymbolicLink(results, outside);
+                break;
+            case "dangling":
+                File.CreateSymbolicLink(results, Path.Combine(root, "missing"));
+                break;
+            default:
+                var inner = Directory.CreateDirectory(Path.Combine(results, "inner")).FullName;
+                await File.WriteAllTextAsync(Path.Combine(inner, "run.log"), "ran");
+                if (left == "locked" && !OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(inner, UnixFileMode.None);
+                }
+
+                break;
+        }
+
+        lane.Restore();
+
+        await Assert.That(new DirectoryInfo(root).EnumerateFileSystemInfos().Select(entry => entry.Name)).DoesNotContain("results");
+        await Assert.That(Tree(outside)).IsEqualTo("input.txt=kept");
+    }
+
     /// <summary>pdb は build が assembly の隣に配備した場所でだけ置き換わり、復元で両方が元に戻ること</summary>
     [Test]
     public async Task Symbols_replace_only_those_the_build_deployed()
@@ -81,6 +124,9 @@ public sealed class SwapLaneFacts : IDisposable
     {
         /// <summary>同じ長さの別の内容で file を書き換えた</summary>
         FileRewritten,
+
+        /// <summary>同じ長さの別の内容で file を書き換え、更新時刻を元に戻した</summary>
+        FileRewrittenKeepingTime,
 
         /// <summary>file を消し、同じ名前の directory を作った</summary>
         FileBecameDirectory,
@@ -131,6 +177,11 @@ public sealed class SwapLaneFacts : IDisposable
         {
             case Change.FileRewritten:
                 File.WriteAllText(file, "TARGET");
+                break;
+            case Change.FileRewrittenKeepingTime:
+                var written = File.GetLastWriteTimeUtc(file);
+                File.WriteAllText(file, "TARGET");
+                File.SetLastWriteTimeUtc(file, written);
                 break;
             case Change.FileBecameDirectory:
                 File.Delete(file);
