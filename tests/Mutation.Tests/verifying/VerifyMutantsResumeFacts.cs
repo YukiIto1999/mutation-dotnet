@@ -215,7 +215,7 @@ public sealed partial class VerifyMutantsResumeFacts
         ) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, IReadOnlyList<string> ids, double budgetMs, CancellationToken cancellation) =>
+        public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation) =>
             throw new NotSupportedException();
 
         /// <inheritdoc />

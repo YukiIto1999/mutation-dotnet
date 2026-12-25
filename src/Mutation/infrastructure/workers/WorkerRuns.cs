@@ -116,11 +116,11 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     }
 
     /// <inheritdoc />
-    public async Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, IReadOnlyList<string> ids, double budgetMs, CancellationToken cancellation)
+    public async Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation)
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         var original = WithPipes(launch, pipes) with { Original = true, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
-        return await BaselineExecution.RunSuiteAsync(original, ids, RunDeadlines.Standard.For(budgetMs), cancellation).ConfigureAwait(false);
+        return await BaselineExecution.RunSuiteAsync(original, RunDeadlines.Standard.For(budgetMs), cancellation).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

@@ -45,22 +45,43 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>元の bytes の対照が成功したときの所要</summary>
         public double ControlMs { get; set; } = Stage.BatchMs;
 
+        /// <summary>元の bytes の対照が、元の名簿と違うテストだけを走らせて成功したことにする結末の名前</summary>
+        public const string OtherRoster = nameof(OtherRoster);
+
         /// <summary>元の bytes の対照の結末</summary>
         public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
 
         /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ不在</summary>
         public List<(string Assembly, string? Symbols)> Seen { get; } = [];
 
+        /// <summary>実行ごとの、始まる前の lane の全 file の相対 path と中身</summary>
+        public List<string> Lanes { get; } = [];
+
+        /// <summary>テストが自分の出力 directory の file を足し、書き換え、消したことにするか</summary>
+        public bool Litters { get; set; }
+
         public WorkerHost Host { get; } = new("dotnet", "worker.dll");
 
-        public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, IReadOnlyList<string> ids, double budgetMs, CancellationToken cancellation)
+        public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation)
         {
             var lane = Path.GetDirectoryName(launch.TestAssemblyPath)!;
             var assembly = File.ReadAllText(Path.Combine(lane, "Target.dll"));
             var pdb = Path.Combine(lane, "Target.pdb");
+            var files = Directory.GetFiles(lane, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                .Select(file => $"{Path.GetRelativePath(lane, file).Replace('\\', '/')}={File.ReadAllText(file)}");
             lock (Seen)
             {
                 Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : null));
+                Lanes.Add(string.Join('\n', files));
+            }
+
+            if (Litters)
+            {
+                File.AppendAllText(Path.Combine(lane, "Tests.dll"), "-changed");
+                Directory.Delete(Path.Combine(lane, "data"), recursive: true);
+                Directory.CreateDirectory(Path.Combine(lane, "cache", "deep"));
+                File.WriteAllText(Path.Combine(lane, "cache", "deep", "entry.bin"), "cached");
+                File.WriteAllText(Path.Combine(lane, "run.log"), "ran");
             }
 
             static NativeTestRun Ran(NativeTestCompletion completion, NativeTestOutcome outcome, double elapsed) =>
@@ -76,6 +97,10 @@ public sealed partial class SourceFallbackSwapFacts
                 (_, nameof(NativeTestCompletion.Cancelled)) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
                 (_, nameof(NativeTestCompletion.Abnormal)) => Unfinished(new NativeTestCompletion.Abnormal("host が落ちた"), Stage.BatchMs),
                 (_, nameof(NativeTestCompletion.TestsFailed)) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
+                (_, OtherRoster) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs) with
+                {
+                    Results = [new NativeTestResult("other", "Calc.Other", NativeTestOutcome.Passed, "Passed")],
+                },
                 _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs),
             });
         }
@@ -99,7 +124,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         public string WriteProbe(string outputDirectory, Mutant mutant, string detail) => throw new NotSupportedException();
 
-        public string WriteSwap(string outputDirectory, Mutant mutant, CompiledAssembly assembly, NativeTestRun run, ReferenceVerdict verdict) =>
+        public string WriteSwap(string outputDirectory, Mutant mutant, IReadOnlyList<CompiledAssembly> assemblies, NativeTestRun run, ReferenceVerdict verdict) =>
             Path.Combine(outputDirectory, "result.json");
     }
 

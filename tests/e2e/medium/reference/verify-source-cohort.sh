@@ -24,9 +24,11 @@ cat > "$fixture/Directory.Build.targets" <<'EOF'
   </Target>
 </Project>
 EOF
+# csc の後に中間 assembly を受け取る task がある対象は、assembly を差し替えずに増分 build で判定する
 cat > "$fixture/Target/Target.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup>
+  <Target Name="StampAssembly" AfterTargets="CoreCompile"><Exec Command="echo @(IntermediateAssembly->'%(FullPath)')" /></Target>
 </Project>
 EOF
 # 定数の初期化子は schemata が注入できず、三件とも単体ソースで判定する
@@ -105,13 +107,12 @@ run() {
     --mode "$mode" --mutate Values.cs --operators BinaryOperatorMutator --output "$out/run" \
     >"$out/stdout" 2>"$out/stderr" || status=$?
   echo "$status" >"$out/exit"
-  # 再編成で増えた行は判定できず Pending に残るので終了は 3
-  [[ $status == 3 ]] || { tail -n 40 -- "$out/"{stdout,stderr}; echo "$mode: expected 3, got $status" >&2; return 1; }
+  [[ $status == 0 ]] || { tail -n 40 -- "$out/"{stdout,stderr}; echo "$mode: expected 0, got $status" >&2; return 1; }
   grep -E '/mutation-reference-[^/]+/workspace/Tests$' "$out/builds.log" >"$out/reference-builds" || true
   grep -E '/mutation-reference-[^/]+/workspace/Tests/bin/' "$out/tests.log" >"$out/reference-tests" || true
 }
 
-# 判定の共通の検査: 既知の検出・未検出・名簿の変化。前の実行の状態で検出しない
+# 判定の共通の検査: 既知の検出・未検出と、行を増やすだけの変異の未検出。前の実行の状態で検出しない
 check_verdicts() {
   local report=$1
   jq -e '
@@ -120,14 +121,14 @@ check_verdicts() {
     ($mutants | map(select(.original == "9 + 1")) | length == 1 and .[0].status == "Killed" and
       (.[0].killedBy[0] as $id | $tests | any(.id == $id and (.name | endswith("UsesLimit"))))) and
     ($mutants | map(select(.original == "5 + 1")) | length == 1 and .[0].status == "Survived") and
-    ($mutants | map(select(.original == "3 - 1")) | length == 1 and .[0].status == "Pending") and
+    ($mutants | map(select(.original == "3 - 1")) | length == 1 and .[0].status == "Survived") and
     ($mutants | all(.sourceEvidence != null)) and
     ([$mutants[] | select(.status == "Killed") | .killedBy[] as $id | $tests[] | select(.id == $id) | .name]
       | all(endswith("StartsFromCleanOutput") | not))
   ' "$report" >/dev/null
   local rows
   rows=$(jq -er '[.files[].mutants[] | select(.original == "3 - 1")][0].sourceEvidence' "$report")
-  jq -e '.verdict.reason == "roster-mismatch"' "$(dirname "$report")/$rows" >/dev/null
+  jq -e '[.baseline, .mutant | .results | map(select(.name | contains("AcceptsRow"))) | length] == [2, 4]' "$(dirname "$report")/$rows" >/dev/null
 }
 
 # 各変異の判定記録が参照する元のテストの native 実行の起動の、重複を除いた一覧

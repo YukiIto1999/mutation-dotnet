@@ -20,11 +20,11 @@ internal static partial class SourceFallback
     /// <returns>単体検査を合流した対象結果</returns>
     private static async Task<TargetResult> JoinAsync(
         ReplayReference? engine, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact, Mutant[] candidates,
-        IReadOnlyDictionary<MutantId, CompilerBranch> probed, IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped,
+        IReadOnlyDictionary<MutantId, ProbeOutcome> probed, IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped,
         string batch, Stopwatch total)
     {
         var join = new SourceJoin(session, fast);
-        var rebuilding = candidates.Where(mutant => probed.GetValueOrDefault(mutant.Id) is not CompilerBranch.Rejected && !swapped.ContainsKey(mutant.Id)).ToArray();
+        var rebuilding = candidates.Where(mutant => probed.GetValueOrDefault(mutant.Id) is not ProbeOutcome.Rejected && !swapped.ContainsKey(mutant.Id)).ToArray();
         var progress = new StageProgress(session, rebuilding.Length, (done, all) => new RunProgress.SourceRebuilt(done, all));
         using var shared = Share(engine, session, target, rebuilding, batch, fast.Tests);
         foreach (var mutant in candidates)
@@ -35,7 +35,7 @@ internal static partial class SourceFallback
                 join.Observed(mutant.Id, swap.Verdict, swap.Report, swap.Row, "差し替えた assembly で全テストの完了を観測できない");
                 join.Timings.Add(new MutantTiming(mutant.Id, 0, swap.Row?.Planned.Count ?? 0, true));
             }
-            else if (probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Rejected rejected)
+            else if (probed.GetValueOrDefault(mutant.Id) is ProbeOutcome.Rejected rejected)
             {
                 join.Verdicts[mutant.Id] = new MutantVerdict.CompileError(rejected.Detail);
                 join.Reports[mutant.Id] = Relative(session, engine!.WriteProbe(Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture)).Output, mutant, rejected));
@@ -60,8 +60,8 @@ internal static partial class SourceFallback
             MutantTimings = join.Timings, Timings = fast.Timings with { TestingMs = fast.Timings.TestingMs + total.Elapsed.TotalMilliseconds },
             SourceMutantIds = join.SourceIds,
             ProbeMutantIds = join.ProbeIds,
-            ProbeUnavailable = probed.Where(pair => pair.Value is CompilerBranch.Unavailable)
-                .ToDictionary(pair => pair.Key, pair => ((CompilerBranch.Unavailable)pair.Value).Reason),
+            ProbeUnavailable = probed.Where(pair => pair.Value is ProbeOutcome.Unavailable)
+                .ToDictionary(pair => pair.Key, pair => ((ProbeOutcome.Unavailable)pair.Value).Reason),
             SourceEvidence = join.Reports,
         };
     }

@@ -117,11 +117,13 @@ README の制約事項に加えて、source から確かめられるものを置
 ## 判定と継承
 
 - 一括 emit に失敗しても、そのことだけでは `CompileError` にしない。
-  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、csc と同じ analyzer と抑止器と診断の重さで抑止されない Error が出たものを、作業領域も build も作らずに `CompileError` にする。検査器が受け入れた候補のうち参照用の形が元と同じものは、検査器が書いた assembly を配備済みのテスト出力へ差し替えてテストし、それ以外と検査器を使えない候補は、利用側を含む通常のビルドで確かめる。
+  `SourceFallback` は候補を一件ずつソースに適用する。まず元の build の csc と同じ Roslyn を読み込んだ検査器が、記録された引数の compilation に編集を当てて source generator をかけ直し、csc と同じ analyzer と抑止器と診断の重さで抑止されない Error が出たものを、作業領域も build も作らずに `CompileError` にする。検査器が受け入れた候補は、編集で変わる assembly を利用側も含めて検査器が全て書ければ、それを配備済みのテスト出力へ差し替えてテストし、書けない候補と検査器を使えない候補は、利用側を含む通常のビルドで確かめる。
   検査器は csc と同じ analyzer と抑止器を走らせるが、Error を探す範囲は候補の振り分けと同じく編集の及ぶ範囲に絞る (compilation の終わりと symbol の終わりの診断、未使用の宣言の警告は識別子を消す編集で compilation 全体を調べる)。analyzer が実行ごとに異なる診断を出す場合や、範囲の外の文書の analyzer の診断を編集が変える場合は、通常のビルドと結果が変わり得る。source generator が csc の process と検査器の process で異なる source を生成する場合 (環境変数や時刻に依存する場合など) は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerProbes.cs` と `src/Mutation.CompilerProbe/` である。
-  compiler の検査器は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば検査器に任せないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerBranches.cs` である。
-  配備済みのテスト出力の assembly の差し替えは、csc の後に obj の assembly の path を記録に残さずに書き換える処理 (評価時の property 関数や、引数に path を持たない独自の task) を見逃す。所在は `Mutation/infrastructure/reference/ReferenceBuildsRewrite.cs` である。
+  compiler の検査器は、csc より前に対象のソースの内容を読む MSBuild の処理がないことを前提にする。binlog の target の実行の記録がソースの file 名に触れていれば検査器に任せないが、評価時の property 関数など、記録に file 名を残さずにソースを読む処理は見逃す。また analyzer や generator が実行ごとに異なる診断を出す場合は、通常のビルドと結果が変わり得る。所在は `Mutation/infrastructure/reference/CompilerSites.cs` である。
+  配備済みのテスト出力の assembly の差し替えは、csc の後に obj の assembly の path を記録に残さずに書き換える処理 (評価時の property 関数や、引数に path を持たない独自の task) を見逃す。所在は `Mutation/infrastructure/reference/AssemblyRewrites.cs` である。
+  利用側も作り直す編集では、csc 以外の task が対象や利用側の assembly から作る file (serializer の事前生成や、assembly を読む code の生成など) は元のまま残る。csc の記録が無い利用側は、テストの project から `ProjectReference` を辿るか、配備済みの assembly の metadata の参照から見つける。対象の assembly を `Reference` で直接参照し、対象の定数を写しただけで metadata に参照を残さない F# や VB の project は見つけられず、元の assembly のままテストする。所在は `Mutation/infrastructure/reference/CompilerDependents.cs` と `Mutation.CompilerProbe/probing/ProbeDeployment.cs` である。
   検査器は csc が generator の生成した text の checksum の算法を `/checksumalgorithm` で上書きする設定を、Roslyn の内部の設定 `GeneratorDriverOptions.ChecksumAlgorithm` で倣う。読み込んだ Roslyn がこの設定の名前を変えると、generator の生成した text を持つ対象では元の出力を再現できず、単体の source の候補はすべて増分 build に回る。所在は `Mutation.CompilerProbe/probing/ProbeSessionOpen.cs` である。
+  `--exclude-test-trait` を指定した走行の増分 build は、除かなかった元のテストを識別子で選んで走らせる。変異が識別子を変えるか行を減らせば `Pending` にし、変異が増やした行は走らせないので、その行だけが検出する変異を見逃す。差し替えで判定する変異は trait で選び直すので当たらない。
   単体ソースの元版のビルドとテストは、`strict` でも対象ごとに一度だけ行い、候補の間で共有する。
   作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。
 - 変異の build の失敗を `CompileError` にする根拠は binlog の task、位置、元の build の csc 引数に限る。

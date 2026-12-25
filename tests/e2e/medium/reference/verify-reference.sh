@@ -31,9 +31,11 @@ cat > "$fixture/Inputs/Target.props" <<'EOF'
 </Project>
 EOF
 printf '%s\n' 'public static class Operands { public const int StartingValue = 9; }' > "$fixture/Inputs/Operands.cs"
+# csc の後に中間 assembly を受け取る task があるので、run の const の編集も assembly を差し替えずに増分 build で判定する
 cat > "$fixture/Target/Target.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../Inputs/Target.props" />
+  <Target Name="StampAssembly" AfterTargets="CoreCompile"><Exec Command="echo @(IntermediateAssembly->'%(FullPath)')" /></Target>
 </Project>
 EOF
 cat > "$fixture/Target/Functions.cs" <<'EOF'

@@ -13,7 +13,7 @@ internal static class ProbeLoop
     /// <returns>終了コード</returns>
     internal static async Task<int> RunAsync(TextReader input, TextWriter output, CancellationToken cancellation)
     {
-        ProbeSession? session = null;
+        ProbeBuild? build = null;
         while (await input.ReadLineAsync(cancellation).ConfigureAwait(false) is { } line)
         {
             ProbeResponse response;
@@ -21,7 +21,7 @@ internal static class ProbeLoop
             {
                 var request = JsonSerializer.Deserialize<ProbeRequest>(line, CompilerProbeContract.Json)
                     ?? throw new JsonException("空の要求");
-                (session, response) = await AnswerAsync(session, request, cancellation).ConfigureAwait(false);
+                (build, response) = await AnswerAsync(build, request, cancellation).ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is not OutOfMemoryException and not OperationCanceledException)
             {
@@ -34,21 +34,18 @@ internal static class ProbeLoop
         return 0;
     }
 
-    /// <summary>一つの要求への応答と、開いた後の compilation</summary>
-    private static async Task<(ProbeSession? Session, ProbeResponse Response)> AnswerAsync(ProbeSession? session, ProbeRequest request, CancellationToken cancellation)
+    /// <summary>一つの要求への応答と、開いた後の build</summary>
+    private static async Task<(ProbeBuild? Build, ProbeResponse Response)> AnswerAsync(ProbeBuild? build, ProbeRequest request, CancellationToken cancellation)
     {
         if (request.Edit is { } edit)
         {
-            return session is null
+            return build is null
                 ? (null, new ProbeResponse("compilation を開く前に編集を調べる要求が来た"))
-                : (session, await session.CheckAsync(edit, request.Emit, cancellation).ConfigureAwait(false));
+                : (build, await build.CheckAsync(edit, request.Emit, cancellation).ConfigureAwait(false));
         }
 
-        if (session is not null || request.Directory is not { } directory || request.Arguments is not { } arguments)
-        {
-            return (session, new ProbeResponse("compilation を開く要求は最初の一度だけで、作業 directory と引数を伴う"));
-        }
-
-        return await ProbeSession.OpenAsync(directory, arguments, cancellation).ConfigureAwait(false);
+        return build is null
+            ? await ProbeBuild.OpenAsync(request, cancellation).ConfigureAwait(false)
+            : (build, new ProbeResponse("compilation を開く要求は最初の一度だけ"));
     }
 }

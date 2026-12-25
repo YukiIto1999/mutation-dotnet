@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 元と単体ビルドのテスト数が同じでも別のテストなら生存にしない
+# 単体ビルドの元のテストが配備済みの元のテストと別なら判定せず、一致すれば検出したテストを元の UID で報告する
+# 対象は csc の後に中間 assembly を受け取る task を持つので、assembly を差し替えずに単体ビルドで判定する
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
@@ -12,6 +13,9 @@ printf 'bin/\nobj/\n' > "$input/.gitignore"
 base="$repo/tests/e2e/medium/frameworks"
 for p in Frameworks.Target Frameworks.Tunit.Tests; do mkdir "$input/$p"; cp "$base/$p/$p.csproj" "$input/$p/"; done
 cp "$base/Directory.Build.props" "$input/"
+stamp='<Target Name="StampAssembly" AfterTargets="CoreCompile"><Exec Command="echo @(IntermediateAssembly)" \/><\/Target>'
+sed "s/<\/Project>/$stamp<\/Project>/" "$base/Frameworks.Target/Frameworks.Target.csproj" > "$input/Frameworks.Target/Frameworks.Target.csproj"
+grep -q StampAssembly "$input/Frameworks.Target/Frameworks.Target.csproj"
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project><PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory).git')"><DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants></PropertyGroup></Project>
 XML
@@ -70,7 +74,7 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]|select(.engine=="s
 jq -e '[.baseline.results[].name]==["RequiresLimit"] and [.mutant.results[]|select(.outcome=="Failed")|.testId]==[.baseline.results[].testId]' "$(dirname "$report")/$row" >/dev/null
 printf '%s\n' 'ok: equally large but different native and worker rosters stayed pending; matching roster identified the killer'
 
-# 元からある UID の失敗があっても変異側で別のテストが増えた走行は同一名簿の検出行列にならない
+# 変異側で別のテストが増えても、元からある UID の失敗を検出とし、元の名簿の行列は完了する
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project>
   <PropertyGroup>
@@ -87,14 +91,14 @@ public class Extra
 }
 #endif
 CS
-run expanded 3
+run expanded 0
 report="$out/expanded/run/reports/mutation-report.json"
 row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|
-  select(.status=="Pending" and (.matrixComplete!=true) and .killedBy==[])|.sourceEvidence' "$report")
-jq -e '.verdict.reason=="roster-mismatch" and [.baseline.results[].name]==["RequiresLimit"] and
+  select(.status=="Killed" and .matrixComplete and (.killedBy|length)==1)|.sourceEvidence' "$report")
+jq -e '[.verdict.killedBy[].name]==["RequiresLimit"] and [.baseline.results[].name]==["RequiresLimit"] and
   (.baseline.results[0].testId as $original | [.mutant.results[]|select(.outcome=="Failed")|.testId]==[$original]) and
   [.mutant.results[]|select(.outcome=="Passed")|.name]==["AdditionalCase"]' "$(dirname "$report")/$row" >/dev/null
-printf '%s\n' 'ok: a known failure with an additional native test did not establish a complete kill'
+printf '%s\n' 'ok: a known failure killed the mutant although the mutant added a passing test'
 
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project />

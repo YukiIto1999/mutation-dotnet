@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Mutation/infrastructure/reference/probe/*.cs" LinkBase="protocol" />
+    <Compile Include="../Mutation/infrastructure/roslyn/CompilerInputs.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorOptions.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorExecution.cs" LinkBase="roslyn" />
     <!-- analyzer の読み込みと拒否の検査は、CLI の候補の振り分けと同じ実装を使う -->

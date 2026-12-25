@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -35,62 +36,78 @@ internal sealed partial class ProbeSession(
     private readonly Dictionary<string, SourceText> generated = original.SyntaxTrees.Where(tree => !sources.ContainsSyntaxTree(tree))
         .ToDictionary(tree => tree.FilePath, tree => tree.GetText(), StringComparer.Ordinal);
 
-    /// <summary>一か所の編集を当てた compilation の error と、受け入れたときの出力</summary>
-    /// <param name="edit">文書と置き換え</param>
-    /// <param name="emit">受け入れたときに出力を書く directory。書かなければ不在</param>
+    /// <summary>参照を差し替え、編集を当てた compilation の検査</summary>
+    /// <param name="edit">文書と置き換え。この compilation の source を編集しなければ不在</param>
+    /// <param name="references">参照の絶対 path から、差し替える assembly の内容への対応</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>抑止されない error と調べた範囲と出力。調べられなければ理由</returns>
-    internal async Task<ProbeResponse> CheckAsync(ProbeEdit edit, string? emit, CancellationToken cancellation)
+    /// <returns>受け入れた compilation か、build を失敗させる診断か、調べられない理由</returns>
+    internal async Task<ProbeRevision> ReviseAsync(ProbeEdit? edit, IReadOnlyDictionary<string, ImmutableArray<byte>> references, CancellationToken cancellation)
     {
+        var revised = references.Count == 0 ? sources
+            : sources.WithReferences(sources.ExternalReferences.Select(reference => Replaced(reference, references)));
+        if (edit is null)
+        {
+            return await JudgeAsync(revised, null, cancellation).ConfigureAwait(false);
+        }
+
         if (!documents.TryGetValue(Path.GetFullPath(edit.Document), out var document))
         {
-            return new ProbeResponse("編集した文書が csc の source に無い");
+            return ProbeRevision.Undecided("編集した文書が csc の source に無い");
         }
 
         if (!string.Equals(document.Sha256, edit.DocumentSha256, StringComparison.OrdinalIgnoreCase))
         {
-            return new ProbeResponse("文書の内容が、変異を作ったときと違う");
+            return ProbeRevision.Undecided("文書の内容が、変異を作ったときと違う");
         }
 
         var text = await document.Tree.GetTextAsync(cancellation).ConfigureAwait(false);
         if (edit.Start < 0 || edit.Length < 0 || edit.Start > text.Length - edit.Length)
         {
-            return new ProbeResponse("編集の範囲が文書の外にある");
+            return ProbeRevision.Undecided("編集の範囲が文書の外にある");
         }
 
         var editedTree = document.Tree.WithChangedText(text.WithChanges(new TextChange(new TextSpan(edit.Start, edit.Length), edit.Text)));
-        var (_, edited, failure) = Generate(driver, sources.ReplaceSyntaxTree(document.Tree, editedTree));
+        return await JudgeAsync(revised.ReplaceSyntaxTree(document.Tree, editedTree), references.Count == 0 ? (document.Tree, editedTree) : null, cancellation)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>検査が受け入れた compilation の出力の書き出し</summary>
+    /// <param name="compilation">受け入れた compilation</param>
+    /// <param name="directory">出力を書く directory</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>書いた出力か、書けない理由</returns>
+    internal (ProbeWritten? Written, string? Failure) Write(CSharpCompilation compilation, string directory, CancellationToken cancellation) =>
+        emitter is null ? (null, fidelity) : emitter.Write(compilation, directory, cancellation);
+
+    /// <summary>generator をかけ直した compilation の検査</summary>
+    /// <param name="revised">参照と source を変えた、手書きの source だけの compilation</param>
+    /// <param name="edited">一つの文書だけが違うときの、元の木と編集後の木。参照も変えたなら不在で、compilation 全体を調べる</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    private async Task<ProbeRevision> JudgeAsync(CSharpCompilation revised, (SyntaxTree Before, SyntaxTree After)? edited, CancellationToken cancellation)
+    {
+        var (_, compilation, failure) = Generate(driver, revised);
         if (failure is not null)
         {
-            return new ProbeResponse(failure);
+            return ProbeRevision.Undecided(failure);
         }
 
-        var scoped = SameGenerated(edited, editedTree, cancellation);
+        var scoped = edited is { } trees && SameGenerated(compilation, trees.After, cancellation);
         var verdict = scoped
-            ? await admission.JudgeAsync(document.Tree, editedTree, cancellation).ConfigureAwait(false)
-            : await admission.JudgeWholeAsync(edited, cancellation).ConfigureAwait(false);
-        var scope = scoped ? "edit" : "compilation";
-        switch (verdict)
+            ? await admission.JudgeAsync(edited!.Value.Before, edited.Value.After, cancellation).ConfigureAwait(false)
+            : await admission.JudgeWholeAsync(compilation, cancellation).ConfigureAwait(false);
+        return verdict switch
         {
-            case AdmissionVerdict.Undecided undecided:
-                return new ProbeResponse(undecided.Reason);
-            case AdmissionVerdict.Rejected rejected:
-                return new ProbeResponse(null, Errors: [Project(rejected.Diagnostic)], Scope: scope);
-        }
-
-        if (emit is null)
-        {
-            return new ProbeResponse(null, Errors: [], Scope: scope);
-        }
-
-        if (emitter is null)
-        {
-            return new ProbeResponse(null, Errors: [], Scope: scope, EmitFailure: fidelity);
-        }
-
-        var (emission, emitFailure) = emitter.Write(edited, emit, cancellation);
-        return new ProbeResponse(null, Errors: [], Scope: scope, Emission: emission, EmitFailure: emitFailure);
+            AdmissionVerdict.Undecided undecided => ProbeRevision.Undecided(undecided.Reason),
+            AdmissionVerdict.Rejected rejected => new ProbeRevision(null, null, Project(rejected.Diagnostic), scoped),
+            _ => new ProbeRevision(compilation, null, null, scoped),
+        };
     }
+
+    /// <summary>差し替える内容があれば、同じ path と設定で内容だけを替えた参照</summary>
+    private static MetadataReference Replaced(MetadataReference reference, IReadOnlyDictionary<string, ImmutableArray<byte>> images) =>
+        reference is PortableExecutableReference { FilePath: { } path } && images.TryGetValue(path, out var image)
+            ? MetadataReference.CreateFromImage(image, reference.Properties, filePath: path)
+            : reference;
 
     /// <summary>応答の書式への写像</summary>
     /// <param name="diagnostic">build を失敗させる診断</param>
@@ -144,3 +161,16 @@ internal sealed partial class ProbeSession(
 /// <param name="Tree">読み込んだ構文木</param>
 /// <param name="Sha256">読み込んだ byte 列の SHA-256 の 16 進小文字</param>
 internal sealed record ProbeDocument(SyntaxTree Tree, string Sha256);
+
+/// <summary>入力を変えた compilation の検査の結果</summary>
+/// <param name="Compilation">受け入れた、generator の出力を加えた compilation。受け入れなければ不在</param>
+/// <param name="Failure">調べられなかった理由。調べられれば不在</param>
+/// <param name="Rejection">build を失敗させる診断。無ければ不在</param>
+/// <param name="Scoped">編集の及ぶ範囲だけを調べたか</param>
+internal sealed record ProbeRevision(CSharpCompilation? Compilation, string? Failure, ProbeDiagnostic? Rejection, bool Scoped)
+{
+    /// <summary>調べられなかった結果</summary>
+    /// <param name="reason">理由</param>
+    /// <returns>理由だけを持つ結果</returns>
+    internal static ProbeRevision Undecided(string reason) => new(null, reason, null, false);
+}

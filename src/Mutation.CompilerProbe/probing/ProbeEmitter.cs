@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -22,8 +23,8 @@ internal sealed class ProbeEmitter
     /// <summary>csc と同じ出力名と pdb の path を持つ出力の設定</summary>
     private readonly EmitOptions options;
 
-    /// <summary>元の compilation の参照 assembly</summary>
-    private byte[] originalReference = [];
+    /// <summary>元の compilation の出力</summary>
+    private ProbeImages original = new([], []);
 
     /// <summary>出力の設定の組み立て</summary>
     /// <remarks>参照 assembly を常に書くので、csc が `/refout` を受けたときと同じく private member を参照 assembly に含めない</remarks>
@@ -71,33 +72,45 @@ internal sealed class ProbeEmitter
             return (null, $"元の compilation の参照 assembly が記録された出力 '{recorded}' と一致しない");
         }
 
-        emitter.originalReference = reference.ToArray();
+        emitter.original = Images(pe, reference);
         return (emitter, null);
     }
 
-    /// <summary>編集を当てた compilation の出力の書き出し</summary>
-    /// <param name="compilation">編集を当てた compilation</param>
+    /// <summary>入力を変えた compilation の出力の書き出し</summary>
+    /// <param name="compilation">編集を当てたか、参照を差し替えた compilation</param>
     /// <param name="directory">出力を書く directory</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>書いた出力か、書けない理由</returns>
-    internal (ProbeEmission? Emission, string? Failure) Write(CSharpCompilation compilation, string directory, CancellationToken cancellation)
+    internal (ProbeWritten? Written, string? Failure) Write(CSharpCompilation compilation, string directory, CancellationToken cancellation)
     {
         Directory.CreateDirectory(directory);
         var assembly = Path.Combine(directory, parsed.OutputFileName!);
         var symbols = parsed.EmitPdbFile ? Path.Combine(directory, Path.GetFileName(parsed.PdbPath ?? Path.ChangeExtension(Output, ".pdb"))) : null;
+        using var pe = new MemoryStream();
         using var reference = new MemoryStream();
-        bool emitted;
-        string? failure;
-        using (var pe = File.Create(assembly))
         using (var pdb = symbols is null ? null : File.Create(symbols))
         {
-            (emitted, failure) = Emit(compilation, pe, pdb, reference, cancellation);
+            var (emitted, failure) = Emit(compilation, pe, pdb, reference, cancellation);
+            if (!emitted)
+            {
+                return (null, failure);
+            }
         }
 
-        return emitted
-            ? (new ProbeEmission(assembly, symbols, reference.ToArray().AsSpan().SequenceEqual(originalReference)), null)
-            : (null, failure);
+        var images = Images(pe, reference);
+        using (var file = File.Create(assembly))
+        {
+            file.Write(images.Assembly.AsSpan());
+        }
+
+        return (new ProbeWritten(assembly, symbols, images,
+            AssemblyChanged: !images.Assembly.AsSpan().SequenceEqual(original.Assembly.AsSpan()),
+            ReferenceChanged: !images.Reference.AsSpan().SequenceEqual(original.Reference.AsSpan())), null);
     }
+
+    /// <summary>書き終えた stream の byte 列</summary>
+    private static ProbeImages Images(MemoryStream pe, MemoryStream reference) =>
+        new(ImmutableCollectionsMarshal.AsImmutableArray(pe.ToArray()), ImmutableCollectionsMarshal.AsImmutableArray(reference.ToArray()));
 
     /// <summary>csc と同じ資源と設定での出力</summary>
     /// <remarks>
@@ -229,3 +242,16 @@ internal sealed class ProbeEmitter
         return path;
     }
 }
+
+/// <summary>一つの compilation の出力の byte 列</summary>
+/// <param name="Assembly">実行時の assembly</param>
+/// <param name="Reference">参照 assembly</param>
+internal sealed record ProbeImages(ImmutableArray<byte> Assembly, ImmutableArray<byte> Reference);
+
+/// <summary>入力を変えた compilation から書いた出力と、元の出力との違い</summary>
+/// <param name="Assembly">書いた assembly の絶対 path</param>
+/// <param name="Symbols">書いた pdb の絶対 path。元の build が pdb を別の file に書かなければ不在</param>
+/// <param name="Images">書いた byte 列</param>
+/// <param name="AssemblyChanged">実行時の assembly が元と byte 単位で違うか</param>
+/// <param name="ReferenceChanged">参照 assembly が元と byte 単位で違うか。同じなら、この assembly を参照する csc の出力は変わらない</param>
+internal sealed record ProbeWritten(string Assembly, string? Symbols, ProbeImages Images, bool AssemblyChanged, bool ReferenceChanged);

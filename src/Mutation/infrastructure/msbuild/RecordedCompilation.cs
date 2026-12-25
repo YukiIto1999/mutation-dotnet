@@ -14,6 +14,9 @@ public sealed record RecordedCompilation(
     string? TargetRefPath
 )
 {
+    /// <summary>記録された csc の実行 file の path。command line に無ければ不在</summary>
+    internal string? Compiler { get; init; }
+
     /// <summary>この評価で起動できるテスト基盤</summary>
     internal NativeRunner? TestRunner { get; init; }
 }

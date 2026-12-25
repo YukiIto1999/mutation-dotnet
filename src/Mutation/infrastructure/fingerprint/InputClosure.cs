@@ -13,37 +13,6 @@ namespace Mutation.Infrastructure;
 /// </remarks>
 internal static class InputClosure
 {
-    /// <summary>csc 呼び出しの入力のうち、内容が生成物の振る舞いへ届く file の、重複のない絶対 path の列</summary>
-    /// <remarks>ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵</remarks>
-    /// <param name="arguments">解釈した csc の引数</param>
-    /// <param name="rawArguments">csc の引数の文字列。解釈の結果に path が出ない resource の指定を読む</param>
-    /// <param name="baseDirectory">相対 path の基準にする project の directory</param>
-    /// <returns>並べ替えた絶対 path の列</returns>
-    public static IReadOnlyList<string> CompileInputs(
-        CSharpCommandLineArguments arguments,
-        IReadOnlyList<string> rawArguments,
-        string baseDirectory
-    )
-    {
-        var declared = new List<string?>();
-        declared.AddRange(arguments.SourceFiles.Select(file => file.Path));
-        declared.AddRange(arguments.AdditionalFiles.Select(file => file.Path));
-        declared.AddRange(arguments.EmbeddedFiles.Select(file => file.Path));
-        declared.AddRange(arguments.AnalyzerConfigPaths);
-        declared.AddRange(arguments.MetadataReferences.Select(reference => reference.Reference));
-        declared.AddRange(arguments.AnalyzerReferences.Select(reference => reference.FilePath));
-        declared.AddRange(ResourcePaths(rawArguments));
-        declared.Add(arguments.CompilationOptions.CryptoKeyFile);
-        return
-        [
-            .. declared
-                .Where(path => !string.IsNullOrEmpty(path))
-                .Select(path => Path.GetFullPath(path!, baseDirectory))
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
-    }
-
     /// <summary>test assembly の directory に置かれた全 file の、内容 hash での記述</summary>
     /// <remarks>
     /// test assembly、依存する assembly、deps と runtimeconfig、設定と test data の file を含む。directory を名前では除かない
@@ -146,24 +115,6 @@ internal static class InputClosure
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
-        }
-    }
-
-    /// <summary>csc の引数に指定された resource の file の path</summary>
-    private static IEnumerable<string> ResourcePaths(IReadOnlyList<string> rawArguments)
-    {
-        foreach (var argument in rawArguments)
-        {
-            var separator = argument.IndexOf(':', StringComparison.Ordinal);
-            if (argument.Length < 2 || argument[0] is not ('/' or '-') || separator < 0)
-            {
-                continue;
-            }
-
-            if (argument[1..separator] is "resource" or "res" or "linkresource" or "linkres")
-            {
-                yield return argument[(separator + 1)..].Split(',')[0].Trim('"');
-            }
         }
     }
 

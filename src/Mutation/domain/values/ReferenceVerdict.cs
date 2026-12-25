@@ -11,12 +11,12 @@ public abstract record ReferenceVerdict
     {
     }
 
-    /// <summary>元の build で成功したテストが、変異の build で失敗した</summary>
-    /// <param name="By">元で成功し変異で失敗したテスト</param>
+    /// <summary>元の build のテストは全て成功し、変異の build で実行したテストの一件以上が失敗した</summary>
+    /// <param name="By">検出したテスト。変異で失敗した元のテスト、無ければ変異で消えた最初の元のテスト、それも無ければ変異で増えて失敗したテスト</param>
     public sealed record Killed(IReadOnlyList<NativeTestResult> By) : ReferenceVerdict;
 
-    /// <summary>元と同じテストの全てが変異でも成功し、終了も正常だった</summary>
-    /// <param name="Passed">変異でも成功したテストの数</param>
+    /// <summary>変異の下で実行したテストの全てが成功し、終了も正常だった</summary>
+    /// <param name="Passed">変異の下で成功したテストの数</param>
     public sealed record Survived(int Passed) : ReferenceVerdict;
 
     /// <summary>元と同じ入力で成功した build が、変異を当てると失敗した</summary>

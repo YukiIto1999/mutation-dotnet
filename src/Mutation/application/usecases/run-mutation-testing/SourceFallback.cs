@@ -7,7 +7,7 @@ namespace Mutation.Application;
 /// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
 /// <remarks>
 /// 先に、対象を compile した build の csc と同じ compiler の検査器で、作業領域を作らずに編集の compile の失敗を確かめ、受け入れた変異の assembly を書かせる。
-/// 参照用の形が元と同じ assembly は、配備済みのテスト出力の対象 assembly を差し替えて全テストを実行して判定する。
+/// 変異で変わる全ての assembly を検査器が書けた変異は、配備済みのテスト出力のそれらを差し替えて全テストを実行して判定する。
 /// 残った対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、各候補は同じ作業領域で編集を当てた増分 build で判定する
 /// </remarks>
 internal static partial class SourceFallback
@@ -51,11 +51,11 @@ internal static partial class SourceFallback
         {
             var probed = await ProbeAsync(engine, session, target, candidates, emit).ConfigureAwait(false);
             var compiled = candidates
-                .Select(mutant => (Mutant: mutant, Assembly: probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Compiled { Output: { ReferenceUnchanged: true } output } ? output : null))
-                .Where(pair => pair.Assembly is not null)
-                .Select(pair => (pair.Mutant, pair.Assembly!))
+                .Select(mutant => (Mutant: mutant, Branch: probed.GetValueOrDefault(mutant.Id) as ProbeOutcome.Emitted))
+                .Where(pair => pair.Branch is not null)
+                .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
                 .ToArray();
-            var (context, absence) = engine is not null && compiled.Length > 0 ? SwapReady(engine, target, baseline) : (null, null);
+            var (context, absence) = compiled.Length > 0 ? SwapReady(target, baseline) : (null, null);
             var swapped = context is null ? new Dictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>()
                 : await SwapAsync(engine!, workerRuns, session, target, context, compiled, batch).ConfigureAwait(false);
             session.Progress(Routed(session, candidates, probed, swapped, absence));
@@ -219,11 +219,12 @@ internal static partial class SourceFallback
     /// <summary>TRX 識別子の報告用名前空間。配備済みのテストの元の名簿と、元の名簿に対応しない単体結果が使う</summary>
     internal static string ReportId(string id) => $"reference/trx/{id}";
 
-    /// <summary>単体結果の、根拠を保った互換判定への写像</summary>
+    /// <summary>単体結果の、根拠を保った互換判定への写像。変異で増えたテストは元の名簿に無いので、TRX の識別子のまま記す</summary>
     private static MutantVerdict Convert(ReferenceVerdict verdict, IReadOnlyList<TestCaseInfo> observed, IReadOnlyDictionary<string, int>? positions) => verdict switch
     {
-        ReferenceVerdict.Killed killed => new MutantVerdict.Killed(positions is null
-            ? ReportId(killed.By[0].TestId) : observed[positions[killed.By[0].TestId]].Id!),
+        ReferenceVerdict.Killed { By: [var by, ..] } => new MutantVerdict.Killed(
+            positions is not null && positions.TryGetValue(by.TestId, out var position) ? observed[position].Id! : ReportId(by.TestId)),
+        ReferenceVerdict.Killed => Unknown("検出したテストの記録が無い"),
         ReferenceVerdict.Survived => new MutantVerdict.Survived(),
         ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
         ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),

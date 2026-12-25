@@ -10,7 +10,7 @@ namespace Mutation.Infrastructure.Reference;
 /// <param name="Compiler">dotnet で実行する csc の dll の path</param>
 /// <param name="Invocation">対象の csc の引数と project</param>
 /// <param name="Sources">csc に渡した source の絶対 path</param>
-/// <param name="Readers">対象の csc と file 名だけを使う SDK の task の外で、file 名に触れた target か task の表示。file 名ごと</param>
+/// <param name="Readers">project の assembly を作る csc と file 名だけを使う SDK の task の外で、file 名に触れた target か task の表示。file 名ごと</param>
 internal sealed record CompilerSite(
     string Compiler,
     CscInvocation Invocation,
@@ -25,10 +25,11 @@ internal sealed record CompilerSite(
 /// <summary>元の build の対象の csc の場所と、編集した文書を compiler の検査器に任せられるかの判定</summary>
 /// <remarks>
 /// csc の前に対象の source を読む target や task があると、通常の build の csc の入力は元の build と変わり得る。
-/// そこで binlog の target の実行の記録で対象の source の file 名に触れた節点を調べ、file 名だけを使う SDK の task のほかにあれば分岐しない。
+/// そこで binlog の target の実行の記録で対象の source の file 名に触れた節点を調べ、file 名だけを使う SDK の task のほかにあれば検査器に任せない。
+/// project の assembly を作る csc は除く。対象でない csc が同じ文書を読むときは、検査器がその出力も作り直す。
 /// 記録に file 名を残さずに source を読む処理は見つけられない
 /// </remarks>
-internal static class CompilerBranches
+internal static class CompilerSites
 {
     /// <summary>source の file 名を受け取っても内容を読まない SDK の task</summary>
     private static readonly HashSet<string> NameOnly = new(StringComparer.Ordinal)
@@ -39,31 +40,35 @@ internal static class CompilerBranches
     /// <summary>SDK の target が source の file 名で作り、内容を読まない task だけに渡す item の種類</summary>
     private static readonly HashSet<string> NameOnlyItems = new(StringComparer.Ordinal) { "CoreCompileCache" };
 
-    /// <summary>元の build の binlog からの、対象の csc の起動と source の file 名に触れた target と task の特定</summary>
-    /// <param name="original">作業領域での元の build の成果</param>
-    /// <returns>特定できた分岐の場所か、特定できない理由</returns>
-    internal static (CompilerSite? Site, string Reason) Locate(ReferenceBuild original) => Locate(original.BinlogPath, original.Sut);
+    /// <summary>project の assembly を作る SDK の target の名前</summary>
+    private const string CompileTarget = "CoreCompile";
 
-    /// <summary>build の binlog からの、対象の csc の起動と source の file 名に触れた target と task の特定</summary>
-    /// <param name="binlogPath">対象を compile した build の binlog</param>
+    /// <summary>build の記録からの、対象の csc の起動と source の file 名に触れた target と task の特定</summary>
+    /// <param name="build">対象を compile した build の記録</param>
     /// <param name="sut">対象の csc の呼出し</param>
     /// <returns>特定できた場所か、特定できない理由</returns>
-    internal static (CompilerSite? Site, string Reason) Locate(string binlogPath, CscInvocation sut)
+    internal static (CompilerSite? Site, string Reason) Locate(Build build, CscInvocation sut)
     {
-        if (ReferenceCompilerErrors.Read(binlogPath) is not { } build)
-        {
-            return (null, "元の build の binlog を読めない");
-        }
-
-        var compilers = new List<(CompilerTask Task, CscInvocation Invocation, string? Compiler)>();
+        var compiles = new HashSet<CompilerTask>();
+        var compilers = new List<(CscInvocation Invocation, string? Compiler)>();
         build.VisitAllChildren<CompilerTask>(task =>
         {
-            if (CscCommandLine.Parse(task) is { } found && Same(found.Invocation, sut))
+            if (CscCommandLine.Parse(task) is not { } found)
             {
-                compilers.Add((task, found.Invocation, found.Compiler));
+                return;
+            }
+
+            if (task.GetNearestParent<Target>()?.Name == CompileTarget)
+            {
+                compiles.Add(task);
+            }
+
+            if (Same(found.Invocation, sut))
+            {
+                compilers.Add(found);
             }
         });
-        if (compilers is not [var (compilerTask, invocation, compiler)])
+        if (compilers is not [var (invocation, compiler)])
         {
             return (null, $"対象の csc 呼出しを一つに特定できない ({compilers.Count} 件)");
         }
@@ -79,36 +84,41 @@ internal static class CompilerBranches
             .ToHashSet(RecordedBuild.Paths);
         var names = sources.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.Ordinal);
         var readers = new Dictionary<string, string>(StringComparer.Ordinal);
-        build.VisitAllChildren<Target>(target => Scan(target, target.Name, compilerTask, names, readers));
+        build.VisitAllChildren<Target>(target => Scan(target, $"{target.Name} target", compiles, names, readers));
         return (new CompilerSite(dll, invocation, sources, readers), "");
     }
 
-    /// <summary>target の実行の記録のうち、対象の csc と file 名だけを使う task の外で source の file 名に触れた節点の記録</summary>
+    /// <summary>target の実行の記録のうち、project の assembly を作る csc と file 名だけを使う task の外で source の file 名に触れた節点の記録</summary>
     /// <remarks>skip した target の条件の評価や、item の追加、task の引数・metadata・出力を含む</remarks>
-    private static void Scan(TreeNode node, string owner, CompilerTask compiler, HashSet<string> names, Dictionary<string, string> readers)
+    /// <param name="node">調べる節点</param>
+    /// <param name="owner">節点を持つ target か task の表示</param>
+    /// <param name="compiles">project の assembly を作る csc</param>
+    /// <param name="names">source の file 名</param>
+    /// <param name="readers">file 名ごとの、最初に触れた target か task の表示の記録先</param>
+    private static void Scan(TreeNode node, string owner, HashSet<CompilerTask> compiles, HashSet<string> names, Dictionary<string, string> readers)
     {
         foreach (var child in node.Children)
         {
-            if (child == compiler || child is Target || (child is CompilerTask { Name: var name } && NameOnly.Contains(name))
+            if (child is Target || (child is CompilerTask compile && (compiles.Contains(compile) || NameOnly.Contains(compile.Name)))
                 || (child is AddItem { Name: var item } && NameOnlyItems.Contains(item)))
             {
                 continue;
             }
 
-            var reader = child is CompilerTask task ? $"{task.Name} task" : $"{owner} target";
+            var reader = child is CompilerTask task ? $"{task.Name} task" : owner;
             Record(Text(child), names, reader, readers);
             if (child is TreeNode branch)
             {
-                Scan(branch, child is CompilerTask ? reader : owner, compiler, names, readers);
+                Scan(branch, reader, compiles, names, readers);
             }
         }
     }
 
-    /// <summary>この文書の編集を分岐で確かめられない理由。確かめられれば不在</summary>
-    /// <param name="site">分岐の場所</param>
+    /// <summary>この文書の編集を検査器に任せられない理由。任せられれば不在</summary>
+    /// <param name="site">対象の csc の場所</param>
     /// <param name="document">作業領域での文書の絶対 path</param>
     /// <returns>理由か不在</returns>
-    internal static string? Unbranchable(CompilerSite site, string document)
+    internal static string? Unprobeable(CompilerSite site, string document)
     {
         if (!site.Sources.Contains(document))
         {
@@ -119,11 +129,11 @@ internal static class CompilerBranches
     }
 
     /// <summary>binlog の二つの csc 呼出しが同じ project と出力か</summary>
-    private static bool Same(CscInvocation found, CscInvocation sut) =>
+    internal static bool Same(CscInvocation found, CscInvocation sut) =>
         RecordedBuild.Paths.Equals(found.ProjectFile, sut.ProjectFile) && RecordedBuild.Paths.Equals(found.OutputPath, sut.OutputPath);
 
     /// <summary>記録された csc の実行 file に対応する dll。無ければ不在</summary>
-    private static string? Dll(string? compiler)
+    internal static string? Dll(string? compiler)
     {
         if (compiler is null)
         {

@@ -12,26 +12,25 @@ internal static partial class SourceFallback
     /// <param name="absence">対象を差し替えで判定できない理由。判定できるか、差し替えを試みていなければ不在</param>
     /// <returns>振り分けの出来事。増分 build へ回した候補は理由ごとに数える</returns>
     private static RunProgress.SourceRouted Routed(
-        PipelineSession session, Mutant[] candidates, IReadOnlyDictionary<MutantId, CompilerBranch> probed,
+        PipelineSession session, Mutant[] candidates, IReadOnlyDictionary<MutantId, ProbeOutcome> probed,
         IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped, string? absence)
     {
         var rejected = 0;
         var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var mutant in candidates)
         {
-            var branch = probed.GetValueOrDefault(mutant.Id);
-            if (branch is CompilerBranch.Rejected)
+            var outcome = probed.GetValueOrDefault(mutant.Id);
+            if (outcome is ProbeOutcome.Rejected)
             {
                 rejected++;
             }
             else if (!swapped.ContainsKey(mutant.Id) && !Excluded(session, mutant))
             {
-                var reason = branch switch
+                var reason = outcome switch
                 {
-                    CompilerBranch.Unavailable unavailable => unavailable.Reason,
-                    CompilerBranch.Compiled { Output: null } compiled => compiled.Unemitted ?? "検査器が変異の assembly を書いていない",
-                    CompilerBranch.Compiled { Output.ReferenceUnchanged: false } => "参照 assembly が元と変わる",
-                    CompilerBranch.Compiled => absence ?? "差し替えの判定が取り消された",
+                    ProbeOutcome.Unavailable unavailable => unavailable.Reason,
+                    ProbeOutcome.Accepted accepted => accepted.Incomplete,
+                    ProbeOutcome.Emitted => absence ?? "差し替えの判定が取り消された",
                     _ => "compiler の検査器にかけていない",
                 };
                 reasons[reason] = reasons.GetValueOrDefault(reason) + 1;

@@ -19,19 +19,18 @@ internal sealed partial class ProbeSession
     /// 元の compilation が build を失敗させる診断を出さないことを確かめ、元の出力が記録された出力と一致するかを調べる。
     /// analyzer を読めなければ、csc と同じ診断を言えないので開かない
     /// </remarks>
-    /// <param name="directory">csc を起動した作業 directory</param>
-    /// <param name="arguments">記録された csc の引数</param>
+    /// <param name="compile">記録された csc の起動</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>開いた検査と、読み込んだ compiler の版と analyzer と出力の再現の結果。開けなければ理由</returns>
-    internal static async Task<(ProbeSession? Session, ProbeResponse Response)> OpenAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellation)
+    internal static async Task<(ProbeSession? Session, ProbeResponse Response)> OpenAsync(ProbeCompile compile, CancellationToken cancellation)
     {
-        var parsed = CSharpCommandLineParser.Default.Parse(arguments, directory, sdkDirectory: null);
+        var parsed = compile.Parsed;
         if (parsed.Errors.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } invalid)
         {
             return (null, new ProbeResponse($"csc の引数を解釈できない: {invalid.GetMessage(CultureInfo.InvariantCulture)}"));
         }
 
-        var baseDirectory = parsed.BaseDirectory ?? directory;
+        var baseDirectory = compile.Directory;
         var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var documents = parsed.SourceFiles.AsParallel().AsOrdered().Select(file => Read(file.Path, parsed, embedded.Contains(file.Path))).ToArray();
         var config = GeneratorOptions.Read(parsed.AnalyzerConfigPaths);

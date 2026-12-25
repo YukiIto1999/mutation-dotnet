@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Msbuild;
 
@@ -34,8 +35,8 @@ internal static class TargetGraphs
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
         var sources = arguments.SourceFiles.Select(file => Path.GetFullPath(file.Path)).ToHashSet(StringComparer.Ordinal);
-        var others = InputClosure
-            .CompileInputs(arguments, invocation.Arguments, baseDirectory)
+        var others = CompilerInputs
+            .Read(arguments, invocation.Arguments, baseDirectory)
             .Where(path => !sources.Contains(path))
             .ToArray();
         return new ProjectInputs(invocation.ProjectFile, [.. sources.Order(StringComparer.Ordinal)], others);

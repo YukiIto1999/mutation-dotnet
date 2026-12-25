@@ -58,9 +58,9 @@ public sealed class ReferenceJudgementReasonFacts
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), cancelled, null), "cancelled");
     }
 
-    /// <summary>変異の失敗を、元で成功した同じテストへ帰属できるときだけ検出にすること</summary>
+    /// <summary>失敗したテストの記録がある変異だけを検出にし、元の名簿にあるテストを検出したテストとして優先すること</summary>
     [Test]
-    public async Task Failures_kill_only_when_attributable_to_a_passing_baseline_test()
+    public async Task Failures_kill_only_when_a_failed_test_is_recorded()
     {
         var baseline = Passed(Result("one", NativeTestOutcome.Passed), Result("two", NativeTestOutcome.Passed));
         var failedOne = Result("one", NativeTestOutcome.Failed);
@@ -71,15 +71,15 @@ public sealed class ReferenceJudgementReasonFacts
 
         var aborted = Failing(2, failedOne, Result("two", NativeTestOutcome.Abnormal));
         await ExpectUnjudged(ReferenceJudgement.Judge(baseline, aborted, null), "mutant-abnormal-outcome");
-        var stranger = Failing(2, failedOne, two, new NativeTestResult("uid-9", "Fresh", NativeTestOutcome.Failed, "Failed"));
-        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, stranger, null), "roster-mismatch", "uid-9", "Fresh");
+        var stranger = Failing(2, failedOne, two, Result("fresh", NativeTestOutcome.Failed));
+        await Assert.That(((ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, stranger, null)).By.SequenceEqual([failedOne])).IsTrue();
         var silent = Failing(2, Result("one", NativeTestOutcome.Passed), two);
         await ExpectUnjudged(ReferenceJudgement.Judge(baseline, silent, null), "failure-not-attributable");
     }
 
-    /// <summary>正常に終わった変異の実行でも、記録が元と違えば生存にせず、違ったテストを示すこと</summary>
+    /// <summary>正常に終わった変異の実行でも、成功しなかったテストがあるかテストが無ければ生存にせず、該当するテストを示すこと</summary>
     [Test]
-    public async Task Survival_requires_the_same_tests_with_the_same_outcomes()
+    public async Task Survival_requires_tests_that_all_pass()
     {
         var one = Result("one", NativeTestOutcome.Passed);
         var two = Result("two", NativeTestOutcome.Passed);
@@ -87,7 +87,7 @@ public sealed class ReferenceJudgementReasonFacts
 
         await Assert.That(ReferenceJudgement.Judge(baseline, Passed(one, two), null)).IsEqualTo(new ReferenceVerdict.Survived(2));
         await ExpectUnjudged(ReferenceJudgement.Judge(baseline, Passed(one, Result("two", NativeTestOutcome.Failed)), null), "mutant-inconsistent", "0");
-        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, Passed(one, Result("fresh", NativeTestOutcome.Passed)), null), "roster-mismatch", "two", "fresh");
+        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, Passed(), null), "mutant-no-test");
         var changed = await ExpectUnjudged(
             ReferenceJudgement.Judge(baseline, Passed(one, Result("two", NativeTestOutcome.Skipped)), null), "outcome-changed", "two");
         await Assert.That(changed.Detail).DoesNotContain("one");

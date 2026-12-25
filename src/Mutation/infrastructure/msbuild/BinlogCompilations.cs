@@ -129,7 +129,7 @@ internal static class BinlogCompilations
                 }
                 if (evaluation.RunsCompiler && CscCommandLine.Parse(evaluation.File, commandLine) is { } command)
                 {
-                    compilations.Add(evaluation.Compiled(command.Invocation));
+                    compilations.Add(evaluation.Compiled(command.Invocation) with { Compiler = command.Compiler });
                 }
             }
 

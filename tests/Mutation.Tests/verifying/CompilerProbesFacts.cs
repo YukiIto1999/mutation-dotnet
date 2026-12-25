@@ -21,8 +21,8 @@ public sealed class CompilerProbesFacts
     {
         var branch = CompilerProbes.Judge(new ProbeResponse(null, Errors: [Mismatch], Scope: "edit"));
 
-        await Assert.That(branch).IsTypeOf<CompilerBranch.Rejected>();
-        await Assert.That(((CompilerBranch.Rejected)branch).Detail).IsEqualTo($"{Document}(14,16): error CS0029: Cannot implicitly convert type 'string' to 'int'");
+        await Assert.That(branch).IsTypeOf<ProbeOutcome.Rejected>();
+        await Assert.That(((ProbeOutcome.Rejected)branch).Detail).IsEqualTo($"{Document}(14,16): error CS0029: Cannot implicitly convert type 'string' to 'int'");
     }
 
     /// <summary>検査器の失敗では拒否を確定しない</summary>
@@ -32,6 +32,6 @@ public sealed class CompilerProbesFacts
     {
         var branch = CompilerProbes.Judge(new ProbeResponse("Roslyn を読み込めない"));
 
-        await Assert.That(branch).IsTypeOf<CompilerBranch.Unavailable>();
+        await Assert.That(branch).IsTypeOf<ProbeOutcome.Unavailable>();
     }
 }

@@ -17,10 +17,10 @@ public sealed partial class SourceFallbackSwapFacts
     /// <summary>元の名簿の唯一のテストの識別子</summary>
     private const string TestId = "test-0";
 
-    /// <summary>参照用の形を変えない編集は build を使わずに差し替えで検出と生存を判定し、前の変異の assembly と pdb を次の変異に残さないこと</summary>
+    /// <summary>変わる assembly を検査器が全て書いた編集は、build を使わずに差し替えで検出と生存を判定し、前の変異の assembly と pdb を次の変異に残さないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
-    public async Task A_reference_preserving_edit_is_judged_by_swapping_without_a_build()
+    public async Task An_edit_with_every_changed_assembly_written_is_judged_by_swapping_without_a_build()
     {
         using var stage = new Stage(("kill", "kill-pdb"), ("survive", null));
 
@@ -39,17 +39,33 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.pdb"))).IsEqualTo("original-pdb");
     }
 
-    /// <summary>参照用の形が変わる編集と、csc の後に中間 assembly を受け取る task がある対象では、差し替えずに候補群の増分 build へ回すこと</summary>
-    /// <param name="referenceUnchanged">検査器が書いた assembly の参照用の形が元と同じか</param>
-    /// <param name="rewrite">binlog で見つかった書き換えの疑い。無ければ不在</param>
+    /// <summary>作り直した利用側を含む全ての assembly を配備された全ての場所で差し替え、テストが書いた file を次の変異に残さないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
-    [Arguments(false, null)]
-    [Arguments(true, "csc の後の task Exec (StampAssembly) が対象の中間 assembly を受け取る")]
-    public async Task An_unswappable_candidate_goes_to_the_incremental_build(bool referenceUnchanged, string? rewrite)
+    public async Task Every_mutant_runs_against_the_deployed_output_with_only_its_own_assemblies_replaced()
     {
-        using var stage = new Stage(("kill", null)) { ReferenceUnchanged = referenceUnchanged };
-        stage.Builds.Rewrite = rewrite;
+        using var stage = new Stage(("survive", null), ("kill", null)) { Consumer = "rebuilt" };
+        stage.Runs.Litters = true;
+
+        var result = await stage.CompleteAsync();
+
+        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Killed(TestId));
+        await Assert.That(stage.Runs.Lanes.Count).IsEqualTo(2);
+        foreach (var assembly in new[] { "survive", "kill" })
+        {
+            await Assert.That(stage.Runs.Lanes).Contains(string.Join(
+                '\n', "Consumer.dll=rebuilt", "Target.dll=" + assembly, "Tests.dll=tests", "data/input.txt=input", "plugins/Consumer.dll=rebuilt"));
+        }
+    }
+
+    /// <summary>変わる assembly の全ては書けなかった編集は、差し替えずに候補群の増分 build へ回すこと</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task An_edit_without_every_changed_assembly_goes_to_the_incremental_build()
+    {
+        using var stage = new Stage(("kill", null));
+        stage.Builds.Incomplete = "csc の後の task Exec (StampAssembly) が対象の中間 assembly を受け取る";
 
         var result = await stage.CompleteAsync();
 
@@ -87,6 +103,7 @@ public sealed partial class SourceFallbackSwapFacts
     [Arguments(nameof(NativeTestCompletion.Cancelled))]
     [Arguments(nameof(NativeTestCompletion.TestsFailed))]
     [Arguments(nameof(NativeTestCompletion.Abnormal))]
+    [Arguments(Runs.OtherRoster)]
     public async Task A_timed_out_swap_without_a_passing_control_is_unjudged(string control)
     {
         using var stage = new Stage(("hang", null));
@@ -122,6 +139,11 @@ public sealed partial class SourceFallbackSwapFacts
             File.WriteAllText(Path.Combine(Deployed, "Tests.dll"), "tests");
             File.WriteAllText(Path.Combine(Deployed, "Target.dll"), "original");
             File.WriteAllText(Path.Combine(Deployed, "Target.pdb"), "original-pdb");
+            Directory.CreateDirectory(Path.Combine(Deployed, "plugins"));
+            File.WriteAllText(Path.Combine(Deployed, "Consumer.dll"), "consumer");
+            File.WriteAllText(Path.Combine(Deployed, "plugins", "Consumer.dll"), "consumer");
+            Directory.CreateDirectory(Path.Combine(Deployed, "data"));
+            File.WriteAllText(Path.Combine(Deployed, "data", "input.txt"), "input");
             mutants = emitted.Select((_, i) => new Mutant(new MutantId(i + 1), "BinaryOperatorMutator", Path.Combine(root, "Rules.cs"),
                 new SourceSpan(1, 1, 1, 6), "a + b", "a - b", false)
             {
@@ -133,8 +155,8 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>配備済みのテスト出力</summary>
         public string Deployed => Path.Combine(root, "deployed");
 
-        /// <summary>検査器が書く assembly の参照用の形が元と同じか</summary>
-        public bool ReferenceUnchanged { get; init; } = true;
+        /// <summary>検査器が作り直した利用側の assembly の中身。利用側が変わらなければ不在</summary>
+        public string? Consumer { get; init; }
 
         /// <summary>build と検査器の代役</summary>
         public ProbingBuilds Builds { get; }
@@ -182,8 +204,8 @@ public sealed partial class SourceFallbackSwapFacts
     /// <summary>build を記録し、検査器として決めた中身の assembly を書く代役</summary>
     private sealed class ProbingBuilds(Stage stage, (string Assembly, string? Symbols)[] emitted) : IReferenceBuilds
     {
-        /// <summary>binlog で見つかったことにする書き換えの疑い</summary>
-        public string? Rewrite { get; set; }
+        /// <summary>変わる assembly の全ては書けなかったことにする理由。書けたことにするなら不在</summary>
+        public string? Incomplete { get; set; }
 
         /// <summary>build を求められた回数</summary>
         public int Built { get; private set; }
@@ -201,26 +223,43 @@ public sealed partial class SourceFallbackSwapFacts
             return Task.FromResult<Result<ReferenceBuild, ReferenceFailure>>(Result.Failed(new ReferenceFailure("build", "代役")));
         }
 
-        public Task<IReadOnlyList<CompilerBranch>> ProbeAsync(
-            string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation)
+        public Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
+            ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation)
         {
             var branches = mutants.Select(mutant =>
             {
                 probed();
-                var (assembly, symbols) = emitted[mutant.Id.Value - 1];
-                var directory = Directory.CreateDirectory(Path.Combine(emitDirectory!, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
-                File.WriteAllText(Path.Combine(directory, "Target.dll"), assembly);
-                if (symbols is not null)
+                if (Incomplete is not null)
                 {
-                    File.WriteAllText(Path.Combine(directory, "Target.pdb"), symbols);
+                    return new ProbeOutcome.Accepted(Incomplete);
                 }
-                return (CompilerBranch)new CompilerBranch.Compiled(new CompiledAssembly(Path.Combine(directory, "Target.dll"),
-                    symbols is null ? null : Path.Combine(directory, "Target.pdb"), stage.ReferenceUnchanged));
+
+                var (assembly, symbols) = emitted[mutant.Id.Value - 1];
+                var directory = Directory.CreateDirectory(Path.Combine(emitDirectory, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
+                var outputs = new List<CompiledAssembly> { Write(directory, "Target", assembly, symbols, "Target.dll") };
+                if (stage.Consumer is { } consumer)
+                {
+                    outputs.Add(Write(directory, "Consumer", consumer, null, "Consumer.dll", Path.Combine("plugins", "Consumer.dll")));
+                }
+
+                return (ProbeOutcome)new ProbeOutcome.Emitted(outputs);
             }).ToArray();
-            return Task.FromResult<IReadOnlyList<CompilerBranch>>(branches);
+            return Task.FromResult<IReadOnlyList<ProbeOutcome>>(branches);
         }
 
-        public string? AssemblyRewrite(string binlogPath, CscInvocation sut) => Rewrite;
+        /// <summary>assembly 一つと、あれば pdb の書き出し</summary>
+        private CompiledAssembly Write(string directory, string name, string assembly, string? symbols, params string[] deployed)
+        {
+            var path = Path.Combine(directory, name + ".dll");
+            File.WriteAllText(path, assembly);
+            var pdb = symbols is null ? null : Path.ChangeExtension(path, ".pdb");
+            if (pdb is not null)
+            {
+                File.WriteAllText(pdb, symbols);
+            }
+
+            return new CompiledAssembly(path, pdb, [.. deployed.Select(relative => Path.Combine(stage.Deployed, relative))]);
+        }
     }
 
     /// <summary>生成を使わない準備済みの対象</summary>
