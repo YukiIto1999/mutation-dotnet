@@ -1,253 +1,265 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Protocol;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>記録された build のうち、対象の csc と、編集で出力が変わり得るほかの csc</summary>
+/// <summary>記録された build の全ての csc のうち、編集で出力が変わり得るもの</summary>
 /// <remarks>
-/// 編集はまず対象の compilation で調べる。受け入れて出力したら、同じ編集で入力が変わるほかの compilation を csc の起動の順に作り直す。
-/// 入力が変わるのは、編集した文書を source に持つか、参照用の形が変わった assembly を参照する compilation である。
-/// 参照がどの csc の出力かは、記録された出力の file と内容が一致することで決める。path は build が写すので使わない。
-/// 作り直すのは、テストの実行に届く csc だけである。届かない csc の拒否は、テストの project の build を失敗させない。
+/// 編集で入力が変わる compilation を、csc を起動した順に作り直す。入力が変わるのは、編集した文書を source に持つか、変わった出力を参照する compilation である。
+/// 対象の判定は対象の入力が出揃ってから行うので、対象が参照する csc も同じ文書を source に持てば、それを先に作り直す。
+/// ほかに作り直すのは、テストの実行に届く csc と、テストの project が ProjectReference で届くのに出力を一つも配備しない project の csc である。
+/// 後者の拒否はテストの build を失敗させるかも知れないが、同じ project のどの compile が要るかは分からないので、通常の build に確かめさせる。
 /// 変わる assembly を一つでも作れなければ、出力の組を返さずに理由を返す
 /// </remarks>
 internal sealed class ProbeBuild
 {
+    /// <summary>記録された全ての csc。起動の順</summary>
+    private readonly ProbeCompile[] compiles;
+
     /// <summary>対象の csc</summary>
-    private readonly ProbeCompile compile;
+    private readonly ProbeCompile target;
 
-    /// <summary>対象の compilation</summary>
-    private readonly ProbeSession target;
+    /// <summary>csc の出力の索引</summary>
+    private readonly ProbeOutputs outputs;
 
-    /// <summary>テストの実行に届く、対象のほかの csc。起動の順</summary>
-    private readonly ProbeDependentCompile[] dependents;
+    /// <summary>テスト出力の file と csc の出力との対応</summary>
+    private readonly ProbeDeployment deployment;
 
-    /// <summary>テスト出力の file と csc の出力との対応。テスト出力を受け取っていなければ不在で、出力を書かない</summary>
-    private readonly ProbeDeployment? deployment;
+    /// <summary>対象の後に、入力が変われば作り直す csc。起動の順</summary>
+    private readonly ProbeCompile[] followed;
 
-    /// <summary>記録された全ての csc の出力の内容</summary>
-    private readonly HashSet<string> recorded;
+    /// <summary>対象の入力を直接か間接に書いた csc。起動の順</summary>
+    private readonly Lazy<ProbeCompile[]> upstream;
 
-    /// <summary>対象の参照用の形が変わると、作り直しを全ては追えない理由。追えれば不在</summary>
-    private readonly string? obstacle;
+    /// <summary>project から、それを参照するのに csc の記録が無い project への対応</summary>
+    private readonly ILookup<string, string> unrecorded;
 
-    /// <summary>読んだ file の内容</summary>
-    private readonly FileDigests digests = new();
-
-    /// <summary>開いた対象と、ほかの csc の記録からの構築</summary>
-    private ProbeBuild(ProbeCompile compile, ProbeSession target, ProbeRequest request)
+    /// <summary>build の記録からの構築</summary>
+    private ProbeBuild(ProbeCompile[] compiles, ProbeCompile target, ProbeSetup setup)
     {
-        this.compile = compile;
+        this.compiles = compiles;
         this.target = target;
-        obstacle = request.Obstacle;
-        ProbeDependentCompile[] others = [.. (request.Dependents ?? []).Select(dependent => new ProbeDependentCompile(dependent))];
-        ProbeCompile[] all = [compile, .. others.Select(dependent => dependent.Compile)];
-        recorded = all.SelectMany(one => one.Outputs).Select(digests.Of).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        deployment = request.TestOutput is { } output ? new ProbeDeployment(output, all, digests) : null;
-        dependents = deployment is null ? [] : [.. others.Where(dependent => deployment.Reaches(dependent.Compile))];
+        outputs = new ProbeOutputs(compiles);
+        deployment = new ProbeDeployment(setup.TestOutput, outputs);
+        var delivering = compiles.Where(deployment.Reaches).Select(compile => compile.Project).ToHashSet(StringComparer.Ordinal);
+        followed = [.. compiles.Where(compile => compile != target && (deployment.Reaches(compile) || (compile.Required && !delivering.Contains(compile.Project))))];
+        upstream = new Lazy<ProbeCompile[]>(() =>
+        {
+            var closure = outputs.Closure([target]);
+            return [.. compiles.Where(compile => compile != target && closure.Contains(compile))];
+        });
+        unrecorded = setup.Unrecorded.SelectMany(project => project.References.Select(reference => (reference, project.Project)))
+            .ToLookup(pair => pair.reference, pair => Path.GetFileName(pair.Project), StringComparer.Ordinal);
     }
 
     /// <summary>対象の compilation の組み立てと、元の build の再現の確認。ほかの csc は要るまで開かない</summary>
-    /// <param name="request">作業 directory と引数を持つ開く要求</param>
+    /// <param name="setup">開く build の記録</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>開いた build と応答。開けなければ応答が理由を持つ</returns>
-    internal static async Task<(ProbeBuild? Build, ProbeResponse Response)> OpenAsync(ProbeRequest request, CancellationToken cancellation)
+    internal static async Task<(ProbeBuild? Build, ProbeResponse Response)> OpenAsync(ProbeSetup setup, CancellationToken cancellation)
     {
-        if (request is not { Directory: { } directory, Arguments: { } arguments })
-        {
-            return (null, new ProbeResponse("compilation を開く要求は、作業 directory と引数を伴う"));
-        }
-
-        var compile = new ProbeCompile(directory, arguments);
-        var (session, response) = await ProbeSession.OpenAsync(compile, cancellation).ConfigureAwait(false);
-        return session is null ? (null, response)
-            : (new ProbeBuild(compile, session, request), response);
+        ProbeCompile[] compiles = [.. setup.Compilations.Select(recorded => new ProbeCompile(recorded))];
+        var target = compiles[setup.Target];
+        var (session, response) = await target.SessionAsync(cancellation).ConfigureAwait(false);
+        return (session is null ? null : new ProbeBuild(compiles, target, setup), response);
     }
 
     /// <summary>一か所の編集を当てた build の error と、受け入れたときに変わる全ての assembly</summary>
-    /// <param name="edit">文書と置き換え</param>
-    /// <param name="emit">受け入れたときに出力を書く directory。書かなければ不在で、対象の compilation だけを調べる</param>
+    /// <param name="check">編集と、出力を書く directory</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>抑止されない error と調べた範囲と出力。調べられなければ理由</returns>
-    internal async Task<ProbeResponse> CheckAsync(ProbeEdit edit, string? emit, CancellationToken cancellation)
+    internal async Task<ProbeResponse> CheckAsync(ProbeCheck check, CancellationToken cancellation)
     {
-        var revision = await target.ReviseAsync(edit, ImmutableDictionary<string, ImmutableArray<byte>>.Empty, cancellation).ConfigureAwait(false);
-        var scope = revision.Scoped ? "edit" : "compilation";
-        if (revision.Compilation is not { } compilation)
+        var document = Path.GetFullPath(check.Edit.Document);
+        var changed = new Dictionary<ProbeCompile, ProbeEmission>();
+
+        // 対象の入力が変わるのは、対象のほかの csc も文書を読むときだけである
+        var shared = Array.Exists(compiles, compile => compile != target && (compile.Sources.Contains(document) || compile.ReadsAside(document)));
+        foreach (var compile in shared ? upstream.Value : [])
         {
-            return revision.Rejection is { } rejection ? new ProbeResponse(null, Errors: [rejection], Scope: scope) : new ProbeResponse(revision.Failure);
+            var before = await RebuildAsync(compile, check.Edit, document, changed, cancellation).ConfigureAwait(false);
+            if (before.Rejection is { } broken)
+            {
+                return new ProbeResponse(null, Errors: [broken], Scope: "dependent");
+            }
+
+            if (before.Failure is { } unknown)
+            {
+                return new ProbeResponse(unknown);
+            }
+        }
+
+        var subject = await RebuildAsync(target, check.Edit, document, changed, cancellation).ConfigureAwait(false);
+        var scope = subject.Scoped ? "edit" : "compilation";
+        if (subject.Rejection is { } rejection)
+        {
+            return new ProbeResponse(null, Errors: [rejection], Scope: scope);
+        }
+
+        if (!subject.Accepted)
+        {
+            return new ProbeResponse(subject.Failure);
         }
 
         var accepted = new ProbeResponse(null, Errors: [], Scope: scope);
-        if (emit is null)
-        {
-            return accepted;
-        }
-
-        if (deployment is not { } placement)
-        {
-            return accepted with { EmitFailure = "出力を書く要求は、開く要求でテスト出力の directory を受け取った build だけに出せる" };
-        }
-
-        var (written, failure) = target.Write(compilation, emit, cancellation);
-        return written is null ? accepted with { EmitFailure = failure }
-            : await FollowAsync(edit, emit, accepted, written, placement, cancellation).ConfigureAwait(false);
+        return subject.Failure is { } incomplete ? accepted with { EmitFailure = incomplete }
+            : await FollowAsync(check, document, accepted, changed, cancellation).ConfigureAwait(false);
     }
 
     /// <summary>対象の出力に続く、ほかの compilation の作り直し</summary>
     private async Task<ProbeResponse> FollowAsync(
-        ProbeEdit edit, string emit, ProbeResponse accepted, ProbeWritten written, ProbeDeployment placement, CancellationToken cancellation)
+        ProbeCheck check, string document, ProbeResponse accepted, Dictionary<ProbeCompile, ProbeEmission> changed, CancellationToken cancellation)
     {
-        var document = Path.GetFullPath(edit.Document);
-        var changed = new List<(ProbeCompile Compile, ProbeWritten Written)> { (compile, written) };
-        foreach (var (dependent, index) in dependents.Select((dependent, index) => (dependent, index)))
+        foreach (var compile in followed.Where(compile => !changed.ContainsKey(compile)))
         {
-            var (references, unlinked) = Link(dependent.Compile, changed);
-            if (unlinked is not null)
+            var step = await RebuildAsync(compile, check.Edit, document, changed, cancellation).ConfigureAwait(false);
+            if (step.Rejection is { } rejection)
             {
-                return accepted with { EmitFailure = $"{dependent.Project}: {unlinked}" };
+                return deployment.Reaches(compile) ? new ProbeResponse(null, Errors: [rejection], Scope: "dependent")
+                    : accepted with { EmitFailure = $"{compile.Name}: 出力を配備しない project の csc が編集を拒む: {rejection.Id}: {rejection.Message}" };
             }
 
-            var edited = dependent.Compile.Sources.Contains(document);
-            if (references.Count == 0 && !edited)
+            if (step.Failure is { } unknown)
             {
-                continue;
-            }
-
-            var (session, unopened) = await dependent.SessionAsync(cancellation).ConfigureAwait(false);
-            if (session is null)
-            {
-                return accepted with { EmitFailure = $"{dependent.Project}: {unopened}" };
-            }
-
-            var revision = await session.ReviseAsync(edited ? edit : null, references, cancellation).ConfigureAwait(false);
-            if (revision.Compilation is not { } compilation)
-            {
-                return revision.Rejection is { } rejection ? new ProbeResponse(null, Errors: [rejection], Scope: "dependent")
-                    : accepted with { EmitFailure = $"{dependent.Project}: {revision.Failure}" };
-            }
-
-            // file 名は target framework の違う compilation で重なるので、書く directory を分ける
-            var (next, failure) = session.Write(compilation, Path.Combine(emit, "dependents", index.ToString(CultureInfo.InvariantCulture)), cancellation);
-            if (next is null)
-            {
-                return accepted with { EmitFailure = $"{dependent.Project}: {failure}" };
-            }
-
-            if (next.AssemblyChanged)
-            {
-                changed.Add((dependent.Compile, next));
+                return accepted with { EmitFailure = unknown };
             }
         }
 
-        if (written.ReferenceChanged && obstacle is not null)
-        {
-            return accepted with { EmitFailure = obstacle };
-        }
-
-        // 対象は最初に調べたので、対象の入力が後から変わったなら、書いた出力は編集後の build のものではない
-        var (upstream, unknown) = Link(compile, changed.Skip(1));
-        return upstream.Count > 0 || unknown is not null
-            ? accepted with { EmitFailure = unknown ?? "対象が参照する project も編集した文書を source に持つ" }
-            : Placed(accepted, changed, placement);
+        return Placed(check.Emit, accepted, changed);
     }
 
-    /// <summary>変わった assembly ごとの配備先を添えた応答</summary>
-    private static ProbeResponse Placed(ProbeResponse accepted, List<(ProbeCompile Compile, ProbeWritten Written)> changed, ProbeDeployment placement)
+    /// <summary>入力が変わった csc 一つの作り直し</summary>
+    /// <param name="compile">作り直す csc</param>
+    /// <param name="edit">編集</param>
+    /// <param name="document">編集した文書の絶対 path</param>
+    /// <param name="changed">ここまでに作り直して、元と変わった出力。変わった出力を足す</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>入力が変わらないか作り直せれば、理由も診断も無い結果</returns>
+    private async Task<ProbeRebuild> RebuildAsync(
+        ProbeCompile compile, ProbeEdit edit, string document, Dictionary<ProbeCompile, ProbeEmission> changed, CancellationToken cancellation)
     {
-        var outputs = new List<ProbeOutput>(changed.Count);
-        foreach (var (producer, written) in changed)
+        if (compile.ReadsAside(document))
         {
-            var (paths, failure) = placement.Of(producer, written.ReferenceChanged);
-            if (failure is not null)
-            {
-                return accepted with { EmitFailure = failure };
-            }
-
-            outputs.Add(new ProbeOutput(written.Assembly, written.Symbols, paths));
+            return Unknown("編集した文書を source でない入力としても読む");
         }
 
-        return outputs[0].Deployed.Count == 0
-            ? accepted with { EmitFailure = "対象の assembly がテスト出力に無い" }
-            : accepted with { Outputs = outputs };
+        var (references, unlinked) = Link(compile, changed);
+        if (unlinked is not null)
+        {
+            return Unknown(unlinked);
+        }
+
+        var edited = compile.Sources.Contains(document);
+        if (references.Count == 0 && !edited)
+        {
+            return new ProbeRebuild(Accepted: true);
+        }
+
+        var (session, response) = await compile.SessionAsync(cancellation).ConfigureAwait(false);
+        if (session is null)
+        {
+            return Unknown(response.Failure!);
+        }
+
+        var revision = await session.ReviseAsync(edited ? edit : null, references, cancellation).ConfigureAwait(false);
+        if (revision.Compilation is not { } compilation)
+        {
+            return revision.Rejection is { } rejection ? new ProbeRebuild(Accepted: false, Rejection: rejection, Scoped: revision.Scoped) : Unknown(revision.Failure!);
+        }
+
+        var (emission, failure) = Emitted(compile, session, compilation, cancellation);
+        if (emission is not null && (emission.AssemblyChanged || compile == target))
+        {
+            changed.Add(compile, emission);
+        }
+
+        return new ProbeRebuild(Accepted: true, Failure: failure is null ? null : Attributed(failure), Scoped: revision.Scoped);
+
+        ProbeRebuild Unknown(string reason) => new(Accepted: false, Failure: Attributed(reason));
+
+        string Attributed(string reason) => compile == target ? reason : $"{compile.Name}: {reason}";
     }
 
-    /// <summary>変わった assembly を指す入力の特定</summary>
+    /// <summary>受け入れた compilation の出力か、build と同じには作れないか、続く compilation を作り直せない理由</summary>
+    private (ProbeEmission? Emission, string? Failure) Emitted(ProbeCompile compile, ProbeSession session, CSharpCompilation compilation, CancellationToken cancellation)
+    {
+        var (emission, failure) = compile.Emit(session, compilation, cancellation);
+        var form = compile.Reference is null ? OutputForm.Assembly : OutputForm.Reference;
+        return emission is not null && unrecorded[compile.Project].FirstOrDefault() is { } reader && emission.Reaches(form)
+            ? (null, $"{reader} が変わる出力を参照するが、csc の記録が無い")
+            : (emission, failure);
+    }
+
+    /// <summary>変わった出力を指す入力の特定</summary>
     /// <param name="consumer">入力を調べる csc</param>
-    /// <param name="changed">変わった assembly を書いた csc と、書いた内容</param>
+    /// <param name="changed">変わった出力</param>
     /// <returns>参照の path から差し替える内容への対応。差し替えても作り直せない入力があれば理由</returns>
-    private (Dictionary<string, ImmutableArray<byte>> References, string? Failure) Link(
-        ProbeCompile consumer, IEnumerable<(ProbeCompile Compile, ProbeWritten Written)> changed)
+    private (Dictionary<string, ImmutableArray<byte>> References, string? Failure) Link(ProbeCompile consumer, Dictionary<ProbeCompile, ProbeEmission> changed)
     {
         var replaced = new Dictionary<string, ImmutableArray<byte>>(StringComparer.Ordinal);
-        foreach (var (producer, written) in changed)
+        foreach (var (input, producer, form) in changed.Count == 0 ? [] : outputs.Links(consumer))
         {
-            var output = producer.Output!;
-            var assembly = digests.Of(output);
-            var reference = producer.Parsed.OutputRefFilePath is { } path ? digests.Of(path) : null;
-            var own = new[] { assembly, reference }.OfType<string>().ToHashSet(StringComparer.Ordinal);
-            if (consumer.Consumes(digests, own) is { } input)
-            {
-                return (replaced, $"変わる assembly '{Path.GetFileName(output)}' を、参照でない入力 '{input}' として読む");
-            }
-
-            if (!written.ReferenceChanged)
+            if (!changed.TryGetValue(producer, out var emission) || !(input.IsReference ? emission.Reaches(form) : emission.AssemblyChanged))
             {
                 continue;
             }
 
-            foreach (var (link, digest) in consumer.References(output, digests, own))
+            if (!input.IsReference)
             {
-                if (digest is null || !recorded.Contains(digest))
-                {
-                    return (replaced, $"参照 '{link}' が、記録された csc の出力と一致しない");
-                }
-
-                if (own.Contains(digest))
-                {
-                    replaced[link] = digest == reference ? written.Images.Reference : written.Images.Assembly;
-                }
+                return (replaced, $"変わる assembly '{Path.GetFileName(producer.Output)}' を、参照でない入力 '{input.Path}' として読む");
             }
+
+            if (form == OutputForm.Unknown)
+            {
+                return (replaced, $"参照 '{input.Path}' が、記録された csc の出力と一致しない");
+            }
+
+            replaced[input.Path] = emission.Image(form);
         }
 
         return (replaced, null);
     }
 
-    /// <summary>対象のほかの csc 一つと、要るときに一度だけ開く compilation</summary>
-    /// <param name="recorded">csc の記録</param>
-    private sealed class ProbeDependentCompile(ProbeDependent recorded)
+    /// <summary>変わった assembly の書き出しと、配備先を添えた応答</summary>
+    private ProbeResponse Placed(string directory, ProbeResponse accepted, Dictionary<ProbeCompile, ProbeEmission> changed)
     {
-        /// <summary>開いた compilation か、開けない理由。まだ開いていなければ不在</summary>
-        private (ProbeSession? Session, string? Failure)? opened;
-
-        /// <summary>project の file 名</summary>
-        internal string Project { get; } = Path.GetFileName(recorded.Project);
-
-        /// <summary>解釈した引数と入出力の file</summary>
-        internal ProbeCompile Compile { get; } = new(Path.GetDirectoryName(recorded.Project)!, recorded.Arguments);
-
-        /// <summary>compilation を開く。二度目からは最初の結果を返す</summary>
-        /// <param name="cancellation">取り消しの要求</param>
-        /// <returns>開いた compilation か、開けない理由</returns>
-        internal async Task<(ProbeSession? Session, string? Failure)> SessionAsync(CancellationToken cancellation)
+        var placed = new List<(ProbeCompile Compile, ProbeEmission Emission, IReadOnlyList<string> Paths)>(changed.Count);
+        foreach (var (compile, emission) in changed.Where(pair => deployment.Reaches(pair.Key)).OrderBy(pair => pair.Key != target))
         {
-            if (opened is not { } known)
+            var (paths, failure) = deployment.Of(compile, emission.ReferenceChanged);
+            if (failure is not null)
             {
-                if (recorded.Obstacle is { } reason)
-                {
-                    known = (null, reason);
-                }
-                else
-                {
-                    var (session, response) = await ProbeSession.OpenAsync(Compile, cancellation).ConfigureAwait(false);
-                    known = (session, response.Failure);
-                }
-
-                opened = known;
+                return accepted with { EmitFailure = failure };
             }
 
-            return known;
+            placed.Add((compile, emission, paths));
         }
+
+        if (placed is not [var (first, _, deployed), ..] || first != target || deployed.Count == 0)
+        {
+            return accepted with { EmitFailure = "対象の assembly がテスト出力に無い" };
+        }
+
+        // file 名は target framework の違う compilation で重なるので、書く directory を分ける
+        return accepted with
+        {
+            Outputs =
+            [
+                .. placed.Select((output, index) =>
+                {
+                    var (assembly, symbols) = output.Emission.Save(output.Compile, Path.Combine(directory, index.ToString(CultureInfo.InvariantCulture)));
+                    return new ProbeOutput(assembly, symbols, output.Paths);
+                }),
+            ],
+        };
     }
+
+    /// <summary>csc 一つを作り直した結果</summary>
+    /// <param name="Accepted">csc が編集後の入力を受け入れるか。入力が変わらないときも真</param>
+    /// <param name="Failure">受け入れるかを決められないか、受け入れた出力を build と同じには作れない理由</param>
+    /// <param name="Rejection">build を失敗させる診断</param>
+    /// <param name="Scoped">編集の及ぶ範囲だけを調べたか</param>
+    private readonly record struct ProbeRebuild(bool Accepted, string? Failure = null, ProbeDiagnostic? Rejection = null, bool Scoped = false);
 }

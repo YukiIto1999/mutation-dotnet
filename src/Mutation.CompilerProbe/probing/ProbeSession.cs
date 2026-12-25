@@ -71,13 +71,12 @@ internal sealed partial class ProbeSession(
             .ConfigureAwait(false);
     }
 
-    /// <summary>検査が受け入れた compilation の出力の書き出し</summary>
+    /// <summary>検査が受け入れた compilation の出力</summary>
     /// <param name="compilation">受け入れた compilation</param>
-    /// <param name="directory">出力を書く directory</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>書いた出力か、書けない理由</returns>
-    internal (ProbeWritten? Written, string? Failure) Write(CSharpCompilation compilation, string directory, CancellationToken cancellation) =>
-        emitter is null ? (null, fidelity) : emitter.Write(compilation, directory, cancellation);
+    /// <returns>出力か、出力できない理由</returns>
+    internal (ProbeEmission? Emission, string? Failure) Emit(CSharpCompilation compilation, CancellationToken cancellation) =>
+        emitter is null ? (null, fidelity) : emitter.Emit(compilation, cancellation);
 
     /// <summary>generator をかけ直した compilation の検査</summary>
     /// <param name="revised">参照と source を変えた、手書きの source だけの compilation</param>

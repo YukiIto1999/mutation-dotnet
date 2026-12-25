@@ -7,7 +7,7 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>
 /// 検査器は記録された csc の引数から compilation を組み立て、編集を当てて generator をかけ直し、
 /// csc と同じ analyzer と抑止器と診断の設定で、抑止されない error を返す。元の compilation に error が無いことは開くときに確かめてある。
-/// error があれば通常の build も拒否し、無ければ受け入れる。出力を求めた要求では、参照用の形の変化で作り直す利用側の error も含む
+/// error があれば通常の build も拒否し、無ければ受け入れる。error は、対象の出力の変化で作り直すほかの csc の error も含む
 /// </remarks>
 internal static class CompilerProbes
 {
@@ -22,9 +22,8 @@ internal static class CompilerProbes
 
     /// <summary>検査器の応答からの判定</summary>
     /// <param name="response">編集を調べた応答</param>
-    /// <param name="unrequested">assembly を書かせなかった理由。書かせていれば不在</param>
     /// <returns>拒否、受け入れ、確定できない理由のいずれか</returns>
-    internal static ProbeOutcome Judge(ProbeResponse response, string? unrequested = null)
+    internal static ProbeOutcome Judge(ProbeResponse response)
     {
         if (response.Failure is { } failure)
         {
@@ -38,7 +37,7 @@ internal static class CompilerProbes
 
         return response.Outputs is { } outputs
             ? new ProbeOutcome.Emitted([.. outputs.Select(output => new CompiledAssembly(output.Assembly, output.Symbols, output.Deployed))])
-            : new ProbeOutcome.Accepted(unrequested ?? response.EmitFailure ?? "検査器が変異の assembly を書いていない");
+            : new ProbeOutcome.Accepted(response.EmitFailure ?? "検査器が変異の assembly を書いていない");
     }
 
     /// <summary>csc と同じ形の error の行</summary>

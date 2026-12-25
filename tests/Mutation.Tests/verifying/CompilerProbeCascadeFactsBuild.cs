@@ -40,8 +40,17 @@ public sealed partial class CompilerProbeCascadeFacts
         /// <summary>Consumer の出力を検査器で作り直せないことにする理由</summary>
         public string? DependentObstacle { get; set; }
 
-        /// <summary>対象の参照用の形の変化を追えないことにする理由</summary>
-        public string? Obstacle { get; set; }
+        /// <summary>対象を参照するのに csc の記録が無い project の file 名。無ければ不在</summary>
+        public string? Unrecorded { get; set; }
+
+        /// <summary>対象の compile の名前</summary>
+        public string Target { get; init; } = "Subject";
+
+        /// <summary>テストの project が必要とする project の compile の名前</summary>
+        public IReadOnlyList<string> Required { get; init; } = ["Subject", "Consumer", "Tests"];
+
+        /// <summary>Subject の source の path</summary>
+        public string SubjectSource => Path.Combine(root, "Subject", "Subject.cs");
 
         /// <summary>テスト出力の directory</summary>
         private string TestOutput => Path.Combine(root, "bin");
@@ -62,10 +71,30 @@ public sealed partial class CompilerProbeCascadeFacts
             Build([]);
         }
 
-        /// <summary>対象の assembly の、compile の resource への追加と build のやり直し</summary>
-        public void EmbedSubject(string owner)
+        /// <summary>compile の手書きの source の置き換えと build のやり直し</summary>
+        /// <param name="name">compile の名前</param>
+        /// <param name="source">新しい source</param>
+        public void Write(string name, string source)
         {
-            compiles.Single(compile => compile.Name == owner).Arguments.Add($"/resource:{Output("Subject")}");
+            File.WriteAllText(Path.Combine(root, name, name + ".cs"), source);
+            Build([]);
+        }
+
+        /// <summary>compile への csc の引数の追加と build のやり直し</summary>
+        /// <param name="name">compile の名前</param>
+        /// <param name="argument">足す引数</param>
+        public void Extend(string name, string argument)
+        {
+            Arguments(name).Add(argument);
+            Build([]);
+        }
+
+        /// <summary>compile の Subject への参照の、参照 assembly から実行時の assembly への付け替えと build のやり直し</summary>
+        /// <param name="name">compile の名前</param>
+        public void LinkImplementation(string name)
+        {
+            var arguments = Arguments(name);
+            arguments[arguments.IndexOf($"/reference:{Reference("Subject")}")] = $"/reference:{Output("Subject")}";
             Build([]);
         }
 
@@ -84,28 +113,30 @@ public sealed partial class CompilerProbeCascadeFacts
         /// <param name="document">編集する文書の、root からの相対 path。省略時は対象の source</param>
         public async Task<ProbeResponse> ProbeAsync(string find, string replacement, string? document = null)
         {
-            var path = Path.Combine(root, document ?? Path.Combine("Subject", "Subject.cs"));
+            var path = document is null ? SubjectSource : Path.Combine(root, document);
             var start = (await File.ReadAllTextAsync(path).ConfigureAwait(false)).IndexOf(find, StringComparison.Ordinal);
             var edit = new ProbeEdit(path, Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(path).ConfigureAwait(false))), start, find.Length, replacement);
-            var open = new ProbeRequest(Path.Combine(root, "Subject"), compiles[0].Arguments, null, TestOutput: TestOutput, Obstacle: Obstacle,
-                Dependents: [.. compiles.Skip(1).Select(compile => new ProbeDependent(Path.Combine(root, compile.Name, compile.Name + ".csproj"), compile.Arguments,
-                    compile.Name == "Consumer" ? DependentObstacle : null))]);
-            var check = new ProbeRequest(null, null, edit, Emit: Path.Combine(root, "emitted", Guid.NewGuid().ToString("N")));
+            var open = new ProbeRequest(Open: new ProbeSetup(
+                [.. compiles.Select(compile => new ProbeCompilation(ProjectFile(compile.Name), compile.Arguments, compile.Name == "Consumer" ? DependentObstacle : null, Required.Contains(compile.Name)))],
+                compiles.FindIndex(compile => compile.Name == Target), TestOutput,
+                Unrecorded is { } project ? [new ProbeUnrecorded(Path.Combine(root, project), [ProjectFile("Subject")])] : []));
+            var check = new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(root, "emitted", Guid.NewGuid().ToString("N"))));
             using var input = new StringReader(string.Join('\n', new[] { open, check }.Select(request => JsonSerializer.Serialize(request, CompilerProbeContract.Json))));
             await using var output = new StringWriter();
             await ProbeLoop.RunAsync(input, output, CancellationToken.None).ConfigureAwait(false);
             var responses = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(line => JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!).ToArray();
-            return Array.Find(responses, response => response.Failure is not null || response.Fidelity is not null) is { } broken
-                ? throw new InvalidOperationException(broken.Failure ?? broken.Fidelity)
-                : responses[^1];
+            return (responses[0].Failure ?? responses[0].Fidelity) is { } broken ? throw new InvalidOperationException(broken) : responses[1];
         }
 
-        /// <summary>対象の source を編集した、全ての compile のやり直し。テスト出力は変えない</summary>
+        /// <summary>source を編集した、全ての compile のやり直し。テスト出力は変えない</summary>
+        /// <param name="find">置き換える text</param>
+        /// <param name="replacement">挿入する text</param>
+        /// <param name="document">編集する文書の、root からの相対 path。省略時は対象の source</param>
         /// <returns>compile の名前と、書いた assembly の内容</returns>
-        public IReadOnlyList<(string Name, byte[] Assembly)> Rebuild(string find, string replacement)
+        public IReadOnlyList<(string Name, byte[] Assembly)> Rebuild(string find, string replacement, string? document = null)
         {
-            var path = Path.Combine(root, "Subject", "Subject.cs");
+            var path = document is null ? SubjectSource : Path.Combine(root, document);
             File.WriteAllText(path, File.ReadAllText(path).Replace(find, replacement, StringComparison.Ordinal));
             foreach (var (name, arguments) in compiles)
             {
@@ -145,8 +176,14 @@ public sealed partial class CompilerProbeCascadeFacts
             }
         }
 
+        /// <summary>compile の csc の引数</summary>
+        private List<string> Arguments(string name) => compiles.Single(compile => compile.Name == name).Arguments;
+
+        /// <summary>compile の project の path</summary>
+        private string ProjectFile(string name) => Path.Combine(root, name, name + ".csproj");
+
         /// <summary>csc が書く assembly の path</summary>
-        private string Output(string name) => Path.Combine(root, name, "obj", name + ".dll");
+        public string Output(string name) => Path.Combine(root, name, "obj", name + ".dll");
 
         /// <summary>csc が書く参照 assembly の path</summary>
         private string Reference(string name) => Path.Combine(root, name, "obj", "ref", name + ".dll");

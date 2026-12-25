@@ -191,8 +191,9 @@ public sealed partial class CompilerProbeAnalysisFacts
             var start = Subject.IndexOf(find, StringComparison.Ordinal);
             var edit = new ProbeEdit(source, Convert.ToHexStringLower(SHA256.HashData(bytes)), start, find.Length, replacement);
             var requests = string.Join('\n',
-                JsonSerializer.Serialize(new ProbeRequest(directory.FullName, arguments, null), CompilerProbeContract.Json),
-                JsonSerializer.Serialize(new ProbeRequest(null, null, edit), CompilerProbeContract.Json));
+                JsonSerializer.Serialize(new ProbeRequest(Open: new ProbeSetup(
+                    [new ProbeCompilation(Path.Combine(directory.FullName, "Sample.csproj"), arguments, null, Required: true)], 0, directory.FullName, [])), CompilerProbeContract.Json),
+                JsonSerializer.Serialize(new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(directory.FullName, "emitted"))), CompilerProbeContract.Json));
             using var input = new StringReader(requests);
             await using var output = new StringWriter();
             await ProbeLoop.RunAsync(input, output, CancellationToken.None).ConfigureAwait(false);

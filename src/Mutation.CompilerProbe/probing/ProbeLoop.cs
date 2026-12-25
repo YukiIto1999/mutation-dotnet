@@ -37,15 +37,11 @@ internal static class ProbeLoop
     /// <summary>一つの要求への応答と、開いた後の build</summary>
     private static async Task<(ProbeBuild? Build, ProbeResponse Response)> AnswerAsync(ProbeBuild? build, ProbeRequest request, CancellationToken cancellation)
     {
-        if (request.Edit is { } edit)
+        return (build, request) switch
         {
-            return build is null
-                ? (null, new ProbeResponse("compilation を開く前に編集を調べる要求が来た"))
-                : (build, await build.CheckAsync(edit, request.Emit, cancellation).ConfigureAwait(false));
-        }
-
-        return build is null
-            ? await ProbeBuild.OpenAsync(request, cancellation).ConfigureAwait(false)
-            : (build, new ProbeResponse("compilation を開く要求は最初の一度だけ"));
+            (null, { Open: { } setup }) => await ProbeBuild.OpenAsync(setup, cancellation).ConfigureAwait(false),
+            ({ } open, { Check: { } check }) => (open, await open.CheckAsync(check, cancellation).ConfigureAwait(false)),
+            _ => (build, new ProbeResponse("最初の要求は build を開き、以後の要求は編集を調べる")),
+        };
     }
 }

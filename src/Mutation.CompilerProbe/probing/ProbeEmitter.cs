@@ -24,21 +24,19 @@ internal sealed class ProbeEmitter
     private readonly EmitOptions options;
 
     /// <summary>元の compilation の出力</summary>
-    private ProbeImages original = new([], []);
+    private readonly ProbeImages original;
 
-    /// <summary>出力の設定の組み立て</summary>
-    /// <remarks>参照 assembly を常に書くので、csc が `/refout` を受けたときと同じく private member を参照 assembly に含めない</remarks>
-    /// <param name="parsed">記録された csc の引数</param>
-    private ProbeEmitter(CSharpCommandLineArguments parsed)
+    /// <summary>元の compilation の、method の本体を除いた形</summary>
+    private readonly Lazy<byte[]?> surface;
+
+    /// <summary>元の出力を持つ出力の手順の構築</summary>
+    private ProbeEmitter(CSharpCommandLineArguments parsed, EmitOptions options, CSharpCompilation compilation, ProbeImages original)
     {
         this.parsed = parsed;
-        var pdb = parsed.PdbPath ?? Path.ChangeExtension(Output, ".pdb");
-        options = parsed.EmitOptions.WithOutputNameOverride(parsed.OutputFileName!).WithPdbFilePath(PathMapped(pdb, parsed.PathMap))
-            .WithIncludePrivateMembers(false);
+        this.options = options;
+        this.original = original;
+        surface = new Lazy<byte[]?>(() => Surface(compilation, CancellationToken.None));
     }
-
-    /// <summary>元の build が書いた assembly の絶対 path</summary>
-    private string Output => Path.Combine(parsed.OutputDirectory, parsed.OutputFileName!);
 
     /// <summary>元の compilation の出力と記録された出力の照合</summary>
     /// <param name="parsed">記録された csc の引数</param>
@@ -52,65 +50,47 @@ internal sealed class ProbeEmitter
             return (null, "csc の引数が出力の file 名を持たないか、参照 assembly だけを書く");
         }
 
-        var emitter = new ProbeEmitter(parsed);
-        using var pe = new MemoryStream();
-        using var pdb = parsed.EmitPdbFile ? new MemoryStream() : null;
-        using var reference = new MemoryStream();
-        var (emitted, failure) = emitter.Emit(original, pe, pdb, reference, cancellation);
-        if (!emitted)
+        // 参照 assembly を常に書くので、csc が `/refout` を受けたときと同じく private member を参照 assembly に含めない
+        var assembly = Path.Combine(parsed.OutputDirectory, parsed.OutputFileName);
+        var options = parsed.EmitOptions.WithOutputNameOverride(parsed.OutputFileName)
+            .WithPdbFilePath(PathMapped(parsed.PdbPath ?? Path.ChangeExtension(assembly, ".pdb"), parsed.PathMap)).WithIncludePrivateMembers(false);
+        var (images, failure) = Emit(parsed, options, original, cancellation);
+        if (images is null)
         {
             return (null, $"元の compilation を出力できない: {failure}");
         }
 
-        if (!File.Exists(emitter.Output) || !File.ReadAllBytes(emitter.Output).AsSpan().SequenceEqual(pe.ToArray()))
+        if (!Recorded(assembly, images.Assembly))
         {
-            return (null, $"元の compilation の出力が記録された出力 '{emitter.Output}' と一致しない");
+            return (null, $"元の compilation の出力が記録された出力 '{assembly}' と一致しない");
         }
 
-        if (parsed.OutputRefFilePath is { } recorded && (!File.Exists(recorded) || !File.ReadAllBytes(recorded).AsSpan().SequenceEqual(reference.ToArray())))
-        {
-            return (null, $"元の compilation の参照 assembly が記録された出力 '{recorded}' と一致しない");
-        }
-
-        emitter.original = Images(pe, reference);
-        return (emitter, null);
+        return parsed.OutputRefFilePath is { } reference && !Recorded(reference, images.Reference)
+            ? (null, $"元の compilation の参照 assembly が記録された出力 '{reference}' と一致しない")
+            : (new ProbeEmitter(parsed, options, original, images), null);
     }
 
-    /// <summary>入力を変えた compilation の出力の書き出し</summary>
+    /// <summary>入力を変えた compilation の出力</summary>
     /// <param name="compilation">編集を当てたか、参照を差し替えた compilation</param>
-    /// <param name="directory">出力を書く directory</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>書いた出力か、書けない理由</returns>
-    internal (ProbeWritten? Written, string? Failure) Write(CSharpCompilation compilation, string directory, CancellationToken cancellation)
+    /// <returns>出力か、出力できない理由</returns>
+    internal (ProbeEmission? Emission, string? Failure) Emit(CSharpCompilation compilation, CancellationToken cancellation)
     {
-        Directory.CreateDirectory(directory);
-        var assembly = Path.Combine(directory, parsed.OutputFileName!);
-        var symbols = parsed.EmitPdbFile ? Path.Combine(directory, Path.GetFileName(parsed.PdbPath ?? Path.ChangeExtension(Output, ".pdb"))) : null;
-        using var pe = new MemoryStream();
-        using var reference = new MemoryStream();
-        using (var pdb = symbols is null ? null : File.Create(symbols))
-        {
-            var (emitted, failure) = Emit(compilation, pe, pdb, reference, cancellation);
-            if (!emitted)
-            {
-                return (null, failure);
-            }
-        }
-
-        var images = Images(pe, reference);
-        using (var file = File.Create(assembly))
-        {
-            file.Write(images.Assembly.AsSpan());
-        }
-
-        return (new ProbeWritten(assembly, symbols, images,
-            AssemblyChanged: !images.Assembly.AsSpan().SequenceEqual(original.Assembly.AsSpan()),
-            ReferenceChanged: !images.Reference.AsSpan().SequenceEqual(original.Reference.AsSpan())), null);
+        var (images, failure) = Emit(parsed, options, compilation, cancellation);
+        return images is null ? (null, failure)
+            : (new ProbeEmission(images, original, () => surface.Value is not { } before || Surface(compilation, cancellation) is not { } after || !before.AsSpan().SequenceEqual(after)), null);
     }
 
-    /// <summary>書き終えた stream の byte 列</summary>
-    private static ProbeImages Images(MemoryStream pe, MemoryStream reference) =>
-        new(ImmutableCollectionsMarshal.AsImmutableArray(pe.ToArray()), ImmutableCollectionsMarshal.AsImmutableArray(reference.ToArray()));
+    /// <summary>method の本体を除き、private な宣言を残した assembly の byte 列。出力できなければ不在</summary>
+    private static byte[]? Surface(CSharpCompilation compilation, CancellationToken cancellation)
+    {
+        using var image = new MemoryStream();
+        return Unescalated(compilation).Emit(image, options: new EmitOptions(metadataOnly: true), cancellationToken: cancellation).Success ? image.ToArray() : null;
+    }
+
+    /// <summary>記録された出力の file が、出力した byte 列と一致するか</summary>
+    private static bool Recorded(string path, ImmutableArray<byte> content) =>
+        File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(content.AsSpan());
 
     /// <summary>csc と同じ資源と設定での出力</summary>
     /// <remarks>
@@ -118,17 +98,25 @@ internal sealed class ProbeEmitter
     /// <see cref="Compilation.Emit(Stream, Stream?, Stream?, Stream?, IEnumerable{ResourceDescription}?, EmitOptions?, IMethodSymbol?, Stream?, IEnumerable{EmbeddedText}?, Stream?, CancellationToken)"/>
     /// は抑止器を走らせないので、警告を Error に上げない設定で出力する。診断の重さは出力の byte 列に入らない
     /// </remarks>
-    private (bool Emitted, string? Failure) Emit(CSharpCompilation compilation, Stream pe, Stream? pdb, Stream reference, CancellationToken cancellation)
+    private static (ProbeImages? Images, string? Failure) Emit(
+        CSharpCommandLineArguments parsed, EmitOptions options, CSharpCompilation compilation, CancellationToken cancellation)
     {
-        using var win32 = Win32Resources(compilation);
+        using var assembly = new MemoryStream();
+        using var reference = new MemoryStream();
+        using var symbols = parsed.EmitPdbFile ? new MemoryStream() : null;
+        using var win32 = Win32Resources(parsed, compilation);
         using var sourceLink = parsed.SourceLink is { } link ? File.OpenRead(link) : null;
-        var result = Unescalated(compilation).Emit(pe, pdb, xmlDocumentationStream: null, win32, parsed.ManifestResources, options, debugEntryPoint: null,
-            sourceLink, EmbeddedTexts(compilation), reference, cancellation);
+        var result = Unescalated(compilation).Emit(assembly, symbols, xmlDocumentationStream: null, win32, parsed.ManifestResources, options, debugEntryPoint: null,
+            sourceLink, EmbeddedTexts(parsed, compilation), reference, cancellation);
+        ImmutableArray<byte>? pdb = symbols is null ? null : Written(symbols);
         return result.Success
-            ? (true, null)
-            : (false, string.Join("; ", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(3)
+            ? (new ProbeImages(Written(assembly), Written(reference), pdb), null)
+            : (null, string.Join("; ", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(3)
                 .Select(d => $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}")));
     }
+
+    /// <summary>書き終えた stream の byte 列</summary>
+    private static ImmutableArray<byte> Written(MemoryStream stream) => ImmutableCollectionsMarshal.AsImmutableArray(stream.ToArray());
 
     /// <summary>警告を Error に上げる設定を、全体の設定と診断ごとの設定と文書ごとの設定から外した compilation</summary>
     private static CSharpCompilation Unescalated(CSharpCompilation compilation)
@@ -168,7 +156,7 @@ internal sealed class ProbeEmitter
     }
 
     /// <summary>csc と同じ Win32 資源。資源の file が無ければ版の情報と manifest と icon から作る既定の資源</summary>
-    private Stream? Win32Resources(CSharpCompilation compilation)
+    private static Stream? Win32Resources(CSharpCommandLineArguments parsed, CSharpCompilation compilation)
     {
         if (parsed.Win32ResourceFile is { } file)
         {
@@ -185,7 +173,7 @@ internal sealed class ProbeEmitter
     /// `/embed` の file と、埋め込む source の `#line` が指す file を先に並べ、generator が生成した source をすべて後ろに足す。
     /// csc は generator の出力を `/embed` の有無に関わらず埋め込む。compilation の source は編集後の木の text を使う
     /// </remarks>
-    private ImmutableArray<EmbeddedText> EmbeddedTexts(CSharpCompilation compilation)
+    private static ImmutableArray<EmbeddedText> EmbeddedTexts(CSharpCommandLineArguments parsed, CSharpCompilation compilation)
     {
         var generated = compilation.SyntaxTrees.Skip(parsed.SourceFiles.Length);
         if (parsed.EmbeddedFiles.IsDefaultOrEmpty)
@@ -207,7 +195,7 @@ internal sealed class ProbeEmitter
             ordered.AddRange(LineTargets(tree, compilation.Options.SourceReferenceResolver).Where(listed.Add));
         }
 
-        return [.. ordered.Select(path => trees.TryGetValue(path, out var tree) ? EmbeddedText.FromSource(path, tree.GetText()) : FromFile(path)),
+        return [.. ordered.Select(path => trees.TryGetValue(path, out var tree) ? EmbeddedText.FromSource(path, tree.GetText()) : FromFile(path, parsed.ChecksumAlgorithm)),
             .. generated.Select(tree => EmbeddedText.FromSource(tree.FilePath, tree.GetText()))];
     }
 
@@ -222,10 +210,10 @@ internal sealed class ProbeEmitter
             .OfType<string>();
 
     /// <summary>compilation の source でない file の、csc と同じ checksum の算法での埋め込む text</summary>
-    private EmbeddedText FromFile(string path)
+    private static EmbeddedText FromFile(string path, SourceHashAlgorithm checksum)
     {
         using var stream = File.OpenRead(path);
-        return EmbeddedText.FromStream(path, stream, parsed.ChecksumAlgorithm);
+        return EmbeddedText.FromStream(path, stream, checksum);
     }
 
     /// <summary>csc と同じ path の置き換え。最初に一致した接頭辞だけを置き換える</summary>
@@ -242,16 +230,3 @@ internal sealed class ProbeEmitter
         return path;
     }
 }
-
-/// <summary>一つの compilation の出力の byte 列</summary>
-/// <param name="Assembly">実行時の assembly</param>
-/// <param name="Reference">参照 assembly</param>
-internal sealed record ProbeImages(ImmutableArray<byte> Assembly, ImmutableArray<byte> Reference);
-
-/// <summary>入力を変えた compilation から書いた出力と、元の出力との違い</summary>
-/// <param name="Assembly">書いた assembly の絶対 path</param>
-/// <param name="Symbols">書いた pdb の絶対 path。元の build が pdb を別の file に書かなければ不在</param>
-/// <param name="Images">書いた byte 列</param>
-/// <param name="AssemblyChanged">実行時の assembly が元と byte 単位で違うか</param>
-/// <param name="ReferenceChanged">参照 assembly が元と byte 単位で違うか。同じなら、この assembly を参照する csc の出力は変わらない</param>
-internal sealed record ProbeWritten(string Assembly, string? Symbols, ProbeImages Images, bool AssemblyChanged, bool ReferenceChanged);

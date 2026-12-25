@@ -16,11 +16,7 @@ internal sealed record CompilerSite(
     CscInvocation Invocation,
     IReadOnlySet<string> Sources,
     IReadOnlyDictionary<string, string> Readers
-)
-{
-    /// <summary>csc の作業 directory。MSBuild が task を実行する project の directory</summary>
-    public string Directory => Path.GetDirectoryName(Invocation.ProjectFile)!;
-}
+);
 
 /// <summary>元の build の対象の csc の場所と、編集した文書を compiler の検査器に任せられるかの判定</summary>
 /// <remarks>
