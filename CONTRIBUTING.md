@@ -75,9 +75,12 @@ mutation は検出力の分析であり、commit、push、統合、release の�
 `mutation-select` の比較元は、前回完了した分析が `.mutation-output/select/analyzed-commit` に記録した commit である。
 記録が無ければ upstream との merge-base(未 push の変更)、upstream も無ければ既定 branch まで遡らず、導入時点の HEAD を比較元にして同じ `analyzed-commit` へ記録する。
 既定 branch まで遡ると、記録の無い初回に前回の分析からの変更ではなく分岐からの全変更を分析することになるため遡らない。
-導入時点の HEAD より前の source は選択型の分析の対象外として、`selection.json` の `baseSource` と未分析の範囲に記録する。全量が要る問いには `mutation-full` を使う。
+導入時点の HEAD より前の source は選択型の分析の対象外として、`selection.json` の `baseSource` と `outsideScope` に記録する。全量が要る問いには `mutation-full` を使う。
 比較元と作業木の差分と未追跡 file のうち、内容が変わった `src/Mutation` の file の一覧は候補として記録するだけで、選択には使わない。
-engine は依存先と逆依存から対象を選べない([#1](https://github.com/YukiIto1999/mutation-dotnet/issues/1))ので、変わった file の変わっていない行、生成対象の依存先と逆依存、削除した file の変更前の参照、`src/Mutation` の外の production、production でない変更入力の影響は、未分析の範囲として `selection.json` に記録する。
+変更行の部分集合の外に残る影響は、engine が報告の `run.selection[].unanalysed` に書く関係と file を、そのまま `selection.json` の `unanalysed` に記録する。
+未変更の呼び出し元、変わったテスト、build の設定、参照先、削除した file の影響がここに入る。
+`src/Mutation` の外の production は engine に渡していないので、`outsideScope` に記録する。
+影響の全体は `--since` だけの走行が選ぶが、変更が対象へ届けば対象の全範囲を候補にするので、答える問いは `mutation-full` と同じになる。そのため `mutation-select` は変更行の部分集合だけを扱う。
 差分を取得できない場合は不成立(`diff-failed`)、変更が無い場合は変更なし(`no-change`)、候補はあるが変異できる箇所が無い場合は `no-mutant`、上限で止まった場合は未完了(`incomplete`)として区別する。
 未検出 mutant は分析の結果で、終了 status を変えず、`selection.json` と `work/backlog.md` に残す。
 生成対象は engine の `--since <比較元> --changed-lines` が選ぶ、変わった行に重なる mutant で、変わった file の一覧(`candidates`)は参考の記録として分けて残す。

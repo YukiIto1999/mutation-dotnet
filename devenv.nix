@@ -258,7 +258,8 @@ in
   # 比較元は前回完了した分析の commit(記録)で 記録が無ければ upstream との merge-base で どちらも無ければ導入時点の HEAD
   # 既定 branch まで遡らない 遡ると記録の無い初回に 前回の分析からの変更でなく分岐からの全変更を分析することになるため
   # 導入時点の HEAD を使った走行は それより前の source を選択型の分析の対象外として selection.json の baseSource と未分析の範囲へ記録し 全量が要る問いには mutation-full を使う
-  # 変更部分は engine が選ぶ変わった行に重なる mutant で 影響部分(依存先と逆依存)は engine に選択の機能が無い(#1)ため未分析の範囲として記録
+  # 変更部分は engine が選ぶ変わった行に重なる mutant で 残した影響は engine が報告する未分析の関係と file(run.selection[].unanalysed)をそのまま記録
+  # 影響の全体を選ぶ --since だけの走行は 変更が対象へ届けば対象の全範囲を候補にするので 費用も答える問いも mutation-full と同じになり ここでは使わない
   # 変わった行の判定は changed-lines の生の終了 status で残し 未検出(2)と分析の不成立(1、上限切れ)を分ける
   # 上限 1800 秒で、上限で止まった分析は timeout の生の status のまま未完了として残す。受入と作業中の確認より低い優先度で走らせる
   # 1800 秒は、2026-11-16 に 1 file の変更から選んだ 7 mutant の走行が 146 秒、2026-11-07 の 64 mutant の走行が 263 秒(1 mutant 約 3.3 秒)だった実測から、
@@ -297,14 +298,11 @@ in
            selection: "engine の --since --changed-lines が、比較元と作業木の差分と未追跡 file のうち src/Mutation の変わった行に重なる mutant だけを生成する",
            changedLines: "生成した mutant の判定は changed-lines --report --since base の出力(runs/*/changed-lines.txt)と未検出の記録(runs/*/undetected.json)に残す",
            changedLinesExitStatus: ($gate | tonumber? // null),
-           unanalyzed: ((if $adoption == "" then [] else [$adoption] end) + [
-             "変更した file のうち変わった行に重ならない箇所",
-             "生成対象の依存先と逆依存の consumer",
-             "削除した file の変更前の参照から影響する箇所",
-             "src/Mutation の外の production(Mutation.Cli、Mutation.Worker)",
-             "production でない変更入力(テスト、契約、設定、依存の版、生成器)が検出力や振る舞いを変える production の箇所"
+           outsideScope: ((if $adoption == "" then [] else [$adoption] end) + [
+             "src/Mutation の外の production(Mutation.Cli、Mutation.Worker)"
            ]),
-           unanalyzedReason: "依存関係と変更入力から影響する production の箇所を選ぶ機能が engine に無い(https://github.com/YukiIto1999/mutation-dotnet/issues/1)",
+           unanalysed: (if $report[0].run.selection then [$report[0].run.selection[].unanalysed[]] else null end),
+           unanalysedRole: "engine が変更行の部分集合の外に残した影響の関係と file。null は engine が報告を書く前に分析が終わったことを示す。影響の全体を問うときは mutation-full を使う",
            engineExitStatus: ($engine | tonumber? // null),
            reportRun: ($report[0].run // null),
            mutants: ($mutants | tonumber? // null) }' > "$out/selection.json"
