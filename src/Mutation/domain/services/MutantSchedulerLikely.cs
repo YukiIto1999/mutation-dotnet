@@ -2,6 +2,12 @@ namespace Mutation.Domain;
 
 public static partial class MutantScheduler
 {
+    /// <summary>全件検査の前に、変異を検出しそうなテストだけを新規 process で試す実行形</summary>
+    /// <param name="tests">先に試すテスト</param>
+    /// <param name="baselineMs">先に試すテストの、変異のない実行での所要時間</param>
+    /// <returns>検出だけを採る実行形</returns>
+    public static MutantExecution.Isolated Trial(IReadOnlyList<TestIndex> tests, double baselineMs) => new(tests, TimeBudget(baselineMs)) { Partial = true };
+
     /// <summary>新規 process での全件検査の前に試す、変異を検出しそうなテストの選び方</summary>
     /// <remarks>
     /// 全名簿の一回より十分に短い部分だけを、短い単位から選ぶ。検出の多くは部分だけで決まり、外れても余分な費用は一回の半分に収まる
@@ -76,7 +82,7 @@ public static partial class MutantScheduler
                 chosen.AddRange(tests);
             }
 
-            return chosen.Count == 0 || chosen.Count == unitOf.Count ? null : new MutantExecution.Isolated(chosen, TimeBudget(total)) { Partial = true };
+            return chosen.Count == 0 || chosen.Count == unitOf.Count ? null : Trial(chosen, total);
         }
     }
 }

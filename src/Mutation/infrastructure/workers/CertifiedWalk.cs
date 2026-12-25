@@ -7,8 +7,8 @@ namespace Mutation.Infrastructure.Workers;
 /// <remarks>
 /// テストを対照の順に一件ずつ不活性で流し、未決の変異が通る位置では実行の前後の状態を照合する
 /// 作り直した worker では、省ける位置を除いて前の位置をたどり直す。省ける位置の決め方は <see cref="WalkReplay"/> にある
-/// 不活性の実行で対象とテストの状態が変わる位置では、事前状態を揃えられないので変異を走らせない。その変異は残りの位置での検出だけを採り、検出がなければ新規 process での検査に回す
-/// 第三者の library の状態だけが変わる位置の変異は、そのまま走らせて検出だけを採り、最後まで生き残れば新規 process での検査に回す
+/// 不活性の実行で対象とテストの状態が変わる位置では、事前状態を揃えられないので変異を走らせない
+/// その変異と、第三者の library の状態だけが変わる位置の変異は、残りの位置で失敗する単位を探すためだけに走らせ、新規 process でその単位から検査する
 /// 変異の実行で対象とテストの状態が戻らないか、不活性の実行では変わらない library の状態が変われば、worker を作り直して前の位置まで不活性でたどり直す
 /// 照合する状態には見えない所があるので、不活性の実行の成功を対照に使う
 /// 変異を走らせた worker で後の位置の不活性のテストが失敗すれば、その worker での成功に基づく扱いを取り下げて新規 process での検査に回す
@@ -20,7 +20,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="ledger">変異ごとの扱いの台帳</param>
 /// <param name="deadlines">応答を待つ上限の決め方</param>
 /// <param name="settle">扱いが決まった変異の受け取り先。確定した変異に、後から新規 process での検査を伝えることがある</param>
-/// <param name="advanced">位置と、その位置で終えた実行の数の受け取り先</param>
+/// <param name="advanced">位置と、その位置で終えた実行の数の受け取り先。たどるのを終えれば、位置に単位の数を渡す</param>
 internal sealed class CertifiedWalk(
     WorkerLaunchPlan launch,
     WalkBasis basis,
@@ -52,7 +52,13 @@ internal sealed class CertifiedWalk(
     {
         try
         {
-            return await FollowAsync(cancellation).ConfigureAwait(false);
+            var obstacle = await FollowAsync(cancellation).ConfigureAwait(false);
+            if (!cancellation.IsCancellationRequested)
+            {
+                advanced(basis.Units.Count, 0);
+            }
+
+            return obstacle;
         }
         finally
         {

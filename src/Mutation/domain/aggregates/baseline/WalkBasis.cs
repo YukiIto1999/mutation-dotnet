@@ -22,4 +22,9 @@ public sealed record WalkBasis(
     /// <param name="position">単位の走らせた順の位置</param>
     /// <returns>単位のテストの並びの識別子</returns>
     public string[] Ids(int position) => [.. Units[position].Select(Roster.Id)];
+
+    /// <summary>単位の直列の実行での所要時間</summary>
+    /// <param name="position">単位の走らせた順の位置</param>
+    /// <returns>単位のテストの所要時間の和</returns>
+    public double CostMs(int position) => Units[position].Sum(test => Tests[test.Value].BaselineMs);
 }

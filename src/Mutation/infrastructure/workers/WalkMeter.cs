@@ -29,7 +29,7 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
 
     /// <summary>一つの worker がたどる計画の仕事の追加。全ての worker の分を、たどり始める前に加える</summary>
     /// <param name="plans">その worker が受け持つ計画</param>
-    /// <returns>位置と、その位置で終えた実行の数の受け取り先</returns>
+    /// <returns>位置と、その位置で終えた実行の数の受け取り先。たどり終えれば、位置に単位の数を受け取る</returns>
     internal Action<int, int> Add(IReadOnlyList<MutantPlan> plans)
     {
         var walker = done.Count;
@@ -42,7 +42,7 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
             runs[at]++;
         }
 
-        double[] cost = [.. basis.Units.Select(unit => unit.Sum(test => basis.Tests[test.Value].BaselineMs))];
+        double[] cost = [.. runs.Select((_, at) => basis.CostMs(at))];
         var before = new double[runs.Length + 1];
         for (var i = 0; i < runs.Length; i++)
         {
@@ -50,7 +50,7 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
         }
 
         total += before[^1];
-        return (at, ran) => Advance(walker, Math.Min(before[at] + (cost[at] * ran), before[at + 1]));
+        return (at, ran) => Advance(walker, at == cost.Length ? before[at] : Math.Min(before[at] + (cost[at] * ran), before[at + 1]));
     }
 
     /// <summary>一つの worker の進みの更新。刻みを越えたら通知する</summary>

@@ -35,7 +35,7 @@ public sealed partial class TestingOrchestrator
         var meter = new WalkMeter(basis, progress);
         var walks = Partition(plans, walkers).Select(group =>
         {
-            var ledger = new WalkLedger(group, basis.Units);
+            var ledger = new WalkLedger(group, basis);
             return (Ledger: ledger, Walker: new CertifiedWalk(launch, basis, ledger, deadlines,
                 (plan, decision) => Settle(plan, decision, ledger, isolated, tally, reasons), meter.Add(group)));
         }).ToArray();

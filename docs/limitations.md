@@ -64,7 +64,7 @@ README の制約事項に加えて、source から確かめられるものを置
   - 新規 process に回した変異は、通るテストを含む単位のうち短いものを先に走らせ、失敗を変異なしの同じ列の成功で裏付ければ、残りを走らせずに検出とする。`mutation-report.json` の `killedBy` は、その列で最初に失敗したテストになる。
   - 状態の指紋を採ると、対象とテストの assembly、変異 assembly が使い得る library の static 初期化子が元の実行より早く走る。初期化子が他のテストの書き換える状態を読む場合は、元の実行と結果が変わり得る。
   - テスト assembly だけが使う第三者の library (assertion や mock の library、テスト基盤) の状態は照合しない。
-  - 変異 assembly が使い得る第三者の library の状態は、cache や object pool の中身と区別できない。変異なしでも library の状態が変わる単位では、検出は直前と直後の変異なしの成功だけで採り、library の状態が元の実行と同じことは確かめない。生存は新規 process で確かめる。
+  - 変異 assembly が使い得る第三者の library の状態は、cache や object pool の中身と区別できない。変異なしでも library の状態が変わる単位から後の失敗と生存は、どちらも新規 process で確かめる。失敗した単位があれば、その単位を先に試す。
   - 変異なしの実行で一度でも変わった library の static field は、その後に変異が書き換えても worker を作り直さない。書き換えた値が後の変異の検出を作る場合は、その単位の変異なしの実行も失敗しなければ見逃す。
   - `deps.json` が project として載せない assembly (assembly の file を直接参照する自作の library など) は第三者の library とみなす。
   - 単位の外の fixture や hook を共有するテストが通る変異は、単位ごとの実行で fixture や hook を作り直すので証明に使わず、全名簿の隔離で検査する。対象は NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize か AssemblyCleanup、xUnit v3 の AssemblyFixture、TUnit の assembly・test session の範囲の hook か通知の受け手がある全テストと、class をまたいで共有する ClassDataSource (data source の object が持つものを含む) か DependsOn を宣言する class である。TUnit と MSTest の hook は、テスト assembly と並べて配置した library の宣言も読む。判別は属性と interface の完全名で行い、同じ働きをする独自の仕組みは見逃す。xUnit v2 の拡張が加える assembly の範囲の fixture も判別しない。並列でしか成功しないテストがあると直列の対照がどちらの順でも失敗し、その対象では全名簿の隔離に戻る。

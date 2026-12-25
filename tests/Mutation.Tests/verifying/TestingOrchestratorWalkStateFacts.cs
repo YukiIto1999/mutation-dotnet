@@ -25,15 +25,17 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution)).DoesNotContain("observe:3:W.B");
     }
 
-    /// <summary>状態を変える被覆テストでは変異を走らせず、後の被覆テストの検出を採り、検出がなければ新規 process で検査し、走らせていないテストを先に試すこと</summary>
+    /// <summary>状態を変える被覆テストでは変異を走らせず、後の被覆テストが失敗すればその単位だけを、失敗しなければ走らせていないテストを、新規 process で先に試すこと</summary>
     [Test]
-    public async Task A_covering_test_that_changes_state_leaves_later_kills_and_rechecks_the_rest()
+    public async Task A_covering_test_that_changes_state_makes_a_fresh_process_confirm_a_later_failure()
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, changes: "Target:Cache.Entries")),
             Step(1, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
+            ScriptedWorkerRun.SubsetAnswer(1, "W.C", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.C", 1, 1, true)),
+            ScriptedWorkerRun.SubsetAnswer(-1, "W.C", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)),
             ScriptedWorkerRun.SubsetAnswer(2, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
             ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
         );
@@ -47,32 +49,53 @@ public sealed class TestingOrchestratorWalkStateFacts
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.B"));
-        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2, -1]);
-        await Assert.That(execution.IsolatedRuns().Select(call => string.Join(",", call.TestIds)).Distinct().ToArray()).IsEquivalentTo(["W.B"]);
+        await Assert.That(execution.IsolatedRuns().Select(call => $"{call.MutantId}:{string.Join(",", call.TestIds)}").ToArray())
+            .IsEquivalentTo(["1:W.C", "-1:W.C", "2:W.B", "-1:W.B"]);
         await Assert.That(Steps(execution)).DoesNotContain("observe:1:W.B");
         await Assert.That(Steps(execution)).DoesNotContain("observe:2:W.B");
     }
 
-    /// <summary>被覆テストが第三者の library の状態だけを変える変異は、検出をそのまま採り、生き残ったものだけを新規 process で検査すること</summary>
+    /// <summary>不活性の実行で第三者の library の状態が変わった単位から後の失敗を、そのまま検出とせず、その単位を先に試す新規 process で確かめること</summary>
     [Test]
-    public async Task A_covering_test_that_changes_library_state_leaves_kills_and_rechecks_survivals()
+    public async Task A_failure_in_a_changed_library_state_is_confirmed_in_a_fresh_process()
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
-            Step(1, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B", libraryChanges: "Library:Pool.Items")),
+            Step(1, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B")),
+            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
+            Step(2, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
+            Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
+            ScriptedWorkerRun.SubsetAnswer(1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
+            ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)),
+            ScriptedWorkerRun.SubsetAnswer(2, "W.C", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)),
+            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 1), Certified(2, 1, 2), Certified(3, 2));
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
+        await Assert.That(execution.IsolatedMutants().Where(mutant => mutant >= 0).Distinct()).IsEquivalentTo([1, 2]);
+        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
+    }
+
+    /// <summary>不活性の実行で第三者の library の状態を変える被覆テストの後も生き残った変異を、新規 process の全件検査で確かめること</summary>
+    [Test]
+    public async Task A_survival_in_a_changed_library_state_is_rechecked_in_a_fresh_process()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Pool.Items")),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(3, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
             ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 1), Certified(2, 1, 2), Certified(3, 1, 2));
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(2, 1, 2));
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.A"));
-        await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
@@ -154,12 +177,14 @@ public sealed class TestingOrchestratorWalkStateFacts
             Step(-1, "W.A", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
             Step(1, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B", changes: "Target:Registry.Items")),
-            Step(3, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B"))
+            Step(3, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B")),
+            ScriptedWorkerRun.SubsetAnswer(1, "W.A", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)),
+            ScriptedWorkerRun.SubsetAnswer(-1, "W.A", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
         );
 
         var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1), Certified(3, 1));
 
-        await Assert.That(execution.IsolatedRuns()).IsEmpty();
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1, -1]);
         await Assert.That(Steps(execution).Count(step => step == "observe:-1:W.A")).IsEqualTo(2);
     }
 

@@ -43,6 +43,19 @@ public sealed class WalkMeterFacts
         await Assert.That(reported).IsEquivalentTo([25, 50, 60], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
+    /// <summary>全ての変異の扱いが決まって途中の位置でたどるのを終えれば、残りの仕事も終えたとみなすこと</summary>
+    [Test]
+    public async Task A_walk_that_ends_early_reports_its_whole_work()
+    {
+        List<int> reported = [];
+        var advanced = Meter(reported).Add([Certified(1, 0, 2)]);
+
+        advanced(0, 1);
+        advanced(3, 0);
+
+        await Assert.That(reported).IsEquivalentTo([20, 100], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     /// <summary>三件のテストを一件ずつたどる見積もり</summary>
     private static WalkMeter Meter(List<int> reported) =>
         new(Walk(0, 1, 2), progress => reported.Add(((RunProgress.WalkAdvanced)progress).Percent));

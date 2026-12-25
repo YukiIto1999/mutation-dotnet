@@ -212,7 +212,7 @@ public class WordFacts
     [Fact] public void Digit_and_half() { Assert.True(Words.HasDigit("a1")); Assert.Equal(2, Words.Half(4)); }
 }
 
-// library の cache だけを変えるテスト。検出は常駐 worker の結果を採り、生存は新規 process で確かめる
+// library の cache だけを変えるテスト。検出も生存も新規 process で確かめ、検出は失敗した単位だけを走らせて確かめる
 public class BorrowingFacts
 {
     [Fact] public void Rents() { Assert.Equal(1, Borrowing.Checked(0)); _ = Borrowing.Unchecked(0); }
@@ -243,7 +243,7 @@ id() { jq -er --argjson line "$1" --arg replacement "$2" \
 # 状態を書き換えるテスト (C.A、Counting) と型の初期化の中だけが通る変異は新規 process で全件を検査し、純粋な関数の変異は常駐 worker の一件ずつの実行で確定する
 # 正規表現を使うテスト (WordFacts) の変異も常駐 worker で確定する
 # fixture を介して検出する変異も、fixture を共有するテストの単位で確定する
-# library の状態だけが変わる変異は、検出なら常駐 worker で確定し、生き残れば新規 process で確かめる。library が抱える対象の object を変えるテストの変異は、常駐 worker で走らせない
+# library の状態だけが変わるテストの変異は、常駐 worker で走らせてから新規 process で確かめ、検出なら失敗した単位の一件だけを走らせる。library が抱える対象の object を変えるテストの変異は、常駐 worker で走らせない
 # 指紋に見えない状態を通す変異は、常駐 worker での扱いを後の不活性の実行の失敗で取り下げ、新規 process で検査し直す
 jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
     --argjson twice "$(id 29 'x / 2')" --argjson positive "$(id 30 'x >= 0')" --argjson half "$(id 37 'x * 2')" \
@@ -257,8 +257,9 @@ jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --arg
     | ([.[] | select(.request.cmd == "serial-control") | [.request.costsMs != null, .response.kind]] | sort)
         == [[false, "serial-controlled"], [true, "failed"]]
       and ($isolated | index($left) and index($value) and index($counter) and index($tally))
-      and ([$twice, $positive, $half, $class_fixture, $collection_fixture, $borrowed]
+      and ([$twice, $positive, $half, $class_fixture, $collection_fixture]
         | all(. as $settled | ($stepped | index($settled)) and ($isolated | index($settled) == null)))
       and ([$left, $tally] | all(. as $unstepped | ($stepped | index($unstepped)) == null))
-      and ([$file, $once, $unchecked, $limit] | all(. as $refuted | ($stepped | index($refuted)) and ($isolated | index($refuted))))' "$evidence"/*/*.jsonl >/dev/null
+      and ([.[] | .request | select(.cmd == "run" and .mutantId == $borrowed) | .testIds | length] == [1])
+      and ([$file, $once, $unchecked, $limit, $borrowed] | all(. as $refuted | ($stepped | index($refuted)) and ($isolated | index($refuted))))' "$evidence"/*/*.jsonl >/dev/null
 echo "PASS strict certified walk isolates state-sharing tests and settles the rest in one worker"

@@ -117,7 +117,7 @@ internal sealed class WalkWorker : IDisposable
     }
 
     /// <summary>一単位の実行時間予算。単位のテストの基準の所要時間の和から決める</summary>
-    private double Budget(int position) => MutantScheduler.TimeBudget(basis.Units[position].Sum(test => basis.Tests[test.Value].BaselineMs));
+    private double Budget(int position) => MutantScheduler.TimeBudget(basis.CostMs(position));
 
     /// <summary>人が読むテストの名前</summary>
     private string Name(string id) => basis.Tests.First(test => basis.Roster.Id(test.Index) == id).DisplayName;
