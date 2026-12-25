@@ -102,7 +102,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 
 条件を定数にする、本体の先頭で脱出する、文か block を取り除く、という編集をそのままソースに当てると、到達しないコードや空の block が残る。警告を Error にするプロジェクトでは、変異の中身と関係なくその警告で build が落ち、変異を実行できない。
 そこで候補は、同じ振る舞いを、残骸を残さずに書く別の編集を持てる (`MutationCandidate.Rephrase`、`operators/Rephrasings.cs`)。たとえば `if` の条件を `true` にする変異なら、条件を満たす枝だけを残し、それで到達しなくなる後続の文も取り除く。範囲にディレクティブがある場合と、取り除く文にラベルがある場合は作らない。
-単体編集の検査 (`SourceAdmission.RouteAsync`) が演算子の編集を拒否したときだけ別の編集を検査し、拒否されなければそれを変異の単体編集と再現の鍵にする (`MutationNumberingRouting.cs`)。どちらも拒否されたら演算子の編集のまま単体のソースの経路へ回す。切替 DLL への織り込み方は編集の書き方によらない。`reference` は両方の編集を候補として並べる。
+単体編集の検査 (`SourceAdmission.RouteAsync`) が演算子の編集を拒否したときだけ別の編集を検査し、拒否されなければそれを変異の単体編集と再現の鍵にする (`MutationNumberingRouting.cs`)。どちらも拒否されたら別の編集で単体のソースの経路へ回し、残骸の警告でなく変異の中身への拒否の診断を `statusReason` に残す。切替 DLL への織り込み方は編集の書き方によらない。`reference` は両方の編集を候補として並べる。
 `tests/Mutation.Tests/mutating/RephrasingFacts.cs` が二つの編集の振る舞いの一致を、`RephrasedAdmissionFacts.cs` が振り分けを固定する。
 
 `SchemataRewriter.cs` が対象の各 syntax tree へ変異を織り込み、一括 emit した assembly で実行時に一つずつ活性化する。

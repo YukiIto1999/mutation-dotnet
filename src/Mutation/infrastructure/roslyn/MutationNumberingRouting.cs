@@ -28,7 +28,8 @@ public static partial class MutationNumbering
 
     /// <summary>全文書の候補の実行経路の選別。単体編集の検査はまとめられるものをまとめ、結果の順は候補の順に保つ</summary>
     /// <remarks>
-    /// 演算子の編集を build が拒否しても、同じ振る舞いの別の書き方を build が拒否しなければ、その編集を候補の単体編集にする。
+    /// 演算子の編集を build が拒否したら、同じ振る舞いの別の書き方を候補の単体編集にして検査し直す。
+    /// 別の書き方も拒否されれば、単体の source の検査が残骸の警告でなく変異の中身への拒否を報告できるよう、別の書き方のまま渡す。
     /// schemata の織り込みは書き方によらないので、実行経路が変わっても観測する振る舞いは同じである
     /// </remarks>
     /// <param name="gathered">文書ごとの schemata に注入可能な候補と、構文の制約から単体ビルドする候補</param>
@@ -55,6 +56,10 @@ public static partial class MutationNumbering
                 .Select(edit => edit.Rephrased())
                 .OfType<CheckedEdit>()
                 .ToArray();
+            foreach (var edit in rephrased)
+            {
+                edit.Document.Rows[edit.Row] = edit.Identified;
+            }
             if (rephrased.Length > 0)
             {
                 await SettleAsync(checker, rephrased, cancellation).ConfigureAwait(false);
@@ -64,7 +69,7 @@ public static partial class MutationNumbering
         return gathered.Select((entry, d) => Route(entry.Tree, entry.Candidates, documents[d])).ToList();
     }
 
-    /// <summary>単体編集の検査と、build が拒否しない編集の候補への記録</summary>
+    /// <summary>単体編集の検査と、build が拒否しない編集の候補の実行経路の記録</summary>
     /// <returns>build が拒否する編集の列</returns>
     private static async Task<List<CheckedEdit>> SettleAsync(SourceAdmission admission, CheckedEdit[] edits, CancellationToken cancellation)
     {
@@ -79,7 +84,6 @@ public static partial class MutationNumbering
                 continue;
             }
 
-            edit.Document.Rows[edit.Row] = edit.Identified;
             edit.Document.Fast[edit.Row] = routes[i] == SourceRoute.Schemata;
         }
 

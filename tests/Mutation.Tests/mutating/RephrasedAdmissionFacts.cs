@@ -34,13 +34,15 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(mutant => mutant.ReferenceKey).Distinct().Count()).IsEqualTo(4);
     }
 
-    /// <summary>別の書き方も拒否される変異は、演算子の編集のまま単体の source で検査すること</summary>
+    /// <summary>別の書き方も拒否される変異は、残骸の警告でない拒否の理由を得られるよう、別の書き方の編集を単体の source で検査すること</summary>
     [Test]
-    public async Task Edits_rejected_in_both_forms_keep_the_operator_edit()
+    public async Task Edits_rejected_in_both_forms_are_checked_in_the_form_without_leftover_code()
     {
-        var result = await CollectWithAsync(null, ["/nullable:enable", "/warnaserror+"],
-            [("Number.cs", "public static class Number\n{\n    public static object Make(int n)\n    {\n        return n;\n    }\n}")], ["MethodBodyNullifier"]);
+        const string source = "public static class Number\n{\n    public static object Make(int n)\n    {\n        return n;\n    }\n}";
+        var result = await CollectWithAsync(null, ["/nullable:enable", "/warnaserror+"], [("Number.cs", source)], ["MethodBodyNullifier"]);
         await Assert.That(result.Mutants).IsEmpty();
-        await Assert.That(result.SourceOnly.Select(mutant => mutant.SourceEdit!.Length)).IsEquivalentTo([0]);
+        var edited = result.SourceOnly.Select(mutant => mutant.SourceEdit!).Select(edit => source[..edit.Start] + edit.Text + source[edit.End..]).ToArray();
+        await Assert.That(edited).HasSingleItem();
+        await Assert.That(edited[0]).DoesNotContain("return n;");
     }
 }

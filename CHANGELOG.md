@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - xUnit v2 tests that use a class or collection fixture are certified by the strict walk. The class or collection runs as one unit, so the fixture lives as long as in a normal run. Until now every mutant reached by such a test went to a fresh process with the full roster.
 - Projects that treat warnings as errors get far fewer `CompileError` mutants. A constant condition, an early return or a removed statement used to leave unreachable code or an empty block behind, and the warning about that failed the build whatever the mutant did. When the build rejects such an edit, the engine now looks for the same behaviour written without the leftover code, for example only the taken branch of an `if`, and uses that edit and its replay key if the build accepts it. `reference --list` shows both edits.
 - `MethodBodyNullifier` returns `""` or `[]` instead of `default` from a member whose declared string or collection type must not be null, and leaves alone a body that only returns the value it would insert.
-- A `CompileError` mutant carries the diagnostic that rejected it in `statusReason`.
+- A `CompileError` mutant carries the diagnostic that rejected it in `statusReason`. If the build rejects both forms of a mutant, the reason and the replay key come from the form without leftover code, so the reason names what the mutant did wrong instead of the unreachable code around it.
 
 ### Fixed
 
