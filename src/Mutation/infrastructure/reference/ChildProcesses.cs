@@ -159,8 +159,6 @@ internal static class ChildProcesses
             startInfo.Environment[entry.Key] = entry.Value;
         }
 
-        // 基準経路は変異を source に当てるので、schemata の活性化の指示を子孫へ渡さない
-        startInfo.Environment.Remove("MUTATION_ACTIVE");
         return startInfo;
     }
 

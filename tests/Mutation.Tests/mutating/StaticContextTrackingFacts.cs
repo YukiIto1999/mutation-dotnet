@@ -111,7 +111,7 @@ public sealed class StaticContextTrackingFacts
         var root = await tree.GetRootAsync();
         var rewritten = StaticContextRewriter.Rewrite(root, StaticInitializerIndex.Build(root, model), new HashSet<string>());
         var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1, "Sample")));
         var (direct, duringInitialization) = Snippet.Inspect(compilation, assembly =>
         {
             var control = assembly.GetType("MutationInjected.MutantSwitch")!;

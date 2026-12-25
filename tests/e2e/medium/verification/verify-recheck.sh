@@ -26,7 +26,7 @@ printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk" />' > "$fixture/Target/Target.cs
 cat > "$fixture/Target/Gate.cs" <<'EOF'
 public static class Gate
 {
-    public static bool Open() => System.Environment.GetEnvironmentVariable("MUTATION_ACTIVE") is null || true;
+    public static bool Open() => System.Environment.GetEnvironmentVariable("MUTATION_SWITCH") is null || true;
     public static int Add(int a, int b) => a + b;
 }
 EOF

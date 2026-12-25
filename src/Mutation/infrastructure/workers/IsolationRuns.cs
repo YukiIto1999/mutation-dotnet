@@ -1,5 +1,4 @@
 using Mutation.Domain;
-using System.Globalization;
 
 using Mutation.Protocol;
 
@@ -28,9 +27,6 @@ public sealed partial class IsolationRuns(
 {
     /// <summary>どの変異にも当たらない連番。活性化する変異のない対照の run が指す</summary>
     private const int NoMutant = -1;
-
-    /// <summary>probe 上限を課さないことを切替クラスへ伝える値。既に設定された環境変数も上書きする</summary>
-    private static readonly string Unlimited = long.MaxValue.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>隔離実行の同時本数の絞り。lane ごとの実行と、先に起動する一つの枠</summary>
     private readonly SemaphoreSlim gate = new(lanes + 1, lanes + 1);

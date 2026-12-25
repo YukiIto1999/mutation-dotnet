@@ -119,22 +119,14 @@ public sealed partial class XunitTestHost : ITestHost
 
         var stopwatch = Stopwatch.StartNew();
         var cases = request.TestIds.Select(id => byId[id]).ToList();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        }
-
+        accessor.BeginRun(request);
         var observation = new RunObservation(request.TestIds);
         var sink = new MutantRunSink(accessor, observation, failFast: !request.AllFailures);
         var native = request.RequireFullRoster && request.HitLimit is null;
         controller.RunTests(cases, native ? new SerializedSink(sink) : sink, native ? fullOptions : serialOptions);
         sink.Finished.Wait();
         var reached = accessor.TakeReached();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(-1, long.MaxValue);
-        }
-
+        accessor.EndRun();
         return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
     }
 

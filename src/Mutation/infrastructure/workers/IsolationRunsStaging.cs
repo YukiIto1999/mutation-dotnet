@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using Mutation.Domain;
 using Mutation.Protocol;
 
@@ -100,9 +99,7 @@ public sealed partial class IsolationRuns
         var total = launch.Timing.Clock.GetTimestamp();
         var environment = new Dictionary<string, string>
         {
-            [InjectionContract.ActiveEnvironmentVariable] = mutantId.ToString(CultureInfo.InvariantCulture),
-            [InjectionContract.HitLimitEnvironmentVariable] = Unlimited,
-            [InjectionContract.CoverageEnvironmentVariable] = "0",
+            [InjectionContract.SwitchEnvironmentVariable] = InjectionContract.Activation(mutantId, launch.TargetAssemblyName),
         };
         var client = await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false);
         var sampling = admission.Sample(client.ProcessId);

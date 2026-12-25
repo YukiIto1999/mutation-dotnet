@@ -70,7 +70,7 @@ public static partial class BaselineExecution
     private static ValueTask<WorkerClient> StartCoverageWorkerAsync(WorkerLaunchPlan launch) =>
         WorkerClient.StartAsync(
             launch,
-            new Dictionary<string, string> { [InjectionContract.CoverageEnvironmentVariable] = "1" }
+            new Dictionary<string, string> { [InjectionContract.SwitchEnvironmentVariable] = InjectionContract.Coverage(launch.TargetAssemblyName) }
         );
 
     /// <summary>ホストが全件対照の方式を通知する初期化</summary>

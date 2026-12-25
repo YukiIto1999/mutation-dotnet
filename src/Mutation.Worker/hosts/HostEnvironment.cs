@@ -8,10 +8,6 @@ namespace Mutation.Worker;
 /// <summary>テスト assembly を自 process へ読み込むための環境の整備</summary>
 public static class HostEnvironment
 {
-    /// <summary>起動時の環境変数で変異が活性化済みか</summary>
-    public static bool IsPreactivated { get; } =
-        Environment.GetEnvironmentVariable(Mutation.Protocol.InjectionContract.ActiveEnvironmentVariable) is { Length: > 0 };
-
     /// <summary>CLI がテストの deps を指定し、対象 DLL を配備先にマウントして起動した worker</summary>
     internal static bool RunsInTestDeployment { get; } =
         Array.IndexOf(Environment.GetCommandLineArgs(), "--test-deployment") >= 0;

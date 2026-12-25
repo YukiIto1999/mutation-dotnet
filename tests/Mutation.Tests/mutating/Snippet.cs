@@ -80,8 +80,9 @@ public static class Snippet
         }
 
         var mutatedTree = tree.WithRootAndOptions(rewritten, tree.Options);
-        var switchTree = CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count));
-        var compilation = Compile([mutatedTree, switchTree]);
+        var name = NewName();
+        var switchTree = CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, name));
+        var compilation = Compile([mutatedTree, switchTree], name);
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
         if (!emitted.Success)
@@ -120,9 +121,11 @@ public static class Snippet
         }
     }
 
-    private static CSharpCompilation Compile(IReadOnlyList<SyntaxTree> trees) =>
+    private static string NewName() => $"Snippet{Guid.NewGuid():N}";
+
+    private static CSharpCompilation Compile(IReadOnlyList<SyntaxTree> trees, string? name = null) =>
         CSharpCompilation.Create(
-            $"Snippet{Guid.NewGuid():N}",
+            name ?? NewName(),
             trees,
             References,
             new CSharpCompilationOptions(

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
@@ -38,6 +39,9 @@ public sealed class SwitchAccessor
     /// <summary>切替クラスが持つ変異の総数。変異の連番はこれより小さい。元の assembly では 0</summary>
     internal int MutantCount => mutantCount();
 
+    /// <summary>起動時の指示でこの assembly の変異が活性化済みなら、その連番。対照なら負</summary>
+    internal int? Preactivated { get; }
+
     /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
     /// <param name="type">MutantSwitch の型</param>
     private SwitchAccessor(Type type)
@@ -51,6 +55,7 @@ public sealed class SwitchAccessor
         takeReached = Bind<Func<bool>>(type, "TakeReached");
         mutantCount = Bind<Func<int>>(type, "MutantCount");
         ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
+        Preactivated = InjectionContract.Activated(type.Assembly.GetName().Name);
     }
 
     /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>
@@ -95,6 +100,26 @@ public sealed class SwitchAccessor
     /// <param name="mutantId">活性化する変異の連番。負なら全て不活性</param>
     /// <param name="hitLimit">probe 呼び出し回数の上限</param>
     public void Activate(int mutantId, long hitLimit) => activate(mutantId, hitLimit);
+
+    /// <summary>要求した変異での実行の始まり。起動時に活性化済みなら、対象の状態をそのまま使う</summary>
+    /// <param name="request">変異の実行の要求</param>
+    internal void BeginRun(WorkerRequest.Run request)
+    {
+        if (Preactivated is not { } active)
+        {
+            activate(request.MutantId, request.HitLimit ?? long.MaxValue);
+        }
+        else if (active != request.MutantId)
+        {
+            throw new InvalidOperationException($"変異 {active} を活性化して起動した worker に、変異 {request.MutantId} の実行を求めた");
+        }
+    }
+
+    /// <summary>要求した変異での実行の終わり。共有する worker では全ての変異を不活性に戻す</summary>
+    internal void EndRun()
+    {
+        if (Preactivated is null) activate(-1, long.MaxValue);
+    }
 
     /// <summary>被覆収集モードへの切替</summary>
     public void StartCoverage() => startCoverage();

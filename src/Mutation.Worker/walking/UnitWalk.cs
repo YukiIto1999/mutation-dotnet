@@ -26,7 +26,7 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     /// <returns>実行と照合の結果。走らせられないときは理由付きの失敗</returns>
     internal WorkerResponse Step(WorkerRequest.Step request, Func<string, bool> known)
     {
-        if (HostEnvironment.IsPreactivated)
+        if (accessor.Preactivated is not null)
         {
             return new WorkerResponse.Failed("a preactivated host does not run units with state observation");
         }

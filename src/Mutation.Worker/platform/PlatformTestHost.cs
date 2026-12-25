@@ -142,8 +142,7 @@ public sealed partial class PlatformTestHost : ITestHost
     {
         if (stuck is not null) return new WorkerResponse.Failed(stuck);
         if (request.MatrixRunId is not { } id) return Execute(request, null);
-        var active = Environment.GetEnvironmentVariable(InjectionContract.ActiveEnvironmentVariable);
-        if (!request.AllFailures || request.MutantId < 0 || active != request.MutantId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        if (!request.AllFailures || request.MutantId < 0 || accessor.Preactivated != request.MutantId)
             return new WorkerResponse.Failed("matrix receipts require the requested preactivated mutant");
         return Execute(request, null, new PlatformMatrixStream(id, request.TestIds, accessor, publish));
     }
@@ -156,21 +155,13 @@ public sealed partial class PlatformTestHost : ITestHost
     private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection, PlatformMatrixStream? stream = null)
     {
         var stopwatch = Stopwatch.StartNew();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        }
-
+        accessor.BeginRun(request);
         var run = unfilteredRoster is not null && request.RequireFullRoster
             ? FullSession(request.TestIds, !request.AllFailures, stream)
             : Session(selection, stopAtFirstFailure: !request.AllFailures);
         var tripped = accessor.TakeHitLimitTripped();
         var reached = accessor.TakeReached() || stream?.Reached == true;
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(-1, long.MaxValue);
-        }
-
+        accessor.EndRun();
         if (request is { AllFailures: true, RequireFullRoster: true })
         {
             PlatformRoster.Results(request.TestIds, run);

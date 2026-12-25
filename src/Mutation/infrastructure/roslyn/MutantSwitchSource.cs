@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Roslyn;
@@ -10,18 +11,6 @@ public static class MutantSwitchSource
 
     /// <summary>注入するクラスの型名</summary>
     public const string ClassName = "MutantSwitch";
-
-    /// <summary>活性化する変異の連番を渡す環境変数の名前</summary>
-    public const string ActiveEnvironmentVariable = InjectionContract.ActiveEnvironmentVariable;
-
-    /// <summary>probe 呼び出し回数の上限を渡す環境変数の名前</summary>
-    public const string HitLimitEnvironmentVariable = InjectionContract.HitLimitEnvironmentVariable;
-
-    /// <summary>被覆収集で起動することを伝える環境変数の名前</summary>
-    public const string CoverageEnvironmentVariable = InjectionContract.CoverageEnvironmentVariable;
-
-    /// <summary>probe 上限超過を伝える例外メッセージの目印</summary>
-    public const string HitLimitMarker = InjectionContract.HitLimitMarker;
 
     /// <summary>schemata から呼ぶ活性判定の完全修飾名</summary>
     public const string IsActiveInvocation = Namespace + "." + ClassName + ".IsActive";
@@ -40,16 +29,18 @@ public static class MutantSwitchSource
 
     /// <summary>変異数に合わせた切替クラスのソースの生成</summary>
     /// <param name="mutantCount">被覆記録表の大きさを決める変異の総数</param>
+    /// <param name="assemblyName">注入先の assembly の単純名。起動時の指示がこの名前を宛先にしたときだけ従う</param>
     /// <param name="aggregateCoverageOnly">テスト別の通過回数と初期化区間を区別しない到達観測の指定</param>
     /// <returns>対象コンパイルへ追加する C# ソース</returns>
-    public static string Render(int mutantCount, bool aggregateCoverageOnly = false) =>
+    public static string Render(int mutantCount, string assemblyName, bool aggregateCoverageOnly = false) =>
         Template.Replace("__COUNT__", mutantCount.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("__ADDRESSEE__", SymbolDisplay.FormatLiteral(InjectionContract.Addressee + assemblyName, quote: true), StringComparison.Ordinal)
             .Replace("__COVERAGE_OBSERVER__", aggregateCoverageOnly ? "" :
                 "private static volatile global::System.Action<int, bool> observer; public static void ObserveHits(global::System.Action<int, bool> value) { observer = value; }", StringComparison.Ordinal)
             .Replace("__COVERAGE_PROBE__", aggregateCoverageOnly ? "Mark(hits, id);" :
                 "var observe = observer; if (observe != null) observe(id, staticDepth > 0); else { Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref probeCounts[(global::System.Environment.CurrentManagedThreadId & (ProbeStripes - 1)) * ProbeStride]); }", StringComparison.Ordinal);
 
-    /// <summary>対象へ注入する切替クラスの雛形。__COUNT__ を変異数で置く</summary>
+    /// <summary>対象へ注入する切替クラスの雛形。__COUNT__ を変異数、__ADDRESSEE__ を注入先の assembly を宛先とする指示の末尾で置く</summary>
     /// <remarks>
     /// 被覆の観測の probe の回数は thread ごとに別の cache line の欄へ数え、取り出しで合計する。並行するテストが一つの欄を奪い合わないため
     /// </remarks>
@@ -58,10 +49,9 @@ public static class MutantSwitchSource
         {
             public static class {{ClassName}}
             {
-                private static volatile bool coverage =
-                    global::System.Environment.GetEnvironmentVariable("{{CoverageEnvironmentVariable}}") == "1";
-                private static volatile int active = (int)ReadInt("{{ActiveEnvironmentVariable}}", -1);
-                private static long hitLimit = ReadInt("{{HitLimitEnvironmentVariable}}", long.MaxValue);
+                private static volatile bool coverage = Instruction() == "{{InjectionContract.CoverageInstruction}}";
+                private static volatile int active = ReadActive();
+                private static long hitLimit = long.MaxValue;
                 private const int ProbeStripes = 64;
                 private const int ProbeStride = 16;
                 private static long hitCount;
@@ -91,7 +81,7 @@ public static class MutantSwitchSource
                     if (hitLimit != long.MaxValue && global::System.Threading.Interlocked.Increment(ref hitCount) > hitLimit)
                     {
                         global::System.Threading.Volatile.Write(ref hitLimitTripped, 1);
-                        throw new global::System.InvalidOperationException("{{HitLimitMarker}}");
+                        throw new global::System.InvalidOperationException("{{InjectionContract.HitLimitMarker}}");
                     }
 
                     if (active != id)
@@ -215,10 +205,18 @@ public static class MutantSwitchSource
                     return drained.ToArray();
                 }
 
-                private static long ReadInt(string name, long fallback)
+                private static string Instruction()
                 {
-                    var raw = global::System.Environment.GetEnvironmentVariable(name);
-                    return long.TryParse(raw, out var value) ? value : fallback;
+                    var raw = global::System.Environment.GetEnvironmentVariable("{{InjectionContract.SwitchEnvironmentVariable}}");
+                    return raw != null && raw.EndsWith(__ADDRESSEE__, global::System.StringComparison.OrdinalIgnoreCase)
+                        ? raw.Substring(0, raw.Length - __ADDRESSEE__.Length)
+                        : "";
+                }
+
+                private static int ReadActive()
+                {
+                    int id;
+                    return int.TryParse(Instruction(), out id) ? id : -1;
                 }
             }
         }

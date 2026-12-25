@@ -58,7 +58,7 @@ public sealed class KeySelectorMutatorFacts
         await Assert.That(candidates.Count).IsEqualTo(1);
         var rewritten = SchemataRewriter.Rewrite(root, candidates.Select((candidate, index) => (index, candidate)).ToArray(), new HashSet<int>());
         var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject")));
         var values = Snippet.Inspect(compilation, assembly =>
         {
             var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();

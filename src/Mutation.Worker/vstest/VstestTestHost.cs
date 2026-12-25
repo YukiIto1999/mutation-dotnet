@@ -142,19 +142,11 @@ public sealed partial class VstestTestHost : ITestHost
 
         var stopwatch = Stopwatch.StartNew();
         var cases = Cases(request.TestIds);
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        }
-
+        accessor.BeginRun(request);
         var observation = new RunObservation(request.TestIds);
         Execute(cases, new VstestRunRecorder(accessor, observation));
         var reached = accessor.TakeReached();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(-1, long.MaxValue);
-        }
-
+        accessor.EndRun();
         return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
     }
 

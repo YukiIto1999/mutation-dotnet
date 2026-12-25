@@ -12,6 +12,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
     private readonly JsonSerializerOptions serializer = new(JsonSerializerDefaults.Web);
     private ITestHost? host;
     private bool original;
+    private bool preactivated;
     private int sequence;
 
     /// <summary>指示が尽きるか終了の指示を受けるまでの応答</summary>
@@ -103,6 +104,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
         host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Original,
             init.ExcludedTraits, init.TestingPlatformApplication);
         original = init.Original;
+        preactivated = InjectionContract.Activated(init.TargetAssemblyName) is not null;
         return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
         {
             SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
@@ -122,6 +124,6 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
         {
             return platform.RunAll(run, batch => responses.WriteLine(JsonSerializer.Serialize<WorkerResponse>(batch, serializer)));
         }
-        return HostEnvironment.IsPreactivated ? PreactivatedRuns.Run(target, run) : target.Run(run);
+        return preactivated ? PreactivatedRuns.Run(target, run) : target.Run(run);
     }
 }
