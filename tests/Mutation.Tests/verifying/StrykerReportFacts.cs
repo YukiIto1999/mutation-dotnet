@@ -80,6 +80,19 @@ public sealed class StrykerReportFacts
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(0);
     }
 
+    /// <summary>最終応答の前に止まった隔離実行が観測した失敗を、単一 suite の対象の検出テストに混ぜないこと</summary>
+    [Test]
+    public async Task Failures_seen_by_a_matrix_run_without_a_final_response_are_not_killers()
+    {
+        var mutants = await WriteAsync(
+            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Killed("Calc.Sub") },
+            new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [1, 2], failed: [2], notRun: []) with { MissingFinal = true } }
+        );
+
+        await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("Calc.Sub");
+        await Assert.That(mutants[0].GetProperty("matrixComplete").GetBoolean()).IsFalse();
+    }
+
     /// <summary>検出行列の行がない変異が最初の検出テストだけを書き行列の欄を書かないこと</summary>
     [Test]
     public async Task Mutants_without_a_row_keep_the_first_failure_report()
