@@ -60,6 +60,24 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(outcome.Plans.All(plan => plan.Execution.IsolatedSlice.TestOrder.Count == 4)).IsTrue();
     }
 
+    /// <summary>先に試すテストを単位ごとに選び、変異を通る一件だけを単位から抜き出さず、合計が上限を超える単位は選ばないこと</summary>
+    /// <remarks>連番 0 は短い単位の二件目と最も長い単位の一件が被覆、1 は最も長い単位の短い一件だけが被覆</remarks>
+    [Test]
+    public async Task Strict_with_a_walk_tries_whole_units_first()
+    {
+        var tests = Passing(5).Zip([3000.0, 500.0, 6000.0, 400.0, 100.0], (test, ms) => test with { BaselineMs = ms }).ToArray();
+        var coverage = new CoverageMap(
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = Order(1, 3), [new MutantId(1)] = Order(3) }, Ids(), null);
+        var profile = Walked(tests, coverage);
+        profile = profile with { Walk = profile.Walk! with { Units = [[new(4)], [new(0), new(1)], [new(2), new(3)]] } };
+
+        var outcome = Plan([Mutant(0, false), Mutant(1, false)], profile, Strict);
+
+        var likely = outcome.Plans.ToDictionary(plan => plan.MutantId.Value, plan => plan.Execution.ToIsolated().Likely);
+        await Assert.That(likely[0]!.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
+        await Assert.That(likely[1]).IsNull();
+    }
+
     /// <summary>process の起動に比べて短い名簿では、先に試すテストを添えないこと</summary>
     [Test]
     public async Task Strict_with_a_walk_runs_a_short_roster_whole()

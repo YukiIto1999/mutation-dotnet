@@ -60,6 +60,9 @@ public abstract record WorkerRequest
         /// <summary>発見した全テストを要求した隔離実行での名簿照合</summary>
         public bool RequireFullRoster { get; init; }
 
+        /// <summary>要求したテストが変異の下の名簿から消えたとき、変異後の名簿を走らせずに失敗とする指定</summary>
+        public bool Partial { get; init; }
+
         /// <summary>厳密な全件行列の途中報告を受け取る隔離実行の識別子</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Guid? MatrixRunId { get; init; }

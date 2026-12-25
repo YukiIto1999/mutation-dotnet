@@ -44,7 +44,7 @@ public sealed partial class IsolationRuns(
     public async Task<IsolationOutcome> RunAsync(MutantPlan plan, CancellationToken cancellation, MutantPlan? next = null)
     {
         var (order, budget) = plan.Execution.IsolatedSlice;
-        var request = Request(plan.MutantId.Value, order, detectionMatrix);
+        var request = Request(plan.MutantId.Value, order, detectionMatrix) with { Partial = plan.Execution is MutantExecution.Isolated { Partial: true } };
         var attempt = await AttemptAsync(request, budget, next, cancellation).ConfigureAwait(false);
         return attempt is null
             ? new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, Row(order, null))
@@ -129,6 +129,10 @@ public sealed partial class IsolationRuns(
     }
 
     /// <summary>同時本数の絞りとメモリの入場の待機。取り消しで待ちを抜けたら偽で、枠は持たない</summary>
+    /// <remarks>
+    /// 今の計画が別の worker (対照、全体の実行、期限の確かめ) を要するとき、先に起動した worker は出番が来ないまま枠を占めている
+    /// その枠が空くのを待つと誰も進まないので、すぐに入場できなければ先に起動した worker を止めてから待つ
+    /// </remarks>
     private async Task<bool> EnterAsync(CancellationToken cancellation)
     {
         try

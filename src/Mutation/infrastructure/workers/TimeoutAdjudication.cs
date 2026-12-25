@@ -29,7 +29,7 @@ internal sealed class TimeoutAdjudication(IsolationRuns isolationRuns, TestRoste
             return new IsolationOutcome(new MutantVerdict.Unjudged(cause), 0, control.ElapsedMs, detectionMatrix ? DetectionRows.From(order, roster, null) : null);
         }
 
-        var remeasured = plan with { Execution = new MutantExecution.Isolated(order, TimeoutJudgement.Rebudget(budgetMs, controlMs)) };
+        var remeasured = plan with { Execution = plan.Execution.ToIsolated() with { BudgetMs = TimeoutJudgement.Rebudget(budgetMs, controlMs) } };
         return await isolationRuns.RunAsync(remeasured, cancellation).ConfigureAwait(false);
     }
 }

@@ -45,6 +45,9 @@ public abstract record MutantExecution
         /// <summary>先に別の新規 process で走らせる、変異を検出しそうなテストだけの短い実行形。検出だけを採り、検出しなければ全体を走らせる。先に試さなければ不在</summary>
         public Isolated? Likely { get; init; }
 
+        /// <summary>後に全体の実行が控える、検出だけを採る部分か。変異が名簿を変えて求めたテストが消えれば、変異後の名簿を代わりに走らせずに終える</summary>
+        public bool Partial { get; init; }
+
         /// <inheritdoc />
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (TestOrder, BudgetMs);
 
