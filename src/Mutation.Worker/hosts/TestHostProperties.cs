@@ -17,8 +17,8 @@ internal static class TestHostProperties
     /// <param name="targetPath">この process が読み込む差し替え対象 assembly の絶対 path</param>
     public static void Adopt(string testAssembly, AssemblyDependencyResolver dependencies, string targetAssemblyName, string targetPath)
     {
-        var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
-        var worker = Path.GetDirectoryName(typeof(TestHostProperties).Assembly.Location) ?? ".";
+        var testDirectory = Path.GetDirectoryName(testAssembly)!;
+        var worker = Path.GetDirectoryName(typeof(TestHostProperties).Assembly.Location)!;
         var declared = DependencyManifest.Read(testAssembly);
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
         AppContext.SetData("TRUSTED_PLATFORM_ASSEMBLIES",

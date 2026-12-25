@@ -121,7 +121,7 @@ public sealed class NativeTestRuns : INativeTestRuns
         File.Delete(report);
         var arguments = Arguments(launch, resultsDirectory);
         var exit = await ChildProcesses
-            .RunDotnetAsync(arguments, Path.GetDirectoryName(launch.TestProject) ?? ".", timeout, cancellation)
+            .RunDotnetAsync(arguments, Path.GetDirectoryName(launch.TestProject)!, timeout, cancellation)
             .ConfigureAwait(false);
         var trx = exit.ExitCode is null ? null : TrxResults.Read(report);
         if (publishedDirectory is not null && trx is not null)

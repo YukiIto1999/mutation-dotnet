@@ -15,7 +15,7 @@ public static class TargetCompilationLoader
     /// <returns>変異対象のコンパイル入力一式</returns>
     public static LoadedTarget Load(CscInvocation invocation, bool aggregateCoverageOnly = false)
     {
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(
             invocation.Arguments,
             baseDirectory,

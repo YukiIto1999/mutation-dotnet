@@ -29,7 +29,7 @@ public static class HostSelection
             return PlatformTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, resultsDirectory, instruction, exclusion);
         }
 
-        var directory = Path.GetDirectoryName(testAssembly) ?? ".";
+        var directory = Path.GetDirectoryName(testAssembly)!;
         if (File.Exists(Path.Combine(directory, "xunit.core.dll")))
         {
             return XunitTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, instruction, exclusion);

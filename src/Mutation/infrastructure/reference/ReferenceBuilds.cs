@@ -70,7 +70,7 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
     {
         Directory.CreateDirectory(evidenceDirectory);
         File.Delete(binlog);
-        var directory = Path.GetDirectoryName(projects.TestProjectPath) ?? ".";
+        var directory = Path.GetDirectoryName(projects.TestProjectPath)!;
         var entry = projects.TargetFramework is null
             ? projects.TestProjectPath
             : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);

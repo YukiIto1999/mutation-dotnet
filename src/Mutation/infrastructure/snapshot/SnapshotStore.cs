@@ -113,7 +113,7 @@ public static class SnapshotStore
     /// <param name="path">書き出す file の path</param>
     public static void Write(SnapshotDocument document, string path)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var pending = path + ".tmp";
         File.WriteAllText(pending, JsonSerializer.Serialize(document, Serializer));
         File.Move(pending, path, overwrite: true);

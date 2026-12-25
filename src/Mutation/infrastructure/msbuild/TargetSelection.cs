@@ -176,7 +176,7 @@ public static class TargetSelection
     /// <summary>csc 呼び出しが参照する metadata の絶対 path の集合</summary>
     private static HashSet<string> References(CscInvocation invocation)
     {
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var parsed = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
         return parsed
             .MetadataReferences.Select(reference => Path.GetFullPath(reference.Reference, baseDirectory))

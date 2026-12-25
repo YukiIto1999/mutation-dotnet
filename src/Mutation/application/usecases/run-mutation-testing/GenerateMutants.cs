@@ -17,7 +17,7 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangeSet
         ChangedLines? changes = null;
         if (selection.SinceRef is { Length: > 0 } sinceRef)
         {
-            var resolved = changeSets.Resolve(Path.GetDirectoryName(projectPath) ?? ".", sinceRef);
+            var resolved = changeSets.Resolve(Path.GetDirectoryName(projectPath)!, sinceRef);
             if (resolved.IsFailed(out var sinceFailure, out var resolvedChanges))
             {
                 return sinceFailure;

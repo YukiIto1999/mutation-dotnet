@@ -32,7 +32,7 @@ internal static class TargetGraphs
     /// <returns>ソースとそれ以外の生成入力</returns>
     private static ProjectInputs Inputs(CscInvocation invocation)
     {
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
         var sources = arguments.SourceFiles.Select(file => Path.GetFullPath(file.Path)).ToHashSet(StringComparer.Ordinal);
         var others = CompilerInputs

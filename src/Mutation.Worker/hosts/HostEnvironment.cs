@@ -24,7 +24,7 @@ public static class HostEnvironment
     /// <returns>読み込んだ変異 assembly</returns>
     public static Assembly Prepare(string testAssembly, string mutatedDirectory, string targetAssemblyName)
     {
-        var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
+        var testDirectory = Path.GetDirectoryName(testAssembly)!;
         var mutatedPath = Path.Combine(mutatedDirectory, targetAssemblyName + ".dll");
         var dependencies = new AssemblyDependencyResolver(testAssembly);
         if (RunsInTestDeployment)
@@ -100,7 +100,7 @@ public static class HostEnvironment
     /// <returns>Microsoft.Testing.Platform の実行体なら真</returns>
     public static bool IsTestingPlatform(string testAssembly)
     {
-        var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
+        var testDirectory = Path.GetDirectoryName(testAssembly)!;
         // VSTest 用に build した MSTest も MTP の assembly を同梱するため、実行体である(entry point を持つ)ことまで求める
         return File.Exists(Path.Combine(testDirectory, "Microsoft.Testing.Platform.dll"))
             && !File.Exists(Path.Combine(testDirectory, "xunit.core.dll"))

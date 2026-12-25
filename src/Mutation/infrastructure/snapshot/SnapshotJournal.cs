@@ -35,7 +35,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
         var journalPath = SnapshotStore.JournalPathOf(snapshotPath);
         places = Places(checkpoint.Mutants);
         var begin = new JournalBegin(SnapshotStore.Describe(checkpoint));
-        Directory.CreateDirectory(Path.GetDirectoryName(journalPath) ?? ".");
+        Directory.CreateDirectory(Path.GetDirectoryName(journalPath)!);
         var pending = journalPath + ".tmp";
         File.WriteAllText(pending, JsonSerializer.Serialize(begin, Serializer) + "\n");
         File.Move(pending, journalPath, overwrite: true);

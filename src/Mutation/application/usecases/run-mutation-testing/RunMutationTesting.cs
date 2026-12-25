@@ -234,5 +234,5 @@ public sealed class RunMutationTesting(
 
     /// <summary>対象 project が居る directory の、区切りで割った要素列</summary>
     private static string[] Segments(TargetProjects target) =>
-        (Path.GetDirectoryName(target.ProjectPath) ?? ".").Split(Path.DirectorySeparatorChar);
+        Path.GetDirectoryName(target.ProjectPath)!.Split(Path.DirectorySeparatorChar);
 }

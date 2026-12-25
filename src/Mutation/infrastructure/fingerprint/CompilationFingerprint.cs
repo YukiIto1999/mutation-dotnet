@@ -56,7 +56,7 @@ public static class CompilationFingerprint
             return null;
         }
 
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
         var inputs = checkpointGraph is null
             ? Roslyn.CompilerInputs.Read(arguments, invocation.Arguments, baseDirectory)

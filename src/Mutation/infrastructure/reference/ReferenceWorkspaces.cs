@@ -113,7 +113,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
         {
             if (SourcePatches.Apply(File.ReadAllBytes(path), sha256, patch).IsFailed(out var failed, out var mutated))
             {
-                return Result.Failed(new ReferenceFailure("apply", failure ?? "編集を当てられない"));
+                return failed;
             }
 
             File.WriteAllBytes(path, mutated);
@@ -159,7 +159,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
             var worktrees = new List<string>();
             foreach (var project in projects)
             {
-                var top = GitFiles.TopLevel(Path.GetDirectoryName(Path.GetFullPath(project)) ?? ".");
+                var top = GitFiles.TopLevel(Path.GetDirectoryName(Path.GetFullPath(project))!);
                 if (top.IsFailed(out var failed, out var worktree))
                 {
                     return failed;

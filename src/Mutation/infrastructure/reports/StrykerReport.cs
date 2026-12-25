@@ -49,7 +49,7 @@ public static partial class StrykerReport
             run = RunStateReport.Describe(result),
             files,
         };
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? ".");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
     }
 

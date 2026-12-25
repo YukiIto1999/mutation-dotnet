@@ -149,7 +149,7 @@ internal static class WorkspacePaths
             return null;
         }
 
-        var target = Path.GetFullPath(info.LinkTarget, Path.GetDirectoryName(path) ?? "/");
+        var target = Path.GetFullPath(info.LinkTarget, Path.GetDirectoryName(path)!);
         return Real(target, depth + 1);
     }
 }

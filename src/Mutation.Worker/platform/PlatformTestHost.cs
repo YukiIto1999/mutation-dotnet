@@ -108,7 +108,7 @@ public sealed partial class PlatformTestHost : ITestHost
         var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");
         Directory.CreateDirectory(resultsDirectory);
-        var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
+        var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly)!);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
         return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, exclusion);
     }

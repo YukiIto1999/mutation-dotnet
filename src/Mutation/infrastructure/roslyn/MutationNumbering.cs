@@ -15,7 +15,7 @@ public static partial class MutationNumbering
     /// <returns>採番済みの候補と変異の素性の一式</returns>
     public static async Task<CollectedMutations> CollectAsync(LoadedTarget target, MutationPolicy policy, CancellationToken cancellation = default)
     {
-        var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath) ?? ".";
+        var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath)!;
         var operators = CandidateCollector.OperatorsFor(policy.Operators);
         var gathered = new List<(SyntaxTree Tree, IReadOnlyList<MutationCandidate> Candidates, List<MutationCandidate> Source)>();
         var staticTypes = new Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>>();

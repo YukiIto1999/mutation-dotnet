@@ -43,7 +43,7 @@ internal static class PlatformTestRuns
             using var abandon = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             var child = ChildProcesses.RunDotnetAsync(
                 arguments,
-                Path.GetDirectoryName(launch.TargetPath) ?? ".",
+                Path.GetDirectoryName(launch.TargetPath)!,
                 timeout,
                 abandon.Token,
                 pipes?.EnvironmentEntry

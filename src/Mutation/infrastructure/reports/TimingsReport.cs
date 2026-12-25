@@ -53,7 +53,7 @@ public static class TimingsReport
                 })
                 .ToArray(),
         };
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? ".");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
     }
 
