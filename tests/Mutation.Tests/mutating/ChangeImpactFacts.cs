@@ -40,6 +40,18 @@ public sealed class ChangeImpactFacts
         await Assert.That(assessment.Selection.Unanalysed).IsEmpty();
     }
 
+    /// <summary>関係の理由が、その関係に当たる全てのファイルを、変更の並びに依らない順で挙げること</summary>
+    [Test]
+    public async Task Each_reason_lists_every_file_of_its_relation_in_a_stable_order()
+    {
+        string[] sources = [Path.Combine(TargetDirectory, "A.cs"), Path.Combine(TargetDirectory, "B.cs")];
+
+        var assessment = ChangeImpact.Select(Changed(sources[1], Path.Combine(TestDirectory, "ATests.cs"), sources[0]), Graph, changedLinesOnly: false);
+
+        var production = assessment.Selection.Reasons.Single(reason => reason.Relation is ImpactRelation.ProductionChanged);
+        await Assert.That(production.Paths.SequenceEqual(sources)).IsTrue();
+    }
+
     /// <summary>テストだけの変更が、影響なしにならず、対象の全範囲を候補にすること</summary>
     [Test]
     public async Task A_test_only_change_selects_the_whole_production_scope()
@@ -63,6 +75,7 @@ public sealed class ChangeImpactFacts
     [Arguments("/repo/.editorconfig")]
     [Arguments("/repo/src/Target/Target.csproj")]
     [Arguments("/repo/tests/Target.Tests/Target.Tests.csproj")]
+    [Arguments("/repo/src/Library/Library.csproj")]
     [Arguments("/repo/lib/Native.dll")]
     [Arguments("/repo/src/Target/obj/Target.GeneratedMSBuildEditorConfig.editorconfig")]
     public async Task A_build_configuration_change_selects_the_whole_production_scope(string path)

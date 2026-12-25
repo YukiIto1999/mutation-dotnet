@@ -54,6 +54,7 @@ public sealed class OrchestrationResultFacts
 
         await Assert.That(merged.Verdicts[new MutantId(0)] is MutantVerdict.Unjudged { Cause: UnjudgedCause.Interrupted }).IsTrue();
         await Assert.That(merged.Detections[new MutantId(0)].IsComplete).IsFalse();
+        await Assert.That(first.Overlaid(later with { Detections = new Dictionary<MutantId, DetectionRow>() }).Detections).IsEmpty();
     }
 
     /// <summary>二件のテストを計画し未実行を残さない検出行列の行</summary>

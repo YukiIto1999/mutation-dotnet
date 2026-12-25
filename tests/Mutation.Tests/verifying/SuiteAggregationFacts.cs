@@ -214,7 +214,7 @@ public sealed class SuiteAggregationFacts
     }
 
     /// <summary>同じ変異を異なる連番で観測した一件の結果</summary>
-    private static TargetResult Suite(string name, int id, MutantVerdict verdict, DetectionRow? row = null)
+    internal static TargetResult Suite(string name, int id, MutantVerdict verdict, DetectionRow? row = null)
     {
         var mutant = FakePipeline.MutantOf(id);
         return FakePipeline.RebuiltResult(name, [mutant]) with
@@ -227,7 +227,7 @@ public sealed class SuiteAggregationFacts
     }
 
     /// <summary>二件の suite を同じ compile の候補として束ねる検査入口</summary>
-    private static MutationRunResult Merge(TargetResult a, TargetResult b, bool detectionMatrix = false) =>
+    internal static MutationRunResult Merge(TargetResult a, TargetResult b, bool detectionMatrix = false) =>
         SuiteAggregation.Merge(
             new MutationRunResult([new TargetOutcome.Completed(a), new TargetOutcome.Completed(b)], new PhaseTimings(0, 0, 0, 0, 0, 0))
                 { DetectionMatrixRequested = detectionMatrix },
