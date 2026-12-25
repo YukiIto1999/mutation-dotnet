@@ -40,6 +40,45 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(matrix.Plans.All(plan => plan.Execution is MutantExecution.Isolated)).IsTrue();
     }
 
+    /// <summary>新規 process での検査に、変異を通るテストを短い順に全テストの所要時間の半分まで添え、static 初期化で効く変異には同じ file の変異を通るテストを添えること</summary>
+    /// <remarks>連番 0 は全テストが被覆、1 は source 上の static 文脈でどのテストにも帰属しない到達、2 は最も長いテストだけが被覆</remarks>
+    [Test]
+    public async Task Strict_with_a_walk_tries_the_shortest_reaching_tests_first()
+    {
+        var mutants = new[] { Mutant(0, false), Mutant(1, true), Mutant(2, false) };
+        var tests = Passing(4).Zip([3000.0, 1000.0, 8000.0, 500.0], (test, ms) => test with { BaselineMs = ms }).ToArray();
+        var coverage = new CoverageMap(
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = Order(0, 1, 2), [new MutantId(2)] = Order(2) }, Ids(1), null);
+
+        var outcome = Plan(mutants, Walked(tests, coverage), Strict);
+
+        var likely = outcome.Plans.ToDictionary(plan => plan.MutantId.Value, plan => plan.Execution.ToIsolated().Likely);
+        await Assert.That(likely[0]!.TestOrder.SequenceEqual(Order(1, 0))).IsTrue();
+        await Assert.That(likely[0]!.BudgetMs).IsEqualTo((4000 * 2) + 2000);
+        await Assert.That(likely[1]!.TestOrder.SequenceEqual(Order(1, 0))).IsTrue();
+        await Assert.That(likely[2]).IsNull();
+        await Assert.That(outcome.Plans.All(plan => plan.Execution.IsolatedSlice.TestOrder.Count == 4)).IsTrue();
+    }
+
+    /// <summary>process の起動に比べて短い名簿では、先に試すテストを添えないこと</summary>
+    [Test]
+    public async Task Strict_with_a_walk_runs_a_short_roster_whole()
+    {
+        var coverage = new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = Order(0) }, Ids(), null);
+        var outcome = Plan([Mutant(0, false)], Walked(Passing(3), coverage), Strict);
+        await Assert.That(outcome.Plans.Single().Execution.ToIsolated().Likely).IsNull();
+    }
+
+    /// <summary>テスト一件ずつの単位で、二つの対照の被覆が一致する基準観測</summary>
+    private static BaselineProfile Walked(IReadOnlyList<TestCaseInfo> tests, CoverageMap coverage)
+    {
+        var profile = Profile(tests, coverage);
+        return profile with
+        {
+            Walk = new WalkBasis([.. tests.Select(test => new[] { test.Index })], coverage, profile.Roster, profile.Tests, new HashSet<TestIndex>()),
+        };
+    }
+
     /// <summary>連番からの変異の集合</summary>
     private static HashSet<MutantId> Ids(params int[] ids) => ids.Select(id => new MutantId(id)).ToHashSet();
 }

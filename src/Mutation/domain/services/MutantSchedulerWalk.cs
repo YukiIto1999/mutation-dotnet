@@ -6,6 +6,7 @@ public static partial class MutantScheduler
     /// <remarks>
     /// 並列の一括対照と直列の対照のどちらでも通らなかった変異は、活性化しても実行が変わらないので検査せず被覆なしにする
     /// static 初期化中かテストの外で通った変異、二つの対照で到達が食い違う変異、fixture を共有するテストが通る変異は、新規 process で全件を検査する
+    /// 新規 process での検査は、検出しそうなテストを先に別の process で試す。証明付き共有実行から回ってきた変異も同じ
     /// </remarks>
     /// <param name="candidates">static 除外の後の変異</param>
     /// <param name="baseline">並列の一括対照の観測</param>
@@ -22,6 +23,7 @@ public static partial class MutantScheduler
     )
     {
         var position = walk.Units.SelectMany((unit, index) => unit.Select(test => (test, index))).ToDictionary(pair => pair.test, pair => pair.index);
+        var likely = new LikelyTests(candidates, baseline, walk);
         var plans = new List<MutantPlan>();
         var noCoverage = new List<MutantId>();
         foreach (var candidate in candidates)
@@ -35,9 +37,10 @@ public static partial class MutantScheduler
             }
 
             var observers = walk.Coverage.CoveringTests(candidate.Id);
-            plans.Add(batch != serial || !Certifiable(candidate, walk, observers)
-                ? new MutantPlan(candidate.Id, isolation)
-                : new MutantPlan(candidate.Id, new MutantExecution.Certified([.. observers.OrderBy(test => position[test]).ThenBy(test => test.Value)], isolation)));
+            var fallback = isolation with { Likely = likely.For(candidate) };
+            plans.Add(new MutantPlan(candidate.Id, batch != serial || !Certifiable(candidate, walk, observers)
+                ? fallback
+                : new MutantExecution.Certified([.. observers.OrderBy(test => position[test]).ThenBy(test => test.Value)], fallback)));
         }
 
         return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());

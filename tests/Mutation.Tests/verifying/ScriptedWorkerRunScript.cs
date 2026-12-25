@@ -50,6 +50,14 @@ internal sealed partial class ScriptedWorkerRun
     public static (string Key, WorkerResponse Answer) IsolatedAnswer(int mutantId, WorkerResponse answer) =>
         ($"{WorkerCall.IsolatedMode}:{mutantId}", answer);
 
+    /// <summary>隔離 process が、この列のテストだけを求めた run に返す応答の台本の一件。列を問わない応答より優先する</summary>
+    /// <param name="mutantId">変異の連番。負なら変異のない対照</param>
+    /// <param name="testIds">求められるテストの識別子をコンマで繋いだ列</param>
+    /// <param name="answer">返す応答</param>
+    /// <returns>台本の一件</returns>
+    public static (string Key, WorkerResponse Answer) SubsetAnswer(int mutantId, string testIds, WorkerResponse answer) =>
+        ($"{IsolatedKey(mutantId)}:{testIds}", answer);
+
     /// <summary>discover に返す応答の台本の一件</summary>
     /// <param name="answer">不正な種類も指定できる discover の応答</param>
     /// <returns>台本の一件</returns>

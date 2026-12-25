@@ -106,7 +106,7 @@ public sealed partial class TestingOrchestrator
             case WalkDecision.Isolate unproven:
                 tally.Withdraw(plan);
                 reasons[plan.MutantId] = unproven.Reason;
-                isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
+                isolated.Enqueue(plan with { Execution = ledger.Fallback(plan) });
                 break;
             case WalkDecision.Pending:
                 break;

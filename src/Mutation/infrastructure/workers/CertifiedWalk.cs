@@ -1,10 +1,13 @@
 using Mutation.Domain;
+using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
 
 /// <summary>直列の対照の順をたどる常駐 worker での証明付き共有実行</summary>
 /// <remarks>
 /// テストを対照の順に一件ずつ不活性で流し、未決の変異が通る位置では実行の前後の状態を照合する
+/// 作り直した worker では、不活性の実行で状態を何も変えないと確かめた位置を省く。前後の状態が同じ位置は、走らせても走らせなくても次の位置の事前状態を変えない
+/// 省いた worker で不活性のテストが失敗すれば、指紋に見えない状態に頼るテストがあるので、それからは省かずにたどり直す
 /// 不活性の実行で対象とテストの状態が変わる位置の変異は、事前状態を揃えられないので新規 process での検査に回す
 /// 第三者の library の状態だけが変わる位置の変異は、そのまま走らせて検出だけを採り、最後まで生き残れば新規 process での検査に回す
 /// 変異の実行で対象とテストの状態が戻らないか、不活性の実行では変わらない library の状態が変われば、worker を作り直して前の位置まで不活性でたどり直す
@@ -26,16 +29,22 @@ internal sealed class CertifiedWalk(
     Action<MutantPlan, WalkDecision> settle
 )
 {
-    /// <summary>worker を作り直す回数の上限。超えたら残りを新規 process での検査に回す</summary>
-    private const int RestartLimit = 32;
-
     /// <summary>今使っている worker</summary>
     private WalkWorker? worker;
 
     /// <summary>不活性の実行でも変わることを見た、第三者の library の状態の根。cache のように、変異によらず変わる</summary>
     private readonly HashSet<string> shifting = new(StringComparer.Ordinal);
 
-    /// <summary>worker を作り直した回数</summary>
+    /// <summary>不活性の実行で状態を何も変えないと確かめた位置</summary>
+    private readonly HashSet<int> steady = [];
+
+    /// <summary>状態を変えない位置も省かずにたどり直すか</summary>
+    private bool thorough;
+
+    /// <summary>今の worker が、たどり直しで状態を変えない位置を省いたか</summary>
+    private bool abridged;
+
+    /// <summary>worker を作り直した回数。作り直すたびに変異を一つ以上走らせ終えているか、省かないたどり直しに切り替えるので、限りがある</summary>
     internal int Restarts { get; private set; }
 
     /// <summary>順を最後までたどる。途中で終えれば、残りの変異の扱いを台帳に未決のまま残す</summary>
@@ -59,19 +68,15 @@ internal sealed class CertifiedWalk(
         var position = 0;
         while (position < basis.Units.Count && !cancellation.IsCancellationRequested)
         {
-            if (await ReadyAsync(position, cancellation).ConfigureAwait(false) is { } unready)
+            var obstacle = await ReadyAsync(position, cancellation).ConfigureAwait(false)
+                ?? await AdvanceAsync(position, cancellation).ConfigureAwait(false);
+            if (obstacle is not null)
             {
-                return unready;
-            }
-
-            if (await AdvanceAsync(position, cancellation).ConfigureAwait(false) is { } obstacle)
-            {
-                if (!Active.Activated || cancellation.IsCancellationRequested)
+                if (cancellation.IsCancellationRequested || !Recover(obstacle))
                 {
                     return obstacle;
                 }
 
-                Isolate(ledger.RefuteWorker(), $"after its covering tests passed, {obstacle}");
                 Restart();
                 continue;
             }
@@ -86,6 +91,24 @@ internal sealed class CertifiedWalk(
         return null;
     }
 
+    /// <summary>不活性の実行の失敗を、この worker だけのものとみなして作り直せるか。作り直しても同じなら偽</summary>
+    private bool Recover(string obstacle)
+    {
+        if (worker is { Activated: true })
+        {
+            Isolate(ledger.RefuteWorker(), $"after its covering tests passed, {obstacle}");
+            return true;
+        }
+
+        if (worker is null || !abridged)
+        {
+            return false;
+        }
+
+        thorough = true;
+        return true;
+    }
+
     /// <summary>worker がなければ開き、この位置の前まで不活性でたどり直す。できなければその理由</summary>
     private async Task<string?> ReadyAsync(int position, CancellationToken cancellation)
     {
@@ -94,11 +117,7 @@ internal sealed class CertifiedWalk(
             return null;
         }
 
-        if (Restarts > RestartLimit)
-        {
-            return $"the walk replaced its worker more than {RestartLimit} times";
-        }
-
+        abridged = false;
         worker = await WalkWorker.OpenAsync(launch, basis, deadlines, cancellation).ConfigureAwait(false);
         if (worker is null)
         {
@@ -107,14 +126,38 @@ internal sealed class CertifiedWalk(
 
         for (var i = 0; i < position; i++)
         {
-            var stepped = await worker.InertAsync(i, observe: false, cancellation).ConfigureAwait(false);
-            if (stepped.IsFailed(out var obstacle, out _))
+            if (!thorough && steady.Contains(i))
+            {
+                abridged = true;
+                continue;
+            }
+
+            var replayed = await worker.InertAsync(i, observe: !thorough, cancellation).ConfigureAwait(false);
+            if (replayed.IsFailed(out var obstacle, out var stepped))
             {
                 return obstacle.Failure;
+            }
+
+            if (!thorough)
+            {
+                Learn(i, stepped);
             }
         }
 
         return null;
+    }
+
+    /// <summary>照合した不活性の実行から、作り直した worker で省ける位置かの記録</summary>
+    private void Learn(int position, WorkerResponse.Stepped stepped)
+    {
+        if (stepped.Changes.Count == 0 && stepped.LibraryChanges.Count == 0)
+        {
+            steady.Add(position);
+        }
+        else
+        {
+            steady.Remove(position);
+        }
     }
 
     /// <summary>この位置のテストを不活性で流し、状態の変化に応じて未決の変異の扱いを決める。成功しなければその理由</summary>
@@ -127,6 +170,12 @@ internal sealed class CertifiedWalk(
             return obstacle.Failure;
         }
 
+        if (pending.Count == 0)
+        {
+            return null;
+        }
+
+        Learn(position, stepped);
         if (stepped.Changes.Count > 0)
         {
             foreach (var plan in pending)

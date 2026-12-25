@@ -6,7 +6,7 @@ namespace Mutation.ScriptedWorker;
 /// <summary>台本に基づく worker の応答と受信指示の記録</summary>
 /// <remarks>
 /// results directory の script.json に置くキー別の応答
-/// run のキーは shared:{変異の連番} と isolated:{変異の連番}
+/// run のキーは shared:{変異の連番} と isolated:{変異の連番}。後ろに :{識別子,…} を付けたキーは、その列だけを要求した run で優先する
 /// 実行形の区別は run 指示の probe 上限の有無
 /// discover のキーは discover で baseline のキーは baseline:{識別子}
 /// baseline の結果は要求順の観測と重複を除いた Ambient
@@ -21,7 +21,7 @@ namespace Mutation.ScriptedWorker;
 /// crashes.json は run のキーごとのテスト識別子の列で、要求したテストがそれを全て含めば応答せずに process を終える。空の列なら常に終える。テストが test host ごと落とす異常終了を再現する台本
 /// exit の指示も journal.log に書く
 /// step のキーは step:{変異の連番}:{識別子} で、不活性の step の連番は -1。台本にない不活性の step は状態を変えない成功、台本にない変異の step は失敗
-/// 後ろに |after:{変異の連番} を付けたキーは、同じ process がその変異の step を先に受けたときに優先する
+/// 後ろに |after:{変異の連番} を付けたキーは、同じ process がその変異の step を先に受けたときに優先する。|without:{識別子} を付けたキーは、同じ process がその単位をまだ走らせていないときに優先する
 /// </remarks>
 internal sealed partial class ScriptedBehavior
 {
@@ -230,6 +230,8 @@ internal sealed partial class ScriptedBehavior
         }
 
         var key = $"{mode}:{run.MutantId}";
+        var narrowed = $"{key}:{string.Join(',', run.TestIds)}";
+        key = script.ContainsKey(narrowed) || delaysMs.ContainsKey(narrowed) ? narrowed : key;
         if (crashes.TryGetValue(key, out var triggers) && triggers.All(run.TestIds.Contains))
         {
             Environment.Exit(CrashExitCode);
@@ -239,23 +241,20 @@ internal sealed partial class ScriptedBehavior
         var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない run: {key}");
         polluted = answer is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, Reached: false };
         pendingOutput = lateOutputs.GetValueOrDefault(key) ?? [];
-        // 短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開する。
-        // 明示的に指定された不完全・矛盾した配列は変更しない。
-        if (answer is WorkerResponse.RunCompleted { FailedTestIds: null, CompletedTestIds: null } completed)
-        {
-            if (completed.Outcome == WorkerContract.OutcomeSurvived)
-            {
-                return completed with { FailedTestIds = [], CompletedTestIds = run.TestIds };
-            }
-
-            if (completed.Outcome == WorkerContract.OutcomeKilled && completed.KillerTest is { } failed)
-            {
-                return completed with { FailedTestIds = [failed], CompletedTestIds = run.AllFailures ? run.TestIds : [failed] };
-            }
-        }
-
-        return answer;
+        return Expanded(answer, run);
     }
+
+    /// <summary>短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開した応答</summary>
+    /// <remarks>明示的に指定された不完全・矛盾した配列は変更しない</remarks>
+    private static WorkerResponse Expanded(WorkerResponse answer, WorkerRequest.Run run) =>
+        answer switch
+        {
+            WorkerResponse.RunCompleted { FailedTestIds: null, CompletedTestIds: null, Outcome: WorkerContract.OutcomeSurvived } passed =>
+                passed with { FailedTestIds = [], CompletedTestIds = run.TestIds },
+            WorkerResponse.RunCompleted { FailedTestIds: null, CompletedTestIds: null, Outcome: WorkerContract.OutcomeKilled, KillerTest: { } failed } killed =>
+                killed with { FailedTestIds = [failed], CompletedTestIds = run.AllFailures ? run.TestIds : [failed] },
+            _ => answer,
+        };
 
     /// <summary>台本が指す待ち。負なら、殺されるまで応えない</summary>
     /// <param name="key">指示のキー</param>

@@ -95,7 +95,7 @@ public sealed class TestingOrchestratorWalkFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
         await Assert.That(Steps(execution)).IsEquivalentTo(
             ["observe:-1:W.A", "observe:2:W.A", "observe:1:W.A", "observe:4:W.A", "plain:-1:W.A", "observe:-1:W.B",
-                "plain:-1:W.A", "observe:-1:W.B", "observe:3:W.B", "plain:-1:W.C"],
+                "observe:-1:W.B", "observe:3:W.B", "plain:-1:W.C"],
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 

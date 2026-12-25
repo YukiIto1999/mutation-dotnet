@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Workers;
@@ -5,6 +6,9 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>隔離 process での実行と、期限を超えた実行と応答せず終了した実行の確かめの記録</summary>
 public sealed partial class TestingOrchestrator
 {
+    /// <summary>先に試したテストの列から、変異のない同じ列が新規 process で全て成功したかへの対応。同じ列を試す変異の間で一度だけ走らせる</summary>
+    private readonly ConcurrentDictionary<string, Lazy<Task<bool>>> controls = new(StringComparer.Ordinal);
+
     /// <summary>期限切れか証跡の保存の失敗で応答を得られなかった共有実行の記録。期限切れは、競合による遅れかを確かめてから記録する</summary>
     private async Task RecordLostRunAsync(
         MutantPlan plan,
@@ -27,9 +31,47 @@ public sealed partial class TestingOrchestrator
 
     /// <summary>隔離 process での一計画の実行と記録</summary>
     /// <remarks>
-    /// 期限を超えたら競合による遅れかを、応答せず終了したら変異による異常終了かを確かめる。next があれば、その worker をこの実行の間に起動しておく
+    /// 検出しそうなテストの指定があれば、別の新規 process でそれだけを先に走らせ、検出すれば確定する。検出しなければ、その実行からは何も採らずに全体を走らせる
+    /// next があれば、その worker を最初の実行の間に起動しておく
     /// </remarks>
     private async Task RunIsolatedAsync(MutantPlan plan, MutantPlan? next, RunTally tally, CancellationToken cancellation)
+    {
+        if (plan.Execution is not MutantExecution.Isolated { Likely: { } likely })
+        {
+            RecordIsolated(plan, await InspectAsync(plan, next, cancellation).ConfigureAwait(false), tally, cancellation);
+            return;
+        }
+
+        var tried = await InspectAsync(plan with { Execution = likely }, next, cancellation).ConfigureAwait(false);
+        if (cancellation.IsCancellationRequested || await DetectedAsync(tried.Verdict, likely, cancellation).ConfigureAwait(false))
+        {
+            RecordIsolated(plan, tried, tally, cancellation);
+            return;
+        }
+
+        var whole = await InspectAsync(plan, null, cancellation).ConfigureAwait(false);
+        whole = whole with { ExecutedTests = tried.ExecutedTests + whole.ExecutedTests, ElapsedMs = tried.ElapsedMs + whole.ElapsedMs };
+        RecordIsolated(plan, whole, tally, cancellation);
+    }
+
+    /// <summary>一部のテストだけの実行の結果を、変異の検出として採れるか</summary>
+    /// <remarks>
+    /// 選んだテストから始めて残りを続ける順も全テストの順の一つなので、その先頭での失敗は、変異がなければ同じ先頭が全て成功するときに検出である
+    /// 時間切れの検出は、同じテストの変異のない実行を期限の確かめが済ませている
+    /// </remarks>
+    private async Task<bool> DetectedAsync(MutantVerdict verdict, MutantExecution.Isolated likely, CancellationToken cancellation) =>
+        verdict switch
+        {
+            MutantVerdict.TimedOut => true,
+            MutantVerdict.Killed => await controls.GetOrAdd(
+                string.Join(',', likely.TestOrder.Select(test => test.Value)),
+                _ => new Lazy<Task<bool>>(async () => (await isolationRuns.ControlAsync(
+                    likely.TestOrder, TimeoutJudgement.ControlCeiling(likely.BudgetMs), cancellation).ConfigureAwait(false)).CompletedMs is not null)).Value.ConfigureAwait(false),
+            _ => false,
+        };
+
+    /// <summary>一計画の隔離側のテスト列の、新規 process での検査。期限を超えたら競合による遅れかを、応答せず終了したら変異による異常終了かを確かめる</summary>
+    private async Task<IsolationOutcome> InspectAsync(MutantPlan plan, MutantPlan? next, CancellationToken cancellation)
     {
         var outcome = await isolationRuns.RunAsync(plan, cancellation, next).ConfigureAwait(false);
         if ((outcome.DeadlineExpired || outcome.WorkerCrashed) && !cancellation.IsCancellationRequested)
@@ -44,7 +86,7 @@ public sealed partial class TestingOrchestrator
             }
         }
 
-        RecordIsolated(plan, outcome, tally, cancellation);
+        return outcome;
     }
 
     /// <summary>隔離側の結果の記録。取り消しを受けたら結果を採らない</summary>

@@ -61,9 +61,9 @@ public sealed partial class VerifyMutants
             with { Detections = executed.Detections };
     }
 
-    /// <summary>全名簿を逆の順に並べた新規 process での実行形</summary>
+    /// <summary>全名簿を逆の順に並べた新規 process での実行形。揺れは全名簿で見るので、一部のテストを先に試さない</summary>
     private static MutantExecution.Isolated Reversed(MutantExecution.Isolated isolated) =>
-        isolated with { TestOrder = [.. isolated.TestOrder.Reverse()] };
+        new([.. isolated.TestOrder.Reverse()], isolated.BudgetMs);
 
     /// <summary>実行で確定した判定の、検出か未検出か。それ以外なら不在</summary>
     private static bool? Settled(MutantVerdict? verdict) =>
