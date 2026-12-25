@@ -23,8 +23,8 @@ internal static class RunStateReport
             evidencePath = result.EvidencePath,
             failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure => failure.Failure switch
             {
-                PipelineFailure.WorkerFailed worker => Summary(worker.Reason),
-                PipelineFailure.NativeBaselineFailed native => Summary(native.Reason),
+                PipelineFailure.WorkerFailed worker => worker.Reason,
+                PipelineFailure.NativeBaselineFailed native => native.Reason,
                 _ => failure.Failure.GetType().Name,
             }),
             state = result.State,
@@ -94,7 +94,7 @@ internal static class RunStateReport
                 $"Unjudged: the verdict was not reproducible; it was {unstable.First}, then {unstable.Second} when rechecked in a fresh process with the roster reversed",
         };
 
-    /// <summary>worker か native runner の失敗の理由の、報告に残す先頭一行への切り詰め。stack trace 全体を変異ごとに書かない</summary>
+    /// <summary>runner の失敗の理由の、変異ごとに残す先頭一行への切り詰め。全文は対象ごとの failureReasons に一度だけ書く</summary>
     private static string Summary(string detail)
     {
         var firstLine = detail.Trim().Split('\n', 2)[0].TrimEnd('\r');

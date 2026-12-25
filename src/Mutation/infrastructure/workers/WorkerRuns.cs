@@ -89,7 +89,10 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     }
 
     /// <summary>失敗の記述を添えて並べる、成功しなかったテストの件数の上限</summary>
-    private const int ListedFailures = 3;
+    private const int DescribedFailures = 3;
+
+    /// <summary>名前を並べる、成功しなかったテストの件数の上限</summary>
+    private const int NamedFailures = 50;
 
     /// <summary>全テストが成功しなかった基準観測の、落ちたテストと失敗の記述を含む理由</summary>
     /// <param name="baseline">基準観測の結果</param>
@@ -104,10 +107,12 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
         }
 
         var phase = original ? "original" : "inactive";
-        var listed = failed.Take(ListedFailures).Select(test =>
+        // 一行目だけを写す報告でも原因を追えるように、名前を一行目に並べてから、失敗の記述を続ける
+        var names = string.Join(", ", failed.Take(NamedFailures).Select(test => test.DisplayName));
+        var rest = failed.Count > NamedFailures ? $" (and {failed.Count - NamedFailures} more)" : "";
+        var described = failed.Take(DescribedFailures).Select(test =>
             $"{baseline.Roster.Id(test.Index)} ({test.DisplayName}): {test.Failure ?? "the runner reported no failure text"}");
-        var rest = failed.Count > ListedFailures ? $"\n(and {failed.Count - ListedFailures} more tests did not pass)" : "";
-        return $"{phase} baseline did not pass {failed.Count} of {baseline.Tests.Count} tests:\n{string.Join("\n", listed)}{rest}";
+        return $"{phase} baseline did not pass {failed.Count} of {baseline.Tests.Count} tests: {names}{rest}\n{string.Join("\n", described)}";
     }
 
     /// <inheritdoc />

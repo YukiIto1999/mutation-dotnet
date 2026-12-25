@@ -46,6 +46,12 @@ public static class ConsoleSummary
                 CultureInfo.InvariantCulture,
                 $"走行 {result.State}: 判定に至らなかった対象 {string.Join(", ", result.FailedTargets.Select(failure => failure.Name))} がある。完了した走行として扱えない"
             );
+
+            // 対象ごとの行が失敗を伝えない、判定の結果も持つ対象の失敗の理由
+            foreach (var failure in result.FailedTargets.Except(result.Outcomes.OfType<TargetOutcome.Failed>()))
+            {
+                builder.AppendLine(CultureInfo.InvariantCulture, $"{failure.Name}: {FailureLines.Describe(failure.Failure)}");
+            }
         }
 
         if (result.RunnerFailureCount > 0)
