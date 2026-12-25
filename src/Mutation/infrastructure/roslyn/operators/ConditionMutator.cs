@@ -82,10 +82,8 @@ public sealed class ConditionMutator : IMutationOperator
                 visited => Negate(visited),
                 nameof(ConditionMutator),
                 replacement.NormalizeWhitespace().ToString(),
-                inStatic,
-                AllowsExpressionHazard: true,
-                UsesInlineBooleanToggle: true
-            );
+                inStatic
+            ) { AllowsExpressionHazard = true, UsesInlineBooleanToggle = true };
         }
 
         if (owner is StatementSyntax statement)
@@ -107,9 +105,8 @@ public sealed class ConditionMutator : IMutationOperator
             visited => Negate(visited),
             nameof(ConditionMutator),
             replacement.NormalizeWhitespace().ToString(),
-            inStatic,
-            AllowsExpressionHazard: true
-        );
+            inStatic
+        ) { AllowsExpressionHazard = true };
     }
 
     /// <summary>条件を否定した statement の再構築</summary>

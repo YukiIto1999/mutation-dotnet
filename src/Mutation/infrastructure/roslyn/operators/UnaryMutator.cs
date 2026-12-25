@@ -63,9 +63,8 @@ public sealed class UnaryMutator : IMutationOperator
                 visited => Rebuild(visited, kind),
                 nameof(UnaryMutator),
                 replacement.NormalizeWhitespace().ToString(),
-                MutationContexts.IsStaticContext(prefix),
-                SourceOnlyReason: sourceOnlyReason
-            );
+                MutationContexts.IsStaticContext(prefix)
+            ) { SourceOnlyReason = sourceOnlyReason };
         }
 
         if (minus && (!signSwapBinds || !UnaryPlusIsIdentity(operandType)))
@@ -141,9 +140,8 @@ public sealed class UnaryMutator : IMutationOperator
             visited => ((PrefixUnaryExpressionSyntax)visited).Operand,
             nameof(UnaryMutator),
             prefix.Operand.NormalizeWhitespace().ToString(),
-            MutationContexts.IsStaticContext(prefix),
-            SourceOnlyReason: sourceOnlyReason
-        );
+            MutationContexts.IsStaticContext(prefix)
+        ) { SourceOnlyReason = sourceOnlyReason };
     }
 
     /// <summary>静的に演算を変更できる被演算子の型</summary>
@@ -185,9 +183,8 @@ public sealed class UnaryMutator : IMutationOperator
             visited => Rebuild(visited, replacementKind),
             nameof(UnaryMutator),
             replacement.NormalizeWhitespace().ToString(),
-            MutationContexts.IsStaticContext(step),
-            SourceOnlyReason: sourceOnlyReason
-        );
+            MutationContexts.IsStaticContext(step)
+        ) { SourceOnlyReason = sourceOnlyReason };
     }
 
     /// <summary>増減式の operand の取り出し</summary>

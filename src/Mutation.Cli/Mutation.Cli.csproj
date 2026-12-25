@@ -25,11 +25,6 @@
   <ItemGroup>
     <ProjectReference Include="../Mutation/Mutation.csproj" />
     <ProjectReference Include="../../../typemodeling-dotnet/src/TypeModeling/TypeModeling.csproj" />
-    <ProjectReference Include="../../../typemodeling-dotnet/src/TypeModeling.Analyzers/TypeModeling.Analyzers.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      SkipGetTargetFrameworkProperties="true"
-                      GlobalPropertiesToRemove="TargetFramework" />
   </ItemGroup>
   <Import Project="../Mutation.Worker/MutationWorkerPayload.targets" />
   <Import Project="../Mutation.CompilerProbe/MutationCompilerProbePayload.targets" />

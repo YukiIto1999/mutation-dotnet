@@ -109,9 +109,8 @@ public sealed class StringEmptyMutator : IMutationOperator
                     _ => replacement,
                     nameof(StringEmptyMutator),
                     replacement.ToString(),
-                    inStatic,
-                    SourceOnlyReason: sourceOnlyReason
-                );
+                    inStatic
+                ) { SourceOnlyReason = sourceOnlyReason };
             }
         }
     }

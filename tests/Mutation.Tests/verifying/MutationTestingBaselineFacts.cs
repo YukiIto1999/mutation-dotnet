@@ -55,8 +55,9 @@ public sealed class MutationTestingBaselineFacts
     {
         var pipeline = new FakePipeline("Only");
 
-        await RunAsync(pipeline, withBaseline: false, new ExecutionSettings(4, false, false, false, mode));
+        var run = await RunAsync(pipeline, withBaseline: false, new ExecutionSettings(4, false, false, false, mode));
 
+        await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         await Assert.That(pipeline.ObservedConcurrency.Single()).IsEqualTo(expected);
     }
 

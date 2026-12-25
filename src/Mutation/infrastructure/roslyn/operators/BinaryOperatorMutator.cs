@@ -118,9 +118,8 @@ public sealed partial class BinaryOperatorMutator : IMutationOperator
             visited => Rebuild(visited, replacementKind),
             nameof(BinaryOperatorMutator),
             replacement.NormalizeWhitespace().ToString(),
-            inStatic,
-            SourceOnlyReason: sourceOnlyReason
-        );
+            inStatic
+        ) { SourceOnlyReason = sourceOnlyReason };
 
     /// <summary>被演算子を保った二項式の置換</summary>
     /// <param name="visited">訪問済みの元の式</param>

@@ -44,8 +44,8 @@ public sealed class CopyOmissionMutator : IMutationOperator
                 {
                     yield return new MutationCandidate.ExpressionSwap(
                         creation, visited => WithoutCopy((BaseObjectCreationExpressionSyntax)visited, index),
-                        nameof(CopyOmissionMutator), "", inStaticContext, SourceOnlyReason: sourceOnly
-                    ) { ReportTarget = initializer.Expressions[index] };
+                        nameof(CopyOmissionMutator), "", inStaticContext
+                    ) { ReportTarget = initializer.Expressions[index], SourceOnlyReason = sourceOnly };
                 }
             }
         }

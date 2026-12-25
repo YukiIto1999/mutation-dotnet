@@ -75,9 +75,8 @@ public sealed class AssignmentMutator : IMutationOperator
                 visited => RebuildExpression(visited, kind),
                 nameof(AssignmentMutator),
                 replacement.NormalizeWhitespace().ToString(),
-                inStatic,
-                SourceOnlyReason: sourceOnlyReason
-            );
+                inStatic
+            ) { SourceOnlyReason = sourceOnlyReason };
         }
     }
 

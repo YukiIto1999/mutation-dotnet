@@ -20,12 +20,13 @@ public sealed class RunMutationTestingPreparationFailureFacts
         {
             var pipeline = new FakePipeline("Only");
             var request = pipeline.Request() with { OutputDirectory = output };
-            await WorkflowOf(pipeline, pipeline, new VerificationReports())
+            var succeeded = await WorkflowOf(pipeline, pipeline, new VerificationReports())
                 .ExecuteAsync(request, _ => { }, CancellationToken.None);
 
-            await WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001")), pipeline, new VerificationReports())
+            var failed = await WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001")), pipeline, new VerificationReports())
                 .ExecuteAsync(request, _ => { }, CancellationToken.None);
 
+            await Assert.That((succeeded.IsFailed(out _, out _), failed.IsFailed(out _, out _))).IsEqualTo((false, true));
             await Assert.That(await RunRecordAsync(output)).IsEqualTo("failed complete=False failed=Only");
         }
         finally

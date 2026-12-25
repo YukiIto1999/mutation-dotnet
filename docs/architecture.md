@@ -416,6 +416,7 @@ engine は、変異の生成から判定・保存までを一つの操作とし�
 参照は Roslyn の意味モデルで解決し、コメントや文字列中の型名を依存として数えない。
 
 engine の `Result` と閉じた直和は、隣接 checkout の typemodeling-dotnet を `src/Mutation/Mutation.csproj` の `ProjectReference` で参照する。
+その analyzer は、root の `Directory.Build.props` が取り込む `TypeModeling.Analysis.props` で全 project に付ける。取り込みが届かない project が solution にあれば、`Directory.Solution.targets` が solution の build を失敗させる。
 
 テストの配置は次のとおりである。
 
