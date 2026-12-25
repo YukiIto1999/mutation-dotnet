@@ -8,10 +8,10 @@ internal sealed partial class RegexPatternScanner
     {
         var start = position;
         var cursor = start + 1;
-        var negated = cursor < pattern.Length && pattern[cursor] == '^';
+        var negated = pattern[cursor] == '^';
         cursor += negated ? 1 : 0;
         var items = new List<RegexClassItem>();
-        while (cursor < pattern.Length && (pattern[cursor] != ']' || items.Count == 0))
+        while (pattern[cursor] != ']' || items.Count == 0)
         {
             if (ClassItem(cursor) is not { } item)
             {
@@ -20,11 +20,6 @@ internal sealed partial class RegexPatternScanner
 
             items.Add(item);
             cursor += item.Length;
-        }
-
-        if (cursor >= pattern.Length)
-        {
-            return false;
         }
 
         variants.AddRange(RegexEdits.CharacterClass(pattern, new RegexClass(start, cursor + 1 - start, negated, items)));
@@ -40,7 +35,7 @@ internal sealed partial class RegexPatternScanner
         }
 
         var dash = start + low;
-        if (dash + 1 >= pattern.Length || pattern[dash] != '-' || pattern[dash + 1] == ']')
+        if (pattern[dash] != '-' || pattern[dash + 1] == ']')
         {
             return new RegexClassItem(start, low, -1);
         }
@@ -53,16 +48,16 @@ internal sealed partial class RegexPatternScanner
         return new RegexClassItem(start, low + 1 + high, low == 1 && high == 1 ? dash + 1 : -1);
     }
 
-    /// <summary>文字クラスの中の一文字か escape の長さ。減算と [ の入れ子は扱わない</summary>
+    /// <summary>文字クラスの中の一文字か escape の長さ。- に続く [ の減算と [: は扱わない</summary>
     private int? ClassAtomLength(int start)
     {
         var character = pattern[start];
         if (character != '\\')
         {
-            return character == '[' ? null : 1;
+            return character == '[' && (pattern[start - 1] == '-' || pattern[start + 1] == ':') ? null : 1;
         }
 
-        if (RegexEscapes.Length(pattern, start, inClass: true) is not { } length)
+        if (RegexEscapes.Length(pattern, start) is not { } length)
         {
             return null;
         }
@@ -74,8 +69,7 @@ internal sealed partial class RegexPatternScanner
     /// <summary>括弧の種類ごとの読み取り。名前のない括弧は捕捉しない括弧へ、先読みと後読みは肯否を反転</summary>
     private bool ScanGroup()
     {
-        depth++;
-        if (position + 1 >= pattern.Length || pattern[position + 1] != '?')
+        if (pattern[position + 1] != '?')
         {
             if (capturesNumberedGroups)
             {
@@ -85,13 +79,11 @@ internal sealed partial class RegexPatternScanner
             return AdvanceTo(position + 1);
         }
 
-        var kind = position + 2 < pattern.Length ? pattern[position + 2] : '\0';
-        var next = position + 3 < pattern.Length ? pattern[position + 3] : '\0';
-        return kind switch
+        return pattern[position + 2] switch
         {
             ':' or '>' => AdvanceTo(position + 3),
             '=' or '!' => Lookaround(position + 2),
-            '<' when next is '=' or '!' => Lookaround(position + 3),
+            '<' when pattern[position + 3] is '=' or '!' => Lookaround(position + 3),
             '<' => SkipTo('>', position + 3),
             '\'' => SkipTo('\'', position + 3),
             _ => ScanInlineOptions(position + 2),
@@ -106,32 +98,17 @@ internal sealed partial class RegexPatternScanner
     }
 
     /// <summary>名前付きの括弧の名前の読み飛ばし</summary>
-    private bool SkipTo(char close, int from)
-    {
-        var end = pattern.IndexOf(close, from);
-        return end >= 0 && AdvanceTo(end + 1);
-    }
+    private bool SkipTo(char close, int from) => AdvanceTo(pattern.IndexOf(close, from) + 1);
 
     /// <summary>i、m、s の inline option。x と n は pattern の読み方を変えるため扱わない</summary>
     private bool ScanInlineOptions(int start)
     {
         var end = start;
-        while (end < pattern.Length && pattern[end] is 'i' or 'm' or 's' or '-')
+        while (pattern[end] is 'i' or 'm' or 's' or '-')
         {
             end++;
         }
 
-        if (end == start || end >= pattern.Length)
-        {
-            return false;
-        }
-
-        if (pattern[end] == ')')
-        {
-            depth--;
-            return AdvanceTo(end + 1);
-        }
-
-        return pattern[end] == ':' && AdvanceTo(end + 1);
+        return end > start && pattern[end] is ')' or ':' && AdvanceTo(end + 1);
     }
 }
