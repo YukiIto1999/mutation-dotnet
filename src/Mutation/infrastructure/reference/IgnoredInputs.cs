@@ -1,18 +1,26 @@
 using System.Collections;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Logging.StructuredLogger;
+using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Msbuild;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>基準経路で複写しなかった Git の無視対象を省略できる根拠の照合</summary>
-/// <remarks>利用者が省略を宣言した無視対象は根拠を求めずに省き、宣言が中を名指す無視された directory は中身を一件ずつ照合</remarks>
+/// <summary>基準経路で複写しなかった Git の無視対象のうち、build とテストの入力でありうるものの検出</summary>
+/// <remarks>
+/// build の生成先と道具の出力先は clean と clone で失われる場所なので、中の file を一件ずつ確かめずに省く。
+/// 一件ずつの再生成を求めると、テストの結果、別の構成の生成物、消した project の残りがある普通の作業木を全て拒む
+/// </remarks>
 internal static class IgnoredInputs
 {
+    /// <summary>診断に並べる path の上限</summary>
+    private const int Shown = 10;
+
     /// <summary>build の評価から生成先を特定する MSBuild property</summary>
     private static readonly HashSet<string> OutputProperties = new(StringComparer.OrdinalIgnoreCase)
     {
+        "ArtifactsPath",
         "BaseOutputPath",
         "BaseIntermediateOutputPath",
         "MSBuildProjectExtensionsPath",
@@ -20,15 +28,11 @@ internal static class IgnoredInputs
         "IntermediateOutputPath",
     };
 
-    /// <summary>link や device を通常の file と区別するための属性の範囲</summary>
-    private const FileAttributes Kind = FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device;
-
-    /// <summary>無視対象が隔離した元の build で再生成できるかの確認</summary>
+    /// <summary>省いた無視対象が全て、build の生成先か道具の出力先か利用者が省略を宣言した path かの確認</summary>
     /// <param name="layout">元の作業木の無視対象を保持する配置</param>
     /// <param name="binlog">元の build が隔離した作業領域で書いた binlog</param>
-    /// <param name="output">この操作専用の報告の出力 directory</param>
-    /// <returns>省略を認められない最初の path の診断か不在</returns>
-    public static ReferenceFailure? Check(ReferenceLayout layout, string binlog, string output)
+    /// <returns>入力でありうる無視対象を並べた診断か不在</returns>
+    public static ReferenceFailure? Check(ReferenceLayout layout, string binlog)
     {
         if (layout.IgnoredPaths.Count == 0)
         {
@@ -38,39 +42,85 @@ internal static class IgnoredInputs
         try
         {
             var outputs = EvaluatedOutputs(layout.Workspace, binlog);
-            var reports = NativeArtifacts(output);
-            foreach (var original in layout.IgnoredPaths)
-            {
-                var root = layout.Roots.First(candidate => WorkspacePaths.Contains(candidate, original));
-                var unproven = PlainAncestors(root, Path.GetDirectoryName(original)!)
-                    ? Unproven(layout.Workspace, original, layout.ToWorkspace(original), outputs, reports, layout.Omissions)
-                    : original;
-                if (unproven is not null)
-                {
-                    return Refuse(layout.Base, unproven);
-                }
-            }
-
-            return null;
+            // Git は無視対象だけの directory を、その中の directory とともに並べる
+            var roots = layout.IgnoredPaths.ToHashSet(StringComparer.Ordinal);
+            string[] unexplained =
+            [
+                .. roots.Where(path => !Ancestors(path).Any(roots.Contains)).Select(path => Unexplained(layout, path, outputs)).OfType<string>(),
+            ];
+            return unexplained.Length == 0 ? null : Refuse(layout.Base, unexplained);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException or FormatException or InvalidOperationException)
         {
-            var first = Refuse(layout.Base, layout.IgnoredPaths[0]);
-            return first with { Detail = $"{first.Detail}: {error.Message}" };
+            return new ReferenceFailure("inputs", $"Git の無視対象が build の生成先かを確かめられない: {error.Message}");
         }
     }
 
-    /// <summary>作業木の無視対象を安全に省けない場合の利用者向け診断</summary>
+    /// <summary>入力でありうる無視対象がある場合の利用者向け診断</summary>
     /// <param name="root">表示する相対 path の基点</param>
-    /// <param name="path">再生成の根拠がない無視対象の絶対 path</param>
+    /// <param name="paths">入力でありうる無視対象の絶対 path</param>
     /// <returns>対象と対処を含む入力の失敗</returns>
-    private static ReferenceFailure Refuse(string root, string path) =>
-        new(
+    private static ReferenceFailure Refuse(string root, string[] paths)
+    {
+        var listed = string.Join("、", paths.Take(Shown).Select(path => $"'{Path.GetRelativePath(root, path)}'"));
+        var rest = paths.Length > Shown ? $" ほか {paths.Length - Shown} 件" : "";
+        return new(
             "inputs",
-            $"Git の無視対象 '{Path.GetRelativePath(root, path)}' を元の隔離 build の生成物と確認できない。秘密でない fixture は無視対象から外し、build とテストが読まない無視対象は --omit-ignored で宣言し、不要な無視対象や --output は root の外へ移すか、必要な入力だけを含む作業木でやり直す"
+            $"Git の無視対象 {listed}{rest} は build の生成先でも道具の出力先でもなく、build とテストの入力でないと示せない。読まないものは --omit-ignored で宣言し、秘密でない入力は Git の無視対象から外す。どちらもできなければ root の外へ移すか、必要な入力だけを含む作業木でやり直す"
         );
+    }
+
+    /// <summary>build の生成先でも道具の出力先でもない無視対象の検出。省略を宣言した無視対象は収集の時点で除く</summary>
+    /// <remarks>無視された directory は、その中に省ける path がありうるときだけ開き、link は辿らない</remarks>
+    /// <param name="layout">元の作業木と作業領域の対応</param>
+    /// <param name="path">省略を宣言していない無視対象の絶対 path</param>
+    /// <param name="outputs">隔離した build が評価した作業領域の生成先</param>
+    /// <returns>入力でありうる最初の path か不在</returns>
+    private static string? Unexplained(ReferenceLayout layout, string path, HashSet<string> outputs)
+    {
+        var copy = layout.ToWorkspace(path);
+        if (outputs.Any(output => WorkspacePaths.Contains(output, copy)) || IsProjectOutput(path) || IsToolOutput(layout, path))
+        {
+            return null;
+        }
+
+        var opened = new DirectoryInfo(path) is { Exists: true, LinkTarget: null }
+            && (layout.Omissions.Reaches(path)
+                || outputs.Any(output => WorkspacePaths.Contains(copy, output))
+                || (layout.OutputRoot is { } root && WorkspacePaths.Contains(path, root))
+                || IsProjectDirectory(path));
+        return opened
+            ? Directory
+                .EnumerateFileSystemEntries(path)
+                .Where(entry => !layout.Omissions.Omits(entry))
+                .Select(entry => Unexplained(layout, entry, outputs))
+                .FirstOrDefault(found => found is not null)
+            : path;
+    }
+
+    /// <summary>path を含む directory の列。path 自身は含まない</summary>
+    private static IEnumerable<string> Ancestors(string path)
+    {
+        for (var directory = Path.GetDirectoryName(path); directory is not null; directory = Path.GetDirectoryName(directory))
+        {
+            yield return directory;
+        }
+    }
+
+    /// <summary>この走行の報告の出力先か、既定の名前の出力先か</summary>
+    private static bool IsToolOutput(ReferenceLayout layout, string path) =>
+        (layout.OutputRoot is { } root && WorkspacePaths.Contains(root, path)) || Path.GetFileName(path) == RunLayout.DefaultDirectory;
+
+    /// <summary>SDK が project の directory に作る既定の名前の生成先か。この build が評価していない project と構成のものも含む</summary>
+    private static bool IsProjectOutput(string path) =>
+        Path.GetFileName(path) is "bin" or "obj" or "TestResults" && Path.GetDirectoryName(path) is { } parent && IsProjectDirectory(parent);
+
+    /// <summary>project の file か、消した project の restore の記録を持つ directory か</summary>
+    private static bool IsProjectDirectory(string directory) =>
+        Directory.EnumerateFiles(directory, "*.*proj").Any() || File.Exists(Path.Combine(directory, "obj", "project.assets.json"));
 
     /// <summary>隔離した build が評価した領域内の生成先</summary>
+    /// <remarks>評価した project を含む directory は生成物だけの置き場でないので、生成先に数えない</remarks>
     /// <param name="workspace">隔離した build の元となる directory</param>
     /// <param name="binlog">隔離した build の評価を持つ binlog</param>
     /// <returns>作業領域内の生成先の絶対 path の集合</returns>
@@ -86,7 +136,13 @@ internal static class IgnoredInputs
             static record => record.RecordKind is BinaryLogRecordKind.ProjectEvaluationStarted or BinaryLogRecordKind.ProjectEvaluationFinished,
             Observe
         );
-        return (unreadable ?? ambiguous) is { } reason ? throw new InvalidOperationException(reason) : outputs;
+        if ((unreadable ?? ambiguous) is { } reason)
+        {
+            throw new InvalidOperationException(reason);
+        }
+
+        outputs.RemoveWhere(output => projects.Values.Any(project => !string.IsNullOrEmpty(project) && WorkspacePaths.Contains(output, project)));
+        return outputs;
 
         void Observe(BuildEventArgs args)
         {
@@ -158,107 +214,4 @@ internal static class IgnoredInputs
 
         return null;
     }
-
-    /// <summary>基準経路が指定の出力先に書く既知の file の特定</summary>
-    /// <param name="output">利用者が指定した報告の出力 directory</param>
-    /// <returns>directory 全体の省略を許さない file の絶対 path の集合</returns>
-    private static HashSet<string> NativeArtifacts(string output)
-    {
-        var reference = Path.Combine(Path.GetFullPath(output), "reference");
-        return new HashSet<string>(StringComparer.Ordinal)
-        {
-            Path.Combine(reference, "candidates.json"),
-            Path.Combine(reference, "result.json"),
-            Path.Combine(reference, "evidence", "baseline", "build.binlog"),
-            Path.Combine(reference, "evidence", "mutant", "build.binlog"),
-            Path.Combine(reference, "evidence", "baseline", "results", "results.trx"),
-            Path.Combine(reference, "evidence", "mutant", "results", "results.trx"),
-        };
-    }
-
-    /// <summary>生成の根拠がない無視対象の検出。省略を宣言した無視対象は収集の時点で除き、directory の中身は一件ずつ宣言と照合</summary>
-    /// <param name="workspace">隔離した作業領域の基点</param>
-    /// <param name="original">link でない親 directory の下の、省略を宣言していない無視対象</param>
-    /// <param name="copy">作業領域で無視対象に対応する path</param>
-    /// <param name="outputs">隔離した build が評価した生成先</param>
-    /// <param name="reports">基準経路が出力する既知の報告 file</param>
-    /// <param name="omissions">再生成の根拠なしに省くと利用者が宣言した無視対象</param>
-    /// <returns>再生成の根拠がない最初の path か不在</returns>
-    private static string? Unproven(
-        string workspace,
-        string original,
-        string copy,
-        HashSet<string> outputs,
-        HashSet<string> reports,
-        IgnoredOmissions omissions
-    )
-    {
-        var kind = File.GetAttributes(original) & Kind;
-        var inOutput = outputs.Any(output => WorkspacePaths.Contains(output, copy));
-        if (kind == 0)
-        {
-            return reports.Contains(original) || (inOutput && Matches(workspace, copy, kind)) ? null : original;
-        }
-
-        if (kind != FileAttributes.Directory
-            || !(omissions.Reaches(original) || MayContainOutputs(workspace, original, copy, inOutput, outputs, reports)))
-        {
-            return original;
-        }
-
-        foreach (var entry in Directory.EnumerateFileSystemEntries(original))
-        {
-            if (!omissions.Omits(entry) && Unproven(workspace, entry, Path.Join(copy, Path.GetFileName(entry)), outputs, reports, omissions) is { } unproven)
-            {
-                return unproven;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>無視された directory を開く前の生成先の根拠</summary>
-    /// <param name="workspace">隔離した作業領域の基点</param>
-    /// <param name="original">無視された directory の絶対 path</param>
-    /// <param name="copy">隔離した作業領域で対応する path</param>
-    /// <param name="inOutput">対応する path が生成先の中か</param>
-    /// <param name="outputs">隔離した build が評価した生成先</param>
-    /// <param name="reports">基準経路が出力する既知の報告 file</param>
-    /// <returns>既知の出力が存在しうる directory なら真</returns>
-    private static bool MayContainOutputs(
-        string workspace,
-        string original,
-        string copy,
-        bool inOutput,
-        HashSet<string> outputs,
-        HashSet<string> reports
-    ) =>
-        reports.Any(report => report != original && WorkspacePaths.Contains(original, report))
-        || ((inOutput || outputs.Any(output => WorkspacePaths.Contains(copy, output)))
-            && Matches(workspace, copy, FileAttributes.Directory));
-
-    /// <summary>隔離した作業領域で link を辿らずに得た同種の path の有無</summary>
-    /// <param name="workspace">対応する path の基点</param>
-    /// <param name="path">確認する絶対 path</param>
-    /// <param name="kind">directory か通常の file かを表す属性</param>
-    /// <returns>実在する link でない同種の path なら真</returns>
-    private static bool Matches(string workspace, string path, FileAttributes kind)
-    {
-        try
-        {
-            return PlainAncestors(workspace, Path.GetDirectoryName(path)!) && (File.GetAttributes(path) & Kind) == kind;
-        }
-        catch (Exception error) when (error is DirectoryNotFoundException or FileNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>基点から親 directory までの全区間を link なしで辿れるかの確認</summary>
-    /// <param name="root">作業木か隔離した作業領域の基点</param>
-    /// <param name="parent">調べる path の親 directory</param>
-    /// <returns>基点を含め全区間が通常の directory なら真</returns>
-    private static bool PlainAncestors(string root, string parent) =>
-        (parent == root || (WorkspacePaths.Contains(root, parent) && PlainAncestors(root, Path.GetDirectoryName(parent)!)))
-        && (File.GetAttributes(parent) & Kind) == FileAttributes.Directory;
 }

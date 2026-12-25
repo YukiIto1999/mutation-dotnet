@@ -243,9 +243,12 @@ grep -Fq -- '--omit-ignored' "$output/ignored-absolute/stderr"
 rm -- "$fixture/Tests/Data/fixture.txt"
 rmdir -- "$fixture/Tests/Data"
 
+# 生成先に手で置いた file、別の構成の生成物、テストの結果、build しない project と消した project の残り、作業木の中の道具の出力先は宣言なしで省く。
 printf 'fixture\n' > "$fixture/Tests/bin/Debug/net10.0/fixture.txt"
-invoke ignored-output 1 --mutant "$unused_key"
-grep -Fq "(inputs): Git の無視対象 'Tests/bin/Debug/net10.0/fixture.txt'" "$output/ignored-output/stderr"
-[[ ! -e "$output/ignored-output/reference/result.json" ]]
-echo 'ok: warm SDK outputs reproduced; ignored source and output-only fixtures refuse judgement unless declared omitted'
-printf '%s\n' 'ok: const consumer rebuilt, runtime mutant killed, crash and existing failure unjudged, UID and stale key rejected'
+mkdir -p "$fixture/Tests/bin/Release/net8.0" "$fixture/Tests/TestResults" "$fixture/Unbuilt/bin/Debug" "$fixture/Removed/obj" "$fixture/.mutation-output/reports"
+touch "$fixture/Tests/bin/Release/net8.0/Stale.dll" "$fixture/Tests/TestResults/run.trx" "$fixture/Unbuilt/Unbuilt.csproj" "$fixture/Unbuilt/bin/Debug/Unbuilt.dll" \
+  "$fixture/Removed/obj/project.assets.json" "$fixture/.mutation-output/reports/mutation-report.json"
+printf 'TestResults/\n.mutation-output/\n' >> "$fixture/.gitignore"
+invoke ignored-output 2 --mutant "$unused_key"
+jq -e '.verdict.status == "Survived" and .target.omittedIgnored == []' "$output/ignored-output/reference/result.json" >/dev/null
+echo 'ok: build and tool outputs are left out without a declaration; other ignored fixtures refuse judgement unless declared omitted'

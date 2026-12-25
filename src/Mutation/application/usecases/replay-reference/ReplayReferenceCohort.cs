@@ -32,7 +32,8 @@ public sealed partial class ReplayReference
             request.Roots,
             request.Scratch,
             request.CopiedProjects,
-            request.OmittedIgnored
+            request.OmittedIgnored,
+            request.OutputRoot
         );
         if (prepared.IsFailed(out var failed, out var layout))
         {

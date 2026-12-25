@@ -7,7 +7,7 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>
 /// 元の作業木が走行中に変わっても、元と変異の build が同じ入力を写すよう、原本は一度だけ作る。
 /// root の中の directory が link の場合と submodule は辿らずに拒み、link の file は同じ root の中を指す相対の link だけを写す
-/// 無視対象は複写せず後で生成を確認するための path のみ保持
+/// 無視対象は複写せず、入力でありうるかを build の後に確かめるための path だけを保持
 /// </remarks>
 internal static class SourceSnapshot
 {
@@ -21,7 +21,7 @@ internal static class SourceSnapshot
         var ignored = new List<string>();
         foreach (var root in layout.Roots)
         {
-            var listed = GitFiles.List(root);
+            var listed = GitFiles.List(root, layout.OutputRoot);
             if (listed.IsFailed(out var failed, out var entries))
             {
                 return failed;
@@ -62,7 +62,7 @@ internal static class SourceSnapshot
     /// <summary>複写を省いた Git の無視対象のうち利用者が省略を宣言していないものの照合用の収集</summary>
     /// <param name="root">複写対象とした Git の作業領域の基点</param>
     /// <param name="entries">Git が示した root 相対の無視 path</param>
-    /// <param name="omissions">再生成の根拠なしに省くと利用者が宣言した無視対象</param>
+    /// <param name="omissions">根拠を確かめずに省くと利用者が宣言した無視対象</param>
     /// <param name="ignored">照合する絶対 path の追加先</param>
     /// <returns>root の外を示したときの失敗か不在</returns>
     private static ReferenceFailure? GatherIgnored(string root, string[] entries, IgnoredOmissions omissions, List<string> ignored)

@@ -131,7 +131,7 @@ internal static partial class SourceFallback
         var request = new ReferenceRequest(target.Request, [], null, output, null, [], Timeout(session), false)
         {
             DiagnosticOutput = diagnostics, ObservedTests = observed, ReferencedProjects = target.ReferencedProjects,
-            OmittedIgnored = session.Request.Execution.OmittedIgnored, RosterSelection = RosterSelection(session, observed),
+            OutputRoot = session.Request.OutputDirectory, OmittedIgnored = session.Request.Execution.OmittedIgnored, RosterSelection = RosterSelection(session, observed),
         };
         return new SourceCohort(engine, request, members, positions);
     }
@@ -161,6 +161,7 @@ internal static partial class SourceFallback
             DiagnosticOutput = diagnostics,
             ObservedTests = observed,
             ReferencedProjects = target.ReferencedProjects,
+            OutputRoot = session.Request.OutputDirectory,
             OmittedIgnored = session.Request.Execution.OmittedIgnored,
             RosterSelection = RosterSelection(session, observed),
         };

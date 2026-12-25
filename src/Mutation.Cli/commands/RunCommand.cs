@@ -40,7 +40,7 @@ public static partial class RunCommand
     /// <param name="keepWork">完了した走行の binlog や変異 assembly も出力先に保存する指定</param>
     /// <param name="strictConcurrency">strict で同時に検査する変異の数。テストがプロセスの外の資源を共有しないと表明するときだけ 1 より大きくする</param>
     /// <param name="recheck">実行で判定した変異を全名簿を逆の順に並べた新規 process で判定し直し、揺れた判定を Pending にするか</param>
-    /// <param name="omitIgnored">単体の source の判定で、build とテストが読まないため再生成の根拠なしに作業領域から省く Git の無視対象の glob。現在の directory 相対。複数は `,` 区切り</param>
+    /// <param name="omitIgnored">単体の source の判定で、build とテストが読まない Git の無視対象の glob。build の生成先と道具の出力先は宣言しなくてよい。現在の directory 相対。複数は `,` 区切り</param>
     /// <param name="excludeTestTrait">判定に使わないテストの trait。`key` は key の一致、`key=value` は key と value の一致で除く。大文字と小文字を区別する。複数は `,` 区切り</param>
     /// <returns>成功なら 0、失敗なら 1、score が break-at 未満なら 2、判定を確定できなかった変異が残れば 3、取り消しで止まったなら 128 に信号番号を足した値</returns>
     public static async Task<int> Run(
@@ -49,7 +49,7 @@ public static partial class RunCommand
         string? solution = null,
         string configuration = "Debug",
         int concurrency = 0,
-        string output = ".mutation-output",
+        string output = RunLayout.DefaultDirectory,
         bool validateSurvivors = false,
         string[]? mutate = null,
         string? since = null,

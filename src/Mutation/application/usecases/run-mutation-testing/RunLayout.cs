@@ -7,6 +7,9 @@ namespace Mutation.Application;
 /// <param name="Selection">対象ごとの中間物の置き場を、差分運用の実行と全量の実行、および生成する変異を絞る指定ごとに分けるための、変異対象の選別の指定</param>
 public sealed record RunLayout(string OutputDirectory, MutationSelection Selection)
 {
+    /// <summary>出力先を指定しない走行が報告と中間物を置く directory の名前</summary>
+    public const string DefaultDirectory = ".mutation-output";
+
     /// <summary>報告から、この一回の走行の worker 証跡を辿る相対 path</summary>
     public string? EvidencePath { get; init; }
 

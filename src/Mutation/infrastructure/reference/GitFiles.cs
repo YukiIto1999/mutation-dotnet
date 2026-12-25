@@ -25,33 +25,48 @@ internal static class GitFiles
             : Result.Failed(new ReferenceFailure("roots", $"{directory} を含む git の作業木を特定できない"));
     }
 
-    /// <summary>複写候補の file と省略の根拠が必要な無視 path の列挙</summary>
-    /// <remarks>複写候補には作業木で削除済みの追跡 file も含まれる</remarks>
+    /// <summary>複写候補の file と無視 path の列挙</summary>
+    /// <remarks>
+    /// 複写候補には作業木で削除済みの追跡 file も含まれる。
+    /// 道具の出力先の追跡していない file は走行中に道具が書き換えるので、複写候補に入れない
+    /// </remarks>
     /// <param name="root">git の作業木の中の directory</param>
+    /// <param name="output">道具の出力先の絶対 path。入力と区別できなければ不在</param>
     /// <returns>root 相対の複写候補と無視 path の組か git の失敗</returns>
-    public static Result<(string[] Files, string[] Ignored), ReferenceFailure> List(string root)
+    public static Result<(string[] Files, string[] Ignored), ReferenceFailure> List(string root, string? output)
     {
-        var run = Run(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-        if (run.IsFailed(out var failed, out var output))
+        var trackedRun = Run(root, ["ls-files", "-z", "--cached"]);
+        if (trackedRun.IsFailed(out var failed, out var tracked))
+        {
+            return failed;
+        }
+
+        var untrackedRun = Run(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+        if (untrackedRun.IsFailed(out failed, out var untracked))
         {
             return failed;
         }
 
         // 照合できない directory の中身を列挙しないため無視対象は directory 単位
         var ignoredRun = Run(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]);
-        return ignoredRun.IsFailed(out var ignoredFailed, out var ignored)
-            ? Result.Failed(ignoredFailed.Failure)
-            : Result.Succeeded((Paths(output), Paths(ignored)));
+        if (ignoredRun.IsFailed(out failed, out var ignored))
+        {
+            return failed;
+        }
+
+        string[] files = [.. Paths(tracked).Concat(Paths(untracked).Where(IsInput)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        return Result.Succeeded((files, Paths(ignored)));
+
+        bool IsInput(string path) => output is null || !WorkspacePaths.Contains(output, Path.GetFullPath(path, root));
     }
 
-    /// <summary>Git の出力から得た一意な相対 path の順序付き列</summary>
+    /// <summary>Git の出力から得た相対 path の順序付き列</summary>
     /// <param name="output">NUL で区切られた path の出力</param>
     /// <returns>実行環境の区切りを使う path の列</returns>
     private static string[] Paths(string output) =>
         output
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(name => name.Replace('/', Path.DirectorySeparatorChar))
-            .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
 

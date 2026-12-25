@@ -9,7 +9,7 @@ namespace Mutation.Infrastructure.Reference;
 /// root と project の path は symbolic link を含んではならず、作業 directory は root と重なってはならない。
 /// root の外の祖先 directory が暗黙に読む build 入力は、元と作業領域で同じ file でなければ拒む。
 /// 複写は git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す
-/// 無視対象を省略する根拠は元の隔離 build の後に照合
+/// 無視対象に入力でありうるものが無いことは、build の生成先が分かる元の隔離 build の後に確かめる
 /// </remarks>
 public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
 {
@@ -18,7 +18,8 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
         IReadOnlyList<string> roots,
         string? scratch,
         IReadOnlyList<string> projects,
-        IgnoredOmissions omissions
+        IgnoredOmissions omissions,
+        string output
     )
     {
         var resolved = ResolveRoots(roots, projects);
@@ -52,6 +53,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
         )
         {
             Omissions = omissions,
+            OutputRoot = WorkspacePaths.RealPending(output) is { } root && !projects.Any(project => WorkspacePaths.Contains(root, project)) ? root : null,
         };
         var copied = SourceSnapshot.Copy(layout);
         if (copied.IsFailed(out _, out _))
@@ -95,8 +97,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     }
 
     /// <inheritdoc />
-    public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog, string output) =>
-        IgnoredInputs.Check(layout, binlog, output);
+    public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog) => IgnoredInputs.Check(layout, binlog);
 
     /// <inheritdoc />
     public Result<ReferenceLayout, ReferenceFailure> Apply(ReferenceLayout layout, ReferenceMutant mutant)

@@ -5,10 +5,10 @@ namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
-    /// <summary>元の build に失敗したため無視対象を照合できなかった場合の案内</summary>
+    /// <summary>複写しなかった無視対象が元の build の失敗の原因でありうる場合の案内</summary>
     /// <param name="layout">複写から除いた無視対象を持つ配置</param>
     /// <param name="failure">元の build の失敗</param>
-    /// <returns>無視対象の照合不能を必要に応じて添えた元の build の失敗</returns>
+    /// <returns>複写しなかった無視対象があれば、その案内を添えた元の build の失敗</returns>
     private static ReferenceFailure OriginalBuildFailure(ReferenceLayout layout, ReferenceFailure failure)
     {
         if (layout.IgnoredPaths.Count == 0 || failure.Stage == "cancelled")
@@ -19,11 +19,11 @@ public sealed partial class ReplayReference
         var first = Path.GetRelativePath(layout.Base, layout.IgnoredPaths[0]);
         return failure with
         {
-            Detail = $"{failure.Detail}{Environment.NewLine}Git の無視対象 ('{first}' など) が隔離した build で再生成されるか照合できない。秘密でない fixture は Git の無視対象から外し、build とテストが読まない無視対象は --omit-ignored で宣言する",
+            Detail = $"{failure.Detail}{Environment.NewLine}隔離した作業領域は Git の無視対象 ('{first}' など) を含まない。build が読む file が無視対象にあれば、秘密でないものを Git の無視対象から外す",
         };
     }
 
-    /// <summary>原本を写した作業領域での build と省略した入力を再生成できたことの確認</summary>
+    /// <summary>原本を写した作業領域での build と、複写しなかった無視対象に入力でありうるものが無いことの確認</summary>
     private async Task<Result<ReferenceBuild, ReferenceFailure>> BuildOriginalAsync(
         ReferenceRequest request, ReferenceLayout layout, TargetProjects projects, CancellationToken cancellation)
     {
@@ -34,7 +34,7 @@ public sealed partial class ReplayReference
             return Result.Failed(OriginalBuildFailure(layout, failed.Failure));
         }
 
-        return workspaces.CheckIgnoredInputs(layout, baseline.BinlogPath, request.Output) is { } problem
+        return workspaces.CheckIgnoredInputs(layout, baseline.BinlogPath) is { } problem
             ? Result.Failed(problem)
             : built;
     }

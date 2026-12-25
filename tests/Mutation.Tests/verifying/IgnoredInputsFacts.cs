@@ -39,7 +39,7 @@ public sealed partial class IgnoredInputsFacts
                 ),
                 .. Evaluated(2, Target, ("OutputPath", @"bin\Release\net10.0\"), ("IntermediateOutputPath", @"obj\Release\net10.0\")),
                 .. Evaluated(3, external, ("OutputPath", "../../workspace/Target/leak/")),
-                .. Evaluated(4, escaping, ("OutputPath", "../../escaped/"), ("BaseOutputPath", "  ")),
+                .. Evaluated(4, escaping, ("OutputPath", "../../escaped/"), ("BaseOutputPath", "  "), ("ArtifactsPath", "./")),
                 Started(5, Path.Combine(Workspace, "Unfinished", "Unfinished.csproj")),
                 Finished(6, Path.Combine(Workspace, "Unstarted", "Unstarted.csproj"), ("OutputPath", "bin/")),
             ],

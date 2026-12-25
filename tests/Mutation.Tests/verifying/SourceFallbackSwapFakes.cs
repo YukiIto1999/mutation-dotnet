@@ -15,7 +15,7 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>作業領域を求められた回数</summary>
         public int Prepared { get; private set; }
 
-        public Result<ReferenceLayout, ReferenceFailure> Prepare(IReadOnlyList<string> roots, string? scratch, IReadOnlyList<string> projects, IgnoredOmissions omissions)
+        public Result<ReferenceLayout, ReferenceFailure> Prepare(IReadOnlyList<string> roots, string? scratch, IReadOnlyList<string> projects, IgnoredOmissions omissions, string output)
         {
             Prepared++;
             return Result.Failed(new ReferenceFailure(Stage, Detail));
@@ -23,7 +23,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         public Result<ReferenceLayout, ReferenceFailure> Materialize(ReferenceLayout layout) => throw new NotSupportedException();
 
-        public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog, string output) => throw new NotSupportedException();
+        public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog) => throw new NotSupportedException();
 
         public Result<ReferenceLayout, ReferenceFailure> Apply(ReferenceLayout layout, ReferenceMutant mutant) => throw new NotSupportedException();
 

@@ -45,7 +45,7 @@ internal static class WorkspacePaths
             existing = parent;
         }
 
-        return Real(existing) is { } real ? Path.Join(real, Path.GetRelativePath(existing, full)) : null;
+        return Real(existing) is { } real ? Path.GetFullPath(Path.GetRelativePath(existing, full), real) : null;
     }
 
     /// <summary>directory が別の path を含むか(同じ path も含む)</summary>

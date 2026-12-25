@@ -8,12 +8,12 @@ namespace Mutation.Tests;
 
 public sealed partial class IgnoredInputsFacts
 {
-    /// <summary>作業木に置く file の root 相対 path。`a/b/Source.cs` 以外は Git が無視し、元の隔離 build は再生成しない</summary>
+    /// <summary>作業木に置く file の root 相対 path。`a/b/Source.cs` 以外は Git が無視し、どれも project の生成先でない</summary>
     /// <remarks>`stale` は無視対象だけを含むので Git は directory 一件に畳む</remarks>
     private static readonly string[] Files =
         ["a/b/Source.cs", ".devenv/state", "reports/mutation/report.json", "reports/other.txt", "a/b/bin/Tool.dll", "a/b/data/fixture.txt", "stale/bin/Old.dll"];
 
-    /// <summary>宣言に合う無視対象だけを根拠なしに省き、宣言に合わない無視対象は従来どおり拒むこと</summary>
+    /// <summary>宣言に合う無視対象だけを省き、生成先でもなく宣言にも合わない無視対象を拒むこと</summary>
     /// <param name="declared">`--omit-ignored` に渡す `,` 区切りの glob</param>
     /// <param name="refused">拒む root 相対の path。wildcard の glob が届く directory は中身を照合するので、診断はその中の path を示しうる。全て省けるなら空</param>
     /// <returns>検査の完了</returns>
@@ -34,7 +34,7 @@ public sealed partial class IgnoredInputsFacts
             var project = await CreateRepositoryAsync(root);
             var workspaces = new ReferenceWorkspaces();
             var omissions = IgnoredOmissions.From(declared.Split(','), root);
-            var prepared = workspaces.Prepare([root], null, [project], omissions);
+            var prepared = workspaces.Prepare([root], null, [project], omissions, $"{root}-output");
             if (prepared.IsFailed(out var failed, out var layout))
             {
                 Assert.Fail(failed.Failure.Detail);
@@ -42,7 +42,7 @@ public sealed partial class IgnoredInputsFacts
 
             try
             {
-                var failure = Read([], binlog => IgnoredInputs.Check(layout!, binlog, Path.Combine(layout!.Scratch, "output")));
+                var failure = Read([], binlog => IgnoredInputs.Check(layout!, binlog));
 
                 if (refused.Length == 0)
                 {
