@@ -25,6 +25,34 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution)).DoesNotContain("observe:3:W.B");
     }
 
+    /// <summary>状態を変える被覆テストでは変異を走らせず、後の被覆テストの検出を採り、検出がなければ新規 process で検査し、走らせていないテストを先に試すこと</summary>
+    [Test]
+    public async Task A_covering_test_that_changes_state_leaves_later_kills_and_rechecks_the_rest()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, changes: "Target:Cache.Entries")),
+            Step(1, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
+            Step(2, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
+            ScriptedWorkerRun.SubsetAnswer(2, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
+            ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
+        );
+        var plan = Certified(2, 1, 2);
+        var certified = (MutantExecution.Certified)plan.Execution;
+        var likely = new MutantExecution.Isolated(certified.Observers, certified.Fallback.BudgetMs);
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1,
+            Certified(1, 1, 2),
+            plan with { Execution = certified with { Fallback = certified.Fallback with { Likely = likely } } });
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.C"));
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.B"));
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2, -1]);
+        await Assert.That(execution.IsolatedRuns().Select(call => string.Join(",", call.TestIds)).Distinct().ToArray()).IsEquivalentTo(["W.B"]);
+        await Assert.That(Steps(execution)).DoesNotContain("observe:1:W.B");
+        await Assert.That(Steps(execution)).DoesNotContain("observe:2:W.B");
+    }
+
     /// <summary>被覆テストが第三者の library の状態だけを変える変異は、検出をそのまま採り、生き残ったものだけを新規 process で検査すること</summary>
     [Test]
     public async Task A_covering_test_that_changes_library_state_leaves_kills_and_rechecks_survivals()

@@ -35,6 +35,8 @@ public abstract record WalkDecision
 /// 状態の指紋には見えない所がある。後に続く不活性の対照が失敗すれば、同じ worker で確かめた成功は状態が戻った証明を失うので取り下げる
 /// 検出は、同じ単位の不活性の実行が直前と直後に成功したことで裏付けるので、後の対照の失敗では取り下げない
 /// 第三者の library の状態は cache の中身だけでも変わる。その変化の後の検出は同じ裏付けで採り、生存だけを疑う
+/// 不活性の実行でも対象とテストの状態が変わる位置は、一度走らせると事前状態に戻せないので、変異を走らせない位置として外す
+/// 後の位置の事前状態は元の実行と同じままなので、外した変異も後の位置での検出は採り、生存だけを疑う
 /// </remarks>
 public sealed class WalkLedger
 {
@@ -46,6 +48,9 @@ public sealed class WalkLedger
 
     /// <summary>変異ごとの、まだ成功を確かめていない被覆テストの位置</summary>
     private readonly Dictionary<MutantId, HashSet<int>> remaining = [];
+
+    /// <summary>変異ごとの、事前状態に戻せないので変異を走らせずに外した被覆テストの位置</summary>
+    private readonly Dictionary<MutantId, HashSet<int>> barred = [];
 
     /// <summary>変異ごとの、走らせた時間とテストの数</summary>
     private readonly Dictionary<MutantId, (double ElapsedMs, int Executed)> effort = [];
@@ -73,6 +78,7 @@ public sealed class WalkLedger
         {
             var positions = ((MutantExecution.Certified)plan.Execution).Observers.Select(observer => position[observer]).ToHashSet();
             remaining[plan.MutantId] = positions;
+            barred[plan.MutantId] = [];
             effort[plan.MutantId] = (0, 0);
             foreach (var at in positions)
             {
@@ -123,7 +129,7 @@ public sealed class WalkLedger
             return isolated;
         }
 
-        var untried = remaining[plan.MutantId].SelectMany(position => units[position]).ToHashSet();
+        var untried = remaining[plan.MutantId].Concat(barred[plan.MutantId]).SelectMany(position => units[position]).ToHashSet();
         TestIndex[] order = [.. likely.TestOrder.Where(untried.Contains)];
         return isolated with { Likely = order.Length == 0 ? null : likely with { TestOrder = order } };
     }
@@ -181,6 +187,29 @@ public sealed class WalkLedger
         {
             doubts.TryAdd(plan.MutantId, reason);
         }
+    }
+
+    /// <summary>不活性の実行でも対象とテストの状態が変わる位置を、変異を走らせない位置として外す。残りの位置での検出は採り、生存は疑う</summary>
+    /// <param name="plans">その位置で未決の変異の計画</param>
+    /// <param name="position">たどる順の位置</param>
+    /// <param name="reason">生存と言えない理由</param>
+    /// <returns>試す位置が残らないので、新規 process での検査に回す計画</returns>
+    public IReadOnlyList<MutantPlan> Bar(IReadOnlyList<MutantPlan> plans, int position, string reason)
+    {
+        Doubt(plans, reason);
+        var exhausted = new List<MutantPlan>();
+        foreach (var plan in plans)
+        {
+            barred[plan.MutantId].Add(position);
+            remaining[plan.MutantId].Remove(position);
+            if (remaining[plan.MutantId].Count == 0)
+            {
+                Isolate(plan.MutantId);
+                exhausted.Add(plan);
+            }
+        }
+
+        return exhausted;
     }
 
     /// <summary>被覆する一つの単位を変異を活性化して走らせた一歩からの扱い。証明できない扱いだけを直ちに決め、残りは位置の対照まで留める</summary>

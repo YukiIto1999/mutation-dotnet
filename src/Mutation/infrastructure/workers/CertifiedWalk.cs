@@ -8,7 +8,7 @@ namespace Mutation.Infrastructure.Workers;
 /// テストを対照の順に一件ずつ不活性で流し、未決の変異が通る位置では実行の前後の状態を照合する
 /// 作り直した worker では、不活性の実行で状態を何も変えないと確かめた位置を省く。前後の状態が同じ位置は、走らせても走らせなくても次の位置の事前状態を変えない
 /// 省いた worker で不活性のテストが失敗すれば、指紋に見えない状態に頼るテストがあるので、それからは省かずにたどり直す
-/// 不活性の実行で対象とテストの状態が変わる位置の変異は、事前状態を揃えられないので新規 process での検査に回す
+/// 不活性の実行で対象とテストの状態が変わる位置では、事前状態を揃えられないので変異を走らせない。その変異は残りの位置での検出だけを採り、検出がなければ新規 process での検査に回す
 /// 第三者の library の状態だけが変わる位置の変異は、そのまま走らせて検出だけを採り、最後まで生き残れば新規 process での検査に回す
 /// 変異の実行で対象とテストの状態が戻らないか、不活性の実行では変わらない library の状態が変われば、worker を作り直して前の位置まで不活性でたどり直す
 /// 照合する状態には見えない所があるので、不活性の実行の成功を対照に使う
@@ -182,12 +182,8 @@ internal sealed class CertifiedWalk(
         Learn(position, stepped);
         if (stepped.Changes.Count > 0)
         {
-            foreach (var plan in pending)
-            {
-                ledger.Isolate(plan.MutantId);
-            }
-
-            Isolate(pending, $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}");
+            var reason = $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}";
+            Isolate(ledger.Bar(pending, position, reason), reason);
         }
         else if (stepped.LibraryChanges.Count > 0)
         {
