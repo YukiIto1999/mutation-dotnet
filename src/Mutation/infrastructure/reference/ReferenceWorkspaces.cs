@@ -111,8 +111,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
 
         try
         {
-            var (mutated, failure) = SourcePatches.Apply(File.ReadAllBytes(path), sha256, patch);
-            if (mutated is null)
+            if (SourcePatches.Apply(File.ReadAllBytes(path), sha256, patch).IsFailed(out var failed, out var mutated))
             {
                 return Result.Failed(new ReferenceFailure("apply", failure ?? "編集を当てられない"));
             }

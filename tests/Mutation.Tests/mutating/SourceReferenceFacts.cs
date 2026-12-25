@@ -115,8 +115,8 @@ public sealed class SourceReferenceFacts
         var applied = SourcePatches.Apply(bytes, hash, patch);
         var changed = SourcePatches.Apply(bytes, "wrong hash", patch);
         byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(before.Replace('+', '-'))];
-        await Assert.That(applied.Failure).IsNull();
-        await Assert.That(applied.Mutated.AsSpan().SequenceEqual(expected)).IsTrue();
-        await Assert.That(changed.Mutated).IsNull();
+        await Assert.That(applied.IsFailed(out _, out var mutated)).IsFalse();
+        await Assert.That(mutated.AsSpan().SequenceEqual(expected)).IsTrue();
+        await Assert.That(changed.IsFailed(out _, out _)).IsTrue();
     }
 }
