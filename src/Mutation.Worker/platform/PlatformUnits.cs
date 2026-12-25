@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Mutation.Protocol;
 using Mutation.Platform;
@@ -8,18 +7,11 @@ namespace Mutation.Worker;
 
 /// <summary>Microsoft.Testing.Platform での証明付き共有実行の単位と、単位の外で状態を共有するテストの判別</summary>
 /// <remarks>
-/// 単位は session の中を直列にできる基盤では test class、ほかではテスト一件で、一つの単位を一つの session で走らせる
+/// 単位は、fixture か hook を共有する test class か collection、共有するものが無ければテスト一件で、一つの単位を一つの session で走らせる。session の中を直列にできる基盤では、test class の短いテストを一つの単位に束ねる
 /// 利用者が順を宣言した範囲 (TUnit の Order を指定した NotInParallel と ParallelGroup、xUnit の orderer、NUnit の Order、MSTest の DependsOn) は、さらに一つの単位にまとめる
-/// TUnit の共有する data source と、assembly か test session の範囲の hook は単位をまたいで状態を持つので、その下のテストは単位の外を共有するとみなす
 /// </remarks>
 public sealed partial class PlatformTestHost
 {
-    /// <summary>TUnit の hook を宣言する属性の型名</summary>
-    private static readonly string[] HookAttributes = ["BeforeAttribute", "AfterAttribute", "BeforeEveryAttribute", "AfterEveryAttribute"];
-
-    /// <summary>単位をまたいで一度だけ走る hook の範囲の名前</summary>
-    private static readonly string[] WideHooks = ["Assembly", "TestSession", "TestDiscovery"];
-
     /// <summary>同じ制約の key のテストを直列にし、Order の順に走らせる TUnit の属性の完全名</summary>
     private const string NotInParallel = "TUnit.Core.NotInParallelAttribute";
 
@@ -35,20 +27,17 @@ public sealed partial class PlatformTestHost
     /// <summary>group を Order の順に走らせる TUnit の属性の完全名</summary>
     private const string ParallelGroup = "TUnit.Core.ParallelGroupAttribute";
 
-    /// <summary>xUnit の collection の定義の属性の完全名</summary>
-    private const string CollectionDefinition = "Xunit.CollectionDefinitionAttribute";
-
-    /// <summary>型の宣言を調べる範囲</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "非公開の hook や data source の宣言の属性を読むだけで、member を呼ばない")]
-    private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-
     /// <inheritdoc />
     public WorkerResponse SerialControl(WorkerRequest.SerialControl request)
     {
         var byId = Index().ById;
-        return Refusal(request.TestIds, byId)
-            ?? units.SerialControl(request, Units(request.TestIds, byId), id => byId[id].DisplayName, Shared(request.TestIds, byId));
+        if (Refusal(request.TestIds, byId) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var (keys, shared) = Units(request.TestIds, byId);
+        return units.SerialControl(request, keys, id => byId[id].DisplayName, shared);
     }
 
     /// <summary>TUnit で利用者が宣言した順を共有する範囲</summary>
@@ -71,37 +60,46 @@ public sealed partial class PlatformTestHost
         return lanes.Where(lane => ordered.Contains(lane.Name)).ToLookup(lane => lane.Test, lane => lane.Name, StringComparer.Ordinal);
     }
 
-    /// <summary>一意識別子から、利用者が宣言した順を共有する単位を併合した単位の名前への対応</summary>
-    /// <remarks>テスト assembly を調べられないか、順の宣言がある assembly で test class を引けないテストがあれば、全テストを一つの単位にする</remarks>
-    private Func<string, string> Units(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId)
+    /// <summary>テストの属する単位と、単位の外で状態を共有するテスト</summary>
+    /// <remarks>
+    /// テスト assembly を調べられないか、順の宣言がある assembly で test class を引けないテストがあれば、全テストを一つの単位にする。
+    /// 調べられないテストは単位の外を共有するとみなす
+    /// </remarks>
+    private (UnitKeys Keys, IReadOnlyList<string> Shared) Units(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId)
     {
         var assembly = entryPoint.Module.Assembly;
         if (Types(assembly) is not { } types)
         {
-            return _ => WalkOrder.Whole;
+            return (UnitKeys.Fixed(_ => WalkOrder.Whole), ids);
         }
 
         var attributes = assembly.CustomAttributes.ToArray();
-        var definitions = types.Where(type => WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, CollectionDefinition))).ToArray();
+        var definitions = types.Where(type => WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, SharedLifetimes.CollectionDefinition))).ToArray();
         var fixtures = VstestTestHost.OrderScopes(types);
-        var resolved = ids.Distinct(StringComparer.Ordinal).ToDictionary(id => id, id => Resolve(assembly, byId[id].Type), StringComparer.Ordinal);
-        var lanes = TUnitOrderScopes(resolved.Where(test => test.Value is not null)
-            .ToDictionary(test => test.Key, test => Attributes(test.Value!, byId[test.Key].Method, attributes), StringComparer.Ordinal));
-        IEnumerable<string> Scopes(Type type) => XunitTestHost.OrderScopes(type, definitions, attributes).Concat(fixtures(type.FullName ?? ""));
-        if (resolved.ContainsValue(null) && (lanes.Count > 0 || types.Any(type => Scopes(type).Any())))
+        var lifetimes = new SharedLifetimes(types, attributes, DeployedLifetimes.Read(Path.GetDirectoryName(testAssembly)!));
+        var classes = ids.Select(id => byId[id].Type).OfType<string>().Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
         {
-            return _ => WalkOrder.Whole;
+            var type = Resolve(assembly, name);
+            return (Type: type, Order: type is null ? [] : Ordered(type).ToArray(), Lifetime: lifetimes.Scopes(type, name).ToArray(), Shared: type is null || lifetimes.Outlive(type, name));
+        }, StringComparer.Ordinal);
+        var resolved = ids.Distinct(StringComparer.Ordinal).ToDictionary(id => id, id => byId[id].Type is { } name ? classes[name] : (null, [], [], true), StringComparer.Ordinal);
+        var lanes = TUnitOrderScopes(resolved.Where(test => test.Value.Type is not null)
+            .ToDictionary(test => test.Key, test => Attributes(test.Value.Type!, byId[test.Key].Method, attributes), StringComparer.Ordinal));
+        string[] shared = [.. ids.Where(id => resolved[id].Shared)];
+        if (resolved.Values.Any(test => test.Type is null) && (lanes.Count > 0 || types.Any(type => Ordered(type).Any())))
+        {
+            return (UnitKeys.Fixed(_ => WalkOrder.Whole), shared);
         }
 
-        return WalkOrder.Merge(
-            ids,
-            id => serialArguments is null ? id : byId[id].Type ?? id,
-            id => resolved[id] is { } type ? Scopes(type).Concat(lanes[id]) : []
-        );
+        var smallest = WalkOrder.Merge(ids, id => id, Scopes);
+        return (serialArguments is null ? UnitKeys.Fixed(smallest) : new UnitKeys(smallest, WalkOrder.Merge(ids, id => byId[id].Type ?? id, Scopes)), shared);
+
+        IEnumerable<string> Ordered(Type type) => XunitTestHost.OrderScopes(type, definitions, attributes).Concat(fixtures(type.FullName ?? ""));
+        IEnumerable<string> Scopes(string id) => [.. resolved[id].Order, .. lanes[id], .. resolved[id].Lifetime];
     }
 
     /// <summary>位置の class 名からの test class の解決。TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付ける</summary>
-    private static Type? Resolve(Assembly assembly, string? name) => name is null ? null : assembly.GetType(name.Split('(')[0]);
+    private static Type? Resolve(Assembly assembly, string name) => assembly.GetType(name.Split('(')[0]);
 
     /// <summary>テストの method (名前が不在なら class の全 method)、class とその基底、assembly の属性</summary>
     private static CustomAttributeData[] Attributes(Type type, string? method, CustomAttributeData[] assembly) =>
@@ -207,68 +205,10 @@ public sealed partial class PlatformTestHost
         }
     }
 
-    /// <summary>単位の外で状態を共有するテスト。テスト assembly を調べられなければ全テスト</summary>
-    private string[] Shared(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId)
-    {
-        var assembly = entryPoint.Module.Assembly;
-        if (Types(assembly) is not { } types || types.Any(type => type.GetMethods(Declared).Any(WideHook)))
-        {
-            return [.. ids];
-        }
-
-        var verdicts = ids.Select(id => byId[id].Type).OfType<string>().Distinct(StringComparer.Ordinal)
-            .ToDictionary(name => name, name => SharesState(assembly.GetType(name)), StringComparer.Ordinal);
-        return ids.Where(id => byId[id].Type is not { } name || verdicts[name]).ToArray();
-    }
-
-    /// <summary>単位をまたぐ data source か依存関係を宣言する class か。型を解決できなければ真</summary>
-    private static bool SharesState(Type? type) =>
-        type is null
-        || Declarations(type).Any(attributes => attributes.Any(attribute =>
-            attribute.AttributeType.Name == "DependsOnAttribute" || SharedSource(attribute)));
-
-    /// <summary>class と、その constructor の引数、property、method とその引数の属性</summary>
-    private static IEnumerable<IEnumerable<CustomAttributeData>> Declarations(Type type)
-    {
-        for (var current = type; current is not null && current != typeof(object); current = current.BaseType)
-        {
-            yield return current.CustomAttributes;
-            foreach (var member in current.GetMembers(Declared))
-            {
-                yield return member.CustomAttributes;
-            }
-
-            foreach (var method in current.GetConstructors(Declared).Cast<MethodBase>().Concat(current.GetMethods(Declared)))
-            {
-                foreach (var parameter in method.GetParameters())
-                {
-                    yield return parameter.CustomAttributes;
-                }
-            }
-        }
-    }
-
-    /// <summary>None 以外の共有を指定した ClassDataSource か</summary>
-    private static bool SharedSource(CustomAttributeData attribute) =>
-        attribute.AttributeType.Name.StartsWith("ClassDataSourceAttribute", StringComparison.Ordinal)
-        && attribute.NamedArguments.Any(argument => argument.MemberName == "Shared" && Names(argument.TypedValue).Any(name => name != "None"));
-
-    /// <summary>assembly か test session の範囲の hook か</summary>
-    private static bool WideHook(MethodInfo method) =>
-        method.CustomAttributes.Any(attribute => HookAttributes.Contains(attribute.AttributeType.Name, StringComparer.Ordinal)
-            && attribute.ConstructorArguments.Any(argument => Names(argument).Any(name => WideHooks.Contains(name, StringComparer.Ordinal))));
-
-    /// <summary>enum の値か enum の配列の値の名前</summary>
-    private static IEnumerable<string> Names(CustomAttributeTypedArgument argument) =>
-        argument.Value switch
-        {
-            ReadOnlyCollection<CustomAttributeTypedArgument> items => items.SelectMany(Names),
-            { } value when argument.ArgumentType.IsEnum => [Enum.GetName(argument.ArgumentType, value) ?? value.ToString() ?? ""],
-            _ => [],
-        };
-
     /// <summary>テスト assembly の型。一部でも読み込めなければ不在</summary>
-    private static Type[]? Types(Assembly assembly)
+    /// <param name="assembly">テスト assembly</param>
+    /// <returns>入れ子と非公開を含む全ての型</returns>
+    internal static Type[]? Types(Assembly assembly)
     {
         try
         {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # strict の証明付き共有実行が、状態を共有するテストの変異を新規 process に回し、残りを一つの常駐 worker で確定すること
-# 所要時間の短い順では失敗するテストがあるとき、名簿の順で採り直した対照を根拠にすること
+# 宣言していない順に頼るテストが所要時間の短い順で失敗するとき、名簿の順で採り直した対照を根拠にすること
 # 期待する判定は、全変異を新規 process で全件検査した strict の結果と同じ
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
@@ -110,13 +110,18 @@ public sealed class ByName : ITestCaseOrderer
     public IEnumerable<T> OrderTestCases<T>(IEnumerable<T> tests) where T : ITestCase => tests.OrderBy(t => t.TestMethod.Method.Name);
 }
 
+// Early の残す状態に Late が頼り、その順を宣言していない。一括実行では並走する Early を Late が待つので成功する
+// Early は Late より長く掛かるので、短い順の対照では Late が先に走って失敗する。名簿は宣言の順なので、採り直した対照は成功する
+public static class Gate { public static volatile bool Open; }
+public class Early { [Fact] public void Opens() { Gate.Open = true; Thread.Sleep(3000); } }
+public class Late { [Fact] public void Waits() => Assert.True(SpinWait.SpinUntil(() => Gate.Open, 5000)); }
+
 // A が Left の結果を保存し、B がそれを Right と照合する。Left の変異は A しか通らないが、B が検出する
-// A は B より長く掛かるので、短い順の対照では B が先に走って失敗する
 [TestCaseOrderer("ByName", "Oracle.Target.Tests")]
 public class C
 {
     static int saved; static bool ready;
-    [Fact] public void A() { Thread.Sleep(500); saved = Switches.Left(0); ready = true; }
+    [Fact] public void A() { saved = Switches.Left(0); ready = true; }
     [Fact] public void B() { Assert.True(ready); Assert.Equal(Switches.Right(0), saved); }
 }
 
@@ -146,20 +151,18 @@ public class ThreadCell
     [Fact] public void B() => Assert.Contains(1, Value.Values);
 }
 
-// 状態の指紋が見ない directory。テストの配備先の一つ上に置く
+// 状態の指紋が見ない directory。テストの配備先の一つ上に、process ごとの名の file を置く
 public static class Unseen
 {
-    public static string At(string name) => Path.Combine(Path.GetDirectoryName(typeof(Unseen).Assembly.Location)!, "..", name);
+    public static string At(string name) => Path.Combine(Path.GetDirectoryName(typeof(Unseen).Assembly.Location)!, "..", $"{name}-{Environment.ProcessId}");
+    public static void Mark(string name) => File.WriteAllText(At(name), "");
+    public static void Await(string name) => Assert.True(SpinWait.SpinUntil(() => File.Exists(At(name)), 10000));
 }
 
-// 指紋に見えない file を介して A の書いた値を B が照合する。Relay.File の変異は A しか通らず状態も戻って見えるが、B が検出する
-[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
-public class FileCell
-{
-    static readonly string Saved = Unseen.At("saved.txt");
-    [Fact] public void A() => File.WriteAllText(Saved, Relay.File(0).ToString());
-    [Fact] public void B() => Assert.Equal("1", File.ReadAllText(Saved));
-}
+// 指紋に見えない file を介して FileCellA の書いた値を FileCellB が照合する。順を宣言していないので、別の単位で走る
+// Relay.File の変異は FileCellA しか通らず状態も戻って見えるが、FileCellB が検出する
+public class FileCellA { [Fact] public void Saves() { File.WriteAllText(Unseen.At("saved"), Relay.File(0).ToString()); Unseen.Mark("file-saved"); } }
+public class FileCellB { [Fact] public void Reads() { Unseen.Await("file-saved"); Assert.Equal("1", File.ReadAllText(Unseen.At("saved"))); } }
 
 // 指紋に見えない file のために process で一度しか成功しない。Relay.Once の値は照合しないので、その変異は生存する
 public class OncePerProcess
@@ -167,7 +170,7 @@ public class OncePerProcess
     [Fact] public void Runs_once()
     {
         _ = Relay.Once(0);
-        using var marker = new FileStream(Unseen.At($"marker-{Environment.ProcessId}"), FileMode.CreateNew);
+        using var marker = new FileStream(Unseen.At("marker"), FileMode.CreateNew);
     }
 }
 
@@ -215,13 +218,9 @@ public class BorrowingFacts
     [Fact] public void Rents() { Assert.Equal(1, Borrowing.Checked(0)); _ = Borrowing.Unchecked(0); }
 }
 
-// 不活性の実行では変わらない library の設定を変異だけが変える。A しか通らないが、B が検出する
-[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
-public class LimitCell
-{
-    [Fact] public void A() => Borrowing.Limit(0);
-    [Fact] public void B() => Assert.Equal(1, Vendor.Settings.Limit);
-}
+// 不活性の実行では変わらない library の設定を変異だけが変える。LimitCellA しか通らないが、別の単位で走る LimitCellB が検出する
+public class LimitCellA { [Fact] public void Sets() { Borrowing.Limit(0); Unseen.Mark("limit-set"); } }
+public class LimitCellB { [Fact] public void Reads() { Unseen.Await("limit-set"); Assert.Equal(1, Vendor.Settings.Limit); } }
 
 // library が抱える対象の object の状態を進める
 public class TallyFacts

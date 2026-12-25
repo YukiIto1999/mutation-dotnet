@@ -6,23 +6,13 @@ namespace Mutation.Worker;
 
 /// <summary>VSTest adapter での証明付き共有実行の単位と、単位の外で状態を共有するテストの判別</summary>
 /// <remarks>
-/// 単位は test class で、一回の executor 呼び出しで class のテストを直列に走らせる。NUnit の fixture の instance と OneTimeSetUp、MSTest の ClassInitialize の寿命は一括実行と揃う
-/// 利用者が fixture の間の順か依存を宣言した範囲 (NUnit の class の Order なら名前空間の suite、MSTest の DependsOn なら依存する class と依存される class) は、さらに一つの単位にまとめる
-/// NUnit の SetUpFixture と MSTest の AssemblyInitialize は単位をまたいで一度だけ走るので、その下のテストは単位の外の hook を共有するとみなす
+/// 単位は一回の executor 呼び出しで直列に走らせる。NUnit は fixture の instance を class の全テストで共有するので test class、MSTest は ClassInitialize か ClassCleanup のある class なら test class、無ければテスト一件が単位である。
+/// class の短いテストは一つの単位に束ねる。利用者が fixture の間の順か依存を宣言した範囲 (NUnit の class の Order なら名前空間の suite、MSTest の DependsOn なら依存する class と依存される class) は、さらに一つの単位にまとめる
 /// </remarks>
 public sealed partial class VstestTestHost
 {
-    /// <summary>namespace の初期化を宣言する NUnit の属性の型名</summary>
-    private const string SetUpFixture = "SetUpFixtureAttribute";
-
-    /// <summary>assembly の初期化と後始末を宣言する MSTest の属性の型名</summary>
-    private static readonly string[] AssemblyHooks = ["AssemblyInitializeAttribute", "AssemblyCleanupAttribute"];
-
     /// <summary>fixture の中か名前空間の suite の中の順を宣言する NUnit の属性の完全名</summary>
     private const string NunitOrder = "NUnit.Framework.OrderAttribute";
-
-    /// <summary>名前空間の suite を置き換える NUnit の属性の完全名</summary>
-    private const string NunitSetUpFixture = "NUnit.Framework.SetUpFixtureAttribute";
 
     /// <summary>先に走らせるテストを宣言する MSTest の属性の完全名</summary>
     private const string MstestDependsOn = "Microsoft.VisualStudio.TestTools.UnitTesting.DependsOnAttribute";
@@ -35,14 +25,25 @@ public sealed partial class VstestTestHost
             return new WorkerResponse.Failed(problem);
         }
 
-        var types = Types();
-        var ordered = types is null ? null : OrderScopes(types);
-        var key = WalkOrder.Merge(
-            request.TestIds,
-            id => ClassOf(byId[id].FullyQualifiedName),
-            id => ordered is null ? [WalkOrder.Whole] : ordered(ClassOf(byId[id].FullyQualifiedName))
-        );
-        return units.SerialControl(request, key, id => byId[id].DisplayName, Shared(request.TestIds, types));
+        var classes = request.TestIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, id => ClassOf(byId[id].FullyQualifiedName), StringComparer.Ordinal);
+        if (Assembly() is not { } assembly || PlatformTestHost.Types(assembly) is not { } types)
+        {
+            return units.SerialControl(request, UnitKeys.Fixed(_ => WalkOrder.Whole), id => byId[id].DisplayName, request.TestIds);
+        }
+
+        var ordered = OrderScopes(types);
+        var lifetimes = new SharedLifetimes(types, assembly.CustomAttributes, DeployedLifetimes.Read(Path.GetDirectoryName(testAssembly)!));
+        var scopes = classes.Values.Distinct(StringComparer.Ordinal).ToDictionary(
+            name => name,
+            name => (Order: ordered(name).ToArray(), Lifetime: lifetimes.Scopes(assembly.GetType(name.Split('(')[0]), name).ToArray()),
+            StringComparer.Ordinal);
+        return units.SerialControl(
+            request,
+            new UnitKeys(
+                WalkOrder.Merge(request.TestIds, id => id, id => scopes[classes[id]].Order.Concat(scopes[classes[id]].Lifetime)),
+                WalkOrder.Merge(request.TestIds, id => classes[id], id => scopes[classes[id]].Order)),
+            id => byId[id].DisplayName,
+            [.. request.TestIds.Where(id => lifetimes.Outlive(null, classes[id]))]);
     }
 
     /// <inheritdoc />
@@ -126,7 +127,7 @@ public sealed partial class VstestTestHost
     private static string SuiteOf(Type type)
     {
         var space = type.Namespace ?? "";
-        if (!WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, NunitSetUpFixture)))
+        if (!WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, SharedLifetimes.SetUpFixture)))
         {
             return space;
         }
@@ -155,32 +156,14 @@ public sealed partial class VstestTestHost
         return observation;
     }
 
-    /// <summary>単位の外の hook を共有するテスト。テスト assembly を調べられなければ全テスト</summary>
-    private string[] Shared(IReadOnlyList<string> ids, Type[]? types)
-    {
-        if (types is null || types.Any(HasAssemblyHook))
-        {
-            return [.. ids];
-        }
-
-        var scopes = types.Where(type => type.CustomAttributes.Any(a => a.AttributeType.Name == SetUpFixture)).Select(type => type.Namespace ?? "").ToArray();
-        return ids.Where(id => scopes.Any(scope => scope.Length == 0 || ClassOf(byId[id].FullyQualifiedName).StartsWith(scope + ".", StringComparison.Ordinal)))
-            .ToArray();
-    }
-
-    /// <summary>assembly の初期化か後始末を宣言する型か。MSTest はこれらを public static に限る</summary>
-    private static bool HasAssemblyHook(Type type) =>
-        type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .Any(method => method.CustomAttributes.Any(a => AssemblyHooks.Contains(a.AttributeType.Name, StringComparer.Ordinal)));
-
-    /// <summary>テスト assembly の型。一部でも読み込めなければ不在</summary>
-    private Type[]? Types()
+    /// <summary>テスト assembly。読み込めなければ不在</summary>
+    private Assembly? Assembly()
     {
         try
         {
-            return AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly).GetTypes();
+            return AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
         }
-        catch (Exception exception) when (exception is ReflectionTypeLoadException or IOException or BadImageFormatException)
+        catch (Exception exception) when (exception is IOException or BadImageFormatException)
         {
             return null;
         }

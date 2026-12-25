@@ -47,7 +47,7 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>証明付き共有実行の session に付ける引数。session の中を直列にできない基盤では不在</summary>
     private readonly string[]? serialArguments;
 
-    /// <summary>証明付き共有実行の単位の実行。直列にできる基盤では test class、ほかではテスト一件が単位</summary>
+    /// <summary>証明付き共有実行の単位の実行</summary>
     private readonly UnitWalk units;
 
     private PlatformTestHost(

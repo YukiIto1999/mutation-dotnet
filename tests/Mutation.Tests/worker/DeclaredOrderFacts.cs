@@ -143,7 +143,7 @@ public sealed class DeclaredOrderFacts
 
     /// <summary>併合した単位を走らせる順に、単位を空白で、単位の中のテストを読点で区切った並び</summary>
     private static string Units(string[] ids, Func<string, string> key, Func<string, IEnumerable<string>> scopes) =>
-        string.Join(' ', WalkOrder.Arrange(new WorkerRequest.SerialControl(ids), WalkOrder.Merge(ids, key, scopes)).Select(unit => string.Join(',', unit)));
+        string.Join(' ', WalkOrder.Arrange(new WorkerRequest.SerialControl(ids), UnitKeys.Fixed(WalkOrder.Merge(ids, key, scopes))).Select(unit => string.Join(',', unit)));
 
     /// <summary>test class の中の順を宣言した xUnit の test class</summary>
     [Xunit.TestCaseOrderer]

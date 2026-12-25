@@ -1,4 +1,4 @@
-// 宣言した順の判別の検査に使う、テスト基盤の属性と同じ完全名の代役。worker は完全名だけで属性を見分ける
+// 宣言した順と hook の寿命の判別の検査に使う、テスト基盤の属性と同じ完全名の代役。worker は完全名だけで属性を見分ける
 
 namespace Xunit
 {
@@ -32,4 +32,12 @@ namespace Microsoft.VisualStudio.TestTools.UnitTesting
         /// <summary>先に走らせるテストの class</summary>
         public Type Dependency { get; } = dependency;
     }
+
+    /// <summary>MSTest の test class に一度だけ走る初期化の宣言の代役</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    public sealed class ClassInitializeAttribute : Attribute;
+
+    /// <summary>MSTest の assembly に一度だけ走る後始末の宣言の代役</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    public sealed class AssemblyCleanupAttribute : Attribute;
 }

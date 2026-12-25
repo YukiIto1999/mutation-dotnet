@@ -32,7 +32,7 @@ public sealed partial class VstestTestHost : ITestHost
     /// <summary>テスト assembly の絶対 path</summary>
     private readonly string testAssembly;
 
-    /// <summary>証明付き共有実行の単位の実行。VSTest の単位は test class</summary>
+    /// <summary>証明付き共有実行の単位の実行</summary>
     private readonly UnitWalk units;
 
     // adapter の executor は Cancel 後に再利用できないため、実行のたびに作り直す

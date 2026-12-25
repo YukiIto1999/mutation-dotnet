@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # data source の列挙だけが通る変異と、class と assembly(か collection)の hook だけが通る変異を、5 基盤の strict と review で検出することを確かめる
+# 前のテストが fixture の object に残した値で後のテストだけが失敗する変異も、fixture の寿命を分けずに検出することを確かめる
 # hook の値を確かめるテストは class の最初に置かず、hook を起こしたテストだけを被覆とみなす誤りが未検出として現れるようにする
 set -euo pipefail
 
@@ -29,7 +30,7 @@ for framework in Mstest Nunit Xunit2 Xunit3 Tunit; do
           | join(",")' \
         "$out/reports/mutation-report.json")
       [ "$found" = "Killed $killer" ] || { echo "FAIL $framework $mode の $original の変異が $killer で検出されない ($found)"; fail=1; }
-    done <<< $'1 + 2|Seed_is_three\n40 + 2|Gate_is_42\n50 + 2|Shared_is_52'
+    done <<< $'1 + 2|Seed_is_three\n40 + 2|Gate_is_42\n50 + 2|Shared_is_52\n60 - 60|Drift_stays_zero'
   done
 done
 

@@ -76,11 +76,11 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     /// probe 回数は単位の中のテスト一件あたりの最大を単位の先頭のテストに持たせ、上限の算出に使わせる
     /// </remarks>
     /// <param name="request">走らせるテストと所要時間</param>
-    /// <param name="key">一意識別子から、テストの属する単位の名前への対応</param>
+    /// <param name="keys">テストの属する単位</param>
     /// <param name="name">一意識別子からテストの表示名への対応</param>
     /// <param name="shared">単位の外の fixture や hook をほかのテストと共有するテスト</param>
     /// <returns>全テストの結果と単位の順。どれかの単位で全テストの成功を観測できなければ失敗</returns>
-    internal WorkerResponse SerialControl(WorkerRequest.SerialControl request, Func<string, string> key, Func<string, string> name, IReadOnlyList<string> shared)
+    internal WorkerResponse SerialControl(WorkerRequest.SerialControl request, UnitKeys keys, Func<string, string> name, IReadOnlyList<string> shared)
     {
         accessor.StartCoverage();
         if (hooks is not null && (hooks.Owner is null || accessor.ObserveHits is null))
@@ -96,7 +96,7 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         started = true;
         var ambient = new HashSet<int>();
         var results = new List<WorkerTestResult>();
-        var units = WalkOrder.Arrange(request, key);
+        var units = WalkOrder.Arrange(request, keys);
         try
         {
             foreach (var unit in units)

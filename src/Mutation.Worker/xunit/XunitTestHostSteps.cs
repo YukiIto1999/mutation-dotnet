@@ -8,7 +8,7 @@ namespace Mutation.Worker;
 /// <remarks>
 /// 単位は collection fixture を持つ collection、class fixture を持つ test class、どちらも無ければテスト一件である
 /// fixture を使うテストを一つの実行要求で走らせるので、fixture の寿命は元の一括実行と揃う
-/// 利用者が順を宣言した範囲 (test class の中の順なら test class、collection の間の順なら全テスト) は、さらに一つの単位にまとめる
+/// test class の短いテストは一つの単位に束ねる。利用者が順を宣言した範囲 (test class の中の順なら test class、collection の間の順なら全テスト) は、さらに一つの単位にまとめる
 /// </remarks>
 public sealed partial class XunitTestHost
 {
@@ -19,10 +19,19 @@ public sealed partial class XunitTestHost
     private static readonly string[] ClassOrderers = ["Xunit.TestCaseOrdererAttribute", "Xunit.TestMethodOrdererAttribute"];
 
     /// <inheritdoc />
-    public WorkerResponse SerialControl(WorkerRequest.SerialControl request) =>
-        TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem
-            ? new WorkerResponse.Failed(problem)
-            : units.SerialControl(request, WalkOrder.Merge(request.TestIds, id => Unit(byId[id]), id => Ordered(byId[id])), id => byId[id].DisplayName, []);
+    public WorkerResponse SerialControl(WorkerRequest.SerialControl request)
+    {
+        if (TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem)
+        {
+            return new WorkerResponse.Failed(problem);
+        }
+
+        var ids = request.TestIds;
+        var keys = new UnitKeys(
+            WalkOrder.Merge(ids, id => Unit(byId[id]), id => Ordered(byId[id])),
+            WalkOrder.Merge(ids, id => byId[id].TestMethod.TestClass.Class.Name, id => Ordered(byId[id]).Append(Unit(byId[id]))));
+        return units.SerialControl(request, keys, id => byId[id].DisplayName, []);
+    }
 
     /// <inheritdoc />
     public WorkerResponse Step(WorkerRequest.Step request) => units.Step(request, byId.ContainsKey);

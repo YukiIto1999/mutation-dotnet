@@ -11,4 +11,7 @@ public static class Seeds
 
     /// <summary>複数の class が共有する準備で一度だけ走る hook が読む値</summary>
     public static int Shared() => 50 + 2;
+
+    /// <summary>テストが class の fixture に足す値。0 でなければ、同じ fixture を後で使うテストだけが気付く</summary>
+    public static int Drift() => 60 - 60;
 }
