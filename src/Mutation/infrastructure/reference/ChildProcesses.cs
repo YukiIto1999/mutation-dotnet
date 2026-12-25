@@ -14,7 +14,11 @@ internal static class ChildProcesses
     internal const int TailLength = 8000;
 
     /// <summary>process の終了後に出力の吸い上げを待つ時間</summary>
-    private static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(10);
+
+    /// <summary>停止を求めた専用 group が止まるのを待つ上限</summary>
+    /// <remarks>監視は停止を求められれば group へ SIGKILL を送るだけなので、遅れるのは機械の負荷で実行の順番が回らないときに限る。確認できなければ走行全体の失敗になるので長く取る</remarks>
+    private static readonly TimeSpan StopGrace = TimeSpan.FromMinutes(2);
 
     /// <summary>dotnet の子 process を build server と常駐 node なしで動かす環境変数</summary>
     private static readonly KeyValuePair<string, string>[] IsolatedDotnet =
@@ -55,6 +59,7 @@ internal static class ChildProcesses
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
     /// <param name="cancellation">走行の取り消し要求</param>
     /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
+    /// <param name="clock">期限と出力の吸い上げの待ちを計る時計。不在なら実時間</param>
     /// <returns>終わり方と出力</returns>
     internal static async Task<ChildExit> RunAsync(
         IReadOnlyList<string> command,
@@ -62,9 +67,11 @@ internal static class ChildProcesses
         TimeSpan timeout,
         KeyValuePair<string, string>? environmentEntry,
         CancellationToken cancellation,
-        Func<string, bool>? keep = null
+        Func<string, bool>? keep = null,
+        TimeProvider? clock = null
     )
     {
+        var waits = clock ?? TimeProvider.System;
         var watch = Stopwatch.StartNew();
         if (cancellation.IsCancellationRequested)
         {
@@ -92,11 +99,12 @@ internal static class ChildProcesses
             var output = new StringBuilder();
             var kept = keep is null ? null : new ChildOutputLines(keep);
             var drains = Task.WhenAll(Drain(process.StandardOutput, output, kept), Drain(process.StandardError, output, kept));
-            var (timedOut, cancelled, stopUnconfirmed) = await WaitAsync(process, control, timeout, cancellation).ConfigureAwait(false);
+            using var deadline = new CancellationTokenSource(timeout, waits);
+            var (timedOut, cancelled, stopUnconfirmed) = await WaitAsync(process, control, deadline.Token, cancellation).ConfigureAwait(false);
             // 隔離範囲の外へ移った子孫が出力を保持し得るため無期限の吸い上げは不可
             if (!stopUnconfirmed && !drains.IsCompleted)
             {
-                await Task.WhenAny(drains, Task.Delay(DrainGrace, CancellationToken.None)).ConfigureAwait(false);
+                await Task.WhenAny(drains, Task.Delay(DrainGrace, waits, CancellationToken.None)).ConfigureAwait(false);
             }
 
             var (exitCode, failure) = (stopUnconfirmed, timedOut || cancelled) switch
@@ -159,21 +167,20 @@ internal static class ChildProcesses
     /// <summary>終了か期限に達するまでの監視</summary>
     /// <param name="process">起動済みの監視 process か直接起動した root</param>
     /// <param name="control">Linux で停止を要求する制御 pipe の書き口</param>
-    /// <param name="timeout">期限</param>
+    /// <param name="deadline">期限の到来</param>
     /// <param name="cancellation">走行の取り消し要求</param>
     /// <returns>期限切れか取り消しか停止確認の失敗</returns>
     private static async Task<(bool TimedOut, bool Cancelled, bool StopUnconfirmed)> WaitAsync(
         Process process,
         StreamWriter? control,
-        TimeSpan timeout,
+        CancellationToken deadline,
         CancellationToken cancellation
     )
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        deadline.CancelAfter(timeout);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline, cancellation);
         try
         {
-            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            await process.WaitForExitAsync(stop.Token).ConfigureAwait(false);
             return (false, false, false);
         }
         catch (OperationCanceledException)
@@ -183,7 +190,7 @@ internal static class ChildProcesses
                 Kill(process);
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            else if (!await LinuxChildProcess.StopAsync(process, control, DrainGrace).ConfigureAwait(false))
+            else if (!await LinuxChildProcess.StopAsync(process, control, StopGrace).ConfigureAwait(false))
             {
                 return (false, false, true);
             }

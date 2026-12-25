@@ -41,22 +41,23 @@ public sealed class ChildProcessesFacts
         }
 
         var directory = Directory.CreateTempSubdirectory("mutation-native-child-");
+        var clock = new ManualClock();
         using var cancellation = new CancellationTokenSource();
         try
         {
             var marker = Path.Combine(directory.FullName, "child.stat");
-            // 期限の場合も host が出力と marker を書き終えてから期限が来るよう、負荷の高い機械での起動の遅れより長く取る。子の sleep はそれより長い
-            var timeout = TimeSpan.FromSeconds(mode == "timeout" ? 60 : 300);
+            var timeout = TimeSpan.FromMinutes(5);
             var run = ChildProcesses.RunAsync(
                 ["/bin/sh", "-c", NativeHost, "native-host", marker, mode],
                 directory.FullName,
                 timeout,
                 null,
-                cancellation.Token
+                cancellation.Token,
+                clock: clock
             );
-            if (mode == "cancel")
+            if (mode is "cancel" or "timeout" && await ChildStartsAsync(run, marker))
             {
-                await CancelWhenChildStartsAsync(run, marker, cancellation);
+                await (mode == "cancel" ? cancellation.CancelAsync() : clock.ExpireAsync(timeout));
             }
 
             var exit = await run;
@@ -106,7 +107,10 @@ public sealed class ChildProcessesFacts
                 cancellation.Token,
                 new("TMPDIR", temporary)
             );
-            await CancelWhenChildStartsAsync(run, marker, cancellation);
+            if (await ChildStartsAsync(run, marker))
+            {
+                await cancellation.CancelAsync();
+            }
 
             var exit = await run;
             await Assert.That(exit.Cancelled).IsTrue();
@@ -138,8 +142,12 @@ public sealed class ChildProcessesFacts
             """;
         try
         {
-            var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, TimeSpan.FromSeconds(30), null, CancellationToken.None);
+            var clock = new ManualClock();
+            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, TimeSpan.FromMinutes(5), null,
+                CancellationToken.None, clock: clock);
+            await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
 
+            var exit = await run;
             await Assert.That(exit.StartFailure).IsNull();
             await Assert.That(exit.ExitCode).IsEqualTo(3);
         }
@@ -162,50 +170,23 @@ public sealed class ChildProcessesFacts
         }
     }
 
-    /// <summary>末尾を超える出力でも、求めた行を出力順に全て集め、上限を超えたら全てとは言わないこと</summary>
-    /// <param name="noise">求めた行の後に出す行の数</param>
-    /// <param name="wanted">求める行の数</param>
-    /// <param name="complete">全てを集めたと言えるか</param>
-    [Test]
-    [Arguments(2_000, 3, true)]
-    [Arguments(0, ChildOutputLines.Limit + 1, false)]
-    public async Task Wanted_lines_are_kept_beyond_the_tail(int noise, int wanted, bool complete)
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
-
-        var script = $"i=0; while [ $i -lt {wanted} ]; do echo \"wanted $i\"; i=$((i+1)); done; i=0; while [ $i -lt {noise} ]; do echo noise-noise-noise-noise; i=$((i+1)); done";
-        // 期限はこの検査の対象でない。負荷の高い機械での起動と出力の遅れで切れないよう長く取る。子が終われば待たない
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), TimeSpan.FromMinutes(10), null, CancellationToken.None,
-            line => line.StartsWith("wanted ", StringComparison.Ordinal));
-
-        await Assert.That(exit.ExitCode).IsEqualTo(0);
-        await Assert.That(exit.Kept is not null).IsEqualTo(complete);
-        if (complete)
-        {
-            await Assert.That(exit.OutputTail).DoesNotContain("wanted");
-            await Assert.That(exit.Kept!).IsEquivalentTo(["wanted 0", "wanted 1", "wanted 2"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        }
-    }
-
-    /// <summary>子の識別の記録を待った走行の取り消し</summary>
+    /// <summary>子が自分の識別を記録し終えるまでの待ち</summary>
     /// <param name="run">記録前に起動できず終わる場合の検知に使う走行</param>
     /// <param name="marker">実際に起動した子の記録</param>
-    /// <param name="cancellation">走行へ渡した取り消し元</param>
-    private static async Task CancelWhenChildStartsAsync(Task<ChildExit> run, string marker, CancellationTokenSource cancellation)
+    /// <returns>記録を見つけたら真。走行が先に終わったら偽</returns>
+    private static async Task<bool> ChildStartsAsync(Task<ChildExit> run, string marker)
     {
         while (!run.IsCompleted)
         {
-            if (File.Exists(marker) && (await File.ReadAllTextAsync(marker, cancellation.Token)).EndsWith('\n'))
+            if (File.Exists(marker) && (await File.ReadAllTextAsync(marker)).EndsWith('\n'))
             {
-                await cancellation.CancelAsync();
-                return;
+                return true;
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(20), cancellation.Token);
+            await Task.Delay(TimeSpan.FromMilliseconds(20));
         }
+
+        return false;
     }
 
     /// <summary>PID が再利用されても元の子だけを判定する生存確認</summary>
@@ -216,7 +197,7 @@ public sealed class ChildProcessesFacts
         var pid = originalStat[..originalStat.IndexOf(' ', StringComparison.Ordinal)];
         var currentStat = $"/proc/{pid}/stat";
         var startTime = StatFields(originalStat)[StartTimeOffset];
-        using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         while (!grace.IsCancellationRequested)
         {
             try

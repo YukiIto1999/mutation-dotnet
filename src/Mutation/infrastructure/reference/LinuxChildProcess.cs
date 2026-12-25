@@ -87,6 +87,7 @@ internal static class LinuxChildProcess
     }
 
     /// <summary>制御 pipe を閉じた後の監視の停止の確認</summary>
+    /// <remarks>専用の thread で同期に待つ。thread pool の継続で待つと、負荷の高い機械で pool が詰まったとき、終わっている監視を上限の内に見つけられない</remarks>
     /// <param name="process">専用 group の監視 process</param>
     /// <param name="control">親だけが持つ制御 pipe の書き口</param>
     /// <param name="grace">監視による停止を待つ上限</param>
@@ -94,15 +95,11 @@ internal static class LinuxChildProcess
     public static async Task<bool> StopAsync(Process process, StreamWriter control, TimeSpan grace)
     {
         await control.DisposeAsync().ConfigureAwait(false);
-        using var deadline = new CancellationTokenSource(grace);
-        try
-        {
-            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-            return process.ExitCode == KilledExitCode;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
+        return await Task.Factory.StartNew(
+            () => process.WaitForExit(grace) && process.ExitCode == KilledExitCode,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default
+        ).ConfigureAwait(false);
     }
 }
