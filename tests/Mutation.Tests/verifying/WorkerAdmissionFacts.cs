@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -104,6 +105,28 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
         await Assert.That(admission.TryEnter()).IsTrue();
+    }
+
+    /// <summary>先に起動した worker が枠を占めていても、今の計画の別の worker を待たせ続けず、止めた計画も順番が来れば検査すること</summary>
+    [Test]
+    public async Task A_worker_started_ahead_gives_its_room_to_the_current_mutant()
+    {
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)),
+            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
+        using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), detectionMatrix: false, RunDeadlines.Standard, lanes: 1,
+            new MemoryAdmission(() => 1000L, _ => null));
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var ahead = Isolated(2);
+
+        isolations.Prepare(ahead, patience.Token);
+        var current = await isolations.RunAsync(Isolated(1), patience.Token);
+        var later = await isolations.RunAsync(ahead, patience.Token);
+
+        await Assert.That(current.Verdict).IsEqualTo(new MutantVerdict.Killed("W.A"));
+        await Assert.That(later.Verdict).IsEqualTo(new MutantVerdict.Survived());
+
+        static MutantPlan Isolated(int mutantId) => new(new MutantId(mutantId), new MutantExecution.Isolated([new TestIndex(0)], 30_000));
     }
 
     /// <summary>使えるメモリを測れない機では、必要量が分からなくても同時に入場させること</summary>

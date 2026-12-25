@@ -16,12 +16,14 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
 /// <param name="deadlines">run 応答を待つ上限の決め方</param>
 /// <param name="lanes">隔離の計画を同時に消化する lane の数</param>
+/// <param name="admission">実測したメモリによる起動の待たせ。この実行係が破棄する</param>
 public sealed partial class IsolationRuns(
     WorkerLaunchPlan launch,
     TestRoster roster,
     bool detectionMatrix,
     RunDeadlines deadlines,
-    int lanes
+    int lanes,
+    MemoryAdmission admission
 ) : IDisposable
 {
     /// <summary>どの変異にも当たらない連番。活性化する変異のない対照の run が指す</summary>
@@ -32,9 +34,6 @@ public sealed partial class IsolationRuns(
 
     /// <summary>隔離実行の同時本数の絞り。lane ごとの実行と、先に起動する一つの枠</summary>
     private readonly SemaphoreSlim gate = new(lanes + 1, lanes + 1);
-
-    /// <summary>実測したメモリによる起動の待たせ</summary>
-    private readonly MemoryAdmission admission = new();
 
     /// <summary>一計画の隔離実行。同時実行は絞られる形</summary>
     /// <remarks>取り消しを受けたら、待っていた実行には取りかからず、実行中の process は止める。その結果は採らない</remarks>
@@ -141,6 +140,12 @@ public sealed partial class IsolationRuns(
             return false;
         }
 
+        if (admission.TryEnter())
+        {
+            return true;
+        }
+
+        await DiscardStagedAsync().ConfigureAwait(false);
         if (await admission.EnterAsync(cancellation).ConfigureAwait(false))
         {
             return true;

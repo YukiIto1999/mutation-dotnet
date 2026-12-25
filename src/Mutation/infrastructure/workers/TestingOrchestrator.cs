@@ -58,7 +58,7 @@ public sealed partial class TestingOrchestrator : IDisposable
         this.detectionMatrix = detectionMatrix;
         this.deadlines = deadlines;
         lanes = Math.Max(1, concurrency);
-        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines, lanes);
+        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines, lanes, new MemoryAdmission());
         adjudication = new TimeoutAdjudication(isolationRuns, roster, detectionMatrix);
         crashes = new CrashAdjudication(isolationRuns, roster, detectionMatrix);
     }

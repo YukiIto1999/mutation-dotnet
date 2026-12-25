@@ -240,7 +240,7 @@ static 初期化の文脈にある変異と、テスト境界の外か static �
 実行形は `MutantExecution.Resident`、`Isolated`、`Certified` のいずれかである。
 `IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
 host 一つ分の必要量は run の応答まで終えた host の常駐メモリの最大で決め、期限切れや異常終了で終わった host の値は入れない。
-lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。
+lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。今の計画が別の worker (対照、全名簿の実行、期限の確かめ) を要し、メモリの枠が足りなければ、先に起動した worker を止めて枠を明け渡す。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
 `--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。`strict` の生存は証明付き共有実行か新規 process で決まるので、CLI は `strict` との組み合わせを受け付けない。
 前回から継承した `Survived` は、再検証の対象に入らない。
