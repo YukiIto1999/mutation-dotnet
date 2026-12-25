@@ -108,7 +108,7 @@ public static partial class StrykerReport
     }
 
     /// <summary>
-    /// 判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
+    /// 判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
     /// compile の検査器が判定できなかった変異では、その理由を続ける
     /// </summary>
     private static string? StatusReason(MutantVerdict verdict, TargetResult target, DetectionRow? row, string? unprobed) =>
@@ -119,11 +119,12 @@ public static partial class StrykerReport
             (var reason, var probe) => $"{reason}; compiler probe unavailable ({probe})",
         };
 
-    /// <summary>判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする記述</summary>
+    /// <summary>判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする記述</summary>
     private static string? VerdictReason(MutantVerdict verdict, TargetResult target, DetectionRow? row) =>
         verdict switch
         {
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),
+            MutantVerdict.CompileError { Detail: { } detail } => $"Rejected by the build: {detail}",
             _ when row is { MissingSuites.Count: > 0 } =>
                 $"Detection matrix incomplete; missing rows from suites: {string.Join(", ", row.MissingSuites)}",
             _ when row is { MissingFinal: true } => "Detection matrix incomplete; no final response from the isolated run",

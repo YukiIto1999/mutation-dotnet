@@ -148,7 +148,7 @@ internal static partial class SourceFallback
         {
             ReferenceVerdict.Killed killed => new MutantVerdict.Killed(context.Baseline.Tests[Array.IndexOf(context.Ids, killed.By[0].TestId)].Id!),
             ReferenceVerdict.Survived => new MutantVerdict.Survived(),
-            ReferenceVerdict.CompileError => new MutantVerdict.CompileError(),
+            ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
             ReferenceVerdict.Unjudged when unmeasured is not null => new MutantVerdict.Unjudged(unmeasured),
             ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.TimedOut => new MutantVerdict.TimedOut(),
             ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.Cancelled => new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),

@@ -37,7 +37,7 @@ internal static partial class SourceFallback
             }
             else if (probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Rejected rejected)
             {
-                join.Verdicts[mutant.Id] = new MutantVerdict.CompileError();
+                join.Verdicts[mutant.Id] = new MutantVerdict.CompileError(rejected.Detail);
                 join.Reports[mutant.Id] = Relative(session, engine!.WriteProbe(Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture)).Output, mutant, rejected));
                 join.ProbeIds.Add(mutant.Id);
                 join.Timings.Add(new MutantTiming(mutant.Id, 0, 0, true));

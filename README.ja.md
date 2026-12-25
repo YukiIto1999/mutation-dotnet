@@ -138,6 +138,7 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 変異 0 件は合格を意味しないので、`emptyTargets` の項目は build したかどうかの `built` と理由の `reason` を持つ。
 `no-changed-source` と `outside-mutate-scope` は build から外した対象、`no-impact` は `--since` の基点から何も変わっていない対象、`no-mutant-on-changed-lines` は変更行に変異できる箇所が無い対象、`no-mutable-code` は `--mutate`、`--ignore-operators`、`--ignore-methods` を適用した範囲に変異できる箇所が無い対象である。
 判定のない mutant は status が `Pending` で、`statusReason` を持つ。
+`CompileError` の mutant の `statusReason` は、build を失敗させた診断を示す。
 検出にも未検出にも数えないので、mutation score の母数に入らない。
 
 判定方針の第2版（`run.scorePolicyVersion`）では、元の DLL と変異を全て不活性にした DLL で、同じテストが成功することを前提とする。

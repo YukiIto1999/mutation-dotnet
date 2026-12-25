@@ -395,6 +395,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 変異を一件も持たない対象は、`TargetResult.Empty` が決める `EmptyReason` の名前とともに `run.emptyTargets` に書き、console 要約は「変異なし」か「build せず」と理由を出す。
 0 件は検出の成功を示さないので、build した対象にも理由のない 0 件を残さない。
 判定を確定できなかった変異は `MutantVerdict.Unjudged` で表し、報告の status は `Pending`、`statusReason` に理由を書く。
+build が拒否した変異 (`MutantVerdict.CompileError`) の `statusReason` には、拒否した診断を書く。
 検出にも未検出にも数えないので score の母数に入らず、`changed-lines` の判定は、未検出がなく未判定が残るときに合格と言わず失敗として返す。
 形式は `tests/Mutation.Tests/verifying/RunStateReportFacts.cs` が固定する。
 `--since` の実行では、`run.selection` が対象ごとに、選んだ範囲、理由、未分析の関係を持つ。

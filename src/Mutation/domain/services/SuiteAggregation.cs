@@ -164,7 +164,7 @@ public static class SuiteAggregation
         var settled = entries.Select(entry => entry.Verdict!).ToArray();
         if (settled.All(verdict => verdict is MutantVerdict.CompileError))
         {
-            return new MutantVerdict.CompileError();
+            return settled[0];
         }
 
         if (settled.All(verdict => verdict is MutantVerdict.Ignored))

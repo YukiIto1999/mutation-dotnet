@@ -45,6 +45,24 @@ public sealed class StrykerReportProofFacts
             .IsEqualTo($"{shared},isolated,inherited,coverage,compiler,source");
     }
 
+    /// <summary>build が拒否した変異の理由に、拒否した診断が残ること。診断の無い拒否では理由を書かない</summary>
+    /// <returns>書き出しと読み戻しまで含む非同期検査</returns>
+    [Test]
+    public async Task A_rejected_mutant_names_the_diagnostic_that_failed_the_build()
+    {
+        var verdicts = new Dictionary<MutantId, MutantVerdict>
+        {
+            [new MutantId(0)] = new MutantVerdict.CompileError("A.cs(3,5): error CS0162: Unreachable code detected"),
+            [new MutantId(1)] = new MutantVerdict.CompileError(),
+        };
+
+        var mutants = await WriteAsync(verdicts, [], "strict", sourceMutant: new MutantId(0));
+
+        await Assert.That(mutants[0].GetProperty("statusReason").GetString())
+            .IsEqualTo("Rejected by the build: A.cs(3,5): error CS0162: Unreachable code detected");
+        await Assert.That(mutants[1].TryGetProperty("statusReason", out _)).IsFalse();
+    }
+
     /// <summary>指定の判定と実行の記録を持つ対象一件の報告の書き出しと変異の連番順の読み戻し</summary>
     /// <param name="verdicts">変異の連番から確定結果への対応</param>
     /// <param name="timings">変異ごとの実行の記録</param>

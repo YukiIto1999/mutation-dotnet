@@ -225,7 +225,7 @@ internal static partial class SourceFallback
         ReferenceVerdict.Killed killed => new MutantVerdict.Killed(positions is null
             ? ReportId(killed.By[0].TestId) : observed[positions[killed.By[0].TestId]].Id!),
         ReferenceVerdict.Survived => new MutantVerdict.Survived(),
-        ReferenceVerdict.CompileError => new MutantVerdict.CompileError(),
+        ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
         ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
     };
 

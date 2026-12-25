@@ -35,8 +35,9 @@ public abstract record MutantVerdict
         public override bool IsUndetected => true;
     }
 
-    /// <summary>schemata を含む再コンパイルが失敗し無効化された結果</summary>
-    public sealed record CompileError : MutantVerdict;
+    /// <summary>変異を入れた source の build が失敗した結果</summary>
+    /// <param name="Detail">build を失敗させた診断か段階。保存した報告から復元した結果のように、残っていなければ不在</param>
+    public sealed record CompileError(string? Detail = null) : MutantVerdict;
 
     /// <summary>指定により検査対象から外された結果。score の母数の対象外</summary>
     public sealed record Ignored : MutantVerdict;
