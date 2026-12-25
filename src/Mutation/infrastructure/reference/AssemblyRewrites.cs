@@ -67,7 +67,8 @@ internal sealed class AssemblyRewrites
             var text = node switch
             {
                 NameValueNode pair => pair.Value,
-                TextNode item => item.Text,
+                Item item => item.Text,
+                TextNode message => message.Text,
                 _ => null,
             };
             found |= text is not null && (text.Contains(output, StringComparison.Ordinal) || text.Contains(relative, StringComparison.Ordinal));
