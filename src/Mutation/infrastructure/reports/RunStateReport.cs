@@ -84,7 +84,7 @@ internal static class RunStateReport
             UnjudgedCause.Interrupted => "Unjudged: the run stopped while this mutant was being tested",
             UnjudgedCause.ContendedTimeout contended => string.Create(
                 CultureInfo.InvariantCulture,
-                $"Unjudged: the tests timed out while the machine was too slow to trust the timeout ({Control(contended)} against a {contended.BudgetMs:F0} ms budget)"
+                $"Unjudged: the tests timed out while the machine was too slow to trust the timeout (an unmutated control run did not finish within {contended.LimitMs:F0} ms)"
             ),
             UnjudgedCause.RunnerFailure failure =>
                 $"Unjudged: the test runner failed, so no test result exists for this mutant; it is not counted as detected ({Summary(failure.Detail)})",
@@ -100,10 +100,4 @@ internal static class RunStateReport
         var firstLine = detail.Trim().Split('\n', 2)[0].TrimEnd('\r');
         return firstLine.Length <= MaxDetailLength ? firstLine : string.Concat(firstLine.AsSpan(0, MaxDetailLength), "...");
     }
-
-    /// <summary>対照の実行の結果の記述</summary>
-    private static string Control(UnjudgedCause.ContendedTimeout contended) =>
-        contended.ControlMs is { } ms
-            ? string.Create(CultureInfo.InvariantCulture, $"an unmutated control run took {ms:F0} ms")
-            : "an unmutated control run did not finish";
 }

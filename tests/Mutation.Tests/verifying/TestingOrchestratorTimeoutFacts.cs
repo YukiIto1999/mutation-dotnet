@@ -22,8 +22,11 @@ public sealed class TestingOrchestratorTimeoutFacts
     /// <summary>変異のない対照の run を指す連番</summary>
     private const int ControlId = -1;
 
-    /// <summary>台本で変異のない対照が費やす、実行予算を超える時間</summary>
-    private const int ControlDelayMs = 600;
+    /// <summary>台本で変異のない対照が費やす、変異の予算を超えるが待つ長さには収まる時間</summary>
+    private const int SlowControlMs = 600;
+
+    /// <summary>台本で遅い機の変異が費やす、最初の予算は超えるが、測り直した予算には収まる時間</summary>
+    private const int SlowMutantMs = 900;
 
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, "Calc.Sub"], [10, 10]);
@@ -31,13 +34,10 @@ public sealed class TestingOrchestratorTimeoutFacts
     /// <summary>猶予を持たず、予算がそのまま期限になる設定</summary>
     private static readonly RunDeadlines BudgetOnly = new(TimeSpan.Zero);
 
-    /// <summary>予算を超えて遅い対照からも応答を採る猶予</summary>
-    private static readonly RunDeadlines AnsweringGrace = new(TimeSpan.FromMilliseconds(ControlDelayMs));
-
-    /// <summary>期限を超えても、変異のない対照の実行が予算に収まり、再実行も同じく期限を超えれば、検出に数える timeout になること</summary>
+    /// <summary>期限を超えても、変異のない対照の実行が終わり、測り直した予算での再実行も期限を超えれば、検出に数える timeout になること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_timeout_that_reproduces_while_the_machine_meets_the_budget_is_a_detection()
+    public async Task A_timeout_that_reproduces_under_the_remeasured_budget_is_a_detection()
     {
         using var run = Scripted(
             new Dictionary<string, int>
@@ -58,47 +58,19 @@ public sealed class TestingOrchestratorTimeoutFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>期限を超えたとき、変異のない対照の実行が待ちを置いて測り直しても予算を超えて遅ければ、検出に数えず、再実行もせず未判定にすること</summary>
+    /// <summary>機が基準より遅く、変異のない対照の実行さえ予算を超えるときは、対照の所要時間から予算を作り直した再実行の判定を採ること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_timeout_while_unmutated_tests_run_slower_than_the_budget_is_unjudged()
+    public async Task A_mutant_on_a_machine_slower_than_the_baseline_is_judged_under_the_remeasured_budget()
     {
         using var run = Scripted(
             new Dictionary<string, int>
             {
                 [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
-                [ScriptedWorkerRun.IsolatedKey(ControlId)] = ControlDelayMs,
+                [ScriptedWorkerRun.IsolatedKey(ControlId)] = SlowControlMs,
+                [ScriptedWorkerRun.IsolatedKey(1)] = SlowMutantMs,
             },
-            AnsweringGrace,
-            ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
-            ScriptedWorkerRun.IsolatedAnswer(1, Killed())
-        );
-        var settled = new ConcurrentQueue<int>();
-
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), Resident(1, 0));
-
-        var cause = execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.ContendedTimeout contended } ? contended : null;
-        await Assert.That(cause).IsNotNull();
-        await Assert.That(cause!.BudgetMs).IsEqualTo(BudgetMs);
-        await Assert.That(cause.ControlMs!.Value).IsGreaterThan(BudgetMs);
-        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,-1,-1,-1,-1");
-        await Assert.That(string.Join(',', run.Pauses)).IsEqualTo(string.Join(',', TimeoutJudgement.ContentionRetryWaits));
-        await Assert.That(settled).IsEmpty();
-        await Assert.That(execution.SurvivingProcesses).IsEmpty();
-    }
-
-    /// <summary>一度目の対照が予算を超えても、待ちの後の対照が予算に収まれば、変異を再実行してその判定を採ること</summary>
-    /// <returns>worker の終了まで含む非同期検査</returns>
-    [Test]
-    public async Task A_control_run_that_meets_the_budget_after_a_pause_lets_the_mutant_be_re_run()
-    {
-        using var run = Scripted(
-            new Dictionary<string, int>
-            {
-                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
-                [ScriptedWorkerRun.Nth(ScriptedWorkerRun.IsolatedKey(ControlId), 1)] = ControlDelayMs,
-            },
-            AnsweringGrace,
+            BudgetOnly,
             ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
             ScriptedWorkerRun.IsolatedAnswer(1, Killed())
         );
@@ -106,30 +78,24 @@ public sealed class TestingOrchestratorTimeoutFacts
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
-        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,-1,1");
-        await Assert.That(run.Pauses).IsEquivalentTo([TimeoutJudgement.ContentionRetryWaits[0]]);
+        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,1");
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>期限を超えたとき、変異のない対照の実行が測り直しても終わらなければ、検出に数えず所要時間のない未判定にすること</summary>
+    /// <summary>期限を超えたとき、変異のない対照の実行が待つ長さの間に終わらなければ、検出に数えず、再実行もせず未判定にすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
-    public async Task A_timeout_while_the_control_run_does_not_finish_is_unjudged_without_a_control_time()
+    public async Task A_timeout_while_the_control_run_does_not_finish_is_unjudged_without_a_re_run()
     {
-        using var run = Scripted(
-            new Dictionary<string, int>
-            {
-                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
-                [ScriptedWorkerRun.IsolatedKey(ControlId)] = ScriptedWorkerRun.NeverAnswers,
-            },
-            BudgetOnly,
-            ScriptedWorkerRun.IsolatedAnswer(1, Killed())
-        );
+        using var run = Contended();
+        var settled = new ConcurrentQueue<int>();
 
-        var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
+        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), Resident(1, 0));
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(null, BudgetMs)));
-        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,-1,-1,-1,-1");
+        await Assert.That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(TimeoutJudgement.ControlCeiling(BudgetMs))));
+        await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1");
+        await Assert.That(settled).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
@@ -253,16 +219,15 @@ public sealed class TestingOrchestratorTimeoutFacts
         params (string Key, WorkerResponse Answer)[] script
     ) => ScriptedWorkerRun.WithScriptedTiming(delays, deadlines, script);
 
-    /// <summary>期限を超えた共有の実行と、予算より遅いが期限に収まる変異のない対照の実行を持つ台本の実行</summary>
+    /// <summary>期限を超えた共有の実行と、終わらない変異のない対照の実行を持つ台本の実行</summary>
     private static ScriptedWorkerRun Contended() =>
         Scripted(
             new Dictionary<string, int>
             {
                 [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
-                [ScriptedWorkerRun.IsolatedKey(ControlId)] = ControlDelayMs,
+                [ScriptedWorkerRun.IsolatedKey(ControlId)] = ScriptedWorkerRun.NeverAnswers,
             },
-            AnsweringGrace,
-            ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
+            BudgetOnly,
             ScriptedWorkerRun.IsolatedAnswer(1, Killed())
         );
 

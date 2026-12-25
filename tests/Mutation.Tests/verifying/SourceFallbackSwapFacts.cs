@@ -10,7 +10,7 @@ namespace Mutation.Tests;
 /// <summary>単体ソースの候補を、配備済みのテスト出力の対象 assembly の差し替えで判定するか、増分 build へ回すかの検査</summary>
 /// <remarks>
 /// 検査器が書いた assembly の中身で、代役の worker の実行の結末が決まる。
-/// "kill" は元の名簿のテストが失敗し、"survive" は全テストが成功し、"hang" は期限を超え、元の bytes ("original") は対照の所要で成功する
+/// "kill" は元の名簿のテストが失敗し、"survive" は全テストが成功し、"hang" は必ず期限を超え、"slow" は渡された予算が所要に足りれば失敗を観測し、元の bytes ("original") は対照の結末になる
 /// </remarks>
 public sealed partial class SourceFallbackSwapFacts
 {
@@ -60,29 +60,49 @@ public sealed partial class SourceFallbackSwapFacts
             .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure($"{Workspaces.Stage}: {Workspaces.Detail}")));
     }
 
-    /// <summary>期限を超えた変異は元の bytes に戻した同じ lane の対照で切り分け、待ちを置いて測り直しても対照が予算を超えれば未判定、どこかで収まれば期限切れとすること</summary>
-    /// <param name="slowControls">先頭から予算を超える対照の回数</param>
+    /// <summary>期限を超えた変異は、元の bytes に戻した同じ lane の対照の所要時間から予算を作り直して再実行し、また超えたときだけ期限切れとすること</summary>
+    /// <param name="assembly">検査器が書く変異の assembly の中身</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
-    [Arguments(0)]
-    [Arguments(1)]
-    [Arguments(5)]
-    public async Task A_timed_out_swap_is_told_apart_by_the_original_bytes(int slowControls)
+    [Arguments("hang")]
+    [Arguments("slow")]
+    public async Task A_timed_out_swap_is_re_run_under_the_budget_the_original_bytes_measured(string assembly)
     {
-        using var stage = new Stage(("hang", null));
-        var budget = MutantScheduler.TimeBudget(Stage.BatchMs);
-        var waits = TimeoutJudgement.ContentionRetryWaits;
-        var contended = slowControls > waits.Count;
-        stage.Runs.ControlMs = [.. Enumerable.Repeat(budget + 1, slowControls), Stage.BatchMs];
+        using var stage = new Stage((assembly, null));
+        stage.Runs.ControlMs = Runs.SlowMs;
 
         var result = await stage.CompleteAsync();
 
-        var controls = Math.Min(slowControls + 1, waits.Count + 1);
-        await Assert.That(stage.Runs.Seen).IsEquivalentTo([("hang", (string?)null), .. Enumerable.Repeat(("original", (string?)"original-pdb"), controls)]);
-        await Assert.That(stage.Pauses.Waited).IsEquivalentTo(waits.Take(controls - 1));
-        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(contended
-            ? new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(budget + 1, budget))
-            : new MutantVerdict.TimedOut());
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([(assembly, (string?)null), ("original", "original-pdb"), (assembly, null)]);
+        await Assert.That(result.Verdicts[new MutantId(1)])
+            .IsEqualTo(assembly == "hang" ? new MutantVerdict.TimedOut() : new MutantVerdict.Killed(TestId));
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.dll"))).IsEqualTo("original");
+    }
+
+    /// <summary>期限を超えた変異の対照が今の機での所要時間を与えなければ、再実行せず、対照の結末に応じた未判定にすること</summary>
+    /// <param name="control">対照の結末</param>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    [Arguments(nameof(NativeTestCompletion.TimedOut))]
+    [Arguments(nameof(NativeTestCompletion.Cancelled))]
+    [Arguments(nameof(NativeTestCompletion.TestsFailed))]
+    [Arguments(nameof(NativeTestCompletion.Abnormal))]
+    public async Task A_timed_out_swap_without_a_passing_control_is_unjudged(string control)
+    {
+        using var stage = new Stage(("hang", null));
+        stage.Runs.Control = control;
+
+        var result = await stage.CompleteAsync();
+
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([("hang", (string?)null), ("original", "original-pdb")]);
+        var cause = result.Verdicts[new MutantId(1)] is MutantVerdict.Unjudged unjudged ? unjudged.Cause : null;
+        await Assert.That(cause).IsNotNull();
+        await Assert.That(cause!.GetType().Name).IsEqualTo(control switch
+        {
+            nameof(NativeTestCompletion.TimedOut) => nameof(UnjudgedCause.ContendedTimeout),
+            nameof(NativeTestCompletion.Cancelled) => nameof(UnjudgedCause.Interrupted),
+            _ => nameof(UnjudgedCause.RunnerFailure),
+        });
     }
 
     /// <summary>配備済みのテスト出力と、検査器が書く変異の assembly を置いた一時の対象</summary>
@@ -125,9 +145,6 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>差し替えたテスト出力を実行する worker の代役</summary>
         public Runs Runs { get; } = new();
 
-        /// <summary>測り直す前の待ちを記録して待たない時計</summary>
-        public Pauses Pauses { get; } = new();
-
         /// <summary>単体検査の段の進行の出来事。振り分けの一行は除く</summary>
         public ConcurrentQueue<RunProgress> Progress { get; } = new();
 
@@ -147,7 +164,7 @@ public sealed partial class SourceFallbackSwapFacts
                     {
                         Progress.Enqueue(progress);
                     }
-                }, new PhaseClock(), CancellationToken.None) { Timing = Pauses };
+                }, new PhaseClock(), CancellationToken.None);
             var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
             {
                 Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),

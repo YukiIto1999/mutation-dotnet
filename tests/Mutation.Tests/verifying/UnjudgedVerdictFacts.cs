@@ -11,7 +11,7 @@ public sealed class UnjudgedVerdictFacts
     [
         new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
         new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),
-        new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(9_000, 4_000)),
+        new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(300_000)),
     ];
 
     /// <summary>未判定が Pending の名前を持ち、検出にも未検出にも数えられないこと</summary>

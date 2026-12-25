@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Mutation.Domain;
 
 namespace Mutation.Tests;
@@ -6,7 +5,7 @@ namespace Mutation.Tests;
 /// <summary>worker が指示を受けた記録に基づいて経過と期限切れを再現する時計</summary>
 /// <remarks>
 /// 応答の内容、読み取り、process の停止は本物の通信を通す。台本に待ちがなければ worker の応答が届くまで期限を進めない
-/// 所要時間は回数を付けたキーを先に引き、無ければ回数のないキーを引く。測り直す前の待ちは記録だけして待たない
+/// 所要時間は回数を付けたキーを先に引き、無ければ回数のないキーを引く。期限を超える所要時間は、期限の分だけ時計を進めて期限切れにする
 /// </remarks>
 internal sealed class ScriptedTiming(
     Func<Task<List<WorkerCall>>> journal,
@@ -17,16 +16,6 @@ internal sealed class ScriptedTiming(
 
     /// <inheritdoc />
     public override TimeProvider Clock => clock;
-
-    /// <summary>測り直す前に求められた待ちの記録</summary>
-    public ConcurrentQueue<TimeSpan> Pauses { get; } = new();
-
-    /// <inheritdoc />
-    public override Task<bool> PauseAsync(TimeSpan delay, CancellationToken cancellation)
-    {
-        Pauses.Enqueue(delay);
-        return Task.FromResult(true);
-    }
 
     /// <inheritdoc />
     public override async Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
@@ -41,8 +30,9 @@ internal sealed class ScriptedTiming(
             cancellation.ThrowIfCancellationRequested();
             if (await ObservedRunAsync(processId, sequence) is { } key)
             {
-                if (Elapsed(key) == ScriptedWorkerRun.NeverAnswers)
+                if (Elapsed(key) is var needed && (needed == ScriptedWorkerRun.NeverAnswers || needed > timeout.TotalMilliseconds))
                 {
+                    clock.Advance((long)timeout.TotalMilliseconds);
                     throw new TimeoutException();
                 }
                 break;
@@ -88,6 +78,6 @@ internal sealed class ScriptedTiming(
 
         public override long GetTimestamp() => Interlocked.Read(ref timestamp);
 
-        public void Advance(int milliseconds) => Interlocked.Add(ref timestamp, milliseconds);
+        public void Advance(long milliseconds) => Interlocked.Add(ref timestamp, milliseconds);
     }
 }

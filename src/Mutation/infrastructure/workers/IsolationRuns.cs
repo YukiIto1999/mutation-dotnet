@@ -54,14 +54,16 @@ public sealed partial class IsolationRuns(
 
     /// <summary>変異を活性化した新規 process で、隔離側のテスト列の一部だけを走らせる実行。最初の失敗で打ち切る</summary>
     /// <remarks>worker の異常終了を引き起こすテストへ絞るための実行で、検出行列の行は残さない</remarks>
-    /// <param name="plan">変異計画。その隔離側の予算を使う</param>
+    /// <param name="plan">変異計画</param>
     /// <param name="tests">走らせる、隔離側のテスト列の一部</param>
+    /// <param name="budgetMs">実行時間予算</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>部分のテスト列での確定結果と、worker が応答せず終了したかの記録</returns>
-    public async Task<IsolationOutcome> RunSubsetAsync(MutantPlan plan, IReadOnlyList<TestIndex> tests, CancellationToken cancellation)
+    public async Task<IsolationOutcome> RunSubsetAsync(
+        MutantPlan plan, IReadOnlyList<TestIndex> tests, double budgetMs, CancellationToken cancellation)
     {
         var request = Request(plan.MutantId.Value, tests, allFailures: false);
-        var attempt = await AttemptAsync(request, plan.Execution.IsolatedSlice.BudgetMs, null, cancellation).ConfigureAwait(false);
+        var attempt = await AttemptAsync(request, budgetMs, null, cancellation).ConfigureAwait(false);
         if (attempt is null)
         {
             return new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, null);
@@ -76,19 +78,19 @@ public sealed partial class IsolationRuns(
         return new IsolationOutcome(verdict, Executed(attempt.Exchange), attempt.TotalMs, null, attempt.Exchange.DeadlineExpired, Crashed(attempt));
     }
 
-    /// <summary>変異のない同じテスト列を新規 process で走らせる対照の実行。今の機が予算に収まるかを測る</summary>
+    /// <summary>変異のない同じテスト列を新規 process で走らせる対照の実行。今の機での所要時間を測る</summary>
     /// <remarks>
     /// 途中で打ち切らず全テストを走らせ、所要時間を実行全体の長さにする
     /// 要求した全テストがちょうど一度ずつ成功したときだけ所要時間を採る。失敗や欠落のある対照は遅れの測定にならないので runner の失敗にする
     /// </remarks>
-    /// <param name="plan">対照にする変異計画。その隔離側のテスト列と予算を使う</param>
+    /// <param name="order">対照にする変異計画の、隔離側のテスト列</param>
+    /// <param name="limitMs">終わるのを待つ長さ</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>実行の所要時間。応答が無ければ不在</returns>
-    public async Task<ControlRun> ControlAsync(MutantPlan plan, CancellationToken cancellation)
+    /// <returns>実行の所要時間。待つ間に終わらなければ不在</returns>
+    public async Task<ControlRun> ControlAsync(IReadOnlyList<TestIndex> order, double limitMs, CancellationToken cancellation)
     {
-        var (order, budget) = plan.Execution.IsolatedSlice;
         var request = Request(NoMutant, order, allFailures: true);
-        var attempt = await AttemptAsync(request, budget, null, cancellation).ConfigureAwait(false);
+        var attempt = await AttemptAsync(request, limitMs, null, cancellation).ConfigureAwait(false);
         var failure = ControlFailure(attempt, request.TestIds);
         var passed = failure is null && attempt?.Exchange is { DeadlineExpired: false, Response: WorkerResponse.RunCompleted };
         return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure);

@@ -54,7 +54,7 @@ internal static partial class SourceFallback
         var original = new NativeTestRun(
             new NativeTestCompletion.Passed(),
             [.. baseline.Tests.Select((test, i) => new NativeTestResult(ids[i], test.DisplayName, NativeTestOutcome.Passed, "Passed"))],
-            null, [], null, "", baseline.BatchMs ?? baseline.Tests.Sum(test => test.BaselineMs)
+            null, [], null, "", baseline.SuiteMs
         );
         return (new SwapContext(output, name, baseline, ids, original, MutantScheduler.PassingSuite(baseline).BudgetMs), null);
     }
@@ -127,27 +127,20 @@ internal static partial class SourceFallback
             Path.Combine(lane, "results"), Original: true)
         {
             TestRunner = target.TestRunner, Strict = session.Request.Execution.Mode == VerificationMode.Strict,
-            ExcludedTraits = session.Request.Execution.ExcludedTestTraits, Timing = session.Timing,
+            ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
         };
-        NativeTestRun run;
-        try
+        var run = await MutatedAsync(context.BudgetMs).ConfigureAwait(false);
+        UnjudgedCause? unmeasured = null;
+        if (run.Completion is NativeTestCompletion.TimedOut)
         {
-            File.Copy(assembly.Assembly, deployed, overwrite: true);
-            if (assembly.Symbols is { } pdb)
+            // Revert が元の bytes に戻した同じ lane で対照を測り、測れたら変異を今の機に合わせた予算でもう一度走らせる
+            var limitMs = TimeoutJudgement.ControlCeiling(context.BudgetMs);
+            var control = await workerRuns.RunSuiteAsync(launch, context.Ids, limitMs, session.Cancellation).ConfigureAwait(false);
+            unmeasured = Unmeasured(context, control, limitMs);
+            if (unmeasured is null)
             {
-                File.Copy(pdb, symbols, overwrite: true);
+                run = await MutatedAsync(TimeoutJudgement.Rebudget(context.BudgetMs, control.ElapsedMs)).ConfigureAwait(false);
             }
-            else
-            {
-                File.Delete(symbols);
-            }
-
-            run = await workerRuns.RunSuiteAsync(launch, context.Ids, context.BudgetMs, session.Cancellation).ConfigureAwait(false);
-        }
-        finally
-        {
-            Revert(context, deployed);
-            Revert(context, symbols);
         }
 
         var verdict = ReferenceJudgement.Judge(context.Original, run, null);
@@ -156,37 +149,55 @@ internal static partial class SourceFallback
             ReferenceVerdict.Killed killed => new MutantVerdict.Killed(context.Baseline.Tests[Array.IndexOf(context.Ids, killed.By[0].TestId)].Id!),
             ReferenceVerdict.Survived => new MutantVerdict.Survived(),
             ReferenceVerdict.CompileError => new MutantVerdict.CompileError(),
-            ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.TimedOut =>
-                await TimeoutAsync(workerRuns, session, context, launch).ConfigureAwait(false),
+            ReferenceVerdict.Unjudged when unmeasured is not null => new MutantVerdict.Unjudged(unmeasured),
+            ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.TimedOut => new MutantVerdict.TimedOut(),
+            ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.Cancelled => new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),
             ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
         };
         var report = engine.WriteSwap(Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture)).Output, mutant, assembly, run, verdict);
         return (judged, report, run.Completion is NativeTestCompletion.Passed or NativeTestCompletion.TestsFailed ? Row(context, run) : null);
-    }
 
-    /// <summary>期限切れの後の、元の bytes に戻した同じ lane での対照の実行による、競合の遅れと無限走行の切り分け</summary>
-    /// <remarks>対照が予算を超えたら TimeoutJudgement の待ちを置いて測り直し、待ちが尽きても収まらなければ未判定にする</remarks>
-    private static async Task<MutantVerdict> TimeoutAsync(IWorkerRuns workerRuns, PipelineSession session, SwapContext context, WorkerLaunchPlan launch)
-    {
-        var contention = await ContentionAsync().ConfigureAwait(false);
-        foreach (var wait in TimeoutJudgement.ContentionRetryWaits)
+        async Task<NativeTestRun> MutatedAsync(double budgetMs)
         {
-            if (contention is null || !await launch.Timing.PauseAsync(wait, session.Cancellation).ConfigureAwait(false))
+            try
             {
-                break;
+                File.Copy(assembly.Assembly, deployed, overwrite: true);
+                if (assembly.Symbols is { } pdb)
+                {
+                    File.Copy(pdb, symbols, overwrite: true);
+                }
+                else
+                {
+                    File.Delete(symbols);
+                }
+
+                return await workerRuns.RunSuiteAsync(launch, context.Ids, budgetMs, session.Cancellation).ConfigureAwait(false);
             }
-
-            contention = await ContentionAsync().ConfigureAwait(false);
-        }
-
-        return contention is null ? new MutantVerdict.TimedOut() : new MutantVerdict.Unjudged(contention);
-
-        async Task<UnjudgedCause?> ContentionAsync()
-        {
-            var control = await workerRuns.RunSuiteAsync(launch, context.Ids, context.BudgetMs, session.Cancellation).ConfigureAwait(false);
-            return TimeoutJudgement.Contention(control.Completion is NativeTestCompletion.Passed ? control.ElapsedMs : null, context.BudgetMs);
+            finally
+            {
+                Revert(context, deployed);
+                Revert(context, symbols);
+            }
         }
     }
+
+    /// <summary>期限切れの後の対照が、今の機での所要時間を与えなかった理由。元の全テストが同じ結末で終わっていれば不在</summary>
+    /// <param name="context">差し替えの文脈</param>
+    /// <param name="control">元の bytes に戻した同じ lane での全テストの実行</param>
+    /// <param name="limitMs">対照が終わるのを待った長さ</param>
+    /// <returns>終わらなければ競合、止められたら中断、それ以外で元と違えば runner の失敗</returns>
+    private static UnjudgedCause? Unmeasured(SwapContext context, NativeTestRun control, double limitMs) =>
+        control.Completion switch
+        {
+            NativeTestCompletion.TimedOut => new UnjudgedCause.ContendedTimeout(limitMs),
+            NativeTestCompletion.Cancelled => new UnjudgedCause.Interrupted(),
+            _ => ReferenceJudgement.Judge(context.Original, control, null) switch
+            {
+                ReferenceVerdict.Survived => null,
+                ReferenceVerdict.Unjudged unknown => new UnjudgedCause.RunnerFailure($"the unmutated control run failed: {unknown.Reason}: {unknown.Detail}"),
+                _ => new UnjudgedCause.RunnerFailure("the unmutated control run did not pass every test"),
+            },
+        };
 
     /// <summary>元の名簿に、差し替えた実行で観測した失敗と未完了を対応させる</summary>
     private static DetectionRow Row(SwapContext context, NativeTestRun run)

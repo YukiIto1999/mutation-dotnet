@@ -94,8 +94,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     {
         var silent = elapsedByRun.Where(entry => entry.Value == NeverAnswers).ToDictionary();
         var run = new ScriptedWorkerRun(silent, script) { Deadlines = deadlines };
-        run.timing = new ScriptedTiming(run.ReadJournalAsync, elapsedByRun);
-        run.launch = run.launch with { Timing = run.timing };
+        run.launch = run.launch with { Timing = new ScriptedTiming(run.ReadJournalAsync, elapsedByRun) };
         return run;
     }
 

@@ -123,7 +123,7 @@ emit の試行は初回を含めて 5 回までで、位置を特定できない
 検査器が書く assembly を信じられるのは、検査器が編集前の compilation を記録された引数で出力したものが obj の assembly と参照 assembly に byte 単位で一致する場合に限る (`ProbeEmitter.cs`)。一致させるため、csc と同じく generator の生成した source の path の基点を `/generatedfilesout` の directory (無ければ出力の directory) にし、`/embed` の file と埋め込む source の `#line` の指す file に続けて、generator の生成した source をすべて pdb に埋め込む。generator の生成した text の checksum の算法も csc と同じく `/checksumalgorithm` で上書きする。build を失敗させる診断は抑止器を含めて検査が判定済みなので、出力のときは警告を Error に上げる設定を外す。Roslyn の出力は抑止器を走らせず、抑止器が抑止する警告を Error に上げる対象 (`WarningsAsErrors` と抑止器の組) を出力できないからである。一致しない対象の候補は差し替えず、増分 build に回す。
 候補の振り分けが決まり差し替えでの判定が終わると、対象ごとに一行、単体の source の候補の件数と、検査器の拒否、差し替え、増分 build の件数を進行の表示に出す。増分 build に回した候補があれば、差し替えなかった理由ごとに件数を一行ずつ続ける (`RunProgress.SourceRouted`、`SourceFallbackRoute.cs`)。
 検査器、差し替え、増分 build の各段は、終えた候補の件数を段の総数の 20 分の 1 ごとと最後の一件で進行の表示に出す (`RunProgress.SourceProbed`、`SourceSwapped`、`SourceRebuilt`)。検査器は候補を一件ずつ調べ、候補が数千件ある対象では一時間ほど他の出力が無いので、この行で止まっていないことを確かめられる。
-差し替えはテスト出力を lane ごとに一度だけ写し、変異ごとに対象 assembly と pdb を書き、元の対照と同じ形の新規 worker で元版で成功した全テストを一括実行してから元の bytes に戻す (`BaselineSuite.cs`)。lane の数は `--strict-concurrency` で、テストの実行だけが lane の数で並ぶ。lane の写しは対象の差し替えが終わると消す。期限を超えた変異は、同じ lane で元の bytes の対照を実行し、対照も予算を超えれば競合による遅れとして未判定、収まれば `Timeout` とする。判定の根拠は `reference/result.json` (schema `mutation-assembly-swap/1`) に残す。
+差し替えはテスト出力を lane ごとに一度だけ写し、変異ごとに対象 assembly と pdb を書き、元の対照と同じ形の新規 worker で元版で成功した全テストを一括実行してから元の bytes に戻す (`BaselineSuite.cs`)。lane の数は `--strict-concurrency` で、テストの実行だけが lane の数で並ぶ。lane の写しは対象の差し替えが終わると消す。期限を超えた変異は、同じ lane で元の bytes の対照の所要時間を測り、それから作り直した予算で変異をもう一度実行して、また超えれば `Timeout` とする。対照が終わらなければ競合による遅れとして未判定にする。判定の根拠は `reference/result.json` (schema `mutation-assembly-swap/1`) に残す。
 差し替えられなかった候補の増分 build は対象ごとに一つの作業領域で直列に行う。参照用の形が変わらない編集では利用側の csc が省かれるので、テストの起動は元の build の特定を使う。テストの実行が作業領域に足した file と directory は実行の後に消し、既存の file を書き換えたか消していれば作業領域を原本から写し直して、次の変異のテストに前の実行の状態を渡さない (`ReferenceWorkspacesSettle.cs`)。build は SDK の build server と compiler server を使い記憶域を多く取るので、同時に一つだけにして強制終了を避ける。
 切替 DLL を使わない MTP の対象では、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が一度ずつ成功を報告した場合だけ、その結果を元の名簿にする。
 各単体検査の元版も、同じ UID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
@@ -249,15 +249,17 @@ probe を通らないループと、例外を握り潰す包括的な catch は�
 
 期限切れの `TimedOut` は、競合で遅れただけの変異を検出に数えないよう、`TimeoutAdjudication.cs` が確かめ直す。
 期限は基準実行の所要時間から決めた固定の値なので、機が基準より遅ければ無限走行でない変異も超えるためである。
-超えた変異ごとに、変異のない同じテスト列を新規 process で走らせる対照の実行(`IsolationRuns.ControlAsync`)の所要時間が、その変異の予算に収まるかを `TimeoutJudgement.cs` が判定する。
-収まらないか終わらなければ、`TimeoutJudgement.ContentionRetryWaits` の 30、60、120、240 秒の待ちを順に置いて対照の実行を測り直す。他の走行の負荷が数分続く共有の機で、一度の測定で未判定にしないためである。待ちは `WorkerTiming.PauseAsync` を通るので、試験は実時間を待たない。
-どの対照の実行も収まらなければ、対照のテストさえ予算の外なので、`UnjudgedCause.ContendedTimeout` の未判定にし、検出にも未検出にも数えない。
-収まれば新規 process で変異をもう一度実行し、終われば再実行の判定を採り、また期限を超えたときだけ検出に数える `TimedOut` にする。
+超えた変異ごとに、変異のない同じテスト列を新規 process で走らせる対照の実行(`IsolationRuns.ControlAsync`)で、今の機での所要時間を測り直す。
+対照は終わるはずの実行なので、変異の予算の 5 倍と 5 分の長い方まで待つ(`TimeoutJudgement.ControlCeiling`)。
+対照の所要時間から基準実行と同じ式で予算を作り直し(`TimeoutJudgement.Rebudget`、最初の予算より短くはしない)、新規 process で変異をもう一度実行する。終われば再実行の判定を採り、また期限を超えたときだけ検出に数える `TimedOut` にする。
+対照が待つ間に終わらなければ、変異のないテストさえ終わらない機なので、`UnjudgedCause.ContendedTimeout` の未判定にし、検出にも未検出にも数えない。
+固定の予算に対照が収まるまで待って測り直す形は採らない。予算の側が今の機に合わないと、どれだけ待っても収まらず、期限を超えた変異の数だけ待ちが重なるためである。
 Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過をそのまま timeout とし、忙しい機への手当ては定数を人が大きくすることだけなので、この確かめ直しは持たない。
-費用は、期限を超えた変異ごとの新規 process 二本と再実行一回で、対照が収まらないときは測り直しの新規 process が最大四本と待ちの 7.5 分が加わる。待つ間も他の lane は判定を続ける。
-単体ソースの差し替えの期限切れ(`SourceFallbackSwap.cs`)も、元の bytes の対照を同じ待ちで測り直す。
+費用は、期限を超えた変異ごとの新規 process 二本(対照と再実行)である。
+予算の基になる全テストの所要時間は `BaselineProfile.SuiteMs` が必ず持つ。切替 DLL を使わない対象の名簿はテストごとの所要時間を持たないので、native 実行全体の所要時間を使う。
+単体ソースの差し替えの期限切れ(`SourceFallbackSwap.cs`)も、元の bytes の対照を同じ長さまで待ち、同じ式の予算で再実行する。worker の異常終了の確かめ(`CrashAdjudication.cs`)が走らせる対照と部分のテスト列も、同じ予算を使う。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
-競合で判定できなかった変異の所要時間には、対照の実行に費やした時間の合計が入る。待ちは入らない。
+競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
 
 run の応答を返さず終了した worker は、無限再帰の stack overflow のように変異が test host ごと落とした疑いがあるので、`CrashAdjudication.cs` が確かめる。
 共有 worker で落ちた変異は、process 内に残った状態が落とした疑いもあるので、まず新規 process で走らせ直し、そこでも落ちたときに確かめる。

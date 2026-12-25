@@ -39,11 +39,14 @@ public sealed partial class SourceFallbackSwapFacts
     /// <summary>lane の対象 assembly の中身で結末を決め、実行ごとに lane の assembly と pdb の中身を記録する worker の代役</summary>
     private sealed class Runs : IWorkerRuns
     {
-        /// <summary>元の bytes の対照の所要を回ごとに並べた列。列を使い切った後は末尾の所要を返す</summary>
-        public double[] ControlMs { get; set; } = [Stage.BatchMs];
+        /// <summary>"slow" の変異の所要。元の実行から決めた予算には収まらない</summary>
+        public const double SlowMs = 100_000;
 
-        /// <summary>元の bytes の対照を実行した回数</summary>
-        private int controls;
+        /// <summary>元の bytes の対照が成功したときの所要</summary>
+        public double ControlMs { get; set; } = Stage.BatchMs;
+
+        /// <summary>元の bytes の対照の結末</summary>
+        public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
 
         /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ不在</summary>
         public List<(string Assembly, string? Symbols)> Seen { get; } = [];
@@ -62,12 +65,18 @@ public sealed partial class SourceFallbackSwapFacts
 
             static NativeTestRun Ran(NativeTestCompletion completion, NativeTestOutcome outcome, double elapsed) =>
                 new(completion, [new NativeTestResult(TestId, "Calc.Add", outcome, outcome.ToString())], null, [], null, "", elapsed);
-            return Task.FromResult(assembly switch
+            static NativeTestRun Unfinished(NativeTestCompletion completion, double elapsed) => new(completion, [], null, [], null, "", elapsed);
+            var timedOut = Unfinished(new NativeTestCompletion.TimedOut(budgetMs / 1000), budgetMs);
+            return Task.FromResult((assembly, Control) switch
             {
-                "kill" => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
-                "survive" => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs),
-                "hang" => new NativeTestRun(new NativeTestCompletion.TimedOut(budgetMs / 1000), [], null, [], null, "", budgetMs),
-                _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs[Math.Min(controls++, ControlMs.Length - 1)]),
+                ("kill", _) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
+                ("survive", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs),
+                ("slow", _) when budgetMs >= SlowMs => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, SlowMs),
+                ("hang" or "slow", _) or (_, nameof(NativeTestCompletion.TimedOut)) => timedOut,
+                (_, nameof(NativeTestCompletion.Cancelled)) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
+                (_, nameof(NativeTestCompletion.Abnormal)) => Unfinished(new NativeTestCompletion.Abnormal("host が落ちた"), Stage.BatchMs),
+                (_, nameof(NativeTestCompletion.TestsFailed)) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
+                _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs),
             });
         }
 
@@ -79,19 +88,6 @@ public sealed partial class SourceFallbackSwapFacts
 
         public Task<OrchestrationResult> ExecuteAsync(WorkerLaunchPlan launch, BaselineProfile baseline, IReadOnlyList<MutantPlan> plans, int concurrency,
             bool detectionMatrix, Action<RunProgress> progress, ExecutionControl control) => throw new NotSupportedException();
-    }
-
-    /// <summary>測り直す前の待ちを記録して、待たずに戻る時計の代役</summary>
-    private sealed class Pauses : WorkerTiming
-    {
-        /// <summary>求められた待ちの列</summary>
-        public List<TimeSpan> Waited { get; } = [];
-
-        public override Task<bool> PauseAsync(TimeSpan delay, CancellationToken cancellation)
-        {
-            Waited.Add(delay);
-            return Task.FromResult(true);
-        }
     }
 
     /// <summary>差し替えの記録を書いた path だけを返す代役</summary>

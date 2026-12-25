@@ -12,7 +12,7 @@ public sealed class RunStateReportFacts
     private const string ProjectRoot = "/repo";
 
     /// <summary>取り消された走行が、Pending の変異に理由を添え、走行の状態を二つの報告へ残すこと</summary>
-    /// <remarks>検出と、実行に至らなかったものと、途中だったものと、競合で遅れた二通りの未判定の対比</remarks>
+    /// <remarks>検出と、実行に至らなかったものと、途中だったものと、競合で遅れた未判定の対比</remarks>
     [Test]
     public async Task Interrupted_run_marks_unjudged_mutants_pending_and_records_its_state()
     {
@@ -21,15 +21,14 @@ public sealed class RunStateReportFacts
             new MutantVerdict.Killed("Calc.Add"),
             new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
             new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),
-            new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(9_000, 4_000)),
-            new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(null, 4_000)),
+            new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(300_000)),
         };
 
         var (report, timings) = await WriteAsync(Result(verdicts));
 
         var mutants = report.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants").EnumerateArray().ToArray();
         await Assert.That(mutants.Select(m => m.GetProperty("status").GetString()!).ToArray())
-            .IsEquivalentTo(["Killed", "Pending", "Pending", "Pending", "Pending"]);
+            .IsEquivalentTo(["Killed", "Pending", "Pending", "Pending"]);
         await Assert.That(mutants[0].TryGetProperty("statusReason", out _)).IsFalse();
         await Assert.That(mutants[1].GetProperty("statusReason").GetString())
             .IsEqualTo("Unjudged: the run stopped before this mutant was tested");
@@ -37,15 +36,11 @@ public sealed class RunStateReportFacts
             .IsEqualTo("Unjudged: the run stopped while this mutant was being tested");
         await Assert.That(mutants[3].GetProperty("statusReason").GetString())
             .IsEqualTo(
-                "Unjudged: the tests timed out while the machine was too slow to trust the timeout (an unmutated control run took 9000 ms against a 4000 ms budget)"
+                "Unjudged: the tests timed out while the machine was too slow to trust the timeout (an unmutated control run did not finish within 300000 ms)"
             );
-        await Assert.That(mutants[4].GetProperty("statusReason").GetString())
-            .IsEqualTo(
-                "Unjudged: the tests timed out while the machine was too slow to trust the timeout (an unmutated control run did not finish against a 4000 ms budget)"
-            );
-        await AssertRunAsync(report.GetProperty("run"), "interrupted", unjudged: 4, notRun: 1, interrupted: 1, contended: 2);
-        await AssertRunAsync(timings.GetProperty("run"), "interrupted", unjudged: 4, notRun: 1, interrupted: 1, contended: 2);
-        await Assert.That(timings.GetProperty("counters").GetProperty("byStatus").GetProperty("Pending").GetInt32()).IsEqualTo(4);
+        await AssertRunAsync(report.GetProperty("run"), "interrupted", unjudged: 3, notRun: 1, interrupted: 1, contended: 1);
+        await AssertRunAsync(timings.GetProperty("run"), "interrupted", unjudged: 3, notRun: 1, interrupted: 1, contended: 1);
+        await Assert.That(timings.GetProperty("counters").GetProperty("byStatus").GetProperty("Pending").GetInt32()).IsEqualTo(3);
         await Assert.That(timings.GetProperty("counters").GetProperty("score").GetDouble()).IsEqualTo(1.0);
     }
 
