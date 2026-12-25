@@ -108,7 +108,7 @@ public sealed partial class IgnoredInputsFacts
     /// <param name="root">作業木の root</param>
     /// <param name="arguments">git の引数</param>
     /// <returns>実行の完了</returns>
-    private static async Task GitAsync(string root, params string[] arguments)
+    internal static async Task GitAsync(string root, params string[] arguments)
     {
         var start = GitLocator.StartInfo(root);
         foreach (var argument in arguments)

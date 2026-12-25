@@ -11,7 +11,7 @@ namespace Mutation.Tests;
 
 /// <summary>binlog の event からの、compile と評価の対応の検査</summary>
 [NotInParallel]
-public sealed class BinlogCompilationsFacts
+public sealed partial class BinlogCompilationsFacts
 {
     /// <summary>対象 project の node</summary>
     private const int SutNode = 1;
@@ -162,6 +162,9 @@ public sealed class BinlogCompilationsFacts
             source.Dispatch(new TaskCommandLineEventArgs(commandLine, "Csc", MessageImportance.High) { BuildEventContext = Context(node, targetId, 1) });
         }
 
+        /// <summary>手組みの event 一件の記録</summary>
+        public void Dispatch(BuildEventArgs args) => source.Dispatch(args);
+
         /// <summary>記録の終了と読み取り</summary>
         /// <param name="succeeded">build の終わりの成否。不在なら終わりを記録しない</param>
         public Result<RecordedBuild, PipelineFailure> Read(bool? succeeded)
@@ -178,7 +181,7 @@ public sealed class BinlogCompilationsFacts
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
         /// <summary>node ごとに異なる評価を、同じ project context 番号で build する文脈</summary>
-        private static BuildEventContext Context(int node, int target, int task) => new(0, node, node, 1, 1, target, task);
+        public static BuildEventContext Context(int node, int target, int task) => new(0, node, node, 1, 1, target, task);
     }
 
     /// <summary>名前だけを持つ評価の item</summary>

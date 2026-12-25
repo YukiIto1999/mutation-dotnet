@@ -5,7 +5,7 @@ using TUnit.Core;
 namespace Mutation.Tests;
 
 /// <summary>編集した文書を compiler の検査器に任せられる条件の検査</summary>
-public sealed class CompilerSitesFacts
+public sealed partial class CompilerSitesFacts
 {
     /// <summary>対象の project の directory</summary>
     private static readonly string Directory = Path.Combine(Path.GetTempPath(), "site-fixture");

@@ -42,6 +42,12 @@ public sealed partial class CompilationFingerprintFacts
                 ["worker-runtimeconfig"] = Path.Combine(root, "worker", "Mutation.Worker.runtimeconfig.json"),
                 ["worker-deps"] = Path.Combine(root, "worker", "Mutation.Worker.deps.json"),
                 ["worker-dependency"] = Path.Combine(root, "worker", "Dependency.dll"),
+                ["project"] = Path.Combine(root, "src", "Target.csproj"),
+                ["test-project"] = Path.Combine(root, "tests", "Tests.csproj"),
+                ["test-source"] = Path.Combine(root, "tests", "Checks.cs"),
+                ["upstream-project"] = Path.Combine(root, "lib", "Lib.csproj"),
+                ["upstream-source"] = Path.Combine(root, "lib", "Lib.cs"),
+                ["upstream-config"] = Path.Combine(root, "lib", ".globalconfig"),
             };
             ownedDirectory = outputInsideTests
                 ? Path.Combine(root, "tests", "bin", "engine-output")
@@ -59,14 +65,26 @@ public sealed partial class CompilationFingerprintFacts
             string? extraArgument = null,
             ChangedLines? changes = null,
             string selection = "",
-            string? outputDirectory = null
+            string? outputDirectory = null,
+            TargetGraph? checkpointGraph = null
         )
         {
             var worker = new WorkerHost(inputs["worker-host"], inputs["worker-assembly"]);
             return CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker) is { } run
-                ? CompilationFingerprint.Compute(run, Invocation(extraArgument), inputs["test-assembly"], changes, selection)
+                ? CompilationFingerprint.Compute(run, Invocation(extraArgument), inputs["test-assembly"], changes, selection, checkpointGraph)
                 : null;
         }
+
+        /// <summary>対象とテストと上流の project 一つの入力を持つ、再開の照合の graph</summary>
+        /// <param name="unbuilt">compile の記録の無い参照先を持たせるか</param>
+        /// <returns>この環境の file を指す graph</returns>
+        public TargetGraph Graph(bool unbuilt = false) =>
+            new(
+                new ProjectInputs(inputs["project"], [inputs["source"], inputs["other-source"]], [inputs["reference"]]),
+                new ProjectInputs(inputs["test-project"], [inputs["test-source"]], []),
+                [new ProjectInputs(inputs["upstream-project"], [inputs["upstream-source"]], [inputs["upstream-config"]])],
+                unbuilt ? [Path.Combine(root, "native", "Native.vcxproj")] : []
+            );
 
         /// <summary>入力の file の内容の変更。worker-added-file は worker assembly の directory への file の追加</summary>
         public void Change(string input)
