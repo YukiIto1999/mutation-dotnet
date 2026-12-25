@@ -20,7 +20,7 @@ build の前に、変異を一件も作らないと決まる対象を外す。
 外した対象は、build も生成も検査もしない `PreparedTarget`（`Unbuilt` を持つ）になり、`TargetRun` が変異の無い `TargetResult` を作る。
 保存した判定は読みも書きもしないので、次に build する走行の `--with-baseline` に前回の判定が残る。
 外した対象の `run.selection` は、対象とテストの project の評価した `Compile` item だけの `TargetGraph` から `ChangeImpact` で作る。
-`RunStateReport.cs` は外した対象を `run.unbuiltTargets` に理由とともに書き、console 要約は「build せず」と理由を出す。
+`RunStateReport.cs` は外した対象を `run.emptyTargets` に理由とともに `built: false` で書き、console 要約は「build せず」と理由を出す。
 残した対象だけを build の入口に渡し、全対象を外したときは build しない。
 振る舞いは `tests/Mutation.Tests/mutating/BuildScopeFacts.cs`、`MutationSourceFacts.cs`、`tests/e2e/medium/solution/verify-solution.sh` が固定する。
 
@@ -373,6 +373,9 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 `mutation-report.json` と `timings.json` は、走行が全変異の判定を確定したかを `RunStateReport.cs` が組み立てる `run` に書く。
 `state` は `MutationRunResult.State` で、全件が確定していれば `completed`、取り消しで止まっていれば `interrupted`、取り消し以外の失敗で判定に至らなかった対象があれば `failed`、競合で判定できなかった変異か test runner の失敗で判定できなかった変異が残れば `unjudged` である(この順に優先する)。
 判定に至らなかった対象は `run.failedTargets`(取り消しで止まった対象は `run.interruptedTargets`)に名前を残し、変異の未判定がなくても `complete` は偽である。
+`run.failureReasons` は対象の名前ごとに、`PipelineFailure` の種類の名前と詳細を `<種類>: <詳細>` で持つ。
+変異を一件も持たない対象は、`TargetResult.Empty` が決める `EmptyReason` の名前とともに `run.emptyTargets` に書き、console 要約は「変異なし」か「build せず」と理由を出す。
+0 件は検出の成功を示さないので、build した対象にも理由のない 0 件を残さない。
 判定を確定できなかった変異は `MutantVerdict.Unjudged` で表し、報告の status は `Pending`、`statusReason` に理由を書く。
 検出にも未検出にも数えないので score の母数に入らず、`changed-lines` の判定は、未検出がなく未判定が残るときに合格と言わず失敗として返す。
 形式は `tests/Mutation.Tests/verifying/RunStateReportFacts.cs` が固定する。

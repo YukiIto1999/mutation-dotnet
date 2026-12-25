@@ -91,8 +91,8 @@ dotnet "$cli" run --solution "$fixture/Sample.slnx" --since "$base" --changed-li
   > "$output.scoped.log" 2>&1 || { tail -n 30 "$output.scoped.log"; exit 1; }
 scoped="$output/scoped/reports/mutation-report.json"
 jq -e '(.files | keys | map(split("/")[-1])) == ["Arith.cs"] and ([.files[].mutants[]] | length > 0)
-  and ([.run.unbuiltTargets[] | select(.target | startswith("Words"))] | length > 0 and all(.reason == "no-changed-source"))
-  and ([.run.unbuiltTargets[] | select(.target | startswith("Arith"))] | length == 0)' "$scoped" >/dev/null
+  and ([.run.emptyTargets[] | select(.target | startswith("Words"))] | length > 0 and all(.reason == "no-changed-source" and (.built | not)))
+  and ([.run.emptyTargets[] | select(.target | startswith("Arith"))] | length == 0)' "$scoped" >/dev/null
 grep -q '^Words.* build せず  no-changed-source' "$output.scoped.log"
 replayed="$output/scoped.build.txt"
 dotnet msbuild "$output/scoped/work/build.binlog" -noconlog "-flp:logfile=$replayed;verbosity=diagnostic" > /dev/null
@@ -109,6 +109,6 @@ dotnet "$cli" run --solution "$fixture/Sample.slnx" --since "$shared_base" --cha
   > "$output.shared.log" 2>&1 || { tail -n 30 "$output.shared.log"; exit 1; }
 shared="$output/shared/reports/mutation-report.json"
 jq -e '([.files[].mutants[]] | length) == 0 and .run.state == "completed"
-  and ([.run.unbuiltTargets[].reason] | length > 0 and all(. == "no-changed-source"))' "$shared" >/dev/null
+  and ([.run.emptyTargets[].reason] | length > 0 and all(. == "no-changed-source"))' "$shared" >/dev/null
 [[ ! -e "$output/shared/work/build.binlog" ]]
 echo 'ok: a shared-input-only --changed-lines run built nothing and ended with no mutants'

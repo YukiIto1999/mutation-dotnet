@@ -79,7 +79,8 @@ public class Suite {
 CS
 roster_run "$out/explicit" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
 [[ $rc == 1 ]]
-jq -e '.run.state=="failed" and .run.failureReasons=={"Frameworks.Target":"NoTestsFound"}' "$out/explicit/reports/mutation-report.json" >/dev/null
+jq -e '.run.state=="failed" and (.run.failureReasons | keys)==["Frameworks.Target"]
+  and (.run.failureReasons["Frameworks.Target"] | test("^NoTestsFound: .*Frameworks\\.Tunit\\.Tests\\.dll$"))' "$out/explicit/reports/mutation-report.json" >/dev/null
 echo 'ok: a suite of explicit tests alone has no tests to run'
 
 export ROSTER_TRACE="$root/trace-mixed"

@@ -48,7 +48,8 @@ README の制約事項に加えて、source から確かめられるものを置
   テストが読む `AppContext` の `TRUSTED_PLATFORM_ASSEMBLIES`、`APP_CONTEXT_DEPS_FILES`、`APP_CONTEXT_BASE_DIRECTORY` は、読み込みの前にテストの配置を指す値へ書き換える。
   ただし対象 DLL の path は、テストの出力ではなくその走行が読み込む DLL の置き場を指す。
   起動引数は `Mutation/infrastructure/workers/WorkerProcessStart.cs` で決める。
-- 変異を一件も生成しなかった対象でも、baseline のテストを全件実行する。
+- 判定する変異を一件も生成しなかった対象では、baseline のテストを実行しない。
+  テストが元の状態で成功することも確かめないので、その対象のテストの失敗は報告に現れない。
   所在は `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` の `MutateAndTestAsync` である。
 
 ## テストの実行
@@ -190,6 +191,6 @@ README の制約事項に加えて、source から確かめられるものを置
   対象かテストの project の置き場かその祖先に置いた慣例の名前と拡張子の build 設定（`Directory.Build.props` など）だけを `config-changed` とし、それ以外の build 入力の変更は `unknown-input` になる。
 - build から外した対象は判定の保存を読みも書きもしないので、前回の `--with-baseline` の判定は次に build する走行まで残る。
   `--checkpoint` の入力の照合には、外した理由と変わった file の並びを対象の同一性として使う。
-- 外さなかった対象では、候補が空でも、build と baseline のテストは全件実行する。
+- 外さなかった対象では、候補が空でも build は実行する。baseline のテストは、判定する変異が無ければ実行しない。
 - 分類の結果は、報告の `run.selection` と console 要約に残る。
   `changed-lines` が出力する未分析の記述は、報告の `run.selection[].unanalysed` を読むので、この項を持たない前の版の報告では出力しない。

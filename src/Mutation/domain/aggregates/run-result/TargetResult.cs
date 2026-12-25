@@ -35,6 +35,32 @@ public sealed record TargetResult(
     /// <summary>build の前に変異を一件も作らないと決まり、build しなかった理由。build した対象では不在</summary>
     public UnbuiltReason? Unbuilt { get; init; }
 
+    /// <summary>変異を一件も持たない理由。変異があれば不在。束ねた suite は一つの走行の選択を共有するので、先頭の suite の理由</summary>
+    public EmptyReason? Empty
+    {
+        get
+        {
+            if (Mutants.Count > 0)
+            {
+                return null;
+            }
+            if (Suites.Count > 0)
+            {
+                return Suites[0].Empty;
+            }
+            if (Unbuilt is { } unbuilt)
+            {
+                return new EmptyReason.NotBuilt(unbuilt);
+            }
+            return Selection?.Scope switch
+            {
+                SelectionScope.NoImpact => new EmptyReason.NoImpact(),
+                SelectionScope.ExplicitSubset => new EmptyReason.NoMutantOnChangedLines(),
+                SelectionScope.FullProduction or null => new EmptyReason.NoMutableCode(),
+            };
+        }
+    }
+
     /// <summary>同じ対象の compile を検査した suite ごとの判定。単独の結果では空</summary>
     public IReadOnlyList<TargetResult> Suites { get; init; } = [];
 

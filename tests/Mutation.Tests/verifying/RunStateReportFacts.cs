@@ -128,6 +128,49 @@ public sealed class RunStateReportFacts
 
         await Assert.That(timings.GetProperty("targets").EnumerateArray().Last().GetProperty("reason").GetString())
             .IsEqualTo("BuildFailed");
+        await Assert.That(report.GetProperty("run").GetProperty("failureReasons").GetProperty("Broken").GetString())
+            .IsEqualTo("BuildFailed: error CS0001");
+    }
+
+    /// <summary>変異が一件も無い対象が、build の有無と 0 件の理由とともに run に残り、変異のある対象は載らないこと</summary>
+    [Test]
+    public async Task Targets_without_mutants_are_reported_with_the_reason_they_are_empty()
+    {
+        TargetResult Empty(string name, SelectionScope? scope, UnbuiltReason? unbuilt = null) =>
+            Target([]) with
+            {
+                Name = name,
+                Selection = scope is null ? null : new CandidateSelection(scope, [], []),
+                Unbuilt = unbuilt,
+            };
+        TargetResult[] targets =
+        [
+            Target([new MutantVerdict.Killed("Calc.Add")]),
+            Empty("Constants", null),
+            Empty("Whole", new SelectionScope.FullProduction()),
+            Empty("Untouched", new SelectionScope.NoImpact()),
+            Empty("Comment", new SelectionScope.ExplicitSubset()),
+            Empty("Skipped", new SelectionScope.ExplicitSubset(), new UnbuiltReason.NoChangedSource()),
+            Target([]) with { Name = "Grouped", Suites = [Empty("Grouped (A)", new SelectionScope.ExplicitSubset())] },
+        ];
+
+        var (report, _) = await WriteAsync(
+            new MutationRunResult([.. targets.Select(target => new TargetOutcome.Completed(target))], new PhaseTimings(0, 0, 0, 0, 0, 0))
+        );
+
+        await Assert.That(
+                report.GetProperty("run").GetProperty("emptyTargets").EnumerateArray()
+                    .Select(entry => $"{entry.GetProperty("target")} {entry.GetProperty("reason")} {entry.GetProperty("built")}")
+                    .ToArray()
+            )
+            .IsEquivalentTo([
+                "Constants no-mutable-code True",
+                "Whole no-mutable-code True",
+                "Untouched no-impact True",
+                "Comment no-mutant-on-changed-lines True",
+                "Skipped no-changed-source False",
+                "Grouped no-mutant-on-changed-lines True",
+            ]);
     }
 
     /// <summary>run の記録が、状態と未判定の内訳を持つこと</summary>

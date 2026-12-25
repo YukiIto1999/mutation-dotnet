@@ -76,9 +76,9 @@ public static class ConsoleSummary
     private static string Describe(TargetOutcome outcome) =>
         outcome switch
         {
-            TargetOutcome.Completed { Result.Unbuilt: { } unbuilt } completed => string.Create(
+            TargetOutcome.Completed { Result.Empty: { } empty } completed => string.Create(
                 CultureInfo.InvariantCulture,
-                $"{completed.Result.Name,-40} build せず  {Unbuilt(unbuilt)}"
+                $"{completed.Result.Name,-40} {(completed.Result.Unbuilt is null ? "変異なし" : "build せず")}  {empty.Name}: {Empty(empty)}"
             ),
             TargetOutcome.Completed completed => string.Create(
                 CultureInfo.InvariantCulture,
@@ -90,14 +90,17 @@ public static class ConsoleSummary
             ),
         };
 
-    /// <summary>build の前に変異を一件も作らないと決まった理由の説明</summary>
-    private static string Unbuilt(UnbuiltReason reason) =>
+    /// <summary>対象が変異を一件も持たない理由の説明</summary>
+    private static string Empty(EmptyReason reason) =>
         reason switch
         {
-            UnbuiltReason.NoChangedSource =>
-                $"{reason.Name}: 変更行の部分集合で、対象の Compile item にも置き場の下の .cs にも変更がない",
-            UnbuiltReason.OutsideMutateScope =>
-                $"{reason.Name}: 対象の Compile item がどれも --mutate の範囲に入らない",
+            EmptyReason.NotBuilt { Reason: UnbuiltReason.NoChangedSource } =>
+                "変更行の部分集合で、対象の Compile item にも置き場の下の .cs にも変更がない",
+            EmptyReason.NotBuilt { Reason: UnbuiltReason.OutsideMutateScope } =>
+                "対象の Compile item がどれも --mutate の範囲に入らない",
+            EmptyReason.NoImpact => "基点からの変更が対象の入力に届かない",
+            EmptyReason.NoMutantOnChangedLines => "変異できる箇所が変更行に重ならない",
+            EmptyReason.NoMutableCode => "指定した範囲に変異できる箇所がない",
         };
 
     /// <summary>`--since` の実行で、対象の変異候補を選んだ範囲と理由の一行</summary>
