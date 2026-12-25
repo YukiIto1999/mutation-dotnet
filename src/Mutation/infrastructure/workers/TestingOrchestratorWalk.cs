@@ -31,12 +31,14 @@ public sealed partial class TestingOrchestrator
             return;
         }
 
+        var reasons = new ConcurrentDictionary<MutantId, string>();
         var walks = Partition(plans, walkers).Select(group =>
         {
             var ledger = new WalkLedger(group, basis.Units);
-            return (Ledger: ledger, Walker: new CertifiedWalk(launch, basis, ledger, deadlines, (plan, decision) => Settle(plan, decision, ledger, isolated, tally)));
+            return (Ledger: ledger, Walker: new CertifiedWalk(launch, basis, ledger, deadlines,
+                (plan, decision) => Settle(plan, decision, ledger, isolated, tally, reasons)));
         }).ToArray();
-        var finished = await Task.WhenAll(walks.Select(walk => Task.Run(() => walk.Walker.RunAsync(cancellation), CancellationToken.None)))
+        var obstacles = await Task.WhenAll(walks.Select(walk => Task.Run(() => walk.Walker.RunAsync(cancellation), CancellationToken.None)))
             .ConfigureAwait(false);
         for (var w = 0; w < walks.Length; w++)
         {
@@ -50,10 +52,22 @@ public sealed partial class TestingOrchestrator
             {
                 tally.AbandonAll(ledger.Undecided());
             }
-            else if (!finished[w] || ledger.Undecided().Count > 0)
+            else if (obstacles[w] is { } obstacle)
             {
-                Isolate(ledger.Undecided(), isolated);
+                var unwalked = new WalkDecision.Isolate($"the serial walk stopped: {obstacle}");
+                foreach (var plan in ledger.Undecided())
+                {
+                    Settle(plan, unwalked, ledger, isolated, tally, reasons);
+                }
             }
+        }
+
+        if (!reasons.IsEmpty)
+        {
+            progress(new RunProgress.WalkIsolated(
+                [.. reasons.Values.GroupBy(reason => reason, StringComparer.Ordinal)
+                    .Select(group => (Reason: group.Key, Count: group.Count()))
+                    .OrderByDescending(entry => entry.Count).ThenBy(entry => entry.Reason, StringComparer.Ordinal)]));
         }
     }
 
@@ -75,8 +89,10 @@ public sealed partial class TestingOrchestrator
     /// <summary>計画の重さとして数える被覆テストの数</summary>
     private static int Load(MutantPlan plan) => ((MutantExecution.Certified)plan.Execution).Observers.Count;
 
-    /// <summary>決まった扱いの記録。証明できない変異は新規 process での検査に回す</summary>
-    private static void Settle(MutantPlan plan, WalkDecision decision, WalkLedger ledger, ConcurrentQueue<MutantPlan> isolated, RunTally tally)
+    /// <summary>決まった扱いの記録。証明できない変異は、確定していた判定を取り下げて新規 process での検査に回す</summary>
+    private static void Settle(
+        MutantPlan plan, WalkDecision decision, WalkLedger ledger, ConcurrentQueue<MutantPlan> isolated, RunTally tally,
+        ConcurrentDictionary<MutantId, string> reasons)
     {
         var (elapsed, executed) = ledger.Effort(plan.MutantId);
         switch (decision)
@@ -87,7 +103,9 @@ public sealed partial class TestingOrchestrator
             case WalkDecision.Survived:
                 tally.Record(plan, new MutantVerdict.Survived(), executed, elapsed, isolated: false, null);
                 break;
-            case WalkDecision.Isolate:
+            case WalkDecision.Isolate unproven:
+                tally.Withdraw(plan);
+                reasons[plan.MutantId] = unproven.Reason;
                 isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
                 break;
             case WalkDecision.Pending:

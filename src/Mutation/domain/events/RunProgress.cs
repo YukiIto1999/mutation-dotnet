@@ -79,6 +79,10 @@ public abstract record RunProgress
     /// <param name="Lanes">同時に走らせる lane 数</param>
     public sealed record ExecutionStarted(int SharedCount, int IsolatedCount, int Lanes) : RunProgress;
 
+    /// <summary>証明付き共有実行が終わり、証明できない変異を新規 process での検査に回した</summary>
+    /// <param name="Reasons">証明できなかった理由ごとの件数。多い順</param>
+    public sealed record WalkIsolated(IReadOnlyList<(string Reason, int Count)> Reasons) : RunProgress;
+
     /// <summary>単体の source で判定する候補の振り分けが決まり、差し替えでの判定が終わった</summary>
     /// <param name="Candidates">候補の件数</param>
     /// <param name="Rejected">compiler の検査器が拒否し、compile error と確定した件数</param>

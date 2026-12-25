@@ -209,9 +209,12 @@ VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の�
 `domain/services/MutantSchedulerWalk.cs` は、二つの対照のどちらでも通らなかった変異を走らせずに `NoCoverage` とする。到達が食い違う変異、static 文脈・static 初期化中・単位の外で到達した変異、単位の外を共有するテストが通る変異は全名簿の隔離にする。残りは `MutantExecution.Certified` で、被覆テストを単位の順に並べる。検出行列にはこの実行形を使わない。
 `infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合し、変われば事前状態を揃えられないので、その位置の変異を隔離に回す。
 変わらなければ変異ごとに `step` で被覆する単位を走らせ、単位のテストの失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、被覆する全ての単位で成功すれば生存とする。
-戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。不活性の単位が失敗すれば順をたどれないので、未決の変異を全て隔離に回す。判定の規則は `WalkLedger.cs` にある。
+戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直して同じ位置まで不活性でたどり直す。判定の規則は `WalkLedger.cs` にある。
+指紋に見えない状態は、不活性の実行の失敗で確かめる。変異を走らせた worker で後の位置の不活性の単位が失敗すれば、その worker での成功に基づく生存と途中の扱いを取り下げて隔離に回し、新しい worker で同じ位置から続ける。確定済みの判定は `RunTally.Withdraw` が消し、保存の追記にも未判定を重ねる。
+検出のあった位置では、変異を全て走らせた後に単位を不活性でもう一度走らせる。成功すれば検出は直前と直後の成功に挟まれるので確定し、後の失敗でも取り下げない。失敗すれば、その位置で走らせた変異を全て隔離に回す。
+変異を走らせていない worker で不活性の単位が失敗すれば順をたどれないので、未決の変異を全て隔離に回す。隔離に回した理由と件数は `RunProgress.WalkIsolated` で進行表示に出る。
 `--strict-concurrency N` で 2 以上を指定したときだけ、計画を被覆テストの数で均した N 組に分け、組ごとの worker が全ての単位をたどる (`TestingOrchestratorWalk.cs`)。新規 process の検査も N lane になる。
-状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
+状態の指紋は worker の `walking/` にある。テスト assembly の directory から読み込んだ assembly と変異 assembly の全 static field (generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型) から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
 テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。変異 assembly が使い得る library の null の static field が値を得た変化は、初期化とみなして照合の基準に取り込む。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 

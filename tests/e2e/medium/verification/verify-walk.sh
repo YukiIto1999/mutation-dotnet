@@ -50,6 +50,15 @@ public static class Words
     public static bool HasDigit(string text) => Digits.IsMatch(text);
     public static int Half(int x) => x / 2;
 }
+
+public static class Relay
+{
+    public static int Generic(int x) => x + 1;
+    public static int Nested(int x) => x + 1;
+    public static int Thread(int x) => x + 1;
+    public static int File(int x) => x + 1;
+    public static int Once(int x) => x + 1;
+}
 CS
 cat >Oracle.Target.Tests/Tests.cs <<'CS'
 using Pollution.Target;
@@ -57,9 +66,18 @@ using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
 
+[assembly: TestCollectionOrderer("ByCollection", "Oracle.Target.Tests")]
+
 public sealed class ByName : ITestCaseOrderer
 {
     public IEnumerable<T> OrderTestCases<T>(IEnumerable<T> tests) where T : ITestCase => tests.OrderBy(t => t.TestMethod.Method.Name);
+}
+
+// 指紋に見えない file を使う class を、純粋な関数の class より先に走らせる
+public sealed class ByCollection : ITestCollectionOrderer
+{
+    public IEnumerable<ITestCollection> OrderTestCollections(IEnumerable<ITestCollection> collections) =>
+        collections.OrderBy(c => c.DisplayName, StringComparer.Ordinal);
 }
 
 // A が Left の結果を保存し、B がそれを Right と照合する。Left の変異は A しか通らないが、B が検出する
@@ -69,6 +87,57 @@ public class C
     static int saved; static bool ready;
     [Fact] public void A() { saved = Switches.Left(0); ready = true; }
     [Fact] public void B() { Assert.True(ready); Assert.Equal(Switches.Right(0), saved); }
+}
+
+// 閉じた generic 型の static と thread ごとの値に A が保存し、B が照合する。Relay の変異は A しか通らないが、B が検出する
+public static class Cell<T> { public static int Value; }
+public static class Outer<T> { public static void Save(int value) => Cell<List<T>>.Value = value; }
+
+[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
+public class GenericCell
+{
+    [Fact] public void A() => Cell<string>.Value = Relay.Generic(0);
+    [Fact] public void B() => Assert.Equal(1, Cell<string>.Value);
+}
+
+[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
+public class NestedCell
+{
+    [Fact] public void A() => Outer<int>.Save(Relay.Nested(0));
+    [Fact] public void B() => Assert.Equal(1, Cell<List<int>>.Value);
+}
+
+[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
+public class ThreadCell
+{
+    static readonly ThreadLocal<int> Value = new(trackAllValues: true);
+    [Fact] public void A() => Value.Value = Relay.Thread(0);
+    [Fact] public void B() => Assert.Contains(1, Value.Values);
+}
+
+// 状態の指紋が見ない directory。テストの配備先の一つ上に置く
+public static class Unseen
+{
+    public static string At(string name) => Path.Combine(Path.GetDirectoryName(typeof(Unseen).Assembly.Location)!, "..", name);
+}
+
+// 指紋に見えない file を介して A の書いた値を B が照合する。Relay.File の変異は A しか通らず状態も戻って見えるが、B が検出する
+[TestCaseOrderer("ByName", "Oracle.Target.Tests")]
+public class FileCell
+{
+    static readonly string Saved = Unseen.At("saved.txt");
+    [Fact] public void A() => File.WriteAllText(Saved, Relay.File(0).ToString());
+    [Fact] public void B() => Assert.Equal("1", File.ReadAllText(Saved));
+}
+
+// 指紋に見えない file のために process で一度しか成功しない。Relay.Once の値は照合しないので、その変異は生存する
+public class OncePerProcess
+{
+    [Fact] public void Runs_once()
+    {
+        _ = Relay.Once(0);
+        using var marker = new FileStream(Unseen.At($"marker-{Environment.ProcessId}"), FileMode.CreateNew);
+    }
 }
 
 // 型の初期化で保存した値と直接の呼び出しが一致する。Value の変異は両辺を変えるので生存する
@@ -101,17 +170,22 @@ report="$out/reports/mutation-report.json"
 evidence="$out/reports/$(jq -er .run.evidencePath "$report")"
 jq -e '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"] | sort == ([
     "5|x - 1|Killed", "6|x - 1|Killed", "11|x - 1|Survived", "12|x - 1|Survived", "24|Count -= step|Killed",
-    "29|x / 2|Killed", "30|x >= 0|Survived", "30|x <= 0|Killed", "30|x < 0|Killed", "37|x * 2|Killed"] | sort)' "$report" >/dev/null
+    "29|x / 2|Killed", "30|x >= 0|Survived", "30|x <= 0|Killed", "30|x < 0|Killed", "37|x * 2|Killed",
+    "42|x - 1|Killed", "43|x - 1|Killed", "44|x - 1|Killed",
+    "45|x - 1|Killed", "46|x - 1|Survived"] | sort)' "$report" >/dev/null || { jq -c '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"]' "$report"; exit 1; }
 id() { jq -er --argjson line "$1" --arg replacement "$2" \
     '.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement) | .id | split(":")[-1] | tonumber' "$report"; }
 # 状態を書き換えるテスト (C.A、Counting) と型の初期化の中だけが通る変異は新規 process で全件を検査し、純粋な関数の変異は常駐 worker の一件ずつの実行で確定する
 # 正規表現を使うテスト (WordFacts) の変異も常駐 worker で確定する
+# 指紋に見えない状態を通す変異は、常駐 worker での扱いを後の不活性の実行の失敗で取り下げ、新規 process で検査し直す
 jq -se --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
-    --argjson twice "$(id 29 'x / 2')" --argjson positive "$(id 30 'x >= 0')" --argjson half "$(id 37 'x * 2')" '
+    --argjson twice "$(id 29 'x / 2')" --argjson positive "$(id 30 'x >= 0')" --argjson half "$(id 37 'x * 2')" \
+    --argjson file "$(id 45 'x - 1')" --argjson once "$(id 46 'x - 1')" '
     [.[] | .request | select(.cmd == "run") | .mutantId] as $isolated
     | [.[] | .request | select(.cmd == "step" and .mutantId >= 0) | .mutantId] as $stepped
     | ($isolated | index($left) and index($value) and index($counter))
       and ($stepped | index($twice) and index($positive) and index($half))
       and ($isolated | index($twice) == null and index($positive) == null and index($half) == null)
-      and ($stepped | index($left) == null)' "$evidence"/*/*.jsonl >/dev/null
+      and ($stepped | index($left) == null)
+      and ([$file, $once] | all(. as $refuted | ($stepped | index($refuted)) and ($isolated | index($refuted))))' "$evidence"/*/*.jsonl >/dev/null
 echo "PASS strict certified walk isolates state-sharing tests and settles the rest in one worker"

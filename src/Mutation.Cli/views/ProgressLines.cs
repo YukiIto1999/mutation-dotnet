@@ -45,6 +45,9 @@ public static class ProgressLines
                 $"{rechecked.Rechecked} 件を逆順の全名簿で判定し直し、揺れた {rechecked.Unstable} 件を未判定にした",
             RunProgress.ExecutionStarted started =>
                 $"共有ホスト {started.SharedCount} 件 / 隔離 process {started.IsolatedCount} 件を {started.Lanes} lane で実行",
+            RunProgress.WalkIsolated walk =>
+                $"直列の順で判定を証明できず、新規 process で検査する変異 {walk.Reasons.Sum(entry => entry.Count)} 件"
+                    + string.Concat(walk.Reasons.Select(entry => $"\n理由 ({entry.Count} 件): {entry.Reason}")),
             RunProgress.SourceRouted routed =>
                 $"単体の source の候補 {routed.Candidates} 件: 検査器の拒否 {routed.Rejected} 件、差し替え {routed.Swapped} 件、"
                     + $"増分 build {routed.Rebuilt.Sum(rebuilt => rebuilt.Count)} 件"

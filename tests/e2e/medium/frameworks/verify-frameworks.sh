@@ -10,7 +10,7 @@ mkdir -p "$output_root"
 
 # 証明付き共有実行を確かめる走行の回数の上限
 # 機が混んで直列の対照や walk の一歩が期限を超えると、製品は証明をあきらめて変異を新規 process に回す (判定は同じ)
-# その回り道は報告に理由を残さないので、どの回でも回るときだけ失敗にする。状態の変化のように決まって回る原因は全ての回で回る
+# その回り道だけを見分けられないので、どの回でも回るときだけ失敗にし、回るたびに製品の挙げた理由を出す。状態の変化のように決まって回る原因は全ての回で回る
 walk_attempts=3
 
 declare -A counts
@@ -28,6 +28,7 @@ for framework in Nunit Mstest Tunit Xunit; do
     isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
     [ "$isolated" != 0 ] || break
     echo "$framework の実行した変異のうち $isolated 件が証明付き共有実行で判定されていない ($attempt/$walk_attempts 回目)"
+    grep -E '^(理由 \(|直列の対照を使えず)' "$output_root/$framework.log" || true
   done
   counts[$framework]=$(jq -c '{m:.counters.mutants,k:(.counters.byStatus.Killed//0),s:(.counters.byStatus.Survived//0),n:(.counters.byStatus.NoCoverage//0),c:(.counters.byStatus.CompileError//0)}' "$out/reports/timings.json")
   echo "$framework: ${counts[$framework]}"

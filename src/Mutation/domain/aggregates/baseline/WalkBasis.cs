@@ -16,4 +16,10 @@ public sealed record WalkBasis(
     TestRoster Roster,
     IReadOnlyList<TestCaseInfo> Tests,
     IReadOnlySet<TestIndex> SharedFixture
-);
+)
+{
+    /// <summary>単位のテストの、対照の名簿での一意識別子</summary>
+    /// <param name="position">単位の走らせた順の位置</param>
+    /// <returns>単位のテストの並びの識別子</returns>
+    public string[] Ids(int position) => [.. Units[position].Select(Roster.Id)];
+}

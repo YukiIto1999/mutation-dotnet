@@ -21,6 +21,7 @@ namespace Mutation.ScriptedWorker;
 /// crashes.json は run のキーごとのテスト識別子の列で、要求したテストがそれを全て含めば応答せずに process を終える。空の列なら常に終える。テストが test host ごと落とす異常終了を再現する台本
 /// exit の指示も journal.log に書く
 /// step のキーは step:{変異の連番}:{識別子} で、不活性の step の連番は -1。台本にない不活性の step は状態を変えない成功、台本にない変異の step は失敗
+/// 後ろに |after:{変異の連番} を付けたキーは、同じ process がその変異の step を先に受けたときに優先する
 /// </remarks>
 internal sealed partial class ScriptedBehavior
 {
