@@ -98,6 +98,11 @@ public sealed class Tally
     static Tally Enlist(Tally tally) { Vendor.Registry.Items.Add(tally); return tally; }
     public static int Next(int step) => Shared.count += step;
 }
+
+public static class Locks
+{
+    public static int Held(int x) => x + 1;
+}
 CS
 cat >Oracle.Target.Tests/Tests.cs <<'CS'
 using Pollution.Target;
@@ -227,8 +232,23 @@ public class TallyFacts
 {
     [Fact] public void Advances() => Assert.True(Tally.Next(1) > 0);
 }
+
+// 一時 directory の権限を戻す前に変異が失敗させる。残された directory は読めないが、走行を中断させず、走行の後に残らない
+public class LockFacts
+{
+    [Fact] public void Unlocks()
+    {
+        var held = Directory.CreateTempSubdirectory("held-");
+        File.WriteAllText(Path.Combine(held.FullName, "entry"), "");
+        held.UnixFileMode = UnixFileMode.None;
+        Assert.Equal(1, Locks.Held(0));
+        held.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        held.Delete(recursive: true);
+    }
+}
 CS
-dotnet "$cli" run --project Oracle.Target/Oracle.Target.csproj --test-project Oracle.Target.Tests/Oracle.Target.Tests.csproj \
+mkdir "$root/tmp"
+TMPDIR="$root/tmp" dotnet "$cli" run --project Oracle.Target/Oracle.Target.csproj --test-project Oracle.Target.Tests/Oracle.Target.Tests.csproj \
     --mode strict --operators BinaryOperatorMutator,AssignmentMutator --evidence --output "$out" >"$root/run.log" 2>&1 || { cat "$root/run.log"; exit 1; }
 report="$out/reports/mutation-report.json"
 evidence="$out/reports/$(jq -er .run.evidencePath "$report")"
@@ -237,12 +257,13 @@ jq -e '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)
     "29|x / 2|Killed", "30|x >= 0|Survived", "30|x <= 0|Killed", "30|x < 0|Killed", "37|x * 2|Killed",
     "42|x - 1|Killed", "43|x - 1|Killed", "44|x - 1|Killed",
     "45|x - 1|Killed", "46|x - 1|Survived", "47|x - 1|Killed", "48|x - 1|Killed",
-    "53|Vendor.Pool.Rent(x) - 1|Killed", "54|Vendor.Pool.Rent(x) - 1|Survived", "55|x - 1|Killed", "63|Shared.count -= step|Killed"] | sort)' "$report" >/dev/null || { jq -c '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"]' "$report"; exit 1; }
+    "53|Vendor.Pool.Rent(x) - 1|Killed", "54|Vendor.Pool.Rent(x) - 1|Survived", "55|x - 1|Killed", "63|Shared.count -= step|Killed",
+    "68|x - 1|Killed"] | sort)' "$report" >/dev/null || { jq -c '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"]' "$report"; exit 1; }
 id() { jq -er --argjson line "$1" --arg replacement "$2" \
     '.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement) | .id | split(":")[-1] | tonumber' "$report"; }
 # 状態を書き換えるテスト (C.A、Counting) と型の初期化の中だけが通る変異は新規 process で全件を検査し、純粋な関数の変異は常駐 worker の一件ずつの実行で確定する
 # 正規表現を使うテスト (WordFacts) の変異も常駐 worker で確定する
-# fixture を介して検出する変異も、fixture を共有するテストの単位で確定する
+# fixture を介して検出する変異も、fixture を共有するテストの単位で確定する。読めない一時 directory を残した検出も、事前状態が揃っていたので確定する
 # library の状態だけが変わるテストの変異は、常駐 worker で走らせてから新規 process で確かめ、検出なら失敗した単位の一件だけを走らせる。library が抱える対象の object を変えるテストの変異は、常駐 worker で走らせない
 # 指紋に見えない状態を通す変異は、常駐 worker での扱いを後の不活性の実行の失敗で取り下げ、新規 process で検査し直す
 jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
@@ -250,16 +271,18 @@ jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --arg
     --argjson file "$(id 45 'x - 1')" --argjson once "$(id 46 'x - 1')" \
     --argjson class_fixture "$(id 47 'x - 1')" --argjson collection_fixture "$(id 48 'x - 1')" \
     --argjson borrowed "$(id 53 'Vendor.Pool.Rent(x) - 1')" --argjson unchecked "$(id 54 'Vendor.Pool.Rent(x) - 1')" \
-    --argjson limit "$(id 55 'x - 1')" --argjson tally "$(id 63 'Shared.count -= step')" '
+    --argjson limit "$(id 55 'x - 1')" --argjson tally "$(id 63 'Shared.count -= step')" \
+    --argjson held "$(id 68 'x - 1')" '
     [inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add)
     | [.[] | .request | select(.cmd == "run") | .mutantId] as $isolated
     | [.[] | .request | select(.cmd == "step" and .mutantId >= 0) | .mutantId] as $stepped
     | ([.[] | select(.request.cmd == "serial-control") | [.request.costsMs != null, .response.kind]] | sort)
         == [[false, "serial-controlled"], [true, "failed"]]
       and ($isolated | index($left) and index($value) and index($counter) and index($tally))
-      and ([$twice, $positive, $half, $class_fixture, $collection_fixture]
+      and ([$twice, $positive, $half, $class_fixture, $collection_fixture, $held]
         | all(. as $settled | ($stepped | index($settled)) and ($isolated | index($settled) == null)))
       and ([$left, $tally] | all(. as $unstepped | ($stepped | index($unstepped)) == null))
       and ([.[] | .request | select(.cmd == "run" and .mutantId == $borrowed) | .testIds | length] == [1])
       and ([$file, $once, $unchecked, $limit, $borrowed] | all(. as $refuted | ($stepped | index($refuted)) and ($isolated | index($refuted))))' "$evidence"/*/*.jsonl >/dev/null
+left=$(find "$root/tmp" -mindepth 1 -maxdepth 1 -name 'mutation-walk-*'); [ -z "$left" ] || { echo "常駐 worker の一時 directory が残った: $left"; exit 1; }
 echo "PASS strict certified walk isolates state-sharing tests and settles the rest in one worker"

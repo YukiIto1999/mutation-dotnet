@@ -1,3 +1,4 @@
+using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Reference;
 using TUnit.Core;
@@ -56,6 +57,35 @@ public sealed class ReferenceWorkspacesSettleFacts
         await Assert.That(workspaces.Settle(layout, mark)?.Stage).IsEqualTo("settle");
     }
 
+    /// <summary>テストが権限を外したまま残した directory があっても、作業領域を写し直せて、最後に作業先ごと消えること</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task A_directory_a_test_locked_does_not_block_a_new_copy_or_the_removal()
+    {
+        using var scratch = new Scratch();
+        var layout = scratch.Layout;
+        Lock(layout);
+        var workspaces = new ReferenceWorkspaces();
+
+        await Assert.That(workspaces.Materialize(layout).IsFailed(out _, out _)).IsFalse();
+        await Assert.That(Directory.Exists(Path.Combine(layout.Workspace, "bin"))).IsFalse();
+
+        Lock(layout);
+        workspaces.Remove(layout);
+        await Assert.That(Directory.Exists(layout.Scratch)).IsFalse();
+    }
+
+    /// <summary>作業領域の中に、file を持ち全ての権限を外した directory を残す</summary>
+    private static void Lock(ReferenceLayout layout)
+    {
+        var locked = Directory.CreateDirectory(Path.Combine(layout.Workspace, "bin", "locked")).FullName;
+        File.WriteAllText(Path.Combine(locked, "entry.bin"), "used");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.None);
+        }
+    }
+
     /// <summary>作業領域だけを持つ一時の配置</summary>
     private sealed class Scratch : IDisposable
     {
@@ -69,6 +99,6 @@ public sealed class ReferenceWorkspacesSettleFacts
 
         public ReferenceLayout Layout { get; }
 
-        public void Dispose() => Directory.Delete(root, recursive: true);
+        public void Dispose() => TestLeftovers.Discard(root);
     }
 }

@@ -71,8 +71,8 @@ internal sealed class SwapLane
     /// <summary>写しを配備済みのテスト出力と同じ内容に戻し、実行の結果を消す</summary>
     public void Restore()
     {
-        Discard(Results);
-        if (Entry(Output) is { } output)
+        TestLeftovers.Discard(Results);
+        if (TestLeftovers.Entry(Output) is { } output)
         {
             Prune(output);
         }
@@ -91,41 +91,6 @@ internal sealed class SwapLane
             }
         }
     }
-
-    /// <summary>種類を問わない、path にあるものの除去。directory の権限が外されていても消し、link は辿らずに link だけを消す</summary>
-    /// <param name="path">消すものの絶対 path。何も無くてもよい</param>
-    public static void Discard(string path)
-    {
-        if (Entry(path) is { } entry)
-        {
-            Discard(entry);
-        }
-    }
-
-    /// <summary>種類を問わない、一つのものの除去</summary>
-    private static void Discard(FileSystemInfo entry)
-    {
-        if (entry is DirectoryInfo { LinkTarget: null } directory)
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                directory.UnixFileMode |= UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-            }
-
-            foreach (var inner in directory.EnumerateFileSystemInfos())
-            {
-                Discard(inner);
-            }
-        }
-
-        entry.Delete();
-    }
-
-    /// <summary>path にあるもの。指す先の無い link も見つける。何も無ければ不在</summary>
-    private static FileSystemInfo? Entry(string path) =>
-        new DirectoryInfo(Path.GetDirectoryName(path)!) is { Exists: true } parent
-            ? parent.EnumerateFileSystemInfos().FirstOrDefault(entry => entry.Name == Path.GetFileName(path))
-            : null;
 
     /// <summary>写していないものと、写したものと種類の違うものの除去。directory は中も調べる</summary>
     /// <param name="entry">写しの directory か、その中のもの</param>
@@ -148,7 +113,7 @@ internal sealed class SwapLane
             case { LinkTarget: null } and FileInfo file when files.ContainsKey(file.FullName):
                 break;
             default:
-                Discard(entry);
+                TestLeftovers.Discard(entry);
                 break;
         }
     }

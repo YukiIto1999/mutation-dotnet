@@ -69,11 +69,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     {
         try
         {
-            if (Directory.Exists(layout.Workspace))
-            {
-                Directory.Delete(layout.Workspace, recursive: true);
-            }
-
+            TestLeftovers.Discard(layout.Workspace);
             foreach (var file in layout.Files)
             {
                 var destination = Path.Combine(layout.Workspace, file);
@@ -148,16 +144,9 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     /// <inheritdoc />
     public void Remove(ReferenceLayout layout)
     {
-        try
+        if (TestLeftovers.TryDiscard(layout.Scratch) is { } reason)
         {
-            if (Directory.Exists(layout.Scratch))
-            {
-                Directory.Delete(layout.Scratch, recursive: true);
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"作業 directory {layout.Scratch} を消せなかった: {error.Message}");
+            Console.Error.WriteLine($"作業 directory {layout.Scratch} を消せなかった: {reason}");
         }
     }
 

@@ -47,14 +47,7 @@ public sealed partial class ReferenceWorkspaces
             var added = entries.Where(entry => entry is FileInfo ? !mark.Files.ContainsKey(entry.FullName) : !mark.Directories.Contains(entry.FullName));
             foreach (var entry in added.Where(entry => Kept(layout, mark, Path.GetDirectoryName(entry.FullName)!)))
             {
-                if (entry is DirectoryInfo directory)
-                {
-                    directory.Delete(recursive: true);
-                }
-                else
-                {
-                    entry.Delete();
-                }
+                TestLeftovers.Discard(entry);
             }
 
             return null;

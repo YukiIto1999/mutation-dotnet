@@ -148,11 +148,9 @@ public static partial class RunCommand
         {
             var status = await ExecuteAsync(request with { ScratchDirectory = owned.FullName }, breakAt, false, null)
                 .ConfigureAwait(false);
-            if (status == 0)
-            {
-                owned.Delete(recursive: true);
-                cleaned = true;
-            }
+
+            // 報告は公開し終えているので、作業先を消せなくても走行の結果は変えない
+            cleaned = status == 0 && TestLeftovers.TryDiscard(owned.FullName) is null;
             return status;
         }
         finally

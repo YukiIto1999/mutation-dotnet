@@ -36,6 +36,9 @@ public sealed class WorkerClientFacts
         client.Dispose();
 
         await Assert.That(File.Exists(fixture.ExitMarker)).IsTrue();
+
+        // 片付けの途中の失敗を伝える呼び手は、同じ worker をもう一度解放することがある
+        client.Dispose();
     }
 
     /// <summary>台本と TMPDIR を置く検査ごとの directory</summary>

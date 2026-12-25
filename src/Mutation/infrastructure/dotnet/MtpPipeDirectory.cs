@@ -1,4 +1,5 @@
 using System.Text;
+using Mutation.Application;
 using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Dotnet;
@@ -50,5 +51,5 @@ internal sealed class MtpPipeDirectory : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => Directory.Delete(path, recursive: true);
+    public void Dispose() => _ = TestLeftovers.TryDiscard(path);
 }

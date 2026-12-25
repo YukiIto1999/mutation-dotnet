@@ -5,6 +5,9 @@ public sealed partial class WorkerClient
     /// <summary>要求の pipe を閉じてから worker が自分で終わるのを待つ上限。過ぎたら殺す</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
 
+    /// <summary>資源を解放したか</summary>
+    private bool disposed;
+
     /// <summary>process の即時停止</summary>
     public void Kill()
     {
@@ -24,6 +27,12 @@ public sealed partial class WorkerClient
     /// <inheritdoc />
     public void Dispose()
     {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
         Stop();
         responseReader.Dispose();
         requestPipe.Dispose();
@@ -35,7 +44,8 @@ public sealed partial class WorkerClient
     /// <remarks>
     /// SIGKILL で止めた worker では、テストのコードが ProcessExit などに置いた後始末が走らない。
     /// 子 process を持たない worker は要求の pipe の EOF で自分で終わらせ、猶予のうちに終わらなければ殺す。
-    /// 子 process を持つか数えられない worker は、子孫を残さないよう木ごと殺す
+    /// 子 process を持つか数えられない worker は、子孫を残さないよう木ごと殺す。
+    /// 殺した worker も終わるまで待ち、呼び手が消す directory へ書いている途中にしない
     /// </remarks>
     private void Stop()
     {
@@ -54,9 +64,10 @@ public sealed partial class WorkerClient
             // 停止した worker の pipe は判定の根拠にならないため閉じる際の切断は無害
         }
 
-        if (selfExit && !process.WaitForExit(ExitGrace))
+        if (!process.WaitForExit(ExitGrace) && selfExit)
         {
             Kill();
+            _ = process.WaitForExit(ExitGrace);
         }
     }
 

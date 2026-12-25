@@ -158,16 +158,9 @@ internal sealed class SwapLanes : IDisposable
     {
         using (occupancy)
         {
-            try
+            if (outputs.Any(output => TestLeftovers.TryDiscard(output) is not null))
             {
-                foreach (var output in outputs)
-                {
-                    SwapLane.Discard(output);
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // テストの残した process が写しに書き続けていることなどがある。占有の file が残るので、次の走行が消す
+                // 占有の file が残るので、次の走行が消す
                 return;
             }
         }

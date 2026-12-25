@@ -10,11 +10,17 @@ namespace Mutation.Worker;
 internal sealed record ProcessProbe(string Name, Func<ulong> Read);
 
 /// <summary>static field の外にある、テストが変え得る process の大域設定と書き込み先の観測</summary>
-/// <remarks>書き込み先はテスト assembly の directory と、CLI が専用に用意して伝えた一時 directory の一覧の名前と大きさと更新時刻を見る</remarks>
+/// <remarks>書き込み先はテスト assembly の directory と、CLI が専用に用意して伝えた一時 directory の一覧の名前と大きさと更新時刻と権限を見る</remarks>
 internal static class ProcessState
 {
     /// <summary>CLI が専用に用意した一時 directory を伝える環境変数</summary>
     private const string WatchedDirectoryVariable = "MUTATION_WALK_WATCH";
+
+    /// <summary>隠し file を含む、読める限りの全ての下位の directory</summary>
+    private static readonly EnumerationOptions Everything = new()
+    {
+        RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true, MatchType = MatchType.Win32,
+    };
 
     /// <summary>観測の列。どの採取でも同じ順に並ぶ</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
@@ -65,7 +71,7 @@ internal static class ProcessState
     /// <summary>object の同一性</summary>
     private static ulong Identity(object instance) => (ulong)RuntimeHelpers.GetHashCode(instance);
 
-    /// <summary>directory の下の全 file と directory の名前と大きさと更新時刻</summary>
+    /// <summary>directory の下の全 file と directory の名前と大きさと更新時刻と権限</summary>
     private static ulong Listing(string directory)
     {
         var hash = StateHash.Offset;
@@ -74,11 +80,15 @@ internal static class ProcessState
             return StateHash.Mix(hash, 0);
         }
 
-        var entries = new DirectoryInfo(directory).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)
+        var root = new DirectoryInfo(directory);
+        hash = StateHash.Mix(hash, (ulong)root.UnixFileMode);
+        // 読む権限を外された directory は、中を見られなくてもその権限を見る
+        var entries = root.EnumerateFileSystemInfos("*", Everything)
             .OrderBy(entry => entry.FullName, StringComparer.Ordinal);
         foreach (var entry in entries)
         {
             hash = StateHash.Mix(StateHash.MixString(hash, entry.FullName), (ulong)entry.LastWriteTimeUtc.Ticks);
+            hash = StateHash.Mix(hash, (ulong)entry.UnixFileMode);
             hash = StateHash.Mix(hash, entry is FileInfo file ? (ulong)file.Length : 0);
         }
 

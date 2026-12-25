@@ -1,3 +1,4 @@
+using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Protocol;
 using TypeModeling.Domain;
@@ -106,14 +107,9 @@ internal sealed class WalkWorker : IDisposable
     public void Dispose()
     {
         client.Dispose();
-        try
-        {
-            scratch.Delete(recursive: true);
-        }
-        catch (IOException)
-        {
-            // 消せない一時 file は OS の一時領域の掃除に任せる
-        }
+
+        // 消せなかったものは判定に関わらないので、OS の一時領域の掃除に任せる
+        _ = TestLeftovers.TryDiscard(scratch.FullName);
     }
 
     /// <summary>一単位の実行時間予算。単位のテストの基準の所要時間の和から決める</summary>
