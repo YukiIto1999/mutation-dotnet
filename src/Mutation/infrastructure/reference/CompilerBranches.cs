@@ -58,7 +58,7 @@ internal static class CompilerBranches
         var compilers = new List<(CompilerTask Task, CscInvocation Invocation, string? Compiler)>();
         build.VisitAllChildren<CompilerTask>(task =>
         {
-            if (BinlogCompilations.CompilerInvocationOf(task) is { } found && Same(found.Invocation, sut))
+            if (CscCommandLine.Parse(task) is { } found && Same(found.Invocation, sut))
             {
                 compilers.Add((task, found.Invocation, found.Compiler));
             }

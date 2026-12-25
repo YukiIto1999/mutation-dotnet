@@ -31,7 +31,7 @@ public sealed partial class MutationSource(
         IReadOnlyList<Result<PreparedProject, PipelineFailure>> projectResults = [];
         if (kept.Length > 0)
         {
-            var located = await prepareTarget.ExecuteAsync(kept, layout.WorkDirectory, layout.CaptureWorkDirectory, cancellation).ConfigureAwait(false);
+            var located = await prepareTarget.ExecuteAsync(kept, layout.WorkDirectory, cancellation).ConfigureAwait(false);
             if (located.IsFailed(out var failure, out var builtResults))
             {
                 return failure;

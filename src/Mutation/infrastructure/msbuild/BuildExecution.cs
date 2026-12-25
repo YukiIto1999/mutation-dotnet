@@ -1,4 +1,3 @@
-using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Dotnet;
 using System.Diagnostics;
@@ -9,89 +8,26 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Msbuild;
 
-/// <summary>対象の初回 build の実行と binlog の取得</summary>
-public static class BuildExecution
+/// <summary>対象の build の実行と binlog の取得</summary>
+/// <remarks>
+/// 増分 build は、入力の更新時刻が成果物より古い compile を省く。省いた compile の csc の引数は binlog に残らず、時刻に現れない変更と generator や analyzer が直接読む入力の変更も見落とす。
+/// そこで、全 project の CoreCompile だけを必ず走らせる。SDK の CoreCompile は $(NonExistentFile) を出力に数えるので、存在しない path を与えると常に古いと判定される。
+/// restore、参照の解決、複写は増分のまま残る。Clean と `--no-incremental` は、それらも含めて全 target をやり直すので使わない
+/// </remarks>
+internal static class BuildExecution
 {
-    /// <summary>全テスト project の binlog 付き build と binlog path の取得</summary>
-    /// <param name="testProjectPaths">build するテスト project の絶対 path の列</param>
-    /// <param name="configuration">build 構成の名前</param>
-    /// <param name="workDirectory">binlog を置く作業 directory</param>
+    /// <summary>CoreCompile を常に古いと判定させる global property</summary>
+    private const string CompileAlways = "-p:NonExistentFile=__NonExistentSubDir__/__NonExistentFile__";
+
+    /// <summary>framework の指定を反映した全テスト project の build</summary>
+    /// <param name="projects">対象とテストの project の特定の列</param>
+    /// <param name="workDirectory">build の入口と binlog を置く作業 directory</param>
     /// <param name="cancellation">build を中断する要求</param>
     /// <returns>成功なら binlog の path、失敗なら build 出力付きの失敗</returns>
-    public static Task<Result<string, PipelineFailure>> BuildWithBinlog(
-        IReadOnlyList<string> testProjectPaths,
-        string configuration,
-        string workDirectory,
-        CancellationToken cancellation = default
-    ) => RunBuildAsync(testProjectPaths, configuration, workDirectory, forceRebuild: false, cancellation);
-
-    /// <summary>増分 build を無効化し csc の再実行を強制する build と binlog path の取得</summary>
-    /// <remarks>増分 build では up-to-date な project の CoreCompile ごと省かれ、csc 引数が binlog に残らないため</remarks>
-    /// <param name="testProjectPaths">build するテスト project の絶対 path の列</param>
-    /// <param name="configuration">build 構成の名前</param>
-    /// <param name="workDirectory">binlog を置く作業 directory</param>
-    /// <param name="cancellation">再 build を中断する要求</param>
-    /// <returns>成功なら binlog の path、失敗なら build 出力付きの失敗</returns>
-    public static Task<Result<string, PipelineFailure>> RebuildWithBinlog(
-        IReadOnlyList<string> testProjectPaths,
-        string configuration,
-        string workDirectory,
-        CancellationToken cancellation = default
-    ) => RunBuildAsync(testProjectPaths, configuration, workDirectory, forceRebuild: true, cancellation);
-
-    /// <summary>framework の指定を反映した test project の build</summary>
-    internal static async Task<Result<string, PipelineFailure>> BuildSelectedAsync(
+    public static async Task<Result<string, PipelineFailure>> RunAsync(
         IReadOnlyList<TargetProjects> projects,
         string workDirectory,
-        bool forceRebuild,
-        CancellationToken cancellation,
-        IReadOnlyList<ProjectRefresh>? refresh = null
-    )
-    {
-        var configuration = projects[0].Configuration;
-        Directory.CreateDirectory(workDirectory);
-        if (refresh is not null)
-        {
-            var cleanEntry = await BuildEntries.WriteCleanAsync(refresh, workDirectory).ConfigureAwait(false);
-            var clean = await RunEntryAsync(cleanEntry, configuration, workDirectory, forceRebuild: false, cancellation, logName: "refresh-clean.binlog", cleanOnly: true).ConfigureAwait(false);
-            if (clean.IsFailed(out var failed, out _))
-            {
-                return failed;
-            }
-        }
-        var logName = refresh is null ? null : "refresh.binlog";
-        if (projects.All(p => p.TargetFramework is null))
-        {
-            var paths = projects.Select(p => p.TestProjectPath).Distinct(StringComparer.Ordinal).ToArray();
-            return await RunEntryAsync(BuildEntry(paths, workDirectory), configuration, workDirectory, forceRebuild, cancellation, logName).ConfigureAwait(false);
-        }
-
-        var entry = await BuildEntries.WriteAsync(projects, workDirectory).ConfigureAwait(false);
-        return await RunEntryAsync(entry, configuration, workDirectory, forceRebuild, cancellation, logName).ConfigureAwait(false);
-    }
-
-    /// <summary>framework を絞らない project または solution の build</summary>
-    private static Task<Result<string, PipelineFailure>> RunBuildAsync(
-        IReadOnlyList<string> testProjectPaths,
-        string configuration,
-        string workDirectory,
-        bool forceRebuild,
         CancellationToken cancellation
-    )
-    {
-        Directory.CreateDirectory(workDirectory);
-        return RunEntryAsync(BuildEntry(testProjectPaths, workDirectory), configuration, workDirectory, forceRebuild, cancellation);
-    }
-
-    /// <summary>dotnet build の実行と結果の取り込み</summary>
-    private static async Task<Result<string, PipelineFailure>> RunEntryAsync(
-        string entry,
-        string configuration,
-        string workDirectory,
-        bool forceRebuild,
-        CancellationToken cancellation,
-        string? logName = null,
-        bool cleanOnly = false
     )
     {
         if (cancellation.IsCancellationRequested)
@@ -99,10 +35,12 @@ public static class BuildExecution
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
         }
 
-        var binlogName = logName ?? (forceRebuild ? "rebuild.binlog" : "build.binlog");
-        var binlogPath = Path.Combine(workDirectory, binlogName);
-        var startInfo = StartInfo(entry, configuration, binlogPath, cleanOnly, forceRebuild, cancellation.CanBeCanceled);
-        using var process = new Process { StartInfo = startInfo };
+        Directory.CreateDirectory(workDirectory);
+        var entry = projects.All(project => project.TargetFramework is null)
+            ? BuildEntry([.. projects.Select(project => project.TestProjectPath).Distinct(StringComparer.Ordinal)], workDirectory)
+            : await BuildEntries.WriteAsync(projects, workDirectory).ConfigureAwait(false);
+        var binlogPath = Path.Combine(workDirectory, "build.binlog");
+        using var process = new Process { StartInfo = StartInfo(entry, projects[0].Configuration, binlogPath, cancellation.CanBeCanceled) };
         process.Start();
 
         var output = new StringBuilder();
@@ -137,37 +75,27 @@ public static class BuildExecution
         return Result.Succeeded(binlogPath);
     }
 
-    private static ProcessStartInfo StartInfo(string entry, string configuration, string binlogPath, bool cleanOnly, bool forceRebuild, bool cancellable)
+    /// <summary>binlog を書く `dotnet build` の起動</summary>
+    /// <param name="entry">build する project か solution の path</param>
+    /// <param name="configuration">build 構成の名前</param>
+    /// <param name="binlogPath">binlog の path</param>
+    /// <param name="cancellable">取り消しで殺し得る build か</param>
+    /// <returns>出力を読み取る起動の指定</returns>
+    private static ProcessStartInfo StartInfo(string entry, string configuration, string binlogPath, bool cancellable)
     {
-        var startInfo = new ProcessStartInfo
+        var startInfo = new ProcessStartInfo(
+            DotnetHost.Resolve(),
+            ["build", entry, "-c", configuration, $"-bl:{binlogPath}", "--nologo", "-v:q", CompileAlways]
+        )
         {
-            FileName = DotnetHost.Resolve(),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        startInfo.ArgumentList.Add(cleanOnly ? "msbuild" : "build");
-        startInfo.ArgumentList.Add(entry);
-        if (cleanOnly)
+        if (cancellable)
         {
-            startInfo.ArgumentList.Add("-noAutoResponse");
-        }
-        else
-        {
-            startInfo.ArgumentList.Add("-c");
-            startInfo.ArgumentList.Add(configuration);
-        }
-        startInfo.ArgumentList.Add($"-bl:{binlogPath}");
-        startInfo.ArgumentList.Add(cleanOnly ? "-nologo" : "--nologo");
-        startInfo.ArgumentList.Add("-v:q");
-        if (cleanOnly || cancellable)
-        {
-            startInfo.ArgumentList.Add(cleanOnly ? "-nr:false" : "--disable-build-servers");
-            // 取り消しで殺し得る build。build server を使わないので、診断を止めた環境が常駐の process に残らない
+            startInfo.ArgumentList.Add("--disable-build-servers");
+            // build server を使わないので、診断を止めた環境が常駐の process に残らない
             RuntimeFiles.Suppress(startInfo);
-        }
-        if (forceRebuild)
-        {
-            startInfo.ArgumentList.Add("--no-incremental");
         }
         return startInfo;
     }
@@ -187,7 +115,6 @@ public static class BuildExecution
         var solution = new XElement(
             "Solution",
             testProjectPaths
-                .Distinct(StringComparer.Ordinal)
                 .Select(path => new XElement("Project", new XAttribute("Path", path)))
         );
         File.WriteAllText(solutionPath, solution.ToString());

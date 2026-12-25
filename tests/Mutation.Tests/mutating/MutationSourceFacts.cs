@@ -111,17 +111,8 @@ public sealed class MutationSourceFacts
         }
 
         /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RefreshAsync(
-            IReadOnlyList<TargetProjects> projects, string workDirectory, IReadOnlyList<ProjectRefresh> refresh, CancellationToken cancellation
-        ) => throw new InvalidOperationException("完全な compile 記録に補完は不要");
-
-        /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RebuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation) =>
-            throw new InvalidOperationException("完全な compile 記録に再 build は不要");
-
-        /// <inheritdoc />
-        public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null) =>
-            new(Locate, [], true);
+        public Result<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>, PipelineFailure> Locate(string binlogPath, IReadOnlyList<TargetProjects> projects) =>
+            Result.Succeeded<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>>([.. projects.Select(Locate)]);
 
         private Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects)
         {
@@ -158,17 +149,8 @@ public sealed class MutationSourceFacts
             Task.FromResult<Result<string, PipelineFailure>>(Result.Succeeded("prepared.binlog"));
 
         /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RefreshAsync(
-            IReadOnlyList<TargetProjects> projects, string workDirectory, IReadOnlyList<ProjectRefresh> refresh, CancellationToken cancellation
-        ) => throw new InvalidOperationException("完全な compile 記録に補完は不要");
-
-        /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RebuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation) =>
-            throw new InvalidOperationException("完全な compile 記録に再 build は不要");
-
-        /// <inheritdoc />
-        public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null) =>
-            new(Locate, [], true);
+        public Result<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>, PipelineFailure> Locate(string binlogPath, IReadOnlyList<TargetProjects> projects) =>
+            Result.Succeeded<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>>([.. projects.Select(Locate)]);
 
         private Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects)
         {

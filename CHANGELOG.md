@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Reading several build logs at once could mix them up, because the reader library passed its result through a static field. `reference`, which reads the log of each rebuilt mutant in parallel, could then attribute a compiler error to another mutant, and a run could stop with an unresolved target framework. The logs are now read without shared state.
+- A project whose build calls the compiler more than once, for example for satellite assemblies, is located by the call that produces its own assembly.
+- A build log that ends early or cannot be read fails the run with the reason, `BuildRecordUnreadable`, instead of a missing compilation of some project.
 - A target whose mutants all go through the single-source path took its time budget from per-test durations that this path does not have, so every mutant got the minimum budget. The duration of the whole original run is now the basis.
 - Tests that read `TRUSTED_PLATFORM_ASSEMBLIES` from `AppContext`, typically to build Roslyn metadata references, see the assemblies of their own deployment. The worker exposed the list of its own `.deps.json`, so the test dependencies were missing and the original run of such a target failed. `APP_CONTEXT_DEPS_FILES` follows the test in the same way.
 - The tool and its compiler probe run where only a newer .NET SDK than 10 is installed. The probe loaded the Roslyn of the SDK that built the target into a .NET 10 process, which failed for an SDK 11 Roslyn, so every source-only candidate fell back to an incremental build.

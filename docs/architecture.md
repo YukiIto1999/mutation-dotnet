@@ -24,8 +24,12 @@ build の前に、変異を一件も作らないと決まる対象を外す。
 残した対象だけを build の入口に渡し、全対象を外したときは build しない。
 振る舞いは `tests/Mutation.Tests/mutating/BuildScopeFacts.cs`、`MutationSourceFacts.cs`、`tests/e2e/medium/solution/verify-solution.sh` が固定する。
 
-最初に通常の build を行う。`BuildExecution.BuildSelectedAsync` は、TFM 指定があるときは選択した内側の build を実行する。`BinlogCompilations.Read` は一つの binlog を各 suite で共有し、project・構成・TFM を区別して `TargetLocation` に渡す。
-増分 build が csc を実行しなかった場合、`CompilerCaptures` が以前の実引数と今回の入力・出力を内容で照合する。未対応の generator や target、変わった入力、曖昧な評価など、対応を証明できない場合は `PrepareTarget` が `--no-incremental` の再 build に戻す。この記録でテスト結果を継承することはない。
+build は `BuildExecution.RunAsync` の一回だけで、TFM 指定があるときは選択した内側の build を実行する。
+増分 build は、入力の更新時刻が成果物より古い compile を省き、省いた csc の引数を binlog に残さない。
+そこで `$(NonExistentFile)` に存在しない path を与え、テストが依存する全 project の `CoreCompile` を必ず走らせる。SDK の `CoreCompile` はこの property を出力に数えるので、常に古いと判定される。
+restore、参照の解決、複写は増分のまま残る。以前の build の引数を保存して照合する仕組みは持たず、csc の引数は常にその走行の記録から取る。
+binlog は `BinlogEvents` が event の列として一度だけ読み、`RecordedBuild` が project の評価、project の実行、csc の command line を対応づける。`BinlogCompilations.Read` はその一つの記録を各 suite で共有し、`TargetLocations` が project・構成・TFM を区別して対象の呼び出しを決める。
+途中で切れた binlog や読めない binlog は走行全体の `BuildRecordUnreadable`、対象の compile が記録に無い場合はその対象の `CompilationUnresolved` の失敗にし、別の build で補わない。
 build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.cs` が解決し、CLI の apphost 自体を再起動しない。
 
 対象は順に処理し、対象の間は並列にしない。
@@ -51,9 +55,9 @@ build そのものの失敗だけは全対象に及ぶ失敗として、実行�
 `--since` の実行では、変異させるファイルの集合を、変わったファイルが対象の入力へ届く関係から選ぶ。
 `GenerateMutants.Assess` が `domain/services/ChangeImpact.cs` を呼び、その結果の集合を `MutationPolicy` へ渡す。
 関係の判定に使う入力は、`infrastructure/msbuild/TargetGraphs.cs` が MSBuild の評価と compiler 呼出しから作る。
-project 参照の解釈は StructuredLogger の `ProjectReferenceGraph` に委ね、対象とテストから推移的に辿った project の compiler 入力を集める。
+project 参照は binlog に記録された評価の `ProjectReference` item から読み、対象とテストから推移的に辿った project の compiler 入力を集める。
 assembly 名や出力 directory では参照関係を推測しない。
-増分 build で参照先の compiler 呼び出しが省かれた場合も、記録を照合できない入力は強制再 build で補う。
+csc の記録を持たない参照先（C# でない project など）は、入力の不明な project として残し、その directory の下の変更を影響なしにしない。
 変更は、production、テスト、参照先、build 入力、削除、関係不明に分類する。
 compiler 入力に現れないことだけでは影響なしにせず、関係不明なら全範囲へ広げる。
 `bin` と `obj` という directory 名を、入力ではない根拠にしない。

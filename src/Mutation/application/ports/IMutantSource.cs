@@ -49,10 +49,10 @@ public abstract record PreparedTarget(
     /// <summary>build の前に変異を一件も作らないと決まり、build しなかった理由。build した対象では不在で、理由があれば生成も検査もしない</summary>
     public UnbuiltReason? Unbuilt { get; init; }
 
-    /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
+    /// <summary>変異を生成する対象の compile の記録。build しなかった対象では不在</summary>
     public CscInvocation? Subject { get; init; }
 
-    /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。無ければ不在</summary>
+    /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。build しなかった対象では不在</summary>
     public string? SubjectBinlog { get; init; }
 
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>

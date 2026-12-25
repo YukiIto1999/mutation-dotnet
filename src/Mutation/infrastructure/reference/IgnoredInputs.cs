@@ -2,6 +2,7 @@ using System.Collections;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Logging.StructuredLogger;
 using Mutation.Domain;
+using Mutation.Infrastructure.Msbuild;
 
 namespace Mutation.Infrastructure.Reference;
 
@@ -79,19 +80,17 @@ internal static class IgnoredInputs
         var outputs = new HashSet<string>(StringComparer.Ordinal);
         var projects = new Dictionary<int, string?>();
         var finished = new HashSet<int>();
-        string? unreadable = null;
         string? ambiguous = null;
-        // 評価に要らない全 event の展開と木の構築を binlog ごとに伴うため BinaryLog.ReadBuild による読み取りは不採用
-        var reader = new BinLogReader
+        var unreadable = BinlogEvents.Replay(
+            binlog,
+            static record => record.RecordKind is BinaryLogRecordKind.ProjectEvaluationStarted or BinaryLogRecordKind.ProjectEvaluationFinished,
+            Observe
+        );
+        return (unreadable ?? ambiguous) is { } reason ? throw new InvalidOperationException(reason) : outputs;
+
+        void Observe(BuildEventArgs args)
         {
-            EventFilter = static metadata =>
-                metadata.RecordKind is BinaryLogRecordKind.ProjectEvaluationStarted or BinaryLogRecordKind.ProjectEvaluationFinished,
-        };
-        reader.OnException += error => unreadable ??= error.Message;
-        reader.RecoverableReadError += error => unreadable ??= error.GetFormattedMessage();
-        reader.StatusEventRaised += (_, status) =>
-        {
-            switch (status)
+            switch (args)
             {
                 case ProjectEvaluationStartedEventArgs { BuildEventContext: { } context } started:
                     if (!projects.TryAdd(context.EvaluationId, started.ProjectFile))
@@ -117,21 +116,7 @@ internal static class IgnoredInputs
 
                     break;
             }
-        };
-        reader.Replay(binlog);
-
-        // BinLogReader は終端の無い binlog や読めない記録でも例外を投げずに読み終えるため戻り値だけの信頼は不可
-        if (reader.HasEncounteredTruncation)
-        {
-            throw new InvalidOperationException("binlog が終端の記録の前で切れている");
         }
-
-        if ((unreadable ?? ambiguous) is { } reason)
-        {
-            throw new InvalidOperationException(reason);
-        }
-
-        return outputs;
     }
 
     /// <summary>一件の評価の property から生成先の値を追加</summary>

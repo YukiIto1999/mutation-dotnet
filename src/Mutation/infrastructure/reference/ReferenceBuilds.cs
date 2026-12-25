@@ -24,8 +24,11 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             return Result.Failed(failed);
         }
 
-        var selected = BinlogCompilations.Select(binlog, projects);
-        if (selected.IsFailed(out var failure, out var pair))
+        if (BinlogCompilations.Read(binlog).IsFailed(out var unreadable, out var build))
+        {
+            return Result.Failed(new ReferenceFailure("locate", unreadable.Failure.ToString()));
+        }
+        if (TargetSelection.Select(build.Compilations, build.Frameworks, projects).IsFailed(out var failure, out var pair))
         {
             return Result.Failed(new ReferenceFailure("locate", failure.Failure.ToString()));
         }

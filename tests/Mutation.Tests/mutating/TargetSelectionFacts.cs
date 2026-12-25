@@ -126,16 +126,16 @@ public sealed partial class TargetSelectionFacts
         await Assert.That(failed.Failure is PipelineFailure.TargetFrameworkUnresolved { Built.Count: 0 }).IsTrue();
     }
 
-    /// <summary>選んだ target framework のテストか、それが参照した対象の compile が記録に無ければ、増分 build の省略として再 build で補える失敗にすること</summary>
+    /// <summary>選んだ target framework のテストの compile か、対象 project の compile が一つも記録に無ければ、その project を build していない失敗にすること</summary>
     [Test]
-    public async Task A_missing_compile_of_the_selected_framework_is_reported_as_not_found()
+    public async Task A_project_without_any_compile_is_reported_as_not_built()
     {
         var sut9 = SutCompilation("net9.0");
         var sut10 = SutCompilation("net10.0");
         var frameworks = Frameworks(["net9.0", "net10.0"], ["net9.0", "net10.0"]);
 
         var noTest = TargetSelection.Select([sut9, sut10, TestCompilation("net10.0", sut10)], frameworks, Projects("net9.0"));
-        var noSut = TargetSelection.Select([sut10, TestCompilation("net9.0", sut9)], frameworks, Projects("net9.0"));
+        var noSut = TargetSelection.Select([TestCompilation("net9.0", sut9)], frameworks, Projects("net9.0"));
 
         await Assert.That(noTest.IsFailed(out var testFailure, out _)
             && testFailure.Failure is PipelineFailure.CompilerArgumentsNotFound { ProjectPath: var testPath }
@@ -145,7 +145,7 @@ public sealed partial class TargetSelectionFacts
             && sutPath == Sut).IsTrue();
     }
 
-    /// <summary>対象の全 target framework の compile が記録されていても、テストがどれも参照していなければ、再 build で補えない失敗にすること</summary>
+    /// <summary>対象を compile した記録があっても、テストがその出力を参照していなければ、build していない失敗と区別して一つに決められない失敗にすること</summary>
     [Test]
     public async Task A_test_that_references_no_output_of_the_sut_is_unresolved()
     {
@@ -153,7 +153,7 @@ public sealed partial class TargetSelectionFacts
         var unrelated = SutCompilation("net9.0");
         var test = TestCompilation("net10.0", unrelated);
 
-        var selected = TargetSelection.Select([sut, test], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select([sut, test], Frameworks(["net9.0", "net10.0"], ["net10.0"]), Projects(null));
 
         await Assert.That(selected.IsFailed(out var failed, out _)
             && failed.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path }

@@ -84,7 +84,7 @@ MUTATION_FIXTURE=normal "${strict[@]}"
 jq -e '.run.complete and (.run.evidencePath == null) and ([.files[].mutants[]] | length == 4)' "$out/reports/mutation-report.json" >/dev/null
 for path in "${sentinels[@]}"; do grep -Fxq 'not engine-owned' "$out/$path"; done
 diff -u <(printf '%s\n' "${sentinels[@]}" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
-        <(find "$out" -type f ! -path "$out/work/compiler-captures/*.json" -printf '%P\n' | sort)
+        <(find "$out" -type f -printf '%P\n' | sort)
 [[ $(find "$out" -maxdepth 1 -type d -name 'run-*' -printf '%f\n') == run-previous ]]
 dotnet "$cli" html --report "$out/reports/mutation-report.json" > "$out.html"
 grep -qi '<html' "$out.html"

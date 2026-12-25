@@ -71,15 +71,13 @@ public sealed partial class TargetSelectionFacts
                 deployed.WriteByte((byte)(emitted.ReadByte() ^ 0xff));
             }
 
-            var build = new RecordedBuild([sut, test], Frameworks(["net10.0"], ["net10.0"]),
-                new Microsoft.Build.Logging.StructuredLogger.ProjectReferenceGraph(new Microsoft.Build.Logging.StructuredLogger.Build()),
-                new HashSet<string>(), [], true);
-            var selected = TargetLocation.Select(build, Projects(null));
+            var build = new RecordedBuild([sut, test], Frameworks(["net10.0"], ["net10.0"]), new Dictionary<string, IReadOnlySet<string>>());
+            var selected = TargetLocations.Locate(build, Projects(null));
             await Assert.That(selected.IsFailed(out var failure, out _)
                 && failure.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path } && path == Sut).IsTrue();
 
             File.Copy(output, deployment, overwrite: true);
-            var restored = TargetLocation.Select(build, Projects(null));
+            var restored = TargetLocations.Locate(build, Projects(null));
             await Assert.That(restored.IsFailed(out _, out var located)).IsFalse();
             await Assert.That(located!.Sut.OutputPath).IsEqualTo(output);
             await Assert.That(located.TestAssembly).IsEqualTo(test.TargetPath);

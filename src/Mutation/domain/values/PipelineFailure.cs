@@ -15,8 +15,13 @@ public abstract record PipelineFailure
     /// <param name="Detail">build 出力の末尾</param>
     public sealed record BuildFailed(string Detail) : PipelineFailure;
 
-    /// <summary>binlog から対象 project のコンパイル引数を見つけられなかった</summary>
-    /// <param name="ProjectPath">探した project の path</param>
+    /// <summary>成功した build の binlog を、build の記録として使えなかった</summary>
+    /// <param name="BinlogPath">読もうとした binlog の path</param>
+    /// <param name="Reason">使えなかった理由</param>
+    public sealed record BuildRecordUnreadable(string BinlogPath, string Reason) : PipelineFailure;
+
+    /// <summary>build が、必要な project を一度も compile しなかった</summary>
+    /// <param name="ProjectPath">compile の記録が無い project の path</param>
     public sealed record CompilerArgumentsNotFound(string ProjectPath) : PipelineFailure;
 
     /// <summary>テスト project の target framework を一つに決められなかった</summary>

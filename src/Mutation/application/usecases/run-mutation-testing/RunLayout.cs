@@ -16,11 +16,10 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <summary>今回専用の中間物の置き場</summary>
     internal string? ScratchDirectory { get; init; }
 
-    /// <summary>同じ出力先の次の build に引き継ぐ compiler 入力の記録の親 directory</summary>
-    public string CaptureWorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
-
     /// <summary>対象間で共有する build の中間物の置き場</summary>
-    public string WorkDirectory => ScratchDirectory is { } scratch ? Path.Combine(scratch, "work") : CaptureWorkDirectory;
+    public string WorkDirectory => ScratchDirectory is { } scratch
+        ? Path.Combine(scratch, "work")
+        : Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
 
     /// <summary>報告の置き場。対象をまたいで一つ</summary>
     public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");

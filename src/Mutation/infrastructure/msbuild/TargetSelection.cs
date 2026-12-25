@@ -13,7 +13,7 @@ public sealed record SelectedCompilations(RecordedCompilation Sut, RecordedCompi
 /// <summary>binlog の compile の記録からの、対象一件に使う compile の選択</summary>
 /// <remarks>
 /// project の file 名や記録の順序で一つを選ばない。テスト project は target framework で選び、対象 project はテストの compile が参照した出力で選ぶ
-/// 一つに決められない記録は失敗にする。compile が記録されていないだけの不足は、増分 build で省かれた可能性があるので CompilerArgumentsNotFound にする
+/// 一つに決められない記録は失敗にする。build は全 project の compile を必ず走らせるので、compile の記録が一つも無い project は build に含まれていない
 /// </remarks>
 public static class TargetSelection
 {
@@ -65,7 +65,7 @@ public static class TargetSelection
             );
         }
 
-        var sut = Sut(compilations, frameworks, Path.GetFullPath(projects.ProjectPath), testCompilation);
+        var sut = Sut(compilations, Path.GetFullPath(projects.ProjectPath), testCompilation);
         if (sut.IsFailed(out var sutFailure, out var sutCompilation))
         {
             return sutFailure;
@@ -100,7 +100,6 @@ public static class TargetSelection
     /// <summary>テストの compile が参照した出力を持つ、対象 project の compile の選択。テスト自身が対象ならその compile</summary>
     private static Result<RecordedCompilation, PipelineFailure> Sut(
         IReadOnlyList<RecordedCompilation> compilations,
-        IReadOnlyDictionary<string, IReadOnlySet<string>> frameworks,
         string sutPath,
         RecordedCompilation test
     )
@@ -113,33 +112,14 @@ public static class TargetSelection
         var all = compilations.Where(c => SameFile(c.Invocation.ProjectFile, sutPath)).ToArray();
         var references = References(test.Invocation);
         var referenced = all.Where(c => Outputs(c).Any(references.Contains)).ToArray();
-        if (referenced.Length > 0 || !CompiledEveryFramework(frameworks, sutPath, all))
-        {
-            return Single(sutPath, $"{test.TargetFramework} のテストが参照する出力", referenced);
-        }
-
-        return Result.Failed<PipelineFailure>(
-            new PipelineFailure.CompilationUnresolved(
-                sutPath,
-                $"{test.Invocation.ProjectFile} の {test.TargetFramework} の compile が、この project のどの target framework の出力も参照していない"
+        return all.Length > 0 && referenced.Length == 0
+            ? Result.Failed<PipelineFailure>(
+                new PipelineFailure.CompilationUnresolved(
+                    sutPath,
+                    $"{test.Invocation.ProjectFile} の {test.TargetFramework} の compile が、build したこの project のどの出力も参照していない"
+                )
             )
-        );
-    }
-
-    /// <summary>build が評価した対象 project の全 target framework に compile の記録があるか。あれば参照が無いことは増分 build の省略で説明できない</summary>
-    private static bool CompiledEveryFramework(
-        IReadOnlyDictionary<string, IReadOnlySet<string>> frameworks,
-        string projectPath,
-        RecordedCompilation[] compiled
-    )
-    {
-        if (!frameworks.TryGetValue(projectPath, out var declared) || declared.Count == 0)
-        {
-            return false;
-        }
-
-        var recorded = compiled.Select(c => c.TargetFramework).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return declared.All(recorded.Contains);
+            : Single(sutPath, $"{test.TargetFramework} のテストが参照する出力", referenced);
     }
 
     /// <summary>候補の compile がただ一つか。同じ引数と出力の重複は一つに数える</summary>

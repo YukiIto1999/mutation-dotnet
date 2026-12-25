@@ -105,7 +105,7 @@ internal static class ReferenceCompilerErrors
 
         if (!rejecting.TryGetValue(task, out var entry))
         {
-            if (BinlogCompilations.InvocationOf(task) is not { } invocation)
+            if (CscCommandLine.Parse(task) is not var (invocation, _))
             {
                 return $"compiler 呼出しを特定できない error: {Describe(error)}";
             }

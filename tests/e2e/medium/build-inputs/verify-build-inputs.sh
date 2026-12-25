@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# 増分 build が compile を省いた project の compiler 入力を、前回までの実際の compile の記録との内容の一致で補うことを検査する。
-# 無変更の warm、参照先の本体の通常の変更では再 build を起こさず、成果物が強制再 build と一致し、判定が成果物の無い build と一致することを確かめる。
-# 大きさが同じで更新時刻が古い public const の変更は、増分 build が利用側まで compile を省くので、記録との不一致から強制再 build へ戻し、判定が成果物の無い build と一致することを確かめる。
+# 前回の成果物が残る作業木の走行でも、対象の全評価を compiler に通し、判定と成果物が成果物の無い build と一致することを検査する。
+# 増分 build は、更新時刻の古い変更と、generator や analyzer が宣言せずに読む file の変更を見つけられない。どちらも古い assembly を測る原因になる。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,10 +8,11 @@ repo_root="$(cd "$script_dir/../../../.." && pwd)"
 fixture_dir="$repo_root/tests/e2e/medium/verification"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
+source "$repo_root/tests/e2e/medium/scratch.sh"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+discard_on_success "$work"
 tree="$work/tree"
-mkdir -p "$tree/src/Limits" "$tree/src/Clamp" "$tree/src/Clamp.Tests"
+mkdir -p "$tree/src/Limits" "$tree/src/Clamp/Resources" "$tree/src/Clamp.Tests"
 cp "$fixture_dir/Directory.Build.props" "$tree/"
 # この fixture を workstation の MSBuild 拡張と無関係に保つ
 export ImportUserLocationsByWildcardBeforeMicrosoftCommonTargets=false
@@ -41,6 +41,18 @@ public static class Clamper
     public static int Apply(int value) => value > Bounds.Max ? Bounds.Max : value;
 }
 EOF
+# 言語ごとの resource は、同じ project の satellite assembly を別の csc で作らせる
+for culture in '' .ja; do
+  cat > "$tree/src/Clamp/Resources/Messages$culture.resx" <<EOF
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Limit" xml:space="preserve"><value>limit$culture</value></data>
+</root>
+EOF
+done
 cat > "$tree/src/Clamp.Tests/Clamp.Tests.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -95,7 +107,6 @@ invoke_cli() {
     --output "$output" --keep-work > "$work/$name.log" 2>&1
 }
 
-# 成果物の無い写しとは別に作業木の走行間で compile の記録を共有
 run_cli() {
   local root="$1" output="$2" name="$3"
   invoke_cli "$root" "$output" "$name" \
@@ -121,16 +132,13 @@ settled() {
     "$work/state-$1/mutation-report.json"
 }
 
-has() { if [ -f "$work/state-$1/$2" ]; then echo present; else echo absent; fi; }
+# 走行が残した binlog の数。対象の特定は一回の build だけに基づく
+builds() { find "$work/state-$1" -name '*.binlog' | wc -l | tr -d ' '; }
 
-retried() { if [ -f "$work/state-$1/refresh.binlog" ]; then echo present; else has "$1" rebuild.binlog; fi; }
-
-records() { find "$work/out/work/compiler-captures" -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
-
-# binlog を再生し、CoreCompile を実際に走らせた project の数を数える
+# binlog を再生し、CoreCompile を実際に走らせた評価の数を数える
 compiled() {
-  local text="$work/state-$1/${2:-build}.txt"
-  dotnet msbuild "$work/state-$1/${2:-build}.binlog" -noconlog "-flp:logfile=$text;verbosity=diagnostic" > /dev/null
+  local text="$work/state-$1/build.txt"
+  dotnet msbuild "$work/state-$1/build.binlog" -noconlog "-flp:logfile=$text;verbosity=diagnostic" > /dev/null
   grep -c 'Building target "CoreCompile"' "$text" || true
 }
 
@@ -138,72 +146,41 @@ compiled() {
 outputs() { find "$tree/src" -path '*/obj/Debug/*' -name '*.dll' -print0 | sort -z | xargs -0 sha256sum; }
 
 # 走行が使った成果物と、CLI と同じ入口と構成の強制再 build の成果物の照合
+# 常駐の compiler server は、それを起動した shell の runtime で動き、PDB はその版を記録する。CLI と同じく build server を使わず、compiler の runtime を揃える
 matches_forced() {
   local name="$1"
   outputs > "$work/$name.used"
-  dotnet build "$tree/src/Clamp.Tests/Clamp.Tests.csproj" -c Debug --no-incremental --nologo -v:q > "$work/forced-$name.log" 2>&1 \
+  dotnet build "$tree/src/Clamp.Tests/Clamp.Tests.csproj" -c Debug --no-incremental --disable-build-servers --nologo -v:q > "$work/forced-$name.log" 2>&1 \
     || { echo "FAIL forced build $name"; tail -20 "$work/forced-$name.log"; exit 1; }
   if diff "$work/$name.used" <(outputs) > "$work/forced-$name.diff"; then echo same; else cat "$work/forced-$name.diff" >&2; echo different; fi
 }
 
+# 走行の判定と成果物を、成果物の無い写しと強制再 build に照らす
+matches_clean() {
+  local name="$1" label="$2"
+  check "$label の走行は全評価を compile する" 3 "$(compiled "$name")"
+  check "$label の走行は一回だけ build する" 1 "$(builds "$name")"
+  check "$label の判定は成果物の無い build と同じ" "" "$(diff <(settled "ref-$name") <(settled "$name") || true)"
+  check "$label の成果物は強制再 build と同じ" same "$(matches_forced "$name")"
+}
+
+run_reference cold
 run_tree cold
-settled cold > "$work/cold.settled"
-check "初回の走行は全 project を compile する" 3 "$(compiled cold)"
-check "初回の走行は再 build しない" absent "$(retried cold)"
-check "初回の走行は全 project の compile を記録する" 3 "$(records)"
-check "初回の走行の変異は判定される" 1 "$( [ -s "$work/cold.settled" ] && echo 1 || echo 0)"
+check "変異は判定される" 1 "$( [ -n "$(settled cold)" ] && echo 1 || echo 0)"
+check "言語ごとの resource は satellite assembly になる" 1 "$(find "$tree/src/Clamp/bin" -path '*/ja/Clamp.resources.dll' | wc -l | tr -d ' ')"
+matches_clean cold "初回"
 
+run_reference warm
 run_tree warm
-check "無変更の warm な走行は compile しない" 0 "$(compiled warm)"
-check "無変更の warm な走行は記録で補い再 build しない" absent "$(retried warm)"
-check "無変更の warm な走行の判定は初回と同じ" "" "$(diff "$work/cold.settled" <(settled warm) || true)"
-check "無変更の warm な走行の成果物は強制再 build と同じ" same "$(matches_forced warm)"
+matches_clean warm "無変更"
 
-sed -i 's/Spare() => 1;/Spare() => 2;/' "$tree/src/Limits/Bounds.cs"
-run_reference body
-run_tree body
-check "本体の変更は参照先だけを compile する" 1 "$(compiled body)"
-check "本体の変更は利用側を記録で補い再 build しない" absent "$(retried body)"
-check "本体の変更の判定は成果物の無い build と同じ" "" "$(diff <(settled ref-body) <(settled body) || true)"
-check "本体の変更の成果物は強制再 build と同じ" same "$(matches_forced body)"
-
-# 大きさを保ち更新時刻を古くした変更は、増分 build が参照先も利用側も compile しない
+# 大きさを保ち更新時刻を古くした変更は、増分 build なら参照先も利用側も compile しない
 sed -i 's/Max = 10;/Max = 12;/' "$tree/src/Limits/Bounds.cs"
 touch -d '2000-01-01 00:00:00' "$tree/src/Limits/Bounds.cs"
 run_reference const
 run_tree const
-check "古い時刻の public const の変更を増分 build は compile しない" 0 "$(compiled const)"
-check "古い時刻の public const の変更は記録と一致せず SDK が対象を再 compile する" present "$(has const refresh.binlog)"
-check "古い時刻の public const の変更の判定は成果物の無い build と同じ" "" "$(diff <(settled ref-const) <(settled const) || true)"
-check "古い時刻の public const の変更の判定は変更前と同じ" "" "$(diff "$work/cold.settled" <(settled const) || true)"
+matches_clean const "古い時刻の public const の変更"
 
-run_tree rewarm
-check "再 build の後の warm な走行は compile しない" 0 "$(compiled rewarm)"
-check "再 build の後の warm な走行は再 build の記録で補う" absent "$(retried rewarm)"
-check "再 build の後の warm な走行の判定は成果物の無い build と同じ" "" "$(diff <(settled ref-const) <(settled rewarm) || true)"
-
-sed -i 's/Max = 12;/Max = 11;/' "$tree/src/Limits/Bounds.cs"
-run_reference normal-const
-run_tree normal-const
-check "通常の public const の変更は利用側まで compile する" 3 "$(compiled normal-const)"
-check "通常の public const の変更は再 build しない" absent "$(retried normal-const)"
-check "通常の public const の変更の判定は成果物の無い build と同じ" "" "$(diff <(settled ref-normal-const) <(settled normal-const) || true)"
-
-# SDK の built-in task でも target 内で追加のファイルを読む場合は記録の対象外
-printf 'open scope\n' > "$tree/src/Limits/untracked.txt"
-cat > "$tree/src/Limits/Directory.Build.targets" <<'EOF'
-<Project>
-  <Target Name="ReadUntracked" BeforeTargets="CoreCompile">
-    <ReadLinesFromFile File="untracked.txt" />
-  </Target>
-</Project>
-EOF
-run_tree custom
-run_tree custom-warm
-check "未宣言入力を読む target がある warm な走行は記録で補わない" present "$(has custom-warm rebuild.binlog)"
-check "未宣言入力を読む target がある場合も判定を保つ" "" "$(diff <(settled ref-normal-const) <(settled custom-warm) || true)"
-
-rm "$tree/src/Limits/Directory.Build.targets"
 analyzer_project() {
   local name="$1"
   mkdir -p "$work/$name"
@@ -244,37 +221,21 @@ cat > "$tree/src/Limits/Limits.csproj" <<'EOF'
   </ItemGroup>
 </Project>
 EOF
-sed -i 's/public const int Max = 11;/public const int Max = global::GeneratedLimit.Max;/' "$tree/src/Limits/Bounds.cs"
+sed -i 's/public const int Max = 12;/public const int Max = global::GeneratedLimit.Max;/' "$tree/src/Limits/Bounds.cs"
 printf '11\n' > "$tree/src/Limits/generator-mode.txt"
-mkdir -p "$tree/src/Sibling"
-printf '<Project Sdk="Microsoft.NET.Sdk" />\n' > "$tree/src/Sibling/Sibling.csproj"
-printf 'public sealed class Unrelated { }\n' > "$tree/src/Sibling/Unrelated.cs"
-sed -i '/<ProjectReference Include="..\/Clamp\/Clamp.csproj" \/>/a\    <ProjectReference Include="../Sibling/Sibling.csproj" />' \
-  "$tree/src/Clamp.Tests/Clamp.Tests.csproj"
+run_reference generator
 run_tree generator
-run_tree generator-warm
-check "SDK 外の generator がある評価を SDK の限定 build で取り直す" present "$(has generator-warm refresh.binlog)"
-check "限定 build の後に全 graph の再 build をしない" absent "$(has generator-warm rebuild.binlog)"
-check "SDK 外の generator がある場合も判定を保つ" "" "$(diff <(settled ref-normal-const) <(settled generator-warm) || true)"
-check "generator の再 build は証明済みの兄弟 project を compile しない" absent "$(
-  compiled generator-warm refresh >/dev/null
-  if grep -E 'csc(\.dll|\.exe)?[" ].*Unrelated\.cs' "$work/state-generator-warm/refresh.txt" >/dev/null; then echo present; else echo absent; fi
-)"
-check "限定した再 build の compiler は generator を実行する" present "$(
-  if grep -E 'csc(\.dll|\.exe)?[" ].*Generator\.dll.*Bounds\.cs' "$work/state-generator-warm/refresh.txt" >/dev/null; then echo present; else echo absent; fi
-)"
+matches_clean generator "generator の追加"
 
 cp "$tree/src/Limits/bin/Debug/net10.0/Limits.dll" "$work/before-side-input.dll"
 printf '12\n' > "$tree/src/Limits/generator-mode.txt"
 run_reference generator-side
 run_tree generator-side
-check "generator の未宣言入力だけの変更を最初の増分 build は compile しない" 0 "$(compiled generator-side)"
-check "限定 build は未宣言入力に応じて assembly を更新する" different "$(
+matches_clean generator-side "generator の未宣言入力だけの変更"
+check "generator の未宣言入力だけの変更は assembly を更新する" different "$(
   if cmp -s "$work/before-side-input.dll" "$tree/src/Limits/bin/Debug/net10.0/Limits.dll"; then echo same; else echo different; fi
 )"
-check "未宣言入力の変更後の成果物は強制再 build と同じ" same "$(matches_forced generator-side)"
-check "未宣言入力の変更後の判定は成果物の無い build と同じ" "" "$(diff <(settled ref-generator-side) <(settled generator-side) || true)"
-sed -i 's/public const int Max = global::GeneratedLimit.Max;/public const int Max = 11;/' "$tree/src/Limits/Bounds.cs"
+sed -i 's/public const int Max = global::GeneratedLimit.Max;/public const int Max = 12;/' "$tree/src/Limits/Bounds.cs"
 
 analyzer_project SideInputAnalyzer
 cat > "$work/SideInputAnalyzer/SideInputAnalyzer.cs" <<'EOF'
@@ -317,22 +278,16 @@ cat > "$tree/src/Limits/Limits.csproj" <<'EOF'
 EOF
 sed -i '/<ProjectReference Include="..\/Clamp\/Clamp.csproj" \/>/a\    <ProjectReference Include="../Limits/Limits.csproj" AdditionalProperties="Configuration=Release" ReferenceOutputAssembly="false" />' \
   "$tree/src/Clamp.Tests/Clamp.Tests.csproj"
-rm -rf "$tree"/src/*/bin "$tree"/src/*/obj
 printf 'accept\n' > "$tree/src/Limits/analyzer-mode.txt"
 run_tree analyzer
-check "初回は兄弟 project と上流の Debug と Release を含む全評価を compile する" 5 "$(compiled analyzer)"
-check "初回は外部 analyzer のない評価だけを記録する" 4 "$(records)"
+check "上流の Debug と Release を含む全評価を compile する" 4 "$(compiled analyzer)"
 
 printf 'reject\n' > "$tree/src/Limits/analyzer-mode.txt"
 status=0
-invoke_cli "$tree" "$work/out" analyzer-changed || status=$?
-mkdir -p "$work/state-analyzer-changed"
-cp "$work/out"/work/*.binlog "$work/state-analyzer-changed/"
-check "analyzer の未宣言入力だけの変更を増分 build は compile しない" 0 "$(compiled analyzer-changed)"
-check "同じ上流 project の Debug の記録で Release の欠落を補わず再 build する" present "$(has analyzer-changed refresh.binlog)"
-check "上流の analyzer の診断で走行を中断する" 1 "$status"
-check "再 build は変更した未宣言入力の診断を出す" present "$(
-  if grep -q 'error CAPTURE001: The analyzer found reject in its side input' "$work/analyzer-changed.log"; then echo present; else echo absent; fi
+invoke_cli "$tree" "$work/out" analyzer-side || status=$?
+check "analyzer の未宣言入力だけの変更による診断で走行を中断する" 1 "$status"
+check "中断した走行は analyzer の診断を示す" present "$(
+  if grep -q 'error CAPTURE001: The analyzer found reject in its side input' "$work/analyzer-side.log"; then echo present; else echo absent; fi
 )"
 
 exit "$fail"

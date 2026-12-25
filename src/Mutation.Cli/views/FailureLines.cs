@@ -14,8 +14,10 @@ public static class FailureLines
         failure switch
         {
             PipelineFailure.BuildFailed failed => $"dotnet build が失敗した:\n{failed.Detail}",
+            PipelineFailure.BuildRecordUnreadable unreadable =>
+                $"build の記録 {unreadable.BinlogPath} を使えない: {unreadable.Reason}",
             PipelineFailure.CompilerArgumentsNotFound notFound =>
-                $"binlog に {notFound.ProjectPath} の csc 呼び出しが見つからない",
+                $"テスト project の build が {notFound.ProjectPath} を compile していない。テスト project がこの project を参照しているかを確かめる",
             PipelineFailure.TargetFrameworkUnresolved unresolved => Framework(unresolved),
             PipelineFailure.CompilationUnresolved compilation =>
                 $"{compilation.ProjectPath} の compile を一つに決められない: {compilation.Reason}",

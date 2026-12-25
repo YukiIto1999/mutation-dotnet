@@ -166,11 +166,11 @@ README の制約事項に加えて、source から確かめられるものを置
   変えたソースの未変更の呼び出し元と、変えたテストが検出する production は、file より細かく選べないので、これらの関係では全範囲が最小である。
   `--changed-lines` はこの広げ方を行わず、届く関係を未分析として報告に残す。
   所在は `Mutation/domain/services/ChangeImpact.cs` である。
-- project 参照は StructuredLogger の `ProjectReferenceGraph` を使い、MSBuild の評価に記録された `ProjectReference` を推移的に辿る。
-  評価後の target が追加した参照など、graph に現れない関係は project 参照として分類できない。ただし、関係が不明な file の変更を影響なしにはせず、対象全体へ広げる。
+- project 参照は、MSBuild の評価に記録された `ProjectReference` item を推移的に辿る。
+  評価後の target が追加した参照など、評価に現れない関係は project 参照として分類できない。ただし、関係が不明な file の変更を影響なしにはせず、対象全体へ広げる。
   所在は `Mutation/infrastructure/msbuild/TargetGraphs.cs` である。
-- 増分 build で省かれた compiler 呼出しは、先行 build の記録と現在の評価、入力および成果物の内容が一致した場合だけ再利用する。
-  単一 suite で欠落した参照の評価を特定できれば、その評価を SDK の `Clean` に渡し、元の入口から build する。指定した `Csc` の再実行と依存 graph を確認できなければ、全体を `--no-incremental` で再 build する。
+- 走行のたびに、テストが依存する全 project の C# compile をやり直す。restore、参照の解決、複写は増分のまま残る。
+  `CoreCompile` の出力に `$(NonExistentFile)` を含めない独自の compile target は、増分判定で省かれると csc の記録が残らず、その project が対象かテストなら走行は失敗し、参照先なら入力の不明な project として扱う。
   分類と変異生成の対象は選択した TFM の compilation に限られる。
 - project の外にある import や fixture は、compiler 入力に直接現れない場合がある。
   名前や配置で「入力ではない」と推測せず、関係不明の変更を全範囲へ広げる。このため文書だけの変更でも全範囲を分析しうる。
