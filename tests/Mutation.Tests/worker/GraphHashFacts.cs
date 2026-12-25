@@ -39,13 +39,42 @@ public sealed class GraphHashFacts
         foreach (var (layout, root, change, restore) in layouts)
         {
             restore();
-            var before = hash.Of(root, StateOwner.Program);
+            var before = Of(hash, root);
             change();
-            var changed = hash.Of(root, StateOwner.Program);
+            var changed = Of(hash, root);
             restore();
-            if (changed == before || hash.Of(root, StateOwner.Program) != before)
+            if (changed == before || Of(hash, root) != before)
             {
                 missed.Add(layout);
+            }
+        }
+
+        await Assert.That(missed).IsEmpty();
+    }
+
+    /// <summary>作った後に collection が変わった列挙子は、collection を同じ中身に戻しても別の hash になり、collection だけなら同じ hash に戻ること</summary>
+    [Test]
+    public async Task Enumerators_invalidated_by_a_restored_change_hash_differently()
+    {
+        (string Kind, object Collection, object Enumerator, Action Refill)[] cursors =
+        [
+            Cursor("list", new List<int>(), list => list.GetEnumerator(), list => { list.Clear(); list.Add(1); }),
+            Cursor("struct field", new List<int>(), list => new EnumeratorSlot { Walking = list.GetEnumerator(), Idle = default }, list => { list.Clear(); list.Add(1); }),
+            Cursor("hash set", new HashSet<int>(), set => set.GetEnumerator(), set => { set.Clear(); set.Add(1); }),
+            Cursor("queue", new Queue<int>(), queue => queue.GetEnumerator(), queue => { queue.Clear(); queue.Enqueue(1); }),
+            Cursor("stack", new Stack<int>(), stack => stack.GetEnumerator(), stack => { stack.Clear(); stack.Push(1); }),
+            Cursor("dictionary keys", new Dictionary<int, int>(), map => map.Keys.GetEnumerator(), map => { map.Clear(); map.Add(1, 1); }),
+        ];
+        var hash = new GraphHash(_ => null);
+
+        var missed = new List<string>();
+        foreach (var (kind, collection, enumerator, refill) in cursors)
+        {
+            var (kept, valid) = (Of(hash, collection), Of(hash, enumerator));
+            refill();
+            if (Of(hash, collection) != kept || Of(hash, enumerator) == valid)
+            {
+                missed.Add(kind);
             }
         }
 
@@ -65,12 +94,12 @@ public sealed class GraphHashFacts
 
         foreach (var (root, owner) in new[] { ((object)program, StateOwner.Program), (library, StateOwner.Library) })
         {
-            var before = hash.Of(root, owner);
+            var before = Of(hash, root, owner);
             library.Held.Insert(0, new object());
-            var cached = hash.Of(root, owner);
+            var cached = Of(hash, root, owner);
             library.Held.RemoveAt(0);
             inner.Value++;
-            var written = hash.Of(root, owner);
+            var written = Of(hash, root, owner);
             inner.Value--;
 
             await Assert.That(cached.Program).IsEqualTo(before.Program);
@@ -79,11 +108,26 @@ public sealed class GraphHashFacts
             await Assert.That(written.Library).IsEqualTo(before.Library);
         }
 
-        var complete = hash.Of(program, StateOwner.Program);
+        var complete = Of(hash, program);
         entries.Remove(library);
 
-        await Assert.That(hash.Of(program, StateOwner.Program).Program).IsNotEqualTo(complete.Program);
-        await Assert.That(hash.Of(new LibraryNode(), StateOwner.Library).Program).IsEqualTo(GraphHash.Nothing);
+        await Assert.That(Of(hash, program).Program).IsNotEqualTo(complete.Program);
+        await Assert.That(Of(hash, new LibraryNode(), StateOwner.Library).Program).IsEqualTo(GraphHash.Nothing);
+    }
+
+    /// <summary>一つの根だけの採取</summary>
+    /// <param name="hash">採る hash</param>
+    /// <param name="root">根の値</param>
+    /// <param name="owner">根を持つ側</param>
+    /// <returns>その根の hash</returns>
+    internal static RootHash Of(GraphHash hash, object root, StateOwner owner = StateOwner.Program) => hash.Take([new GraphRoot(root, owner)])[0];
+
+    /// <summary>中身を一度入れた collection と、その列挙子と、同じ中身に入れ直す操作</summary>
+    private static (string Kind, object Collection, object Enumerator, Action Refill) Cursor<T>(string kind, T collection, Func<T, object> enumerate, Action<T> refill)
+        where T : notnull
+    {
+        refill(collection);
+        return (kind, collection, enumerate(collection), () => refill(collection));
     }
 
     /// <summary>最後から最初へ戻る、object の列</summary>
@@ -113,6 +157,16 @@ public sealed class GraphHashFacts
     {
         /// <summary>抱える object</summary>
         internal List<object> Held { get; } = new(4);
+    }
+
+    /// <summary>列挙子を struct のまま抱える object</summary>
+    private sealed class EnumeratorSlot
+    {
+        /// <summary>作った列挙子</summary>
+        internal List<int>.Enumerator Walking;
+
+        /// <summary>何も列挙しない既定値の列挙子</summary>
+        internal List<int>.Enumerator Idle;
     }
 
     /// <summary>参照と数値を持つ struct</summary>

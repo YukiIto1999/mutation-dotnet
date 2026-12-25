@@ -224,7 +224,9 @@ library の状態だけが変わる位置では、変異を走らせて検出だ
 状態の指紋は worker の `walking/` にある。static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
 根は、変異 assembly、テスト assembly、テストの `deps.json` が project として載せる assembly と、変異 assembly が参照をたどって使い得る第三者の library の全 static field である (`StateRoots.cs`)。generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型を根にする。テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。
 対象とテストの assembly は最初の採取で全て読み込み、根を持つ型の初期化子は根を見つけた時点で走らせる。後のテストが初めて使った型の初期化を、状態の変化と取り違えないためである。
-object の中身は、型を定義した側の状態とみなす (`GraphHash.cs`)。library の static field から対象の object に辿り着けば、その中身は対象の状態に入る。標準の型と配列と第三者の値型は、先にそれを抱えていた側の状態とみなす。二度目に辿り着いた object を表す番号も側ごとに振るので、library の cache が伸び縮みしても対象とテストの hash は変わらない。
+object の中身は、型を定義した側の状態とみなす (`GraphHash.cs`)。library の static field から対象の object に辿り着けば、その中身は対象の状態に入る。標準の型と配列と文字列と第三者の値型は、辿り着いた側ごとに一度ずつ読み、その側の状態とみなす。全ての根を一回の走査で辿り、二度目に辿り着いた object は、最初に辿り着いた根とその中の順の番号で表す。library の根が別の library の根と共有する object は、番号の代わりに同一性で表し、cache が伸びただけで無関係な根まで変わったことにしない。根をまたぐ共有と、中身の等しい別の object (文字列も含む) は区別される。番号は側ごとに振るので、library の cache が伸び縮みしても対象とテストの hash は変わらない。library の object から初めて辿り着いた対象の object にはその場で対象の側の番号も振るので、library を通してだけ辿れる対象の object どうしの参照も対象の hash に現れる。番号の対応が library の番号でしか表せない関係は、library の状態の変化として報告する。
+辿る object が 200 万を超えれば残りを読まず、照合のたびに対象とテストの状態が変わったとみなす。
+標準の collection が変更のたびに進める番号 (`_version`) は読まず、標準の collection の列挙子は、作った後に collection が変わって無効になったかだけを読む (`GraphReader.cs`)。
 中身の読み取りは、型ごとに field の番地から直接読む手続きを実行時に生成する (`GraphReader.cs`)。照合は一歩ごとに全ての根を辿り直すので、反映で一つずつ読むと、変異の実行より照合のほうが長くかかる。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`TestingOrchestratorWalkStateFacts.cs`、`TestingOrchestratorLikelyFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`GraphHashFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 

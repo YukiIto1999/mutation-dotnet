@@ -34,21 +34,12 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     internal RootHash[] Take()
     {
         graph ??= new GraphHash(roots.OwnerOf);
-        var current = roots.Current();
-        var values = new RootHash[1 + watched.Count + current.Count];
-        values[0] = new RootHash(ProcessState.Knobs(), 0);
-        for (var i = 0; i < watched.Count; i++)
-        {
-            values[1 + i] = new RootHash(ProcessState.Listing(watched[i]), 0);
-        }
-
-        for (var i = 0; i < current.Count; i++)
-        {
-            values[1 + watched.Count + i] = graph.Of(Read(current[i].Field), current[i].Owner);
-        }
-
-        graph.Release();
-        return values;
+        return
+        [
+            new RootHash(ProcessState.Knobs(), 0),
+            .. watched.Select(directory => new RootHash(ProcessState.Listing(directory), 0)),
+            .. graph.Take([.. roots.Current().Select(root => new GraphRoot(Read(root.Field), root.Owner))]),
+        ];
     }
 
     /// <summary>二つの指紋の違い</summary>
