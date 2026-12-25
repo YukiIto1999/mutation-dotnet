@@ -47,14 +47,22 @@ public static class SolutionTargets
             return ([], error);
         }
 
-        var tests = evaluated.Where(project => project.IsTest).Select(project => project.Path).ToHashSet(StringComparer.Ordinal);
-        var members = projects.ToHashSet(StringComparer.Ordinal);
-        var pairs = evaluated
-            .Where(project => project.IsTest)
-            .SelectMany(test => test.References.Where(reference => members.Contains(reference) && !tests.Contains(reference)).Select(reference => (reference, test.Path)))
-            .Distinct()
-            .ToArray();
+        var pairs = Pairs(evaluated);
         return pairs.Length == 0 ? ([], $"{solution} にテスト project が参照する非テスト project が無い") : (pairs, null);
+    }
+
+    /// <summary>評価した project のうち、テストと、それが直接参照する非テストの組</summary>
+    /// <param name="evaluated">solution の全ての project の評価の結果</param>
+    /// <returns>対象 project とテスト project の絶対 path の組。solution の外の project は含まない</returns>
+    internal static (string Project, string TestProject)[] Pairs(IReadOnlyList<Evaluation> evaluated)
+    {
+        var targets = evaluated.Where(project => !project.IsTest).Select(project => project.Path).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. evaluated
+                .Where(project => project.IsTest)
+                .SelectMany(test => test.References.Where(targets.Contains).Distinct(StringComparer.Ordinal).Select(reference => (reference, test.Path))),
+        ];
     }
 
     /// <summary>project 一件の評価。テストかどうかと、直接参照する project の絶対 path</summary>
@@ -139,5 +147,5 @@ public static class SolutionTargets
     /// <param name="References">直接参照する project の絶対 path</param>
     /// <param name="Frameworks">TargetFrameworks に並べた target framework</param>
     /// <param name="Error">評価できなかった理由</param>
-    private sealed record Evaluation(string Path, bool IsTest, IReadOnlyList<string> References, IReadOnlyList<string> Frameworks, string? Error);
+    internal sealed record Evaluation(string Path, bool IsTest, IReadOnlyList<string> References, IReadOnlyList<string> Frameworks, string? Error);
 }
