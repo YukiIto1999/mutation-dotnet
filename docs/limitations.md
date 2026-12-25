@@ -54,7 +54,8 @@ README の制約事項に加えて、source から確かめられるものを置
 
 ## テストの実行
 
-- 既定の `strict` は、xUnit v2、VSTest adapter (NUnit、MSTest)、MTP では証明付き共有実行を使う。全テストを単位ごとに直列に流した不活性対照の順を一つの worker でたどり、変異を通る単位を元の実行と同じ事前状態から走らせ、成功後は状態が事前に戻ったことを確かめる。単位は、xUnit v2 ではテスト一件 (class fixture を使う test class と、collection fixture を使う collection は全体で一単位)、NUnit・MSTest・TUnit では test class、ほかの MTP の基盤ではテスト一件である。直列の対照は所要時間の短い単位から走らせ、その順で失敗するテストがあれば名簿の順で採り直す。証明できない変異は、変異ごとに新しい worker で全テストを要求する。プロセス外のファイル、サービス、時計や乱数は隔離しない。
+- 既定の `strict` は、xUnit v2、VSTest adapter (NUnit、MSTest)、MTP では証明付き共有実行を使う。全テストを単位ごとに直列に流した不活性対照の順を一つの worker でたどり、変異を通る単位を元の実行と同じ事前状態から走らせ、成功後は状態が事前に戻ったことを確かめる。単位は、xUnit v2 ではテスト一件 (class fixture を使う test class と、collection fixture を使う collection は全体で一単位)、NUnit・MSTest・TUnit では test class、ほかの MTP の基盤ではテスト一件である。利用者が順を宣言したテスト (xUnit の orderer、NUnit の Order、MSTest の DependsOn、TUnit の Order を指定した NotInParallel と ParallelGroup) は、宣言の範囲を一つの単位にまとめ、基盤の決める順で走らせる。assembly 全体に順を宣言すれば全テストが一単位になり、共有実行の利点は無くなる。直列の対照は所要時間の短い単位から走らせ、その順で失敗するテストがあれば名簿の順で採り直す。証明できない変異は、変異ごとに新しい worker で全テストを要求する。プロセス外のファイル、サービス、時計や乱数は隔離しない。
+  - 宣言していない順に頼るテスト (同じ単位でない前のテストが残した状態を使うもの) は、単位を並べ替えた直列の対照で失敗すれば名簿の順で採り直す。並べ替えた順でも偶然成功すれば、変異の下で単位を単独で走らせた失敗を検出とみなしうる。順の宣言は属性の完全名で見分け、独自の orderer の基盤の拡張や runsettings の指定 (MSTest の `OrderTestsByNameInClass` など) は見分けない。
   - 証明付き共有実行の事前状態の一致は、static field から辿れる状態、環境変数などの大域設定、テスト assembly の directory と worker 専用の一時 directory の一覧で確かめる。generic 型の static field は、変異 assembly とテスト assembly の metadata に閉じた型として現れるものを照合する。
   - 指紋に見えないのは、ほかの directory のファイル、外部サービス、unmanaged の状態、`[ThreadStatic]` の field、generic の文脈の中か反映だけで閉じる型の static field である。これらを介した汚染は、変異を活性化しない実行の失敗で見つける。変異を走らせた後に別の単位が変異なしで失敗すれば、同じ worker で確かめた生存を取り下げ、新規 process の全件検査に回す。検出のあった単位は最後に変異なしでもう一度走らせ、失敗すれば、その単位で走らせた変異を全て新規 process に回す。
   - 指紋に見えない状態の変化が、変異なしのどの実行も失敗させず、変異を活性化したときの後のテストだけを失敗させる場合は見逃す。汚染した worker を、別の変異が残した見える変化のために先に捨てた場合も見逃す。

@@ -32,6 +32,26 @@ public sealed class WalkOrderFacts
         await Assert.That(Text(unmeasured)).IsEqualTo("a1,a2 b1,b2 c1");
     }
 
+    /// <summary>二つの範囲に属するテストが両方の範囲の単位をつなぎ、併合した単位の全テストが同じ名前になること</summary>
+    [Test]
+    public async Task Merge_joins_scopes_transitively()
+    {
+        string[] ids = ["a1", "b1", "c1", "d1", "c2"];
+        var scopes = new Dictionary<string, string[]> { ["a1"] = ["x"], ["b1"] = ["y"], ["c1"] = ["x", "y"] };
+        var key = WalkOrder.Merge(ids, id => id[..1], id => scopes.GetValueOrDefault(id, []));
+
+        await Assert.That(Text(WalkOrder.Arrange(new WorkerRequest.SerialControl(ids), key))).IsEqualTo("a1,b1,c1,c2 d1");
+    }
+
+    /// <summary>どの範囲にも属さないテストの単位は、併合しても元の単位のままであること</summary>
+    [Test]
+    public async Task Merge_without_scopes_keeps_the_units()
+    {
+        var key = WalkOrder.Merge(Ids, id => id[..1], _ => []);
+
+        await Assert.That(Text(WalkOrder.Arrange(new WorkerRequest.SerialControl(Ids), key))).IsEqualTo("a1,a2 b1,b2 c1");
+    }
+
     /// <summary>単位を空白で、単位の中のテストを読点で区切った並び</summary>
     private static string Text(IReadOnlyList<IReadOnlyList<string>> units) => string.Join(' ', units.Select(unit => string.Join(',', unit)));
 }
