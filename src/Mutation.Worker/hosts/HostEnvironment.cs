@@ -19,7 +19,8 @@ public static class HostEnvironment
     /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う、変異 assembly の読み込み</summary>
     /// <remarks>
     /// worker は自分の deps.json で起動するので、テストの依存はテストの deps.json から引く。runtimes/&lt;rid&gt; の managed と native の資産を含め、
-    /// テスト本来の実行と同じ file を選ぶ。deps.json が載せない assembly だけをテストの directory の直下から探す
+    /// テスト本来の実行と同じ file を選ぶ。deps.json が載せない assembly だけをテストの directory の直下から探す。
+    /// 配備先にマウントした worker は初めからテストの deps.json で起動しており、host が決めた値を書き換えない
     /// </remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
@@ -29,9 +30,16 @@ public static class HostEnvironment
     {
         var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
         var mutatedPath = Path.Combine(mutatedDirectory, targetAssemblyName + ".dll");
-        AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
-        Environment.CurrentDirectory = testDirectory;
         var dependencies = new AssemblyDependencyResolver(testAssembly);
+        if (RunsInTestDeployment)
+        {
+            AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
+        }
+        else
+        {
+            TestHostProperties.Adopt(testAssembly, dependencies, targetAssemblyName, mutatedPath);
+        }
+        Environment.CurrentDirectory = testDirectory;
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             if (string.Equals(name.Name, targetAssemblyName, StringComparison.OrdinalIgnoreCase))

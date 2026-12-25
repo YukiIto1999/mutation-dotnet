@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # テストの deps.json が載せる package の RID 別資産(runtimes/<rid>/native の native library と runtimes/<rid>/lib の managed assembly)を、
 # worker が自分の deps.json で起動しても、テスト本来の実行と同じく解決して基準のテストを通すことの検査
+# host が決める AppContext の値を読むテスト(メタデータ参照を TRUSTED_PLATFORM_ASSEMBLIES から組み立てる Roslyn のテストなど)が、テスト自身の配置を読むことの検査
 set -euo pipefail
 if [[ $(uname -s) != Linux ]]; then
     echo 'skip: the fixture copies a Linux native library of the runtime'
@@ -71,6 +72,7 @@ cat >"$root/Tests/Checks.csproj" <<'XML'
 </Project>
 XML
 cat >"$root/Tests/NativeAssetTests.cs" <<'CS'
+using System.Linq;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -87,11 +89,29 @@ public class NativeAssetTests
 
     [Fact]
     public void Runtime_specific_assembly_loads() => Assert.Equal(System.Environment.ProcessId + 1, Calc.Add(NativeProcess.Id(), 1));
+
+    [Fact]
+    public void Trusted_assemblies_are_the_ones_this_test_loads()
+    {
+        var trusted = ((string)System.AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(System.IO.Path.PathSeparator);
+        foreach (var type in new[] { typeof(object), typeof(Calc), typeof(NativeProcess), typeof(Assert), typeof(FactAttribute), typeof(NativeAssetTests) })
+        {
+            Assert.Contains(type.Assembly.Location, trusted);
+        }
+        // host は System.Private.CoreLib を同じパスで二度並べる
+        Assert.Equal(trusted.Distinct().Count(), trusted.Select(System.IO.Path.GetFileName).Distinct(System.StringComparer.OrdinalIgnoreCase).Count());
+        Assert.DoesNotContain(trusted, path => System.IO.Path.GetFileName(path) == "Mutation.Worker.dll");
+    }
+
+    [Fact]
+    public void Dependency_manifest_is_the_one_of_this_test() =>
+        Assert.Equal(System.IO.Path.ChangeExtension(typeof(NativeAssetTests).Assembly.Location, ".deps.json"),
+            ((string)System.AppContext.GetData("APP_CONTEXT_DEPS_FILES")!).Split(';')[0]);
 }
 CS
 # 元のテストが本来の実行で通ることを先に確かめ、worker の側だけの失敗を検査する
 dotnet test "$root/Tests/Checks.csproj" --nologo -v q
 dotnet "$cli" run --project "$root/Target/Calc.csproj" --test-project "$root/Tests/Checks.csproj" --mutate Calc.cs --operators BinaryOperatorMutator --output "$out/run"
-jq -e '.run.complete and ([.testFiles[].tests[]] | length == 2) and ([.files[].mutants[]] | length == 1 and .[0].status == "Killed" and (.[0].killedBy | length) >= 1)' "$out/run/reports/mutation-report.json" >/dev/null \
+jq -e '.run.complete and ([.testFiles[].tests[]] | length == 4) and ([.files[].mutants[]] | length == 1 and .[0].status == "Killed" and (.[0].killedBy | length) >= 1)' "$out/run/reports/mutation-report.json" >/dev/null \
     || { jq '{tests: [.testFiles[].tests[]], mutants: [.files[].mutants[] | {status, killedBy, coveredBy}], run: .run}' "$out/run/reports/mutation-report.json" >&2; exit 1; }
-echo 'ok: the worker resolved the native and runtime-specific assets the test deps.json declares, so the baseline passed and the edit was killed'
+echo 'ok: the worker resolved the assets the test deps.json declares and exposed the host properties of the test, so the baseline passed and the edit was killed'
