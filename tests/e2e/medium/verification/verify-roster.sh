@@ -5,7 +5,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 fixture="$repo/tests/performance/redesign/workloads/oracle"
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 output=$(realpath -m "${1:-$root/out}")
 cp "$fixture/Directory.Build.props" "$root/"; printf 'bin/\nobj/\n' >"$root/.gitignore"; git -C "$root" init -q
 for project in Oracle.Target Oracle.Target.Tests; do mkdir "$root/$project"; cp "$fixture/$project/$project.csproj" "$root/$project/"; done

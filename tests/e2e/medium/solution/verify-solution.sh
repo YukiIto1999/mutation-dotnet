@@ -6,8 +6,9 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
+source "$repo/tests/e2e/medium/scratch.sh"
 fixture=$(mktemp -d)
-trap 'rm -rf -- "$fixture"' EXIT
+discard_on_success "$fixture"
 output=$(realpath -m "${1:-$fixture/out}")
 git -C "$fixture" init -q
 printf 'bin/\nobj/\nout/\nout.*\n' > "$fixture/.gitignore"

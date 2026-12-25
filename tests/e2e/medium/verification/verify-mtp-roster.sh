@@ -4,7 +4,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 frameworks="$repo/tests/e2e/medium/frameworks"
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 out=$(realpath -m "${1:-$root/out}")
 source "$repo/tests/e2e/medium/contention.sh"
 

@@ -4,7 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli=$(realpath "${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}")
-work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+work=$(mktemp -d); discard_on_success "$work"
 out=$(realpath -m "${1:-$work/output}"); mkdir -p "$out"
 input=$work/input; mkdir -p "$input"; git -C "$input" init -q
 printf 'bin/\nobj/\n' > "$input/.gitignore"

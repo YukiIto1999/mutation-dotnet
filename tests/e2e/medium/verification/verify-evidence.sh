@@ -4,7 +4,8 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cli=${MUTATION_CLI_DLL:-"$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"}
 fixture="$repo/tests/performance/redesign/workloads/oracle"
-if [[ $# == 0 ]]; then root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT; else root="$(realpath -m "$1")"; fi
+source "$repo/tests/e2e/medium/scratch.sh"
+if [[ $# == 0 ]]; then root="$(mktemp -d)"; discard_on_success "$root"; else root="$(realpath -m "$1")"; fi
 mkdir -p "$root/Oracle.Target" "$root/Oracle.Target.Tests"
 cp "$fixture/Directory.Build.props" "$root/"
 printf '<Project/>\n' > "$root/Directory.Packages.props"

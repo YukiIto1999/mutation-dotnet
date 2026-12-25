@@ -9,7 +9,7 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Deleted_and_binary_files_are_changed_files_and_the_deleted_one_is_listed_as_deleted()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = await CreateRepositoryAsync();
         await repo.WriteAsync("src/Kept.cs", "kept\n");
         await repo.WriteAsync("src/Gone.cs", "gone\n");
         await File.WriteAllBytesAsync(repo.PathOf("src/blob.bin"), [0, 1, 2, 0]);
@@ -30,7 +30,7 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task A_moved_file_leaves_its_old_path_deleted_and_its_new_path_changed()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = await CreateRepositoryAsync();
         await repo.WriteAsync("src/Moving.cs", NumberedLines("moving"));
         var baseRef = await repo.CommitAllAsync();
         await repo.MoveAsync("src/Moving.cs", "src/moved/Moving.cs");

@@ -6,8 +6,9 @@ repo_root="$(cd "$script_dir/../../../.." && pwd)"
 fixture_dir="$repo_root/tests/e2e/medium/verification"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
+source "$repo_root/tests/e2e/medium/scratch.sh"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+discard_on_success "$work"
 mkdir -p "$work/src" "$work/out"
 cp "$fixture_dir/Directory.Build.props" "$work/"
 cp -r "$fixture_dir/Fixture.Target" "$fixture_dir/Fixture.Target.Tests" "$work/src/"

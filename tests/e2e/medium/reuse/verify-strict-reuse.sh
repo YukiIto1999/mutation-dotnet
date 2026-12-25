@@ -7,8 +7,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 fixtures="$repo/tests/e2e/medium/verification"
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
+source "$repo/tests/e2e/medium/scratch.sh"
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+discard_on_success "$work"
 output=$(realpath -m "${1:-$work/out}")
 mkdir -p "$work/src" "$output"
 cp "$fixtures/Directory.Build.props" "$work/"

@@ -7,12 +7,14 @@ repo_root="$(cd "$script_dir/../../../.." && pwd)"
 medium="$repo_root/tests/e2e/medium"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
+source "$repo_root/tests/e2e/medium/scratch.sh"
 work="$(mktemp -d)"
 background=""
 cleanup() {
+  local status=$?
   [ -z "$background" ] || kill -KILL "$background" 2>/dev/null || true
   pkill -KILL -f "Mutation.Worker.dll.*$work" 2>/dev/null || true
-  rm -rf "$work"
+  finish_scratch "$status" "$work"
 }
 trap cleanup EXIT
 

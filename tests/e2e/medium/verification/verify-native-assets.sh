@@ -9,7 +9,8 @@ if [[ $(uname -s) != Linux ]]; then
 fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 out=$(realpath -m "${1:-$root/output}")
 rid=$(dotnet --info | awk '$1 == "RID:" {print $2; exit}')
 runtime=$(dotnet --list-runtimes | awk '$1 == "Microsoft.NETCore.App" && $2 ~ /^10\./ {gsub(/\[|\]/, "", $3); print $3 "/" $2; exit}')

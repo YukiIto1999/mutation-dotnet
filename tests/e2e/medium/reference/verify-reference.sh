@@ -8,8 +8,9 @@ output=$(realpath -m "${1:-$here/.mutation-output}")
 mkdir -p "$output"
 # 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
 child_timeout=1800
+source "$repo/tests/e2e/medium/scratch.sh"
 fixture=$(mktemp -d)
-trap 'rm -rf -- "$fixture"' EXIT
+discard_on_success "$fixture"
 mkdir -p "$fixture"/{Inputs,Target,Consumer,Tests,Analyzer}
 git -C "$fixture" init -q
 

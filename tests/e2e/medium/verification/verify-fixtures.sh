@@ -4,7 +4,8 @@ set -euo pipefail
 fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$fixture/../../../.." && pwd)"
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
-if [[ $# == 0 ]]; then root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT; else root="$(realpath -m "$1")"; fi
+source "$repo/tests/e2e/medium/scratch.sh"
+if [[ $# == 0 ]]; then root="$(mktemp -d)"; discard_on_success "$root"; else root="$(realpath -m "$1")"; fi
 
 for scenario in original-fail shared-pass; do
   out="$root/$scenario"; status=0

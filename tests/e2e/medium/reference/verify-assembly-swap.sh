@@ -11,8 +11,9 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
+source "$repo/tests/e2e/medium/scratch.sh"
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+discard_on_success "$scratch"
 output=$(realpath -m "${1:-$scratch/out}")
 mkdir -p "$output"
 
