@@ -53,12 +53,8 @@ internal sealed class SnapshotJournal : IVerdictJournal
             return;
         }
 
-        var entry = new JournalEntry(
-            place.File,
-            place.Index,
-            VerdictNames.For(verdict),
-            verdict is MutantVerdict.Killed killed ? killed.KillerTest : null
-        );
+        var killed = verdict as MutantVerdict.Killed;
+        var entry = new JournalEntry(place.File, place.Index, VerdictNames.For(verdict), killed?.KillerTest, killed?.KillerName);
         lock (gate)
         {
             writer.WriteLine(JsonSerializer.Serialize(entry, Serializer));
@@ -98,5 +94,6 @@ internal sealed record JournalBegin(SnapshotDocument Begin);
 /// <param name="File">変異を置いたファイルの絶対 path</param>
 /// <param name="Index">保存の中でのファイル内の順番</param>
 /// <param name="Status">判定の状態名</param>
-/// <param name="KilledBy">検出したテストの表示名。検出以外は不在</param>
-internal sealed record JournalEntry(string File, int Index, string Status, string? KilledBy);
+/// <param name="KilledBy">検出したテストの識別子。検出以外は不在</param>
+/// <param name="KillerName">変異で増えた検出テストの表示名。元の名簿にあるテストと検出以外は不在</param>
+internal sealed record JournalEntry(string File, int Index, string Status, string? KilledBy, string? KillerName = null);

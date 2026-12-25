@@ -223,8 +223,8 @@ internal static partial class SourceFallback
     /// <summary>単体結果の、根拠を保った互換判定への写像。変異で増えたテストは元の名簿に無いので、TRX の識別子のまま記す</summary>
     private static MutantVerdict Convert(ReferenceVerdict verdict, IReadOnlyList<TestCaseInfo> observed, IReadOnlyDictionary<string, int>? positions) => verdict switch
     {
-        ReferenceVerdict.Killed { By: [var by, ..] } => new MutantVerdict.Killed(
-            positions is not null && positions.TryGetValue(by.TestId, out var position) ? observed[position].Id! : ReportId(by.TestId)),
+        ReferenceVerdict.Killed { By: [var by, ..] } => positions is not null && positions.TryGetValue(by.TestId, out var position)
+            ? new MutantVerdict.Killed(observed[position].Id!) : new MutantVerdict.Killed(ReportId(by.TestId)) { KillerName = by.Name },
         ReferenceVerdict.Killed => Unknown("検出したテストの記録が無い"),
         ReferenceVerdict.Survived => new MutantVerdict.Survived(),
         ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),

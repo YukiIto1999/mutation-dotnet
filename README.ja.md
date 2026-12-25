@@ -128,7 +128,7 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 別の作業木も必要なら `--root`、MTP で特定のテストだけを再現するなら `--test-uid` を指定する。
 `--test-uid` に渡すのは走行レポートの MTP `runtimeId` であり、表示名でも、文字列 UID から TRX が作った GUID でもない。対応する TRX 拡張は 2.2.3 と 2.5.1。元版と変異版の双方で、結果の識別子が要求した集合と一致しなければ判定しない。
 
-`killedBy` と `coveredBy` は runner のテスト ID で、`testFiles` に表示名との対応がある。
+`killedBy` と `coveredBy` は runner のテスト ID で、`testFiles` に表示名との対応がある。変異が増やしたテストが検出したときは、そのテストも `runtimeId` を付けずに `testFiles` に載る。
 `coveredBy` は不活性な基準実行で観測した被覆である。`strict` の一括対照で到達したが個々のテストには帰属できない場合、空配列ではなく項目自体を省く。
 `--detection-matrix` では `plannedTestIds` が要求したテスト、`notRunTestIds` が結果を得られなかったテスト、`testsCompleted` が完了した件数を表す。
 

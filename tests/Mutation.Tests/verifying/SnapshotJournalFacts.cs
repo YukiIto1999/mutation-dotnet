@@ -31,6 +31,29 @@ public sealed class SnapshotJournalFacts
         await Assert.That(inherited[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
     }
 
+    /// <summary>変異で増えたテストによる検出が、追記からも保存からも、そのテストの表示名を保って戻ること</summary>
+    /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_detection_by_an_added_test_keeps_its_name_across_runs(bool committed)
+    {
+        using var fixture = new SnapshotFixture();
+        var snapshots = new Snapshots();
+        var added = new MutantVerdict.Killed("added-id") { KillerName = "Calc.Add(row: 3)" };
+        using (var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))))
+        {
+            journal.Append(new MutantId(1), added);
+            if (committed)
+            {
+                journal.Commit(fixture.Request((0, SnapshotFixture.Pending), (1, added), (2, SnapshotFixture.Pending)));
+            }
+        }
+
+        await Assert.That(Inherit(fixture, snapshots)[new MutantId(1)]).IsEqualTo(added);
+    }
+
     /// <summary>判定を確定するたびに記録が一行ずつ増え、実行の途中でも読めること</summary>
     [Test]
     public async Task The_journal_gains_one_line_per_verdict_while_the_run_is_still_going()

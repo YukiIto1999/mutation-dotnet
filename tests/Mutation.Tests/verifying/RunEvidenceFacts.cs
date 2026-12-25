@@ -160,15 +160,15 @@ public sealed class RunEvidenceFacts
         await Assert.That(Describe(verdict)).IsEqualTo(expected);
     }
 
-    /// <summary>テストが増えただけの名簿で 増えたテストが失敗した検出は そのテストの識別子で記すこと</summary>
+    /// <summary>テストが増えただけの名簿で 増えたテストが失敗した検出は 要求した名簿に無いそのテストの識別子と表示名で記すこと</summary>
     [Test]
     public async Task A_failure_of_a_test_the_mutant_added_names_that_test()
     {
-        var response = Completed(WorkerContract.OutcomeKilled, ["c"], ["a", "b", "c"]) with { MutatedRoster = ["a", "b", "c"] };
+        var response = Completed(WorkerContract.OutcomeKilled, ["c"], ["a", "b", "c"]) with { MutatedRoster = ["a", "b", "c"], KillerTest = "Calc.Added" };
 
         var verdict = Judge(response, Expect() with { AllFailures = true });
 
-        await Assert.That(verdict).IsEqualTo(new MutantVerdict.Killed("c"));
+        await Assert.That(verdict).IsEqualTo(new MutantVerdict.Killed("c") { KillerName = "Calc.Added" });
     }
 
     /// <summary>二件を要求した、最初の失敗で打ち切る run の条件</summary>

@@ -53,7 +53,7 @@ public static class SnapshotReconstruction
                         saved.InStaticContext
                     ) { ReferenceKey = saved.ReferenceKey }
                 );
-                verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy);
+                verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy, saved.KillerName);
                 if (CoveringIndexes(saved, testCount) is { } indexes)
                 {
                     if (indexes.Length > 0)

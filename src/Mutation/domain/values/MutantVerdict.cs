@@ -15,8 +15,12 @@ public abstract record MutantVerdict
     public virtual bool IsUndetected => false;
 
     /// <summary>テストの失敗により検出された結果</summary>
-    /// <param name="KillerTest">最初に失敗したテストの表示名</param>
-    public sealed record Killed(string KillerTest) : MutantVerdict;
+    /// <param name="KillerTest">検出したテストの識別子。識別子を持たない名簿では表示名</param>
+    public sealed record Killed(string KillerTest) : MutantVerdict
+    {
+        /// <summary>検出したテストの表示名。変異で増えて元の名簿に無いテストだけが持つ</summary>
+        public string? KillerName { get; init; }
+    }
 
     /// <summary>被覆する全テストが成功し検出されなかった結果</summary>
     public sealed record Survived : MutantVerdict

@@ -37,7 +37,7 @@ public static class RunEvidence
         if (completed.MutatedRoster is { } mutated)
         {
             var verdict = Judge(exchange with { Response = completed with { MutatedRoster = null } }, workerExited, expectation with { Requested = mutated });
-            return verdict is MutantVerdict.Killed killed ? new MutantVerdict.Killed(Witness(killed.KillerTest, expectation.Requested, mutated)) : verdict;
+            return verdict is MutantVerdict.Killed killed ? Witness(killed with { KillerName = completed.KillerTest }, expectation.Requested, mutated) : verdict;
         }
 
         if (Ambiguity(expectation.Requested) is { } ambiguity)
@@ -175,20 +175,20 @@ public static class RunEvidence
             : null;
     }
 
-    /// <summary>変異後の名簿で失敗したテストの、要求した名簿での検出テストの識別子</summary>
-    /// <param name="failed">変異後の名簿で最初に失敗したテストの識別子</param>
+    /// <summary>変異後の名簿での検出の、要求した名簿での検出への写像</summary>
+    /// <param name="killed">変異後の名簿で最初に失敗したテストによる検出</param>
     /// <param name="requested">run に求めた無変異の名簿の識別子</param>
     /// <param name="mutated">変異の下で発見した名簿の識別子</param>
-    /// <returns>要求した名簿にあれば失敗したテスト、なければ変異後の名簿から消えた最初の要求したテスト、それも無ければ失敗したテスト</returns>
-    private static string Witness(string failed, IReadOnlyList<string> requested, IReadOnlyList<string> mutated)
+    /// <returns>要求した名簿にあれば失敗したテスト、なければ変異後の名簿から消えた最初の要求したテスト、それも無ければ失敗したテストの表示名を添えた検出</returns>
+    private static MutantVerdict.Killed Witness(MutantVerdict.Killed killed, IReadOnlyList<string> requested, IReadOnlyList<string> mutated)
     {
-        if (requested.Contains(failed, StringComparer.Ordinal))
+        if (requested.Contains(killed.KillerTest, StringComparer.Ordinal))
         {
-            return failed;
+            return new MutantVerdict.Killed(killed.KillerTest);
         }
 
         var present = mutated.ToHashSet(StringComparer.Ordinal);
-        return requested.FirstOrDefault(id => !present.Contains(id)) ?? failed;
+        return requested.FirstOrDefault(id => !present.Contains(id)) is { } vanished ? new MutantVerdict.Killed(vanished) : killed;
     }
 
     /// <summary>裏付けの無い run の、判定を確かめられなかった未判定</summary>

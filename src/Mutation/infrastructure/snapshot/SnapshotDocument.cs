@@ -37,12 +37,13 @@ public sealed record SnapshotFile(string Hash, IReadOnlyList<SnapshotMutant> Mut
 /// <param name="EndColumn">変異元終端の 1 始まり桁番号</param>
 /// <param name="Replacement">変異後のコード断片</param>
 /// <param name="Status">前回の判定の状態名</param>
-/// <param name="KilledBy">検出したテストの表示名。検出以外は不在</param>
+/// <param name="KilledBy">検出したテストの識別子。検出以外は不在</param>
 /// <param name="Original">変異前のコード断片</param>
 /// <param name="InStaticContext">static 初期化文脈にあるか</param>
 /// <param name="CoveringTests">被覆したテストの連番。Tests への添字</param>
 /// <param name="TriggeringTests">static 初期化を引き起こしたテストの連番。Tests への添字</param>
 /// <param name="ReferenceKey">同じ source 編集を単体で再現するための鍵。鍵のない変異は不在</param>
+/// <param name="KillerName">変異で増えた検出テストの表示名。元の名簿にあるテストと検出以外は不在</param>
 public sealed record SnapshotMutant(
     string Operator,
     int Line,
@@ -56,7 +57,8 @@ public sealed record SnapshotMutant(
     bool InStaticContext = false,
     IReadOnlyList<int>? CoveringTests = null,
     IReadOnlyList<int>? TriggeringTests = null,
-    string? ReferenceKey = null
+    string? ReferenceKey = null,
+    string? KillerName = null
 );
 
 /// <summary>保存した一テストの素性</summary>

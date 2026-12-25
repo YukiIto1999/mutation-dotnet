@@ -150,7 +150,7 @@ public static class SuiteAggregation
         var witness = Array.Find(entries, entry => entry.Verdict is MutantVerdict.Killed);
         if (witness.Verdict is MutantVerdict.Killed killed)
         {
-            return new MutantVerdict.Killed(SuiteTestEvidence.QualifiedId(witness.Suite, killed.KillerTest));
+            return killed with { KillerTest = SuiteTestEvidence.QualifiedId(witness.Suite, killed.KillerTest) };
         }
 
         var unknown = missing

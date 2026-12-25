@@ -14,10 +14,10 @@ internal static partial class SourceFallback
     /// <summary>差し替えに共有する元の観測と置き場</summary>
     /// <param name="TestOutput">配備済みのテスト出力の directory</param>
     /// <param name="Baseline">元の全テストの観測</param>
-    /// <param name="Ids">元で成功したテストの名簿の識別子。実行の順</param>
+    /// <param name="Ids">元で成功したテストの名簿の識別子</param>
     /// <param name="Original">元の成功したテストの native 実行と同じ形の観測</param>
     /// <param name="BudgetMs">変異一件の実行時間予算</param>
-    private sealed record SwapContext(string TestOutput, BaselineProfile Baseline, string[] Ids, NativeTestRun Original, double BudgetMs);
+    private sealed record SwapContext(string TestOutput, BaselineProfile Baseline, IReadOnlySet<string> Ids, NativeTestRun Original, double BudgetMs);
 
     /// <summary>この対象の候補を差し替えで判定できるなら、その文脈</summary>
     /// <param name="target">準備済みの対象</param>
@@ -34,13 +34,14 @@ internal static partial class SourceFallback
             return (null, "元で失敗するテストがある");
         }
 
-        var ids = baseline.Roster.Ids.ToArray();
+        var ids = baseline.Roster.Ids;
         var original = new NativeTestRun(
             new NativeTestCompletion.Passed(),
             [.. baseline.Tests.Select((test, i) => new NativeTestResult(ids[i], test.DisplayName, NativeTestOutcome.Passed, "Passed"))],
             null, [], null, "", baseline.SuiteMs
         );
-        return (new SwapContext(Path.GetDirectoryName(target.TestAssemblyPath)!, baseline, ids, original, MutantScheduler.PassingSuite(baseline).BudgetMs), null);
+        return (new SwapContext(Path.GetDirectoryName(target.TestAssemblyPath)!, baseline, ids.ToHashSet(StringComparer.Ordinal), original,
+            MutantScheduler.PassingSuite(baseline).BudgetMs), null);
     }
 
     /// <summary>差し替えで判定できる候補の、lane ごとのテスト出力の写しでの並列の判定</summary>
@@ -126,7 +127,8 @@ internal static partial class SourceFallback
         var verdict = ReferenceJudgement.Judge(context.Original, run, null);
         MutantVerdict judged = verdict switch
         {
-            ReferenceVerdict.Killed killed => new MutantVerdict.Killed(killed.By[0].TestId),
+            ReferenceVerdict.Killed { By: [var by, ..] } => new MutantVerdict.Killed(by.TestId) { KillerName = context.Ids.Contains(by.TestId) ? null : by.Name },
+            ReferenceVerdict.Killed => Unknown("検出したテストの記録が無い"),
             ReferenceVerdict.Survived => new MutantVerdict.Survived(),
             ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
             ReferenceVerdict.Unjudged when unmeasured is not null => new MutantVerdict.Unjudged(unmeasured),
@@ -178,7 +180,7 @@ internal static partial class SourceFallback
         var planned = new List<TestIndex>();
         var failed = new List<TestIndex>();
         var missing = new List<TestIndex>();
-        foreach (var (test, id) in context.Baseline.Tests.Zip(context.Ids))
+        foreach (var (test, id) in context.Baseline.Tests.Zip(context.Baseline.Roster.Ids))
         {
             planned.Add(test.Index);
             switch (after.GetValueOrDefault(id)?.Outcome)

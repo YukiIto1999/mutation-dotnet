@@ -151,7 +151,7 @@ public static class SnapshotReuse
     /// <summary>継承してよい判定への復元。Killed / Survived / Timeout 以外は不在</summary>
     private static MutantVerdict? ToVerdict(SnapshotMutant previous)
     {
-        var verdict = VerdictNames.Restore(previous.Status, previous.KilledBy);
+        var verdict = VerdictNames.Restore(previous.Status, previous.KilledBy, previous.KillerName);
         return verdict is MutantVerdict.Killed or MutantVerdict.Survived or MutantVerdict.TimedOut ? verdict : null;
     }
 }

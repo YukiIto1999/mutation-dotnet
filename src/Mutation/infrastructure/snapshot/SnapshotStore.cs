@@ -166,6 +166,7 @@ public static class SnapshotStore
     )
     {
         var covering = coverage.ObservedCoveringTests(mutant.Id);
+        var killed = verdicts[mutant.Id] as MutantVerdict.Killed;
         return new(
             mutant.OperatorName,
             mutant.Span.Line,
@@ -174,12 +175,13 @@ public static class SnapshotStore
             mutant.Span.EndColumn,
             mutant.Replacement,
             VerdictNames.For(verdicts[mutant.Id]),
-            verdicts[mutant.Id] is MutantVerdict.Killed killed ? killed.KillerTest : null,
+            killed?.KillerTest,
             mutant.Original,
             mutant.InStaticContext,
             covering?.Select(t => t.Value).Order().ToArray(),
             covering is null ? null : coverage.TriggeringTests(mutant.Id).Select(t => t.Value).Order().ToArray(),
-            mutant.ReferenceKey
+            mutant.ReferenceKey,
+            killed?.KillerName
         );
     }
 }

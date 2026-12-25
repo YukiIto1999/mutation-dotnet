@@ -22,12 +22,13 @@ public static class VerdictNames
 
     /// <summary>保存された状態名からの確定結果の復元。Pending は実行に至らなかった未判定、未知の名前は Ignored への縮退</summary>
     /// <param name="status">保存されていた status 値</param>
-    /// <param name="killerTest">Killed のときの検出テスト名</param>
+    /// <param name="killerTest">Killed のときの検出テストの識別子</param>
+    /// <param name="killerName">Killed のときの、変異で増えた検出テストの表示名。元の名簿にあるテストなら不在</param>
     /// <returns>状態名に対応する確定結果</returns>
-    public static MutantVerdict Restore(string status, string? killerTest) =>
+    public static MutantVerdict Restore(string status, string? killerTest, string? killerName = null) =>
         status switch
         {
-            "Killed" => new MutantVerdict.Killed(killerTest ?? "(baseline)"),
+            "Killed" => new MutantVerdict.Killed(killerTest ?? "(baseline)") { KillerName = killerName },
             "Survived" => new MutantVerdict.Survived(),
             "Timeout" => new MutantVerdict.TimedOut(),
             "NoCoverage" => new MutantVerdict.NoCoverage(),

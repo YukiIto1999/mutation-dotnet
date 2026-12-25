@@ -103,6 +103,21 @@ public sealed class StrykerReportFacts
             .IsEmpty();
     }
 
+    /// <summary>変異で増えたテストの検出が、報告の testFiles にそのテストを一件だけ足し、killedBy の参照先が必ずあること</summary>
+    [Test]
+    public async Task A_killer_outside_the_original_roster_is_listed_once_by_its_name()
+    {
+        var added = new MutantVerdict.Killed("added-id") { KillerName = "Calc.Add(row: 3)" };
+        var tests = await WriteAsync(
+            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = added, [new MutantId(1)] = added, [new MutantId(2)] = new MutantVerdict.Killed("Calc.Sub") },
+            new Dictionary<MutantId, DetectionRow>(),
+            report => report.GetProperty("testFiles").GetProperty("T").GetProperty("tests")
+        );
+
+        await Assert.That(tests.Select(test => $"{test.GetProperty("id").GetString()}={test.GetProperty("name").GetString()}").ToArray())
+            .IsEquivalentTo(["Calc.Add=Calc.Add", "Calc.Sub=Calc.Sub", "Calc.Mul=Calc.Mul", "added-id=Calc.Add(row: 3)"]);
+    }
+
     /// <summary>`--since` の選別が未分析にした関係が、報告の run.selection に残り、読み戻した報告から取り出せること</summary>
     [Test]
     public async Task The_selection_that_left_scope_unanalysed_survives_a_report_round_trip()
@@ -147,10 +162,12 @@ public sealed class StrykerReportFacts
     /// <summary>指定の判定と行を持つ対象一件の報告の書き出しと変異の連番順の読み戻し</summary>
     /// <param name="verdicts">変異の連番から確定結果への対応</param>
     /// <param name="detections">変異の連番から検出行列の行への対応</param>
-    /// <returns>書き出した報告の変異の列</returns>
+    /// <param name="read">報告から読む配列。不在なら変異の列</param>
+    /// <returns>書き出した報告から読んだ配列</returns>
     private static async Task<JsonElement[]> WriteAsync(
         Dictionary<MutantId, MutantVerdict> verdicts,
-        Dictionary<MutantId, DetectionRow> detections
+        Dictionary<MutantId, DetectionRow> detections,
+        Func<JsonElement, JsonElement>? read = null
     )
     {
         var mutants = verdicts
@@ -163,10 +180,8 @@ public sealed class StrykerReportFacts
         {
             StrykerReport.Write(result, ProjectRoot, path);
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-            return document
-                .RootElement.GetProperty("files")
-                .GetProperty("src/A.cs")
-                .GetProperty("mutants")
+            read ??= report => report.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants");
+            return read(document.RootElement)
                 .EnumerateArray()
                 .Select(m => m.Clone())
                 .ToArray();
