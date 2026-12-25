@@ -79,6 +79,10 @@ public abstract record RunProgress
     /// <param name="Lanes">同時に走らせる lane 数</param>
     public sealed record ExecutionStarted(int SharedCount, int IsolatedCount, int Lanes) : RunProgress;
 
+    /// <summary>証明付き共有実行が、直列の対照の順をここまでたどった</summary>
+    /// <param name="Percent">たどる仕事の見積もりのうち終えた割合。百分率</param>
+    public sealed record WalkAdvanced(int Percent) : RunProgress;
+
     /// <summary>証明付き共有実行が終わり、証明できない変異を新規 process での検査に回した</summary>
     /// <param name="Reasons">証明できなかった理由ごとの件数。多い順</param>
     public sealed record WalkIsolated(IReadOnlyList<(string Reason, int Count)> Reasons) : RunProgress;

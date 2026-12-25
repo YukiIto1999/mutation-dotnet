@@ -32,11 +32,12 @@ public sealed partial class TestingOrchestrator
         }
 
         var reasons = new ConcurrentDictionary<MutantId, string>();
+        var meter = new WalkMeter(basis, progress);
         var walks = Partition(plans, walkers).Select(group =>
         {
             var ledger = new WalkLedger(group, basis.Units);
             return (Ledger: ledger, Walker: new CertifiedWalk(launch, basis, ledger, deadlines,
-                (plan, decision) => Settle(plan, decision, ledger, isolated, tally, reasons)));
+                (plan, decision) => Settle(plan, decision, ledger, isolated, tally, reasons), meter.Add(group)));
         }).ToArray();
         var obstacles = await Task.WhenAll(walks.Select(walk => Task.Run(() => walk.Walker.RunAsync(cancellation), CancellationToken.None)))
             .ConfigureAwait(false);
