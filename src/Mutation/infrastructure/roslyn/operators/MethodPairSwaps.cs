@@ -49,11 +49,6 @@ public static class MethodPairSwaps
         }
 
         var target = ConditionalChain(invocation);
-        if (target == invocation && MutationContexts.HasExpressionHazard(invocation))
-        {
-            yield break;
-        }
-
         SyntaxNode reportTarget = target == invocation ? invocation : name;
         var inStatic = MutationContexts.IsStaticContext(invocation);
         foreach (var replacementName in replacementNames)
