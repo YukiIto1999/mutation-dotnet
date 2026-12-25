@@ -144,7 +144,7 @@ in
     set -euo pipefail
     candidate=$(git rev-parse --verify 'HEAD^{commit}')
     common=$(git rev-parse --path-format=absolute --git-common-dir)
-    tree="''${MUTATION_ACCEPT_TREE:-$DEVENV_STATE/accept/mutation-dotnet}"
+    tree="$DEVENV_STATE/accept/mutation-dotnet"
     exec 9> "$common/mutation-accept.lock"
     ${pkgs.util-linux}/bin/flock 9
     upstream="$(dirname "$tree")/typemodeling-dotnet"
