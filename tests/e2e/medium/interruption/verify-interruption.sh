@@ -90,10 +90,13 @@ echo "     時間のかかる対象の変異 $total 件"
 [ "$total" -ge 8 ] || { echo "FAIL 時間のかかる対象の変異が少なすぎる"; fail=1; }
 
 # SIGTERM: 三件の判定を確定した後に送る。二つ目の対象には取りかからない
+# timeout は一度の停止を子 process とその group へ二重に送るので、続けて届いた二つ目の信号で強制的に終わらないことも確かめる
 (run_cli --output "$work/term") > "$work/term.log" 2>&1 &
 background=$!
 wait_for_three_verdicts "$work/term/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
 kill -TERM "$background"
+sleep 0.2
+kill -TERM "$background" 2>/dev/null || true
 status=0
 wait "$background" || status=$?
 background=""

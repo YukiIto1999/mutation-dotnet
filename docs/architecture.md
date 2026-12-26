@@ -312,6 +312,7 @@ PIT は実行中に JVM が落ちた変異を `MEMORY_ERROR` や `RUN_ERROR` と
 
 `run` は `src/Mutation.Cli/commands/TerminationSignals.cs` で SIGHUP、SIGINT、SIGTERM を受け、最初の一回を取り消しの要求(`CancellationToken`)に変える。
 二度目の要求は既定の動作へ譲り、process を強制的に終える。
+`timeout` は一度の停止を子 process とその group の両方へ送るので、最初の信号から 1 秒以内に重なった信号は同じ要求として受け流す。
 要求は `RunMutationTesting.ExecuteAsync` から `TargetRun`、`VerifyMutants`、`IWorkerRuns` の `ExecutionControl` を通って、`TestingOrchestrator` と `WorkerClient` に届く。
 `WorkerClient.SendAsync` は、応答を待つ間に要求を受けると worker process を殺して返す。
 `TestingOrchestrator` は、要求の後に新しい変異へ取りかからず、実行中だった変異の結果を採らない。

@@ -162,6 +162,7 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 信号を受けたときに実行していた mutant と、取りかからなかった mutant は `Pending` で、`statusReason` がどちらかを示す。
 判定に至らなかった対象は `run.interruptedTargets` に載る。
 二度目の信号は、process を直ちに終える。
+最初の信号から 1 秒以内に届いた信号は、同じ要求とみなす。`timeout` のように、一度の停止を子 process とその group へ二重に送る監視があるためである。
 build と mutant の生成は、取り消しの要求を受けても終えるまで走る。
 
 走行を `--checkpoint` 付きで始めると、ビルド後に `checkpoint token:` が表示される。中断したら、同じ出力先と引数で `--checkpoint` を `--resume TOKEN` に置き換える。使用中・終了済み・不明なトークン、引数や捕捉した入力の不一致は拒む。入力を捕捉する前の中断には使えない。
