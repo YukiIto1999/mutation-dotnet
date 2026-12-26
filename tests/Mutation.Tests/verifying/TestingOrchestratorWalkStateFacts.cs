@@ -188,6 +188,32 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution).Count(step => step == "observe:-1:W.A")).IsEqualTo(2);
     }
 
+    /// <summary>単位の結果が変異の判定を証明しない一歩では、その場で判定せず、変異を新規 process で検査し、後の変異は順をたどって判定すること</summary>
+    /// <param name="outcome">一歩の結末</param>
+    /// <param name="reached">単位が変異へ到達したか</param>
+    /// <param name="failed">失敗したテスト。無ければ不在</param>
+    [Test]
+    [Arguments(WorkerContract.OutcomeHitLimit, true, null)]
+    [Arguments(WorkerContract.OutcomeSurvived, false, null)]
+    [Arguments(WorkerContract.OutcomeKilled, true, "W.C")]
+    [Arguments(WorkerContract.OutcomeKilled, true, null)]
+    [Arguments("strange", true, null)]
+    public async Task A_step_that_proves_nothing_sends_its_mutant_to_a_fresh_process(string outcome, bool reached, string? failed)
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(outcome, reached, failed)),
+            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1));
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
+    }
+
     /// <summary>順をたどる間に変異の下で成功したテストを、新規 process で先に試すテストから外すこと</summary>
     [Test]
     public async Task Tests_that_already_passed_under_the_mutant_are_not_tried_first()
