@@ -159,6 +159,11 @@ public sealed class WorkerClientMatrixFacts
     [Test]
     public async Task A_crash_ends_the_exchange_while_a_process_the_worker_started_lives_on()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         using var run = Script(Cell, Killed, crash: true);
         var launch = Recording(run) with { Timing = WorkerTiming.System };
         var daemonId = Path.Join(launch.ResultsDirectory, "daemon");

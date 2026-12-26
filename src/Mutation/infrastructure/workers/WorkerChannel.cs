@@ -22,13 +22,16 @@ internal sealed class WorkerChannel : IDisposable
     /// <summary>worker の接続を待つ口</summary>
     private readonly Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
 
-    /// <summary>接続した worker との通信路。接続を受けるまでは不在</summary>
-    private NetworkStream? stream;
+    /// <summary>worker の接続の受け入れ。接続の前に口を閉じたら不在</summary>
+    private readonly Task<Connection?> accepted;
 
-    /// <summary>応答の読み取り口。接続を受けるまでは不在</summary>
-    private StreamReader? responses;
+    /// <summary>受けた接続。まだ接続が無ければ不在</summary>
+    private volatile Connection? connected;
 
-    /// <summary>worker が起動してすぐ接続できる口の用意</summary>
+    /// <summary>接続を待つのをやめたか</summary>
+    private volatile bool abandoned;
+
+    /// <summary>worker が起動してすぐ接続できる口の用意と、受け入れの開始</summary>
     public WorkerChannel()
     {
         try
@@ -38,43 +41,45 @@ internal sealed class WorkerChannel : IDisposable
         }
         catch
         {
-            Dispose();
+            Abandon();
             throw;
         }
+
+        accepted = AcceptAsync();
     }
 
     /// <summary>worker に渡す接続先の path</summary>
     public string Address => Path.Combine(directory, "w");
 
     /// <summary>worker の接続を受けたか</summary>
-    public bool Connected => stream is not null;
+    public bool Connected => connected is not null;
 
     /// <summary>一行の要求の送信と、次の一行の応答の受信。最初の要求では worker の接続から待つ</summary>
     /// <param name="request">改行を含まない要求</param>
     /// <returns>応答の一行。worker が接続せずに終わったか、応答の前に接続を閉じたら不在</returns>
     /// <exception cref="IOException">接続を閉じた worker への送信</exception>
+    /// <exception cref="SocketException">CLI の側の資源の不足などによる、接続の受け入れの失敗</exception>
     public async Task<string?> ExchangeAsync(string request)
     {
-        var connection = stream ?? await AcceptAsync().ConfigureAwait(false);
-        if (connection is null)
+        if (await accepted.ConfigureAwait(false) is not { } connection)
         {
             return null;
         }
 
-        await connection.WriteAsync(Encoding.UTF8.GetBytes(request + "\n")).ConfigureAwait(false);
-        return await ReadAsync().ConfigureAwait(false);
+        await connection.Stream.WriteAsync(Encoding.UTF8.GetBytes(request + "\n")).ConfigureAwait(false);
+        return await connection.Responses.ReadLineAsync().ConfigureAwait(false);
     }
 
-    /// <summary>同じ要求への次の一行の応答の受信</summary>
+    /// <summary>応答を一行受けた要求への、次の一行の応答の受信</summary>
     /// <returns>応答の一行。worker が接続を閉じたら不在</returns>
-    public Task<string?> ReadAsync() => responses!.ReadLineAsync();
+    public async Task<string?> ReadAsync() => await (await accepted.ConfigureAwait(false))!.Responses.ReadLineAsync().ConfigureAwait(false);
 
     /// <summary>これ以上要求が無いことを worker に伝える、送信の向きだけの終端</summary>
     public void CloseRequests()
     {
         try
         {
-            stream?.Socket.Shutdown(SocketShutdown.Send);
+            connected?.Stream.Socket.Shutdown(SocketShutdown.Send);
         }
         catch (SocketException)
         {
@@ -85,6 +90,7 @@ internal sealed class WorkerChannel : IDisposable
     /// <summary>接続を待つ口を閉じ、待っている要求を終える。接続を受けた後の通信は続く</summary>
     public void Abandon()
     {
+        abandoned = true;
         listener.Dispose();
         _ = TestLeftovers.TryDiscard(directory);
     }
@@ -93,24 +99,42 @@ internal sealed class WorkerChannel : IDisposable
     public void Dispose()
     {
         Abandon();
-        responses?.Dispose();
-        stream?.Dispose();
+        _ = ReleaseAsync();
     }
 
-    /// <summary>worker の接続を受ける。接続の前に口を閉じたら不在</summary>
-    private async Task<NetworkStream?> AcceptAsync()
+    /// <summary>worker の接続を一つだけ受ける</summary>
+    private async Task<Connection?> AcceptAsync()
     {
         try
         {
-            stream = new NetworkStream(await listener.AcceptAsync().ConfigureAwait(false), ownsSocket: true);
+            var stream = new NetworkStream(await listener.AcceptAsync().ConfigureAwait(false), ownsSocket: true);
+            return connected = new Connection(stream, new StreamReader(stream, Encoding.UTF8));
         }
-        catch (Exception error) when (error is SocketException or ObjectDisposedException)
+        catch (SocketException) when (abandoned)
         {
             return null;
         }
-
-        responses = new StreamReader(stream, Encoding.UTF8);
-        Abandon();
-        return stream;
+        finally
+        {
+            Abandon();
+        }
     }
+
+    /// <summary>受けた接続の解放。破棄と行き違いに受けた接続も、受け終えたところで解放する</summary>
+    private async Task ReleaseAsync()
+    {
+        try
+        {
+            (await accepted.ConfigureAwait(false))?.Responses.Dispose();
+        }
+        catch (SocketException)
+        {
+            // 受け入れの失敗は要求の呼び手へ伝わる。解放する接続は無い
+        }
+    }
+
+    /// <summary>接続した worker との通信路</summary>
+    /// <param name="Stream">両方向の byte の流れ</param>
+    /// <param name="Responses">応答の読み取り口。解放すると通信路も閉じる</param>
+    private sealed record Connection(NetworkStream Stream, StreamReader Responses);
 }
