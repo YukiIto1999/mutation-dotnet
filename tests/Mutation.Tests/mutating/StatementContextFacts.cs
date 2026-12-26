@@ -75,4 +75,43 @@ public sealed class StatementContextFacts
         var (assembly, _) = Snippet.EmitWithSchemata(source);
         await Assert.That((int)assembly.GetType("Sample.Runner")!.GetMethod("Run")!.Invoke(null, [])!).IsEqualTo(5);
     }
+
+    /// <summary>値を返さない式本体の宣言と async lambda と for の initializer の代入の変異を、文の形で織り込み、その代入だけを変えること</summary>
+    /// <param name="member">代入を式の位置に持つ宣言。Run が 10 から始まる Value へ 3 を足した値を返す</param>
+    /// <param name="shape">候補の形</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("Subject(int n) => Value += n; public static int Run() => new Subject(3).Value;", nameof(MutationCandidate.VoidArrowSwap))]
+    [Arguments("int Next { set => Value += value; } public static int Run() => new Subject { Next = 3 }.Value;", nameof(MutationCandidate.VoidArrowSwap))]
+    [Arguments("async Task Add(int n) => Value += n; public static int Run() { var s = new Subject(); s.Add(3).Wait(); return s.Value; }",
+        nameof(MutationCandidate.VoidArrowSwap))]
+    [Arguments("public static int Run() { var s = new Subject(); Func<int, Task> add = async n => s.Value += n; add(3).Wait(); return s.Value; }",
+        nameof(MutationCandidate.VoidArrowSwap))]
+    [Arguments("public static int Run() { var s = new Subject(); for (s.Value += 3; ;) { return s.Value; } }", nameof(MutationCandidate.StatementSwap))]
+    public async Task Assignments_without_a_value_context_are_woven_as_statements(string member, string shape)
+    {
+        var source = $$"""
+            using System;
+            using System.Threading.Tasks;
+            public class Subject
+            {
+                public int Value = 10;
+                {{(member.StartsWith("Subject(", StringComparison.Ordinal) ? "" : "public Subject() { }")}}
+                {{(member.StartsWith("Subject(", StringComparison.Ordinal) ? "public " : "")}}{{member}}
+            }
+            """;
+        var candidates = Snippet.Collect(source);
+        var (candidate, id) = candidates.Select((candidate, id) => (candidate, id)).Single(pair => pair.candidate.ReplacementText.Contains("-=", StringComparison.Ordinal));
+        await Assert.That(candidate.GetType().Name).IsEqualTo(shape);
+
+        var (assembly, _) = Snippet.EmitWithSchemata(source);
+        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!;
+        var run = assembly.GetType("Subject")!.GetMethod("Run")!;
+        var values = new[] { -1, id }.Select(active =>
+        {
+            activate.Invoke(null, [active, long.MaxValue]);
+            return (int)run.Invoke(null, [])!;
+        }).ToArray();
+        await Assert.That(values).IsEquivalentTo([13, 7], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
 }

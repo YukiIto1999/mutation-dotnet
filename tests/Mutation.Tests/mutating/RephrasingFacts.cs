@@ -21,6 +21,9 @@ public sealed class RephrasingFacts
         ("{ if (x > 0) { if (x > 1) return 1; else return 2; } Log(3); return x; }", 5),
         ("{ while (x > 0) { Log(x); x--; } return x; }", 2),
         ("{ for (var i = 0; i < x; i++) { Log(i); Log(x); } return x; }", 3),
+        // 見出しが作用を持たない for だけは、一度も回らない繰り返しごと取り除ける
+        ("{ for (var i = x; i > 0; i--) { Log(i); } return x; }", 3),
+        ("{ for (var i = Math.Abs(x); i > 0; i--) { Log(i); } return x; }", 2),
         ("{ switch (x) { case 0: if (x == 0) { Log(1); return 5; } Log(2); break; default: Log(3); break; } return x; }", 3),
         ("{ if (x > 0) return Twice(x); Log(1); return 0; int Twice(int n) { Log(n); return n * 2; } }", 4),
         ("{ if (x > 2) if (x > 3) Log(1); else Log(2); return x; }", 7),

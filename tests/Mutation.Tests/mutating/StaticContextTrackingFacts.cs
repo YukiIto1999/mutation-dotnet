@@ -123,4 +123,36 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(direct).IsEquivalentTo([0]);
         await Assert.That(duringInitialization).IsEquivalentTo([0]);
     }
+
+    /// <summary>module initializer の中で通る変異を、本体の形によらず static の被覆として記録し、終わった後の呼び出しと分けること</summary>
+    /// <param name="body">module initializer の本体</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("{ Saved = Read(4); }")]
+    [Arguments("=> Saved = Read(4);")]
+    public async Task Module_initializers_record_their_probes_as_static(string body)
+    {
+        var (assembly, _) = Snippet.EmitWithSchemata($$"""
+            public static class Boot
+            {
+                private static int Saved;
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                public static void Init() {{body}}
+                public static int Read(int seed) => seed * 2;
+            }
+            """, trackStatic: true);
+        var control = assembly.GetType("MutationInjected.MutantSwitch")!;
+        var boot = assembly.GetType("Boot")!;
+        control.GetMethod("StartCoverage")!.Invoke(null, []);
+        boot.GetMethod("Init")!.Invoke(null, []);
+        var during = ((int[])control.GetMethod("DrainHits")!.Invoke(null, [])!, (int[])control.GetMethod("DrainStaticHits")!.Invoke(null, [])!);
+        boot.GetMethod("Read")!.Invoke(null, [1]);
+        var after = ((int[])control.GetMethod("DrainHits")!.Invoke(null, [])!, (int[])control.GetMethod("DrainStaticHits")!.Invoke(null, [])!);
+        control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
+
+        await Assert.That(during.Item1).IsEmpty();
+        await Assert.That(during.Item2).IsNotEmpty();
+        await Assert.That(after.Item1).IsNotEmpty();
+        await Assert.That(after.Item2).IsEmpty();
+    }
 }
