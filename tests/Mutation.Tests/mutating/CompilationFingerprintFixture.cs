@@ -33,6 +33,7 @@ public sealed partial class CompilationFingerprintFacts
                 ["additional-file"] = Path.Combine(root, "src", "data.txt"),
                 ["analyzer-config"] = Path.Combine(root, ".editorconfig"),
                 ["resource"] = Path.Combine(root, "src", "strings.bin"),
+                ["embedded"] = Path.Combine(root, "src", "embedded.txt"),
                 ["test-assembly"] = Path.Combine(root, "tests", "bin", "Tests.dll"),
                 ["test-support-file"] = Path.Combine(root, "tests", "bin", "config.json"),
                 ["test-nested-support-file"] = Path.Combine(root, "tests", "bin", "data", "sample.txt"),
@@ -66,14 +67,24 @@ public sealed partial class CompilationFingerprintFacts
             ChangedLines? changes = null,
             string selection = "",
             string? outputDirectory = null,
-            TargetGraph? checkpointGraph = null
-        )
-        {
-            var worker = new WorkerHost(inputs["worker-host"], inputs["worker-assembly"]);
-            return CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker) is { } run
+            TargetGraph? checkpointGraph = null,
+            WorkerHost? worker = null
+        ) =>
+            CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker ?? Worker()) is { } run
                 ? CompilationFingerprint.Compute(run, Invocation(extraArgument), inputs["test-assembly"], changes, selection, checkpointGraph)
                 : null;
-        }
+
+        /// <summary>この環境の worker の実体</summary>
+        /// <param name="relativeHost">host 実行体を、現在の directory からの相対 path で示すか</param>
+        /// <param name="relativeAssembly">worker assembly を、現在の directory からの相対 path で示すか</param>
+        /// <returns>指定の形で同じ file を指す worker</returns>
+        public WorkerHost Worker(bool relativeHost = false, bool relativeAssembly = false) =>
+            new(Shown(inputs["worker-host"], relativeHost), Shown(inputs["worker-assembly"], relativeAssembly));
+
+        /// <summary>入力の名前の実 file の絶対 path</summary>
+        /// <param name="input">入力の名前</param>
+        /// <returns>絶対 path</returns>
+        public string PathOf(string input) => inputs[input];
 
         /// <summary>対象とテストと上流の project 一つの入力を持つ、再開の照合の graph</summary>
         /// <param name="unbuilt">compile の記録の無い参照先を持たせるか</param>
@@ -143,6 +154,9 @@ public sealed partial class CompilationFingerprintFacts
 
         /// <inheritdoc />
         public void Dispose() => Directory.Delete(root, recursive: true);
+
+        /// <summary>絶対 path か、それを現在の directory からの相対で示した path</summary>
+        private static string Shown(string path, bool relative) => relative ? Path.GetRelativePath(Environment.CurrentDirectory, path) : path;
 
         /// <summary>この環境の csc 呼び出し</summary>
         private CscInvocation Invocation(string? extraArgument)

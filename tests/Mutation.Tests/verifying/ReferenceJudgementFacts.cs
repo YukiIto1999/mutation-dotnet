@@ -41,7 +41,7 @@ public sealed class ReferenceJudgementFacts
         await Assert.That(actual.Reason).IsEqualTo("uid-selection-mismatch");
     }
 
-    /// <summary>テストを増減させた変異は、変異後の名簿の失敗で検出し、名簿の変化だけでは検出にも未判定にもしないこと</summary>
+    /// <summary>テストを増減させた変異は、変異後の名簿の失敗で検出し、名簿の変化だけでは検出にも未判定にもしないこと。元の名簿に無いテストだけが失敗すれば、元の名簿から消えた最初のテストで検出を記すこと</summary>
     [Test]
     public async Task A_changed_roster_is_judged_by_the_outcomes_of_the_tests_it_contains()
     {
@@ -52,6 +52,8 @@ public sealed class ReferenceJudgementFacts
         await Assert.That(ReferenceJudgement.Judge(baseline, Run(new NativeTestCompletion.Passed(), one), null)).IsEqualTo(new ReferenceVerdict.Survived(1));
         var renamed = (ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, Run(new NativeTestCompletion.TestsFailed(1), one, added), null);
         await Assert.That(renamed.By.Select(test => test.TestId)).IsEquivalentTo(["two"]);
+        var replaced = (ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, Run(new NativeTestCompletion.TestsFailed(1), added), null);
+        await Assert.That(replaced.By.Select(test => test.TestId)).IsEquivalentTo(["one"]);
         var grown = (ReferenceVerdict.Killed)ReferenceJudgement.Judge(
             baseline, Run(new NativeTestCompletion.TestsFailed(1), one, TestResult("two", NativeTestOutcome.Passed), added), null);
         await Assert.That(grown.By.Select(test => test.TestId)).IsEquivalentTo(["added"]);

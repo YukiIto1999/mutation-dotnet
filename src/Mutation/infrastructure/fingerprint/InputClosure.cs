@@ -103,11 +103,6 @@ internal static class InputClosure
     /// <returns>順不同の絶対 path の列。directory が無いか、列挙を読めなければ不在</returns>
     private static string[]? FilesUnder(string directory)
     {
-        if (!Directory.Exists(directory))
-        {
-            return null;
-        }
-
         try
         {
             return [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)];
