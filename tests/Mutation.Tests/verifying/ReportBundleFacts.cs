@@ -46,10 +46,10 @@ public sealed class ReportBundleFacts
             .IsEqualTo("Unit,Integration,Alone");
     }
 
-    /// <summary>実測が変異を遅い順に並べ、対象ごとに score と、対照の失敗が対象か suite の一つにあるかを書くこと</summary>
+    /// <summary>実測が変異を遅い順に並べ、対象ごとに score と、判定に至らなかったかを書くこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
-    public async Task Timings_list_the_slowest_mutants_first_and_mark_targets_with_a_failed_baseline()
+    public async Task Timings_list_the_slowest_mutants_first_and_mark_failed_targets()
     {
         var failure = new PipelineFailure.NativeBaselineFailed("red");
         MutantVerdict killed = new MutantVerdict.Killed("add-uid"), survived = new MutantVerdict.Survived();
@@ -57,14 +57,11 @@ public sealed class ReportBundleFacts
         {
             MutantTimings = [new(new MutantId(0), 20, 1), new(new MutantId(1), 30, 2), new(new MutantId(2), 10, 1)],
         };
-        var merged = Merged();
         TargetResult[] targets =
         [
             timed,
             WrittenReports.Target("Even", killed, survived),
             WrittenReports.Target("Unjudged", new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())),
-            WrittenReports.Target("Red", killed) with { BaselineFailure = failure },
-            merged with { Suites = [merged.Suites[0], merged.Suites[1] with { BaselineFailure = failure }] },
         ];
         var run = WrittenReports.Run(targets);
 
@@ -73,7 +70,7 @@ public sealed class ReportBundleFacts
         await Assert.That(string.Join(',', timings.GetProperty("mutants").EnumerateArray().Select(mutant => mutant.GetProperty("elapsedMs").GetDouble())))
             .IsEqualTo("30,20,10");
         await Assert.That(timings.GetProperty("targets").EnumerateArray().Select(target => $"{target.GetProperty("name")} failed={target.GetProperty("failed")}"))
-            .IsEquivalentTo(["Timed failed=False", "Even failed=False", "Unjudged failed=False", "Red failed=True", "Merged failed=True", "Broken failed=True"]);
+            .IsEquivalentTo(["Timed failed=False", "Even failed=False", "Unjudged failed=False", "Broken failed=True"]);
         await Assert.That(timings.GetProperty("targets").EnumerateArray().Take(3).Select(target => target.GetProperty("score")).Select(score => score.ValueKind == JsonValueKind.Null ? "-" : $"{score.GetDouble():F2}"))
             .IsEquivalentTo(["0.67", "0.50", "-"]);
     }

@@ -23,7 +23,6 @@ public sealed partial class MutantSchedulerFacts
             var outcome = Plan(mutants, Profile(tests, Coverage(Map(input.covered, input.testCount))), Strict);
             var discovery = Enumerable.Range(0, input.testCount).Select(i => new TestIndex(i)).ToArray();
             return outcome.NoCoverageMutants.Count == 0
-                && outcome.UnjudgedMutants.Count == 0
                 && outcome.Plans.Select(p => p.MutantId.Value).SequenceEqual(Enumerable.Range(0, 20))
                 && outcome.Plans.All(p => p.Execution is MutantExecution.Isolated isolated && isolated.TestOrder.SequenceEqual(discovery));
         });
@@ -35,8 +34,8 @@ public sealed partial class MutantSchedulerFacts
     {
         var tests = new[]
         {
-            new TestCaseInfo(new TestIndex(0), "a", 30, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(1), "b", 10, BaselinePassed: true),
+            new TestCaseInfo(new TestIndex(0), "a", 30),
+            new TestCaseInfo(new TestIndex(1), "b", 10),
         };
         var outcome = Plan([Mutant(0, inStatic: false)], Profile(tests, Coverage(new Dictionary<int, IReadOnlyList<int>>())), Strict);
         await Assert.That(outcome.Plans.Single().Execution.IsolatedSlice.BudgetMs).IsEqualTo(((30d + 10d) * 2) + 2000);
@@ -66,22 +65,6 @@ public sealed partial class MutantSchedulerFacts
         var outcome = Plan(mutants, Profile(Passing(1), coverage), Strict with { ExcludeStatic = true });
         await Assert.That(outcome.ExcludedStaticMutants.Select(id => id.Value).ToArray()).IsEquivalentTo([0]);
         await Assert.That(outcome.Plans.Select(p => p.MutantId.Value).ToArray()).IsEquivalentTo([1]);
-    }
-
-    /// <summary>strict が、発見した全テストに成功しなかった基準実行では何も実行せず、理由付きの未判定にすること</summary>
-    [Test]
-    public async Task Strict_leaves_every_mutant_unjudged_when_the_baseline_did_not_pass_every_test()
-    {
-        var tests = new[]
-        {
-            new TestCaseInfo(new TestIndex(0), "broken", 10, BaselinePassed: false),
-            new TestCaseInfo(new TestIndex(1), "green", 20, BaselinePassed: true),
-        };
-        var mutants = new[] { Mutant(0, inStatic: false), Mutant(1, inStatic: true) };
-        var outcome = Plan(mutants, Profile(tests, Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [1] })), Strict);
-        await Assert.That(outcome.Plans).IsEmpty();
-        await Assert.That(outcome.UnjudgedMutants.Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1]);
-        await Assert.That(outcome.UnjudgedMutants.Values.All(cause => cause is UnjudgedCause.RunnerFailure)).IsTrue();
     }
 
     /// <summary>前回の検出テストを先に回す指定は review でだけ受け付け、strict では構築を拒むこと</summary>

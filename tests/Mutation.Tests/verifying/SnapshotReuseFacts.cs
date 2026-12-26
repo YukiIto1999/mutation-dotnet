@@ -102,12 +102,12 @@ public sealed class SnapshotReuseFacts
     }
 
     /// <summary>
-    /// 単体の source で判定した変異と被覆を観測していない変異は、元で通るテストの名簿の全件が前回と同じときだけ継承し、
+    /// 単体の source で判定した変異と被覆を観測していない変異は、元のテストの名簿の全件が前回と同じときだけ継承し、
     /// compiler の拒否はテストによらず継承すること
     /// </summary>
     /// <param name="status">保存した判定</param>
     /// <param name="replayed">単体の source で判定する変異か。偽なら、織り込んだが被覆を観測していない変異</param>
-    /// <param name="passing">今回の元で通るテスト</param>
+    /// <param name="roster">今回の元のテストの名簿</param>
     /// <param name="inherits">継承するか</param>
     [Test]
     [Arguments("Survived", true, "test-0,test-1", true)]
@@ -117,21 +117,21 @@ public sealed class SnapshotReuseFacts
     [Arguments("CompileError", true, "", true)]
     [Arguments("Killed", false, "test-1,test-0", true)]
     [Arguments("Killed", false, "test-0", false)]
-    public async Task A_verdict_decided_by_the_whole_suite_needs_the_same_passing_tests(string status, bool replayed, string passing, bool inherits)
+    public async Task A_verdict_decided_by_the_whole_suite_needs_the_same_roster(string status, bool replayed, string roster, bool inherits)
     {
         var mutant = ReuseFixture.Mutant(0);
         var document = ReuseFixture.Document(ReuseFixture.Saved(status, status == "Killed" ? "test-1" : null) with { CoveringTests = null, SourceReplayed = replayed }) with
         {
-            Tests = [new("test-0", "t0", 1, true), new("test-1", "t1", 1, true), new("broken", "broken", 1, false), new("added", "added", 1, true)],
-            BaselineTests = 3,
+            Tests = [new("test-0", "t0", 1), new("test-1", "t1", 1), new("added", "added", 1)],
+            BaselineTests = 2,
         };
-        string[] ids = [.. passing.Split(',', StringSplitOptions.RemoveEmptyEntries), "failing-now"];
+        var ids = roster.Split(',', StringSplitOptions.RemoveEmptyEntries);
         var baseline = new BaselineProfile(
-            [.. ids.Select((id, index) => new TestCaseInfo(new TestIndex(index), id, 1, id != "failing-now", id))],
+            [.. ids.Select((id, index) => new TestCaseInfo(new TestIndex(index), id, 1, id))],
             new TestRoster(ids, [.. ids.Select(_ => 0L)]),
             ReuseFixture.Coverage() with { UnknownMutants = new HashSet<MutantId> { mutant.Id } },
             1);
-        var query = new InheritanceQuery("snapshot.json", ReuseFixture.Identity, [mutant], passing.Length == 0 ? null : baseline)
+        var query = new InheritanceQuery("snapshot.json", ReuseFixture.Identity, [mutant], baseline)
         {
             SourceReplayed = replayed ? new HashSet<MutantId> { mutant.Id } : [],
         };
@@ -180,20 +180,6 @@ public sealed class SnapshotReuseFacts
         var inherited = SnapshotReuse.Inheritable(document, query);
 
         await Assert.That(inherited.Keys.Select(id => id.Value)).IsEquivalentTo(replayInherits ? [0, 1] : (int[])[0]);
-    }
-
-    /// <summary>元で失敗するテストだけが被覆に増減しても、検出には数えないので継承すること</summary>
-    [Test]
-    public async Task A_test_that_fails_without_the_mutant_does_not_affect_inheritance()
-    {
-        var query = ReuseFixture.Query([ReuseFixture.Mutant(0)], new CoverageMap(
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = [new TestIndex(0), new TestIndex(1)] }, new HashSet<MutantId>(), null));
-        TestCaseInfo[] tests = [query.Baseline!.Tests[0], query.Baseline.Tests[1] with { BaselinePassed = false }];
-        var failing = query with { Baseline = new BaselineProfile(tests, query.Baseline.Roster, query.Baseline.Coverage, 1) };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Survived", null));
-
-        await Assert.That(SnapshotReuse.Inheritable(document, query)).IsEmpty();
-        await Assert.That(SnapshotReuse.Inheritable(document, failing).Count).IsEqualTo(1);
     }
 
     /// <summary>前回の検出テストの手がかりが、入力の閉包が変わっても同じ演算子、範囲、置換の検出だけから得られること</summary>

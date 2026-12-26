@@ -145,7 +145,7 @@ emit に失敗したときは、`SchemataCompiler.cs` が rollback する。
 切替 DLL を使わない MTP の対象では、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が一度ずつ成功を報告した場合だけ、その結果を元の名簿にする。
 各単体検査の元版も、同じ UID と表示名を返す必要がある。照合は `TargetRunDeployed.cs` と `ReplayReferenceTests.cs` が行う。
 MTP のテスト実行体の native 実行 (配備済みの対照、単体検査の元と変異のテスト、`reference`) は、`infrastructure/reference/PlatformTestRuns.cs` が実行体を server mode の子プロセスで起動し、`testing/runTests` で UID を選んで、テストごとの最終状態を受ける。結果の識別子は UID そのもので、TRX 拡張の有無と版に依らない。server とのやり取りは worker と同じ `infrastructure/platform/` の client を使う。server mode の実行体は合否によらず終了コード 0 で終わるので、失敗は各テストの状態から、異常は接続・要求の失敗、0 以外の終了コード、`timed-out` などの状態から決める。VSTest は `dotnet test --no-build` の TRX logger で受ける。
-配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めずに全候補を `Pending` にする。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
+配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めない。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
 `tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
 xUnit v2 と VSTest を併用する対象では、確認済みの adapter（`xunit.runner.visualstudio` の `2.4.5+1caef2f33e`）が一つだけ配備されているとき、worker の UID と adapter の executor URI から TRX の ID を導出する。全件が一対一に対応し、各 ID の表示名も一致したときだけ単体検査の結果を worker の名簿に載せる。ID の重複・欠落や表示名の不一致は `Pending` とし、表示名だけで同じテストにはしない。未確認の adapter では単体検査のテストを `reference/trx/` に分けて記録する。
 変異の build の非零終了を `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
@@ -204,7 +204,9 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 `review` で既知の TUnit が複数 UID を分担する場合は、一つの session の中で `TestContext.Current` の UID に probe を帰属させる。実行文脈がない hit や分担外の UID は ambient のままなので、特定のテストだけに絞らない。static 初期化の hit は帰属先があっても隔離の対象に残す。個別時間には MTP の `time.duration-ms` を使い、通知にない場合は session 全体の経過時間を予算の基準にする。未対応の runner は個別 session のまま。共有状態を後続のテストが読む可能性は排除できないため、この帰属は `strict` の独立性の根拠にはしない。
 `BaselineExecution.cs` が分担し、テストが一件も見つからなければ `PipelineFailure.NoTestsFound` で対象を中断する。
 `--exclude-test-trait` の条件は `WorkerLaunchPlan` から worker の init へ渡り、各ホストが発見した名簿を `observation/TestSelection.cs` の一か所で絞る。MTP は node の `traits`、xUnit v2 は `ITestCase.Traits`、VSTest は `TestCase.Traits` を照合する。除いたテストは対照、被覆、変異の検査、隔離実行のどれにも現れない。選択なしの session は除いたテストも走らせるので、条件のある TUnit のホストは全件 session を使わず (`SupportsUnfilteredRoster` が偽)、明示した UID の session で全名簿を走らせる。単体ソース経路と配備済みの対照の native 実行は、発見した名簿の UID に絞る (`ReferenceRequest.RosterSelection`)。UID で選べない VSTest の native 実行は `Abnormal` になり、その変異は未判定になる。
-元の DLL と不活性な DLL のテスト ID が食い違うか、どちらかの基準実行でテストが失敗した場合は、その対象を判定しない。
+元の DLL と不活性な DLL のテスト ID が食い違うか、どちらかの基準実行で一件でもテストが成功しなければ、その対象を `PipelineFailure.WorkerFailed` で失敗とする。
+変異のもとでの失敗を元からの失敗と見分けられないためであり、同じテストを使う単体の source の候補も判定しない。
+`BaselineProfile` は全件が成功した観測だけを表すので、この後の段は失敗したテストを扱わない。成功しなかったテストの名前と失敗の記述は `BaselineFailure.cs` が理由に書く。
 複数 worker の観測の集計と不正な発見応答の拒否は、`tests/Mutation.Tests/verifying/BaselineExecutionFacts.cs` が実 process の worker を使って固定する。
 同じ検査が、テストを発見した worker が最初の分担を受け持つことと、分担を終えた worker へ終了の指示を送ることも固定する。
 

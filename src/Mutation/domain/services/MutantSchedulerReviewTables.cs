@@ -8,11 +8,11 @@ public static partial class MutantScheduler
         /// <summary>変異と被覆テストの対応表</summary>
         private readonly CoverageMap coverage;
 
-        /// <summary>passing テストの連番から所要時間への対応</summary>
+        /// <summary>テストの連番から所要時間への対応</summary>
         private readonly Dictionary<TestIndex, double> durationByIndex;
 
-        /// <summary>全 passing テストの所要時間昇順の連番</summary>
-        private readonly TestIndex[] allPassingOrdered;
+        /// <summary>全テストの所要時間昇順の連番</summary>
+        private readonly TestIndex[] allOrdered;
 
         /// <summary>ファイルごとの、その変異群を被覆する全テストの連番</summary>
         private readonly Dictionary<string, TestIndex[]> testsByFile;
@@ -29,8 +29,8 @@ public static partial class MutantScheduler
         {
             coverage = baseline.Coverage;
             var tests = baseline.Tests;
-            durationByIndex = tests.Where(t => t.BaselinePassed).ToDictionary(t => t.Index, t => t.BaselineMs);
-            allPassingOrdered = durationByIndex.OrderBy(p => p.Value).Select(p => p.Key).ToArray();
+            durationByIndex = tests.ToDictionary(t => t.Index, t => t.BaselineMs);
+            allOrdered = durationByIndex.OrderBy(p => p.Value).Select(p => p.Key).ToArray();
             testsByFile = mutants
                 .GroupBy(m => m.FilePath, StringComparer.Ordinal)
                 .ToDictionary(
@@ -70,25 +70,20 @@ public static partial class MutantScheduler
         /// <summary>テスト列に応じた実行時間予算</summary>
         public double Budget(IReadOnlyList<TestIndex> order) => TimeBudget(order.Sum(i => durationByIndex[i]));
 
-        /// <summary>static 文脈の変異の実行形。走らせるテストがなければ不在</summary>
-        public MutantExecution.Isolated? StaticExecution(Mutant mutant, TestIndex[] covering)
+        /// <summary>static 文脈の変異の実行形。static 初期化を引き起こしたテスト、被覆するテスト、同じファイルの変異を被覆するテストを先に、全テストを走らせる</summary>
+        public MutantExecution.Isolated StaticExecution(Mutant mutant, TestIndex[] covering)
         {
             var isolationOrder = Ordered(coverage.TriggeringTests(mutant.Id))
                 .Concat(covering)
                 .Concat(testsByFile[mutant.FilePath])
-                .Concat(allPassingOrdered)
+                .Concat(allOrdered)
                 .Distinct()
                 .ToArray();
-            if (isolationOrder.Length == 0)
-            {
-                return null;
-            }
-
             return new MutantExecution.Isolated(isolationOrder, Budget(isolationOrder));
         }
 
-        /// <summary>passing テストだけを所要時間昇順に並べた列</summary>
+        /// <summary>重複を除いて所要時間昇順に並べた列</summary>
         private TestIndex[] Ordered(IEnumerable<TestIndex> testIndexes) =>
-            testIndexes.Where(durationByIndex.ContainsKey).Distinct().OrderBy(i => durationByIndex[i]).ToArray();
+            testIndexes.Distinct().OrderBy(i => durationByIndex[i]).ToArray();
     }
 }

@@ -38,9 +38,9 @@ public interface ISnapshots
 /// <param name="SnapshotPath">保存 file の絶対 path</param>
 /// <param name="Identity">今回の再利用の同一性。閉包の同一性を使い、単体の source で判定した変異には Replay の一致も求める。不在なら一致を示せないので何も継承しない</param>
 /// <param name="Mutants">今回の全変異</param>
-/// <param name="Baseline">今回の元のテストの観測。観測できなければ不在</param>
+/// <param name="Baseline">今回の、全件が成功した元のテストの観測</param>
 public sealed record InheritanceQuery(
-    string SnapshotPath, ReuseIdentity? Identity, IReadOnlyList<Mutant> Mutants, BaselineProfile? Baseline)
+    string SnapshotPath, ReuseIdentity? Identity, IReadOnlyList<Mutant> Mutants, BaselineProfile Baseline)
 {
     /// <summary>今回、単体の source で判定する変異。前回も同じ方法で判定した変異だけが継承する</summary>
     public IReadOnlySet<MutantId> SourceReplayed { get; init; } = ReadOnlySet<MutantId>.Empty;
@@ -49,13 +49,13 @@ public sealed record InheritanceQuery(
 /// <summary>保存する内容一式</summary>
 /// <param name="Mutants">全変異</param>
 /// <param name="Verdicts">変異の連番から確定結果への対応</param>
-/// <param name="Baseline">元のテストの観測。観測できなければ不在</param>
+/// <param name="Baseline">全件が成功した元のテストの観測</param>
 /// <param name="Identity">再利用の同一性。不在なら全体の再構築も変異ごとの継承も根拠を持たない。判定を確定できなかった変異が残る保存は、全体の指紋を保存せず、変異ごとの継承に使う同一性だけを保存する</param>
 /// <param name="SnapshotPath">書き出す file の絶対 path</param>
 public sealed record SnapshotSaveRequest(
     IReadOnlyList<Mutant> Mutants,
     IReadOnlyDictionary<MutantId, MutantVerdict> Verdicts,
-    BaselineProfile? Baseline,
+    BaselineProfile Baseline,
     ReuseIdentity? Identity,
     string SnapshotPath
 )
@@ -65,7 +65,4 @@ public sealed record SnapshotSaveRequest(
 
     /// <summary>元のテストの観測に無く、単体の source の実行が名簿に足したテスト</summary>
     public IReadOnlyList<TestCaseInfo> AddedTests { get; init; } = [];
-
-    /// <summary>全体の再構築を許すか。基準実行の失敗を持つ結果は、次の走行で観測し直すので許さない</summary>
-    public bool Rebuildable { get; init; } = true;
 }

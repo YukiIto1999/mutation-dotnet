@@ -44,7 +44,7 @@ internal sealed class SnapshotFixture : IDisposable
             new HashSet<MutantId>(),
             null
         );
-        Baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestName, 1, true)], Roster, Coverage, 1);
+        Baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestName, 1)], Roster, Coverage, 1);
     }
 
     /// <summary>変異を置いたソースの絶対 path</summary>

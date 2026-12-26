@@ -43,7 +43,7 @@ public static partial class MutantScheduler
                 : new MutantExecution.Certified([.. observers.OrderBy(test => position[test]).ThenBy(test => test.Value)], fallback)));
         }
 
-        return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());
+        return new SchedulingOutcome(plans, noCoverage, excluded);
     }
 
     /// <summary>被覆テストを事前状態から走らせれば元の実行と同じ結果になると言える変異か</summary>

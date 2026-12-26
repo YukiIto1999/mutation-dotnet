@@ -33,7 +33,7 @@ internal static class ReuseFixture
     public static SnapshotDocument Document(params SnapshotMutant[] mutants) =>
         new(
             CompilationFingerprint: null,
-            Tests: [new SnapshotTest("test-0", "t0", 1, true)],
+            Tests: [new SnapshotTest("test-0", "t0", 1)],
             new Dictionary<string, IReadOnlyList<SnapshotMutant>>(StringComparer.Ordinal) { [SourcePath] = mutants },
             Identity.Closure,
             Identity.Replay
@@ -45,7 +45,7 @@ internal static class ReuseFixture
     /// <returns>継承の入力</returns>
     public static InheritanceQuery Query(IReadOnlyList<Mutant> mutants, CoverageMap? coverage = null) =>
         new("snapshot.json", Identity, mutants, new BaselineProfile(
-            [new TestCaseInfo(new TestIndex(0), "t0", 1, true), new TestCaseInfo(new TestIndex(1), "t1", 1, true)],
+            [new TestCaseInfo(new TestIndex(0), "t0", 1), new TestCaseInfo(new TestIndex(1), "t1", 1)],
             new TestRoster(["test-0", "test-1"], [0, 0]), coverage ?? Coverage(), 1));
 
     /// <summary>連番 0 と 1 の変異を、名簿の先頭のテストだけが被覆する被覆</summary>

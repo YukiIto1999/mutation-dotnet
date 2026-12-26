@@ -11,7 +11,7 @@ internal static class SourceFallbackHarness
     /// <param name="count">テストの件数</param>
     /// <returns>UID が uid-0 から並ぶ名簿</returns>
     public static TestCaseInfo[] Roster(int count) =>
-        [.. Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"Calc.Test{i}", 1, true, $"uid-{i}"))];
+        [.. Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"Calc.Test{i}", 1, $"uid-{i}"))];
 
     /// <summary>対象の文書に鍵を持つ単体ソースの変異</summary>
     /// <param name="id">変異の連番</param>

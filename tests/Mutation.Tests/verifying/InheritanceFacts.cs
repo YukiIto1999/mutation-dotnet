@@ -66,8 +66,8 @@ public sealed partial class InheritanceFacts
 
         await pipeline.JudgeAsync(Strict, withBaseline: true);
 
-        await Assert.That(pipeline.Inherited.Single().Baseline!.Coverage).IsEqualTo(pipeline.Baseline.Walk!.Coverage);
-        await Assert.That(pipeline.Saved.Single().Baseline!.Coverage).IsEqualTo(pipeline.Baseline.Walk.Coverage);
+        await Assert.That(pipeline.Inherited.Single().Baseline.Coverage).IsEqualTo(pipeline.Baseline.Walk!.Coverage);
+        await Assert.That(pipeline.Saved.Single().Baseline.Coverage).IsEqualTo(pipeline.Baseline.Walk.Coverage);
     }
 
     /// <summary>単体の source で判定する変異を持つ対象も前回の判定を継承し、継承した変異のために基準経路を使わず、残りの判定を確定するたびに記録に追記すること</summary>

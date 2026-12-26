@@ -215,15 +215,12 @@ MUTATION_REFERENCE_FAIL_WORKER=1 dotnet "$cli" run \
   --output "$output/worker-baseline-fails" --ignore-operators MethodBodyNullifier \
   >"$output/worker-baseline-fails.log" 2>&1 || status=$?
 [[ $status == 1 ]] || { cat "$output/worker-baseline-fails.log"; exit 1; }
-jq -e --arg target "$target" --arg const "$const_key" --arg runtime "$runtime_key" '
-  [.files[].mutants[]] as $mutants |
-  .run.state == "failed" and .run.complete == false and
-  (.run.failureReasons[$target] | contains("baseline did not pass")) and
-  ($mutants | any(.referenceKey == $runtime and .engine == "schemata" and .status == "Pending" and
-    (.statusReason | contains("baseline did not pass")))) and
-  ($mutants | any(.referenceKey == $const and .engine == "source" and .status == "Killed"))
+jq -e --arg target "$target" '
+  .run.state == "failed" and .run.complete == false and .files == {} and
+  (.run.failureReasons[$target] | contains("baseline did not pass"))
 ' "$output/worker-baseline-fails/reports/mutation-report.json" >/dev/null
-echo 'ok: native fallback still judges the const when the worker baseline fails'
+[[ -z $(find "$output/worker-baseline-fails" -path '*/reference/*' -name '*.trx' -print -quit) ]]
+echo 'ok: a failed worker baseline ends the target before any source replay'
 
 invoke warm-list 0 --list
 jq -e --arg key "$unused_key" 'any(.candidates[]; .key == $key)' "$output/warm-list/reference/candidates.json" >/dev/null

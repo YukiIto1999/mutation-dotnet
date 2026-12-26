@@ -28,17 +28,17 @@ public sealed class DeployedOriginalFacts
         await Assert.That(fake.Observed).IsEmpty();
         await Assert.That(scene.Runs[0].Built).IsEqualTo(ReferenceScene.Original);
         await Assert.That(string.Join(',', scene.Runs[0].Uids)).IsEqualTo(selection);
-        await Assert.That(fake.Saved.Single().Baseline!.Roster.Ids).IsEquivalentTo([ReferenceScene.TestId]);
+        await Assert.That(fake.Saved.Single().Baseline.Roster.Ids).IsEquivalentTo([ReferenceScene.TestId]);
         var baseline = reported.OfType<RunProgress.BaselineCompleted>().Single();
-        await Assert.That((baseline.Tests, baseline.FailingExcluded, baseline.ExcludedByTrait)).IsEqualTo((1, 0, excluded.Length == 0 ? 0 : 2));
+        await Assert.That((baseline.Tests, baseline.ExcludedByTrait)).IsEqualTo((1, excluded.Length == 0 ? 0 : 2));
     }
 
-    /// <summary>元の名簿の根拠が得られなければ、単体検査を始めずに、判定から外す変異を除く全候補を理由付きで未判定にし、対象の失敗を残すこと</summary>
+    /// <summary>元の名簿の根拠が得られなければ、単体検査を始めず、判定も保存もせずに、その理由を対象の失敗にすること</summary>
     /// <param name="cause">根拠が得られない原因</param>
     /// <param name="reason">失敗の理由の始まり</param>
     /// <param name="ran">native 実行までの回数</param>
     [Test]
-    [Arguments("discovery", "deployed-discovery: ", 0)]
+    [Arguments("discovery", "終了コード 134", 0)]
     [Arguments("identity", "deployed-identity: 同じ識別子になる", 0)]
     [Arguments("failure", "baseline-failures: ", 1)]
     [Arguments("roster", "uid-selection-mismatch: ", 1)]
@@ -52,15 +52,17 @@ public sealed class DeployedOriginalFacts
             ? Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed("終了コード 134"))
             : Result.Succeeded(new DiscoveredRoster([ReferenceScene.TestId], 0)));
 
-        var result = await fake.Workflow.ExecuteAsync(fake.Request(execution: new ExecutionSettings(1, false, ExcludeStatic: true, false)), _ => { });
+        var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
 
-        var target = Judged(result);
-        var failure = (PipelineFailure.NativeBaselineFailed)target.BaselineFailure!;
-        await Assert.That(failure.Reason).StartsWith(reason);
-        await Assert.That(target.Verdicts[new MutantId(1)])
-            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure($"deployed original baseline: {failure.Reason}")));
-        await Assert.That(target.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Ignored());
-        await Assert.That(target.SourceMutantIds!.Select(id => id.Value).Order()).IsEquivalentTo([1, 2], CollectionOrdering.Matching);
+        await Assert.That(result.IsFailed(out _, out var run)).IsFalse();
+        var detail = ((TargetOutcome.Failed)run!.Outcomes.Single()).Failure switch
+        {
+            PipelineFailure.WorkerFailed worker => worker.Reason,
+            PipelineFailure.NativeBaselineFailed native => native.Reason,
+            var other => other.ToString(),
+        };
+        await Assert.That(detail).StartsWith(reason);
+        await Assert.That(fake.Saved).IsEmpty();
         await Assert.That(scene.Runs.Count).IsEqualTo(ran);
         await Assert.That(scene.Builds).IsEmpty();
     }

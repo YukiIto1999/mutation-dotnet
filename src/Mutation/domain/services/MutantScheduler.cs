@@ -36,52 +36,31 @@ public static partial class MutantScheduler
     /// <remarks>
     /// 直列の対照で観測した被覆だけが、実行するテストを選ぶ根拠
     /// static 除外は source 上の static 初期化文脈にある変異にだけ効かせ、被覆の観測では対象外にしない。利用者が source から範囲を確かめられるようにするため
-    /// 基準実行が発見した全テストに成功していなければ、変異のもとでの失敗を元からの失敗と見分けられないので、実行せず未判定にする
     /// </remarks>
     private static SchedulingOutcome Strict(IReadOnlyList<Mutant> mutants, BaselineProfile baseline, ExecutionSettings settings)
     {
         var excludeStatic = settings.ExcludeStatic;
         var excluded = mutants.Where(m => excludeStatic && m.InStaticContext).Select(m => m.Id).ToArray();
         var candidates = mutants.Where(m => !(excludeStatic && m.InStaticContext)).ToArray();
-        if (StrictBlocker(baseline.Tests) is { } blocker)
-        {
-            return new SchedulingOutcome([], [], excluded, candidates.ToDictionary(m => m.Id, _ => (UnjudgedCause)blocker));
-        }
-
-        var isolation = PassingSuite(baseline);
+        var isolation = FullSuite(baseline);
         if (baseline.Walk is { } walk && !settings.DetectionMatrix)
         {
             return Walked(candidates, baseline, walk, isolation, excluded);
         }
 
-        return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(),
-            [], excluded, new Dictionary<MutantId, UnjudgedCause>());
+        return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(), [], excluded);
     }
 
     /// <summary>被覆に依存しない隔離検証のテスト列</summary>
-    /// <param name="baseline">元版でのテストごとの成否と、全テストの所要時間</param>
-    /// <returns>元版で成功した全テストを発見順に実行する計画</returns>
-    internal static MutantExecution.Isolated PassingSuite(BaselineProfile baseline)
-    {
-        var order = baseline.Tests.Where(t => t.BaselinePassed).Select(t => t.Index).OrderBy(i => i.Value).ToArray();
-        return new(order, TimeBudget(baseline.SuiteMs));
-    }
+    /// <param name="baseline">元の全テストの観測</param>
+    /// <returns>全テストを発見順に実行する計画</returns>
+    internal static MutantExecution.Isolated FullSuite(BaselineProfile baseline) =>
+        new([.. baseline.Tests.Select(t => t.Index)], TimeBudget(baseline.SuiteMs));
 
     /// <summary>無変異の所要時間からの実行時間予算。これを超えたら無限走行を疑う</summary>
     /// <param name="baselineMs">無変異での所要時間</param>
     /// <returns>実行時間予算</returns>
     public static double TimeBudget(double baselineMs) => baselineMs * BudgetFactor + BudgetFloorMs;
-
-    /// <summary>strict の計画を立てられない基準実行の理由。立てられれば不在</summary>
-    private static UnjudgedCause.RunnerFailure? StrictBlocker(IReadOnlyList<TestCaseInfo> tests)
-    {
-        if (tests.Count == 0)
-        {
-            return new UnjudgedCause.RunnerFailure("the unmutated baseline discovered no tests");
-        }
-
-        return tests.Any(t => !t.BaselinePassed) ? new UnjudgedCause.RunnerFailure("the unmutated baseline did not pass every discovered test") : null;
-    }
 
     /// <summary>基準実行のどの観測もこの変異を通らなかったか</summary>
     private static bool Unobserved(CoverageMap coverage, MutantId id) =>
@@ -121,15 +100,9 @@ public static partial class MutantScheduler
                 continue;
             }
 
-            if (tables.StaticExecution(mutant, covering) is not { } execution)
-            {
-                noCoverage.Add(mutant.Id);
-                continue;
-            }
-
-            plans.Add(new MutantPlan(mutant.Id, execution));
+            plans.Add(new MutantPlan(mutant.Id, tables.StaticExecution(mutant, covering)));
         }
 
-        return new SchedulingOutcome(plans, noCoverage, excluded, new Dictionary<MutantId, UnjudgedCause>());
+        return new SchedulingOutcome(plans, noCoverage, excluded);
     }
 }

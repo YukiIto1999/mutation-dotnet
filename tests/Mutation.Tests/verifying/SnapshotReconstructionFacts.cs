@@ -92,7 +92,7 @@ public sealed class SnapshotReconstructionFacts
         {
             CompilationFingerprint = SnapshotFixture.Fingerprint,
             SchemaVersion = SnapshotStore.SchemaVersion,
-            Tests = [new SnapshotTest("test-0", "Same.Name", 1, true), new SnapshotTest("test-1", "Same.Name", 1, true)],
+            Tests = [new SnapshotTest("test-0", "Same.Name", 1), new SnapshotTest("test-1", "Same.Name", 1)],
             Files = Saved(
                 (Path.Combine(root, "z.cs"), [covering, covering with { Line = 2, CoveringTests = null }, covering with { Line = 3, CoveringTests = [2] }]),
                 (Path.Combine(root, "a.cs"), [covering with { CoveringTests = [] }])),
@@ -155,7 +155,7 @@ public sealed class SnapshotReconstructionFacts
     private static SnapshotDocument Document() =>
         new(
             CompilationFingerprint: null,
-            Tests: [new SnapshotTest("t-0", "t0", 1, true)],
+            Tests: [new SnapshotTest("t-0", "t0", 1)],
             Saved(("a.cs",
             [
                 new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "t1", "a + b", false, [0]),

@@ -34,7 +34,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         launch = WithPipes(launch, pipes);
-        var control = await ObservePassingAsync(Deployed(launch), concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
+        var control = await BaselineExecution.RunAsync(Deployed(launch), concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
         if (launch.Original)
         {
             return control;
@@ -45,7 +45,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return originalFailure;
         }
 
-        var coverage = await ObservePassingAsync(launch, concurrency, mode == VerificationMode.Review, cancellation, originalProfile.Roster.Ids)
+        var coverage = await BaselineExecution.RunAsync(launch, concurrency, mode == VerificationMode.Review, cancellation, originalProfile.Roster.Ids)
             .ConfigureAwait(false);
         if (coverage.IsFailed(out var inactiveFailure, out var inactiveProfile))
         {
@@ -61,56 +61,6 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
         return Result.Succeeded(observed.IsFailed(out var absence, out var basis)
             ? inactiveProfile with { WalkAbsence = absence.Failure }
             : inactiveProfile with { Walk = basis });
-    }
-
-    /// <summary>無変異で全テストの成功を確認できた基準観測</summary>
-    /// <param name="launch">元の成果物か全変異が不活性な成果物の起動情報</param>
-    /// <param name="concurrency">テストごとの被覆観測に使える worker 数</param>
-    /// <param name="attributeCoverage">review の選択用にテストごとの被覆を集める指定</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <param name="originalOrder">不活性対照では元の成果物で成功した名簿の順序</param>
-    /// <returns>全テストが成功した観測。不成立では理由付きの失敗</returns>
-    private static async Task<Result<BaselineProfile, PipelineFailure>> ObservePassingAsync(
-        WorkerLaunchPlan launch, int concurrency, bool attributeCoverage, CancellationToken cancellation,
-        IReadOnlyList<string>? originalOrder = null)
-    {
-        var observed = await BaselineExecution.RunAsync(launch, concurrency, attributeCoverage, cancellation, originalOrder)
-            .ConfigureAwait(false);
-        if (observed.IsFailed(out var failure, out var baseline))
-        {
-            return failure;
-        }
-
-        return FailedBaseline(baseline, launch.Original) is { } reason
-            ? Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason))
-            : Result.Succeeded(baseline);
-    }
-
-    /// <summary>失敗の記述を添えて並べる、成功しなかったテストの件数の上限</summary>
-    private const int DescribedFailures = 3;
-
-    /// <summary>名前を並べる、成功しなかったテストの件数の上限</summary>
-    private const int NamedFailures = 50;
-
-    /// <summary>全テストが成功しなかった基準観測の、落ちたテストと失敗の記述を含む理由</summary>
-    /// <param name="baseline">基準観測の結果</param>
-    /// <param name="original">元の成果物の対照か。偽なら全変異が不活性な成果物の対照</param>
-    /// <returns>成功しなかったテストの名前と失敗の記述。全テストが成功したときは不在</returns>
-    internal static string? FailedBaseline(BaselineProfile baseline, bool original)
-    {
-        var failed = baseline.Tests.Where(test => !test.BaselinePassed).ToList();
-        if (failed.Count == 0)
-        {
-            return null;
-        }
-
-        var phase = original ? "original" : "inactive";
-        // 一行目だけを写す報告でも原因を追えるように、名前を一行目に並べてから、失敗の記述を続ける
-        var names = string.Join(", ", failed.Take(NamedFailures).Select(test => test.DisplayName));
-        var rest = failed.Count > NamedFailures ? $" (and {failed.Count - NamedFailures} more)" : "";
-        var described = failed.Take(DescribedFailures).Select(test =>
-            $"{baseline.Roster.Id(test.Index)} ({test.DisplayName}): {test.Failure ?? "the runner reported no failure text"}");
-        return $"{phase} baseline did not pass {failed.Count} of {baseline.Tests.Count} tests: {names}{rest}\n{string.Join("\n", described)}";
     }
 
     /// <inheritdoc />

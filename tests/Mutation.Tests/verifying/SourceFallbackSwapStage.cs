@@ -49,9 +49,6 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>strict の同時検査数</summary>
         public int Lanes { get; init; } = 1;
 
-        /// <summary>元の全テストの観測で、名簿の唯一のテストが成功したか。失敗なら、成功した別のテストも並べて観測する</summary>
-        public bool OriginalPasses { get; init; } = true;
-
         /// <summary>走行の判定の厳密さ</summary>
         public VerificationMode Mode { get; init; } = VerificationMode.Strict;
 
@@ -79,9 +76,7 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>全変異を単体ソースの候補とした対象の単体検査</summary>
         public Task<TargetResult> CompleteAsync()
         {
-            TestCaseInfo[] tests = OriginalPasses
-                ? [new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, true, TestId)]
-                : [new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, false, TestId), new TestCaseInfo(new TestIndex(1), "Calc.Sub", BatchMs, true, "test-1")];
+            TestCaseInfo[] tests = [new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, TestId)];
             var baseline = new BaselineProfile(tests, new TestRoster([.. tests.Select(test => test.Id!)], [.. tests.Select(_ => (long)BatchMs)]),
                 new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), BatchMs);
             var execution = new ExecutionSettings(1, false, false, false, Mode) { StrictConcurrency = Lanes };

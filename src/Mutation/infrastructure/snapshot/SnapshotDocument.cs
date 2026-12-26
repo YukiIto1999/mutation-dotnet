@@ -57,5 +57,4 @@ public sealed record SnapshotMutant(
 /// <param name="Id">テストの一意識別子</param>
 /// <param name="Name">テストの表示名</param>
 /// <param name="Ms">実行の所要時間</param>
-/// <param name="Passed">成功したか</param>
-public sealed record SnapshotTest(string Id, string Name, double Ms, bool Passed);
+public sealed record SnapshotTest(string Id, string Name, double Ms);

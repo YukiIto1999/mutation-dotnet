@@ -23,11 +23,11 @@ public static class ProgressLines
             RunProgress.SnapshotMatched => "前回の保存と生成入力が完全一致。変異と判定を前回から再利用",
             RunProgress.MutantsGenerated generated =>
                 $"変異 {generated.Mutants} 件生成 (compile error {generated.CompileErrors} 件) "
-                    + $"mutate {generated.MutateMs:F0}ms compile {generated.CompileMs:F0}ms",
+                    + $"mutate {generated.MutateMs:F0}ms compile {generated.CompileMs:F0}ms"
+                    + (generated.WeaveFailure is { } failure ? $"\n変異を一つの assembly に織り込めず、全件を単体の source で判定する: {failure}" : ""),
             RunProgress.BaselineCompleted baseline =>
                 $"baseline 完了 {baseline.Ms:F0}ms テスト {baseline.Tests} 件"
                     + (baseline.ExcludedByTrait > 0 ? $" (trait で {baseline.ExcludedByTrait} 件を除外)" : "")
-                    + (baseline.FailingExcluded > 0 ? $" (失敗 {baseline.FailingExcluded} 件は除外)" : "")
                     + (baseline.WalkAbsence is { } absence ? $"\n直列の対照を使えず全変異を新規 process で検査する: {absence}" : ""),
             RunProgress.ExecutionPlanned planned =>
                 $"実行対象 {planned.Planned} 件 (被覆なし {planned.NoCoverage} 件は即確定"

@@ -110,34 +110,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(outcome.Plans[0].Execution.IsolatedSlice.TestOrder.SequenceEqual(Order(0, 1, 2, 3))).IsTrue();
     }
 
-    /// <summary>review で走らせる成功テストが一件もない static 文脈の変異を、計画でなく被覆なしにすること</summary>
-    [Test]
-    public async Task Static_mutants_without_any_passing_test_have_no_coverage_in_review()
-    {
-        var tests = new[] { new TestCaseInfo(new TestIndex(0), "broken", 10, BaselinePassed: false) };
-
-        var outcome = Plan([Mutant(0, true)], Profile(tests, Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0] })), Review);
-
-        await Assert.That(outcome.Plans).IsEmpty();
-        await Assert.That(outcome.NoCoverageMutants.SequenceEqual([new MutantId(0)])).IsTrue();
-    }
-
-    /// <summary>strict の基準実行がテストを発見しなかったことと失敗したことを、別の説明で伝えること</summary>
-    [Test]
-    public async Task Strict_explains_an_empty_roster_and_a_failing_roster_differently()
-    {
-        var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>>());
-        var broken = new[] { new TestCaseInfo(new TestIndex(0), "broken", 10, BaselinePassed: false) };
-
-        var empty = (UnjudgedCause.RunnerFailure)Plan([Mutant(0, false)], Profile([], coverage), Strict).UnjudgedMutants[new MutantId(0)];
-        var failing = (UnjudgedCause.RunnerFailure)Plan([Mutant(0, false)], Profile(broken, coverage), Strict).UnjudgedMutants[new MutantId(0)];
-
-        await Assert.That(empty.Detail).IsNotEmpty();
-        await Assert.That(failing.Detail).IsNotEmpty();
-        await Assert.That(empty.Detail).IsNotEqualTo(failing.Detail);
-    }
-
-    /// <summary>指定の所要時間で成功した連番順のテスト</summary>
+    /// <summary>指定の所要時間の連番順のテスト</summary>
     private static TestCaseInfo[] Lasting(params double[] durations) =>
         Passing(durations.Length).Zip(durations, (test, ms) => test with { BaselineMs = ms }).ToArray();
 }

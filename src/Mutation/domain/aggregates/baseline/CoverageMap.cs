@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 
 namespace Mutation.Domain;
 
@@ -11,6 +12,9 @@ public sealed record CoverageMap(
     IReadOnlyDictionary<MutantId, IReadOnlyList<TestIndex>>? StaticTestsByMutant
 )
 {
+    /// <summary>どの変異の被覆も持たない対応表</summary>
+    public static CoverageMap None { get; } = new(ReadOnlyDictionary<MutantId, IReadOnlyList<TestIndex>>.Empty, ReadOnlySet<MutantId>.Empty, null);
+
     /// <summary>基準実行で被覆を観測できなかった変異の集合</summary>
     public IReadOnlySet<MutantId>? UnknownMutants { get; init; }
 

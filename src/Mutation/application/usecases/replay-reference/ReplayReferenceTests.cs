@@ -61,10 +61,10 @@ public sealed partial class ReplayReference
         var deployed = observed[0].NativeId is not null;
         var mismatch = deployed ? "deployed-baseline-mismatch" : "worker-baseline-mismatch";
 
-        if (observed.Count != baseline.Results.Count || observed.Any(test => !test.BaselinePassed))
+        if (observed.Count != baseline.Results.Count)
         {
             return new ReferenceVerdict.Unjudged(mismatch,
-                $"元の名簿 {observed.Count} 件の成功記録と単体ビルドの成功 {baseline.Results.Count} 件が一致しない");
+                $"元の名簿 {observed.Count} 件と単体ビルドの成功 {baseline.Results.Count} 件が一致しない");
         }
 
         var uids = observed.TakeWhile(test => test.Id is not null).Select(test => test.Id!).ToArray();

@@ -40,14 +40,14 @@ public abstract record RunProgress
     /// <param name="CompileErrors">rollback で無効化された変異の件数</param>
     /// <param name="MutateMs">候補収集の所要時間</param>
     /// <param name="CompileMs">コンパイルの所要時間</param>
-    public sealed record MutantsGenerated(int Mutants, int CompileErrors, double MutateMs, double CompileMs) : RunProgress;
+    /// <param name="WeaveFailure">変異を一つの assembly に織り込めず、全件を単体の source で判定する理由。織り込めたか、織り込む変異が無ければ不在</param>
+    public sealed record MutantsGenerated(int Mutants, int CompileErrors, double MutateMs, double CompileMs, string? WeaveFailure = null) : RunProgress;
 
     /// <summary>baseline 実行が終わった</summary>
     /// <param name="Ms">baseline の所要時間</param>
-    /// <param name="Tests">発見したテストの件数</param>
-    /// <param name="FailingExcluded">baseline で失敗し対象から外したテストの件数</param>
+    /// <param name="Tests">成功を観測したテストの件数</param>
     /// <param name="WalkAbsence">strict で直列の対照を使えず全変異を新規 process で検査する理由。使えたか試みていなければ不在</param>
-    public sealed record BaselineCompleted(double Ms, int Tests, int FailingExcluded, string? WalkAbsence = null) : RunProgress
+    public sealed record BaselineCompleted(double Ms, int Tests, string? WalkAbsence = null) : RunProgress
     {
         /// <summary>trait の除外の条件に一致して名簿から除いたテストの件数</summary>
         public int ExcludedByTrait { get; init; }

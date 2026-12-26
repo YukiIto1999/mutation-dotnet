@@ -18,40 +18,30 @@ internal static partial class SourceFallback
     /// <param name="Target">準備済みの対象</param>
     /// <param name="Batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
     /// <param name="Baseline">元の全テストの観測</param>
-    /// <param name="Ids">元で成功したテストの名簿の識別子</param>
-    /// <param name="Original">元の成功したテストの native 実行と同じ形の観測</param>
+    /// <param name="Ids">元の名簿の識別子</param>
+    /// <param name="Original">元の全テストの観測を native 実行と同じ形にしたもの</param>
     /// <param name="BudgetMs">変異一件の実行時間予算</param>
     private sealed record SwapContext(ReplayReference Engine, IWorkerRuns WorkerRuns, PipelineSession Session, PreparedTarget Target, string Batch,
         BaselineProfile Baseline, IReadOnlySet<string> Ids, NativeTestRun Original, double BudgetMs);
 
-    /// <summary>この対象の候補を差し替えで判定できるなら、その文脈</summary>
+    /// <summary>差し替えに共有する文脈の組み立て</summary>
     /// <param name="engine">基準経路</param>
     /// <param name="workerRuns">worker の起動</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
-    /// <param name="baseline">観測済みの元の全テスト。無ければ差し替えない</param>
+    /// <param name="baseline">全件が成功した元の全テストの観測</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
-    /// <returns>差し替えの文脈か、差し替えられなければその理由</returns>
-    private static (SwapContext? Context, string? Absence) SwapReady(
-        ReplayReference engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, BaselineProfile? baseline, string batch)
+    private static SwapContext Swapping(
+        ReplayReference engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, BaselineProfile baseline, string batch)
     {
-        if (baseline is null)
-        {
-            return (null, "元の全テストの観測が無い");
-        }
-        if (baseline.Tests.Any(test => !test.BaselinePassed))
-        {
-            return (null, "元で失敗するテストがある");
-        }
-
         var ids = baseline.Roster.Ids;
         var original = new NativeTestRun(
             new NativeTestCompletion.Passed(),
             [.. baseline.Tests.Select((test, i) => new NativeTestResult(ids[i], test.DisplayName, NativeTestOutcome.Passed, "Passed"))],
             null, [], null, "", baseline.SuiteMs
         );
-        return (new SwapContext(engine, workerRuns, session, target, batch, baseline, ids.ToHashSet(StringComparer.Ordinal), original,
-            MutantScheduler.PassingSuite(baseline).BudgetMs), null);
+        return new SwapContext(engine, workerRuns, session, target, batch, baseline, ids.ToHashSet(StringComparer.Ordinal), original,
+            MutantScheduler.FullSuite(baseline).BudgetMs);
     }
 
     /// <summary>差し替えで判定できる候補の、lane ごとのテスト出力の写しでの並列の判定</summary>

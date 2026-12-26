@@ -40,20 +40,18 @@ public sealed class SnapshotStoreFacts
         await Assert.That(await text.ReadToEndAsync()).IsEqualTo(earlier);
     }
 
-    /// <summary>判定を確定できなかった変異か、元のテストの観測の失敗を持つ保存が、全体の再構築を許す生成入力の指紋を持たないこと</summary>
+    /// <summary>判定を確定できなかった変異を持つ保存が、全体の再構築を許す生成入力の指紋を持たないこと</summary>
     /// <param name="settled">全変異の判定が確定したか</param>
-    /// <param name="rebuildable">元のテストを観測できたか</param>
     /// <param name="fingerprint">保存が持つ指紋</param>
     [Test]
-    [Arguments(true, true, SnapshotFixture.Fingerprint)]
-    [Arguments(false, true, null)]
-    [Arguments(true, false, null)]
-    public async Task Only_a_settled_run_with_an_observed_baseline_saves_the_fingerprint(bool settled, bool rebuildable, string? fingerprint)
+    [Arguments(true, SnapshotFixture.Fingerprint)]
+    [Arguments(false, null)]
+    public async Task Only_a_settled_run_saves_the_fingerprint(bool settled, string? fingerprint)
     {
         using var fixture = new SnapshotFixture();
         var verdict = settled ? new MutantVerdict.Survived() : SnapshotFixture.Pending;
 
-        var document = SnapshotStore.Describe(fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]) with { Rebuildable = rebuildable });
+        var document = SnapshotStore.Describe(fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]));
 
         await Assert.That(document.CompilationFingerprint).IsEqualTo(fingerprint);
     }
@@ -66,13 +64,13 @@ public sealed class SnapshotStoreFacts
         var request = fixture.Request((0, new MutantVerdict.Survived()), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.Survived())) with
         {
             SourceReplayed = new HashSet<MutantId> { new(1) },
-            AddedTests = [new TestCaseInfo(new TestIndex(1), "Calc.Added", 2, true, "added-id")],
+            AddedTests = [new TestCaseInfo(new TestIndex(1), "Calc.Added", 2, "added-id")],
         };
 
         var document = SnapshotStore.Describe(request);
 
         await Assert.That(document.Tests).IsEquivalentTo(
-            [new SnapshotTest("test-0", SnapshotFixture.TestName, 1, true), new SnapshotTest("added-id", "Calc.Added", 2, true)], CollectionOrdering.Matching);
+            [new SnapshotTest("test-0", SnapshotFixture.TestName, 1), new SnapshotTest("added-id", "Calc.Added", 2)], CollectionOrdering.Matching);
         await Assert.That(document.BaselineTests).IsEqualTo(1);
         var saved = document.Files[fixture.SourcePath];
         await Assert.That(saved.Select(mutant => mutant.CoveringTests?.Count)).IsEquivalentTo([1, null, (int?)1], CollectionOrdering.Matching);

@@ -14,9 +14,9 @@ public sealed class StrykerReportFacts
     /// <summary>連番順の三件のテストの素性</summary>
     private static readonly TestCaseInfo[] Tests =
     [
-        new(new TestIndex(0), "Calc.Add", 1, true),
-        new(new TestIndex(1), "Calc.Sub", 1, true),
-        new(new TestIndex(2), "Calc.Mul", 1, true),
+        new(new TestIndex(0), "Calc.Add", 1),
+        new(new TestIndex(1), "Calc.Sub", 1),
+        new(new TestIndex(2), "Calc.Mul", 1),
     ];
 
     /// <summary>検出テストと実行計画を被覆の観測から区別する報告</summary>

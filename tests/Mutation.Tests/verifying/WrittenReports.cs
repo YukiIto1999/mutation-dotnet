@@ -55,7 +55,7 @@ internal static class WrittenReports
             name,
             mutants,
             mutants.ToDictionary(mutant => mutant.Id, mutant => verdicts[mutant.Id.Value]),
-            [new(new TestIndex(0), "Calc.Add", 1, true, "add-uid"), new(new TestIndex(1), "Calc.Sub", 1, true, "sub-uid")],
+            [new(new TestIndex(0), "Calc.Add", 1, "add-uid"), new(new TestIndex(1), "Calc.Sub", 1, "sub-uid")],
             TargetTimings.None,
             [],
             0,

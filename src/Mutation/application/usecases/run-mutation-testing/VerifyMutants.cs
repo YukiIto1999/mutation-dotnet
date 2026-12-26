@@ -83,7 +83,7 @@ internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
             return executed;
         }
 
-        var suite = MutantScheduler.PassingSuite(request.Baseline);
+        var suite = MutantScheduler.FullSuite(request.Baseline);
         for (var i = 0; i < survivedPlans.Length; i++)
         {
             survivedPlans[i] = survivedPlans[i] with { Execution = suite };

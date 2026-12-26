@@ -61,36 +61,27 @@ public static class SnapshotReuse
 
     /// <summary>判定を決めるテストの、保存時と今回の照合</summary>
     /// <remarks>
-    /// 被覆を観測した変異は被覆テストが、観測できない変異と単体の source の変異は名簿の全件が判定を決める。
-    /// 元で失敗するテストは検出に数えないので、元で通るテストだけを一意識別子で比べる
+    /// 被覆を観測した変異は被覆テストが、観測できない変異と単体の source の変異は名簿の全件が判定を決める。テストは一意識別子で比べる
     /// </remarks>
     /// <param name="document">前回の保存</param>
-    /// <param name="baseline">今回の元のテストの観測。観測できなければ不在</param>
-    private sealed class DecidingTests(SnapshotDocument document, BaselineProfile? baseline)
+    /// <param name="baseline">今回の元のテストの観測</param>
+    private sealed class DecidingTests(SnapshotDocument document, BaselineProfile baseline)
     {
         /// <summary>元のテストの観測の名簿が、全件で一致するか</summary>
-        private readonly bool rosterUnchanged = Passing(Enumerable.Range(0, document.BaselineTests), document.Tests)
-            .SetEquals(baseline is null ? [] : Passing(baseline.Tests.Select(test => test.Index), baseline));
+        private readonly bool rosterUnchanged = document.Tests.Take(document.BaselineTests).Select(test => test.Id)
+            .ToHashSet(StringComparer.Ordinal).SetEquals(baseline.Roster.Ids);
 
         /// <summary>変異一件の判定を決めるテストが一致するか</summary>
         /// <param name="id">今回の変異の連番</param>
         /// <param name="saved">保存した変異</param>
         /// <param name="replayed">単体の source で判定する変異か</param>
         public bool Unchanged(MutantId id, SnapshotMutant saved, bool replayed) =>
-            (saved.CoveringTests, replayed ? null : baseline?.Coverage.ObservedCoveringTests(id)) switch
+            (saved.CoveringTests, replayed ? null : baseline.Coverage.ObservedCoveringTests(id)) switch
             {
                 (null, null) => rosterUnchanged,
-                ({ } before, { } now) => Passing(before, document.Tests).SetEquals(Passing(now, baseline!)),
+                ({ } before, { } now) => before.Select(index => document.Tests[index].Id).ToHashSet(StringComparer.Ordinal).SetEquals(now.Select(baseline.Roster.Id)),
                 _ => false,
             };
-
-        /// <summary>保存した名簿の位置からの、元で通るテストの識別子</summary>
-        private static HashSet<string> Passing(IEnumerable<int> indexes, IReadOnlyList<SnapshotTest> tests) =>
-            indexes.Select(i => tests[i]).Where(test => test.Passed).Select(test => test.Id).ToHashSet(StringComparer.Ordinal);
-
-        /// <summary>今回の名簿の連番からの、元で通るテストの識別子</summary>
-        private static HashSet<string> Passing(IEnumerable<TestIndex> indexes, BaselineProfile baseline) =>
-            indexes.Where(index => baseline.Tests[index.Value].BaselinePassed).Select(baseline.Roster.Id).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>前回の保存で検出された、今回の変異と同じファイル、演算子、範囲、置換の変異の、検出テストの記録。識別子か表示名</summary>

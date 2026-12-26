@@ -113,13 +113,14 @@ internal sealed partial class TargetRun(
                 artifact.Mutants.Count + artifact.SourceOnly.Count,
                 artifact.CompileErrorIds.Count,
                 artifact.MutateMs,
-                artifact.CompileMs
+                artifact.CompileMs,
+                artifact.SchemataFailure
             )
         );
         // 判定する変異が一件もない対象では、基準実行の観測を使う判定がないので test を流さない
         if (artifact.Mutants.Count == 0 && artifact.SourceOnly.Count == 0)
         {
-            return Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, Baseline: null, Launch: null)).ConfigureAwait(false));
+            return Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, BaselineProfile.None, Launch: null)).ConfigureAwait(false));
         }
 
         var launch = new WorkerLaunchPlan(
@@ -138,20 +139,11 @@ internal sealed partial class TargetRun(
             ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
         };
         var deployed = await DeployedOriginalAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
-        if (deployed.HasValue)
-        {
-            return deployed.Value;
-        }
-
-        if (artifact.SchemataFailure is not null)
-        {
-            return Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, Baseline: null, Launch: null)).ConfigureAwait(false));
-        }
-
-        return await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
+        return deployed.HasValue ? deployed.Value : await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
     }
 
     /// <summary>baseline 観測から判定確定までの遂行</summary>
+    /// <remarks>元のテストが全件成功しなければ、変異のもとでの失敗を元からの失敗と見分けられないので、どの変異も検査せず対象の失敗にする</remarks>
     private async Task<Result<TargetResult, PipelineFailure>> TestAsync(
         PipelineSession session,
         TargetLayout layout,
@@ -177,28 +169,11 @@ internal sealed partial class TargetRun(
 
         if (observed.IsFailed(out var baselineFailure, out var baseline))
         {
-            if (session.Cancellation.IsCancellationRequested || baselineFailure.Failure is PipelineFailure.Interrupted)
-            {
-                return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
-            }
-
-            return artifact.RequiresSourceReplay
-                ? Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, Baseline: null, Launch: null)
-                {
-                    BaselineMs = session.Clock.EndPhase(), Failure = baselineFailure.Failure,
-                }).ConfigureAwait(false))
-                : baselineFailure;
+            return session.Cancellation.IsCancellationRequested ? Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted()) : baselineFailure;
         }
 
         var baselineMs = session.Clock.EndPhase();
-        session.Progress(
-            new RunProgress.BaselineCompleted(
-                baselineMs,
-                baseline.Tests.Count,
-                baseline.Tests.Count(t => !t.BaselinePassed),
-                baseline.WalkAbsence
-            ) { ExcludedByTrait = baseline.ExcludedTests }
-        );
+        session.Progress(new RunProgress.BaselineCompleted(baselineMs, baseline.Tests.Count, baseline.WalkAbsence) { ExcludedByTrait = baseline.ExcludedTests });
         return Result.Succeeded(await JudgeAsync(
             new Judging(session, layout, target, artifact, baseline, artifact.Assembly is null ? null : launch) { BaselineMs = baselineMs }).ConfigureAwait(false));
     }

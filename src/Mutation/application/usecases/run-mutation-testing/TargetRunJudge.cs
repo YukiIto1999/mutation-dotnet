@@ -10,16 +10,13 @@ internal sealed partial class TargetRun
     /// <param name="Layout">対象名に対応する保存先</param>
     /// <param name="Target">準備済みの対象</param>
     /// <param name="Artifact">変異の生成成果</param>
-    /// <param name="Baseline">元の全テストの観測。観測できなければ不在</param>
-    /// <param name="Launch">一括で織り込んだ変異 assembly を実行する worker の起動情報。その assembly で判定できなければ不在</param>
+    /// <param name="Baseline">全件が成功した元の全テストの観測</param>
+    /// <param name="Launch">一括で織り込んだ変異 assembly を実行する worker の起動情報。織り込んだ assembly が無ければ不在</param>
     private sealed record Judging(
-        PipelineSession Session, TargetLayout Layout, PreparedTarget Target, MutatedArtifact Artifact, BaselineProfile? Baseline, WorkerLaunchPlan? Launch)
+        PipelineSession Session, TargetLayout Layout, PreparedTarget Target, MutatedArtifact Artifact, BaselineProfile Baseline, WorkerLaunchPlan? Launch)
     {
         /// <summary>元のテストの観測の所要時間</summary>
         public double BaselineMs { get; init; }
-
-        /// <summary>一括で織り込んだ変異 assembly の基準実行の失敗。失敗していなければ不在</summary>
-        public PipelineFailure? Failure { get; init; }
 
         /// <summary>一括で織り込んだ assembly で判定する変異</summary>
         public IReadOnlyList<Mutant> Woven { get; } = [.. Artifact.Mutants.Where(mutant => !Artifact.CompileErrorIds.Contains(mutant.Id))];
@@ -30,7 +27,7 @@ internal sealed partial class TargetRun
 
     /// <summary>前回の判定の継承、残りの判定、継承の抜き取りの照合と保存</summary>
     /// <remarks>
-    /// 今回の観測だけで決まる分類 (未被覆、除外、計画の前提を欠く未判定) は、前回の判定より優先する。
+    /// 今回の観測だけで決まる分類 (未被覆と除外) は、前回の判定より優先する。
     /// 照合が食い違えば、継承した残りの変異も実行し、継承した判定を一件も残さない
     /// </remarks>
     /// <param name="judging">判定に要る入力一式</param>
@@ -71,25 +68,14 @@ internal sealed partial class TargetRun
         return Timed(session, judged);
     }
 
-    /// <summary>織り込んだ変異の実行計画。assembly を実行できなければ、全件をその理由の未判定にする計画</summary>
+    /// <summary>織り込んだ変異の実行計画。織り込んだ変異が無ければ空の計画</summary>
     private SchedulingOutcome Schedule(Judging judging)
     {
-        if (judging is not { Launch: not null, Baseline: { } baseline })
-        {
-            var cause = new UnjudgedCause.RunnerFailure(judging.Failure switch
-            {
-                PipelineFailure.WorkerFailed worker => $"schemata baseline: {worker.Reason}",
-                PipelineFailure.NoTestsFound noTests => $"schemata baseline: no tests in {noTests.TestAssembly}",
-                var failure => $"schemata baseline: {failure}",
-            });
-            return new SchedulingOutcome([], [], [], judging.Woven.ToDictionary(mutant => mutant.Id, _ => (UnjudgedCause)cause));
-        }
-
         var execution = judging.Session.Request.Execution;
         IReadOnlyDictionary<MutantId, string> killers = execution.PriorKillersFirst
             ? snapshots.PriorKillers(judging.Layout.SnapshotPath, judging.Woven)
             : ImmutableDictionary<MutantId, string>.Empty;
-        return MutantScheduler.Plan(judging.Woven, baseline, execution, killers);
+        return MutantScheduler.Plan(judging.Woven, judging.Baseline, execution, killers);
     }
 
     /// <summary>実行の前の対象結果。計画の算出だけで決まった判定を持つ</summary>
@@ -105,16 +91,12 @@ internal sealed partial class TargetRun
         {
             verdicts.Add(id, new MutantVerdict.Ignored());
         }
-        foreach (var (id, cause) in schedule.UnjudgedMutants)
-        {
-            verdicts.Add(id, new MutantVerdict.Unjudged(cause));
-        }
 
         return new TargetResult(
             judging.Layout.TargetName,
             [.. artifact.Mutants, .. artifact.SourceOnly],
             verdicts,
-            judging.Baseline?.Tests ?? [],
+            judging.Baseline.Tests,
             new TargetTimings(artifact.MutateMs, artifact.CompileMs, judging.BaselineMs, 0),
             [],
             0,
@@ -122,9 +104,8 @@ internal sealed partial class TargetRun
             judging.Target.Selection
         )
         {
-            Coverage = judging.Launch is null ? null : judging.Baseline?.Coverage,
+            Coverage = judging.Launch is null ? null : judging.Baseline.Coverage,
             Subject = judging.Target.Subject,
-            BaselineFailure = judging.Failure,
             SourceMutantIds = judging.Replayed.Select(mutant => mutant.Id).ToHashSet(),
         };
     }
@@ -150,7 +131,7 @@ internal sealed partial class TargetRun
             await using var gate = new InputGate(judging.Target.Inputs, InputScope.Deployed, record, session.Cancellation);
             var before = new OrchestrationResult(state.Verdicts, state.MutantTimings, state.WorkerRestarts, state.Detections);
             var after = before.Overlaid(await verify.ExecuteAsync(new VerificationRequest(
-                plans, judging.Baseline!, judging.Launch!, session.Request.Execution, gate.Record, session.Progress, gate.Cancellation)).ConfigureAwait(false));
+                plans, judging.Baseline, judging.Launch!, session.Request.Execution, gate.Record, session.Progress, gate.Cancellation)).ConfigureAwait(false));
             state = gate.Settle(state with
             {
                 Verdicts = after.Verdicts, MutantTimings = after.Timings, WorkerRestarts = after.WorkerRestarts, Detections = after.Detections,
@@ -204,8 +185,7 @@ internal sealed partial class TargetRun
             state.Mutants, verdicts, ReuseBasis(judging), judging.Target.Identity, judging.Layout.SnapshotPath)
         {
             SourceReplayed = state.SourceMutantIds!,
-            AddedTests = [.. state.Tests.Skip(judging.Baseline?.Tests.Count ?? 0)],
-            Rebuildable = judging.Failure is null,
+            AddedTests = [.. state.Tests.Skip(judging.Baseline.Tests.Count)],
         };
     }
 

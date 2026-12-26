@@ -125,26 +125,19 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Beside).IsEmpty();
     }
 
-    /// <summary>元で失敗するテストがあるか、配備済みのテスト出力を写せなければ、差し替えずに理由を添えて増分 build へ回すこと</summary>
-    /// <param name="originalPasses">元のテストが成功するか</param>
-    /// <param name="reason">差し替えない理由の始まり</param>
+    /// <summary>配備済みのテスト出力を写せなければ、差し替えずに理由を添えて増分 build へ回すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
-    [Arguments(false, "元で失敗するテストがある")]
-    [Arguments(true, "配備済みのテスト出力の隣に写しを作れない")]
-    public async Task An_original_that_cannot_be_copied_or_compared_is_never_swapped(bool originalPasses, string reason)
+    public async Task An_original_that_cannot_be_copied_is_never_swapped()
     {
-        using var stage = new Stage(("kill", null)) { OriginalPasses = originalPasses };
-        if (originalPasses)
-        {
-            Directory.Delete(stage.Deployed, recursive: true);
-        }
+        using var stage = new Stage(("kill", null));
+        Directory.Delete(stage.Deployed, recursive: true);
 
         await stage.CompleteAsync();
 
         await Assert.That(stage.Runs.Seen).IsEmpty();
         await Assert.That(stage.Workspaces.Prepared).IsEqualTo(1);
-        await Assert.That(stage.Routed!.Rebuilt.Single().Reason).StartsWith(reason);
+        await Assert.That(stage.Routed!.Rebuilt.Single().Reason).StartsWith("配備済みのテスト出力の隣に写しを作れない");
         await Assert.That(stage.Beside).IsEmpty();
     }
 

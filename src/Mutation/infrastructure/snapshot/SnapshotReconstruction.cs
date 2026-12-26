@@ -67,7 +67,7 @@ public static class SnapshotReconstruction
         }
 
         var tests = document.Tests
-            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Passed, t.Id))
+            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Id))
             .ToArray();
         var coverage = new CoverageMap(covering, new HashSet<MutantId>(), null) { UnknownMutants = unknown };
         return new TargetResult(

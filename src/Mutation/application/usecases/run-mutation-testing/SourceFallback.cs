@@ -32,12 +32,12 @@ internal static partial class SourceFallback
     /// <param name="target">準備済みの対象</param>
     /// <param name="state">これまでの判定を持つ対象結果</param>
     /// <param name="candidates">この回で判定する一件以上の候補</param>
-    /// <param name="baseline">観測済みの元の全テスト。無ければ差し替えずに増分 build で判定する</param>
+    /// <param name="baseline">全件が成功した元の全テストの観測</param>
     /// <param name="record">確定した判定の追記先。複数の lane から呼ぶ</param>
     /// <returns>候補の判定を足した対象結果</returns>
     public static async Task<TargetResult> CompleteAsync(
         ReplayReference? engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, TargetResult state, Mutant[] candidates,
-        BaselineProfile? baseline, Action<MutantId, MutantVerdict> record)
+        BaselineProfile baseline, Action<MutantId, MutantVerdict> record)
     {
         var batch = $"source/{Guid.NewGuid():N}";
         var emit = Path.Combine(session.Layout.WorkDirectory, "emit", Guid.NewGuid().ToString("N"));
@@ -49,16 +49,16 @@ internal static partial class SourceFallback
                 .Where(pair => pair.Branch is not null)
                 .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
                 .ToArray();
-            var (context, absence) = compiled.Length > 0 ? SwapReady(engine!, workerRuns, session, target, baseline, batch) : (null, null);
             IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped =
                 ReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>.Empty;
-            if (context is not null)
+            string? absence = null;
+            if (compiled.Length > 0)
             {
-                (swapped, absence) = await SwapAsync(context, compiled, record).ConfigureAwait(false);
+                (swapped, absence) = await SwapAsync(Swapping(engine!, workerRuns, session, target, baseline, batch), compiled, record).ConfigureAwait(false);
             }
 
             session.Progress(Routed(session, candidates, probed, swapped, absence));
-            return await JoinAsync(engine, session, target, state, candidates, baseline?.Tests ?? [], probed, swapped, batch, record).ConfigureAwait(false);
+            return await JoinAsync(engine, session, target, state, candidates, baseline.Tests, probed, swapped, batch, record).ConfigureAwait(false);
         }
         finally
         {
@@ -219,7 +219,7 @@ internal static partial class SourceFallback
             {
                 index = new TestIndex(tests.Count);
                 roster.Add(original.TestId, index);
-                tests.Add(new TestCaseInfo(index, original.Name, 0, true, ReportId(original.TestId)) { NativeId = original.TestId });
+                tests.Add(new TestCaseInfo(index, original.Name, 0, ReportId(original.TestId)) { NativeId = original.TestId });
             }
             planned.Add(index);
             switch (after?.GetValueOrDefault(original.TestId)?.Outcome)

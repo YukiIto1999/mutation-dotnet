@@ -40,7 +40,7 @@ internal static class WalkScript
         new([.. units.Select(unit => (IReadOnlyList<TestIndex>)[.. unit.Select(i => new TestIndex(i))])],
             new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null),
             Roster,
-            Ids.Select((id, i) => new TestCaseInfo(new TestIndex(i), id, 1, true, id)).ToArray(),
+            Ids.Select((id, i) => new TestCaseInfo(new TestIndex(i), id, 1, id)).ToArray(),
             new HashSet<TestIndex>());
 
     /// <summary>受けた step の照合の指定と変異とテスト</summary>

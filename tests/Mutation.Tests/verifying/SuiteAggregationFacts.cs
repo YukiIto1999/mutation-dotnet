@@ -222,7 +222,7 @@ public sealed class SuiteAggregationFacts
         {
             Subject = Subject with { Arguments = [.. Subject.Arguments] },
             Verdicts = new Dictionary<MutantId, MutantVerdict> { [mutant.Id] = verdict },
-            Tests = [new TestCaseInfo(new TestIndex(0), "identical display name", 1, true, "shared-uid")],
+            Tests = [new TestCaseInfo(new TestIndex(0), "identical display name", 1, "shared-uid")],
             Detections = row is null ? new Dictionary<MutantId, DetectionRow>() : new Dictionary<MutantId, DetectionRow> { [mutant.Id] = row },
         };
     }

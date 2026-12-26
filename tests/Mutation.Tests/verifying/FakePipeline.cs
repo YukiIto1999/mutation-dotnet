@@ -170,7 +170,7 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <returns>名簿と被覆を持つ観測</returns>
     public static BaselineProfile ProfileOf(IEnumerable<Mutant> covered) =>
         new(
-            [new TestCaseInfo(new TestIndex(0), TestName, 1, true)],
+            [new TestCaseInfo(new TestIndex(0), TestName, 1)],
             Roster,
             new CoverageMap(
                 covered.ToDictionary(m => m.Id, _ => (IReadOnlyList<TestIndex>)[new TestIndex(0)]),

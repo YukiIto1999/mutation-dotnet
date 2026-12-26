@@ -15,9 +15,9 @@ public sealed partial class MutantSchedulerFacts
         var mutants = new[] { Mutant(0, inStatic: false) };
         var tests = new[]
         {
-            new TestCaseInfo(new TestIndex(0), "slow", 300, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(1), "fast", 10, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(2), "mid", 100, BaselinePassed: true),
+            new TestCaseInfo(new TestIndex(0), "slow", 300),
+            new TestCaseInfo(new TestIndex(1), "fast", 10),
+            new TestCaseInfo(new TestIndex(2), "mid", 100),
         };
         var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1, 2] });
         var outcome = Plan(mutants, Profile(tests, coverage), Review);
@@ -25,31 +25,15 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(execution.TestOrder.SequenceEqual(Order(1, 2, 0))).IsTrue();
     }
 
-    /// <summary>review での baseline で失敗したテストの選択からの除外</summary>
+    /// <summary>review の static 文脈の変異への全テストと分離の割り当て</summary>
     [Test]
-    public async Task Failing_baseline_tests_are_excluded_in_review()
-    {
-        var mutants = new[] { Mutant(0, inStatic: false) };
-        var tests = new[]
-        {
-            new TestCaseInfo(new TestIndex(0), "broken", 10, BaselinePassed: false),
-            new TestCaseInfo(new TestIndex(1), "green", 20, BaselinePassed: true),
-        };
-        var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1] });
-        var outcome = Plan(mutants, Profile(tests, coverage), Review);
-        var execution = (MutantExecution.Resident)outcome.Plans[0].Execution;
-        await Assert.That(execution.TestOrder.SequenceEqual(Order(1))).IsTrue();
-    }
-
-    /// <summary>review の static 文脈の変異への全 passing テストと分離の割り当て</summary>
-    [Test]
-    public async Task Static_mutants_get_isolation_and_all_passing_tests_in_review()
+    public async Task Static_mutants_get_isolation_and_all_tests_in_review()
     {
         var mutants = new[] { Mutant(0, inStatic: true) };
         var tests = new[]
         {
-            new TestCaseInfo(new TestIndex(0), "a", 30, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(1), "b", 10, BaselinePassed: true),
+            new TestCaseInfo(new TestIndex(0), "a", 30),
+            new TestCaseInfo(new TestIndex(1), "b", 10),
         };
         var outcome = Plan(mutants, Profile(tests, Coverage(new Dictionary<int, IReadOnlyList<int>>())), Review);
         var execution = (MutantExecution.Isolated)outcome.Plans[0].Execution;
@@ -64,8 +48,8 @@ public sealed partial class MutantSchedulerFacts
         var mutants = new[] { Mutant(0, inStatic: false) };
         var tests = new[]
         {
-            new TestCaseInfo(new TestIndex(0), "a", 30, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(1), "b", 10, BaselinePassed: true),
+            new TestCaseInfo(new TestIndex(0), "a", 30),
+            new TestCaseInfo(new TestIndex(1), "b", 10),
         };
         var coverage = new CoverageMap(
             new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = [new TestIndex(0)] },
@@ -82,7 +66,7 @@ public sealed partial class MutantSchedulerFacts
     public async Task Exclude_static_drops_only_isolation_requiring_mutants_in_review()
     {
         var mutants = new[] { Mutant(0, inStatic: true), Mutant(1, inStatic: false) };
-        var tests = new[] { new TestCaseInfo(new TestIndex(0), "a", 10, BaselinePassed: true) };
+        var tests = new[] { new TestCaseInfo(new TestIndex(0), "a", 10) };
         var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [1] = [0] });
         var outcome = Plan(mutants, Profile(tests, coverage), Review with { ExcludeStatic = true });
         await Assert.That(outcome.ExcludedStaticMutants.SequenceEqual([new MutantId(0)])).IsTrue();
@@ -115,9 +99,9 @@ public sealed partial class MutantSchedulerFacts
     {
         var tests = new[]
         {
-            new TestCaseInfo(new TestIndex(0), "fast", 10, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(1), "slow", 300, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(2), "outside", 1, BaselinePassed: true),
+            new TestCaseInfo(new TestIndex(0), "fast", 10),
+            new TestCaseInfo(new TestIndex(1), "slow", 300),
+            new TestCaseInfo(new TestIndex(2), "outside", 1),
         };
         var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1], [1] = [0, 1] });
         var killers = new Dictionary<MutantId, string> { [new MutantId(0)] = "id-1", [new MutantId(1)] = "id-2" };
@@ -137,8 +121,8 @@ public sealed partial class MutantSchedulerFacts
     {
         var tests = new[]
         {
-            new TestCaseInfo(new TestIndex(0), "fast", 10, BaselinePassed: true),
-            new TestCaseInfo(new TestIndex(1), "slow", 300, BaselinePassed: true),
+            new TestCaseInfo(new TestIndex(0), "fast", 10),
+            new TestCaseInfo(new TestIndex(1), "slow", 300),
         };
         var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1] });
         var outcome = MutantScheduler.Plan(
@@ -162,7 +146,7 @@ public sealed partial class MutantSchedulerFacts
         new(tests, new TestRoster(tests.Select(t => $"id-{t.Index.Value}").ToArray(), tests.Select(_ => 0L).ToArray()), coverage, tests.Sum(t => t.BaselineMs));
 
     private static TestCaseInfo[] Passing(int count) =>
-        Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"t{i}", i, BaselinePassed: true)).ToArray();
+        Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"t{i}", i)).ToArray();
 
     private static Dictionary<int, IReadOnlyList<int>> Map(IReadOnlyList<int> covered, int testCount) =>
         covered

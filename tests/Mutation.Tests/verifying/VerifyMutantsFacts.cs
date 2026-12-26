@@ -98,8 +98,8 @@ public sealed partial class VerifyMutantsFacts
         {
             Mutants = [mutant],
             Baseline = new BaselineProfile(
-                [new(new(0), "writer", 1, true), new(new(1), "broken", 1, false), new(new(2), "reader", 5, true)],
-                new TestRoster(["writer", "broken", "reader"], [1, 1, 1]),
+                [new(new(0), "writer", 1), new(new(1), "reader", 5)],
+                new TestRoster(["writer", "reader"], [1, 1]),
                 FakePipeline.ProfileOf([mutant]).Coverage, 7),
             OnExecute = plans => FakePipeline.Verdicts(plans, RunStatefulTests),
         };
@@ -109,7 +109,7 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts[mutant.Id]).IsEqualTo(new MutantVerdict.Killed("reader"));
     }
 
-    /// <summary>被覆外の検査で、共有値を書くテスト、元で失敗するテスト、共有値を読むテストを計画の順に辿った判定</summary>
+    /// <summary>被覆外の検査で、共有値を書くテストと共有値を読むテストを計画の順に辿った判定</summary>
     private static MutantVerdict RunStatefulTests(MutantPlan plan)
     {
         var written = false;
@@ -118,8 +118,7 @@ public sealed partial class VerifyMutantsFacts
             switch (index)
             {
                 case 0: written = true; break;
-                case 1: return new MutantVerdict.Killed("broken");
-                case 2 when written: return new MutantVerdict.Killed("reader");
+                case 1 when written: return new MutantVerdict.Killed("reader");
             }
         }
         return new MutantVerdict.Survived();

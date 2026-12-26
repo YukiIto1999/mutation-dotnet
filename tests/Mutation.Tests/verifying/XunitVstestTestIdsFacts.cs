@@ -172,7 +172,7 @@ public sealed class XunitVstestTestIdsFacts
         out IReadOnlyDictionary<string, int>? positions
     )
     {
-        var roster = observed.Select((test, index) => new TestCaseInfo(new TestIndex(index), test.Name, 1, true, test.Uid)).ToArray();
+        var roster = observed.Select((test, index) => new TestCaseInfo(new TestIndex(index), test.Name, 1, test.Uid)).ToArray();
         var baseline = new NativeTestRun(
             new NativeTestCompletion.Passed(),
             [.. recorded.Select(test => new NativeTestResult(test.Id, test.Name, NativeTestOutcome.Passed, "Passed"))],

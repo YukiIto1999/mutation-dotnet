@@ -173,7 +173,7 @@ for row in $(jq -r '.files[].mutants[].sourceEvidence' "$report"); do
   jq -e '.verdict.reason=="deployed-baseline-mismatch" and (.mutant|not) and [.baseline.results[].name]==["SameName"]' "$(dirname "$report")/$row" >/dev/null
 done
 
-# 配備済みの元のテストが失敗すれば、単体ビルドの元のテストが通るとしても単体ビルドを始めず、全候補を未判定にして対象の失敗を残す
+# 配備済みの元のテストが失敗すれば、単体ビルドの元のテストが通るとしても単体ビルドを始めず、対象の失敗として終える
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
 public class Checks { [Test] public async Task SameName() => await Assert.That(Calc.Limit + OtherConstant.Expected).IsEqualTo(15); }
 #if WITH_WORKTREE
@@ -182,12 +182,10 @@ public class DeployedOnly { [Test] public async Task FailsInDeployment() => awai
 CS
 run deployed-failure 1 Calc.cs
 report="$out/deployed-failure/run/reports/mutation-report.json"
-jq -e '.run.state=="failed" and (.run.complete|not) and .run.unjudgedBy.runnerFailure==2 and
-  (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("baseline-failures") and contains("FailsInDeployment"))) and
-  ([.files[].mutants[]]|length==2 and all(.[]; .engine=="source" and .status=="Pending" and .killedBy==[] and .sourceEvidence==null and
-    (.statusReason|contains("deployed original baseline"))))' "$report" >/dev/null
+jq -e '.run.state=="failed" and (.run.complete|not) and .files=={} and
+  (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("FailsInDeployment")))' "$report" >/dev/null
 [[ -z $(source_builds deployed-failure) ]]
-printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original left every source mutant pending without source builds'
+printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original ended the target without source builds'
 
 # 名簿は通常起動と同じく Explicit を除くので、通常起動の単体ビルドで Explicit だけが検出する変異は Survived になる
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'

@@ -19,9 +19,6 @@ public sealed record MutatedArtifact(
     /// <summary>変異 assembly に織り込めず、単体で source と利用側をビルドする候補</summary>
     public IReadOnlyList<Mutant> SourceOnly { get; init; } = [];
 
-    /// <summary>単体ソースで再検査する候補の有無</summary>
-    internal bool RequiresSourceReplay => SourceOnly.Count != 0 || CompileErrorIds.Count != 0;
-
     /// <summary>高速経路の emit に失敗した理由。単体ソースだけで emit が不要な場合は不在</summary>
     public string? SchemataFailure { get; init; }
 }

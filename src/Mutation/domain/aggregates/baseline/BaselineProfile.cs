@@ -3,6 +3,7 @@
 namespace Mutation.Domain;
 
 /// <summary>基準実行(無変異のテスト実行)で観測した、テストの素性と名簿と被覆の集約</summary>
+/// <remarks>発見した全テストが成功した実行だけを表す。一件でも成功しなければ、対象の失敗になり集約を作らない</remarks>
 public sealed record BaselineProfile
 {
     /// <summary>素性と名簿の件数の一致を検証する、集約の構築</summary>
@@ -23,6 +24,9 @@ public sealed record BaselineProfile
         Coverage = coverage;
         SuiteMs = suiteMs;
     }
+
+    /// <summary>判定する変異が一件も無く、テストを走らせなかった対象の空の観測</summary>
+    public static BaselineProfile None { get; } = new([], new TestRoster([], []), CoverageMap.None, 0);
 
     /// <summary>連番順のテストの素性</summary>
     public IReadOnlyList<TestCaseInfo> Tests { get; }

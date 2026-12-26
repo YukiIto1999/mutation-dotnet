@@ -41,7 +41,7 @@ public sealed class SourceFallbackCohortFacts
 
         await JudgeAll(scene, Member(1, "k1"));
 
-        var batch = Regex.Match(scene.Builds[0].Evidence.Replace('\\', '/'), "/(source/[0-9a-f]{32})/baseline/", RegexOptions.None, TimeSpan.FromSeconds(1));
+        var batch = Regex.Match(scene.Builds[0].Evidence.Replace('\\', '/'), "/(source/[0-9a-f]{32})/baseline/", RegexOptions.None, Patience.Limit);
         await Assert.That(batch.Success).IsTrue();
         await Assert.That(scene.Builds[1].Evidence.Replace('\\', '/')).Contains($"/{batch.Groups[1].Value}/1/");
     }
@@ -97,7 +97,6 @@ public sealed class SourceFallbackCohortFacts
         await Assert.That(killed.KillerName).IsEqualTo(matched ? null : ReferenceScene.TestId);
         await Assert.That(result.Tests.Count).IsEqualTo(tests);
         await Assert.That(result.Tests[index].NativeId).IsEqualTo(matched ? null : ReferenceScene.TestId);
-        await Assert.That(result.Tests[index].BaselinePassed).IsTrue();
         await Assert.That(Row(result, 1)).IsEqualTo($"{index}|{index}|");
         await Assert.That(Row(result, 2)).IsEqualTo($"{index}||");
     }

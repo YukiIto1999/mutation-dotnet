@@ -97,7 +97,7 @@ public sealed class ReplayReferenceSelectionFacts
 
     /// <summary>名簿の一件。配備済みなら native の識別子も持つ</summary>
     private static TestCaseInfo Observed(int index, string? uid, bool deployed) =>
-        new(new TestIndex(index), ReferenceScene.TestId, 1, true, uid) { NativeId = deployed ? ReferenceScene.TestId : null };
+        new(new TestIndex(index), ReferenceScene.TestId, 1, uid) { NativeId = deployed ? ReferenceScene.TestId : null };
 
     /// <summary>元の名簿の先頭へ対応した導出</summary>
     private static Result<Dictionary<string, int>, ReferenceFailure> Mapped() =>

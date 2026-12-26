@@ -40,7 +40,7 @@ public sealed partial class VerifyMutantsFacts
         {
             Mutants = mutants,
             Baseline = new BaselineProfile(
-                [new(new(0), "first", 1, true), new(new(1), "second", 1, true)],
+                [new(new(0), "first", 1), new(new(1), "second", 1)],
                 new TestRoster(["first", "second"], [1, 1]),
                 FakePipeline.ProfileOf(mutants).Coverage, 2),
             OnControlled = (plans, control) =>
@@ -135,29 +135,6 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
         await Assert.That(pipeline.Appended).IsEquivalentTo([(new MutantId(0), failed)]);
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>()).IsEmpty();
-    }
-
-    /// <summary>strict の基準実行が全テストに成功していなければ 何も実行せず 有効な変異を理由付きの未判定にすること</summary>
-    [Test]
-    public async Task Strict_leaves_mutants_unjudged_after_a_baseline_with_a_failing_test()
-    {
-        var pipeline = new FakePipeline("Target")
-        {
-            Mutants = [FakePipeline.MutantOf(0), FakePipeline.MutantOf(1)],
-            CompileErrors = new HashSet<MutantId> { new(1) },
-            Baseline = new BaselineProfile(
-                [new TestCaseInfo(new TestIndex(0), FakePipeline.TestName, 1, false)],
-                FakePipeline.Roster,
-                new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null),
-                1
-            ),
-        };
-
-        var result = await pipeline.JudgeAsync(Strict);
-
-        await Assert.That(pipeline.Executed).IsEmpty();
-        await Assert.That(result.Verdicts[new MutantId(0)] is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
-        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(NotReplayable);
     }
 
     /// <summary>strict の生存の再検証が 既に新規 host の判定なので 二度目の実行を求めないこと</summary>

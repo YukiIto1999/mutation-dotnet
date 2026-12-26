@@ -32,7 +32,7 @@ internal sealed partial class TargetRun
 
     /// <summary>保存と継承で変異ごとの被覆テストを照らし合わせる基準実行</summary>
     /// <remarks>strict の不活性対照はテストごとの被覆を採らないので、直列の対照の被覆を使う</remarks>
-    private static BaselineProfile? ReuseBasis(Judging judging) =>
+    private static BaselineProfile ReuseBasis(Judging judging) =>
         judging is { Session.Request.Execution.Mode: VerificationMode.Strict, Baseline: { Walk: { } walk } baseline }
             ? new BaselineProfile(baseline.Tests, baseline.Roster, walk.Coverage, baseline.SuiteMs) { Walk = walk }
             : judging.Baseline;
