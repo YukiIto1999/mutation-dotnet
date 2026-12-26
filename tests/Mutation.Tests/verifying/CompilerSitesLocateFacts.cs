@@ -34,15 +34,15 @@ public sealed partial class CompilerSitesFacts
             log.Add(target, Node(kind));
         }
 
-        var (site, _) = CompilerSites.Locate(log.Build, log.Sut);
+        var readers = Located(log).Readers;
 
         if (reader.Length == 0)
         {
-            await Assert.That(site!.Readers).IsEmpty();
+            await Assert.That(readers).IsEmpty();
         }
         else
         {
-            await Assert.That(site!.Readers["Result.cs"]).IsEqualTo(reader);
+            await Assert.That(readers["Result.cs"]).IsEqualTo(reader);
         }
     }
 
@@ -55,6 +55,7 @@ public sealed partial class CompilerSitesFacts
     [Arguments("Result.cs", true)]
     [Arguments("Result.cs;Other", true)]
     [Arguments("MyResult.cs Result.cs", true)]
+    [Arguments("Result.cs MyResult.cs", true)]
     [Arguments("MyResult.cs", false)]
     [Arguments("a_Result.cs", false)]
     [Arguments("x-Result.cs", false)]
@@ -66,9 +67,7 @@ public sealed partial class CompilerSitesFacts
         log.Compile("CoreCompile", "obj/Target.dll");
         log.Add("Lint", new Message { Text = text });
 
-        var (site, _) = CompilerSites.Locate(log.Build, log.Sut);
-
-        await Assert.That(site!.Readers.ContainsKey("Result.cs")).IsEqualTo(mentioned);
+        await Assert.That(Located(log).Readers.ContainsKey("Result.cs")).IsEqualTo(mentioned);
     }
 
     /// <summary>複数の target が触れたら、最初に触れた target を記録すること</summary>
@@ -81,9 +80,7 @@ public sealed partial class CompilerSitesFacts
         log.Add("Lint", Node("message"));
         log.Add("Generate", Node("exec"));
 
-        var (site, _) = CompilerSites.Locate(log.Build, log.Sut);
-
-        await Assert.That(site!.Readers["Result.cs"]).IsEqualTo("Lint target");
+        await Assert.That(Located(log).Readers["Result.cs"]).IsEqualTo("Lint target");
     }
 
     /// <summary>対象と同じ出力の csc がちょうど一つあり、その実行 file の dll があるときだけ場所を特定し、source を project からの絶対 path にすること</summary>
@@ -108,19 +105,21 @@ public sealed partial class CompilerSitesFacts
             log.Compile("CoreCompile", "obj/Target.dll", recorded);
         }
 
-        var (site, reason) = CompilerSites.Locate(log.Build, log.Sut);
+        if (CompilerSites.Locate(log.Build, log.Sut).IsFailed(out var missing, out var site))
+        {
+            await Assert.That(located).IsFalse();
+            await Assert.That(missing.Failure).IsNotEmpty();
+            return;
+        }
 
-        if (located)
-        {
-            await Assert.That(site!.Compiler).IsEqualTo(log.PathOf(present));
-            await Assert.That(site.Sources).IsEquivalentTo([log.PathOf("Other.cs"), log.PathOf("domain/Result.cs")]);
-        }
-        else
-        {
-            await Assert.That(site).IsNull();
-            await Assert.That(reason).IsNotEmpty();
-        }
+        await Assert.That(located).IsTrue();
+        await Assert.That(site.Compiler).IsEqualTo(log.PathOf(present));
+        await Assert.That(site.Sources).IsEquivalentTo([log.PathOf("Other.cs"), log.PathOf("domain/Result.cs")]);
     }
+
+    /// <summary>特定できるはずの対象の csc の場所</summary>
+    private static CompilerSite Located(SiteLog log) =>
+        CompilerSites.Locate(log.Build, log.Sut).IsFailed(out var missing, out var site) ? throw new InvalidOperationException(missing.Failure) : site;
 
     /// <summary>種類ごとの、`domain/Result.cs` に触れる節点</summary>
     /// <param name="kind">節点の種類</param>

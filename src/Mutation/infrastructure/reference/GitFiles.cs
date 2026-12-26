@@ -41,21 +41,18 @@ internal static class GitFiles
             return failed;
         }
 
-        string[] files = [.. Paths(tracked).Concat(Paths(untracked).Where(IsInput)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        // 併合の途中の file は、追跡中の一覧に版ごとに並ぶ
+        string[] files = [.. Paths(tracked).Concat(Paths(untracked).Where(IsInput)).Distinct(StringComparer.Ordinal)];
         return Result.Succeeded((files, Paths(ignored)));
 
         bool IsInput(string path) => output is null || !WorkspacePaths.Contains(output, Path.GetFullPath(path, root));
     }
 
-    /// <summary>Git の出力から得た相対 path の順序付き列</summary>
+    /// <summary>Git の出力から得た相対 path の、Git が並べた順の列</summary>
     /// <param name="output">NUL で区切られた path の出力</param>
     /// <returns>実行環境の区切りを使う path の列</returns>
     private static string[] Paths(string output) =>
-        output
-            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Select(name => name.Replace('/', Path.DirectorySeparatorChar))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+        [.. output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(name => name.Replace('/', Path.DirectorySeparatorChar))];
 
     /// <summary>作業木の path の一覧を取る git の実行</summary>
     private static Result<string, ReferenceFailure> Run(string root, params IReadOnlyList<string> arguments) =>

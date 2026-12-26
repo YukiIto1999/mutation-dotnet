@@ -2,6 +2,7 @@ using Microsoft.Build.Logging.StructuredLogger;
 using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
 using Mutation.Infrastructure.Msbuild;
+using TypeModeling.Domain;
 using CompilerTask = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace Mutation.Infrastructure.Reference;
@@ -43,7 +44,7 @@ internal static class CompilerSites
     /// <param name="build">対象を compile した build の記録</param>
     /// <param name="sut">対象の csc の呼出し</param>
     /// <returns>特定できた場所か、特定できない理由</returns>
-    internal static (CompilerSite? Site, string Reason) Locate(Build build, CscInvocation sut)
+    internal static Result<CompilerSite, string> Locate(Build build, CscInvocation sut)
     {
         var compiles = new HashSet<CompilerTask>();
         var compilers = new List<(CscInvocation Invocation, string? Compiler)>();
@@ -66,12 +67,12 @@ internal static class CompilerSites
         });
         if (compilers is not [var (invocation, compiler)])
         {
-            return (null, $"対象の csc 呼出しを一つに特定できない ({compilers.Count} 件)");
+            return Result.Failed($"対象の csc 呼出しを一つに特定できない ({compilers.Count} 件)");
         }
 
         if (Dll(compiler) is not { } dll)
         {
-            return (null, $"csc の実行 file '{compiler}' の dll が無い");
+            return Result.Failed($"csc の実行 file '{compiler}' の dll が無い");
         }
 
         var directory = Path.GetDirectoryName(invocation.ProjectFile)!;
@@ -81,7 +82,7 @@ internal static class CompilerSites
         var names = sources.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.Ordinal);
         var readers = new Dictionary<string, string>(StringComparer.Ordinal);
         build.VisitAllChildren<Target>(target => Scan(target, $"{target.Name} target", compiles, names, readers));
-        return (new CompilerSite(dll, invocation, sources, readers), "");
+        return Result.Succeeded(new CompilerSite(dll, invocation, sources, readers));
     }
 
     /// <summary>target の実行の記録のうち、project の assembly を作る csc と file 名だけを使う task の外で source の file 名に触れた節点の記録</summary>
