@@ -48,10 +48,15 @@ public static class BuildCore
             return null;
         }
 
-        var available = CandidateCollector.AvailableOperators;
-        return names.Count == 0 || names.Any(name => !available.Any(op => string.Equals(op.Name, name, StringComparison.OrdinalIgnoreCase)))
-            ? $"--operators には次の演算子名を指定してください: {string.Join(", ", available.Select(op => op.Name))}"
-            : null;
+        var available = CandidateCollector.AvailableOperators.Select(op => op.Name).ToArray();
+        var unknown = names.Except(available, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (names.Count > 0 && unknown.Length == 0)
+        {
+            return null;
+        }
+
+        var problem = unknown.Length == 0 ? "--operators に演算子名がありません。" : $"--operators の {string.Join(", ", unknown)} は登録されていない演算子名です。";
+        return $"{problem}指定できる演算子名: {string.Join(", ", available)}";
     }
 
     /// <summary>solution のテスト project と、それが直接参照する solution 内の非テスト project の組</summary>

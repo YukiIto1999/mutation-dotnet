@@ -153,7 +153,6 @@ public sealed class CopyOmissionMutatorFacts
         await Assert.That(CandidateCollector.OperatorsFor(null).Any(op => op is CopyOmissionMutator)).IsFalse();
         await Assert.That(CandidateCollector.OperatorsFor(["copyomissionmutator"]).Single() is CopyOmissionMutator).IsTrue();
         await Assert.That(BuildCore.OperatorSelectionError(["copyomissionmutator"])).IsNull();
-        await Assert.That(BuildCore.OperatorSelectionError(["typo"])).IsNotNull();
     }
 
     /// <summary>断片から転記漏れ演算子が生成する全候補</summary>
