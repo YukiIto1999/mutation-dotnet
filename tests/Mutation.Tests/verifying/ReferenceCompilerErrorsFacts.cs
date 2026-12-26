@@ -57,6 +57,7 @@ public sealed class ReferenceCompilerErrorsFacts
     [Arguments("CS2001", "CSC", 0)]
     [Arguments("MSB6006", CompilerTargets, 277)]
     [Arguments("CS0016", "Target.csproj", 0)]
+    [Arguments("CS0016", "Policy.cs", 0)]
     public async Task Diagnostics_without_a_compiled_source_line_are_infrastructure(string code, string file, int line)
     {
         var failed = Recorded(false, CommandLine, new Error { Code = code, File = file, LineNumber = line, Text = "external" });
@@ -113,6 +114,17 @@ public sealed class ReferenceCompilerErrorsFacts
         failed.Children.OfType<Project>().Single().AddChild(task);
 
         await Assert.That(ReferenceCompilerErrors.Unattributable(failed, Recorded(true, CommandLine))).Contains("FIXTURE1");
+    }
+
+    /// <summary>どの task の下にも無い error は、source の行を指していても source の拒否にしない</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Errors_outside_any_task_are_infrastructure()
+    {
+        var failed = Recorded(false, CommandLine);
+        failed.Children.OfType<Project>().Single().AddChild(Located("NETSDK1045"));
+
+        await Assert.That(ReferenceCompilerErrors.Unattributable(failed, Recorded(true, CommandLine))).Contains("NETSDK1045");
     }
 
     /// <summary>MSBuild の error が無く、StructuredLogger の失敗の要約だけがある build は source の拒否にしない</summary>

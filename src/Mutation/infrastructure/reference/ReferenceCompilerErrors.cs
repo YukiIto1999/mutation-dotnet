@@ -52,21 +52,12 @@ internal static class ReferenceCompilerErrors
     private static string? Rejecting(Build failed, out IReadOnlyCollection<CompilerTask> invocations)
     {
         var rejecting = new Dictionary<CompilerTask, (string Directory, HashSet<string> Sources)>();
-        var errors = 0;
-        string? reason = null;
-        failed.VisitAllChildren<Error>(error =>
-        {
-            // BuildError は StructuredLogger が失敗した build に足す要約で、MSBuild の error の記録ではない
-            if (reason is not null || error is BuildError)
-            {
-                return;
-            }
-
-            errors++;
-            reason = Unattributable(error, rejecting);
-        });
         invocations = rejecting.Keys;
-        return reason ?? (errors == 0 ? "失敗した build に error の記録が無い" : null);
+        // BuildError は StructuredLogger が失敗した build に足す要約で、MSBuild の error の記録ではない
+        var errors = failed.FindChildrenRecursive<Error>(error => error is not BuildError);
+        return errors.Count == 0
+            ? "失敗した build に error の記録が無い"
+            : errors.Select(error => Unattributable(error, rejecting)).FirstOrDefault(reason => reason is not null);
     }
 
     /// <summary>error を記録した csc 呼出しが、成功した無変異の対照に同じ project と引数の列で記録されていることの確認</summary>
@@ -83,7 +74,7 @@ internal static class ReferenceCompilerErrors
         var unconfirmed = invocations.Select(task => (task.GetNearestParent<Project>().ProjectFile, task.CommandLineArguments)).ToHashSet();
         control.VisitAllChildren<CompilerTask>(task =>
         {
-            if (unconfirmed.Count > 0 && task.Name == "Csc" && task.GetNearestParent<Project>() is { } project)
+            if (task.Name == "Csc" && task.GetNearestParent<Project>() is { } project)
             {
                 unconfirmed.Remove((project.ProjectFile, task.CommandLineArguments));
             }
@@ -97,17 +88,16 @@ internal static class ReferenceCompilerErrors
     /// <returns>帰属できれば不在</returns>
     private static string? Unattributable(Error error, Dictionary<CompilerTask, (string Directory, HashSet<string> Sources)> rejecting)
     {
-        var task = error.GetNearestParent<CompilerTask>();
-        if (task is not { Name: "Csc" })
+        if (error.GetNearestParent<CompilerTask>() is not { } task)
         {
-            return $"compiler の外の error: {Describe(error)}";
+            return $"task の外の error: {Describe(error)}";
         }
 
         if (!rejecting.TryGetValue(task, out var entry))
         {
             if (CscCommandLine.Parse(task) is not var (invocation, _))
             {
-                return $"compiler 呼出しを特定できない error: {Describe(error)}";
+                return $"{task.Name} task の error を compiler の呼出しに帰属できない: {Describe(error)}";
             }
             entry = (Path.GetDirectoryName(invocation.ProjectFile)!, Sources(invocation));
             rejecting.Add(task, entry);
