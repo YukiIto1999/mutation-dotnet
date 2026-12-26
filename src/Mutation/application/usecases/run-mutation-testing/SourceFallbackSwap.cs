@@ -137,8 +137,7 @@ internal static partial class SourceFallback
         var verdict = ReferenceJudgement.Judge(context.Original, run, null);
         MutantVerdict judged = verdict switch
         {
-            ReferenceVerdict.Killed { By: [var by, ..] } => new MutantVerdict.Killed(by.TestId) { KillerName = context.Ids.Contains(by.TestId) ? null : by.Name },
-            ReferenceVerdict.Killed => Unknown("検出したテストの記録が無い"),
+            ReferenceVerdict.Killed killed => new MutantVerdict.Killed(killed.By[0].TestId) { KillerName = context.Ids.Contains(killed.By[0].TestId) ? null : killed.By[0].Name },
             ReferenceVerdict.Survived => new MutantVerdict.Survived(),
             ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
             ReferenceVerdict.Unjudged when unmeasured is not null => new MutantVerdict.Unjudged(unmeasured),

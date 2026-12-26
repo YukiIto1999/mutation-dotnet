@@ -149,11 +149,6 @@ public static class ReferenceJudgement
     /// <summary>テストの名前の先頭からの列挙</summary>
     private static string Names(NativeTestResult[] results)
     {
-        if (results.Length == 0)
-        {
-            return "なし";
-        }
-
         var shown = string.Join(", ", results.Take(NamesShown).Select(r => $"{r.Name} [{r.TestId}]"));
         return results.Length > NamesShown ? $"{shown} ほか {results.Length - NamesShown} 件" : shown;
     }

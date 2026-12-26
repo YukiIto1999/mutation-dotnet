@@ -117,7 +117,7 @@ internal static partial class SourceFallback
             return null;
         }
 
-        var members = new List<ReferenceRequest>();
+        var members = new List<CohortMember>();
         var positions = new Dictionary<MutantId, int>();
         foreach (var mutant in candidates)
         {
@@ -126,7 +126,8 @@ internal static partial class SourceFallback
                 continue;
             }
             positions.Add(mutant.Id, members.Count);
-            members.Add(Request(session, batch, target, mutant, key, observed));
+            var (report, intermediates) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
+            members.Add(new CohortMember(key, mutant.FilePath, mutant.OperatorName, report, intermediates));
         }
         if (members.Count == 0)
         {
@@ -156,23 +157,6 @@ internal static partial class SourceFallback
         );
     }
 
-    /// <summary>変異の文書と演算子に絞った単体の基準経路の入力</summary>
-    private static ReferenceRequest Request(PipelineSession session, string batch, PreparedTarget target, Mutant mutant, string key, IReadOnlyList<TestCaseInfo> observed)
-    {
-        var (output, diagnostics) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
-        return new ReferenceRequest(target.Request, [], null, output, key, [], Timeout(session), false)
-        {
-            Operators = [mutant.OperatorName],
-            SelectedDocument = mutant.FilePath,
-            DiagnosticOutput = diagnostics,
-            ObservedTests = observed,
-            ReferencedProjects = target.ReferencedProjects,
-            OutputRoot = session.Request.OutputDirectory,
-            OmittedIgnored = session.Request.Execution.OmittedIgnored,
-            RosterSelection = RosterSelection(session, observed),
-        };
-    }
-
     /// <summary>trait で除いたテストがあるときに、単体の実行を元の名簿に絞る識別子。除外が無ければ不在で全件を走らせる</summary>
     private static string[]? RosterSelection(PipelineSession session, IReadOnlyList<TestCaseInfo> observed) =>
         session.Request.Execution.ExcludedTestTraits.IsEmpty ? null : [.. observed.Select(test => test.Id).OfType<string>()];
@@ -181,16 +165,14 @@ internal static partial class SourceFallback
     internal static bool Excluded(PipelineSession session, Mutant mutant) =>
         session.Request.Execution.ExcludeStatic && mutant.InStaticContext;
 
-    /// <summary>単体の source から変異の build を作り、元の build と独立した実行の結果を採る</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
-    /// <param name="shared">review の候補群が共有する元の build。候補群に入らない変異と strict では元の build を変異ごとにやり直す</param>
+    /// <summary>単体の source から変異の build を作り、共有した元の build と比べた判定</summary>
+    /// <param name="shared">元の build を共有する候補群。基準経路が無いか、再現できる候補が無ければ不在</param>
     /// <param name="session">実行で共有する文脈</param>
-    /// <param name="target">準備済みの対象</param>
     /// <param name="mutant">判定する変異</param>
-    /// <param name="batch">対象の単体検査を記録する相対 path</param>
     /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
+    /// <returns>判定と、build とテストまで進んだ場合の観測</returns>
     private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
-        ReplayReference? engine, SourceCohort? shared, PipelineSession session, PreparedTarget target, Mutant mutant, string batch, IReadOnlyList<TestCaseInfo> observed)
+        SourceCohort? shared, PipelineSession session, Mutant mutant, IReadOnlyList<TestCaseInfo> observed)
     {
         if (session.Cancellation.IsCancellationRequested)
         {
@@ -200,27 +182,20 @@ internal static partial class SourceFallback
         {
             return (new MutantVerdict.Ignored(), null);
         }
-        if (engine is null || mutant.ReferenceKey is not { } key)
+        if (shared is null || !shared.TryGetPosition(mutant.Id, out var index))
         {
             return (Unknown("単体の source でこの変異を再現できない"), null);
         }
 
-        var result = shared is not null && shared.TryGetPosition(mutant.Id, out var index)
-            ? await shared.JudgeAsync(index, session.Cancellation).ConfigureAwait(false)
-            : await engine.ExecuteAsync(Request(session, batch, target, mutant, key, observed), _ => { }, session.Cancellation).ConfigureAwait(false);
+        var result = await shared.JudgeAsync(index, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested)
         {
             return (new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), null);
         }
-        if (result.IsFailed(out var failed, out var value))
-        {
-            return (Unknown($"{failed.Failure.Stage}: {failed.Failure.Detail}"), null);
-        }
-        if (value is not ReferenceOutcome.Judged { Observation: { } observation } judged)
-        {
-            return (Unknown("単体実行の観測が無い"), null);
-        }
-        return (Convert(observation.Verdict, observed, judged.RosterPositions), judged);
+
+        return result.IsFailed(out var failed, out var judged)
+            ? (Unknown($"{failed.Failure.Stage}: {failed.Failure.Detail}"), null)
+            : (Convert(judged.Verdict, observed, judged.RosterPositions), judged);
     }
 
     /// <summary>TRX 識別子の報告用名前空間。配備済みのテストの元の名簿と、元の名簿に対応しない単体結果が使う</summary>
@@ -229,9 +204,9 @@ internal static partial class SourceFallback
     /// <summary>単体結果の、根拠を保った互換判定への写像。変異で増えたテストは元の名簿に無いので、TRX の識別子のまま記す</summary>
     private static MutantVerdict Convert(ReferenceVerdict verdict, IReadOnlyList<TestCaseInfo> observed, IReadOnlyDictionary<string, int>? positions) => verdict switch
     {
-        ReferenceVerdict.Killed { By: [var by, ..] } => positions is not null && positions.TryGetValue(by.TestId, out var position)
-            ? new MutantVerdict.Killed(observed[position].Id!) : new MutantVerdict.Killed(ReportId(by.TestId)) { KillerName = by.Name },
-        ReferenceVerdict.Killed => Unknown("検出したテストの記録が無い"),
+        ReferenceVerdict.Killed killed when positions is not null && positions.TryGetValue(killed.By[0].TestId, out var position) =>
+            new MutantVerdict.Killed(observed[position].Id!),
+        ReferenceVerdict.Killed killed => new MutantVerdict.Killed(ReportId(killed.By[0].TestId)) { KillerName = killed.By[0].Name },
         ReferenceVerdict.Survived => new MutantVerdict.Survived(),
         ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
         ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),

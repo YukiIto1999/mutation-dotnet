@@ -45,7 +45,7 @@ internal static partial class SourceFallback
             else
             {
                 var start = Stopwatch.GetTimestamp();
-                var (verdict, judged) = await RunAsync(engine, shared, session, target, mutant, batch, fast.Tests).ConfigureAwait(false);
+                var (verdict, judged) = await RunAsync(shared, session, mutant, fast.Tests).ConfigureAwait(false);
                 var observation = judged?.Observation;
                 var row = observation is { Mutated: not null } && verdict is MutantVerdict.Survived or MutantVerdict.Killed ? Evidence(observation, join.Tests, join.Roster, judged!.RosterPositions) : null;
                 join.Observed(mutant.Id, verdict, judged?.ReportPath, row, "単体変異で全テストの完了を観測できない");

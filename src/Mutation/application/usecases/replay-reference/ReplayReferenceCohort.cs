@@ -5,7 +5,7 @@ namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
-    /// <summary>単体ソース候補群が共有する、原本の複写、元の build、候補の選択、元の全テストの実行、compiler の分岐</summary>
+    /// <summary>単体ソース候補群が共有する、原本の複写、元の build、候補の選択、元の全テストの実行</summary>
     /// <remarks>
     /// 集約走行専用。単独の reference は変異ごとに元の build と元のテストをやり直す <see cref="ExecuteAsync"/> を使う。
     /// 候補の一覧は元の build の compile から、選んだ文書と演算子の和について一度だけ列挙し、
@@ -13,21 +13,15 @@ public sealed partial class ReplayReference
     /// 失敗した場合は作業 directory を消し、どの変異の判定も作らない
     /// </remarks>
     /// <param name="request">共有する元の build とテストの入力。鍵もテスト識別子も持たない</param>
-    /// <param name="members">変異ごとの入力。鍵、元の文書、演算子を持ち、対象・root・作業 directory・期限が request と同じで、テスト識別子を持たない</param>
+    /// <param name="members">候補群</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>破棄で作業 directory を消す候補群か、元の build を共有できない失敗</returns>
-    /// <exception cref="ArgumentException">変異が無いか、共有できない入力の組を渡したときに送出</exception>
     internal async Task<Result<ReferenceCohort, ReferenceFailure>> OpenCohortAsync(
         ReferenceRequest request,
-        IReadOnlyList<ReferenceRequest> members,
+        IReadOnlyList<CohortMember> members,
         CancellationToken cancellation
     )
     {
-        if (request.MutantKey is not null || request.TestUids.Count > 0 || members.Count == 0 || !members.All(member => Joins(request, member)))
-        {
-            throw new ArgumentException("候補群は鍵の無い共有の入力と、同じ対象・root・期限で文書と演算子を絞った一件以上の変異で作る", nameof(members));
-        }
-
         var prepared = workspaces.Prepare(
             request.Roots,
             request.Scratch,
@@ -51,21 +45,20 @@ public sealed partial class ReplayReference
             }
 
             var selected = SelectMembers(layout, baseline, members);
-            var original = selected.Any(selection => !selection.IsFailed(out _, out _))
-                ? await RunSettledAsync(request, layout, baseline.Launch, "baseline", cancellation).ConfigureAwait(false)
-                : null;
-            IReadOnlyDictionary<string, int>? positions = null;
-            var problem = original is null ? null : BaselineProblem(tests, request.ObservedTests, baseline.Launch, original, null, out positions);
-            var cohort = new ReferenceCohort(workspaces, request, layout, projects, baseline, members, selected, original)
+            CohortOriginal? original = null;
+            if (selected.Any(selection => !selection.IsFailed(out _, out _)))
             {
-                OriginalProblem = problem, RosterPositions = positions,
-            };
-            opened = cohort;
-            return Result.Succeeded(cohort);
+                var run = await RunSettledAsync(request, layout, baseline.Launch, "baseline", cancellation).ConfigureAwait(false);
+                var problem = BaselineProblem(tests, request.ObservedTests, baseline.Launch, run, null, out var positions);
+                original = new CohortOriginal(run, problem, positions);
+            }
+
+            opened = new ReferenceCohort(workspaces, request, layout, projects, baseline, selected, original);
+            return Result.Succeeded(opened);
         }
         finally
         {
-            if (opened is null && !request.KeepWorkspace)
+            if (opened is null)
             {
                 workspaces.Remove(layout);
             }
@@ -80,12 +73,14 @@ public sealed partial class ReplayReference
     /// テストの実行が作業領域に残した file は消し、既存の file を書き換えていれば作業領域を原本から写し直す
     /// </remarks>
     /// <param name="cohort">開いた候補群</param>
-    /// <param name="index">候補群の変異の位置</param>
+    /// <param name="index">候補群での位置</param>
+    /// <param name="member">その位置の一件</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>判定か、この変異だけの選択の失敗</returns>
-    internal async Task<Result<ReferenceOutcome, ReferenceFailure>> JudgeInCohortAsync(
+    internal async Task<Result<ReferenceOutcome.Judged, ReferenceFailure>> JudgeInCohortAsync(
         ReferenceCohort cohort,
         int index,
+        CohortMember member,
         CancellationToken cancellation
     )
     {
@@ -94,51 +89,26 @@ public sealed partial class ReplayReference
             return unselected;
         }
 
-        var baseline = cohort.Tests ?? throw new InvalidOperationException("選べた候補があるのに元のテストを実行していない");
-        var judgement = new ReferenceTrial(
-            cohort.Members[index],
-            cohort.Layout,
-            cohort.Projects,
-            mutant,
-            cohort.Build.Launch,
-            cohort.Build.BinlogPath
-        );
-        ReferenceResult result;
-        if (cohort.OriginalProblem is { } problem)
-        {
-            result = judgement.Recorded(baseline, null, null, problem);
-        }
-        else
-        {
-            result = await MutateAsync(judgement, baseline, null, _ => { }, incremental: true, cancellation).ConfigureAwait(false);
-        }
-
-        var path = reports.WriteResult(judgement.Request.Output, result);
-        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, RosterPositions = cohort.RosterPositions });
+        var original = cohort.Original ?? throw new InvalidOperationException("選べた候補があるのに元のテストを実行していない");
+        var judgement = cohort.Trial(member, mutant);
+        var result = original.Problem is { } problem
+            ? judgement.Recorded(original.Run, null, null, problem)
+            : await MutateAsync(judgement, original.Run, null, _ => { }, incremental: true, cancellation).ConfigureAwait(false);
+        return Result.Succeeded(new ReferenceOutcome.Judged(result, reports.WriteResult(member.Output, result)) { RosterPositions = original.RosterPositions });
     }
-
-    /// <summary>変異の入力が共有の入力と同じ対象・root・作業 directory・期限で、文書と演算子を絞った単体の選択か</summary>
-    private static bool Joins(ReferenceRequest request, ReferenceRequest member) =>
-        member is { MutantKey: not null, SelectedDocument: not null, Operators.Count: 1, TestUids.Count: 0 }
-        && member.Projects == request.Projects
-        && member.Roots.SequenceEqual(request.Roots, StringComparer.Ordinal)
-        && member.ReferencedProjects.SequenceEqual(request.ReferencedProjects, StringComparer.Ordinal)
-        && member.Scratch == request.Scratch
-        && member.OmittedIgnored.Patterns.SequenceEqual(request.OmittedIgnored.Patterns, StringComparer.Ordinal)
-        && member.Timeout == request.Timeout;
 
     /// <summary>元の build の compile から、選んだ文書と演算子の和について一度だけ列挙した候補による各変異の選択</summary>
     /// <param name="layout">作業領域の配置</param>
     /// <param name="baseline">元の build の成果</param>
-    /// <param name="members">変異ごとの入力</param>
+    /// <param name="members">候補群</param>
     /// <returns>members と同じ順の、選んだ候補か、その変異だけの選択の失敗</returns>
     private Result<ReferenceMutant, ReferenceFailure>[] SelectMembers(
         ReferenceLayout layout,
         ReferenceBuild baseline,
-        IReadOnlyList<ReferenceRequest> members
+        IReadOnlyList<CohortMember> members
     )
     {
-        var copied = members.Select(member => CopiedDocument(layout, member.SelectedDocument!)).ToArray();
+        var copied = members.Select(member => CopiedDocument(layout, member.Document)).ToArray();
         var documents = new HashSet<string>(StringComparer.Ordinal);
         foreach (var document in copied)
         {
@@ -148,7 +118,7 @@ public sealed partial class ReplayReference
             }
         }
 
-        var operators = members.SelectMany(member => member.Operators!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var operators = members.Select(member => member.OperatorName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         IReadOnlyList<ReferenceMutant> candidates = documents.Count == 0 ? [] : mutants.Enumerate(baseline.Sut, documents, operators);
         var keyed = new Dictionary<string, ReferenceMutant>(StringComparer.Ordinal);
         foreach (var candidate in candidates)
@@ -169,11 +139,11 @@ public sealed partial class ReplayReference
                 continue;
             }
 
-            selected[i] = keyed.GetValueOrDefault(member.MutantKey!) is { } mutant
+            selected[i] = keyed.GetValueOrDefault(member.Key) is { } mutant
                 && mutant.DocumentPath == path
-                && StringComparer.OrdinalIgnoreCase.Equals(member.Operators![0], mutant.OperatorName)
+                && StringComparer.OrdinalIgnoreCase.Equals(member.OperatorName, mutant.OperatorName)
                 ? Result.Succeeded(mutant)
-                : Result.Failed(new ReferenceFailure("select", $"鍵 {member.MutantKey} の候補が現在の source に無い"));
+                : Result.Failed(new ReferenceFailure("select", $"鍵 {member.Key} の候補が現在の source に無い"));
         }
 
         return selected;
