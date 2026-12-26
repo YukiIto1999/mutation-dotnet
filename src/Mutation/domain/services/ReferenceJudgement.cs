@@ -7,7 +7,7 @@ namespace Mutation.Domain;
 /// 検出の根拠は、元のテストが全て成功し、変異の下で実行したテストの一件以上が失敗したこと。
 /// 未検出は、変異の下で実行したテストが全て成功して正常に終わったときだけ確定する。
 /// data source の列挙を通る変異は、テストの識別子を変えるか、テストを増減させる。名簿の変化そのものは検出に数えず、変異後の名簿の結末で判定する。
-/// それ以外(元の失敗、テストの無い実行、成功でも失敗でもない結末、異常な終了、期限切れ、取り消し)は理由付きで未判定にする
+/// それ以外(元の失敗、テストの無い実行、成功でも失敗でもない結末、異常な終了、期限と常駐メモリの上限の超過、取り消し)は理由付きで未判定にする
 /// </remarks>
 public static class ReferenceJudgement
 {
@@ -133,6 +133,10 @@ public static class ReferenceJudgement
             NativeTestCompletion.TimedOut timedOut => Unjudged(
                 $"{phase}-timeout",
                 string.Create(CultureInfo.InvariantCulture, $"{timedOut.Seconds} 秒の期限を超えて止めた")
+            ),
+            NativeTestCompletion.MemoryExceeded exceeded => Unjudged(
+                $"{phase}-memory",
+                string.Create(CultureInfo.InvariantCulture, $"常駐メモリの上限 {exceeded.LimitBytes >> 20} MiB を超えて止めた")
             ),
             NativeTestCompletion.Cancelled => Unjudged("cancelled", "取り消しを受けて止めた"),
             NativeTestCompletion.Passed or NativeTestCompletion.TestsFailed

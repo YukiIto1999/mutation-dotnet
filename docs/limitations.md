@@ -101,6 +101,9 @@ README の制約事項に加えて、source から確かめられるものを置
   現在の値は測定していない。
 - probe を通らないループと、hit limit の例外を握り潰す包括的な catch は、probe の上限で捕らえられない。
   実行時間の予算に応答の猶予を足した期限と、worker の終了で捕らえる。
+- 変異の下のテストに課す常駐メモリの上限は、250 ms ごとの測定で見張る。測定の間に確保した分は上限を超えるので、厳密な割り当ての上限ではない。
+  常駐メモリを `/proc` から測るので、Linux 以外では上限がなく、際限なく確保する変異は期限か機の側の制限で止まる。機が process を強制終了した場合は、worker の異常終了として確かめる。
+  所在は `Mutation/infrastructure/processes/HostSampling.cs`、`HostMemory.cs` と `Mutation/domain/services/MemoryJudgement.cs` である。
 - 到達と被覆のビットは thread 間で同期する。終了を待たずにテストが残した background task は、次のテストの観測区間に入ることがある。review の被覆だけで、このようなテストの独立性は証明できない。
 - worker への各指示には応答の期限があり、期限を超えるか取り消しの要求を受けると worker process を終了する。
   実行全体を包む期限は持たず、外側の期限は SIGTERM などの信号で与える。
@@ -111,6 +114,7 @@ README の制約事項に加えて、source から確かめられるものを置
   絞る間に環境の障害で落ちた場合は、検出と区別できない。
   期限切れだけは、競合による遅れと区別して未判定にする。
   変異のない対照の所要時間から作り直した予算で再実行し、それも期限を超えた場合に限って、期限切れを検出に数える。
+  常駐メモリの上限を超えた変異も同じ手順で確かめる。
   対照の実行の後に機がさらに遅くなり、再実行だけが期限を超えた場合は、検出と区別できない。
   対照の実行が、変異の予算の 5 倍と 5 分の長い方までに終わらない機では、未判定のまま残る。
   所在は `Mutation/infrastructure/workers/RunEvidence.cs`、`VerdictInterpretation.cs`、`TimeoutAdjudication.cs`、`CrashAdjudication.cs` と `Mutation/domain/aggregates/run-result/TargetResult.cs` である。

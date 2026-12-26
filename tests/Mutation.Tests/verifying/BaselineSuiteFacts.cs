@@ -110,6 +110,24 @@ public sealed class BaselineSuiteFacts
         await Assert.That(suite.Results).IsEmpty();
     }
 
+    /// <summary>完走した一括実行は常駐メモリの最大を伴い、起動情報の上限を超えた一括実行は、異常でなくその上限の超過として終わること</summary>
+    /// <param name="bloated">一括実行の間に上限を超えるか</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_suite_reports_its_peak_or_the_memory_limit_it_exceeded(bool bloated)
+    {
+        const long limit = 100;
+        var resident = bloated ? limit + 1 : limit;
+        using var run = ScriptedWorkerRun.WithScriptedMemory(limit, call => call.Request == WorkerCall.BaselineRequest ? resident : 1,
+            bloated ? [ScriptedWorkerRun.BatchBaselineKey] : [], Discovered, Batch(Roster));
+
+        var suite = await new WorkerRuns(run.Launch.Host).RunSuiteAsync(run.Launch, BudgetMs, CancellationToken.None);
+
+        await Assert.That(suite.Completion).IsEqualTo(bloated ? new NativeTestCompletion.MemoryExceeded(limit) : new NativeTestCompletion.Passed());
+        await Assert.That(suite.PeakBytes).IsEqualTo(bloated ? null : limit);
+    }
+
     /// <summary>名簿を発見する答え</summary>
     private static (string Key, WorkerResponse Answer) Discovered => ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(Roster));
 

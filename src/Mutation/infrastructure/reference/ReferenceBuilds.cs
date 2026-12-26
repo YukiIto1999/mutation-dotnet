@@ -76,9 +76,9 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             ? projects.TestProjectPath
             : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);
         var exit = await ChildProcesses
-            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, timeout, cancellation)
+            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, new RunLimits(timeout), cancellation)
             .ConfigureAwait(false);
-        var rejected = exit is { ExitCode: 1, TimedOut: false, Cancelled: false };
+        var rejected = exit is { ExitCode: 1, Overrun: null, Cancelled: false };
         var unattributed = rejected ? ReferenceCompilerErrors.Unattributable(binlog, control) : null;
         var stage = rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
         return Failure(exit, stage, unattributed);
@@ -110,7 +110,7 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         exit switch
         {
             { Cancelled: true } => new ReferenceFailure("cancelled", "取り消しを受けて止めた"),
-            { TimedOut: true } => new ReferenceFailure($"{stage}-timeout", $"期限を超えて止めた: {exit.OutputTail}"),
+            { Overrun: not null } => new ReferenceFailure($"{stage}-timeout", $"期限を超えて止めた: {exit.OutputTail}"),
             { StartFailure: { } reason } => new ReferenceFailure($"{stage}-start", reason),
             { ExitCode: 0 } => null,
             _ when unattributed is not null =>

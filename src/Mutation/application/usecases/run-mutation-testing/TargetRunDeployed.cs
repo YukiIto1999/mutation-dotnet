@@ -57,7 +57,7 @@ internal sealed partial class TargetRun
         var (output, diagnostics) = SourceFallback.Placement(session, $"source/{Guid.NewGuid():N}", "original");
         var run = await reference
             .RunDeployedAsync(launch, session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
-                diagnostics ?? output, diagnostics is null ? null : output, SourceFallback.Timeout(session), session.Cancellation)
+                diagnostics ?? output, diagnostics is null ? null : output, new RunLimits(SourceFallback.Timeout(session)), session.Cancellation)
             .ConfigureAwait(false);
         var baselineMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (session.Cancellation.IsCancellationRequested || run.Completion is NativeTestCompletion.Cancelled)
@@ -103,6 +103,9 @@ internal sealed partial class TargetRun
             new TestRoster(uids, new long[uids.Count]),
             CoverageMap.None,
             run.ElapsedMs
-        );
+        )
+        {
+            HostPeakBytes = run.PeakBytes,
+        };
     }
 }

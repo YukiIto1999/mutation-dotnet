@@ -130,6 +130,7 @@ public sealed partial class ReferenceReports : IReferenceReports
             detail = run.Completion switch
             {
                 NativeTestCompletion.Abnormal abnormal => abnormal.Detail,
+                NativeTestCompletion.MemoryExceeded exceeded => MemoryJudgement.Describe(exceeded.LimitBytes),
                 _ => null,
             },
             exitCode = run.ExitCode,

@@ -23,12 +23,12 @@ public sealed class NativeTestRuns : INativeTestRuns
         IReadOnlyList<string> uids,
         string resultsDirectory,
         string? publishedDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         CancellationToken cancellation
     ) =>
         launch.Runner switch
         {
-            NativeRunner.TestingPlatformApplication => PlatformTestRuns.RunAsync(launch, uids, resultsDirectory, timeout, cancellation),
+            NativeRunner.TestingPlatformApplication => PlatformTestRuns.RunAsync(launch, uids, resultsDirectory, limits, cancellation),
             _ when uids.Count > 0 => Task.FromResult(new NativeTestRun(
                 new NativeTestCompletion.Abnormal($"{launch.Runner} はテスト識別子による選択を受け付けない"),
                 [],
@@ -38,7 +38,7 @@ public sealed class NativeTestRuns : INativeTestRuns
                 "",
                 0
             )),
-            _ => RunVstestAsync(launch, resultsDirectory, publishedDirectory, timeout, cancellation),
+            _ => RunVstestAsync(launch, resultsDirectory, publishedDirectory, limits, cancellation),
         };
 
     /// <inheritdoc />
@@ -79,7 +79,8 @@ public sealed class NativeTestRuns : INativeTestRuns
         exit switch
         {
             { Cancelled: true } => new NativeTestCompletion.Cancelled(),
-            { TimedOut: true } => new NativeTestCompletion.TimedOut(timeout.TotalSeconds),
+            { Overrun: Overrun.Deadline } => new NativeTestCompletion.TimedOut(timeout.TotalSeconds),
+            { Overrun: Overrun.Memory exceeded } => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
             { StartFailure: { } reason } => new NativeTestCompletion.Abnormal($"起動できない: {reason}"),
             _ when trx is null => new NativeTestCompletion.Abnormal($"終了コード {exit.ExitCode} で、TRX の結果が無いか読めない"),
             _ when trx.SummaryOutcome is not ("Completed" or "Passed" or "Failed") =>
@@ -113,7 +114,7 @@ public sealed class NativeTestRuns : INativeTestRuns
         NativeTestLaunch launch,
         string resultsDirectory,
         string? publishedDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         CancellationToken cancellation
     )
     {
@@ -122,7 +123,7 @@ public sealed class NativeTestRuns : INativeTestRuns
         File.Delete(report);
         var arguments = Arguments(launch, resultsDirectory);
         var exit = await ChildProcesses
-            .RunDotnetAsync(arguments, Path.GetDirectoryName(launch.TestProject)!, timeout, cancellation)
+            .RunDotnetAsync(arguments, Path.GetDirectoryName(launch.TestProject)!, limits, cancellation)
             .ConfigureAwait(false);
         var trx = exit.ExitCode is null ? null : TrxResults.Read(report);
         if (publishedDirectory is not null && trx is not null)
@@ -141,13 +142,16 @@ public sealed class NativeTestRuns : INativeTestRuns
             report = publishedReport;
         }
         return new NativeTestRun(
-            Completion(exit, trx, timeout),
+            Completion(exit, trx, limits.Timeout),
             trx?.Results ?? [],
             exit.ExitCode,
             ChildProcesses.Command(arguments),
             trx is null ? null : report,
             exit.OutputTail,
             exit.ElapsedMs
-        );
+        )
+        {
+            PeakBytes = exit.PeakBytes,
+        };
     }
 }

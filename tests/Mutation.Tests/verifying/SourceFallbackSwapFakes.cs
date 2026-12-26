@@ -45,6 +45,15 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>元の bytes の対照が成功したときの所要</summary>
         public double ControlMs { get; set; } = Stage.BatchMs;
 
+        /// <summary>"tight" の変異が使う常駐メモリ。元の実行から決めた上限には収まらない</summary>
+        public const long TightBytes = 4L << 30;
+
+        /// <summary>元の bytes の対照の常駐メモリの最大。測れなければ不在</summary>
+        public long? ControlPeakBytes { get; set; }
+
+        /// <summary>実行ごとの、起動情報が課した常駐メモリの上限。課さなければ不在</summary>
+        public List<long?> MemoryLimits { get; } = [];
+
         /// <summary>元の bytes の対照が、元の名簿と違うテストだけを走らせて成功したことにする結末の名前</summary>
         public const string OtherRoster = nameof(OtherRoster);
 
@@ -99,6 +108,7 @@ public sealed partial class SourceFallbackSwapFacts
                 Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : ""));
                 Lanes.Add(string.Join('\n', files));
                 Strict.Add(launch.Strict);
+                MemoryLimits.Add(launch.MemoryLimitBytes);
             }
 
             OnRun();
@@ -116,6 +126,7 @@ public sealed partial class SourceFallbackSwapFacts
                 new(completion, [new NativeTestResult(TestId, "Calc.Add", outcome, outcome.ToString())], null, [], null, "", elapsed);
             static NativeTestRun Unfinished(NativeTestCompletion completion, double elapsed) => new(completion, [], null, [], null, "", elapsed);
             var timedOut = Unfinished(new NativeTestCompletion.TimedOut(budgetMs / 1000), budgetMs);
+            var bloated = Unfinished(new NativeTestCompletion.MemoryExceeded(launch.MemoryLimitBytes ?? 0), Stage.BatchMs);
             return Task.FromResult((assembly, control) switch
             {
                 ("kill", _) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
@@ -131,6 +142,8 @@ public sealed partial class SourceFallbackSwapFacts
                 ("cancel", _) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
                 ("survive", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs),
                 ("slow", _) when budgetMs >= SlowMs => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, SlowMs),
+                ("tight", _) when launch.MemoryLimitBytes >= TightBytes => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
+                ("bloat" or "tight", _) => bloated,
                 ("hang" or "slow", _) or (_, nameof(NativeTestCompletion.TimedOut)) => timedOut,
                 (_, nameof(NativeTestCompletion.Cancelled)) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
                 (_, nameof(NativeTestCompletion.Abnormal)) => Unfinished(new NativeTestCompletion.Abnormal("host が落ちた"), Stage.BatchMs),
@@ -139,7 +152,7 @@ public sealed partial class SourceFallbackSwapFacts
                 {
                     Results = [new NativeTestResult("other", "Calc.Other", NativeTestOutcome.Passed, "Passed")],
                 },
-                _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs),
+                _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs) with { PeakBytes = ControlPeakBytes },
             });
         }
 
@@ -176,7 +189,7 @@ public sealed partial class SourceFallbackSwapFacts
             throw new NotSupportedException();
 
         public Task<NativeTestRun> RunAsync(NativeTestLaunch launch, IReadOnlyList<string> uids, string resultsDirectory, string? publishedDirectory,
-            TimeSpan timeout, CancellationToken cancellation) => throw new NotSupportedException();
+            RunLimits limits, CancellationToken cancellation) => throw new NotSupportedException();
 
         public Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
             throw new NotSupportedException();

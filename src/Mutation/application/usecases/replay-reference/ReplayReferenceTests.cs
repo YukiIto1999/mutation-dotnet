@@ -15,7 +15,7 @@ public sealed partial class ReplayReference
     /// <param name="selection">全件の代わりに走らせるテストの識別子。trait で除いたテストがあるときの発見した名簿。空なら全件</param>
     /// <param name="resultsDirectory">テスト基盤が結果 file を書く directory</param>
     /// <param name="publishedDirectory">VSTest の TRX の公開先。未指定時は実行先に全件を保存</param>
-    /// <param name="timeout">process の期限</param>
+    /// <param name="limits">process を止める上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の観測</returns>
     internal Task<NativeTestRun> RunDeployedAsync(
@@ -23,10 +23,10 @@ public sealed partial class ReplayReference
         IReadOnlyList<string> selection,
         string resultsDirectory,
         string? publishedDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         CancellationToken cancellation
     ) =>
-        tests.RunAsync(launch, selection, resultsDirectory, publishedDirectory, timeout, cancellation);
+        tests.RunAsync(launch, selection, resultsDirectory, publishedDirectory, limits, cancellation);
 
     /// <summary>単体ソースの基準実行を同じ対象のテスト結果として使えない理由</summary>
     /// <remarks>
@@ -133,13 +133,14 @@ public sealed partial class ReplayReference
         ReferenceLayout layout,
         NativeTestLaunch launch,
         string phase,
+        long? memoryLimitBytes,
         CancellationToken cancellation
     )
     {
         var mark = workspaces.Mark(layout);
         try
         {
-            return await RunTestsAsync(request, launch, phase, cancellation).ConfigureAwait(false);
+            return await RunTestsAsync(request, launch, phase, memoryLimitBytes, cancellation).ConfigureAwait(false);
         }
         finally
         {
@@ -152,10 +153,12 @@ public sealed partial class ReplayReference
     }
 
     /// <summary>テストの実行一回</summary>
+    /// <remarks>常駐メモリの上限は、元の build の実行の実測から決めて変異の実行にだけ課す。元の build の実行には課さず、最大を測る</remarks>
     private Task<NativeTestRun> RunTestsAsync(
         ReferenceRequest request,
         NativeTestLaunch launch,
         string phase,
+        long? memoryLimitBytes,
         CancellationToken cancellation
     ) =>
         tests.RunAsync(
@@ -163,7 +166,7 @@ public sealed partial class ReplayReference
             request.TestUids.Count > 0 ? request.TestUids : request.RosterSelection ?? [],
             Path.Combine(BuildEvidence(request, phase), "results"),
             request.DiagnosticOutput is null ? null : Path.Combine(request.Output, "reference", "evidence", phase, "results"),
-            request.Timeout,
+            new RunLimits(request.Timeout, memoryLimitBytes),
             cancellation
         );
 

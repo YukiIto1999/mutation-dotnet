@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Mutation.Infrastructure.Workers;
+namespace Mutation.Infrastructure.Processes;
 
 /// <summary>Linux の /proc と cgroup v2 からの、使えるメモリと process 木の常駐メモリの実測</summary>
 /// <remarks>

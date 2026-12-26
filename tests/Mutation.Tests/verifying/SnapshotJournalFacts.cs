@@ -73,17 +73,20 @@ public sealed class SnapshotJournalFacts
         await Assert.That(fixture.Inherit(snapshots)[new MutantId(1)]).IsEqualTo(added);
     }
 
-    /// <summary>単体の source で compile できなかった変異の判定が、追記からも保存からも、その診断を保って戻ること</summary>
+    /// <summary>単体の source で compile できなかった変異と、常駐メモリの上限を超えた変異の判定が、追記からも保存からも、その診断と上限を保って戻ること</summary>
     /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
+    /// <param name="bloated">常駐メモリの上限を超えた変異か。偽なら compile できなかった変異</param>
     /// <returns>検査の完了</returns>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task A_rejected_mutant_keeps_its_diagnostic_across_runs(bool committed)
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    public async Task A_verdict_keeps_its_explanation_across_runs(bool committed, bool bloated)
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        var rejected = new MutantVerdict.CompileError("CS0019");
+        MutantVerdict rejected = bloated ? new MutantVerdict.TimedOut("used more than 2048 MiB") : new MutantVerdict.CompileError("CS0019");
         var replayed = new HashSet<MutantId> { new(1) };
         using (var journal = snapshots.Begin(
             fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)) with { SourceReplayed = replayed }))

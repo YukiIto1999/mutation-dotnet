@@ -131,7 +131,7 @@ public static class SnapshotStore
             mutant.ReferenceKey,
             killed?.KillerName,
             replayed,
-            (verdict as MutantVerdict.CompileError)?.Detail
+            VerdictNames.Detail(verdict)
         );
     }
 }

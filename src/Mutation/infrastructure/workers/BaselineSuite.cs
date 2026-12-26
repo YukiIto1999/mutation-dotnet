@@ -8,7 +8,7 @@ public static partial class BaselineExecution
 {
     /// <summary>元の成果物の対照と同じ形の新規 worker での、そこで発見した全テストの一括実行一回</summary>
     /// <remarks>
-    /// 起動、初期化、発見、一括実行、終了の指示を一つの worker で行う。一括実行の応答だけに期限を掛け、超えたら worker を止めて時間切れとする。
+    /// 起動、初期化、発見、一括実行、終了の指示を一つの worker で行う。一括実行の応答だけに期限を掛け、超えたら worker を止めて時間切れとする。起動情報が常駐メモリの上限を持てば、超えた worker も止める。
     /// worker を開けない、テストを発見できない、応答が無い、発見したテストを一度ずつ記録しない応答は、テストの結果と言えないので異常な終わり方にする
     /// </remarks>
     /// <param name="launch">切替コードの無い assembly として読む起動情報</param>
@@ -33,9 +33,13 @@ public static partial class BaselineExecution
         {
             return Ended(new NativeTestCompletion.Cancelled(), [], watch);
         }
-        if (exchange.DeadlineExpired)
+        if (exchange.Overrun is { } overrun)
         {
-            return Ended(new NativeTestCompletion.TimedOut(deadline.TotalSeconds), [], watch);
+            return Ended(overrun switch
+            {
+                Overrun.Deadline => new NativeTestCompletion.TimedOut(deadline.TotalSeconds),
+                Overrun.Memory exceeded => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
+            }, [], watch);
         }
         if (exchange.Response is not WorkerResponse.Baselined baselined || exchange.EvidenceFailure is not null)
         {
@@ -47,11 +51,12 @@ public static partial class BaselineExecution
             return Ended(new NativeTestCompletion.Abnormal("一括実行の結果が要求した各テストを一度ずつ記録していない"), [], watch);
         }
 
+        var peakBytes = client.MeasurePeak();
         await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
         var results = baselined.Tests.Select(test => new NativeTestResult(test.Id, test.Name, Outcome(test.Status), test.Status ?? "")).ToArray();
         NativeTestCompletion completion = results.Any(result => result.Outcome == NativeTestOutcome.Failed)
             ? new NativeTestCompletion.TestsFailed(1) : new NativeTestCompletion.Passed();
-        return new NativeTestRun(completion, results, null, [], null, "", baselined.BatchMs ?? watch.Elapsed.TotalMilliseconds);
+        return new NativeTestRun(completion, results, null, [], null, "", baselined.BatchMs ?? watch.Elapsed.TotalMilliseconds) { PeakBytes = peakBytes };
     }
 
     /// <summary>worker の状態名から native の結末の分類への写像</summary>

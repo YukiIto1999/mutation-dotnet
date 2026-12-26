@@ -28,7 +28,7 @@ public sealed class VerdictInterpretationFacts
     [Test]
     public async Task Expired_deadline_is_timed_out_even_when_the_killed_worker_has_exited()
     {
-        var verdict = VerdictInterpretation.Unobserved(new WorkerExchange(null, [], DeadlineExpired: true), workerExited: true);
+        var verdict = VerdictInterpretation.Unobserved(new WorkerExchange(null, [], new Overrun.Deadline()), workerExited: true);
         await Assert.That(verdict is MutantVerdict.TimedOut).IsTrue();
     }
 
@@ -57,18 +57,20 @@ public sealed class VerdictInterpretationFacts
         await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
-    /// <summary>init の失敗の理由が、worker の失敗応答、想定外の応答、期限切れ、終了の別に残ること</summary>
+    /// <summary>init の失敗の理由が、worker の失敗応答、想定外の応答、期限切れ、常駐メモリの超過、終了の別に残ること</summary>
     [Test]
     public async Task Init_failure_names_why_the_host_did_not_open()
     {
         var failed = VerdictInterpretation.InitFailure(new WorkerExchange(new WorkerResponse.Failed("no host"), []));
         var unexpected = VerdictInterpretation.InitFailure(new WorkerExchange(new WorkerResponse.Done(), []));
-        var expired = VerdictInterpretation.InitFailure(new WorkerExchange(null, [], DeadlineExpired: true));
+        var expired = VerdictInterpretation.InitFailure(new WorkerExchange(null, [], new Overrun.Deadline()));
+        var bloated = VerdictInterpretation.InitFailure(new WorkerExchange(null, [], new Overrun.Memory(2L << 30)));
         var exited = VerdictInterpretation.InitFailure(new WorkerExchange(null, []));
 
         await Assert.That(failed.Detail).IsEqualTo("the test host did not open: no host");
         await Assert.That(unexpected.Detail).Contains("Done");
         await Assert.That(expired.Detail).Contains("deadline");
+        await Assert.That(bloated.Detail).Contains("2048 MiB");
         await Assert.That(exited.Detail).Contains("exited");
     }
 }

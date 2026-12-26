@@ -128,6 +128,7 @@ public static partial class StrykerReport
         {
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),
             MutantVerdict.CompileError { Detail: { } detail } => $"Rejected by the build: {detail}",
+            MutantVerdict.TimedOut { Detail: { } detail } => $"Stopped: {detail}",
             _ when row is { MissingSuites.Count: > 0 } =>
                 $"Detection matrix incomplete; missing rows from suites: {string.Join(", ", row.MissingSuites)}",
             _ when row is { MissingFinal: true } => "Detection matrix incomplete; no final response from the isolated run",

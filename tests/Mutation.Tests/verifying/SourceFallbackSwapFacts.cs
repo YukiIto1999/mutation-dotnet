@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>単体ソースの候補を、配備済みのテスト出力の対象 assembly の差し替えで判定するか、増分 build へ回すかの検査</summary>
 /// <remarks>
 /// 検査器が書いた assembly の中身で、代役の worker の実行の結末が決まる。
-/// "kill" は元の名簿のテストが失敗し、"added" は変異で増えたテストだけが失敗し、"survive" は全テストが成功し、"hang" は必ず期限を超え、"cancel" は止められ、"vanish" は元のテストの代わりに増えたテストだけが成功し、"slow" は渡された予算が所要に足りれば失敗を観測し、元の bytes ("original") は対照の結末になる
+/// "kill" は元の名簿のテストが失敗し、"added" は変異で増えたテストだけが失敗し、"survive" は全テストが成功し、"hang" は必ず期限を超え、"cancel" は止められ、"vanish" は元のテストの代わりに増えたテストだけが成功し、"slow" は渡された予算が所要に足りれば失敗を観測し、"bloat" は必ず常駐メモリの上限を超え、"tight" は課された上限が使用量に足りれば失敗を観測し、元の bytes ("original") は対照の結末になる
 /// </remarks>
 public sealed partial class SourceFallbackSwapFacts
 {
@@ -184,6 +184,27 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(result.Verdicts[new MutantId(1)])
             .IsEqualTo(assembly == "hang" ? new MutantVerdict.TimedOut() : new MutantVerdict.Killed(TestId));
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(stage.Deployed, "Target.dll"))).IsEqualTo("original");
+    }
+
+    /// <summary>常駐メモリの上限を超えた変異は、上限を課さない対照の実測から上限を作り直して再実行し、また超えたときだけその上限を添えた検出とすること</summary>
+    /// <param name="assembly">検査器が書く変異の assembly の中身</param>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    [Arguments("bloat")]
+    [Arguments("tight")]
+    public async Task A_swap_over_the_memory_limit_is_re_run_under_the_limit_the_original_bytes_measured(string assembly)
+    {
+        const long gibibyte = 1L << 30;
+        using var stage = new Stage((assembly, null)) { HostPeakBytes = gibibyte };
+        stage.Runs.ControlPeakBytes = 2 * gibibyte;
+
+        var result = await stage.CompleteAsync();
+
+        await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original, (assembly, "original-pdb"), Runs.Original, (assembly, "original-pdb")]);
+        await Assert.That(stage.Runs.MemoryLimits.SequenceEqual([null, 3 * gibibyte, null, 5 * gibibyte])).IsTrue();
+        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(assembly == "bloat"
+            ? new MutantVerdict.TimedOut(MemoryJudgement.Describe(5 * gibibyte))
+            : new MutantVerdict.Killed(TestId));
     }
 
     /// <summary>期限を超えた変異の対照が今の機での所要時間を与えなければ、再実行せず、対照の結末に応じた未判定にすること</summary>

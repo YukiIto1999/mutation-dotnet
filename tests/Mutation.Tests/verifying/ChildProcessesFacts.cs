@@ -1,3 +1,4 @@
+using Mutation.Domain;
 using Mutation.Infrastructure.Processes;
 using TUnit.Core;
 
@@ -6,9 +7,6 @@ namespace Mutation.Tests;
 /// <summary>Linux の基準経路での子孫の停止と終了観測の検査</summary>
 public sealed class ChildProcessesFacts
 {
-    /// <summary>proc stat の状態から数えた起動時刻の列の位置</summary>
-    private const int StartTimeOffset = 19;
-
     /// <summary>標準出力を手放し、親を離れて process の木の外へ出た長寿命の子を残せる native host</summary>
     /// <remarks>子は process の木を辿る停止では届かず、専用 group の停止でだけ止まる</remarks>
     private const string NativeHost = """
@@ -50,7 +48,7 @@ public sealed class ChildProcessesFacts
             var run = ChildProcesses.RunAsync(
                 ["/bin/sh", "-c", NativeHost, "native-host", marker, mode],
                 directory.FullName,
-                timeout,
+                new RunLimits(timeout),
                 null,
                 cancellation.Token,
                 clock: clock
@@ -63,11 +61,11 @@ public sealed class ChildProcessesFacts
             var exit = await run;
             await Assert.That(exit.StartFailure).IsNull();
             await Assert.That(exit.ExitCode).IsEqualTo(expectedExitCode);
-            await Assert.That(exit.TimedOut).IsEqualTo(mode == "timeout");
+            await Assert.That(exit.Overrun).IsEqualTo(mode == "timeout" ? new Overrun.Deadline() : null);
             await Assert.That(exit.Cancelled).IsEqualTo(mode == "cancel");
             await Assert.That(exit.OutputTail).Contains("host stdout");
             await Assert.That(exit.OutputTail).Contains("host stderr");
-            await Assert.That(await StillRunningAsync(await File.ReadAllTextAsync(marker))).IsFalse();
+            await Assert.That(await ChildStat.StillRunningAsync(await File.ReadAllTextAsync(marker))).IsFalse();
         }
         finally
         {
@@ -103,7 +101,7 @@ public sealed class ChildProcessesFacts
             var run = ChildProcesses.RunDotnetAsync(
                 ["msbuild", project, "-nologo"],
                 directory.FullName,
-                Patience.Limit,
+                new RunLimits(Patience.Limit),
                 cancellation.Token,
                 new("TMPDIR", temporary)
             );
@@ -146,7 +144,7 @@ public sealed class ChildProcessesFacts
         try
         {
             var clock = new ManualClock();
-            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, Patience.Limit, null,
+            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, new RunLimits(Patience.Limit), null,
                 CancellationToken.None, clock: clock);
             await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
 
@@ -192,40 +190,4 @@ public sealed class ChildProcessesFacts
 
         return false;
     }
-
-    /// <summary>PID が再利用されても元の子だけを判定する生存確認</summary>
-    /// <param name="originalStat">子の発生時に記録した proc stat</param>
-    /// <returns>同じ起動時刻を持つ子が zombie ではない状態で残る場合に true</returns>
-    private static async Task<bool> StillRunningAsync(string originalStat)
-    {
-        var pid = originalStat[..originalStat.IndexOf(' ', StringComparison.Ordinal)];
-        var currentStat = $"/proc/{pid}/stat";
-        var startTime = StatFields(originalStat)[StartTimeOffset];
-        using var grace = new CancellationTokenSource(Patience.Limit);
-        while (!grace.IsCancellationRequested)
-        {
-            try
-            {
-                var fields = StatFields(await File.ReadAllTextAsync(currentStat));
-                if (fields[StartTimeOffset] != startTime || fields[0] is "Z" or "X")
-                {
-                    return false;
-                }
-            }
-            catch (IOException) when (!File.Exists(currentStat))
-            {
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-
-        return true;
-    }
-
-    /// <summary>任意の括弧を含み得る executable 名を除いた proc stat の状態以降の列</summary>
-    /// <param name="stat">proc stat の一行</param>
-    /// <returns>第 3 欄の状態から始まる列</returns>
-    private static string[] StatFields(string stat) =>
-        stat[(stat.LastIndexOf(") ", StringComparison.Ordinal) + 2)..].Split(' ');
 }

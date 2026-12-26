@@ -181,6 +181,7 @@ public sealed class BaselineExecutionFacts
         await Assert.That(execution.BaselineRuns()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
+
     /// <summary>同数の別テストを返す worker による被覆の誤帰属の拒否</summary>
     [Test]
     public async Task An_unrequested_test_cannot_replace_a_missing_baseline_result()
@@ -192,7 +193,6 @@ public sealed class BaselineExecutionFacts
         var execution = await run.BaselineAsync(SingleLane);
         await Assert.That(execution.Outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.WorkerFailed).IsTrue();
     }
-
 
     /// <summary>baseline の途中で取り消すと、worker を止め、完了した基準観測を返さないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>

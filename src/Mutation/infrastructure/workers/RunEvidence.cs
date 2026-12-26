@@ -21,7 +21,7 @@ public static class RunEvidence
     /// <param name="workerExited">応答を得た後に worker が終了していたか</param>
     /// <param name="expectation">run に求めたテストと、判定の解釈に要る run の条件</param>
     /// <returns>
-    /// 期限切れは TimedOut の候補。probe 上限到達だけでは時間切れを確定しない。裏付けのある検出はテストの識別子を持つ Killed、生存は Survived、
+    /// 期限か常駐メモリの上限の超過は TimedOut の候補。probe 上限到達だけでは時間切れを確定しない。裏付けのある検出はテストの識別子を持つ Killed、生存は Survived、
     /// 基準実行でも新規 host でも到達しなかった生存は、計画が許すときだけ NoCoverage。それ以外は runner の失敗の未判定
     /// </returns>
     public static MutantVerdict Judge(WorkerExchange exchange, bool workerExited, RunExpectation expectation)

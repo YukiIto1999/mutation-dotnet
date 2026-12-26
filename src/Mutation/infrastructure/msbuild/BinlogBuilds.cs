@@ -36,7 +36,7 @@ public sealed class BinlogBuilds : IBinlogBuilds
         ];
         // SDK を選ぶ global.json は作業 directory から探される。利用者がどこから走行を始めても、project が指す SDK で build する
         var directory = Path.GetDirectoryName(projects[0].TestProjectPath)!;
-        var exit = await ChildProcesses.RunDotnetAsync(arguments, directory, Timeout.InfiniteTimeSpan, cancellation).ConfigureAwait(false);
+        var exit = await ChildProcesses.RunDotnetAsync(arguments, directory, RunLimits.None, cancellation).ConfigureAwait(false);
         return exit switch
         {
             { Cancelled: true } => Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted()),

@@ -1,4 +1,5 @@
 using Mutation.Domain;
+using Mutation.Infrastructure.Processes;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
@@ -34,7 +35,7 @@ public sealed class WorkerAdmissionFacts
     [Test]
     public async Task Concurrent_entrants_are_admitted_one_at_a_time_until_a_footprint_is_known()
     {
-        using var admission = new MemoryAdmission(() => 1L << 40, _ => null);
+        using var admission = new MemoryAdmission(() => 1L << 40);
         using var stop = new CancellationTokenSource();
 
         var entrants = Enumerable.Range(0, 4).Select(_ => admission.EnterAsync(stop.Token)).ToArray();
@@ -57,18 +58,15 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(outcomes.Count(entered => entered)).IsEqualTo(2);
     }
 
-    /// <summary>run を終えた host の測定の後は、空きが必要量に足りる間だけ重ねて入場させること</summary>
+    /// <summary>run を終えた host の実測の後は、空きが必要量に足りる間だけ重ねて入場させること</summary>
     [Test]
     public async Task A_finished_host_footprint_lets_hosts_overlap_while_memory_suffices()
     {
         var free = 250L;
-        using var admission = new MemoryAdmission(() => Volatile.Read(ref free), _ => 100L);
+        using var admission = new MemoryAdmission(() => Volatile.Read(ref free));
 
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
-        using (var host = admission.Sample(processId: 1))
-        {
-            host.Ran();
-        }
+        admission.Ran(100L);
         await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
 
@@ -77,34 +75,20 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(await admission.EnterAsync(cancellation.Token)).IsFalse();
     }
 
-    /// <summary>run の応答まで終えなかった host は、常駐メモリが膨らんでいても必要量に入れず、後の host の起動を絞らないこと</summary>
+    /// <summary>必要量は実測の最大に留まり、応答まで終えなかったか測れなかった host の不在では変わらないこと</summary>
     [Test]
-    public async Task A_host_that_never_finished_its_run_does_not_set_the_footprint()
+    public async Task Only_a_larger_measured_footprint_replaces_the_known_one()
     {
-        var runawayMeasured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var admission = new MemoryAdmission(() => 1000L, processId =>
-        {
-            if (processId == 1)
-            {
-                return 100L;
-            }
+        using var admission = new MemoryAdmission(() => 1000L);
 
-            runawayMeasured.TrySetResult();
-            return 10_000L;
-        });
-
-        using (admission.Sample(processId: 2))
-        {
-            await runawayMeasured.Task.WaitAsync(Patience.Limit);
-        }
-        using (var finished = admission.Sample(processId: 1))
-        {
-            finished.Ran();
-        }
-
+        admission.Ran(null);
+        await Assert.That(admission.HostPeakBytes).IsNull();
+        admission.Ran(100L);
+        admission.Ran(null);
+        admission.Ran(60L);
         await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
-        await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
-        await Assert.That(admission.TryEnter()).IsTrue();
+        admission.Ran(140L);
+        await Assert.That(admission.HostPeakBytes).IsEqualTo(140L);
     }
 
     /// <summary>先に起動した worker が枠を占めていても、今の計画の別の worker を待たせ続けず、止めた計画も順番が来れば検査すること</summary>
@@ -115,7 +99,7 @@ public sealed class WorkerAdmissionFacts
             ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)),
             ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
         using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), detectionMatrix: false, RunDeadlines.Standard, lanes: 1,
-            new MemoryAdmission(() => 1000L, _ => null));
+            new MemoryAdmission(() => 1000L));
         using var patience = new CancellationTokenSource(Patience.Limit);
         var ahead = Isolated(2);
 
@@ -135,7 +119,7 @@ public sealed class WorkerAdmissionFacts
     {
         using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1,
             new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
-        var admission = new MemoryAdmission(() => 1000L, _ => null);
+        var admission = new MemoryAdmission(() => 1000L);
         using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), false, run.Deadlines, 1, admission);
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
         await Assert.That(admission.TryEnter()).IsTrue();
@@ -162,7 +146,7 @@ public sealed class WorkerAdmissionFacts
             new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
         var timing = new FailedInitialization();
         using var isolations = new IsolationRuns(run.Launch with { Timing = timing }, new TestRoster(["W.A"], [1]), false,
-            run.Deadlines, 1, new MemoryAdmission(() => 1000L, _ => null));
+            run.Deadlines, 1, new MemoryAdmission(() => 1000L));
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
 
         isolations.Prepare(plan, CancellationToken.None);
@@ -192,7 +176,7 @@ public sealed class WorkerAdmissionFacts
     [Test]
     public async Task Without_a_memory_reading_entrants_are_not_held()
     {
-        using var admission = new MemoryAdmission(() => null, _ => null);
+        using var admission = new MemoryAdmission(() => null);
 
         var admitted = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => admission.EnterAsync(CancellationToken.None)));
 

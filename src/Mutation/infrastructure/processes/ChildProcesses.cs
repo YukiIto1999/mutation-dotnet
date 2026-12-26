@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Mutation.Domain;
 using Mutation.Infrastructure.Dotnet;
 
 [assembly: InternalsVisibleTo("Mutation.Tests")]
@@ -32,7 +33,7 @@ internal static class ChildProcesses
     /// <summary>dotnet host で引数を実行した終わり方の観測</summary>
     /// <param name="arguments">dotnet へ渡す引数</param>
     /// <param name="workingDirectory">作業 directory</param>
-    /// <param name="timeout">期限</param>
+    /// <param name="limits">止める上限</param>
     /// <param name="environmentEntry">子 process だけに渡す追加の環境変数</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
@@ -40,11 +41,11 @@ internal static class ChildProcesses
     public static Task<ChildExit> RunDotnetAsync(
         IReadOnlyList<string> arguments,
         string workingDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         CancellationToken cancellation,
         KeyValuePair<string, string>? environmentEntry = null,
         Func<string, bool>? keep = null
-    ) => RunAsync(Command(arguments), workingDirectory, timeout, environmentEntry, cancellation, keep);
+    ) => RunAsync(Command(arguments), workingDirectory, limits, environmentEntry, cancellation, keep);
 
     /// <summary>dotnet host と引数を並べた起動の記述</summary>
     /// <param name="arguments">dotnet へ渡す引数</param>
@@ -54,7 +55,7 @@ internal static class ChildProcesses
     /// <summary>子 process の実行と終わり方の観測</summary>
     /// <param name="command">実行 file と引数</param>
     /// <param name="workingDirectory">子の作業 directory</param>
-    /// <param name="timeout">子の実行期限</param>
+    /// <param name="limits">子を止める上限</param>
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
     /// <param name="cancellation">走行の取り消し要求</param>
     /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
@@ -63,7 +64,7 @@ internal static class ChildProcesses
     internal static async Task<ChildExit> RunAsync(
         IReadOnlyList<string> command,
         string workingDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         KeyValuePair<string, string>? environmentEntry,
         CancellationToken cancellation,
         Func<string, bool>? keep = null,
@@ -74,7 +75,7 @@ internal static class ChildProcesses
         var watch = Stopwatch.StartNew();
         if (cancellation.IsCancellationRequested)
         {
-            return new ChildExit(null, false, true, null, "", watch.Elapsed.TotalMilliseconds);
+            return new ChildExit(null, null, true, null, "", watch.Elapsed.TotalMilliseconds);
         }
 
         // Linux では監視が root の終了コードをこの file へ書く。出力の吸い上げが遅れても失われない
@@ -91,28 +92,27 @@ internal static class ChildProcesses
             catch (Exception error) when (error is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
             {
                 var reason = linux ? $"Linux process containment could not start via setsid: {error.Message}" : error.Message;
-                return new ChildExit(null, false, false, reason, "", watch.Elapsed.TotalMilliseconds);
+                return new ChildExit(null, null, false, reason, "", watch.Elapsed.TotalMilliseconds);
             }
 
             using var control = linux ? process.StandardInput : null;
             var output = new OutputTail(TailLength);
             var kept = keep is null ? null : new ChildOutputLines(keep);
             var drains = Task.WhenAll(Drain(process.StandardOutput, output, kept), Drain(process.StandardError, output, kept));
-            using var deadline = new CancellationTokenSource(timeout, waits);
-            var (timedOut, cancelled, stopUnconfirmed) = await WaitAsync(process, control, deadline.Token, cancellation).ConfigureAwait(false);
+            var (overrun, cancelled, stopUnconfirmed, peakBytes) = await WaitAsync(process, control, limits, waits, cancellation).ConfigureAwait(false);
             // 隔離範囲の外へ移った子孫が出力を保持し得るため無期限の吸い上げは不可
             if (!stopUnconfirmed && !drains.IsCompleted)
             {
                 await Task.WhenAny(drains, Task.Delay(DrainGrace, waits, CancellationToken.None)).ConfigureAwait(false);
             }
 
-            var (exitCode, failure) = (stopUnconfirmed, timedOut || cancelled) switch
+            var (exitCode, failure) = (stopUnconfirmed, overrun is not null || cancelled) switch
             {
                 (true, _) => ((int?)null, "Could not confirm Linux process-group cleanup."),
                 (_, true) => (null, null),
                 _ => ReadExit(process.ExitCode, exitFile),
             };
-            return new ChildExit(exitCode, timedOut, cancelled, failure, output.Read(), watch.Elapsed.TotalMilliseconds, kept?.Complete());
+            return new ChildExit(exitCode, overrun, cancelled, failure, output.Read(), watch.Elapsed.TotalMilliseconds, kept?.Complete()) { PeakBytes = peakBytes };
         }
         finally
         {
@@ -160,27 +160,40 @@ internal static class ChildProcesses
         return startInfo;
     }
 
-    /// <summary>終了か期限に達するまでの監視</summary>
+    /// <summary>終わるか、上限を超えるか、取り消されるまでの監視</summary>
     /// <param name="process">起動済みの監視 process か直接起動した root</param>
     /// <param name="control">Linux で停止を要求する制御 pipe の書き口</param>
-    /// <param name="deadline">期限の到来</param>
+    /// <param name="limits">子を止める上限</param>
+    /// <param name="waits">期限を計る時計</param>
     /// <param name="cancellation">走行の取り消し要求</param>
-    /// <returns>期限切れか取り消しか停止確認の失敗</returns>
-    private static async Task<(bool TimedOut, bool Cancelled, bool StopUnconfirmed)> WaitAsync(
+    /// <returns>超えた上限か、取り消しか、停止確認の失敗と、常駐メモリの最大</returns>
+    private static async Task<(Overrun? Overrun, bool Cancelled, bool StopUnconfirmed, long? PeakBytes)> WaitAsync(
         Process process,
         StreamWriter? control,
-        CancellationToken deadline,
+        RunLimits limits,
+        TimeProvider waits,
         CancellationToken cancellation
     )
     {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline, cancellation);
+        using var deadline = new CancellationTokenSource(limits.Timeout, waits);
+        using var excess = new CancellationTokenSource();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, excess.Token, cancellation);
+        using var sampling = new HostSampling(
+            () => process.HasExited ? null : HostMemory.TreeResidentBytes(process.Id), limits.MemoryBytes, () => _ = excess.CancelAsync());
         try
         {
             await process.WaitForExitAsync(stop.Token).ConfigureAwait(false);
-            return (false, false, false);
+            return (null, false, false, sampling.MeasurePeak());
         }
         catch (OperationCanceledException)
         {
+            Overrun? overrun = (cancellation.IsCancellationRequested, sampling.Exceeded) switch
+            {
+                (true, _) => null,
+                (_, { } limitBytes) => new Overrun.Memory(limitBytes),
+                _ => new Overrun.Deadline(),
+            };
+            var peakBytes = sampling.MeasurePeak();
             if (control is null)
             {
                 Kill(process);
@@ -188,11 +201,10 @@ internal static class ChildProcesses
             }
             else if (!await LinuxChildProcess.StopAsync(process, control, StopGrace).ConfigureAwait(false))
             {
-                return (false, false, true);
+                return (null, false, true, peakBytes);
             }
 
-            var cancelled = cancellation.IsCancellationRequested;
-            return (!cancelled, cancelled, false);
+            return (overrun, overrun is null, false, peakBytes);
         }
     }
 

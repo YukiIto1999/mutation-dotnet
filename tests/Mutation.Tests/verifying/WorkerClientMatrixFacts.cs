@@ -11,6 +11,9 @@ namespace Mutation.Tests;
 /// <summary>検出行列の一往復を途中で打ち切ったときの、受理済みのセルと証跡の検査</summary>
 public sealed class WorkerClientMatrixFacts
 {
+    /// <summary>台本の worker に課す常駐メモリの上限</summary>
+    private const long MemoryLimit = 100;
+
     private static readonly WorkerRequest.Run Request = new(1, ["A", "B"], AllFailures: true) { MatrixRunId = Guid.NewGuid() };
     private static readonly WorkerResponse.MatrixBatch Cell = new(Guid.Empty, [], ["A"], true);
     private static readonly WorkerResponse.RunCompleted Killed = new(WorkerContract.OutcomeKilled, "A", 2, 1, true);
@@ -18,6 +21,7 @@ public sealed class WorkerClientMatrixFacts
     /// <summary>取り消しだけは受理済みの行を捨て、どの停止でも途中通知と停止理由を同じ要求の証跡に残すこと</summary>
     [Test]
     [Arguments("deadline")]
+    [Arguments("memory")]
     [Arguments("cancelled")]
     [Arguments("broken-pipe")]
     [Arguments("end-of-stream")]
@@ -25,7 +29,8 @@ public sealed class WorkerClientMatrixFacts
     {
         using var run = Script(Cell, Killed, crash: stop == "end-of-stream");
         using var cancellation = new CancellationTokenSource();
-        var launch = Recording(run) with { Timing = new InterruptedAfterCell(stop, cancellation) };
+        var timing = new InterruptedAfterCell(stop, cancellation);
+        var launch = Recording(run) with { Timing = timing, MemoryLimitBytes = MemoryLimit, Resident = _ => timing.Bloated ? MemoryLimit + 1 : 1 };
         var marker = Path.Join(launch.ResultsDirectory, "normal-exit");
         var environment = new Dictionary<string, string> { ["MUTATION_SCRIPTED_EXIT_MARKER"] = marker };
         WorkerExchange exchange;
@@ -35,7 +40,12 @@ public sealed class WorkerClientMatrixFacts
         }
 
         await Assert.That(exchange.Response).IsNull();
-        await Assert.That(exchange.DeadlineExpired).IsEqualTo(stop == "deadline");
+        await Assert.That(exchange.Overrun).IsEqualTo(stop switch
+        {
+            "deadline" => new Overrun.Deadline(),
+            "memory" => new Overrun.Memory(MemoryLimit),
+            _ => null,
+        });
         if (stop == "cancelled")
         {
             await Assert.That(exchange.Interrupted).IsNull();
@@ -67,7 +77,7 @@ public sealed class WorkerClientMatrixFacts
 
         var exchange = await client.SendAsync(Request, Patience.Limit);
 
-        await Assert.That(exchange.DeadlineExpired).IsFalse();
+        await Assert.That(exchange.Overrun).IsNull();
         await Assert.That(exchange.Interrupted).IsNull();
         await Assert.That((exchange.Response as WorkerResponse.Failed)?.Error).Contains("foreign");
         await Assert.That((await RecordsAsync(launch))[^1].GetProperty("stop").GetString()).IsEqualTo("deadline");
@@ -149,7 +159,7 @@ public sealed class WorkerClientMatrixFacts
         var exchange = await client.SendAsync(new WorkerRequest.Shutdown(), Patience.Limit);
 
         await Assert.That(exchange.Response).IsNull();
-        await Assert.That(exchange.DeadlineExpired).IsFalse();
+        await Assert.That(exchange.Overrun).IsNull();
         var records = await RecordsAsync(launch);
         await Assert.That(records[2].GetProperty("stop").GetString()).IsEqualTo("end-of-stream");
         await Assert.That(records[^1].GetProperty("stop").GetString()).IsEqualTo("broken-pipe");
@@ -175,7 +185,7 @@ public sealed class WorkerClientMatrixFacts
         var outlived = !daemon.HasExited;
         daemon.Kill();
         await Assert.That(outlived).IsTrue();
-        await Assert.That(exchange.DeadlineExpired).IsFalse();
+        await Assert.That(exchange.Overrun).IsNull();
         await Assert.That((await RecordsAsync(launch))[^1].GetProperty("stop").GetString()).IsEqualTo("end-of-stream");
     }
 
@@ -194,11 +204,14 @@ public sealed class WorkerClientMatrixFacts
         return [.. (await File.ReadAllLinesAsync(path)).Select(line => JsonSerializer.Deserialize<JsonElement>(line))];
     }
 
-    /// <summary>途中通知の一行だけを読み終えた時点で予算を使い切るか、次の読み取りを中断する時計</summary>
+    /// <summary>途中通知の一行だけを読み終えた時点で予算か常駐メモリの上限を使い切るか、次の読み取りを中断する時計</summary>
     private sealed class InterruptedAfterCell(string stop, CancellationTokenSource source) : WorkerTiming
     {
         private readonly ScriptedTiming.LogicalClock clock = new();
-        private bool received;
+        private volatile bool received;
+
+        /// <summary>途中通知の後に、台本の常駐メモリが上限を超えているか</summary>
+        public bool Bloated => received && stop == "memory";
 
         // 台本が装う切断では worker は生きているので、終了の通知は届かない
         public override TimeSpan ExitNotice => stop == "broken-pipe" ? TimeSpan.Zero : base.ExitNotice;
@@ -208,6 +221,12 @@ public sealed class WorkerClientMatrixFacts
         public override async Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
         {
             if (received && stop == "broken-pipe") throw new IOException("response pipe");
+            if (Bloated)
+            {
+                // 見張りが worker を止めた後の、最終応答の無い接続の終わり
+                while (ScriptedWorkerRun.IsRunning(processId)) await Task.Delay(25, cancellation);
+                return null;
+            }
             if (received && stop == "cancelled")
             {
                 await source.CancelAsync();

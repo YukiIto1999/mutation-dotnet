@@ -127,6 +127,7 @@ let
     bash tests/e2e/medium/verification/verify-fixtures.sh
     bash tests/e2e/medium/verification/verify-xunit-collections.sh
     bash tests/e2e/medium/verification/verify-walk.sh
+    bash tests/e2e/medium/verification/verify-memory.sh
     bash tests/e2e/medium/packaging/verify-tool.sh
     bash tests/e2e/medium/frameworks/verify-frameworks.sh
     bash tests/e2e/medium/data-source/verify-data-source.sh

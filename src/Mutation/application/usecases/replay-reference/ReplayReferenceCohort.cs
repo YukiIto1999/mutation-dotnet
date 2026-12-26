@@ -48,7 +48,7 @@ public sealed partial class ReplayReference
             CohortOriginal? original = null;
             if (selected.Any(selection => !selection.IsFailed(out _, out _)))
             {
-                var run = await RunSettledAsync(request, layout, baseline.Launch, "baseline", cancellation).ConfigureAwait(false);
+                var run = await RunSettledAsync(request, layout, baseline.Launch, "baseline", null, cancellation).ConfigureAwait(false);
                 var problem = BaselineProblem(tests, request.ObservedTests, baseline.Launch, run, null, out var positions);
                 original = new CohortOriginal(run, problem, positions);
             }

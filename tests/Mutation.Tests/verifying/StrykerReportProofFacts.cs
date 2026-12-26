@@ -46,15 +46,17 @@ public sealed class StrykerReportProofFacts
             .IsEqualTo("schemata,schemata,schemata,schemata,schemata,source");
     }
 
-    /// <summary>build が拒否した変異の理由に、拒否した診断が残ること。診断の無い拒否では理由を書かない</summary>
+    /// <summary>build が拒否した変異の理由に拒否した診断が、常駐メモリの上限を超えた変異の理由にその上限が残ること。説明の無い判定では理由を書かない</summary>
     /// <returns>書き出しと読み戻しまで含む非同期検査</returns>
     [Test]
-    public async Task A_rejected_mutant_names_the_diagnostic_that_failed_the_build()
+    public async Task A_verdict_with_an_explanation_carries_it_as_the_status_reason()
     {
         MutantVerdict[] verdicts =
         [
             new MutantVerdict.CompileError("A.cs(3,5): error CS0162: Unreachable code detected"),
             new MutantVerdict.CompileError(),
+            new MutantVerdict.TimedOut("the test process used more than 2048 MiB of memory"),
+            new MutantVerdict.TimedOut(),
         ];
 
         var mutants = Written(verdicts, [], "strict", sourceMutant: new MutantId(0));
@@ -62,6 +64,8 @@ public sealed class StrykerReportProofFacts
         await Assert.That(mutants[0].GetProperty("statusReason").GetString())
             .IsEqualTo("Rejected by the build: A.cs(3,5): error CS0162: Unreachable code detected");
         await Assert.That(mutants[1].TryGetProperty("statusReason", out _)).IsFalse();
+        await Assert.That(mutants[2].GetProperty("statusReason").GetString()).Contains("the test process used more than 2048 MiB of memory");
+        await Assert.That(mutants[3].TryGetProperty("statusReason", out _)).IsFalse();
     }
 
     /// <summary>指定の判定と実行の記録を持つ対象一件の、報告の変異の連番順の列</summary>

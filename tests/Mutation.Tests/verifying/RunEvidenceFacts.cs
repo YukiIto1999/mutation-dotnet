@@ -146,13 +146,15 @@ public sealed class RunEvidenceFacts
         await Assert.That(detail).Contains("no test was requested");
     }
 
-    /// <summary>期限を超えた run は 応答にかかわらず期限切れになること</summary>
+    /// <summary>期限か常駐メモリの上限を超えて止めた run は、crash でなく上限の超過になること</summary>
     [Test]
     public async Task An_expired_deadline_is_a_timeout()
     {
-        var verdict = RunEvidence.Judge(new WorkerExchange(null, [], DeadlineExpired: true), workerExited: false, Expect());
+        var verdict = RunEvidence.Judge(new WorkerExchange(null, [], new Overrun.Deadline()), workerExited: false, Expect());
 
         await Assert.That(verdict).IsEqualTo(new MutantVerdict.TimedOut());
+        await Assert.That(RunEvidence.Judge(new WorkerExchange(null, [], new Overrun.Memory(2L << 30)), workerExited: true, Expect()))
+            .IsEqualTo(new MutantVerdict.TimedOut(MemoryJudgement.Describe(2L << 30)));
     }
 
     /// <summary>対照の run が 要求した全テストをちょうど一度ずつ成功させたときだけ runner の失敗にならないこと</summary>

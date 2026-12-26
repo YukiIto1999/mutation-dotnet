@@ -122,7 +122,8 @@ internal sealed class WalkWorker : IDisposable
     private static string Lost(WorkerExchange exchange) => exchange switch
     {
         { EvidenceFailure: { } failure } => failure,
-        { DeadlineExpired: true } => "the test exceeded its time budget",
+        { Overrun: Overrun.Deadline } => "the test exceeded its time budget",
+        { Overrun: Overrun.Memory exceeded } => MemoryJudgement.Describe(exceeded.LimitBytes),
         { Response: WorkerResponse.Failed failed } => $"the worker failed the step: {failed.Error}",
         _ => "the worker gave no answer to the step",
     };

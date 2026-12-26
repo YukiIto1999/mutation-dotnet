@@ -24,17 +24,28 @@ public static class VerdictNames
     /// <param name="status">保存されていた status 値</param>
     /// <param name="killerTest">Killed のときの検出テストの識別子</param>
     /// <param name="killerName">Killed のときの、変異で増えた検出テストの表示名。元の名簿にあるテストなら不在</param>
-    /// <param name="detail">CompileError のときの診断。残っていなければ不在</param>
+    /// <param name="detail">CompileError のときの診断か、Timeout のときの超えた上限の記述。残っていなければ不在</param>
     /// <returns>状態名に対応する確定結果</returns>
     public static MutantVerdict Restore(string status, string? killerTest, string? killerName = null, string? detail = null) =>
         status switch
         {
             "Killed" => new MutantVerdict.Killed(killerTest ?? "(baseline)") { KillerName = killerName },
             "Survived" => new MutantVerdict.Survived(),
-            "Timeout" => new MutantVerdict.TimedOut(),
+            "Timeout" => new MutantVerdict.TimedOut(detail),
             "NoCoverage" => new MutantVerdict.NoCoverage(),
             "CompileError" => new MutantVerdict.CompileError(detail),
             "Pending" => new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
             _ => new MutantVerdict.Ignored(),
+        };
+
+    /// <summary>状態名と共に保存する、確定結果の説明</summary>
+    /// <param name="verdict">変異の確定結果</param>
+    /// <returns><see cref="Restore"/> が同じ結果に戻すのに要る説明。無ければ不在</returns>
+    public static string? Detail(MutantVerdict verdict) =>
+        verdict switch
+        {
+            MutantVerdict.CompileError rejected => rejected.Detail,
+            MutantVerdict.TimedOut exceeded => exceeded.Detail,
+            _ => null,
         };
 }

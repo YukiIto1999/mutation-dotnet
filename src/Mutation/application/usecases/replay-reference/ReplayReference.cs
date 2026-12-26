@@ -137,7 +137,7 @@ public sealed partial class ReplayReference(
         }
 
         progress("元の build のテストを新規 process で実行");
-        var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", cancellation).ConfigureAwait(false);
+        var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", null, cancellation).ConfigureAwait(false);
         var result = BaselineProblem(tests, request.ObservedTests, judgement.Launch, baseline, expected, out var positions) is { } problem
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, expected, progress, incremental: false, cancellation).ConfigureAwait(false);
@@ -191,9 +191,10 @@ public sealed partial class ReplayReference(
         }
 
         progress("変異の build のテストを新規 process で実行");
+        var memoryLimitBytes = MemoryJudgement.Limit(baseline.PeakBytes);
         var run = incremental
-            ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", cancellation).ConfigureAwait(false)
-            : await RunTestsAsync(judgement.Request, launch, "mutant", cancellation).ConfigureAwait(false);
+            ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", memoryLimitBytes, cancellation).ConfigureAwait(false)
+            : await RunTestsAsync(judgement.Request, launch, "mutant", memoryLimitBytes, cancellation).ConfigureAwait(false);
         var selected = expected
             ?? (judgement.Request.RosterSelection is null ? null : baseline.Results.Select(test => test.TestId).ToHashSet(StringComparer.Ordinal));
         return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, selected));

@@ -3,13 +3,13 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>隔離 process での実行と、期限を超えた実行と応答せず終了した実行の確かめの記録</summary>
+/// <summary>隔離 process での実行と、上限を超えた実行と応答せず終了した実行の確かめの記録</summary>
 public sealed partial class TestingOrchestrator
 {
     /// <summary>先に試したテストの列から、変異のない同じ列が新規 process で全て成功したかへの対応。同じ列を試す変異の間で一度だけ走らせる</summary>
     private readonly ConcurrentDictionary<string, Lazy<Task<bool>>> controls = new(StringComparer.Ordinal);
 
-    /// <summary>期限切れか証跡の保存の失敗で応答を得られなかった共有実行の記録。期限切れは、競合による遅れかを確かめてから記録する</summary>
+    /// <summary>上限の超過か証跡の保存の失敗で応答を得られなかった共有実行の記録。上限の超過は、変異によるものかを確かめてから記録する</summary>
     private async Task RecordLostRunAsync(
         MutantPlan plan,
         WorkerExchange exchange,
@@ -19,7 +19,7 @@ public sealed partial class TestingOrchestrator
         CancellationToken cancellation
     )
     {
-        if (!exchange.DeadlineExpired)
+        if (exchange.Overrun is null)
         {
             tally.Record(plan, settled, 0, elapsedMs, isolated: false, Row(plan.Execution.ResidentSlice.TestOrder, exchange.Response));
             return;
@@ -57,7 +57,7 @@ public sealed partial class TestingOrchestrator
     /// <summary>一部のテストだけの実行の結果を、変異の検出として採れるか</summary>
     /// <remarks>
     /// 選んだテストから始めて残りを続ける順も全テストの順の一つなので、その先頭での失敗は、変異がなければ同じ先頭が全て成功するときに検出である
-    /// 時間切れの検出は、同じテストの変異のない実行を期限の確かめが済ませている
+    /// timeout の検出は、同じテストの変異のない実行を上限の確かめが済ませている
     /// </remarks>
     private async Task<bool> DetectedAsync(MutantVerdict verdict, MutantExecution.Isolated likely, CancellationToken cancellation) =>
         verdict switch
@@ -70,14 +70,14 @@ public sealed partial class TestingOrchestrator
             _ => false,
         };
 
-    /// <summary>一計画の隔離側のテスト列の、新規 process での検査。期限を超えたら競合による遅れかを、応答せず終了したら変異による異常終了かを確かめる</summary>
+    /// <summary>一計画の隔離側のテスト列の、新規 process での検査。上限を超えたら変異による超過かを、応答せず終了したら変異による異常終了かを確かめる</summary>
     private async Task<IsolationOutcome> InspectAsync(MutantPlan plan, MutantPlan? next, CancellationToken cancellation)
     {
         var outcome = await isolationRuns.RunAsync(plan, cancellation, next).ConfigureAwait(false);
-        if ((outcome.DeadlineExpired || outcome.WorkerCrashed) && !cancellation.IsCancellationRequested)
+        if ((outcome.Overrun is not null || outcome.WorkerCrashed) && !cancellation.IsCancellationRequested)
         {
             var first = outcome.Detection;
-            outcome = outcome.DeadlineExpired
+            outcome = outcome.Overrun is not null
                 ? await adjudication.AdjudicateAsync(plan, cancellation).ConfigureAwait(false)
                 : await crashes.AdjudicateAsync(plan, cancellation).ConfigureAwait(false);
             if (first is { InterruptedRuns.Count: > 0 } && outcome.Detection is { } last)

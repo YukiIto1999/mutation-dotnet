@@ -27,7 +27,7 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>run 応答を待つ上限の決め方</summary>
     private readonly RunDeadlines deadlines;
 
-    /// <summary>期限を超えた変異の、検出か競合による遅れかの確かめ</summary>
+    /// <summary>実行時間の期限か常駐メモリの上限を超えた変異の、変異による超過かの確かめ</summary>
     private readonly TimeoutAdjudication adjudication;
 
     /// <summary>run の応答を返さず終了した変異の、検出かの確かめ</summary>

@@ -1,3 +1,4 @@
+using Mutation.Domain;
 using Mutation.Infrastructure.Processes;
 using TUnit.Core;
 
@@ -21,7 +22,7 @@ public sealed class ChildOutputFacts
         }
 
         var script = $"i=0; while [ $i -lt {wanted} ]; do echo \"wanted $i\"; i=$((i+1)); done; i=0; while [ $i -lt {noise} ]; do echo noise-noise-noise-noise; i=$((i+1)); done";
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), Patience.Limit, null, CancellationToken.None,
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), new RunLimits(Patience.Limit), null, CancellationToken.None,
             line => line.StartsWith("wanted ", StringComparison.Ordinal));
 
         await Assert.That(exit.ExitCode).IsEqualTo(0);

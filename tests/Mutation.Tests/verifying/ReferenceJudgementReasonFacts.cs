@@ -49,12 +49,15 @@ public sealed class ReferenceJudgementReasonFacts
         var one = Result("one", NativeTestOutcome.Passed);
         var crashed = Run(new NativeTestCompletion.Abnormal("exit 23"), one);
         var late = Run(new NativeTestCompletion.TimedOut(45), one);
+        var bloated = Run(new NativeTestCompletion.MemoryExceeded(3L << 30), one);
         var cancelled = Run(new NativeTestCompletion.Cancelled());
 
         await ExpectUnjudged(ReferenceJudgement.Judge(crashed, Passed(one), null), "baseline-abnormal", "exit 23");
         await ExpectUnjudged(ReferenceJudgement.Judge(late, Passed(one), null), "baseline-timeout", "45");
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), crashed, null), "mutant-abnormal", "exit 23");
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), late, null), "mutant-timeout", "45");
+        await ExpectUnjudged(ReferenceJudgement.Judge(bloated, Passed(one), null), "baseline-memory", "3072 MiB");
+        await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), bloated, null), "mutant-memory", "3072 MiB");
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), cancelled, null), "cancelled");
     }
 

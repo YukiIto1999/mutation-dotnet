@@ -21,14 +21,14 @@ internal static class PlatformTestRuns
     /// <param name="launch">MTP のテスト実行体の起動の特定</param>
     /// <param name="uids">実行するテストの UID。空なら全件</param>
     /// <param name="resultsDirectory">実行体の結果 directory</param>
-    /// <param name="timeout">process の期限</param>
+    /// <param name="limits">process を止める上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の観測。結果の識別子は UID</returns>
     public static async Task<NativeTestRun> RunAsync(
         NativeTestLaunch launch,
         IReadOnlyList<string> uids,
         string resultsDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         CancellationToken cancellation
     )
     {
@@ -45,7 +45,7 @@ internal static class PlatformTestRuns
             var child = ChildProcesses.RunDotnetAsync(
                 arguments,
                 Path.GetDirectoryName(launch.TargetPath)!,
-                timeout,
+                limits,
                 abandon.Token,
                 pipes?.EnvironmentEntry
             );
@@ -59,14 +59,17 @@ internal static class PlatformTestRuns
             var exit = await child.ConfigureAwait(false);
             var results = session.Events.Select(Result).OfType<NativeTestResult>().ToArray();
             return new NativeTestRun(
-                Completion(exit, cancellation.IsCancellationRequested, session.Fault, results, timeout),
+                Completion(exit, cancellation.IsCancellationRequested, session.Fault, results, limits.Timeout),
                 results,
                 exit.ExitCode,
                 ChildProcesses.Command(arguments),
                 null,
                 exit.OutputTail,
                 exit.ElapsedMs
-            );
+            )
+            {
+                PeakBytes = exit.PeakBytes,
+            };
         }
         finally
         {
@@ -86,7 +89,8 @@ internal static class PlatformTestRuns
         exit switch
         {
             _ when cancelled => new NativeTestCompletion.Cancelled(),
-            { TimedOut: true } => new NativeTestCompletion.TimedOut(timeout.TotalSeconds),
+            { Overrun: Overrun.Deadline } => new NativeTestCompletion.TimedOut(timeout.TotalSeconds),
+            { Overrun: Overrun.Memory exceeded } => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
             { StartFailure: { } reason } => new NativeTestCompletion.Abnormal($"起動できない: {reason}"),
             _ when fault is not null => new NativeTestCompletion.Abnormal(fault),
             { ExitCode: not 0 } => new NativeTestCompletion.Abnormal($"server mode の実行体が終了コード {exit.ExitCode} で終わった"),

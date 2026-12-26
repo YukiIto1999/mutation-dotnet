@@ -53,9 +53,13 @@ public static partial class BaselineExecution
             return failure;
         }
 
-        return BaselineFailure.Describe(observed.Tests, launch.Original) is { } reason
+        var response = observed.Response;
+        return BaselineFailure.Describe(response.Tests, launch.Original) is { } reason
             ? Failure(reason)
-            : Result.Succeeded(BaselineMapping.Map(observed.Tests, observed.Ambient, observed.BatchMs) with { ExcludedTests = excluded });
+            : Result.Succeeded(BaselineMapping.Map(response.Tests, response.Ambient, response.BatchMs) with
+            {
+                ExcludedTests = excluded, HostPeakBytes = observed.PeakBytes,
+            });
     }
 
     /// <summary>要求全体を fixture の寿命を保つ一回の対照で観測</summary>
@@ -64,17 +68,18 @@ public static partial class BaselineExecution
     /// <param name="ids">一括実行を求める名簿</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>一括実行での観測。テストへの被覆の帰属を含まない</returns>
-    private static async Task<Result<WorkerResponse.Baselined, PipelineFailure>> ObserveBatchAsync(
+    private static async Task<Result<Collected, PipelineFailure>> ObserveBatchAsync(
         WorkerLaunchPlan launch, WorkerClient client, IReadOnlyList<string> ids, CancellationToken cancellation)
     {
         var request = new WorkerRequest.Baseline(ids, AttributeCoverage: false) { RequireFullRoster = true };
         var collected = await CollectAsync(launch, client, request, cancellation)
             .ConfigureAwait(false);
-        if (collected.IsFailed(out var failure, out var batch))
+        if (collected.IsFailed(out var failure, out var observed))
         {
             return failure;
         }
 
+        var batch = observed.Response;
         return batch.BatchMs is not { } batchMs || !double.IsFinite(batchMs) || batchMs < 0
             || batch.Tests.Any(test => test.Passed != (test.Status == WorkerContract.StatusPassed)
                 || test.Hits.Count != 0 || test.StaticHits is { Count: > 0 } || test.ProbeCount != 0)
@@ -89,7 +94,7 @@ public static partial class BaselineExecution
     /// <param name="concurrency">使える worker 数</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>発見順に戻したテスト観測と被覆</returns>
-    private static async Task<Result<WorkerResponse.Baselined, PipelineFailure>> ObserveShardsAsync(
+    private static async Task<Result<Collected, PipelineFailure>> ObserveShardsAsync(
         WorkerLaunchPlan launch, WorkerClient firstClient, IReadOnlyList<string> allIds, int concurrency, CancellationToken cancellation)
     {
         var lanes = Math.Clamp(concurrency, 1, Math.Max(1, allIds.Count / 8));
@@ -100,14 +105,16 @@ public static partial class BaselineExecution
             )
             .ConfigureAwait(false);
         var responses = new List<WorkerResponse.Baselined>(collections.Length);
+        long? peakBytes = null;
         foreach (var collection in collections)
         {
-            if (collection.IsFailed(out var failure, out var baselined))
+            if (collection.IsFailed(out var failure, out var collected))
             {
                 return failure;
             }
 
-            responses.Add(baselined);
+            responses.Add(collected.Response);
+            peakBytes = MemoryJudgement.Peak(peakBytes, collected.PeakBytes);
         }
 
         var observed = new WorkerTestResult[allIds.Count];
@@ -122,7 +129,7 @@ public static partial class BaselineExecution
             }
         }
 
-        return Result.Succeeded(new WorkerResponse.Baselined(observed, responses.SelectMany(r => r.Ambient).ToArray()));
+        return Result.Succeeded(new Collected(new WorkerResponse.Baselined(observed, responses.SelectMany(r => r.Ambient).ToArray()), peakBytes));
     }
 
     /// <summary>一 shard の被覆収集。既存 worker がなければ起動して閉じる</summary>
@@ -131,7 +138,7 @@ public static partial class BaselineExecution
     /// <param name="request">対象テストと被覆の帰属方法の指定</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>要求した全テストの観測。欠落や不正な応答では失敗</returns>
-    private static async Task<Result<WorkerResponse.Baselined, PipelineFailure>> CollectAsync(
+    private static async Task<Result<Collected, PipelineFailure>> CollectAsync(
         WorkerLaunchPlan launch,
         WorkerClient? existing,
         WorkerRequest.Baseline request,
@@ -166,8 +173,9 @@ public static partial class BaselineExecution
                 return Failure("baseline results did not account for each requested test identity exactly once");
             }
 
+            var peakBytes = client.MeasurePeak();
             var shutdown = await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-            return shutdown.EvidenceFailure is { } evidenceFailure ? Failure(evidenceFailure) : Result.Succeeded(baselined);
+            return shutdown.EvidenceFailure is { } evidenceFailure ? Failure(evidenceFailure) : Result.Succeeded(new Collected(baselined, peakBytes));
         }
         finally
         {
@@ -177,7 +185,6 @@ public static partial class BaselineExecution
             }
         }
     }
-
 
     /// <summary>基準応答が要求した各テストを一件ずつ含むことの照合</summary>
     /// <param name="request">要求した列。一括対照では要求順も維持</param>
@@ -194,7 +201,6 @@ public static partial class BaselineExecution
         return tests.Count == expected.Count && tests.All(test => expected.Remove(test.Id));
     }
 
-
     /// <summary>worker 失敗の case の構築</summary>
     private static Failed<PipelineFailure> Failure(string reason) =>
         Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason));
@@ -205,4 +211,9 @@ public static partial class BaselineExecution
             .GroupBy(pair => pair.index % lanes)
             .Select(group => (IReadOnlyList<string>)group.Select(pair => pair.id).ToArray())
             .ToArray();
+
+    /// <summary>worker 一つ、または分担した複数の worker での基準観測</summary>
+    /// <param name="Response">要求した全テストの結果と被覆</param>
+    /// <param name="PeakBytes">worker 一つの常駐メモリの最大。測れなければ不在</param>
+    private sealed record Collected(WorkerResponse.Baselined Response, long? PeakBytes);
 }

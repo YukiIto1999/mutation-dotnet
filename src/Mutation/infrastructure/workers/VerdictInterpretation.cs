@@ -11,12 +11,13 @@ public static class VerdictInterpretation
     /// <summary>テストの観測を得られなかった run の結末。worker の終了や端末出力だけでは検出に数えない</summary>
     /// <param name="exchange">run 指示の応答と worker の出力</param>
     /// <param name="workerExited">worker process が終了していたか</param>
-    /// <returns>期限切れなら時間切れの候補、それ以外は応答の欠けた理由を伴う未判定</returns>
+    /// <returns>期限か常駐メモリの上限を超えて止めたなら timeout の候補、それ以外は応答の欠けた理由を伴う未判定</returns>
     public static MutantVerdict Unobserved(WorkerExchange exchange, bool workerExited) =>
         exchange switch
         {
             { EvidenceFailure: { } failure } => RunnerFailed(failure),
-            { DeadlineExpired: true } => new MutantVerdict.TimedOut(),
+            { Overrun: Overrun.Deadline } => new MutantVerdict.TimedOut(),
+            { Overrun: Overrun.Memory exceeded } => new MutantVerdict.TimedOut(MemoryJudgement.Describe(exceeded.LimitBytes)),
             { Response: { } response } => RunnerFailed($"the worker answered the run with {Describe(response)}"),
             _ when workerExited => RunnerFailed("the worker exited before reporting a test result"),
             _ => RunnerFailed("the worker gave no answer to the run"),
@@ -31,7 +32,8 @@ public static class VerdictInterpretation
             { EvidenceFailure: { } failure } => new(failure),
             { Response: WorkerResponse.Failed failed } => new($"the test host did not open: {failed.Error}"),
             { Response: { } response } => new($"the worker answered init with {Describe(response)}"),
-            { DeadlineExpired: true } => new("the test host did not open before its deadline"),
+            { Overrun: Overrun.Deadline } => new("the test host did not open before its deadline"),
+            { Overrun: Overrun.Memory exceeded } => new($"the test host did not open: {MemoryJudgement.Describe(exceeded.LimitBytes)}"),
             _ => new("the worker exited before the test host opened"),
         };
 

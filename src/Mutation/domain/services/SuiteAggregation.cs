@@ -181,9 +181,9 @@ public static class SuiteAggregation
             return new MutantVerdict.Unjudged(new UnjudgedCause.SuitesIncomplete(excluded));
         }
 
-        if (entries.Any(entry => entry.Verdict is MutantVerdict.TimedOut))
+        if (settled.OfType<MutantVerdict.TimedOut>().FirstOrDefault() is { } exceeded)
         {
-            return new MutantVerdict.TimedOut();
+            return exceeded;
         }
 
         return settled.All(verdict => verdict is MutantVerdict.NoCoverage)

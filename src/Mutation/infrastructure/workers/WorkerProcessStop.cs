@@ -30,6 +30,7 @@ public sealed partial class WorkerClient
         }
 
         disposed = true;
+        sampling.Dispose();
         Stop();
         channel.Dispose();
         process.Dispose();

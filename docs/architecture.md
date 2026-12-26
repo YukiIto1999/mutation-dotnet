@@ -259,8 +259,8 @@ worker は環境変数を読まず、渡されたはずの指示を `init` で�
 新規 process が走らせるテストは、static 初期化の区間で hit したテスト、被覆テスト、同じファイルの変異を被覆するテスト、全ての passing テストの順で、それぞれ所要時間の昇順に並べる。
 通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
 実行形は `MutantExecution.Resident`、`Isolated`、`Certified` のいずれかである。
-`IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの観測値を使う。
-host 一つ分の必要量は run の応答まで終えた host の常駐メモリの最大で決め、期限切れや異常終了で終わった host の値は入れない。
+`IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの最大 (`infrastructure/processes/HostSampling.cs`) を使う。
+host 一つ分の必要量は run の応答まで終えた host の常駐メモリの最大で決め、期限か常駐メモリの上限を超えた host と異常終了した host の値は入れない。
 lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。今の計画が別の worker (対照、全名簿の実行、期限の確かめ) を要し、メモリの枠が足りなければ、先に起動した worker を止めて枠を明け渡す。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
 `--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。`strict` の生存は証明付き共有実行か新規 process で決まるので、CLI は `strict` との組み合わせを受け付けない。
@@ -276,16 +276,16 @@ lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker
 上限は `domain/services/HitLimits.cs` が、実行するテストの baseline の probe 回数の最大値に 200 を掛けて 100,000 を足した値にする。
 上限を超えると、注入クラスが目印付きの例外を投げて worker が `hitlimit` を返し、その run を打ち切る。
 上限への到達は時間超過の証拠ではないので判定にはせず、上限を持たない新規 process で、時間の予算まで待って確かめる。
-probe を通らないループと、例外を握り潰す包括的な catch は、実行時間の予算に応答の猶予 5 秒(`RunDeadlines.cs`)を足した期限と worker の終了で捕らえる。
+probe を通らないループと、例外を握り潰す包括的な catch は、実行時間の予算に応答の猶予 5 秒(`RunDeadlines.cs`)を足した期限と worker の終了で捕らえる。際限なくメモリを確保する変異は、下に述べる常駐メモリの上限で捕らえる。
 `HitLimits` の値は `tests/Mutation.Tests/verifying/VerdictVocabularyFacts.cs` が固定する。
 
 判定は `infrastructure/workers/RunEvidence.cs` だけが決める。worker が返した結末の値は、要求したテストの完了と失敗の識別子で裏付けられたときだけ判定にする。
-テストの観測を得られなかったやり取りは、`VerdictInterpretation.cs` が期限切れの候補か理由付きの未判定に分ける。
+テストの観測を得られなかったやり取りは、`VerdictInterpretation.cs` が期限か常駐メモリの上限の超過の候補か、理由付きの未判定に分ける。
 `Killed` の根拠は、元の対照を通ったテストの識別可能な失敗である。runner の非ゼロ終了だけでは検出にならない。`Survived` の根拠は有効な変異に対する要求テストの完了であり、空の名簿や不足した応答は根拠にしない。
-期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。ただし応答を返さず終了した worker は、下の確かめで落とすテストを一件に絞れれば検出にする。
+期限か常駐メモリの上限の超過と取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。ただし応答を返さず終了した worker は、下の確かめで落とすテストを一件に絞れれば検出にする。
 この未判定は検出にも未検出にも数えず、`Pending` として報告し、`unjudgedBy.runnerFailure` に数える。
 取り消しを受けた後の結果は、どの場合も採らない。
-期限切れで止めた worker は、終了済みでも `Killed` でなく `TimedOut` として扱う(`WorkerExchange.DeadlineExpired`)。
+期限か常駐メモリの上限を超えて止めた worker は、終了済みでも `Killed` でなく `TimedOut` として扱う(`WorkerExchange.Overrun`)。
 共有 worker の応答が判定を裏付けなかったとき(probe 上限、欠けた完了、未知の結末)と、活性の変異の枝へ入らなかったときは、process に残った状態を疑い、新しい process で判定し直す。
 端末出力から検出テストを推定しない。worker の異常終了は、落とすテストを実行し直して特定する。
 報告では `killedBy` が runner の識別子を持ち、`testFiles` が表示名との対応を持つ。
@@ -304,6 +304,14 @@ Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過を�
 単体ソースの差し替えの期限切れ(`SourceFallbackSwap.cs`)も、元の bytes の対照を同じ長さまで待ち、同じ式の予算で再実行する。worker の異常終了の確かめ(`CrashAdjudication.cs`)が走らせる対照と部分のテスト列も、同じ予算を使う。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
 競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
+
+変異の下でテストを走らせる process には常駐メモリの上限を課す。コレクションへ追加し続けるループのように際限なく確保する変異は、期限が来る前に機のメモリを使い切り、同時に走るほかの実行と利用者の process を巻き込むためである。
+上限は、変異のない全テストの実行で測った常駐メモリの最大の 2 倍に 1 GiB を足した値にする(`domain/services/MemoryJudgement.cs`)。基準実行の process 木を 250 ms ごとに測り、最大を `BaselineProfile.HostPeakBytes` に残す。
+変異の実行も同じ間隔で process 木を測り、上限を超えたら止める(`HostSampling.cs`)。常駐メモリを測れない Linux 以外の機では上限を課さない。
+runtime の `GCHeapHardLimit` は使わない。GC の動きと例外の経路が変異のない実行と変わり、確保の失敗を握り潰すテストでは検出が生存に化けるためである。cgroup や `ulimit` は、使えるかと数え方が機ごとに違い、子 process を含む木の実測と揃わないので使わない。
+共有 worker は先に走らせた変異の残りを抱えているので、上限の超過もすぐには検出に数えず、期限切れと同じ手順で確かめる。対照には上限を課さずに今の常駐メモリの最大も測り、同じ式で上限を作り直し(最初の上限より小さくはしない)、また超えたときだけ `TimedOut` にする。止まらない変異を期限で捕らえるかメモリで捕らえるかは機の速さで決まるので、状態は分けず、超えた上限を `statusReason` に書く。
+単体ソースの差し替えの実行(`SourceFallbackSwap.cs`)も同じ手順で確かめる。元の成果物へ増分 build した変異の実行と `reference` では、期限と同じく確かめ直さず、理由が `mutant-memory` の未判定にする。
+振る舞いは `tests/Mutation.Tests/verifying/MemoryJudgementFacts.cs`、`HostSamplingFacts.cs`、`TestingOrchestratorMemoryFacts.cs` と `tests/e2e/medium/verification/verify-memory.sh` が固定する。
 
 run の応答を返さず終了した worker は、無限再帰の stack overflow のように変異が test host ごと落とした疑いがあるので、`CrashAdjudication.cs` が確かめる。
 共有 worker で落ちた変異は、process 内に残った状態が落とした疑いもあるので、まず新規 process で走らせ直し、そこでも落ちたときに確かめる。

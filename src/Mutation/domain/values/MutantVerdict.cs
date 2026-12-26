@@ -29,8 +29,9 @@ public abstract record MutantVerdict
         public override bool IsUndetected => true;
     }
 
-    /// <summary>実行時間予算の超過により検出扱いとなった結果</summary>
-    public sealed record TimedOut : MutantVerdict;
+    /// <summary>実行時間か常駐メモリの上限の超過により検出扱いとなった結果</summary>
+    /// <param name="Detail">常駐メモリの上限を超えたときの記述。実行時間の超過なら不在</param>
+    public sealed record TimedOut(string? Detail = null) : MutantVerdict;
 
     /// <summary>どのテストにも被覆されず実行されなかった結果</summary>
     public sealed record NoCoverage : MutantVerdict

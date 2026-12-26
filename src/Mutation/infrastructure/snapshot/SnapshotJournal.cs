@@ -46,7 +46,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
 
         var killed = verdict as MutantVerdict.Killed;
         var entry = new JournalEntry(place.File, place.Index, VerdictNames.For(verdict), killed?.KillerTest, killed?.KillerName,
-            (verdict as MutantVerdict.CompileError)?.Detail);
+            VerdictNames.Detail(verdict));
         lock (gate)
         {
             writer.WriteLine(JsonSerializer.Serialize(entry, Serializer));

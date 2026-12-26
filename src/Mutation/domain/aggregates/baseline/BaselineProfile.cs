@@ -41,6 +41,9 @@ public sealed record BaselineProfile
     /// <remarks>一括の実行では、fixture などテスト境界外の時間を含む全体。テストごとに分けて観測したときは、その合計</remarks>
     public double SuiteMs { get; }
 
+    /// <summary>基準実行の process 一つが子 process まで含めて使った常駐メモリの最大。測れない機では不在</summary>
+    public long? HostPeakBytes { get; init; }
+
     /// <summary>証明付き共有実行の根拠になる直列の対照の観測。観測できないホストでは不在</summary>
     public WalkBasis? Walk { get; init; }
 

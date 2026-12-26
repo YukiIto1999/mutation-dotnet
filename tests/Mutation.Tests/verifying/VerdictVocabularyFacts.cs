@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>状態名の相互変換と probe 上限方針の検査</summary>
 public sealed class VerdictVocabularyFacts
 {
-    /// <summary>全ての確定結果が名前を経由して往復すること</summary>
+    /// <summary>全ての確定結果が、名前と説明を経由して同じ結果に戻ること</summary>
     [Test]
     public async Task Every_verdict_roundtrips_through_its_name()
     {
@@ -16,15 +16,17 @@ public sealed class VerdictVocabularyFacts
             new MutantVerdict.Killed("t"),
             new MutantVerdict.Survived(),
             new MutantVerdict.TimedOut(),
+            new MutantVerdict.TimedOut("used more than 2048 MiB"),
             new MutantVerdict.NoCoverage(),
             new MutantVerdict.CompileError(),
+            new MutantVerdict.CompileError("CS0019"),
             new MutantVerdict.Ignored(),
             new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
         ];
         foreach (var verdict in verdicts)
         {
-            var restored = VerdictNames.Restore(VerdictNames.For(verdict), "t");
-            await Assert.That(restored.GetType()).IsEqualTo(verdict.GetType());
+            var restored = VerdictNames.Restore(VerdictNames.For(verdict), "t", detail: VerdictNames.Detail(verdict));
+            await Assert.That(restored).IsEqualTo(verdict);
         }
     }
 

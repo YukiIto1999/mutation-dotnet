@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Infrastructure.Processes;
 
 namespace Mutation.Infrastructure.Workers;
 
@@ -19,6 +20,9 @@ public sealed partial class WorkerClient : IDisposable
 
     /// <summary>指示と応答の接続</summary>
     private readonly WorkerChannel channel;
+
+    /// <summary>子孫を含む常駐メモリの測定と上限の見張り。上限を超えた worker を止める</summary>
+    private readonly HostSampling sampling;
 
     /// <summary>worker の process の終了の通知。出力を引き継いだ別の process が残っていても届く</summary>
     private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -38,21 +42,22 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>worker との往復に必要な資源を引き取る構築</summary>
     /// <param name="process">起動済みの worker</param>
     /// <param name="channel">worker に渡した接続先を待つ接続</param>
-    /// <param name="evidenceDirectory">証跡を求める場合の保存先</param>
-    /// <param name="timing">応答の期限を測る時計</param>
-    private WorkerClient(Process process, WorkerChannel channel, string? evidenceDirectory, WorkerTiming timing)
+    /// <param name="launch">証跡の保存先、応答を待つ時計、常駐メモリの上限を持つ起動条件</param>
+    private WorkerClient(Process process, WorkerChannel channel, WorkerLaunchPlan launch)
     {
         this.process = process;
         this.channel = channel;
-        this.evidenceDirectory = evidenceDirectory;
-        this.timing = timing;
+        evidenceDirectory = launch.Host.EvidenceDirectory;
+        timing = launch.Timing;
+        var resident = launch.Resident ?? HostMemory.TreeResidentBytes;
+        sampling = new HostSampling(() => process.HasExited ? null : resident(process.Id), launch.MemoryLimitBytes, Kill);
     }
 
     /// <summary>process が既に終了しているか</summary>
     public bool HasExited => process.HasExited;
 
-    /// <summary>子孫を含む負荷を観測する worker の process ID</summary>
-    internal int ProcessId => process.Id;
+    /// <summary>子孫を含む常駐メモリの、起動からここまでの最大。測れなければ不在</summary>
+    internal long? MeasurePeak() => sampling.MeasurePeak();
 
     /// <summary>worker process の起動</summary>
     /// <param name="launch">テスト実行体の起動条件と結果の置き場</param>
@@ -80,7 +85,7 @@ public sealed partial class WorkerClient : IDisposable
             throw;
         }
 
-        var client = new WorkerClient(process, channel, launch.Host.EvidenceDirectory, launch.Timing);
+        var client = new WorkerClient(process, channel, launch);
         try
         {
             client.Observe();
@@ -145,7 +150,7 @@ public sealed partial class WorkerClient : IDisposable
     {
         string? line = null;
         string? stop = null;
-        var expired = false;
+        Overrun? overrun = null;
         try
         {
             line = await timing.WaitAsync(first, process.Id, seq, timeout, cancellation).ConfigureAwait(false);
@@ -164,10 +169,14 @@ public sealed partial class WorkerClient : IDisposable
         }
         catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
         {
-            (stop, expired) = await StopAsync(error, cancellation.IsCancellationRequested).ConfigureAwait(false);
+            (stop, overrun) = await StopAsync(error, cancellation.IsCancellationRequested).ConfigureAwait(false);
         }
 
         var response = stop is null && line is not null ? Parse(line) : null;
+        if (stop is null && response is null && sampling.Exceeded is { } limit)
+        {
+            (stop, overrun) = Exceeded(limit);
+        }
         if (
             writer is not null
             && await WriteOutcomeAsync(writer, seq, response is not null, line, stop).ConfigureAwait(false) is { } recordFailure
@@ -176,7 +185,7 @@ public sealed partial class WorkerClient : IDisposable
             return new WorkerExchange(null, output.Take()) { EvidenceFailure = recordFailure };
         }
 
-        return new WorkerExchange(response, output.Take(), DeadlineExpired: expired);
+        return new WorkerExchange(response, output.Take(), overrun);
     }
 
     /// <summary>接続を閉じた worker の終了を、短い上限まで待つ</summary>
@@ -199,8 +208,8 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>応答を得られなかった worker の停止</summary>
     /// <param name="error">応答または stdout の待機の失敗</param>
     /// <param name="cancelled">呼び出し側が取り消したか</param>
-    /// <returns>証跡に書く停止の理由と、応答の期限切れの有無</returns>
-    private async Task<(string Reason, bool Expired)> StopAsync(Exception error, bool cancelled)
+    /// <returns>証跡に書く停止の理由と、超えた上限。常駐メモリの上限の見張りが先に止めていれば、期限ではなくその上限</returns>
+    private async Task<(string Reason, Overrun? Overrun)> StopAsync(Exception error, bool cancelled)
     {
         if (!cancelled && error is IOException)
         {
@@ -208,13 +217,17 @@ public sealed partial class WorkerClient : IDisposable
         }
 
         Kill();
-        return (cancelled, error is TimeoutException) switch
+        return (cancelled, sampling.Exceeded, error) switch
         {
-            (true, _) => ("cancelled", false),
-            (_, true) => ("deadline", true),
-            _ => ("broken-pipe", false),
+            (true, _, _) => ("cancelled", null),
+            (_, { } limit, _) => Exceeded(limit),
+            (_, _, TimeoutException) => ("deadline", new Overrun.Deadline()),
+            _ => ("broken-pipe", null),
         };
     }
+
+    /// <summary>常駐メモリの上限の見張りが worker を止めたことの、停止の理由</summary>
+    private static (string Reason, Overrun Overrun) Exceeded(long limitBytes) => ("memory", new Overrun.Memory(limitBytes));
 
     /// <summary>応答一行の解釈。壊れていれば不在</summary>
     private static WorkerResponse? Parse(string line)

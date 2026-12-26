@@ -207,7 +207,7 @@ internal sealed class ReferenceScene : IReferenceWorkspaces, IReferenceBuilds, I
 
     /// <inheritdoc/>
     public Task<NativeTestRun> RunAsync(
-        NativeTestLaunch launch, IReadOnlyList<string> uids, string resultsDirectory, string? publishedDirectory, TimeSpan timeout, CancellationToken cancellation)
+        NativeTestLaunch launch, IReadOnlyList<string> uids, string resultsDirectory, string? publishedDirectory, RunLimits limits, CancellationToken cancellation)
     {
         Runs.Add((built, uids, resultsDirectory, publishedDirectory));
         OnRun(built);

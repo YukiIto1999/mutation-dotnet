@@ -26,14 +26,14 @@ internal static class SolutionTargets
     {
         var path = Path.GetFullPath(solution);
         var directory = Path.GetDirectoryName(path)!;
-        var listed = await ChildProcesses.RunDotnetAsync(["sln", path, "list"], directory, Timeout.InfiniteTimeSpan, cancellation, keep: IsProject).ConfigureAwait(false);
+        var listed = await ChildProcesses.RunDotnetAsync(["sln", path, "list"], directory, RunLimits.None, cancellation, keep: IsProject).ConfigureAwait(false);
         if (Failure(path, "dotnet sln list", listed) is { } unlisted)
         {
             return Result.Failed(unlisted);
         }
 
         string[] restore = ["restore", path, $"-p:Configuration={configuration}", "--nologo", "-v:q"];
-        if (Failure(path, "dotnet restore", await ChildProcesses.RunDotnetAsync(restore, directory, Timeout.InfiniteTimeSpan, cancellation).ConfigureAwait(false)) is { } unrestored)
+        if (Failure(path, "dotnet restore", await ChildProcesses.RunDotnetAsync(restore, directory, RunLimits.None, cancellation).ConfigureAwait(false)) is { } unrestored)
         {
             return Result.Failed(unrestored);
         }

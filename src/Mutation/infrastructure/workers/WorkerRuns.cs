@@ -52,15 +52,16 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return inactiveFailure;
         }
 
+        var profile = inactiveProfile with { HostPeakBytes = MemoryJudgement.Peak(originalProfile.HostPeakBytes, inactiveProfile.HostPeakBytes) };
         if (mode != VerificationMode.Strict || !walk)
         {
-            return Result.Succeeded(inactiveProfile);
+            return Result.Succeeded(profile);
         }
 
-        var observed = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile, cancellation).ConfigureAwait(false);
+        var observed = await BaselineExecution.ObserveWalkAsync(launch, profile, cancellation).ConfigureAwait(false);
         return Result.Succeeded(observed.IsFailed(out var absence, out var basis)
-            ? inactiveProfile with { WalkAbsence = absence.Failure }
-            : inactiveProfile with { Walk = basis });
+            ? profile with { WalkAbsence = absence.Failure }
+            : profile with { Walk = basis });
     }
 
     /// <inheritdoc />
@@ -82,7 +83,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     )
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
-        launch = WithPipes(launch, pipes);
+        launch = WithPipes(launch, pipes) with { MemoryLimitBytes = MemoryJudgement.Limit(baseline.HostPeakBytes) };
         using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard, concurrency) { Walk = baseline.Walk };
         return await orchestrator.ExecuteAsync(plans, control).ConfigureAwait(false);
     }

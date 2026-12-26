@@ -20,9 +20,9 @@ internal static partial class SourceFallback
     /// <param name="Baseline">元の全テストの観測</param>
     /// <param name="Ids">元の名簿の識別子</param>
     /// <param name="Original">元の全テストの観測を native 実行と同じ形にしたもの</param>
-    /// <param name="BudgetMs">変異一件の実行時間予算</param>
+    /// <param name="Allowance">変異一件の実行に許す資源</param>
     private sealed record SwapContext(ReplayReference Engine, IWorkerRuns WorkerRuns, PipelineSession Session, PreparedTarget Target, string Batch,
-        BaselineProfile Baseline, IReadOnlySet<string> Ids, NativeTestRun Original, double BudgetMs);
+        BaselineProfile Baseline, IReadOnlySet<string> Ids, NativeTestRun Original, RunAllowance Allowance);
 
     /// <summary>差し替えに共有する文脈の組み立て</summary>
     /// <param name="engine">基準経路</param>
@@ -41,7 +41,7 @@ internal static partial class SourceFallback
             null, [], null, "", baseline.SuiteMs
         );
         return new SwapContext(engine, workerRuns, session, target, batch, baseline, ids.ToHashSet(StringComparer.Ordinal), original,
-            MutantScheduler.FullSuite(baseline).BudgetMs);
+            new RunAllowance(MutantScheduler.FullSuite(baseline).BudgetMs, MemoryJudgement.Limit(baseline.HostPeakBytes)));
     }
 
     /// <summary>差し替えで判定できる候補の、lane ごとのテスト出力の写しでの並列の判定</summary>
@@ -99,8 +99,8 @@ internal static partial class SourceFallback
     /// </remarks>
     private static async Task<string?> DisplacedAsync(SwapContext context, SwapLane lane)
     {
-        var limitMs = TimeoutJudgement.ControlCeiling(context.BudgetMs);
-        var control = await RunSuiteAsync(context, lane, [], limitMs).ConfigureAwait(false);
+        var limitMs = TimeoutJudgement.ControlCeiling(context.Allowance.BudgetMs);
+        var control = await RunSuiteAsync(context, lane, [], new RunAllowance(limitMs, null)).ConfigureAwait(false);
         return Unmeasured(context, control, limitMs) switch
         {
             null or UnjudgedCause.Interrupted => null,
@@ -113,17 +113,17 @@ internal static partial class SourceFallback
     private static async Task<(MutantVerdict, string, DetectionRow?)> SwapOneAsync(
         SwapContext context, SwapLane lane, Mutant mutant, IReadOnlyList<CompiledAssembly> outputs)
     {
-        var run = await RunSuiteAsync(context, lane, outputs, context.BudgetMs).ConfigureAwait(false);
+        var run = await RunSuiteAsync(context, lane, outputs, context.Allowance).ConfigureAwait(false);
         UnjudgedCause? unmeasured = null;
-        if (run.Completion is NativeTestCompletion.TimedOut)
+        if (run.Completion is NativeTestCompletion.TimedOut or NativeTestCompletion.MemoryExceeded)
         {
-            // 元の内容に戻した同じ lane で対照を測り、測れたら変異を今の機に合わせた予算でもう一度走らせる
-            var limitMs = TimeoutJudgement.ControlCeiling(context.BudgetMs);
-            var control = await RunSuiteAsync(context, lane, [], limitMs).ConfigureAwait(false);
+            // 元の内容に戻した同じ lane で対照を測り、測れたら変異を今の機に合わせた資源でもう一度走らせる
+            var limitMs = TimeoutJudgement.ControlCeiling(context.Allowance.BudgetMs);
+            var control = await RunSuiteAsync(context, lane, [], new RunAllowance(limitMs, null)).ConfigureAwait(false);
             unmeasured = Unmeasured(context, control, limitMs);
             if (unmeasured is null)
             {
-                run = await RunSuiteAsync(context, lane, outputs, TimeoutJudgement.Rebudget(context.BudgetMs, control.ElapsedMs)).ConfigureAwait(false);
+                run = await RunSuiteAsync(context, lane, outputs, context.Allowance.Remeasured(control.ElapsedMs, control.PeakBytes)).ConfigureAwait(false);
             }
         }
 
@@ -135,6 +135,7 @@ internal static partial class SourceFallback
             ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
             ReferenceVerdict.Unjudged when unmeasured is not null => new MutantVerdict.Unjudged(unmeasured),
             ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.TimedOut => new MutantVerdict.TimedOut(),
+            ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.MemoryExceeded exceeded => new MutantVerdict.TimedOut(MemoryJudgement.Describe(exceeded.LimitBytes)),
             ReferenceVerdict.Unjudged when run.Completion is NativeTestCompletion.Cancelled => new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),
             ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
         };
@@ -147,8 +148,8 @@ internal static partial class SourceFallback
     /// <param name="context">差し替えの文脈</param>
     /// <param name="lane">テスト出力の写し</param>
     /// <param name="replaced">差し替える assembly。空なら元の内容のまま走らせる</param>
-    /// <param name="budgetMs">実行の期限</param>
-    private static async Task<NativeTestRun> RunSuiteAsync(SwapContext context, SwapLane lane, IReadOnlyList<CompiledAssembly> replaced, double budgetMs)
+    /// <param name="allowance">実行に許す資源</param>
+    private static async Task<NativeTestRun> RunSuiteAsync(SwapContext context, SwapLane lane, IReadOnlyList<CompiledAssembly> replaced, RunAllowance allowance)
     {
         var target = context.Target;
         var execution = context.Session.Request.Execution;
@@ -156,11 +157,12 @@ internal static partial class SourceFallback
             target.TargetAssemblyName, lane.Results, SwitchAddress: null)
         {
             TestRunner = target.TestRunner, Strict = execution.Mode == VerificationMode.Strict, ExcludedTraits = execution.ExcludedTestTraits,
+            MemoryLimitBytes = allowance.MemoryBytes,
         };
         try
         {
             lane.Put(replaced);
-            return await context.WorkerRuns.RunSuiteAsync(launch, budgetMs, context.Session.Cancellation).ConfigureAwait(false);
+            return await context.WorkerRuns.RunSuiteAsync(launch, allowance.BudgetMs, context.Session.Cancellation).ConfigureAwait(false);
         }
         finally
         {

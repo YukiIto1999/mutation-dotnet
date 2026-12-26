@@ -20,7 +20,7 @@ public sealed class WorkerClientFacts
 
         var exchange = await client.SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMilliseconds(200));
 
-        await Assert.That(exchange.DeadlineExpired).IsTrue();
+        await Assert.That(exchange.Overrun).IsEqualTo(new Overrun.Deadline());
         await Assert.That(fixture.RuntimeLeftovers()).IsEmpty();
     }
 
@@ -52,7 +52,7 @@ public sealed class WorkerClientFacts
         var exchange = await client.SendAsync(Fixture.Init, Patience.Limit);
 
         await Assert.That(exchange.Response).IsNull();
-        await Assert.That(exchange.DeadlineExpired).IsFalse();
+        await Assert.That(exchange.Overrun).IsNull();
         await Assert.That(client.HasExited).IsTrue();
     }
 
@@ -67,7 +67,7 @@ public sealed class WorkerClientFacts
         var exchange = await client.SendAsync(Fixture.Init, TimeSpan.Zero);
         client.Dispose();
 
-        await Assert.That(exchange.DeadlineExpired).IsTrue();
+        await Assert.That(exchange.Overrun).IsEqualTo(new Overrun.Deadline());
         await Assert.That(File.Exists(fixture.ExitMarker)).IsFalse();
     }
 

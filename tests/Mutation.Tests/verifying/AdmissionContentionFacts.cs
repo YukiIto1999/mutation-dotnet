@@ -3,7 +3,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>入場の判定と常駐メモリの最大を、同時に触れる相手がいるときにも正しく保つかの検査</summary>
+/// <summary>入場の判定と host の必要量を、同時に触れる相手がいるときにも正しく保つかの検査</summary>
 public sealed class AdmissionContentionFacts
 {
     /// <summary>取り消し済みで入場を求めると入場せず、枠を数えないので、後の入場が一つ目として認められること</summary>
@@ -11,7 +11,7 @@ public sealed class AdmissionContentionFacts
     [Test]
     public async Task A_cancelled_entrant_is_not_admitted_and_takes_no_slot()
     {
-        using var admission = new MemoryAdmission(() => 1L << 40, _ => null);
+        using var admission = new MemoryAdmission(() => 1L << 40);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
@@ -33,7 +33,7 @@ public sealed class AdmissionContentionFacts
             measuring.Set();
             release.Wait(Patience.Limit);
             return 1L << 40;
-        }, _ => null);
+        });
 
         var first = Task.Run(() => admission.EnterAsync(CancellationToken.None));
         await Assert.That(measuring.Wait(Patience.Limit)).IsTrue();
@@ -45,23 +45,23 @@ public sealed class AdmissionContentionFacts
         await Assert.That(admission.TryEnter()).IsFalse();
     }
 
-    /// <summary>多数の測定が同時に最大を引き上げても、止まらずに全ての値の最大に落ち着くこと</summary>
+    /// <summary>多数の host の実測が同時に必要量を引き上げても、止まらずに全ての値の最大に落ち着くこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Concurrent_raises_settle_on_the_largest_value()
     {
         const int writers = 8;
         const int perWriter = 50_000;
-        var peak = 0L;
+        using var admission = new MemoryAdmission(() => null);
 
         await Task.Run(() => Parallel.For(0, writers, new ParallelOptions { MaxDegreeOfParallelism = writers }, writer =>
         {
             for (var i = 1; i <= perWriter; i++)
             {
-                HostSampling.Raise(ref peak, ((long)i * writers) + writer);
+                admission.Ran(((long)i * writers) + writer);
             }
         })).WaitAsync(Patience.Limit);
 
-        await Assert.That(Interlocked.Read(ref peak)).IsEqualTo(((long)perWriter * writers) + writers - 1);
+        await Assert.That(admission.HostPeakBytes).IsEqualTo(((long)perWriter * writers) + writers - 1);
     }
 }

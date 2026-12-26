@@ -31,19 +31,22 @@ public sealed class NativeCompletionFacts
         await Assert.That(completion.GetType().Name).IsEqualTo(expected);
     }
 
-    /// <summary>取り消し・期限切れ・起動の失敗・記録の欠落は、テストの記録がどうであれ成功にも失敗にもしないこと</summary>
+    /// <summary>取り消し・期限切れ・常駐メモリの超過・起動の失敗・記録の欠落は、テストの記録がどうであれ成功にも失敗にもしないこと</summary>
     [Test]
     public async Task Interrupted_or_unrecorded_runs_are_neither_passes_nor_failures()
     {
         var passing = new TrxReport([new NativeTestResult("t", "T", NativeTestOutcome.Passed, "Passed")], "Completed");
         NativeTestResult[] passed = [.. passing.Results];
 
-        await Assert.That(NativeTestRuns.Completion(Exit(null) with { Cancelled = true, TimedOut = true }, passing, Budget)).IsTypeOf<NativeTestCompletion.Cancelled>();
-        await Assert.That(NativeTestRuns.Completion(Exit(null) with { TimedOut = true }, passing, Budget)).IsEqualTo(new NativeTestCompletion.TimedOut(30));
+        await Assert.That(NativeTestRuns.Completion(Exit(null) with { Cancelled = true, Overrun = new Overrun.Deadline() }, passing, Budget)).IsTypeOf<NativeTestCompletion.Cancelled>();
+        await Assert.That(NativeTestRuns.Completion(Exit(null) with { Overrun = new Overrun.Deadline() }, passing, Budget)).IsEqualTo(new NativeTestCompletion.TimedOut(30));
+        await Assert.That(NativeTestRuns.Completion(Exit(null) with { Overrun = new Overrun.Memory(7) }, passing, Budget)).IsEqualTo(new NativeTestCompletion.MemoryExceeded(7));
         await Assert.That(NativeTestRuns.Completion(Exit(null) with { StartFailure = "no dotnet" }, passing, Budget)).IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert.That(NativeTestRuns.Completion(Exit(0), null, Budget)).IsTypeOf<NativeTestCompletion.Abnormal>();
-        await Assert.That(PlatformTestRuns.Completion(Exit(null) with { TimedOut = true }, true, null, passed, Budget)).IsTypeOf<NativeTestCompletion.Cancelled>();
-        await Assert.That(PlatformTestRuns.Completion(Exit(null) with { TimedOut = true }, false, null, passed, Budget)).IsEqualTo(new NativeTestCompletion.TimedOut(30));
+        await Assert.That(PlatformTestRuns.Completion(Exit(null) with { Overrun = new Overrun.Deadline() }, true, null, passed, Budget)).IsTypeOf<NativeTestCompletion.Cancelled>();
+        await Assert.That(PlatformTestRuns.Completion(Exit(null) with { Overrun = new Overrun.Deadline() }, false, null, passed, Budget)).IsEqualTo(new NativeTestCompletion.TimedOut(30));
+        await Assert.That(PlatformTestRuns.Completion(Exit(null) with { Overrun = new Overrun.Memory(7) }, true, null, passed, Budget)).IsTypeOf<NativeTestCompletion.Cancelled>();
+        await Assert.That(PlatformTestRuns.Completion(Exit(null) with { Overrun = new Overrun.Memory(7) }, false, null, passed, Budget)).IsEqualTo(new NativeTestCompletion.MemoryExceeded(7));
         await Assert.That(PlatformTestRuns.Completion(Exit(null) with { StartFailure = "no dotnet" }, false, null, passed, Budget)).IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert.That(PlatformTestRuns.Completion(Exit(0), false, "server disconnected", passed, Budget)).IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert.That(PlatformTestRuns.Completion(Exit(1), false, null, passed, Budget)).IsTypeOf<NativeTestCompletion.Abnormal>();
@@ -92,12 +95,12 @@ public sealed class NativeCompletionFacts
     {
         var launch = new NativeTestLaunch(NativeRunner.Vstest, "/nonexistent/T.csproj", "/nonexistent/bin/T.dll", "Debug");
 
-        var run = await new NativeTestRuns().RunAsync(launch, ["a"], "/nonexistent/results", null, Budget, CancellationToken.None);
+        var run = await new NativeTestRuns().RunAsync(launch, ["a"], "/nonexistent/results", null, new RunLimits(Budget), CancellationToken.None);
 
         await Assert.That(run.Completion).IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert.That(run.ExitCode).IsNull();
     }
 
     /// <summary>指定の終了コードで終わった子 process</summary>
-    private static ChildExit Exit(int? exitCode) => new(exitCode, false, false, null, "", 1);
+    private static ChildExit Exit(int? exitCode) => new(exitCode, null, false, null, "", 1);
 }

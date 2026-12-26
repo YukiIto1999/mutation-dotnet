@@ -71,7 +71,7 @@ internal sealed class ProjectQuery(string configuration, string itemType, params
         await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            var exit = await ChildProcesses.RunDotnetAsync(arguments, Path.GetDirectoryName(project)!, Timeout.InfiniteTimeSpan, cancellation).ConfigureAwait(false);
+            var exit = await ChildProcesses.RunDotnetAsync(arguments, Path.GetDirectoryName(project)!, RunLimits.None, cancellation).ConfigureAwait(false);
             return exit switch
             {
                 { Cancelled: true } => Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted()),
