@@ -67,6 +67,28 @@ public sealed class ReferenceWorkspacesCopyFacts
         await Assert.That(layout.IgnoredPaths.Contains(Path.Combine(repository.Root, "module", "Secret.cs"))).IsEqualTo(copied);
     }
 
+    /// <summary>利用者が省略を宣言した無視対象だけを、照合に残さないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Ignored_paths_declared_as_omitted_are_not_kept_for_the_check()
+    {
+        using var repository = await Repository.CreateAsync();
+        await File.WriteAllLinesAsync(Path.Combine(repository.Root, ".git", "info", "exclude"), ["notes.txt", "secret.txt"]);
+        await File.WriteAllTextAsync(Path.Combine(repository.Root, "notes.txt"), "x");
+        await File.WriteAllTextAsync(Path.Combine(repository.Root, "secret.txt"), "x");
+        var workspaces = new ReferenceWorkspaces();
+
+        var prepared = workspaces.Prepare([repository.Root], null, [repository.Project], IgnoredOmissions.From(["notes.txt"], repository.Root), repository.Output);
+
+        if (prepared.IsFailed(out var failed, out var layout))
+        {
+            Assert.Fail(failed.Failure.Detail);
+        }
+
+        workspaces.Remove(layout!);
+        await Assert.That(layout!.IgnoredPaths).IsEquivalentTo([Path.Combine(repository.Root, "secret.txt")]);
+    }
+
     /// <summary>root を渡さなければ project を含む作業木の root を使い、作業木で消した追跡中の file は写さないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -152,9 +174,11 @@ public sealed class ReferenceWorkspacesCopyFacts
                 case "absolute-link": File.CreateSymbolicLink(Path.Combine(source, "Alias.cs"), Path.Combine(source, "Real.cs")); break;
                 case "outside-link": File.CreateSymbolicLink(Path.Combine(source, "Alias.cs"), Path.Combine("..", "..", "Outside.cs")); break;
                 case "linked-directory":
-                    Directory.CreateDirectory(Path.Combine(Root, "linked"));
-                    await File.WriteAllTextAsync(Path.Combine(Root, "linked", "Shared.cs"), "class Shared { }");
+                    Directory.CreateDirectory(Path.Combine(Root, "linked", "deep"));
+                    await File.WriteAllTextAsync(Path.Combine(Root, "linked", "deep", "Shared.cs"), "class Shared { }");
                     FixtureGit.Run(Root, "add", "-A");
+                    // 置き換えた link 自身を写す対象に含めず、link を通る追跡中の file だけで拒ませる
+                    await File.WriteAllTextAsync(Path.Combine(Root, ".git", "info", "exclude"), "linked");
                     Directory.Move(Path.Combine(Root, "linked"), Path.Combine(Root, "shared"));
                     Directory.CreateSymbolicLink(Path.Combine(Root, "linked"), "shared");
                     break;

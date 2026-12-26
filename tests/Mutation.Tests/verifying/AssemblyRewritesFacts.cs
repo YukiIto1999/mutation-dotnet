@@ -33,6 +33,7 @@ public sealed class AssemblyRewritesFacts
     [Arguments("Weave", 20, "relative", true)]
     [Arguments("Weave", 20, "message", true)]
     [Arguments("Weave", 20, "items", true)]
+    [Arguments("Weave", 20, "items and a message", true)]
     [Arguments("Weave", 5, "absolute", false)]
     [Arguments("Weave", 20, "other", false)]
     [Arguments("Copy", 20, "absolute", false)]
@@ -105,9 +106,14 @@ public sealed class AssemblyRewritesFacts
         var task = new LoggedTask { Name = name };
         var items = new Parameter { Name = "Assemblies" };
         items.AddChild(new Item { Text = Output });
+        if (node == "items and a message")
+        {
+            task.AddChild(new Message { Text = "Weaving obj/Target.dll" });
+        }
+
         task.AddChild(node switch
         {
-            "items" => items,
+            "items" or "items and a message" => items,
             "absolute" => new Property { Name = "AssemblyFile", Value = Output },
             "relative" => new Property { Name = "AssemblyFile", Value = "obj/Target.dll" },
             "message" => new Message { Text = "Weaving obj/Target.dll" },
