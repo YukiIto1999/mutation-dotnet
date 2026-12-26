@@ -33,4 +33,8 @@ public abstract record UnjudgedCause
     /// <param name="First">最初の判定の状態名</param>
     /// <param name="Second">判定し直した結果の状態名</param>
     public sealed record Unstable(string First, string Second) : UnjudgedCause;
+
+    /// <summary>判定の途中で、走行が前提にした入力の内容が置き換わり、どの内容に対する結果か分からなくなった</summary>
+    /// <param name="Paths">内容が置き換わったか、読めなくなった file の絶対 path</param>
+    public sealed record InputsChanged(IReadOnlyList<string> Paths) : UnjudgedCause;
 }

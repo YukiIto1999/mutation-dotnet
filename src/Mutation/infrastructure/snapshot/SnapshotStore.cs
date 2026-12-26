@@ -36,17 +36,18 @@ public static class SnapshotStore
     /// 入力の閉包の同一性は、判定を確定できなかった変異が残る保存も持つ。止まった走行の続きを、同じ入力に対してだけ許すため
     /// </remarks>
     /// <param name="request">判定と被覆の観測と、再利用の同一性を持つ保存要求</param>
+    /// <param name="begun">同じ走行が記録を始めたときの保存形。渡せば、file の内容の hash をここから引き継ぎ、file を読まない</param>
     /// <returns>書き出す保存形</returns>
-    public static SnapshotDocument Describe(SnapshotSaveRequest request)
+    public static SnapshotDocument Describe(SnapshotSaveRequest request, SnapshotDocument? begun = null)
     {
         var complete = request.Rebuildable && !request.Verdicts.Values.Any(verdict => verdict is MutantVerdict.Unjudged);
         var files = request.Mutants
             .GroupBy(m => m.FilePath, StringComparer.Ordinal)
-            .Where(group => File.Exists(group.Key))
+            .Where(group => begun?.Files.ContainsKey(group.Key) ?? File.Exists(group.Key))
             .ToDictionary(
                 group => group.Key,
                 group => new SnapshotFile(
-                    HashOf(group.Key),
+                    begun?.Files[group.Key].Hash ?? HashOf(group.Key),
                     group.OrderBy(m => m.Id.Value).Select(m => ToSaved(m, request)).ToArray()
                 ),
                 StringComparer.Ordinal
@@ -55,7 +56,7 @@ public static class SnapshotStore
             ? baseline.Tests.Select(t => new SnapshotTest(baseline.Roster.Id(t.Index), t.DisplayName, t.BaselineMs, t.BaselinePassed)).ToArray()
             : [];
         return new SnapshotDocument(
-            HashOf(request.TestAssemblyPath),
+            begun?.TestAssemblyHash ?? HashOf(request.TestAssemblyPath),
             complete ? request.Identity?.Fingerprint : null,
             [.. observed, .. request.AddedTests.Select(t => new SnapshotTest(t.Id ?? t.DisplayName, t.DisplayName, t.BaselineMs, t.BaselinePassed))],
             files,
@@ -66,11 +67,11 @@ public static class SnapshotStore
     }
 
     /// <summary>最終保存の置換と成功後の中断記録の除去</summary>
-    /// <param name="request">最終の判定を持つ保存要求</param>
+    /// <param name="document">最終の判定を持つ保存形</param>
     /// <param name="snapshotPath">対象の保存先</param>
-    internal static void Save(SnapshotSaveRequest request, string snapshotPath)
+    internal static void Save(SnapshotDocument document, string snapshotPath)
     {
-        Write(Describe(request), snapshotPath);
+        Write(document, snapshotPath);
         File.Delete(JournalPathOf(snapshotPath));
     }
 

@@ -36,4 +36,10 @@ public interface IFingerprints
         string selection,
         TargetGraph? checkpointGraph = null
     );
+
+    /// <summary>走行の間に内容が置き換わったかを後で確かめるための、対象の入力の捕捉</summary>
+    /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
+    /// <param name="testAssemblyPath">テスト assembly の絶対 path</param>
+    /// <returns>今の内容を基準にした見張り</returns>
+    IInputWatch Watch(TargetGraph graph, string testAssemblyPath);
 }

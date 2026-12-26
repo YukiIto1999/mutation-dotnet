@@ -41,6 +41,7 @@ internal sealed partial class TargetRun
         session.Clock.StartPhase();
         var discovered = await workerRuns.DiscoverOriginalAsync(discovery, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested) return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
+        if (Replaced(target, InputScope.Deployed) is { } replaced) return Result.Failed<PipelineFailure>(replaced);
         if (discovered.IsFailed(out var notDiscovered, out var roster))
         {
             return Result.Succeeded(Unsettled(session, layout, target, artifact, session.Clock.EndPhase(),
@@ -61,6 +62,11 @@ internal sealed partial class TargetRun
         if (session.Cancellation.IsCancellationRequested || run.Completion is NativeTestCompletion.Cancelled)
         {
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
+        }
+
+        if (Replaced(target, InputScope.Deployed) is { } redeployed)
+        {
+            return Result.Failed<PipelineFailure>(redeployed);
         }
 
         if (ReferenceJudgement.BaselineProblem(run, ids.Keys.ToHashSet(StringComparer.Ordinal)) is { } problem)

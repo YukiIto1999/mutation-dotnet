@@ -135,12 +135,18 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 二つの報告は、走行が全 mutant の判定を確定したかを示す `run` を持つ。
 `state` は、全対象が判定に至り全 mutant の判定が確定していれば `completed`、そうでなければ `interrupted`、`failed`、`unjudged` のいずれかである(この順に優先する)。
 `interrupted` は取り消しを受けた走行、`failed` は取り消し以外の理由(build、対象の特定、生成、基準実行の失敗)で判定に至らなかった対象がある走行、`unjudged` は判定のない mutant が残った走行である。
-`complete` は `completed` のときだけ真で、`unjudged` は判定のない mutant の件数、`unjudgedBy` はその理由別の内訳(`notRun`、`interrupted`、`contendedTimeout`、`runnerFailure`)、`interruptedTargets` は取り消しで止まった対象の名前、`failedTargets` は判定に至る前に失敗した対象の名前(`failureReasons` がそれぞれの失敗の種類と詳細を持つ)、`emptyTargets` は変異が一件も無いまま判定に至った対象である。
+`complete` は `completed` のときだけ真で、`unjudged` は判定のない mutant の件数、`unjudgedBy` はその理由別の内訳(`notRun`、`interrupted`、`contendedTimeout`、`runnerFailure`、`unstable`、`inputsChanged`)、`interruptedTargets` は取り消しで止まった対象の名前、`failedTargets` は判定に至る前に失敗した対象の名前(`failureReasons` がそれぞれの失敗の種類と詳細を持つ)、`emptyTargets` は変異が一件も無いまま判定に至った対象である。
 変異 0 件は合格を意味しないので、`emptyTargets` の項目は build したかどうかの `built` と理由の `reason` を持つ。
 `no-changed-source` と `outside-mutate-scope` は build から外した対象、`no-impact` は `--since` の基点から何も変わっていない対象、`no-mutant-on-changed-lines` は変更行に変異できる箇所が無い対象、`no-mutable-code` は `--mutate`、`--ignore-operators`、`--ignore-methods` を適用した範囲に変異できる箇所が無い対象である。
 判定のない mutant は status が `Pending` で、`statusReason` を持つ。
 `CompileError` の mutant の `statusReason` は、build を失敗させた診断を示す。
 検出にも未検出にも数えないので、mutation score の母数に入らない。
+
+走行の間は、検査している project の build や clean をしない。
+走行は、変異ごとに判定を確定する前に、配備済みのテスト出力の内容を始めたときの内容と照合する。ソースから build する変異では、ソースと参照も照合する。
+置き換わる前に確定した判定は残し、それより後の変異は `Pending` として `unjudgedBy.inputsChanged` に数え、置き換わったファイルの名前を理由に書く。最初の判定より前に置き換わった対象は `InputsChanged` で失敗する。
+変異を生成した後のソースの編集は、一括コンパイルした変異の判定に影響しない。同じ内容での書き直しは置き換わりに数えない。
+ファイルの変更を終えてから `run` をやり直す。
 
 判定方針の第2版（`run.scorePolicyVersion`）では、元の DLL と変異を全て不活性にした DLL で、同じテストが成功することを前提とする。
 基準実行が失敗した対象にはスコアを付けず、終了コードを 1 とする。

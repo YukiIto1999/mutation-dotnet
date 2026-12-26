@@ -19,4 +19,7 @@ public sealed class Fingerprints : IFingerprints
         string selection,
         TargetGraph? checkpointGraph = null
     ) => CompilationFingerprint.Compute(run, invocation, testAssemblyPath, changes, selection, checkpointGraph);
+
+    /// <inheritdoc />
+    public IInputWatch Watch(TargetGraph graph, string testAssemblyPath) => InputWatch.Capture(graph, testAssemblyPath);
 }

@@ -125,7 +125,7 @@ public sealed class SnapshotStoreFacts
         await File.WriteAllTextAsync(fixture.SnapshotPath, written.ToJsonString());
 
         var loaded = SnapshotStore.Load(fixture.SnapshotPath);
-        var inherited = new Snapshots().Inherit(fixture.Query(SnapshotFixture.Identity));
+        var inherited = fixture.Inherit(new Snapshots());
 
         await Assert.That(loaded).IsNotNull();
         await Assert.That(loaded!.ClosureIdentity).IsNull();
@@ -156,7 +156,7 @@ public sealed class SnapshotStoreFacts
 
         await Assert.That(current?.SchemaVersion).IsEqualTo(SnapshotStore.SchemaVersion);
         await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
-        await Assert.That(snapshots.Inherit(fixture.Query(SnapshotFixture.Identity))).IsEmpty();
+        await Assert.That(fixture.Inherit(snapshots)).IsEmpty();
         await Assert.That(snapshots.PriorKillers(fixture.SnapshotPath, fixture.Mutants)).IsEmpty();
         await Assert.That(snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName)).IsNull();
     }

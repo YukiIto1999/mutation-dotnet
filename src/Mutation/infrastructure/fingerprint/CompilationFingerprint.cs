@@ -58,9 +58,9 @@ public static class CompilationFingerprint
 
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
-        var inputs = checkpointGraph is null
+        IEnumerable<string> inputs = checkpointGraph is null
             ? Roslyn.CompilerInputs.Read(arguments, invocation.Arguments, baseDirectory)
-            : CheckpointInputs(checkpointGraph);
+            : checkpointGraph.Inputs.Order(StringComparer.Ordinal);
         var compile = InputClosure.Describe(inputs);
         var tests = InputClosure.TestClosure(testAssemblyPath, run.OwnedDirectory);
         if (compile is null || tests is null)
@@ -74,15 +74,6 @@ public static class CompilationFingerprint
             InputClosure.Sha256Of(string.Join('\n', closure, ChangedRanges(arguments, changes), selection))
         );
     }
-
-    /// <summary>再開時に内容を照合する project graph の入力の昇順列挙</summary>
-    /// <param name="graph">全参照先の compiler 入力を確認できた graph</param>
-    /// <returns>対象とテストと参照先の既知の入力 file の重複のない列</returns>
-    private static IEnumerable<string> CheckpointInputs(TargetGraph graph) =>
-        graph.Upstream.Prepend(graph.Test).Prepend(graph.Target)
-            .SelectMany(project => project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
 
     /// <summary>対象のソースごとの変わった行の範囲の記述。内容が変わっていないソースは含めない</summary>
     private static string ChangedRanges(CSharpCommandLineArguments arguments, ChangedLines? changes) =>

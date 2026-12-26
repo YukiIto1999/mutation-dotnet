@@ -55,6 +55,9 @@ public abstract record PreparedTarget(
     /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。build しなかった対象では不在</summary>
     public string? SubjectBinlog { get; init; }
 
+    /// <summary>この準備の前提にした入力の、内容の置き換わりの見張り</summary>
+    public IInputWatch Inputs { get; init; } = UnwatchedInputs.Instance;
+
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
     /// <param name="cancellation">変異生成を中断する要求</param>

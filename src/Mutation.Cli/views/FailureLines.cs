@@ -1,12 +1,13 @@
 using Mutation.Domain;
 
-
-
 namespace Mutation.Cli;
 
 /// <summary>想定内の失敗から端末へ出す説明への変換</summary>
 public static class FailureLines
 {
+    /// <summary>置き換わった入力の path を一つの説明に並べる件数の上限</summary>
+    private const int MaxListedPaths = 3;
+
     /// <summary>一つの失敗の、人が読む説明への変換</summary>
     /// <param name="failure">実行を中断した想定内の失敗</param>
     /// <returns>端末へ出す説明</returns>
@@ -31,6 +32,8 @@ public static class FailureLines
             PipelineFailure.NoTestsFound noTests => $"{noTests.TestAssembly} からテストが見つからない",
             PipelineFailure.ReportUnreadable unreadable =>
                 $"{unreadable.ReportPath} を変異検査の報告として読めない: {unreadable.Reason}",
+            PipelineFailure.InputsChanged changed =>
+                $"走行の間に入力の内容が置き換わり、結果がどの版のものか決められない: {Listed(changed.Paths)}。入力の変更を終えてから `run` をやり直す",
             PipelineFailure.Interrupted => "取り消しを受けて止まった",
             PipelineFailure.ContinuationUnavailable unavailable => $"走行の再開記録を使用できません: {unavailable.Reason}",
             PipelineFailure.UnjudgedOnChangedLines unjudged => Unjudged(unjudged),
@@ -39,6 +42,15 @@ public static class FailureLines
             PipelineFailure.ReportOfInterruptedRun interruptedRun =>
                 $"{interruptedRun.ReportPath} は取り消しを受けて止まった走行の報告で、変わった行の合否の根拠にならない{Targets(interruptedRun.Targets)}。再開記録があれば同じ引数に `--resume TOKEN` を指定し、なければ `run` をやり直す",
         };
+
+    /// <summary>file の列の、先頭の数件と残りの件数での記述</summary>
+    /// <param name="paths">file の絶対 path</param>
+    /// <returns>一行に収まる列挙</returns>
+    internal static string Listed(IReadOnlyList<string> paths)
+    {
+        var named = string.Join(", ", paths.Take(MaxListedPaths));
+        return paths.Count <= MaxListedPaths ? named : $"{named} ほか {paths.Count - MaxListedPaths} 件";
+    }
 
     /// <summary>変わった行の判定を確定できなかった失敗の説明。未分析の影響範囲があれば、判定がそれを含まないことも添える</summary>
     private static string Unjudged(PipelineFailure.UnjudgedOnChangedLines unjudged)

@@ -52,8 +52,23 @@ internal sealed partial class TargetRun(
             return Result.Succeeded(reused with { Selection = target.Selection, Subject = target.Subject });
         }
 
-        return await MutateAndTestAsync(session, layout, target).ConfigureAwait(false);
+        try
+        {
+            return await MutateAndTestAsync(session, layout, target).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && Replaced(target, InputScope.Everything) is not null)
+        {
+            // 走行の間に消えた入力の失敗で走行の全体を落とさず、この対象の失敗として残りの対象へ進む
+            return Result.Failed<PipelineFailure>(Replaced(target, InputScope.Everything)!);
+        }
     }
+
+    /// <summary>準備の後に、対象の入力の内容が置き換わった失敗。置き換わっていなければ不在</summary>
+    /// <remarks>判定が始まる前の段は、部分的に残せる結果を持たないので、対象の失敗にする</remarks>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="scope">確かめる入力の範囲</param>
+    private static PipelineFailure.InputsChanged? Replaced(PreparedTarget target, InputScope scope) =>
+        target.Inputs.Changed(scope) is { Count: > 0 } paths ? new PipelineFailure.InputsChanged(paths) : null;
 
     /// <summary>保存と生成入力が完全一致したときの、前回結果の再利用。一致しなければ不在</summary>
     private TargetResult? TryRebuild(PipelineSession session, TargetLayout layout, PreparedTarget target)
@@ -85,6 +100,11 @@ internal sealed partial class TargetRun(
         }
 
         var compiled = await target.GenerateAsync(layout.MutatedDirectory, session.Cancellation).ConfigureAwait(false);
+        if (!session.Cancellation.IsCancellationRequested && Replaced(target, InputScope.Everything) is { } regenerated)
+        {
+            return Result.Failed<PipelineFailure>(regenerated);
+        }
+
         if (compiled.IsFailed(out var compileFailure, out var artifact))
         {
             return compileFailure;
@@ -152,6 +172,11 @@ internal sealed partial class TargetRun(
                 session.Cancellation
             )
             .ConfigureAwait(false);
+        if (!session.Cancellation.IsCancellationRequested && Replaced(target, InputScope.Deployed) is { } redeployed)
+        {
+            return Result.Failed<PipelineFailure>(redeployed);
+        }
+
         if (observed.IsFailed(out var baselineFailure, out var baseline))
         {
             if (session.Cancellation.IsCancellationRequested || baselineFailure.Failure is PipelineFailure.Interrupted)

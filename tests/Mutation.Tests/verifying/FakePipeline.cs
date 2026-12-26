@@ -58,6 +58,9 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <summary>配備済みのテスト実行体からの、元の名簿の発見。既定は基準実行の観測の名簿</summary>
     public Func<Result<DiscoveredRoster, PipelineFailure>>? OnDiscover { get; init; }
 
+    /// <summary>全対象の準備が持つ入力の見張り。既定は置き換わらない入力</summary>
+    public IInputWatch Inputs { get; init; } = UnwatchedInputs.Instance;
+
     /// <summary>rollback で無効化された変異の連番</summary>
     public IReadOnlySet<MutantId> CompileErrors { get; init; } = new HashSet<MutantId>();
 
@@ -311,7 +314,7 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
 
     /// <summary>準備に成功した対象一件。再利用の同一性は対象の名前から決まる値</summary>
     private Result<PreparedTarget, PipelineFailure> PreparedOf(TargetProjects request, string name) =>
-        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name) { TestRunner = Deployed, Subject = Subject });
+        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name) { TestRunner = Deployed, Subject = Subject, Inputs = Inputs });
 
     /// <summary>この検査環境の対象一件の変異生成</summary>
     /// <param name="Owner">検査環境</param>

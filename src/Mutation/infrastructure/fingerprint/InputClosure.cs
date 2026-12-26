@@ -123,7 +123,9 @@ internal static class InputClosure
     }
 
     /// <summary>file 内容の SHA-256。読めなければ不在</summary>
-    private static string? HashOf(string path)
+    /// <param name="path">file の path</param>
+    /// <returns>16 進の hash</returns>
+    internal static string? HashOf(string path)
     {
         try
         {

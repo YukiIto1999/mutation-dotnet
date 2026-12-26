@@ -75,6 +75,10 @@ public abstract record PipelineFailure
     /// <param name="Reason">読めなかった理由</param>
     public sealed record ReportUnreadable(string ReportPath, string Reason) : PipelineFailure;
 
+    /// <summary>判定を始める前に、走行が前提にした入力の内容が置き換わった</summary>
+    /// <param name="Paths">内容が置き換わったか、読めなくなった file の絶対 path</param>
+    public sealed record InputsChanged(IReadOnlyList<string> Paths) : PipelineFailure;
+
     /// <summary>取り消しを受けて止まり、この対象は判定に至らなかった</summary>
     public sealed record Interrupted : PipelineFailure;
 

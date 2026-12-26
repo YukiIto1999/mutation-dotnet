@@ -40,6 +40,17 @@ public static class ConsoleSummary
             );
         }
 
+        var replaced = result.Completed
+            .SelectMany(target => target.Verdicts.Values.OfType<MutantVerdict.Unjudged>())
+            .Select(verdict => verdict.Cause).OfType<UnjudgedCause.InputsChanged>().ToList();
+        if (replaced.Count > 0)
+        {
+            builder.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"走行の間に入力の内容が置き換わり、それより後の変異 {replaced.Count} 件を判定していない: {FailureLines.Listed([.. replaced.SelectMany(cause => cause.Paths).Distinct(StringComparer.Ordinal)])}。入力の変更を終えてから `run` をやり直す"
+            );
+        }
+
         if (result.FailedTargets.Any())
         {
             builder.AppendLine(

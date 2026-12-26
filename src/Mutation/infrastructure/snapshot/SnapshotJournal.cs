@@ -21,8 +21,11 @@ internal sealed class SnapshotJournal : IVerdictJournal
     /// <summary>変異の連番から、保存の中での file と順番への対応</summary>
     private readonly Dictionary<MutantId, (string File, int Index)> places;
 
-    /// <summary>追記の書き込み口</summary>
-    private readonly StreamWriter writer;
+    /// <summary>記録を始めたときの保存の全体。ファイルとテスト assembly の内容の hash を、始め直しと最後の保存でも使う</summary>
+    private readonly SnapshotDocument begun;
+
+    /// <summary>追記の書き込み口。始め直しで置き換わる</summary>
+    private StreamWriter writer;
 
     /// <summary>複数の lane からの追記を一行ずつにする排他</summary>
     private readonly object gate = new();
@@ -32,17 +35,9 @@ internal sealed class SnapshotJournal : IVerdictJournal
     public SnapshotJournal(SnapshotSaveRequest checkpoint)
     {
         snapshotPath = checkpoint.SnapshotPath;
-        var journalPath = SnapshotStore.JournalPathOf(snapshotPath);
-        places = Places(checkpoint.Mutants);
-        var begin = new JournalBegin(SnapshotStore.Describe(checkpoint));
-        Directory.CreateDirectory(Path.GetDirectoryName(journalPath)!);
-        var pending = journalPath + ".tmp";
-        File.WriteAllText(pending, JsonSerializer.Serialize(begin, Serializer) + "\n");
-        File.Move(pending, journalPath, overwrite: true);
-        writer = new StreamWriter(
-            new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
-            new UTF8Encoding(false)
-        ) { AutoFlush = true, NewLine = "\n" };
+        begun = SnapshotStore.Describe(checkpoint);
+        places = Places(checkpoint.Mutants, begun);
+        writer = Open(begun);
     }
 
     /// <inheritdoc />
@@ -63,10 +58,20 @@ internal sealed class SnapshotJournal : IVerdictJournal
     }
 
     /// <inheritdoc />
+    public void Restart(SnapshotSaveRequest checkpoint)
+    {
+        lock (gate)
+        {
+            writer.Dispose();
+            writer = Open(SnapshotStore.Describe(checkpoint, begun));
+        }
+    }
+
+    /// <inheritdoc />
     public void Commit(SnapshotSaveRequest final)
     {
         Dispose();
-        SnapshotStore.Save(final, snapshotPath);
+        SnapshotStore.Save(SnapshotStore.Describe(final, begun), snapshotPath);
     }
 
     /// <inheritdoc />
@@ -78,11 +83,27 @@ internal sealed class SnapshotJournal : IVerdictJournal
         }
     }
 
+    /// <summary>一行目に保存の全体を書いた、追記できる記録の用意</summary>
+    /// <param name="document">一行目に書く保存の全体</param>
+    /// <returns>二行目からの書き込み口</returns>
+    private StreamWriter Open(SnapshotDocument document)
+    {
+        var journalPath = SnapshotStore.JournalPathOf(snapshotPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(journalPath)!);
+        var pending = journalPath + ".tmp";
+        File.WriteAllText(pending, JsonSerializer.Serialize(new JournalBegin(document), Serializer) + "\n");
+        File.Move(pending, journalPath, overwrite: true);
+        return new StreamWriter(
+            new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
+            new UTF8Encoding(false)
+        ) { AutoFlush = true, NewLine = "\n" };
+    }
+
     /// <summary>保存形が file ごとに連番順で並べる変異の、file と順番の控え</summary>
-    private static Dictionary<MutantId, (string File, int Index)> Places(IReadOnlyList<Mutant> mutants) =>
+    private static Dictionary<MutantId, (string File, int Index)> Places(IReadOnlyList<Mutant> mutants, SnapshotDocument document) =>
         mutants
             .GroupBy(m => m.FilePath, StringComparer.Ordinal)
-            .Where(group => File.Exists(group.Key))
+            .Where(group => document.Files.ContainsKey(group.Key))
             .SelectMany(group => group.OrderBy(m => m.Id.Value).Select((m, index) => (m.Id, (group.Key, index))))
             .ToDictionary(pair => pair.Id, pair => pair.Item2);
 }

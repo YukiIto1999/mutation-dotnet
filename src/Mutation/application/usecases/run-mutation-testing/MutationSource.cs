@@ -84,6 +84,8 @@ public sealed partial class MutationSource(
             return changeFailure;
         }
 
+        // 同一性の計算より先に捕捉し、計算の間に置き換わった入力も後の照合で見つける
+        var inputs = fingerprints.Watch(value.Graph, value.TestAssembly);
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
         var capturedGraph = execution.CaptureCheckpointInputs ? value.Graph : null;
         var identity = run is null
@@ -104,7 +106,7 @@ public sealed partial class MutationSource(
                 execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
             )
             {
-                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath,
+                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath, Inputs = inputs,
                 ReferencedProjects = [.. value.Graph.Upstream.Select(project => project.ProjectFile), .. value.Graph.UnbuiltProjects],
             }
         );

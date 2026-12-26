@@ -77,14 +77,15 @@ internal sealed partial class TargetRun
     /// <summary>実行し直した標本と継承した判定の照合。継承した判定を採ってよければ真</summary>
     /// <remarks>
     /// 判定を確かめられなかった標本は比べない。一件も比べられなければ継承を裏付けられないので採らない。
-    /// 取り消された走行は未判定を残すので、食い違いが無ければ継承した判定を次の走行へ渡す
+    /// 途中で止まった走行は未判定を残すので、食い違いが無ければ継承した判定を次の走行へ渡す
     /// </remarks>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="judged">標本を含む実行の判定を持つ対象結果</param>
     /// <param name="inherited">継承できた判定</param>
     /// <param name="sample">実行し直した変異</param>
+    /// <param name="stopped">判定が途中で止まったか</param>
     private static bool Accepts(
-        PipelineSession session, TargetResult judged, IReadOnlyDictionary<MutantId, MutantVerdict> inherited, HashSet<MutantId> sample)
+        PipelineSession session, TargetResult judged, IReadOnlyDictionary<MutantId, MutantVerdict> inherited, HashSet<MutantId> sample, bool stopped)
     {
         if (sample.Count == 0)
         {
@@ -102,14 +103,18 @@ internal sealed partial class TargetRun
             }
         }
 
-        var cancelled = session.Cancellation.IsCancellationRequested;
-        if (compared > 0 || !cancelled)
+        if (compared > 0 || !stopped)
         {
             session.Progress(new RunProgress.InheritanceAudited(compared, mismatched));
         }
 
-        return mismatched == 0 && (compared > 0 || cancelled);
+        return mismatched == 0 && (compared > 0 || stopped);
     }
+
+    /// <summary>利用者の取り消しか入力の置き換わりで、判定が途中で止まったか</summary>
+    private static bool Stopped(PipelineSession session, TargetResult judged) =>
+        session.Cancellation.IsCancellationRequested
+        || judged.Verdicts.Values.Any(verdict => verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.InputsChanged });
 
     /// <summary>照合に使う判定の粒度。実行に至らないか、機の負荷で測れなかった判定は比べられないので不在</summary>
     private static VerdictClass? ClassOf(MutantVerdict verdict) => verdict switch
@@ -117,19 +122,22 @@ internal sealed partial class TargetRun
         MutantVerdict.Killed or MutantVerdict.TimedOut => VerdictClass.Detected,
         MutantVerdict.Survived or MutantVerdict.NoCoverage => VerdictClass.Undetected,
         MutantVerdict.CompileError => VerdictClass.Rejected,
-        MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted or UnjudgedCause.ContendedTimeout } => null,
+        MutantVerdict.Unjudged
+        {
+            Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted or UnjudgedCause.ContendedTimeout or UnjudgedCause.InputsChanged
+        } => null,
         _ => VerdictClass.Unsettled,
     };
 
     /// <summary>実行しなかった変異と、確かめ直せなかった標本への、継承した判定の書き入れ</summary>
-    /// <remarks>取り消された走行の標本は未判定のまま残し、照合を終えていないことを報告に残す</remarks>
-    private static TargetResult WithInherited(TargetResult judged, IReadOnlyDictionary<MutantId, MutantVerdict> inherited, bool cancelled)
+    /// <remarks>途中で止まった走行の標本は未判定のまま残し、照合を終えていないことを報告に残す</remarks>
+    private static TargetResult WithInherited(TargetResult judged, IReadOnlyDictionary<MutantId, MutantVerdict> inherited, bool stopped)
     {
         var verdicts = new Dictionary<MutantId, MutantVerdict>(judged.Verdicts);
         var ids = new HashSet<MutantId>();
         foreach (var (id, verdict) in inherited)
         {
-            if (!judged.Verdicts.TryGetValue(id, out var fresh) || (!cancelled && fresh is MutantVerdict.Unjudged))
+            if (!judged.Verdicts.TryGetValue(id, out var fresh) || (!stopped && fresh is MutantVerdict.Unjudged))
             {
                 verdicts[id] = verdict;
                 ids.Add(id);

@@ -327,6 +327,24 @@ build と変異の生成は要求を受けても終えるまで走り、その�
 SIGKILL は受け取れないので、止まった走行の判定は追記の記録(継承の節)だけが残す。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorCancellationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs`、`RunMutationTestingCancellationFacts.cs`、`BaselineExecutionFacts.cs` が固定し、信号を受けた走行全体は `tests/e2e/medium/interruption/verify-interruption.sh` が固定する。
 
+## 入力の置き換わり
+
+走行の間に、同じ作業コピーで別の build や clean が動くと、前半の変異は元の版、後半の変異は別の版で判定され、消えたファイルは起動の失敗として現れる。
+判定が一つの版に対するものであることを保つため、`MutationSource` は build の後に入力の内容を捕捉し(`IFingerprints.Watch`)、`TargetRun` は段ごとに今の内容と照合する。
+範囲は二つある。`InputScope.Deployed` は、テスト assembly とその `deps.json`、`runtimeconfig.json`、`deps.json` が挙げて配備されているファイルである。`InputScope.Everything` は、それに対象とテストと参照先の project の build の入力を加える。
+織り込んだ assembly の実行は配備済みのファイルだけを読むので `Deployed`、変異の生成と、ソースを読み直す単体の build は `Everything` を前提にする。
+走行の間にソースを編集しても、織り込んだ変異の判定は続く。
+
+判定の段では `InputGate.cs` が、判定が確定するたびに照合してから記録へ追記する。
+置き換わりを見つけると段を止め、それより後の判定を採らず、残りの変異を `UnjudgedCause.InputsChanged` の未判定にする。前に確定した判定は、捕捉したときの内容だけから得たので残す。
+判定の前の段(変異の生成、元のテストの実行)で見つけると、残せる結果がないので `PipelineFailure.InputsChanged` で対象を失敗とし、次の対象へ進む。
+ファイルを読み書きできない例外は、入力が置き換わっているときだけその理由に直し、他は隠さない。
+
+照合は、長さと更新日時が捕捉したときと同じファイルを読まない。違うファイルだけ内容の hash を求めるので、同じ内容での書き直しは置き換わりにならない。
+ファイルの監視の通知(`FileSystemWatcher`)は使わない。通知は遅れて届き、溢れると失われるので、判定を採る時点で置き換わっていないことの根拠にならない。
+入力を走行専用の置き場へ写してから判定する形も採らない。テストが配備先の位置から辿るファイルとプロジェクトの配置が変わり、元のテストと同じ実行にならないためである。
+振る舞いは `tests/Mutation.Tests/verifying/InputWatchFacts.cs`、`InputsChangedFacts.cs` と `tests/e2e/medium/interruption/verify-interruption.sh` が固定し、見つけられない置き換わりは [limitations.md](limitations.md) にある。
+
 ## 継承
 
 保存は、継承を求めない走行も含めて、全ての走行が対象ごとに `work/<対象名>/snapshot.json` へ書く。
@@ -381,6 +399,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 判定の確定ごとに、`SnapshotJournal.cs` が保存に並べた `work/<対象名>/snapshot.verdicts.jsonl` へ一行ずつ追記する。
 一行目は、実行の前に分かっている判定(計画だけで決まった判定と継承した判定)を持ち、これから実行する変異を未判定の `Pending` で置いた保存の全体である。
 二行目からは、確定した判定の一件ずつである。
+変異を置いたファイルとテスト assembly の内容の hash は記録を始めたときに求め、始め直し(`IVerdictJournal.Restart`)と最後の保存でも使う。走行の間に置き換わった内容に、前の内容の判定を結び付けないためである。
 一行を書くたびに flush するので、process が殺されても書き終えた行は残る。
 次の実行では `SnapshotStore.Load` が、この記録があればそれを優先して保存を復元する(`SnapshotJournalReplay.cs`)。
 書き終える前に殺された最後の行は捨てる。
@@ -424,7 +443,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 `phases` は build、mutate、compile、baseline、testing、total の段階別時間、`counters` は変異数、テスト数、score、worker の再起動回数、判定別件数、`targets` は対象別の内訳と中断、`mutants` は変異別の所要時間である。
 変異別の記録が持つ実行数、所要時間、隔離の実行だったかは、`tests/Mutation.Tests/verifying/TestingOrchestratorTimingFacts.cs` が固定する。
 `mutation-report.json` と `timings.json` は、走行が全変異の判定を確定したかを `RunStateReport.cs` が組み立てる `run` に書く。
-`state` は `MutationRunResult.State` で、全件が確定していれば `completed`、取り消しで止まっていれば `interrupted`、取り消し以外の失敗で判定に至らなかった対象があれば `failed`、競合で判定できなかった変異か test runner の失敗で判定できなかった変異が残れば `unjudged` である(この順に優先する)。
+`state` は `MutationRunResult.State` で、全件が確定していれば `completed`、取り消しで止まっていれば `interrupted`、取り消し以外の失敗で判定に至らなかった対象があれば `failed`、判定を確定できなかった変異が残れば `unjudged` である(この順に優先する)。
 判定に至らなかった対象は `run.failedTargets`(取り消しで止まった対象は `run.interruptedTargets`)に名前を残し、変異の未判定がなくても `complete` は偽である。
 `run.failureReasons` は対象の名前ごとに、`PipelineFailure` の種類の名前と詳細を `<種類>: <詳細>` で持つ。
 変異を一件も持たない対象は、`TargetResult.Empty` が決める `EmptyReason` の名前とともに `run.emptyTargets` に書き、console 要約は「変異なし」か「build せず」と理由を出す。

@@ -91,6 +91,11 @@ internal sealed class SnapshotFixture : IDisposable
     /// <returns>この環境の対象の継承の入力</returns>
     public InheritanceQuery Query(ReuseIdentity? identity) => new(SnapshotPath, identity, Mutants, TestAssemblyPath, Baseline);
 
+    /// <summary>この環境の保存と追記の記録から、この環境の再利用の同一性で継承できる判定</summary>
+    /// <param name="snapshots">保存の読み書き</param>
+    /// <returns>継承できる判定</returns>
+    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(Snapshots snapshots) => snapshots.Inherit(Query(Identity));
+
     /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
     /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>
     /// <param name="identity">対象の再利用の同一性。不在ならこの環境の対</param>

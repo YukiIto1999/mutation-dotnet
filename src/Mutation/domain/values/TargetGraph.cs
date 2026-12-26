@@ -21,7 +21,14 @@ public sealed record TargetGraph(
     ProjectInputs Test,
     IReadOnlyList<ProjectInputs> Upstream,
     IReadOnlyList<string> UnbuiltProjects
-);
+)
+{
+    /// <summary>対象とテストと参照先の、project file と compiler の入力の絶対 path。重複は除く</summary>
+    public IEnumerable<string> Inputs =>
+        Upstream.Prepend(Test).Prepend(Target)
+            .SelectMany(project => project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile))
+            .Distinct(StringComparer.Ordinal);
+}
 
 /// <summary>binlog から特定した対象一件</summary>
 /// <param name="Sut">対象 project の csc 呼び出し</param>

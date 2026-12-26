@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>判定の記録の開始、追記、確定を記録する port の代役</summary>
 internal sealed partial class FakePipeline
 {
-    /// <summary>判定の記録を始めたときの、実行前に分かっている判定の保存の内容。呼び出しごとに一つ</summary>
+    /// <summary>判定の記録を始めるか始め直したときの、その時点で分かっている判定の保存の内容。呼び出しごとに一つ</summary>
     public List<SnapshotSaveRequest> Begun { get; } = [];
 
     /// <inheritdoc />
@@ -34,6 +34,9 @@ internal sealed partial class FakePipeline
                 owner.Appended.Add((id, verdict));
             }
         }
+
+        /// <inheritdoc />
+        public void Restart(SnapshotSaveRequest checkpoint) => owner.Begun.Add(checkpoint);
 
         /// <inheritdoc />
         public void Commit(SnapshotSaveRequest final) => owner.Saved.Add(final);

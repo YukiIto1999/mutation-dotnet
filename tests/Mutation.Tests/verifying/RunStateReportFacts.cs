@@ -78,6 +78,25 @@ public sealed class RunStateReportFacts
         await Assert.That(timings.GetProperty("counters").GetProperty("score").GetDouble()).IsEqualTo(0.5);
     }
 
+    /// <summary>入力の置き換わりで判定しなかった変異と対象が、置き換わった file を先頭の三件と残りの件数で挙げて報告に残り、走行を完了にしないこと</summary>
+    [Test]
+    public async Task Replaced_inputs_are_named_in_the_mutants_and_the_targets_they_left_unjudged()
+    {
+        string[] paths = ["/a.dll", "/b.dll", "/c.dll", "/d.dll", "/e.dll"];
+        var judged = Target([new MutantVerdict.Killed("Calc.Add"), new MutantVerdict.Unjudged(new UnjudgedCause.InputsChanged(paths[..3]))]);
+
+        var run = Written(WrittenReports.Run(judged)).Report;
+        var failed = Written(new MutationRunResult(
+            [new TargetOutcome.Failed("Later", new PipelineFailure.InputsChanged(paths), 0)], new PhaseTimings(0, 0, 0, 0, 0, 0))).Report.GetProperty("run");
+
+        await AssertRunAsync(run.GetProperty("run"), "unjudged", unjudged: 1, notRun: 0, interrupted: 0, contended: 0);
+        await Assert.That(run.GetProperty("run").GetProperty("unjudgedBy").GetProperty("inputsChanged").GetInt32()).IsEqualTo(1);
+        await Assert.That(run.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants")[1].GetProperty("statusReason").GetString())
+            .IsEqualTo("Unjudged: these inputs were replaced while the run was judging, so the result would not describe the version the run started from: /a.dll, /b.dll, /c.dll");
+        await Assert.That(failed.GetProperty("state").GetString()).IsEqualTo("failed");
+        await Assert.That(failed.GetProperty("failureReasons").GetProperty("Later").GetString()).IsEqualTo("InputsChanged: /a.dll, /b.dll, /c.dll and 2 more");
+    }
+
     /// <summary>取り消しで判定に至らなかった対象の名前が run に残ること</summary>
     [Test]
     public async Task Targets_abandoned_by_the_interruption_are_named_in_the_run_record()
