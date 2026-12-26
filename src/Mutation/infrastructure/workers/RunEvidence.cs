@@ -26,12 +26,9 @@ public static class RunEvidence
     /// </returns>
     public static MutantVerdict Judge(WorkerExchange exchange, bool workerExited, RunExpectation expectation)
     {
-        var settled = VerdictInterpretation.Settle(exchange, workerExited);
-        if (exchange.DeadlineExpired || exchange.Response is not WorkerResponse.RunCompleted completed)
+        if (exchange.Completed is not { } completed)
         {
-            return settled is MutantVerdict.Killed
-                ? Unwitnessed("the worker stopped without reporting which requested test failed")
-                : settled;
+            return VerdictInterpretation.Unobserved(exchange, workerExited);
         }
 
         if (completed.MutatedRoster is { } mutated)
@@ -55,7 +52,7 @@ public static class RunEvidence
             WorkerContract.OutcomeSurvived => Survival(completed, expectation),
             WorkerContract.OutcomeKilled => Detection(completed, expectation),
             WorkerContract.OutcomeHitLimit => Unwitnessed("the probe budget is not a confirmed timeout"),
-            _ => settled,
+            var unknown => Unwitnessed($"the worker reported an unknown run outcome '{unknown}'"),
         };
     }
 

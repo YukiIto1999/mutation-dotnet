@@ -167,6 +167,10 @@ public sealed partial class TestingOrchestrator : IDisposable
     }
 
     /// <summary>応答を得た共有実行の、確定か再判定への回しか、worker の継続可否の決定</summary>
+    /// <remarks>
+    /// 新規 process で確かめ直すのは、テストの観測が判定を裏付けなかった run と、活性の変異の枝へ一度も入らなかった run
+    /// 先行する検査が process 内に残した状態(memo、遅延初期化、static cache)が、観測を欠けさせたか、変異の経路を飛ばした疑いがある
+    /// </remarks>
     private WorkerClient? SettleCompleted(
         WorkerClient client,
         MutantPlan plan,
@@ -178,18 +182,10 @@ public sealed partial class TestingOrchestrator : IDisposable
     )
     {
         var order = plan.Execution.ResidentSlice.TestOrder;
-        if (completed.Outcome == WorkerContract.OutcomeHitLimit)
+        if (settled is MutantVerdict.Unjudged || completed.Reached == false)
         {
             isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-            client.Dispose();
-            tally.CountRestart();
-            return null;
-        }
-
-        if (IsUnreached(completed, settled))
-        {
-            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-            if (settled is not MutantVerdict.Killed)
+            if (settled is MutantVerdict.Survived)
             {
                 return client;
             }
@@ -206,9 +202,4 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>検出行列を求める実行での run の応答からの行</summary>
     private DetectionRow? Row(IReadOnlyList<TestIndex> order, WorkerResponse? response) =>
         detectionMatrix ? DetectionRows.From(order, roster, response) : null;
-
-    /// <summary>活性の変異の枝へ一度も入らずに出た生存か検出かの判定</summary>
-    /// <remarks>先行する検査が process 内に残した状態(memo、遅延初期化、static cache)が変異の経路を飛ばすか、汚れた状態がテストを落とした疑いがあり、新規 process で確かめ直す</remarks>
-    private static bool IsUnreached(WorkerResponse.RunCompleted completed, MutantVerdict settled) =>
-        completed.Reached == false && settled is MutantVerdict.Survived or MutantVerdict.Killed;
 }

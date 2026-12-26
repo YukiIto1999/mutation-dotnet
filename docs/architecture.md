@@ -269,20 +269,22 @@ lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker
 
 無限走行は probe の呼び出し回数の上限で即断する。
 上限は `domain/services/HitLimits.cs` が、実行するテストの baseline の probe 回数の最大値に 200 を掛けて 100,000 を足した値にする。
-上限を超えると、注入クラスが目印付きの例外を投げて worker が `hitlimit` を返し、判定は `TimedOut` になる。
+上限を超えると、注入クラスが目印付きの例外を投げて worker が `hitlimit` を返し、その run を打ち切る。
+上限への到達は時間超過の証拠ではないので判定にはせず、上限を持たない新規 process で、時間の予算まで待って確かめる。
 probe を通らないループと、例外を握り潰す包括的な catch は、実行時間の予算に応答の猶予 5 秒(`RunDeadlines.cs`)を足した期限と worker の終了で捕らえる。
 `HitLimits` の値は `tests/Mutation.Tests/verifying/VerdictVocabularyFacts.cs` が固定する。
 
-判定は `infrastructure/workers/VerdictInterpretation.cs` が決める。
+判定は `infrastructure/workers/RunEvidence.cs` だけが決める。worker が返した結末の値は、要求したテストの完了と失敗の識別子で裏付けられたときだけ判定にする。
+テストの観測を得られなかったやり取りは、`VerdictInterpretation.cs` が期限切れの候補か理由付きの未判定に分ける。
 `Killed` の根拠は、元の対照を通ったテストの識別可能な失敗である。runner の非ゼロ終了だけでは検出にならない。`Survived` の根拠は有効な変異に対する要求テストの完了であり、空の名簿や不足した応答は根拠にしない。
 期限切れや取り消しを除き、worker の途中終了、応答の欠落、明示的な失敗応答、host 初期化失敗は `UnjudgedCause.RunnerFailure` にする。ただし応答を返さず終了した worker は、下の確かめで落とすテストを一件に絞れれば検出にする。
 この未判定は検出にも未検出にも数えず、`Pending` として報告し、`unjudgedBy.runnerFailure` に数える。
 取り消しを受けた後の結果は、どの場合も採らない。
 期限切れで止めた worker は、終了済みでも `Killed` でなく `TimedOut` として扱う(`WorkerExchange.DeadlineExpired`)。
-共有 worker の probe 上限に達しても時間超過とは数えず、新しい process で判定し直す。
+共有 worker の応答が判定を裏付けなかったとき(probe 上限、欠けた完了、未知の結末)と、活性の変異の枝へ入らなかったときは、process に残った状態を疑い、新しい process で判定し直す。
 端末出力から検出テストを推定しない。worker の異常終了は、落とすテストを実行し直して特定する。
 報告では `killedBy` が runner の識別子を持ち、`testFiles` が表示名との対応を持つ。
-`tests/Mutation.Tests/verifying/VerdictInterpretationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs` が固定する。
+`tests/Mutation.Tests/verifying/RunEvidenceFacts.cs`、`VerdictInterpretationFacts.cs`、`TestingOrchestratorStartFailureFacts.cs` が固定する。
 
 期限切れの `TimedOut` は、競合で遅れただけの変異を検出に数えないよう、`TimeoutAdjudication.cs` が確かめ直す。
 期限は基準実行の所要時間から決めた固定の値なので、機が基準より遅ければ無限走行でない変異も超えるためである。

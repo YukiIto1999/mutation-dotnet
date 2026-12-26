@@ -80,7 +80,7 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>到達済みの結末と到達観測の欠落による未判定の区別</summary>
+    /// <summary>到達を観測した結末は共有 worker で確定し、到達観測の欠けた結末は採らずに新規 process で確かめ直すこと</summary>
     /// <param name="outcome">共有 worker の結末</param>
     /// <param name="reachability">到達または未観測の識別子</param>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -95,7 +95,9 @@ public sealed class TestingOrchestratorFacts
         var killed = outcome == WorkerContract.OutcomeKilled;
         var resident = killed ? Killed(AddTest, reached) : Survived(reached);
         var contrary = killed ? Survived(reached: true) : Killed(SubTest, reached: true);
-        MutantVerdict expected = killed ? new MutantVerdict.Killed(AddTest) : new MutantVerdict.Survived();
+        var observed = reached is true;
+        MutantVerdict settled = killed ? new MutantVerdict.Killed(AddTest) : new MutantVerdict.Survived();
+        MutantVerdict confirmed = killed ? new MutantVerdict.Survived() : new MutantVerdict.Killed(SubTest);
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.SharedAnswer(1, resident),
             ScriptedWorkerRun.IsolatedAnswer(1, contrary)
@@ -103,17 +105,10 @@ public sealed class TestingOrchestratorFacts
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1));
 
-        if (reached is true)
-        {
-            await Assert.That(execution.Verdict(1)).IsEqualTo(expected);
-        }
-        else
-        {
-            await Assert.That(execution.Verdict(1)).IsTypeOf<MutantVerdict.Unjudged>();
-        }
-        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
-        await Assert.That(execution.StartedProcesses()).IsEqualTo(1);
-        await Assert.That(execution.Result.Timings.Single().Isolated).IsFalse();
+        await Assert.That(execution.Verdict(1)).IsEqualTo(observed ? settled : confirmed);
+        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(observed ? 0 : 1);
+        await Assert.That(execution.StartedProcesses()).IsEqualTo(observed ? 1 : 2);
+        await Assert.That(execution.Result.Timings.Single().Isolated).IsEqualTo(!observed);
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 

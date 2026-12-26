@@ -110,7 +110,7 @@ README の制約事項に加えて、source から確かめられるものを置
   変異のない対照の所要時間から作り直した予算で再実行し、それも期限を超えた場合に限って、期限切れを検出に数える。
   対照の実行の後に機がさらに遅くなり、再実行だけが期限を超えた場合は、検出と区別できない。
   対照の実行が、変異の予算の 5 倍と 5 分の長い方までに終わらない機では、未判定のまま残る。
-  所在は `Mutation/infrastructure/workers/VerdictInterpretation.cs`、`TimeoutAdjudication.cs`、`CrashAdjudication.cs` と `Mutation/domain/aggregates/run-result/TargetResult.cs` である。
+  所在は `Mutation/infrastructure/workers/RunEvidence.cs`、`VerdictInterpretation.cs`、`TimeoutAdjudication.cs`、`CrashAdjudication.cs` と `Mutation/domain/aggregates/run-result/TargetResult.cs` である。
 - `--exclude-static` が外す変異は、static 初期化でしか実行されない変異より広い。
   構文上 static の文脈にある変異は、通常の被覆テストがあっても外す。
   所在は `Mutation/domain/services/MutantScheduler.cs` の `Plan` である。

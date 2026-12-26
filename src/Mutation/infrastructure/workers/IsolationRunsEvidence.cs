@@ -11,9 +11,8 @@ public sealed partial class IsolationRuns
         {
             null => null,
             { InitFailure: { } initFailure } => initFailure,
-            { Exchange: { DeadlineExpired: false, Response: WorkerResponse.RunCompleted completed } } =>
-                RunEvidence.ControlFailure(completed, requested),
-            _ when VerdictInterpretation.Settle(attempt.Exchange, attempt.WorkerExited)
+            { Exchange.Completed: { } completed } => RunEvidence.ControlFailure(completed, requested),
+            _ when VerdictInterpretation.Unobserved(attempt.Exchange, attempt.WorkerExited)
                 is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } => failure,
             _ => null,
         };

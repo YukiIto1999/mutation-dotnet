@@ -1,5 +1,3 @@
-
-
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
@@ -7,49 +5,14 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>worker とのやり取りの結末解釈の検査</summary>
+/// <summary>テストの観測を得られなかったやり取りの解釈の検査</summary>
 public sealed class VerdictInterpretationFacts
 {
-    /// <summary>killed の応答が検出テスト名付きの Killed になること</summary>
-    [Test]
-    public async Task Killed_outcome_carries_killer_test()
-    {
-        var exchange = new WorkerExchange(
-            new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "CalcTests.Add", 1, 10),
-            []
-        );
-        var verdict = VerdictInterpretation.Settle(exchange, workerExited: false);
-        await Assert.That(verdict is MutantVerdict.Killed { KillerTest: "CalcTests.Add" }).IsTrue();
-    }
-
-    /// <summary>端末出力だけに現れた失敗テストの帰属の拒否</summary>
-    [Test]
-    public async Task Test_output_cannot_supply_a_missing_failure_identity()
-    {
-        var exchange = new WorkerExchange(
-            new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, null, 1, 10),
-            ["  failed CalcTests.Above (12ms)"]
-        );
-        var verdict = VerdictInterpretation.Settle(exchange, workerExited: false);
-        await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
-    }
-
-    /// <summary>probe 上限だけでは時間超過の検出にしないこと</summary>
-    [Test]
-    public async Task Probe_exhaustion_is_not_evidence_of_a_deadline()
-    {
-        var exchange = new WorkerExchange(
-            new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 10),
-            []
-        );
-        await Assert.That(VerdictInterpretation.Settle(exchange, workerExited: false) is MutantVerdict.Unjudged).IsTrue();
-    }
-
     /// <summary>テスト結果を返さず終了した process の未判定</summary>
     [Test]
     public async Task Worker_exit_without_an_assertion_is_not_a_kill()
     {
-        var verdict = VerdictInterpretation.Settle(new WorkerExchange(null, []), workerExited: true);
+        var verdict = VerdictInterpretation.Unobserved(new WorkerExchange(null, []), workerExited: true);
         await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
@@ -57,7 +20,7 @@ public sealed class VerdictInterpretationFacts
     [Test]
     public async Task Missing_response_with_live_worker_is_an_unjudged_runner_failure()
     {
-        var verdict = VerdictInterpretation.Settle(new WorkerExchange(null, []), workerExited: false);
+        var verdict = VerdictInterpretation.Unobserved(new WorkerExchange(null, []), workerExited: false);
         await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
@@ -65,7 +28,7 @@ public sealed class VerdictInterpretationFacts
     [Test]
     public async Task Expired_deadline_is_timed_out_even_when_the_killed_worker_has_exited()
     {
-        var verdict = VerdictInterpretation.Settle(new WorkerExchange(null, [], DeadlineExpired: true), workerExited: true);
+        var verdict = VerdictInterpretation.Unobserved(new WorkerExchange(null, [], DeadlineExpired: true), workerExited: true);
         await Assert.That(verdict is MutantVerdict.TimedOut).IsTrue();
     }
 
@@ -74,7 +37,7 @@ public sealed class VerdictInterpretationFacts
     public async Task Failed_response_is_an_unjudged_runner_failure_carrying_the_reason()
     {
         var exchange = new WorkerExchange(new WorkerResponse.Failed("adapter error"), []);
-        var verdict = VerdictInterpretation.Settle(exchange, workerExited: false);
+        var verdict = VerdictInterpretation.Unobserved(exchange, workerExited: false);
         await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure { Detail: var detail } } && detail.Contains("adapter error", StringComparison.Ordinal)).IsTrue();
     }
 
@@ -83,14 +46,14 @@ public sealed class VerdictInterpretationFacts
     public async Task Failed_response_stays_a_runner_failure_when_the_worker_has_exited()
     {
         var exchange = new WorkerExchange(new WorkerResponse.Failed("adapter error"), []);
-        await Assert.That(VerdictInterpretation.Settle(exchange, workerExited: true) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
+        await Assert.That(VerdictInterpretation.Unobserved(exchange, workerExited: true) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
     /// <summary>run への応答として想定外の種類が返ったら、検出に数えず runner の失敗になること</summary>
     [Test]
     public async Task Unexpected_response_kind_is_an_unjudged_runner_failure()
     {
-        var verdict = VerdictInterpretation.Settle(new WorkerExchange(new WorkerResponse.Opened(), []), workerExited: false);
+        var verdict = VerdictInterpretation.Unobserved(new WorkerExchange(new WorkerResponse.Opened(), []), workerExited: false);
         await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
     }
 
@@ -107,22 +70,5 @@ public sealed class VerdictInterpretationFacts
         await Assert.That(unexpected.Detail).Contains("Done");
         await Assert.That(expired.Detail).Contains("deadline");
         await Assert.That(exited.Detail).Contains("exited");
-    }
-
-    /// <summary>worker が約束した生存の値が Survived になること</summary>
-    [Test]
-    public async Task Survived_outcome_becomes_survived()
-    {
-        var exchange = new WorkerExchange(new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 10), []);
-        await Assert.That(VerdictInterpretation.Settle(exchange, workerExited: false) is MutantVerdict.Survived).IsTrue();
-    }
-
-    /// <summary>未知の結末の値を、生存と見なさず、値を示す runner の失敗の未判定にすること</summary>
-    [Test]
-    public async Task Unknown_outcome_is_an_unjudged_runner_failure_not_a_survival()
-    {
-        var exchange = new WorkerExchange(new WorkerResponse.RunCompleted("surviveed", null, 1, 10), []);
-        var verdict = VerdictInterpretation.Settle(exchange, workerExited: false);
-        await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure { Detail: var detail } } && detail.Contains("surviveed", StringComparison.Ordinal)).IsTrue();
     }
 }

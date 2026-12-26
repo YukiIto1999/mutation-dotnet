@@ -114,6 +114,38 @@ public sealed class RunEvidenceFacts
             .IsTrue();
     }
 
+    /// <summary>端末に失敗らしい出力があっても 識別子の無い検出は未判定のままであること</summary>
+    [Test]
+    public async Task Terminal_output_cannot_supply_a_missing_failure_identity()
+    {
+        var exchange = new WorkerExchange(
+            Completed(WorkerContract.OutcomeKilled, failed: [], completed: ["a", "b"]), ["  failed a (12ms)"]);
+
+        await Assert.That(RunEvidence.Judge(exchange, workerExited: false, Expect()) is MutantVerdict.Unjudged).IsTrue();
+    }
+
+    /// <summary>worker が約束していない結末の値は、全テストの完了が揃っていても 値を示す未判定になること</summary>
+    [Test]
+    public async Task An_unknown_outcome_is_unjudged_and_named()
+    {
+        var verdict = Judge(Completed("surviveed", failed: [], completed: ["a", "b"]), Expect());
+
+        await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure { Detail: var detail } }
+            && detail.Contains("surviveed", StringComparison.Ordinal)).IsTrue();
+    }
+
+    /// <summary>変異で名簿が空になれば、失敗がなくても生存の証拠にならないこと</summary>
+    [Test]
+    public async Task A_mutant_that_empties_the_roster_has_no_witness_for_survival()
+    {
+        var completed = Completed(WorkerContract.OutcomeSurvived, [], []) with { MutatedRoster = [] };
+
+        var verdict = Judge(completed, Expect());
+
+        var detail = verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+        await Assert.That(detail).Contains("no test was requested");
+    }
+
     /// <summary>期限を超えた run は 応答にかかわらず期限切れになること</summary>
     [Test]
     public async Task An_expired_deadline_is_a_timeout()

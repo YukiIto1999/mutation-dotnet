@@ -8,6 +8,10 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="DeadlineExpired">応答の期限が尽きて worker を止めたか。取り消しで止めた場合は偽</param>
 public sealed record WorkerExchange(WorkerResponse? Response, IReadOnlyList<string> Output, bool DeadlineExpired = false)
 {
+    /// <summary>テストの観測を伴って終わり、期限内に証跡まで保存できた run の応答。それ以外は不在</summary>
+    internal WorkerResponse.RunCompleted? Completed =>
+        this is { DeadlineExpired: false, EvidenceFailure: null, Response: WorkerResponse.RunCompleted completed } ? completed : null;
+
     /// <summary>要求された証跡を保存できなかった理由</summary>
     internal string? EvidenceFailure { get; init; }
 

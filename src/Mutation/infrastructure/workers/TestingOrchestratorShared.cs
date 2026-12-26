@@ -34,13 +34,8 @@ public sealed partial class TestingOrchestrator
             return null;
         }
 
-        var settled = VerdictInterpretation.Settle(exchange, client.HasExited);
-        if (exchange.Response is WorkerResponse.RunCompleted observed && !IsUnreached(observed, settled) && observed.Outcome != WorkerContract.OutcomeHitLimit)
-        {
-            settled = RunEvidence.Judge(exchange, client.HasExited, new RunExpectation(request.TestIds, detectionMatrix, false));
-        }
-
-        if (exchange.Response is not WorkerResponse.RunCompleted completed)
+        var settled = RunEvidence.Judge(exchange, client.HasExited, new RunExpectation(request.TestIds, detectionMatrix, false));
+        if (exchange.Completed is not { } completed)
         {
             client.Dispose();
             tally.CountRestart();
