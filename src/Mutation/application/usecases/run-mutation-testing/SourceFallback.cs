@@ -45,8 +45,7 @@ internal static partial class SourceFallback
 
         var total = Stopwatch.StartNew();
         var batch = $"source/{Guid.NewGuid():N}";
-        Mutant[] candidates = artifact.CompileErrorIds.Count == 0 ? [.. artifact.SourceOnly]
-            : [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
+        Mutant[] candidates = [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
         var emit = Path.Combine(session.Layout.WorkDirectory, "emit", Guid.NewGuid().ToString("N"));
         try
         {
@@ -102,14 +101,14 @@ internal static partial class SourceFallback
     private static string Relative(PipelineSession session, string path) =>
         Path.GetRelativePath(session.Layout.ReportsDirectory, path).Replace(Path.DirectorySeparatorChar, '/');
 
-    /// <summary>対象外でない鍵付きの候補があれば、それらが共有する元の build の遅延の持ち主</summary>
+    /// <summary>対象外でない鍵付きの候補が共有する元の build の遅延の持ち主。該当する候補が無ければ元の build を開かない</summary>
     /// <param name="engine">基準経路。使えなければ不在</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
     /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>候補群か、基準経路なし・候補なしで不在</returns>
+    /// <returns>候補群か、基準経路なしで不在</returns>
     private static SourceCohort? Share(ReplayReference? engine, PipelineSession session, PreparedTarget target, IEnumerable<Mutant> candidates, string batch, IReadOnlyList<TestCaseInfo> observed)
     {
         if (engine is null)
@@ -128,10 +127,6 @@ internal static partial class SourceFallback
             positions.Add(mutant.Id, members.Count);
             var (report, intermediates) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
             members.Add(new CohortMember(key, mutant.FilePath, mutant.OperatorName, report, intermediates));
-        }
-        if (members.Count == 0)
-        {
-            return null;
         }
 
         var (output, diagnostics) = Placement(session, batch, "baseline");

@@ -30,13 +30,17 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Ignored());
     }
 
-    /// <summary>strict が継承した判定の一部を実行し直して一致を確かめ、残りを継承し、前回の検出テストは読まないこと</summary>
+    /// <summary>strict が継承した判定の一割を切り上げた件数だけ実行し直して一致を確かめ、残りを継承し、前回の検出テストは読まないこと</summary>
+    /// <param name="inherited">継承できた判定の件数</param>
+    /// <param name="sampled">実行し直す件数</param>
     [Test]
-    public async Task Strict_reruns_a_sample_of_inherited_verdicts_and_keeps_the_rest_when_it_agrees()
+    [Arguments(10, 1)]
+    [Arguments(15, 2)]
+    public async Task Strict_reruns_a_sample_of_inherited_verdicts_and_keeps_the_rest_when_it_agrees(int inherited, int sampled)
     {
         var pipeline = new FakePipeline("Target")
         {
-            Mutants = [.. Enumerable.Range(0, 10).Select(FakePipeline.MutantOf)],
+            Mutants = [.. Enumerable.Range(0, inherited).Select(FakePipeline.MutantOf)],
             OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Killed("earlier")),
         };
         var progress = new List<RunProgress>();
@@ -44,10 +48,10 @@ public sealed partial class VerifyMutantsFacts
         var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(BaselineRequest(pipeline, Strict, progress.Add));
 
         await Assert.That(pipeline.PriorKillersRead).IsEqualTo(0);
-        await Assert.That(pipeline.Executed.Single().Count).IsEqualTo(1);
-        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(9);
-        await Assert.That(progress.OfType<RunProgress.InheritanceAudited>().Single()).IsEqualTo(new RunProgress.InheritanceAudited(1, 0));
-        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Killed { KillerTest: "earlier" })).IsEqualTo(9);
+        await Assert.That(pipeline.Executed.Single().Count).IsEqualTo(sampled);
+        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(inherited - sampled);
+        await Assert.That(progress.OfType<RunProgress.InheritanceAudited>().Single()).IsEqualTo(new RunProgress.InheritanceAudited(sampled, 0));
+        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Killed { KillerTest: "earlier" })).IsEqualTo(inherited - sampled);
     }
 
     /// <summary>strict で実行し直した判定が継承した判定と食い違えば、継承をやめて残りの変異も実行すること</summary>
@@ -68,7 +72,7 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts.Values.All(verdict => verdict is MutantVerdict.Killed { KillerTest: FakePipeline.TestName })).IsTrue();
     }
 
-    /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になり、判定し直しは全名簿を逆の順に並べた新規 process で行うこと</summary>
+    /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になり、判定し直しは全名簿を逆の順に並べた新規 process で行い、件数を通知すること</summary>
     [Test]
     public async Task A_verdict_that_flips_on_the_reversed_recheck_becomes_unstable()
     {
@@ -90,8 +94,11 @@ public sealed partial class VerifyMutantsFacts
             },
         };
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { Recheck = true }));
+        var progress = new List<RunProgress>();
 
+        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { Recheck = true }) with { Progress = progress.Add });
+
+        await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>().Single()).IsEqualTo(new RunProgress.VerdictsRechecked(2, 1));
         await Assert.That(result.Verdicts[mutants[0].Id]).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Unstable("Survived", "Killed")));
         await Assert.That(result.Verdicts[mutants[1].Id]).IsEqualTo(new MutantVerdict.Killed("second"));
         var first = pipeline.Executed[0][0].Execution.IsolatedSlice.TestOrder.Select(test => test.Value).ToArray();

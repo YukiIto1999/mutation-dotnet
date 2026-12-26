@@ -62,6 +62,7 @@ public sealed class SwapLanesFacts : IDisposable
     [Arguments(".mutation-0badc0de.lock.bak", ".mutation-0badc0de-0")]
     [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0de-backup")]
     [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0de-")]
+    [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0de-0x")]
     [Arguments(".mutation-0badc0de.lock", ".mutation-0badc0df-0")]
     [Arguments(".mutation-0badc0de.lock", ".other")]
     public async Task Files_written_by_others_are_kept(string record, string named)

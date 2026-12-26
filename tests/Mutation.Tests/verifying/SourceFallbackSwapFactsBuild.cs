@@ -13,8 +13,17 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>変わる assembly の全ては書けなかったことにする理由。書けたことにするなら不在</summary>
         public string? Incomplete { get; set; }
 
+        /// <summary>"reject" の変異を検査器が拒む診断</summary>
+        public const string Rejection = "CS0019";
+
+        /// <summary>"accepted" の変異で、変わる assembly の全ては書けなかった理由</summary>
+        public const string Unwritten = "csc の後の task が対象の中間 assembly を受け取る";
+
         /// <summary>build を求められた回数</summary>
         public int Built { get; private set; }
+
+        /// <summary>検査器に渡された、受け入れた変異の assembly を書く directory。検査器にかけていなければ不在</summary>
+        public string? EmitDirectory { get; private set; }
 
         public Task<ReferenceFailure?> RebuildAsync(TargetProjects projects, string evidenceDirectory, string control, TimeSpan timeout, CancellationToken cancellation)
         {
@@ -32,15 +41,19 @@ public sealed partial class SourceFallbackSwapFacts
         public Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
             ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation)
         {
+            EmitDirectory = emitDirectory;
             var branches = mutants.Select(mutant =>
             {
                 probed();
-                if (Incomplete is not null)
-                {
-                    return new ProbeOutcome.Accepted(Incomplete);
-                }
-
                 var (assembly, symbols) = emitted[mutant.Id.Value - 1];
+                if (Incomplete is not null || assembly == "accepted")
+                {
+                    return new ProbeOutcome.Accepted(Incomplete ?? Unwritten);
+                }
+                if (assembly == "reject")
+                {
+                    return new ProbeOutcome.Rejected(Rejection);
+                }
                 var directory = Directory.CreateDirectory(Path.Combine(emitDirectory, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
                 var outputs = new List<CompiledAssembly> { Write(directory, "Target", assembly, symbols, "Target.dll") };
                 if (stage.Consumer is { } consumer)

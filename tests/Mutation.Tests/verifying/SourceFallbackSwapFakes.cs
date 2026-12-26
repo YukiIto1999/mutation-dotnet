@@ -75,6 +75,12 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>テストが自分の出力 directory の file を足し、書き換え、消したことにするか</summary>
         public bool Litters { get; set; }
 
+        /// <summary>実行ごとの、起動情報が strict を指定したか</summary>
+        public List<bool> Strict { get; } = [];
+
+        /// <summary>実行を記録した後に呼ぶ処理</summary>
+        public Action OnRun { get; set; } = () => { };
+
         private readonly HashSet<string> visited = new(StringComparer.Ordinal);
 
         public WorkerHost Host { get; } = new("dotnet", "worker.dll");
@@ -92,7 +98,10 @@ public sealed partial class SourceFallbackSwapFacts
                 control = visited.Add(lane) ? First(lane) : Control;
                 Seen.Add((assembly, File.Exists(pdb) ? File.ReadAllText(pdb) : ""));
                 Lanes.Add(string.Join('\n', files));
+                Strict.Add(launch.Strict);
             }
+
+            OnRun();
 
             if (Litters)
             {
@@ -154,7 +163,7 @@ public sealed partial class SourceFallbackSwapFacts
 
         public string WriteResult(string outputDirectory, ReferenceResult result) => throw new NotSupportedException();
 
-        public string WriteProbe(string outputDirectory, Mutant mutant, string detail) => throw new NotSupportedException();
+        public string WriteProbe(string outputDirectory, Mutant mutant, string detail) => Path.Combine(outputDirectory, "probe.json");
 
         public string WriteSwap(string outputDirectory, Mutant mutant, IReadOnlyList<CompiledAssembly> assemblies, NativeTestRun run, ReferenceVerdict verdict) =>
             Path.Combine(outputDirectory, "result.json");

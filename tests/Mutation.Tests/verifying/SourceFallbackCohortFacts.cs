@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Mutation.Application;
 using Mutation.Domain;
 using TUnit.Assertions.Enums;
@@ -9,7 +10,7 @@ namespace Mutation.Tests;
 /// <summary>差し替えに回らない単体ソース候補が、共有した元の build と元のテストを基準に一件ずつ判定されることの検査</summary>
 public sealed class SourceFallbackCohortFacts
 {
-    /// <summary>候補群は作業領域と元の build と元のテストを一度だけ用意し、変異ごとに build とテストの結末から判定すること</summary>
+    /// <summary>候補群は作業領域と元の build と元のテストを一度だけ用意し、変異ごとに build とテストの結末から判定し、実行したテストの件数を記すこと</summary>
     [Test]
     public async Task Members_share_one_original_build_and_are_judged_one_by_one()
     {
@@ -27,6 +28,41 @@ public sealed class SourceFallbackCohortFacts
         await Assert.That(scene.Builds.Select(build => build.Built)).IsEquivalentTo([ReferenceScene.Original, "k1", "k2", "k3"], CollectionOrdering.Matching);
         await Assert.That(scene.Runs.Select(run => run.Built)).IsEquivalentTo([ReferenceScene.Original, "k1", "k2"], CollectionOrdering.Matching);
         await Assert.That(scene.Removed).IsEqualTo(1);
+        await Assert.That(result.MutantTimings.Select(timing => (timing.MutantId.Value, timing.ExecutedTests, timing.Isolated)))
+            .IsEquivalentTo([(1, 1, true), (2, 1, true), (3, 0, true), (4, 0, true)]);
+    }
+
+    /// <summary>共有の元の build の根拠は、変異ごとの根拠と同じ単体検査の置き場の下の baseline に置くこと</summary>
+    [Test]
+    public async Task The_shared_original_build_keeps_its_evidence_beside_the_members()
+    {
+        var scene = new ReferenceScene();
+        scene.Candidates = [scene.Candidate("k1")];
+
+        await JudgeAll(scene, Member(1, "k1"));
+
+        var batch = Regex.Match(scene.Builds[0].Evidence.Replace('\\', '/'), "/(source/[0-9a-f]{32})/baseline/", RegexOptions.None, TimeSpan.FromSeconds(1));
+        await Assert.That(batch.Success).IsTrue();
+        await Assert.That(scene.Builds[1].Evidence.Replace('\\', '/')).Contains($"/{batch.Groups[1].Value}/1/");
+    }
+
+    /// <summary>static 初期化文脈の変異は、static の除外を指定した走行でだけ build せずに判定から外すこと</summary>
+    /// <param name="excludeStatic">走行が static 初期化文脈の変異を除くか</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_static_mutant_is_ignored_only_when_the_run_excludes_static(bool excludeStatic)
+    {
+        var scene = new ReferenceScene();
+        scene.Candidates = [scene.Candidate("k1"), scene.Candidate("k2")];
+        var artifact = new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = [Member(1, "k1") with { InStaticContext = true }, Member(2, "k2")] };
+
+        var result = await JudgeAsync(scene, new ExecutionSettings(1, false, excludeStatic, false), Roster(1), artifact, CancellationToken.None);
+
+        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(excludeStatic ? new MutantVerdict.Ignored() : new MutantVerdict.Survived());
+        await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Survived());
+        string[] built = excludeStatic ? [ReferenceScene.Original, "k2"] : [ReferenceScene.Original, "k1", "k2"];
+        await Assert.That(scene.Builds.Select(build => build.Built)).IsEquivalentTo(built, CollectionOrdering.Matching);
     }
 
     /// <summary>rollback で無効化した変異と、変異 assembly に織り込めない変異の両方を単体で判定し、残りの変異は判定し直さないこと</summary>

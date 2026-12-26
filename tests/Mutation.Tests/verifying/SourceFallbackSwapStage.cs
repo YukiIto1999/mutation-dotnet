@@ -49,8 +49,14 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>strict の同時検査数</summary>
         public int Lanes { get; init; } = 1;
 
-        /// <summary>元の全テストの観測で、唯一のテストが成功したか</summary>
+        /// <summary>元の全テストの観測で、名簿の唯一のテストが成功したか。失敗なら、成功した別のテストも並べて観測する</summary>
         public bool OriginalPasses { get; init; } = true;
+
+        /// <summary>走行の判定の厳密さ</summary>
+        public VerificationMode Mode { get; init; } = VerificationMode.Strict;
+
+        /// <summary>走行の取り消し</summary>
+        public CancellationTokenSource Cancellation { get; } = new();
 
         /// <summary>build と検査器の代役</summary>
         public ProbingBuilds Builds { get; }
@@ -70,10 +76,12 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>全変異を単体ソースの候補とした対象の単体検査</summary>
         public Task<TargetResult> CompleteAsync()
         {
-            var tests = new[] { new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, OriginalPasses, TestId) };
-            var baseline = new BaselineProfile(tests, new TestRoster([TestId], [(long)BatchMs]),
+            TestCaseInfo[] tests = OriginalPasses
+                ? [new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, true, TestId)]
+                : [new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, false, TestId), new TestCaseInfo(new TestIndex(1), "Calc.Sub", BatchMs, true, "test-1")];
+            var baseline = new BaselineProfile(tests, new TestRoster([.. tests.Select(test => test.Id!)], [.. tests.Select(_ => (long)BatchMs)]),
                 new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), BatchMs);
-            var execution = new ExecutionSettings(1, false, false, false) { StrictConcurrency = Lanes };
+            var execution = new ExecutionSettings(1, false, false, false, Mode) { StrictConcurrency = Lanes };
             var projects = new TargetProjects(Path.Combine(root, "Target.csproj"), Path.Combine(root, "Tests.csproj"), "Debug");
             var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, Path.Combine(root, "out"), false);
             var session = new PipelineSession(request, new RunLayout(Path.Combine(root, "out"), request.Selection), new WorkerHost("dotnet", "worker.dll"),
@@ -87,7 +95,7 @@ public sealed partial class SourceFallbackSwapFacts
                     {
                         Progress.Enqueue(progress);
                     }
-                }, new PhaseClock(), CancellationToken.None);
+                }, new PhaseClock(), Cancellation.Token);
             var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
             {
                 Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),
@@ -99,7 +107,11 @@ public sealed partial class SourceFallbackSwapFacts
             return SourceFallback.CompleteAsync(engine, Runs, session, target, fast, artifact, baseline);
         }
 
-        public void Dispose() => Directory.Delete(root, recursive: true);
+        public void Dispose()
+        {
+            Cancellation.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     /// <summary>生成を使わない準備済みの対象</summary>

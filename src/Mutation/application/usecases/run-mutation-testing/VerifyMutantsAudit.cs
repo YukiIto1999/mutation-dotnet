@@ -23,11 +23,6 @@ public sealed partial class VerifyMutants
             .Where(pair => pair.Value is MutantVerdict.Killed or MutantVerdict.Survived or MutantVerdict.TimedOut)
             .Select(pair => pair.Key)
             .ToArray();
-        if (executed.Length == 0)
-        {
-            return [];
-        }
-
         Random.Shared.Shuffle(executed);
         return [.. executed.Take(Math.Max(1, (int)Math.Ceiling(executed.Length * AuditFraction)))];
     }

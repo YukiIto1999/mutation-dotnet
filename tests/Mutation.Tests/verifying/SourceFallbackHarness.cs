@@ -50,11 +50,22 @@ internal static class SourceFallbackHarness
     /// <param name="cancellation">走行の取り消し</param>
     /// <returns>単体検査を合流した対象結果</returns>
     public static Task<TargetResult> JudgeAsync(
-        ReferenceScene scene, bool matrix, TestCaseInfo[] observed, MutatedArtifact artifact, CancellationToken cancellation)
+        ReferenceScene scene, bool matrix, TestCaseInfo[] observed, MutatedArtifact artifact, CancellationToken cancellation) =>
+        JudgeAsync(scene, new ExecutionSettings(1, false, false, matrix), observed, artifact, cancellation);
+
+    /// <summary>実行と判定の制御を指定した、生成の成果が単体ソースの候補とする変異の単体検査</summary>
+    /// <param name="scene">基準経路の代役</param>
+    /// <param name="execution">走行の実行と判定の制御</param>
+    /// <param name="observed">worker が観測した元の名簿</param>
+    /// <param name="artifact">rollback した変異と、織り込めない変異を持つ生成の成果</param>
+    /// <param name="cancellation">走行の取り消し</param>
+    /// <returns>単体検査を合流した対象結果</returns>
+    public static Task<TargetResult> JudgeAsync(
+        ReferenceScene scene, ExecutionSettings execution, TestCaseInfo[] observed, MutatedArtifact artifact, CancellationToken cancellation)
     {
         var projects = scene.Projects;
         var output = Path.Combine(scene.Root, "out");
-        var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), new ExecutionSettings(1, false, false, matrix), output, false);
+        var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, output, false);
         var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, new PhaseClock(),
             cancellation);
         var fast = new TargetResult("Target", [], new Dictionary<MutantId, MutantVerdict>(), observed, TargetTimings.None, [], 0,
