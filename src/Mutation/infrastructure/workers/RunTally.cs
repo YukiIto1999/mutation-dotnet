@@ -17,8 +17,8 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
     private readonly ConcurrentDictionary<MutantId, MutantTiming> timings = [];
     /// <summary>判定に至らず別の実行に引き継いだ変異の、それまでに費やした時間とテストの数</summary>
     private readonly ConcurrentDictionary<MutantId, (double ElapsedMs, int ExecutedTests)> carried = [];
-    /// <summary>進行を通知する間隔</summary>
-    private readonly int reportEvery = Math.Max(1, total / 20);
+    /// <summary>確定した件数を伝える間引き</summary>
+    private readonly ProgressCadence cadence = new(total, TimeProvider.System);
     /// <summary>確定した件数</summary>
     private int completed;
     /// <summary>worker を作り直した回数</summary>
@@ -54,7 +54,7 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
         }
 
         var done = Interlocked.Increment(ref completed);
-        if (done % reportEvery == 0 || done == total)
+        if (cadence.Due(done))
         {
             progress(new RunProgress.VerdictProgress(done, total));
         }

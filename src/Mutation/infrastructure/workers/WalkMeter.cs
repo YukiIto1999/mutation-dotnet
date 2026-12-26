@@ -12,8 +12,8 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="progress">進行を伝える通知先</param>
 internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
 {
-    /// <summary>通知する進みの刻み。百分率</summary>
-    private const int Step = 5;
+    /// <summary>進みの百分率を伝える間引き</summary>
+    private readonly ProgressCadence cadence = new(100, TimeProvider.System);
 
     /// <summary>進みの更新の排他</summary>
     private readonly Lock gate = new();
@@ -23,9 +23,6 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
 
     /// <summary>全ての worker の仕事の見積もりの和</summary>
     private double total;
-
-    /// <summary>最後に通知した進み</summary>
-    private int reported;
 
     /// <summary>一つの worker がたどる計画の仕事の追加。全ての worker の分を、たどり始める前に加える</summary>
     /// <param name="plans">その worker が受け持つ計画</param>
@@ -53,17 +50,16 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
         return (at, ran) => Advance(walker, at == cost.Length ? before[at] : Math.Min(before[at] + (cost[at] * ran), before[at + 1]));
     }
 
-    /// <summary>一つの worker の進みの更新。刻みを越えたら通知する</summary>
+    /// <summary>一つの worker の進みの更新と、間引いた通知</summary>
     private void Advance(int walker, double finished)
     {
         lock (gate)
         {
             done[walker] = Math.Max(done[walker], finished);
             var percent = total > 0 ? (int)(done.Sum() / total * 100) : 0;
-            if (percent - reported >= Step)
+            if (cadence.Due(percent))
             {
-                reported = percent - (percent % Step);
-                progress(new RunProgress.WalkAdvanced(reported));
+                progress(new RunProgress.WalkAdvanced(percent));
             }
         }
     }
