@@ -96,7 +96,7 @@ public sealed partial class MutationSource
     )
     {
         var changes = resolved;
-        if (changes is null && selection.SinceRef is { Length: > 0 })
+        if (changes is null)
         {
             var resolution = generateMutants.ResolveChanges(selection, target.ProjectPath);
             if (resolution.IsFailed(out var changeFailure, out var later))

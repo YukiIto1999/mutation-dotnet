@@ -93,6 +93,25 @@ public sealed class StrykerReportFacts
         await Assert.That(mutants[0].GetProperty("matrixComplete").GetBoolean()).IsFalse();
     }
 
+    /// <summary>suite を束ねた対象だけが、行の失敗に別 suite が証明した検出テストを足し、engine を per-suite と書くこと</summary>
+    /// <param name="merged">suite を束ねた対象か</param>
+    /// <param name="killers">killedBy に書くテストのコンマ区切り</param>
+    /// <param name="engine">engine に書く判定経路</param>
+    [Test]
+    [Arguments(false, "Calc.Sub", "schemata")]
+    [Arguments(true, "Calc.Sub,Calc.Add", "per-suite")]
+    public async Task Only_a_merged_target_keeps_the_witness_beside_the_failing_tests(bool merged, string killers, string engine)
+    {
+        var mutants = await WriteAsync(
+            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Killed("Calc.Add") },
+            new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [1], failed: [1], notRun: []) },
+            shape: merged ? target => target with { Suites = [target] } : null
+        );
+
+        await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo(killers);
+        await Assert.That(mutants[0].GetProperty("engine").GetString()).IsEqualTo(engine);
+    }
+
     /// <summary>検出行列の行がない変異が最初の検出テストだけを書き行列の欄を書かないこと</summary>
     [Test]
     public async Task Mutants_without_a_row_keep_the_first_failure_report()
@@ -176,18 +195,20 @@ public sealed class StrykerReportFacts
     /// <param name="verdicts">変異の連番から確定結果への対応</param>
     /// <param name="detections">変異の連番から検出行列の行への対応</param>
     /// <param name="read">報告から読む配列。不在なら変異の列</param>
+    /// <param name="shape">書き出す前の対象の結果の変え方。不在ならそのまま</param>
     /// <returns>書き出した報告から読んだ配列</returns>
     private static async Task<JsonElement[]> WriteAsync(
         Dictionary<MutantId, MutantVerdict> verdicts,
         Dictionary<MutantId, DetectionRow> detections,
-        Func<JsonElement, JsonElement>? read = null
+        Func<JsonElement, JsonElement>? read = null,
+        Func<TargetResult, TargetResult>? shape = null
     )
     {
         var mutants = verdicts
             .Keys.Select(id => new Mutant(id, "BinaryOperatorMutator", "/repo/src/A.cs", new SourceSpan(1, 1, 1, 5), "a + b", "a - b", false))
             .ToArray();
         var target = new TargetResult("T", mutants, verdicts, Tests, TargetTimings.None, [], 0, detections);
-        var result = new MutationRunResult([new TargetOutcome.Completed(target)], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        var result = new MutationRunResult([new TargetOutcome.Completed(shape?.Invoke(target) ?? target)], new PhaseTimings(0, 0, 0, 0, 0, 0));
         var path = Path.Combine(Path.GetTempPath(), $"mutation-report-{Guid.NewGuid():N}.json");
         try
         {

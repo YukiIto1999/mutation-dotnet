@@ -67,6 +67,58 @@ public sealed class RunMutationTestingCheckpointFacts
         await Assert.That(failure).IsEqualTo(expected);
     }
 
+    /// <summary>対象の指定の矛盾か準備の失敗で走れない走行は、全対象の失敗を報告に書くが、再開した試行だけは前の試行の報告を残すこと</summary>
+    /// <param name="conflict">対象の指定の矛盾で走れないか。偽なら準備の失敗</param>
+    /// <param name="checkpoint">再開記録の状態。none、fresh、resume のどれか</param>
+    [Test]
+    [Arguments(true, "none")]
+    [Arguments(true, "fresh")]
+    [Arguments(true, "resume")]
+    [Arguments(false, "none")]
+    [Arguments(false, "fresh")]
+    [Arguments(false, "resume")]
+    public async Task A_run_that_cannot_start_reports_unless_it_resumes(bool conflict, string checkpoint)
+    {
+        var fake = new FakePipeline("A");
+        var request = fake.Request() with
+        {
+            Checkpoint = checkpoint == "none" ? null : new Checkpoint { IsResume = checkpoint == "resume" },
+            Targets = conflict ? [.. fake.TargetRequests(), .. fake.TargetRequests()] : fake.TargetRequests(),
+        };
+        Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> failed =
+            Result.Failed<PipelineFailure>(new PipelineFailure.BuildFailed("error CS0001"));
+        var source = conflict ? (IMutantSource)fake : new Preparation(failed);
+
+        var result = await new RunMutationTesting(source, new VerifyMutants(fake, fake), fake, fake, fake).ExecuteAsync(request, _ => { });
+
+        await Assert.That(result.IsFailed(out _, out _)).IsTrue();
+        await Assert.That(fake.Written.Count).IsEqualTo(checkpoint == "resume" ? 0 : 1);
+    }
+
+    /// <summary>
+    /// 再開記録を持つ走行は、準備に入力の指紋を求め、今回専用の置き場の指定を無視して記録の置き場を使い、
+    /// 記録の無い走行は、指紋を求めず今回専用の置き場を使うこと
+    /// </summary>
+    /// <param name="withCheckpoint">再開記録を持つか</param>
+    /// <param name="work">対象間で共有する build の中間物の置き場</param>
+    /// <param name="mutated">対象の変異 assembly の置き場</param>
+    [Test]
+    [Arguments(true, "/checkpoint/work", "/checkpoint/attempt/mutated/A")]
+    [Arguments(false, "/scratch/work", "/scratch/mutated/A")]
+    public async Task A_checkpoint_takes_the_place_of_the_scratch_directory(bool withCheckpoint, string work, string mutated)
+    {
+        var fake = new FakePipeline("A");
+        var request = fake.Request() with { Checkpoint = withCheckpoint ? new Checkpoint() : null, ScratchDirectory = "/scratch" };
+
+        var result = await fake.Workflow.ExecuteAsync(request, _ => { });
+
+        await Assert.That(result.IsFailed(out _, out _)).IsFalse();
+        var (execution, _, layout) = fake.Prepared.Single();
+        await Assert.That(execution.CaptureCheckpointInputs).IsEqualTo(withCheckpoint);
+        await Assert.That(layout.WorkDirectory).IsEqualTo(work);
+        await Assert.That(fake.Launches[0].MutatedDirectory).IsEqualTo(mutated);
+    }
+
     /// <summary>確定に失敗した場合だけの失敗</summary>
     /// <param name="outcome">走行の結末の名前</param>
     /// <param name="unfinished">確定の失敗</param>
@@ -80,7 +132,7 @@ public sealed class RunMutationTestingCheckpointFacts
         public string Token => "0123456789abcdef";
 
         /// <inheritdoc/>
-        public bool IsResume => false;
+        public bool IsResume { get; init; }
 
         /// <inheritdoc/>
         public string WorkDirectory => "/checkpoint/work";
@@ -121,17 +173,20 @@ public sealed class RunMutationTestingCheckpointFacts
     }
 
     /// <summary>決めた準備の結果を返す変異一式の提供</summary>
-    /// <param name="prepared">入力と同じ順の対象ごとの準備の結果</param>
-    private sealed class Preparation(params Result<PreparedTarget, PipelineFailure>[] prepared) : IMutantSource
+    /// <param name="outcome">全対象の準備の結果</param>
+    private sealed class Preparation(Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> outcome) : IMutantSource
     {
+        /// <summary>対象ごとの準備の結果を決めた提供</summary>
+        /// <param name="prepared">入力と同じ順の対象ごとの準備の結果</param>
+        public Preparation(params Result<PreparedTarget, PipelineFailure>[] prepared)
+            : this(Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(prepared))
+        {
+        }
+
         /// <inheritdoc/>
         public Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
-            IReadOnlyList<TargetProjects> targets, RunLayout layout, ExecutionSettings execution, WorkerHost host, CancellationToken cancellation = default)
-        {
-            Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> succeeded =
-                Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(prepared);
-            return Task.FromResult(succeeded);
-        }
+            IReadOnlyList<TargetProjects> targets, RunLayout layout, ExecutionSettings execution, WorkerHost host, CancellationToken cancellation = default) =>
+            Task.FromResult(outcome);
     }
 
     /// <summary>入力指紋を持つか持たない、生成に進まない準備済みの対象</summary>

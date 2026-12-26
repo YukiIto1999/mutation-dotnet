@@ -21,9 +21,6 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>既定の基準実行の観測。変異の一覧が決まってから組み立てる</summary>
     private BaselineProfile? baseline;
 
-    /// <summary>host を読まれた回数</summary>
-    private int hostReads;
-
     /// <summary>対象 project の名前を決めた検査環境</summary>
     /// <param name="names">対象 project の名前の列</param>
     public FakePipeline(params string[] names) => this.names = names;
@@ -36,6 +33,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <summary>単体ソースの候補を判定する基準経路。既定は無い</summary>
     public ReplayReference? Engine { get; init; }
+
+    /// <summary>schemata を組めなかった理由。不在なら組めた生成</summary>
+    public string? SchemataFailure { get; init; }
+
+    /// <summary>全対象の準備が持つ対象の compile。不在なら compile が分からない対象</summary>
+    public CscInvocation? Subject { get; init; }
 
     /// <summary>変異 assembly を作らない対象の、配備済みのテスト実行体の種類。不在なら変異 assembly を作る</summary>
     public NativeRunner? Deployed { get; init; }
@@ -71,27 +74,27 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>前回の検出テストを求められた回数</summary>
     public int PriorKillersRead { get; private set; }
 
-    /// <summary>基準実行が受けた worker 数。呼び出しごとに一つ</summary>
-    public List<int> ObservedConcurrency { get; } = [];
+    /// <summary>基準実行が受けた worker 数と、被覆を直列に辿るかの指定。呼び出しごとに一つ</summary>
+    public List<(int Concurrency, bool Walk)> Observations { get; } = [];
 
     /// <summary>被覆を推定で使い、保存を読める review の、一本の lane で再検証なしの制御</summary>
     public static ExecutionSettings Review { get; } = new(1, false, false, false, VerificationMode.Review);
 
-    /// <summary>準備が受けた実行の制御と worker の host。呼び出しごとに一つ</summary>
-    public List<(ExecutionSettings Execution, WorkerHost Host)> Prepared { get; } = [];
+    /// <summary>準備が受けた実行の制御と worker の host と置き場。呼び出しごとに一つ</summary>
+    public List<(ExecutionSettings Execution, WorkerHost Host, RunLayout Layout)> Prepared { get; } = [];
 
     /// <summary>基準実行と変異の実行が受けた起動情報。呼び出しごとに一つ</summary>
     public List<WorkerLaunchPlan> Launches { get; } = [];
 
     /// <summary>この環境が worker を起動する host。読むたびに別の値を返すので、走行が一度だけ読んで使い回すかを見分けられる</summary>
-    public WorkerHost Host => new("/host/dotnet", $"/worker-{++hostReads}/Mutation.Worker.dll");
+    public WorkerHost Host => new("/host/dotnet", $"/worker-{++HostReads}/Mutation.Worker.dll");
 
     /// <inheritdoc />
     public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
         Task.FromResult(OnDiscover is { } behavior ? behavior() : Result.Succeeded(new DiscoveredRoster(Baseline.Roster.Ids, 0)));
 
     /// <summary>host を読まれた回数</summary>
-    public int HostReads => hostReads;
+    public int HostReads { get; private set; }
 
     /// <summary>変異を生成した対象の名前</summary>
     public List<string> Generated { get; } = [];
@@ -99,14 +102,17 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>前回の保存との照合を求められた対象の名前</summary>
     public List<string> Consulted { get; } = [];
 
+    /// <summary>前回の保存との照合が受けた変異 assembly の path。呼び出しごとに一つ</summary>
+    public List<string> RebuildPaths { get; } = [];
+
     /// <summary>基準実行を求められた対象の名前</summary>
     public List<string> Observed { get; } = [];
 
     /// <summary>変異の実行を求められた計画の呼び出しごとの列</summary>
     public List<IReadOnlyList<MutantPlan>> Executed { get; } = [];
 
-    /// <summary>判定の継承を求められた回数</summary>
-    public int Inherited { get; private set; }
+    /// <summary>判定の継承が受けた再利用の同一性。呼び出しごとに一つ</summary>
+    public List<ReuseIdentity?> Inherited { get; } = [];
 
     /// <summary>対象の指定の列</summary>
     /// <returns>対象 project の名前ごとの指定</returns>
@@ -178,7 +184,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         CancellationToken cancellation = default
     )
     {
-        Prepared.Add((execution, host));
+        Prepared.Add((execution, host, layout));
         var prepared = targets.Zip(names).Select(pair => PreparedOf(pair.First, pair.Second)).ToList();
         Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> succeeded =
             Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(prepared);
@@ -196,7 +202,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     {
         Launches.Add(launch);
         Observed.Add(launch.TargetAssemblyName);
-        ObservedConcurrency.Add(concurrency);
+        Observations.Add((concurrency, walk));
         Result<BaselineProfile, PipelineFailure> observed = OnObserve is { } behavior
             ? behavior(launch.TargetAssemblyName)
             : Result.Succeeded(Baseline);
@@ -233,6 +239,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     )
     {
         Consulted.Add(targetName);
+        RebuildPaths.Add(mutatedAssemblyPath);
         return OnRebuild(targetName);
     }
 
@@ -246,7 +253,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         TestRoster roster
     )
     {
-        Inherited++;
+        Inherited.Add(identity);
         return OnInherit is { } behavior ? behavior(mutants) : new Dictionary<MutantId, MutantVerdict>();
     }
 
@@ -257,8 +264,15 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         return OnPriorKillers is { } behavior ? behavior(mutants) : new Dictionary<MutantId, string>();
     }
 
+    /// <summary>判定の記録を始めたときの、実行前に分かっている判定の保存の内容。呼び出しごとに一つ</summary>
+    public List<SnapshotSaveRequest> Begun { get; } = [];
+
     /// <inheritdoc />
-    public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SilentJournal();
+    public IVerdictJournal Begin(SnapshotSaveRequest checkpoint)
+    {
+        Begun.Add(checkpoint);
+        return new SilentJournal();
+    }
 
     /// <summary>追記を使わない最終保存の要求</summary>
     public List<SnapshotSaveRequest> Saved { get; } = [];
@@ -266,10 +280,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <inheritdoc />
     public void Save(SnapshotSaveRequest final) => Saved.Add(final);
 
+    /// <summary>書き出しを求められた確定結果と、報告内の相対 path の基準と、報告の置き場。呼び出しごとに一つ</summary>
+    public List<(MutationRunResult Result, string ProjectRoot, string ReportsDirectory)> Written { get; } = [];
+
     /// <inheritdoc />
-    public void Write(MutationRunResult result, string projectRoot, string reportsDirectory)
-    {
-    }
+    public void Write(MutationRunResult result, string projectRoot, string reportsDirectory) =>
+        Written.Add((result, projectRoot, reportsDirectory));
 
     /// <summary>計画した全変異を検出した実行の結果</summary>
     /// <param name="plans">実行する変異計画の列</param>
@@ -286,7 +302,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <summary>準備に成功した対象一件。再利用の同一性は対象の名前から決まる値</summary>
     private Result<PreparedTarget, PipelineFailure> PreparedOf(TargetProjects request, string name) =>
-        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name) { TestRunner = Deployed });
+        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name) { TestRunner = Deployed, Subject = Subject });
 
     /// <summary>この検査環境の対象一件の変異生成</summary>
     /// <param name="Owner">検査環境</param>
@@ -307,27 +323,8 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
             Owner.Generated.Add(TargetAssemblyName);
             var assembly = Owner.Deployed is null ? new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address") : null;
             return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
-                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, assembly, 0, 0) { SourceOnly = Owner.SourceOnly }
+                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, assembly, 0, 0) { SourceOnly = Owner.SourceOnly, SchemataFailure = Owner.SchemataFailure }
             ));
-        }
-    }
-
-    /// <summary>追記を受け流し 保存もしない判定の記録</summary>
-    private sealed class SilentJournal : IVerdictJournal
-    {
-        /// <inheritdoc />
-        public void Append(MutantId id, MutantVerdict verdict)
-        {
-        }
-
-        /// <inheritdoc />
-        public void Commit(SnapshotSaveRequest final)
-        {
-        }
-
-        /// <inheritdoc />
-        public void Dispose()
-        {
         }
     }
 }
