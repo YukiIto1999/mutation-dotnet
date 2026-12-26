@@ -63,7 +63,7 @@ public static class Snippet
         );
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
         var rewritten = SchemataRewriter.Rewrite(tree.GetRoot(), numbered, new HashSet<int>());
-        if (trackStatic) rewritten = StaticContextRewriter.Rewrite(rewritten);
+        if (trackStatic) rewritten = StaticContextRewriter.Rewrite(rewritten, model);
 
         var mutatedTree = tree.WithRootAndOptions(rewritten, tree.Options);
         var name = NewName();

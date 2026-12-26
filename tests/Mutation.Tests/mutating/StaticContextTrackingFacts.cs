@@ -24,6 +24,8 @@ public sealed class StaticContextTrackingFacts
     [Arguments("static readonly int[,] Field = { { Read(1) }, { 2 } };")]
     [Arguments("static readonly int[][] Field = { new[] { Read(1) }, new int[2] };")]
     [Arguments("static readonly Numbers Field = { Read(1), 2 };")]
+    [Arguments("static readonly Numbers? Field = { Read(1) };")]
+    [Arguments("static readonly Grid Field = { { Read(1) }, { 2 } };")]
     [Arguments("static readonly System.Collections.Generic.List<int> Field = new() { Read(1) };")]
     [Arguments("static readonly System.Collections.Immutable.ImmutableArray<int> Field = [Read(1)];")]
     [Arguments("static readonly (int First, string? Second) Field = (Read(1), null);")]
@@ -47,6 +49,7 @@ public sealed class StaticContextTrackingFacts
         var observed = Observe($$"""
             extern alias runtime;
             using Numbers = int[];
+            using Grid = int[,];
             using static Reader;
             #nullable enable
             public static class Reader
@@ -166,19 +169,35 @@ public sealed class StaticContextTrackingFacts
     [Arguments("int Field = int.Parse(\"1\");")]
     public async Task Constant_and_instance_initializers_are_left_alone(string declaration)
     {
-        var root = await CSharpSyntaxTree.ParseText($"class Sample {{ {declaration} }}").GetRootAsync();
+        var (tree, model) = Snippet.Parse($"class Sample {{ {declaration} }}");
+        var root = await tree.GetRootAsync();
 
-        await Assert.That(ReferenceEquals(StaticContextRewriter.Rewrite(root), root)).IsTrue();
+        await Assert.That(ReferenceEquals(StaticContextRewriter.Rewrite(root, model), root)).IsTrue();
+    }
+
+    /// <summary>別名の型で宣言した空の配列は、計装の後も宣言ごとに別の object であること</summary>
+    [Test]
+    public async Task Empty_arrays_of_an_aliased_type_stay_separate_objects()
+    {
+        var (assembly, _) = Snippet.EmitWithSchemata("""
+            using Numbers = int[];
+            public static class Pair { public static readonly Numbers First = {}, Second = {}; }
+            """, trackStatic: true);
+        object? Value(string name) => assembly.GetType("Pair")!.GetField(name)!.GetValue(null);
+
+        await Assert.That(ReferenceEquals(Value("First"), Value("Second"))).IsFalse();
     }
 
     /// <summary>計装した Sample の初期化の間と、その後の Reader.Read の呼び出しの、通常と static の到達の数</summary>
     private static ((int Regular, int Static) During, (int Regular, int Static) After) Observe(string source)
     {
         var tree = CSharpSyntaxTree.ParseText(source);
-        var compilation = CSharpCompilation.Create($"Tracked{Guid.NewGuid():N}",
-            [tree.WithRootAndOptions(StaticContextRewriter.Rewrite(tree.GetRoot()), tree.Options), CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1, "Sample"))],
+        var switches = CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1, "Sample"));
+        var original = CSharpCompilation.Create($"Tracked{Guid.NewGuid():N}",
+            [tree, switches],
             Snippet.References.Select(reference => reference.WithAliases(["global", "runtime"])),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+        var compilation = original.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(StaticContextRewriter.Rewrite(tree.GetRoot(), original.GetSemanticModel(tree)), tree.Options));
         return Snippet.Inspect(compilation, assembly =>
         {
             var control = assembly.GetType("MutationInjected.MutantSwitch")!;

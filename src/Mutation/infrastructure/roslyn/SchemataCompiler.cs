@@ -142,7 +142,7 @@ public static class SchemataCompiler
             {
                 var root = tree.GetRoot();
                 var rewritten = collected.NumberedByTree.TryGetValue(tree, out var candidates) ? SchemataRewriter.Rewrite(root, candidates, disabled) : root;
-                if (!target.AggregateCoverageOnly) rewritten = StaticContextRewriter.Rewrite(rewritten);
+                if (!target.AggregateCoverageOnly) rewritten = StaticContextRewriter.Rewrite(rewritten, target.OriginalCompilation.GetSemanticModel(tree));
                 return ReferenceEquals(root, rewritten) ? tree : tree.WithRootAndOptions(rewritten, tree.Options);
             })
             .ToArray();
