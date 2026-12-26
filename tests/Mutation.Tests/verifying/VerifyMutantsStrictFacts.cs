@@ -100,6 +100,23 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(recheck.IsolatedSlice.TestOrder.Select(test => test.Value).ToArray()).IsEquivalentTo(first.Reverse().ToArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
+    /// <summary>実行で検出か未検出と決まった変異が無ければ、判定し直しを起動しないこと</summary>
+    [Test]
+    public async Task A_recheck_without_settled_verdicts_runs_nothing()
+    {
+        var pipeline = new FakePipeline("Target")
+        {
+            Mutants = [FakePipeline.MutantOf(0)],
+            OnExecute = plans => FakePipeline.Verdicts(plans, _ => new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("worker"))),
+        };
+        var progress = new List<RunProgress>();
+
+        await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { Recheck = true }) with { Progress = progress.Add });
+
+        await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
+        await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>()).IsEmpty();
+    }
+
     /// <summary>strict の基準実行が全テストに成功していなければ 何も実行せず 有効な変異を理由付きの未判定にすること</summary>
     [Test]
     public async Task Strict_leaves_mutants_unjudged_after_a_baseline_with_a_failing_test()

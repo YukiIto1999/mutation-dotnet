@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>報告の変異ごとの proof の検査</summary>
 public sealed class StrykerReportProofFacts
 {
-    /// <summary>判定と最初の実行の記録から、判定を確かめた方法が決まること</summary>
+    /// <summary>判定と最初の実行の記録から、判定を確かめた方法と経路が決まること</summary>
     /// <remarks>
     /// 隔離の記録を持たない実行は strict では証明付き共有実行、review では事前状態を確かめない共有 worker。
     /// 実行の記録の無い検出と生存は継承、実行の記録の無い未被覆は対照で決まった判定、判定し直しの後の記録は方法を変えない
@@ -43,6 +43,8 @@ public sealed class StrykerReportProofFacts
 
         await Assert.That(string.Join(',', mutants.Select(m => m.GetProperty("proof").GetString())))
             .IsEqualTo($"{shared},isolated,inherited,coverage,compiler,source");
+        await Assert.That(string.Join(',', mutants.Select(m => m.GetProperty("engine").GetString())))
+            .IsEqualTo("schemata,schemata,schemata,schemata,schemata,source");
     }
 
     /// <summary>build が拒否した変異の理由に、拒否した診断が残ること。診断の無い拒否では理由を書かない</summary>

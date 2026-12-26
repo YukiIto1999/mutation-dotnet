@@ -29,6 +29,20 @@ public sealed class SourceFallbackCohortFacts
         await Assert.That(scene.Removed).IsEqualTo(1);
     }
 
+    /// <summary>rollback で無効化した変異と、変異 assembly に織り込めない変異の両方を単体で判定し、残りの変異は判定し直さないこと</summary>
+    [Test]
+    public async Task Rolled_back_and_source_only_mutants_are_both_judged_alone()
+    {
+        var scene = new ReferenceScene();
+        scene.Candidates = [scene.Candidate("k1"), scene.Candidate("k2"), scene.Candidate("k3")];
+        var artifact = new MutatedArtifact([Member(1, "k1"), Member(2, "k2")], new HashSet<MutantId> { new(2) }, null, 0, 0) { SourceOnly = [Member(3, "k3")] };
+
+        var result = await JudgeAsync(scene, false, Roster(1), artifact, CancellationToken.None);
+
+        await Assert.That(result.Verdicts.Keys.Select(id => id.Value).Order()).IsEquivalentTo([2, 3], CollectionOrdering.Matching);
+        await Assert.That(scene.Builds.Select(build => build.Built)).IsEquivalentTo([ReferenceScene.Original, "k2", "k3"], CollectionOrdering.Matching);
+    }
+
     /// <summary>元の名簿に一対一で対応した基準実行では検出を worker のテストに帰し、対応しなければ単体の結果を一度だけ別のテストとして足すこと</summary>
     [Test]
     [Arguments(true, "uid-0", 1, 0)]

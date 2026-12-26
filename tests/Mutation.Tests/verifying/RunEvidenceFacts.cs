@@ -160,6 +160,17 @@ public sealed class RunEvidenceFacts
         await Assert.That(Describe(verdict)).IsEqualTo(expected);
     }
 
+    /// <summary>変異が幾つものテストを別の識別子に変えた検出は 要求した順で最初に消えたテストで記すこと</summary>
+    [Test]
+    public async Task A_failure_after_several_tests_vanished_names_the_first_requested_one()
+    {
+        var response = Completed(WorkerContract.OutcomeKilled, ["b'"], ["a'", "b'"]) with { MutatedRoster = ["a'", "b'"] };
+
+        var verdict = Judge(response, Expect());
+
+        await Assert.That(verdict).IsEqualTo(new MutantVerdict.Killed("a"));
+    }
+
     /// <summary>テストが増えただけの名簿で 増えたテストが失敗した検出は 要求した名簿に無いそのテストの識別子と表示名で記すこと</summary>
     [Test]
     public async Task A_failure_of_a_test_the_mutant_added_names_that_test()

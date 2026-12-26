@@ -39,7 +39,18 @@ internal static class SourceFallbackHarness
     /// <param name="mutants">単体ソースの候補</param>
     /// <returns>単体検査を合流した対象結果</returns>
     public static Task<TargetResult> JudgeAsync(
-        ReferenceScene scene, bool matrix, TestCaseInfo[] observed, CancellationToken cancellation, params Mutant[] mutants)
+        ReferenceScene scene, bool matrix, TestCaseInfo[] observed, CancellationToken cancellation, params Mutant[] mutants) =>
+        JudgeAsync(scene, matrix, observed, new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = mutants }, cancellation);
+
+    /// <summary>生成の成果が単体ソースの候補とする変異の単体検査</summary>
+    /// <param name="scene">基準経路の代役</param>
+    /// <param name="matrix">検出行列を求める走行か</param>
+    /// <param name="observed">worker が観測した元の名簿</param>
+    /// <param name="artifact">rollback した変異と、織り込めない変異を持つ生成の成果</param>
+    /// <param name="cancellation">走行の取り消し</param>
+    /// <returns>単体検査を合流した対象結果</returns>
+    public static Task<TargetResult> JudgeAsync(
+        ReferenceScene scene, bool matrix, TestCaseInfo[] observed, MutatedArtifact artifact, CancellationToken cancellation)
     {
         var projects = scene.Projects;
         var output = Path.Combine(scene.Root, "out");
@@ -48,7 +59,6 @@ internal static class SourceFallbackHarness
             cancellation);
         var fast = new TargetResult("Target", [], new Dictionary<MutantId, MutantVerdict>(), observed, TargetTimings.None, [], 0,
             new Dictionary<MutantId, DetectionRow>());
-        var artifact = new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = mutants };
         var target = new Target(projects, Path.Combine(scene.Root, "deployed", "Tests.dll"))
         {
             Subject = scene.Subject, SubjectBinlog = Path.Combine(scene.Root, "build.binlog"),

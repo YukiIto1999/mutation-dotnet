@@ -34,4 +34,27 @@ public sealed class RunMutationTestingSourceFacts
             .IsEquivalentTo(verdicts.Split(','), CollectionOrdering.Matching);
         await Assert.That(saved.Identity).IsNull();
     }
+
+    /// <summary>基準実行で被覆を観測できなかった変異は、単体で判定した変異と共に、未観測のまま保存すること</summary>
+    [Test]
+    public async Task Coverage_the_baseline_did_not_observe_stays_unknown_after_the_join()
+    {
+        var scene = new ReferenceScene();
+        scene.Candidates = [scene.Candidate("k1")];
+        var observed = FakePipeline.ProfileOf([FakePipeline.MutantOf(0)]);
+        var fake = new FakePipeline("Target")
+        {
+            Mutants = [FakePipeline.MutantOf(0)],
+            Baseline = new BaselineProfile(
+                observed.Tests, observed.Roster, observed.Coverage with { UnknownMutants = new HashSet<MutantId> { new(0) } }, observed.SuiteMs),
+            SourceOnly = [SourceFallbackHarness.Member(1, "k1")],
+            Engine = new ReplayReference(scene, scene, scene, scene, scene),
+        };
+
+        var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
+
+        await Assert.That(result.IsFailed(out _, out _)).IsFalse();
+        await Assert.That(fake.Saved.Single().Baseline.Coverage.UnknownMutants!.Select(id => id.Value).Order())
+            .IsEquivalentTo([0, 1], CollectionOrdering.Matching);
+    }
 }
