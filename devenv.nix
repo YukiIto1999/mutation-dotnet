@@ -178,7 +178,10 @@ in
   # 分析: 全量の mutation。答える問いを一つの引数で渡し、それが要るときだけ明示して起動する。受入とは別の走行で、受入、commit、push、統合を止めない
   # 再現できるよう、作業木に差分の無い commit に対してだけ走らせ、問いと commit を残す
   # 生の終了 status を .mutation-output/full/exit-status へ残し 前回の分析から増えた失敗と未検出の変異を work/backlog.md へ記録
-  # 上限 18000 秒は、2026-10-02 に全量の 1,583 mutant が 8,719 秒で完走した実測の約 2 倍で、build と集計を含む入口全体に掛ける
+  # 上限 18000 秒は一回の占有を区切る値で、build と集計を含む入口全体に掛ける。全量の完走に足りる値ではない
+  # 2026-12-26 に 33ee515 の 10,516 mutant (実行 5,330) を他の作業と並べて測ると、5 時間では終わらない速さ (1 時間に約 700 件) だった
+  # 上限で止めた走行は確定した判定を記録に残し、同じ commit で起動し直せば --with-baseline がその続きから判定する
+  # engine 自身の assembly が判定の同一性に入るので、違う commit の判定は継承しない
   scripts.mutation-full.exec = ''
     set -euo pipefail
 
@@ -200,7 +203,7 @@ in
       if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
         mkdir -p "$out"
         printf '%s\n' "$status" > "$out/exit-status"
-        echo "mutation-full: 上限 18000 秒で止めた未完了(終了 status $status)" >&2
+        echo "mutation-full: 上限 18000 秒で止めた未完了(終了 status $status)。同じ commit で起動し直すと、確定した判定の続きから走る" >&2
       fi
       exit "$status"
     fi
@@ -231,7 +234,7 @@ in
     dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
       --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
-      --exclude-test-trait Medium \
+      --exclude-test-trait Medium --with-baseline \
       --concurrency 2 --strict-concurrency 2 --output "$out" || status=$?
     printf '%s\n' "$status" > "$out/exit-status"
     echo "mutation-full: 全量の mutation の終了 status $status"

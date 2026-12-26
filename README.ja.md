@@ -266,7 +266,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
   比較元、参考の記録としての変わった file、変異した file、未分析の範囲(変わった file の変わっていない行、変異した file の依存先と逆依存と、ほかの変更入力の影響。変更の影響で選ぶ走行は `--changed-lines` の無い `run --since`、全量は `mutation-full`)と生の終了 status を `.mutation-output/select/` へ残し、差分の取得の失敗、変更なし、変異 0 件、上限での停止を区別して報告する。
   分析ごとに、生の報告と、未検出 mutant ごとに `changed-lines` が未検出として出したかと後から書く原因と重大度の欄を持つ `undetected.json` を、`.mutation-output/select/runs/` へ上書きせずに残す。
   全量の分析ではない。
-- `devenv shell mutation-full '<問い>'`(分析、上限 5 時間、全量で答える問いがあるときだけ)は、作業木に差分の無い commit で、実際の SDK で build するテスト (`Medium`) を除いてエンジン全量の mutation testing を実行し、問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回の分析に無かった失敗と未検出 mutant を追跡外の作業台帳 `work/backlog.md` へ追記する。
+- `devenv shell mutation-full '<問い>'`(分析、一回の上限 5 時間、上限で止まっても同じ commit で起動し直せば確定した判定の続きから走る、全量で答える問いがあるときだけ)は、作業木に差分の無い commit で、実際の SDK で build するテスト (`Medium`) を除いてエンジン全量の mutation testing を実行し、問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回の分析に無かった失敗と未検出 mutant を追跡外の作業台帳 `work/backlog.md` へ追記する。
 
 エンジンの mutation testing は分析であり、受入と別の走行で低い優先度(`nice -n 19`)で走らせ、commit、push、統合、リリースの合否を決めない。
 
