@@ -20,7 +20,7 @@ internal static class IgnoredCalls
         reported
             .AncestorsAndSelf()
             .OfType<ArgumentListSyntax>()
-            .Any(list => list.Parent is InvocationExpressionSyntax call && policy.IgnoresMethod(CalleeName(call)));
+            .Any(list => list.Parent is InvocationExpressionSyntax call && IsIgnored(call, policy));
 
     /// <summary>無視指定の呼び出しそのものかの判定</summary>
     /// <remarks><c>await</c> する連なりの末尾は、先の呼び出しが始めた処理の待ち方だけを変えることが多い。連なりの全ての呼び出しが無視指定のときだけ属するとみなす</remarks>
@@ -31,8 +31,8 @@ internal static class IgnoredCalls
             ParenthesizedExpressionSyntax wrapped => IsCall(wrapped.Expression, policy),
             ConditionalAccessExpressionSyntax access => IsCall(access.WhenNotNull, policy),
             AwaitExpressionSyntax awaited => Chain(awaited.Expression) is { Length: > 0 } calls
-                && calls.All(call => policy.IgnoresMethod(CalleeName(call))),
-            InvocationExpressionSyntax call => policy.IgnoresMethod(CalleeName(call)),
+                && calls.All(call => IsIgnored(call, policy)),
+            InvocationExpressionSyntax call => IsIgnored(call, policy),
             SimpleNameSyntax { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } access } name when access.Name == name =>
                 IsCall(call, policy),
             SimpleNameSyntax { Parent: MemberBindingExpressionSyntax { Parent: InvocationExpressionSyntax call } } => IsCall(call, policy),
@@ -43,13 +43,13 @@ internal static class IgnoredCalls
     private static InvocationExpressionSyntax[] Chain(ExpressionSyntax expression) =>
         [.. expression.DescendantNodesAndSelf(node => node is not ArgumentListSyntax).OfType<InvocationExpressionSyntax>()];
 
-    /// <summary>呼び出し先の単純名</summary>
-    private static string CalleeName(InvocationExpressionSyntax invocation) =>
+    /// <summary>呼び出し先が単純名を持ち、その名前が無視対象かの判定</summary>
+    private static bool IsIgnored(InvocationExpressionSyntax invocation, MutationPolicy policy) =>
         invocation.Expression switch
         {
-            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
-            MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
-            SimpleNameSyntax name => name.Identifier.ValueText,
-            _ => "",
+            MemberAccessExpressionSyntax member => policy.IgnoresMethod(member.Name.Identifier.ValueText),
+            MemberBindingExpressionSyntax binding => policy.IgnoresMethod(binding.Name.Identifier.ValueText),
+            SimpleNameSyntax name => policy.IgnoresMethod(name.Identifier.ValueText),
+            _ => false,
         };
 }

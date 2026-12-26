@@ -31,7 +31,7 @@ internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferenc
         }
 
         var change = changes[0];
-        var inserted = change.NewText ?? "";
+        var inserted = change.NewText!;
         var removes = Removes(original.GetText(cancellation).ToString(change.Span), inserted);
         var node = edited.GetRoot(cancellation).FindNode(new TextSpan(change.Span.Start, inserted.Length), getInnermostNodeForTie: true);
         var member = node.AncestorsAndSelf().OfType<MemberDeclarationSyntax>()

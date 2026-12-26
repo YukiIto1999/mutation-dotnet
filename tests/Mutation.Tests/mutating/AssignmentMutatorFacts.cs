@@ -54,6 +54,31 @@ public sealed class AssignmentMutatorFacts
             .IsFalse();
     }
 
+    /// <summary>イベントの初期化と動的に束縛される代入は変えず、通常の delegate の初期化だけを置換すること</summary>
+    [Test]
+    public async Task Dynamic_updates_and_event_initialization_are_not_assignment_swaps()
+    {
+        const string source = """
+            using System;
+            class C
+            {
+                event Action Changed;
+                Action callback;
+                void Update(Action handler, dynamic counter)
+                {
+                    Changed ??= handler;
+                    callback ??= handler;
+                    counter += 1;
+                }
+            }
+            """;
+        var (tree, model) = Snippet.Parse(source);
+        var assignments = (await tree.GetRootAsync()).DescendantNodes().OfType<AssignmentExpressionSyntax>();
+        var op = new AssignmentMutator();
+        var candidate = assignments.SelectMany(assignment => op.Candidates(assignment, model)).Single();
+        await Assert.That(candidate.ReplacementText).IsEqualTo("callback = handler");
+    }
+
     /// <summary>文字列と参照型の null 合体代入を単純代入にしたソースと束縛</summary>
     /// <param name="type">null 許容の代入先の参照型</param>
     [Test]

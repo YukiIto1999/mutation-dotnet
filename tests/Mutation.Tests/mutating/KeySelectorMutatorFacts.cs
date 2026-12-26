@@ -93,6 +93,20 @@ public sealed class KeySelectorMutatorFacts
             .IsEqualTo(source.Replace(member, "x.Key", StringComparison.Ordinal));
     }
 
+    /// <summary>配列が基底型から継承した Length と整数のキーの取り違え</summary>
+    [Test]
+    public async Task Array_length_can_be_mistaken_for_an_integer_key()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            class C { object Sort(Dictionary<int, string[]> items) => items.OrderBy(x => x.Value.Length); }
+            """;
+        var (tree, model) = Snippet.Parse(source);
+        var candidate = Candidates(tree, model).Single();
+        await Assert.That(CandidatePatch.Source(candidate)).IsEqualTo(source.Replace("x.Value.Length", "x.Key", StringComparison.Ordinal));
+    }
+
     /// <summary>キー選択に似ていても同じ型の Value のメンバーを直接返さない呼び出しの排除</summary>
     /// <param name="call">対象外の呼び出し</param>
     /// <returns>検査の完了</returns>
@@ -104,6 +118,7 @@ public sealed class KeySelectorMutatorFacts
     [Arguments("pairs.OrderBy(x => x.Value.Name)")]
     [Arguments("members.ToLookup(x => x.Value.Order)")]
     [Arguments("members.ToLookup(x => x.Value.Alias)")]
+    [Arguments("members.ToLookup(x => x.Value.Reference)")]
     [Arguments("nullableKeys.ToLookup(x => x.Value.Name)")]
     [Arguments("dynamics.ToLookup(x => x.Value.Name)")]
     [Arguments("members.ToLookup<KeyValuePair<string, Member>, object>(x => x.Value.Name)")]
@@ -142,6 +157,7 @@ public sealed class KeySelectorMutatorFacts
         {
             public string Name { get; init; } = "";
             public string Code = "";
+            public ref string Reference => ref Code;
             public string? Alias { get; init; }
             public int Order { get; init; }
             public Label Tag { get; init; }

@@ -159,6 +159,36 @@ public sealed class SchemataCompilerFacts
         }
     }
 
+    /// <summary>DLL を書けないときは単体の経路へ回し、名前のない生成文書も一つずつ診断用に保存すること</summary>
+    [Test]
+    public async Task An_output_collision_preserves_every_generated_source_for_diagnosis()
+    {
+        var directory = Directory.CreateTempSubdirectory("schemata-collision");
+        try
+        {
+            var target = Target("class C { int Sum(int a, int b) => a + b; }", directory.FullName);
+            var first = CSharpSyntaxTree.ParseText("class First { }", target.ParseOptions);
+            var second = CSharpSyntaxTree.ParseText("class Second { }", target.ParseOptions);
+            target = target with { OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(first, second) };
+            Directory.CreateDirectory(target.OriginalOutputPath);
+
+            var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
+
+            await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
+            await Assert.That(artifact!.Assembly).IsNull();
+            await Assert.That(artifact.SourceOnly.Single().Replacement).IsEqualTo("a - b");
+            await Assert.That(artifact.SchemataFailure!).Contains("emit");
+            await Assert.That(artifact.SchemataFailure!).Contains("Subject.dll");
+            var dump = Path.Combine(directory.FullName, "failed-sources");
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(dump, "generated.cs"))).IsEqualTo("class First { }");
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(dump, "generated.1.cs"))).IsEqualTo("class Second { }");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     /// <summary>解決できない元ソースから有効な成果物を装わず診断材料を返すことの検査</summary>
     /// <returns>コンパイラ診断とソースを参照できる失敗の検査</returns>
     [Test]

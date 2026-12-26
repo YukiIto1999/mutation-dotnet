@@ -20,6 +20,15 @@ public sealed class BinaryOperatorMutatorFacts
         await Assert.That(swaps[0].ReplacementText).IsEqualTo("a - b");
     }
 
+    /// <summary>実行時に演算子が決まる加算を静的な交換の対象にしないこと</summary>
+    [Test]
+    public async Task Dynamic_addition_has_no_statically_bound_swap()
+    {
+        var (tree, model) = Snippet.Parse("class C { dynamic Sum(int a, dynamic b) => a + b; }");
+        var sum = (await tree.GetRootAsync()).DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
+        await Assert.That(new BinaryOperatorMutator().Candidates(sum, model)).IsEmpty();
+    }
+
     /// <summary>文字列連結に対する算術交換の抑止</summary>
     [Test]
     public async Task String_concatenation_yields_no_arithmetic_swap()

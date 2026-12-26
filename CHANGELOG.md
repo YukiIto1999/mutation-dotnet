@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `KeySelectorMutator` now replaces `x.Value.Length` with `x.Key` when the dictionary value is an array and the key is an `int`.
 - `run --solution` evaluates every project with the given `--configuration` and inside each of its target frameworks. A test project that lists a single framework in `TargetFrameworks` was missed when its test packages or references depend on the framework, and conditional references were read from the first framework only.
 - `run --solution --framework A,B` checks each test project at the frameworks it has. Until now a solution whose test projects do not all share the frameworks failed after the build. A test project with none of them, or one with several frameworks and no `--framework`, is refused before the build.
 - `run --solution` no longer treats a project referenced with `ReferenceOutputAssembly="false"`, such as a source generator, as a target of the test project.

@@ -6,6 +6,29 @@ namespace Mutation.Tests;
 /// <summary>真偽値リテラルの変異の生成範囲の検査</summary>
 public sealed class LiteralMutatorFacts
 {
+    /// <summary>補間結果を文字列として使うときだけ空文字列に変え、書式と引数を保持する場合は変えないこと</summary>
+    [Test]
+    public async Task Only_interpolations_converted_to_string_become_empty_strings()
+    {
+        const string source = """
+            class C {
+                System.FormattableString Format(int n) => $"value={n}";
+                string Text(int n) => $"text={n}";
+            }
+            """;
+        var candidate = Snippet.Collect(source).Single(c => c.OperatorName == nameof(LiteralMutator));
+        await Assert.That(CandidatePatch.Source(candidate)).IsEqualTo(source.Replace("$\"text={n}\"", "\"\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>定数のループ条件は反転せず、本体の引数だけを反転すること</summary>
+    [Test]
+    public async Task Literal_loop_conditions_are_not_flipped()
+    {
+        const string source = "class C { void M(bool b) { do M(true); while (false); for (; false;) M(true); while (false) M(true); } }";
+        var flips = Snippet.Collect(source).Where(c => c.OperatorName == nameof(LiteralMutator));
+        await Assert.That(flips.Select(c => c.ReplacementText)).IsEquivalentTo(["false", "false", "false"]);
+    }
+
     /// <summary>task の続きを元の文脈へ戻す指定を変異させず、同じ名前の別の method の引数を変異させること</summary>
     /// <param name="call">真偽値リテラルを渡す呼び出し</param>
     /// <param name="mutated">真偽値リテラルが変異するか</param>

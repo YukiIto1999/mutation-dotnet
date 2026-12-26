@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Mutation.Domain;
 using Mutation.Infrastructure.Reference;
 using Mutation.Infrastructure.Roslyn;
+using Mutation.Infrastructure.Roslyn.Operators;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -12,6 +13,76 @@ public sealed class ReferenceMutantsFacts
 {
     /// <summary>三行目の `1 + 2` を変異させる文書</summary>
     private const string Source = "class C\n{\n    int F() => 1 + 2;\n}\n";
+
+    /// <summary>定数と型名を省いた生成式は、注入しない理由と単体編集の両方を報告すること</summary>
+    [Test]
+    public async Task Reference_preserves_source_only_edits_and_their_exclusions()
+    {
+        const string source = """
+            class C
+            {
+                public int A, B;
+                const bool Enabled = true;
+                bool Check() => false;
+                C Copy(C other)
+                {
+                    C result = new() { A = other.A, B = other.B };
+                    return result;
+                }
+            }
+            """;
+        var reports = await ReportsAsync(source, [nameof(CopyOmissionMutator), nameof(LiteralMutator)]);
+        await Assert.That(reports.Single(m => m.Original == "true").SchemataExclusion).IsEqualTo("forbidden-context");
+        await Assert.That(reports.Single(m => m.Original == "false").SchemataExclusion).IsNull();
+        var copies = reports.Where(m => m.SchemataExclusion == "target-typed-construction");
+        await Assert.That(copies.Select(m => m.Original)).IsEquivalentTo(["A = other.A", "B = other.B"]);
+        var edit = copies.Single(m => m.Original == "A = other.A").Edit.Patch!;
+        await Assert.That(source[..edit.Start] + edit.Text + source[(edit.Start + edit.Length)..])
+            .IsEqualTo(source.Replace("A = other.A, ", "", StringComparison.Ordinal));
+    }
+
+    /// <summary>条件を置換すると対応する #if だけが消える場合、適用できない編集の代わりに理由を報告すること</summary>
+    [Test]
+    public async Task Reference_does_not_offer_a_patch_that_orphans_a_directive()
+    {
+        const string source = """
+            #define FEATURE
+            class C
+            {
+                int M(bool a, bool b)
+                {
+                    if (a
+            #if FEATURE
+                        && b
+            #endif
+                    ) return 1;
+                    return 0;
+                }
+            }
+            """;
+        var reports = await ReportsAsync(source, [nameof(ConditionMutator)]);
+        var report = reports.Single(m => m.Replacement == "false");
+        await Assert.That(report.Key).IsNull();
+        await Assert.That(report.Edit).IsEqualTo(new ReferenceEdit(null, "no-source-form-reparses-to-the-replacement"));
+    }
+
+    /// <summary>保存した文書の演算子ごとの基準経路の報告</summary>
+    private static async Task<ReferenceMutant[]> ReportsAsync(string source, string[] operators)
+    {
+        var directory = Directory.CreateTempSubdirectory("reference-candidates");
+        try
+        {
+            var target = SchemataCompilerFacts.Target(source, directory.FullName);
+            var path = target.SourceTrees.Single().FilePath;
+            await File.WriteAllTextAsync(path, source);
+            var candidates = ReferenceCandidates.Enumerate(target, new HashSet<string> { path }, directory.FullName, operators);
+            return [.. candidates.Select(ReferenceMutants.ToMutant)];
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 
     /// <summary>置換の位置を元の文書の 1 始まりの行と桁で、挿入した text の範囲を変異後の文書の行と桁で示すこと</summary>
     /// <param name="inserted">`1 + 2` に替えて挿入する text</param>

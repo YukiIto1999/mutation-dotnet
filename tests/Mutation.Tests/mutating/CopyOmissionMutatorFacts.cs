@@ -101,6 +101,18 @@ public sealed class CopyOmissionMutatorFacts
         await Assert.That(Candidates(tree, model)).IsEmpty();
     }
 
+    /// <summary>転記の中にあるコメントは残し、同じグループの他の転記だけを省くこと</summary>
+    [Test]
+    public async Task An_omission_never_erases_a_comment_inside_the_assignment()
+    {
+        const string source = "class C { public int A, B; C Copy(C x) => new C { A = /* keep */ x.A, B = x.B }; }";
+        var (tree, model) = Snippet.Parse(source);
+        var candidate = Candidates(tree, model).Single();
+        await Assert.That(candidate.ReportTarget.ToString()).IsEqualTo("B = x.B");
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
+        await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..]).Contains("A = /* keep */ x.A");
+    }
+
     /// <summary>必須プロパティや任意の処理を伴うアクセスの省略禁止</summary>
     /// <returns>検査の完了</returns>
     [Test]

@@ -60,16 +60,11 @@ public static class MutationContexts
             return false;
         }
 
-        for (var ancestor = node.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        for (var current = node; current != expression; current = current.Parent!)
         {
-            if (ancestor is ConditionalAccessExpressionSyntax)
+            if (current.Parent is ConditionalAccessExpressionSyntax access && access.WhenNotNull == current)
             {
                 return false;
-            }
-
-            if (ancestor == expression)
-            {
-                return true;
             }
         }
 

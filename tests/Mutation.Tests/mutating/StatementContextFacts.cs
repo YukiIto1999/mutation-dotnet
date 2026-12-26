@@ -1,6 +1,8 @@
 
 using Mutation.Infrastructure.Roslyn.Operators;
 using Mutation.Infrastructure.Roslyn;
+using Mutation.Domain;
+using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -8,6 +10,26 @@ namespace Mutation.Tests;
 /// <summary>三項演算子を置けない文脈での候補の形と compile 可否の検査</summary>
 public sealed class StatementContextFacts
 {
+    /// <summary>対象外の文書にある高速経路と単体の候補にはどちらにも番号を振らないこと</summary>
+    [Test]
+    public async Task Numbering_skips_both_kinds_of_mutants_outside_the_file_scope()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var target = SchemataCompilerFacts.Target("class C { bool M() => true; }", root);
+        var excluded = CSharpSyntaxTree.ParseText("class D { const bool Flag = false; bool Read() => false; }",
+            target.ParseOptions, path: Path.Combine(root, "Excluded.cs"));
+        target = target with
+        {
+            OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(excluded),
+            SourceTrees = [excluded, .. target.SourceTrees],
+        };
+        var policy = new MutationPolicy(MutationScope.FromPatterns(["Subject.cs"]), null, new HashSet<string>(), new HashSet<string>());
+        var result = await MutationNumbering.CollectAsync(target, policy);
+        var mutant = result.Mutants.Single();
+        await Assert.That((mutant.Id.Value, mutant.Original)).IsEqualTo((0, "true"));
+        await Assert.That(result.SourceOnly).IsEmpty();
+    }
+
     /// <summary>for の incrementor 変異が for 文全体の置換になり compile できること</summary>
     [Test]
     public async Task For_incrementor_mutations_become_statement_swaps_on_the_loop()

@@ -21,6 +21,7 @@ public sealed class RephrasingFacts
         ("{ if (x > 0) { if (x > 1) return 1; else return 2; } Log(3); return x; }", 5),
         ("{ while (x > 0) { Log(x); x--; } return x; }", 2),
         ("{ for (var i = 0; i < x; i++) { Log(i); Log(x); } return x; }", 3),
+        ("{ for (; x > 0; x--) { Log(x); } return x; }", 3),
         // 見出しが作用を持たない for だけは、一度も回らない繰り返しごと取り除ける
         ("{ for (var i = x; i > 0; i--) { Log(i); } return x; }", 3),
         ("{ for (var i = Math.Abs(x); i > 0; i--) { Log(i); } return x; }", 2),
@@ -33,6 +34,20 @@ public sealed class RephrasingFacts
         ("{ if (x > 1) return 1; if (x > 0) goto end; Log(1); end: return 2; }", 3),
         ("{\n#if DEBUG\n Log(1);\n#endif\n Log(2); return x; }", 0),
     ];
+
+    /// <summary>戻り値のないメソッドの早期脱出は、処理を一つも残さない本体で書けること</summary>
+    [Test]
+    public async Task A_void_early_exit_can_be_written_as_an_empty_body()
+    {
+        const string source = "public class C { public static void Run() { throw new System.Exception(); } }";
+        var candidate = Snippet.Collect(source).Single(c => c.OperatorName == "MethodBodyNullifier");
+        var patch = SourceEdits.Rephrase(candidate, out _);
+        await Assert.That(patch).IsNotNull();
+        var edited = source[..patch!.Start] + patch.Text + source[patch.End..];
+        await Assert.That(edited).DoesNotContain("throw");
+        await Assert.That(edited).DoesNotContain("return");
+        await Assert.That(Snippet.Parse(edited).Model.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)).IsEmpty();
+    }
 
     /// <summary>別の書き方が演算子の編集と同じ振る舞いをし、到達しないコードを残さないこと</summary>
     /// <param name="body">変異させる method の本体</param>

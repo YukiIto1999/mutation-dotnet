@@ -82,9 +82,9 @@ public static class CandidateCollector
             return;
         }
 
-        if (IsAdmissible(candidate, model) && StatementContexts.Normalize(candidate, model) is { } normalized)
+        if (SchemataExclusion(candidate, model) is null)
         {
-            fast.Add(normalized);
+            fast.Add(StatementContexts.Normalize(candidate, model));
         }
         else
         {
@@ -103,34 +103,20 @@ public static class CandidateCollector
         return policy.IncludesSpan(filePath, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1);
     }
 
-    /// <summary>文脈の禁則と意味検査を通る候補かの判定</summary>
-    private static bool IsAdmissible(MutationCandidate candidate, SemanticModel model) =>
-        AdmissionFailure(candidate, model) is null;
-
     /// <summary>schemata が演算子の候補を注入しない理由。注入するなら不在</summary>
     /// <remarks>選別方針と compile 後の rollback は含まない。理由を持つ候補も単体の source 編集では実行できる</remarks>
     /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
     /// <param name="model">対象ファイルの意味解析</param>
     /// <returns>高速経路から外す理由。注入するなら不在</returns>
     public static string? SchemataExclusion(MutationCandidate candidate, SemanticModel model) =>
-        AdmissionFailure(candidate, model)
-        ?? (StatementContexts.Normalize(candidate, model) is null ? "statement-context" : null);
-
-    /// <summary>文脈の禁則か意味検査に当たる理由。当たらなければ不在</summary>
-    private static string? AdmissionFailure(MutationCandidate candidate, SemanticModel model) =>
         candidate switch
         {
-            MutationCandidate.ExpressionSwap swap when MutationContexts.IsForbidden(swap.Expression, model) =>
+            MutationCandidate.ExpressionSwap or MutationCandidate.StatementSwap when MutationContexts.IsForbidden(candidate.Target, model) =>
                 "forbidden-context",
             MutationCandidate.ExpressionSwap swap
                 when !swap.AllowsExpressionHazard && MutationContexts.HasExpressionHazard(swap.Expression) =>
                 "expression-hazard",
-            MutationCandidate.ExpressionSwap { SourceOnlyReason: { } reason } => reason,
-            MutationCandidate.ExpressionSwap => null,
-            MutationCandidate.StatementSwap swap when MutationContexts.IsForbidden(swap.Statement, model) =>
-                "forbidden-context",
-            MutationCandidate.StatementSwap => null,
-            MutationCandidate.BodyGuard => null,
-            MutationCandidate.VoidArrowSwap => null,
+            MutationCandidate.ExpressionSwap swap => swap.SourceOnlyReason,
+            MutationCandidate.StatementSwap or MutationCandidate.BodyGuard or MutationCandidate.VoidArrowSwap => null,
         };
 }
