@@ -115,6 +115,11 @@ public sealed partial class SourceFallbackSwapFacts
                     new NativeTestResult(TestId, "Calc.Add", NativeTestOutcome.Passed, "Passed"),
                     new NativeTestResult(AddedId, AddedName, NativeTestOutcome.Failed, "Failed"),
                 ], null, [], null, "", Stage.BatchMs),
+                ("vanish", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs) with
+                {
+                    Results = [new NativeTestResult(AddedId, AddedName, NativeTestOutcome.Passed, "Passed")],
+                },
+                ("cancel", _) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
                 ("survive", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs),
                 ("slow", _) when budgetMs >= SlowMs => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, SlowMs),
                 ("hang" or "slow", _) or (_, nameof(NativeTestCompletion.TimedOut)) => timedOut,

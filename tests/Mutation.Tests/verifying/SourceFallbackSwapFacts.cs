@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>単体ソースの候補を、配備済みのテスト出力の対象 assembly の差し替えで判定するか、増分 build へ回すかの検査</summary>
 /// <remarks>
 /// 検査器が書いた assembly の中身で、代役の worker の実行の結末が決まる。
-/// "kill" は元の名簿のテストが失敗し、"added" は変異で増えたテストだけが失敗し、"survive" は全テストが成功し、"hang" は必ず期限を超え、"slow" は渡された予算が所要に足りれば失敗を観測し、元の bytes ("original") は対照の結末になる
+/// "kill" は元の名簿のテストが失敗し、"added" は変異で増えたテストだけが失敗し、"survive" は全テストが成功し、"hang" は必ず期限を超え、"cancel" は止められ、"vanish" は元のテストの代わりに増えたテストだけが成功し、"slow" は渡された予算が所要に足りれば失敗を観測し、元の bytes ("original") は対照の結末になる
 /// </remarks>
 public sealed partial class SourceFallbackSwapFacts
 {
@@ -124,6 +124,55 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Beside).IsEmpty();
     }
 
+    /// <summary>元で失敗するテストがあるか、配備済みのテスト出力を写せなければ、差し替えずに理由を添えて増分 build へ回すこと</summary>
+    /// <param name="originalPasses">元のテストが成功するか</param>
+    /// <param name="reason">差し替えない理由の始まり</param>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    [Arguments(false, "元で失敗するテストがある")]
+    [Arguments(true, "配備済みのテスト出力の隣に写しを作れない")]
+    public async Task An_original_that_cannot_be_copied_or_compared_is_never_swapped(bool originalPasses, string reason)
+    {
+        using var stage = new Stage(("kill", null)) { OriginalPasses = originalPasses };
+        if (originalPasses)
+        {
+            Directory.Delete(stage.Deployed, recursive: true);
+        }
+
+        await stage.CompleteAsync();
+
+        await Assert.That(stage.Runs.Seen).IsEmpty();
+        await Assert.That(stage.Workspaces.Prepared).IsEqualTo(1);
+        await Assert.That(stage.Routed!.Rebuilt.Single().Reason).StartsWith(reason);
+        await Assert.That(stage.Beside).IsEmpty();
+    }
+
+    /// <summary>止められた変異の実行からは判定も検出の行も作らないこと</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task A_cancelled_swap_is_left_unjudged()
+    {
+        using var stage = new Stage(("cancel", null));
+
+        var result = await stage.CompleteAsync();
+
+        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        await Assert.That(result.Detections).IsEmpty();
+    }
+
+    /// <summary>変異で消えた元のテストを、検出の行に未完了として残すこと</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task An_original_test_the_mutant_removed_is_recorded_as_not_run()
+    {
+        using var stage = new Stage(("vanish", null), ("kill", null), ("survive", null));
+
+        var result = await stage.CompleteAsync();
+
+        await Assert.That(Enumerable.Range(1, 3).Select(id => result.Detections[new MutantId(id)]).Select(row => (row.Planned.Count, row.Failed.Count, row.NotRun.Count)))
+            .IsEquivalentTo([(1, 0, 1), (1, 1, 0), (1, 0, 0)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     /// <summary>期限を超えた変異は、元の bytes に戻した同じ lane の対照の所要時間から予算を作り直して再実行し、また超えたときだけ期限切れとすること</summary>
     /// <param name="assembly">検査器が書く変異の assembly の中身</param>
     /// <returns>判定を待つ非同期検査</returns>
@@ -168,104 +217,5 @@ public sealed partial class SourceFallbackSwapFacts
             nameof(NativeTestCompletion.Cancelled) => nameof(UnjudgedCause.Interrupted),
             _ => nameof(UnjudgedCause.RunnerFailure),
         });
-    }
-
-    /// <summary>配備済みのテスト出力と、検査器が書く変異の assembly を置いた一時の対象</summary>
-    private sealed class Stage : IDisposable
-    {
-        /// <summary>元の一括実行の所要</summary>
-        public const double BatchMs = 10;
-
-        private readonly string root = Directory.CreateTempSubdirectory("swap-facts-").FullName;
-        private readonly Mutant[] mutants;
-
-        /// <summary>変異ごとに検査器が書く assembly と pdb の中身を決めた対象</summary>
-        /// <param name="emitted">連番 1 からの変異ごとの、assembly の中身と pdb の中身。pdb を書かなければ不在</param>
-        public Stage(params (string Assembly, string? Symbols)[] emitted)
-        {
-            Directory.CreateDirectory(Deployed);
-            File.WriteAllText(Path.Combine(Deployed, "Tests.dll"), "tests");
-            File.WriteAllText(Path.Combine(Deployed, "Target.dll"), "original");
-            File.WriteAllText(Path.Combine(Deployed, "Target.pdb"), "original-pdb");
-            Directory.CreateDirectory(Path.Combine(Deployed, "plugins"));
-            File.WriteAllText(Path.Combine(Deployed, "Consumer.dll"), "consumer");
-            File.WriteAllText(Path.Combine(Deployed, "plugins", "Consumer.dll"), "consumer");
-            Directory.CreateDirectory(Path.Combine(Deployed, "data"));
-            File.WriteAllText(Path.Combine(Deployed, "data", "input.txt"), "input");
-            mutants = emitted.Select((_, i) => new Mutant(new MutantId(i + 1), "BinaryOperatorMutator", Path.Combine(root, "Rules.cs"),
-                new SourceSpan(1, 1, 1, 6), "a + b", "a - b", false)
-            {
-                ReferenceKey = $"key-{i + 1}", SourceEdit = new SourcePatch(0, 5, "a - b"), SourceDocumentSha256 = "00",
-            }).ToArray();
-            Builds = new ProbingBuilds(this, emitted);
-        }
-
-        /// <summary>配備済みのテスト出力</summary>
-        public string Deployed => Path.Combine(root, "deployed");
-
-        /// <summary>配備済みのテスト出力の隣に残ったもの</summary>
-        public IEnumerable<string> Beside => Directory.EnumerateFileSystemEntries(root, "deployed.mutation-*");
-
-        /// <summary>検査器が作り直した利用側の assembly の中身。利用側が変わらなければ不在</summary>
-        public string? Consumer { get; init; }
-
-        /// <summary>strict の同時検査数</summary>
-        public int Lanes { get; init; } = 1;
-
-        /// <summary>build と検査器の代役</summary>
-        public ProbingBuilds Builds { get; }
-
-        /// <summary>作業領域の代役</summary>
-        public Workspaces Workspaces { get; } = new();
-
-        /// <summary>差し替えたテスト出力を実行する worker の代役</summary>
-        public Runs Runs { get; } = new();
-
-        /// <summary>単体検査の段の進行の出来事。振り分けの一行は除く</summary>
-        public ConcurrentQueue<RunProgress> Progress { get; } = new();
-
-        /// <summary>単体検査の候補の振り分け</summary>
-        public RunProgress.SourceRouted? Routed { get; private set; }
-
-        /// <summary>全変異を単体ソースの候補とした対象の単体検査</summary>
-        public Task<TargetResult> CompleteAsync()
-        {
-            var tests = new[] { new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, true, TestId) };
-            var baseline = new BaselineProfile(tests, new TestRoster([TestId], [(long)BatchMs]),
-                new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), BatchMs);
-            var execution = new ExecutionSettings(1, false, false, false) { StrictConcurrency = Lanes };
-            var projects = new TargetProjects(Path.Combine(root, "Target.csproj"), Path.Combine(root, "Tests.csproj"), "Debug");
-            var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, Path.Combine(root, "out"), false);
-            var session = new PipelineSession(request, new RunLayout(Path.Combine(root, "out"), request.Selection), new WorkerHost("dotnet", "worker.dll"),
-                progress =>
-                {
-                    if (progress is RunProgress.SourceRouted routed)
-                    {
-                        Routed = routed;
-                    }
-                    else
-                    {
-                        Progress.Enqueue(progress);
-                    }
-                }, new PhaseClock(), CancellationToken.None);
-            var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
-            {
-                Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),
-            };
-            var fast = new TargetResult("Target", [], new Dictionary<MutantId, MutantVerdict>(), tests, TargetTimings.None, [], 0,
-                new Dictionary<MutantId, DetectionRow>());
-            var artifact = new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = mutants };
-            var engine = new ReplayReference(Workspaces, Builds, new Unused(), new Unused(), new Reports());
-            return SourceFallback.CompleteAsync(engine, Runs, session, target, fast, artifact, baseline);
-        }
-
-        public void Dispose() => Directory.Delete(root, recursive: true);
-    }
-
-    /// <summary>生成を使わない準備済みの対象</summary>
-    private sealed record Target(TargetProjects Request, string TestAssemblyPath) : PreparedTarget(Request, TestAssemblyPath, "Target", null, null)
-    {
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
-            throw new NotSupportedException();
     }
 }
