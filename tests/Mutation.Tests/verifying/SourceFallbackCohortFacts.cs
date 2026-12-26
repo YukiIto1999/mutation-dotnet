@@ -97,6 +97,7 @@ public sealed class SourceFallbackCohortFacts
         await Assert.That(killed.KillerName).IsEqualTo(matched ? null : ReferenceScene.TestId);
         await Assert.That(result.Tests.Count).IsEqualTo(tests);
         await Assert.That(result.Tests[index].NativeId).IsEqualTo(matched ? null : ReferenceScene.TestId);
+        await Assert.That(result.Tests[index].BaselinePassed).IsTrue();
         await Assert.That(Row(result, 1)).IsEqualTo($"{index}|{index}|");
         await Assert.That(Row(result, 2)).IsEqualTo($"{index}||");
     }

@@ -38,6 +38,20 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(Directory.Exists(stage.Builds.EmitDirectory)).IsFalse();
     }
 
+    /// <summary>検査器にかける前に取り消されたら、どの変異も検査器にかけず、その理由で増分 build へ振り分けたことを伝えること</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task Cancelling_before_the_probe_is_reported_as_unprobed()
+    {
+        using var stage = new Stage(("kill", null), ("survive", null));
+        await stage.Cancellation.CancelAsync();
+
+        var result = await stage.CompleteAsync();
+
+        await Assert.That(result.Verdicts.Values.Distinct()).IsEquivalentTo(new MutantVerdict[] { new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()) });
+        await Assert.That(stage.Routed!.Rebuilt).IsEquivalentTo([("compiler の検査器にかけていない", 2)]);
+    }
+
     /// <summary>元の全テストの写しでの確認の後に取り消されたら、どの変異も差し替えて実行せず、未実行として返すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]

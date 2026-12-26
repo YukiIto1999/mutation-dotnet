@@ -118,20 +118,22 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>().Single()).IsEqualTo(new RunProgress.VerdictsRechecked(1, 1));
     }
 
-    /// <summary>実行で検出か未検出と決まった変異が無ければ、判定し直しを起動しないこと</summary>
+    /// <summary>実行で検出か未検出と決まった変異が無ければ、判定し直しを起動せず、決まらなかった判定をそのまま記録すること</summary>
     [Test]
     public async Task A_recheck_without_settled_verdicts_runs_nothing()
     {
+        MutantVerdict failed = new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("worker"));
         var pipeline = new FakePipeline("Target")
         {
             Mutants = [FakePipeline.MutantOf(0)],
-            OnExecute = plans => FakePipeline.Verdicts(plans, _ => new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("worker"))),
+            OnControlled = (plans, control) => Settling(plans, control, _ => failed),
         };
         var progress = new List<RunProgress>();
 
         await pipeline.JudgeAsync(Strict with { Recheck = true }, progress: progress);
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
+        await Assert.That(pipeline.Appended).IsEquivalentTo([(new MutantId(0), failed)]);
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>()).IsEmpty();
     }
 
