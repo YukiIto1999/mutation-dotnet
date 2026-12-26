@@ -48,7 +48,7 @@ public sealed partial class TargetSelectionFacts
         }
     }
 
-    /// <summary>テストへの配備で置き換わった実装 DLL の判定拒否</summary>
+    /// <summary>テストへの配備で置き換わった実装 DLL と、配備の無いテスト assembly の判定拒否</summary>
     [Test]
     public async Task A_compile_reference_does_not_prove_that_the_same_implementation_was_deployed()
     {
@@ -81,6 +81,10 @@ public sealed partial class TargetSelectionFacts
             await Assert.That(restored.IsFailed(out _, out var located)).IsFalse();
             await Assert.That(located!.Sut.OutputPath).IsEqualTo(output);
             await Assert.That(located.TestAssembly).IsEqualTo(test.TargetPath);
+
+            File.Delete(test.TargetPath!);
+            var undeployed = TargetLocations.Locate(build, Projects(null));
+            await Assert.That(undeployed.IsFailed(out var absent, out _) && absent.Failure == new PipelineFailure.NoTestsFound(test.TargetPath!)).IsTrue();
         }
         finally
         {

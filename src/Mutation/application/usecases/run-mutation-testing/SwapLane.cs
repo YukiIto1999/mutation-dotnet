@@ -1,4 +1,3 @@
-using System.Buffers;
 using Mutation.Domain;
 
 namespace Mutation.Application;
@@ -11,9 +10,6 @@ namespace Mutation.Application;
 /// </remarks>
 internal sealed class SwapLane
 {
-    /// <summary>内容の照合で一度に読む長さ</summary>
-    private const int ComparedBytes = 128 * 1024;
-
     /// <summary>配備済みのテスト出力の directory</summary>
     private readonly string source;
 
@@ -85,7 +81,7 @@ internal sealed class SwapLane
         foreach (var (path, (origin, state)) in files.ToArray())
         {
             // 長さを保って書き換え、更新時刻を戻すテストもあるので、状態が同じ file は内容も比べる
-            if (state != FileState.Of(path) || !SameContent(origin, path))
+            if (state != FileState.Of(path) || !FileContents.Same(origin, path))
             {
                 Copy(origin, path);
             }
@@ -134,38 +130,6 @@ internal sealed class SwapLane
         File.Delete(path);
         File.Copy(origin, path);
         files[path] = (origin, FileState.Of(path));
-    }
-
-    /// <summary>長さの等しい二つの file の内容が等しいか</summary>
-    private static bool SameContent(string left, string right)
-    {
-        using var a = File.OpenHandle(left, options: FileOptions.SequentialScan);
-        using var b = File.OpenHandle(right, options: FileOptions.SequentialScan);
-        var buffer = ArrayPool<byte>.Shared.Rent(2 * ComparedBytes);
-        try
-        {
-            var x = buffer.AsSpan(0, ComparedBytes);
-            var y = buffer.AsSpan(ComparedBytes, ComparedBytes);
-            for (var offset = 0L; ;)
-            {
-                var read = RandomAccess.Read(a, x, offset);
-                if (read != RandomAccess.Read(b, y, offset) || !x[..read].SequenceEqual(y[..read]))
-                {
-                    return false;
-                }
-
-                if (read == 0)
-                {
-                    return true;
-                }
-
-                offset += read;
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
     }
 
     /// <summary>配備済みのテスト出力の path の、写しの中の絶対 path</summary>
