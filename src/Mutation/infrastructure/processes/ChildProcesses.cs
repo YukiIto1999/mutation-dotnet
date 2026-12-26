@@ -140,7 +140,6 @@ internal static class ChildProcesses
         startInfo.WorkingDirectory = workingDirectory;
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
-        startInfo.UseShellExecute = false;
         for (var i = exitFile is not null ? 0 : 1; i < command.Count; i++)
         {
             startInfo.ArgumentList.Add(command[i]);

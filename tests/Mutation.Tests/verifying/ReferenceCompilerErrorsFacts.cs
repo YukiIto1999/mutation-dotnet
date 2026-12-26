@@ -91,6 +91,18 @@ public sealed class ReferenceCompilerErrorsFacts
         await Assert.That(ReferenceCompilerErrors.Unattributable(failed, Recorded(true, CommandLine))).Contains(ProjectFile);
     }
 
+    /// <summary>対照の csc 以外の task が同じ引数の列を記録していても、対照の csc と一致したことにしない</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Only_compiler_tasks_of_the_control_confirm_the_arguments()
+    {
+        var withoutReference = CommandLine.Replace(" /reference:/packs/System.Runtime.dll", "", StringComparison.Ordinal);
+        var control = Recorded(true, CommandLine);
+        control.Children.OfType<Project>().Single().AddChild(new LoggedTask { Name = "Exec", CommandLineArguments = withoutReference });
+
+        await Assert.That(ReferenceCompilerErrors.Unattributable(Recorded(false, withoutReference, Located("CS0246")), control)).Contains(ProjectFile);
+    }
+
     /// <summary>対照が成功していなければ、source の行の診断でも source の拒否にしない</summary>
     /// <returns>検査の完了</returns>
     [Test]

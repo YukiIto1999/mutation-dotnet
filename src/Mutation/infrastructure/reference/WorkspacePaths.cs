@@ -94,7 +94,7 @@ internal static class WorkspacePaths
     /// <param name="path">絶対 path</param>
     /// <returns>root 以外は末尾の区切りを持たない path</returns>
     public static string Trimmed(string path) =>
-        path.Length > 1 && path != Path.GetPathRoot(path) ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
+        path != Path.GetPathRoot(path) ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
 
     /// <summary>directory とその祖先の列。存在するものだけ</summary>
     private static IEnumerable<string> Ancestors(string? directory)

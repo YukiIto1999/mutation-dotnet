@@ -70,18 +70,20 @@ public sealed class ReferenceWorkspacesSettleFacts
         await Assert.That(File.Exists(Path.Combine(link.FullName, "added.txt"))).IsTrue();
     }
 
-    /// <summary>実行が元からあった file か link を書き換えるか消せば、足した分を消すだけでは戻らないと報告すること</summary>
-    /// <param name="change">実行による元の file か link の変更</param>
+    /// <summary>実行が元からあった file か link を書き換えるか消すか、元からあった directory を読めなくすれば、足した分を消すだけでは戻らないと報告すること</summary>
+    /// <param name="change">実行による元の file か link か directory の変更</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     [Arguments("rewrite")]
     [Arguments("delete")]
     [Arguments("unlink")]
     [Arguments("replace the link by a directory")]
+    [Arguments("lock an existing directory")]
     public async Task A_test_run_that_changes_an_existing_file_cannot_be_settled(string change)
     {
         using var scratch = new Scratch();
         var layout = scratch.Layout;
+        var cache = Directory.CreateDirectory(Path.Combine(layout.Workspace, "bin", "cache")).FullName;
         var data = Path.Combine(layout.Workspace, "bin", "data.db");
         await File.WriteAllTextAsync(data, "seed");
         File.SetLastWriteTimeUtc(data, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -100,6 +102,15 @@ public sealed class ReferenceWorkspacesSettleFacts
                 break;
             case "unlink":
                 File.Delete(link);
+                break;
+            case "lock an existing directory":
+                await File.WriteAllTextAsync(Path.Combine(cache, "added.bin"), "added");
+                if (OperatingSystem.IsWindows())
+                {
+                    return;
+                }
+
+                File.SetUnixFileMode(cache, UnixFileMode.None);
                 break;
             default:
                 File.Delete(link);

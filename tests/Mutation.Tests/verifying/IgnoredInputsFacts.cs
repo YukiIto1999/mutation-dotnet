@@ -73,14 +73,14 @@ public sealed partial class IgnoredInputsFacts
         await Assert.That(error.Message).IsNotEmpty();
     }
 
-    /// <summary>一つの評価に同じ生成先の property が二つある binlog の拒否</summary>
+    /// <summary>一つの評価に同じ生成先の property が二つある binlog は、後に正しい評価が続いても拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_duplicated_output_property_is_refused()
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
             Read(
-                Evaluated(1, Target, ("OutputPath", "bin/"), ("OUTPUTPATH", "fixture/")),
+                [.. Evaluated(1, Target, ("OutputPath", "bin/"), ("OUTPUTPATH", "fixture/")), .. Evaluated(2, Target, ("OutputPath", "bin/"))],
                 binlog => IgnoredInputs.EvaluatedOutputs(Workspace, binlog)
             )
         );
@@ -101,6 +101,21 @@ public sealed partial class IgnoredInputsFacts
         );
 
         await Assert.That(error.Message).Contains("評価 1 の終了");
+    }
+
+    /// <summary>終端の前で切れた binlog は、読めた範囲に重複があっても、読み切れないことを理由に拒むこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_cut_binlog_is_refused_as_unreadable_before_any_ambiguity()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Read(
+                [.. Evaluated(1, Target, ("OutputPath", "bin/")), Finished(1, Target, ("OutputPath", "fixture/"))],
+                binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Truncated(binlog, 1))
+            )
+        );
+
+        await Assert.That(error.Message).DoesNotContain("評価 1 の終了");
     }
 
     /// <summary>一時 directory に記録した binlog の読み取り</summary>

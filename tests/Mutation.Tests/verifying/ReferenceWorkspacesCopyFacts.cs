@@ -88,7 +88,7 @@ public sealed class ReferenceWorkspacesCopyFacts
         await Assert.That(layout.Files).IsEquivalentTo([Path.Combine("Target", "Target.csproj"), Path.Combine("src", "Real.cs")]);
     }
 
-    /// <summary>root を渡さず project が Git の作業木の外にあれば、root を決められないと失敗すること</summary>
+    /// <summary>root を渡さず project が Git の作業木の外にあれば、Git が示した理由を添えて root を決められないと失敗すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_project_outside_any_worktree_has_no_default_root()
@@ -101,7 +101,9 @@ public sealed class ReferenceWorkspacesCopyFacts
 
             var prepared = new ReferenceWorkspaces().Prepare([], null, [project], IgnoredOmissions.None, Path.Combine(root, "out"));
 
-            await Assert.That(prepared.IsFailed(out var failed, out _) ? failed.Failure.Stage : "prepared").IsEqualTo("roots");
+            var refusal = prepared.IsFailed(out var failed, out _) ? failed.Failure : new ReferenceFailure("prepared", "");
+            await Assert.That(refusal.Stage).IsEqualTo("roots");
+            await Assert.That(refusal.Detail.TrimEnd()).DoesNotEndWith(":");
         }
         finally
         {

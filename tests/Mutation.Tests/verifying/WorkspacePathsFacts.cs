@@ -25,11 +25,25 @@ public sealed class WorkspacePathsFacts
             await Assert.That(WorkspacePaths.IsPlain(Path.Combine(root, "real", "File.cs"))).IsTrue();
             await Assert.That(WorkspacePaths.IsPlain(Path.Combine(root, "alias", "File.cs"))).IsFalse();
             await Assert.That(WorkspacePaths.Real(Path.Combine(root, "x"))).IsNull();
+            await Assert.That(WorkspacePaths.Real(Path.Combine(root, "real", "Missing.cs"))).IsNull();
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>file system の root は末尾の区切りを残したまま扱い、全ての path を含むとすること</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task The_file_system_root_keeps_its_separator_and_contains_every_path()
+    {
+        var directory = AppContext.BaseDirectory;
+        var root = Path.GetPathRoot(directory)!;
+
+        await Assert.That(WorkspacePaths.Trimmed(root)).IsEqualTo(root);
+        await Assert.That(WorkspacePaths.Trimmed(directory)).IsEqualTo(directory.TrimEnd(Path.DirectorySeparatorChar));
+        await Assert.That(WorkspacePaths.Contains(root, directory)).IsTrue();
     }
 
     /// <summary>root の祖先と作業 directory の祖先が読む build 入力が違えば、違う file だけを挙げて拒むこと</summary>

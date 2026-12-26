@@ -9,11 +9,11 @@ public sealed class ChildProcessesFacts
     /// <summary>proc stat の状態から数えた起動時刻の列の位置</summary>
     private const int StartTimeOffset = 19;
 
-    /// <summary>標準出力を手放した長寿命の子を残せる native host</summary>
+    /// <summary>標準出力を手放し、親を離れて process の木の外へ出た長寿命の子を残せる native host</summary>
+    /// <remarks>子は process の木を辿る停止では届かず、専用 group の停止でだけ止まる</remarks>
     private const string NativeHost = """
         command -v sleep >/dev/null || exit 125
-        sleep 600 </dev/null >/dev/null 2>&1 &
-        child=$!
+        child=$( (sleep 600 </dev/null >/dev/null 2>&1 & printf '%s' "$!") )
         IFS= read -r stat <"/proc/$child/stat" || exit 125
         printf '%s\n' 'host stdout'
         printf '%s\n' 'host stderr' >&2
@@ -21,7 +21,7 @@ public sealed class ChildProcessesFacts
         case "$2" in
             normal) exit 0 ;;
             crash) kill -KILL "$$" ;;
-            *) wait "$child" ;;
+            *) exec sleep 600 ;;
         esac
         """;
 
@@ -124,7 +124,7 @@ public sealed class ChildProcessesFacts
         }
     }
 
-    /// <summary>監視の標準エラーを group の外の子孫が持ち続けても、監視が書いた root の終了コードを受け取ること</summary>
+    /// <summary>監視の標準エラーを group の外の子孫が持ち続けても、出力の吸い上げを猶予の間だけ待ち、監視が書いた root の終了コードを受け取ること</summary>
     [Test]
     public async Task Root_exit_code_is_read_while_an_escaped_descendant_holds_the_supervisor_output()
     {
@@ -135,9 +135,12 @@ public sealed class ChildProcessesFacts
 
         var directory = Directory.CreateTempSubdirectory("mutation-escaped-holder-");
         var marker = Path.Combine(directory.FullName, "holder.pid");
+        // root は、子孫が新しい session へ移って監視の標準エラーを開き終えたことを fifo で受けてから終わる
         const string host = """
-            setsid sleep 60 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
+            mkfifo "$1.ready" || exit 125
+            setsid /bin/sh -c 'printf ready >"$0"; exec sleep 60' "$1.ready" 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
             printf '%s\n' "$!" > "$1"
+            read -r ready <"$1.ready" || :
             exit 3
             """;
         try
@@ -150,6 +153,7 @@ public sealed class ChildProcessesFacts
             var exit = await run;
             await Assert.That(exit.StartFailure).IsNull();
             await Assert.That(exit.ExitCode).IsEqualTo(3);
+            await Assert.That(clock.Started(ChildProcesses.DrainGrace)).IsTrue();
         }
         finally
         {

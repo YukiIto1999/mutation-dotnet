@@ -19,6 +19,11 @@ internal sealed class ManualClock : TimeProvider
     /// <param name="dueTime">待ちの長さ</param>
     internal async Task ExpireAsync(TimeSpan dueTime) => (await Wait(dueTime).Task)();
 
+    /// <summary>この長さの待ちが始まったか</summary>
+    /// <param name="dueTime">待ちの長さ</param>
+    /// <returns>待ちが始まっていれば真</returns>
+    internal bool Started(TimeSpan dueTime) => waits.TryGetValue(dueTime, out var wait) && wait.Task.IsCompleted;
+
     /// <summary>この長さの待ちの記録</summary>
     private TaskCompletionSource<Action> Wait(TimeSpan dueTime) =>
         waits.GetOrAdd(dueTime, _ => new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously));
