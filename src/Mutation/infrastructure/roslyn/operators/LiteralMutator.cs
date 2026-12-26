@@ -2,6 +2,7 @@ using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -84,23 +85,24 @@ public sealed class LiteralMutator : IMutationOperator
     /// <summary>task の <c>ConfigureAwait</c> に渡す、続きを元の文脈へ戻す指定かの判定</summary>
     /// <remarks>違いは SynchronizationContext か既定でない TaskScheduler の下でだけ現れ、テストの結果には出ない</remarks>
     private static bool IsContinuationContext(LiteralExpressionSyntax literal, SemanticModel model) =>
-        literal.Parent is ArgumentSyntax
+        literal.Kind() is SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression
+        && model.GetOperation(literal)?.Parent is IArgumentOperation
         {
-            Parent.Parent: InvocationExpressionSyntax
+            Parameter:
             {
-                Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait" }
-                    or MemberBindingExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait" }
-            } call
-        }
-        && model.GetSymbolInfo(call).Symbol is IMethodSymbol
-        {
-            ContainingNamespace:
-            {
-                Name: "Tasks",
-                ContainingNamespace:
+                Name: "continueOnCapturedContext",
+                ContainingSymbol:
                 {
-                    Name: "Threading",
-                    ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                    Name: "ConfigureAwait",
+                    ContainingNamespace:
+                    {
+                        Name: "Tasks",
+                        ContainingNamespace:
+                        {
+                            Name: "Threading",
+                            ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                        }
+                    }
                 }
             }
         };

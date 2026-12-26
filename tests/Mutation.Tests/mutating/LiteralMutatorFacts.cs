@@ -39,8 +39,12 @@ public sealed class LiteralMutatorFacts
     [Arguments("task?.ConfigureAwait(false)", false)]
     [Arguments("value.ConfigureAwait(false)", false)]
     [Arguments("disposable.ConfigureAwait(false)", false)]
+    [Arguments("task.ConfigureAwait((false))", false)]
+    [Arguments("TaskAsyncEnumerableExtensions.ConfigureAwait(disposable, false)", false)]
+    [Arguments("TaskAsyncEnumerableExtensions.ConfigureAwait(continueOnCapturedContext: false, source: disposable)", false)]
     [Arguments("own.ConfigureAwait(false)", true)]
     [Arguments("ConfigureAwait(false)", true)]
+    [Arguments("own.ConfigureAwait(repeat: false)", true)]
     [Arguments("own.Other(false)", true)]
     public async Task Continuation_context_flags_of_tasks_are_not_mutated(string call, bool mutated)
     {
@@ -52,6 +56,10 @@ public sealed class LiteralMutatorFacts
                 public object ConfigureAwait(bool value) => this;
                 public object Other(bool value) => this;
                 public object? M(Task task, ValueTask<int> value, IAsyncDisposable disposable, Own own) => {{call}};
+            }
+            namespace System.Threading.Tasks
+            {
+                static class Retries { public static object ConfigureAwait(this Own own, bool repeat) => own; }
             }
             """;
 
