@@ -109,6 +109,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 式は `MutationInjected.MutantSwitch.IsActive(id)` を条件にした三項演算子の連鎖へ、文は同じ条件の `if` と `else` へ、member 本体は先頭に挿入した `if (IsActive(id))` の早期脱出へ織り込む。
 式内で真偽を反転して宣言の束縛範囲を保つ必要がある条件は、`(元の式) ^ IsActive(id)` の形にする。
 三項演算子を置けない文脈は `StatementContexts.cs` が正規化する。
+compiler が引数の書かれた文字列を `CallerArgumentExpression` の引数へ渡す呼び出しでは、その引数の中の変異を織り込まず、単体のソースの経路へ回す(`CapturedArguments.cs`)。織り込めば、変異を有効にしない実行でも渡る文字列が変わり、例外の文面などが元のプログラムと食い違うためである。
 `tests/Mutation.Tests/mutating/SchemataRoundtripFacts.cs` と `StatementContextFacts.cs` が織り込みの結果を固定する。
 
 注入する `MutantSwitch` の source は `MutantSwitchSource.cs` の `Template` が正本である。

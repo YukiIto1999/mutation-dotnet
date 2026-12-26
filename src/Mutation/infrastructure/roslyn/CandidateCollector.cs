@@ -113,6 +113,7 @@ public static class CandidateCollector
         {
             MutationCandidate.ExpressionSwap or MutationCandidate.StatementSwap when MutationContexts.IsForbidden(candidate.Target, model) =>
                 "forbidden-context",
+            _ when CapturedArguments.Contain(candidate.Target, model) => "captured-argument",
             MutationCandidate.ExpressionSwap swap
                 when !swap.AllowsExpressionHazard && MutationContexts.HasExpressionHazard(swap.Expression) =>
                 "expression-hazard",
