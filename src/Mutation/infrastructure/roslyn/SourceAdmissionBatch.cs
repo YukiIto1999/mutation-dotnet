@@ -74,7 +74,7 @@ internal sealed partial class SourceAdmission
 
         await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
         {
-            routes[i] = (requires[i], generatorInputs) switch
+            routes[i] = (requires[i], GeneratorInputs) switch
             {
                 (true, _) => SourceRoute.Rejected,
                 (_, { } inputs) when inputs.RequiresSource(edits[i].Original, edits[i].Edited, token) => SourceRoute.Build,

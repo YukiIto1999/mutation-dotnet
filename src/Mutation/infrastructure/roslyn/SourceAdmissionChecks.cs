@@ -12,12 +12,7 @@ internal sealed partial class SourceAdmission
     /// <summary>抑止器で外し得る Error を含む元の文書かの記録</summary>
     private readonly ConcurrentDictionary<SyntaxTree, bool> suppressibleDocuments = [];
 
-    /// <summary>範囲の算出と元版の全体検査を一度だけ始める排他</summary>
-    private readonly Lock starting = new();
-    private Task<AdmissionReach>? reach;
-    private Task<bool>? baselineRejected;
-    /// <summary>元の compilation に compiler が解決できない型か member があるかの、一度だけの検査</summary>
-    private Task<bool>? unresolved;
+    /// <summary>抑止器が外し得る診断の ID</summary>
     private HashSet<string>? suppressible;
 
     /// <summary>編集が及ぶ範囲に現れる、ビルドを失敗させる診断</summary>

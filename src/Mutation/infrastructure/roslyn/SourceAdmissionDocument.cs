@@ -50,4 +50,8 @@ internal sealed partial class SourceAdmission
             }
         }
     }
+
+    /// <summary>診断の中にビルドを失敗させるものがあるか</summary>
+    private bool Rejects(IEnumerable<Diagnostic> diagnostics) =>
+        Volatile.Read(ref analyzerFailed) != 0 || Failing(diagnostics) is not null;
 }

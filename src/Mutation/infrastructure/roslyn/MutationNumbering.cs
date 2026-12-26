@@ -37,7 +37,7 @@ public static partial class MutationNumbering
         SourceAdmission? admission = null;
         try
         {
-            var collected = await PartitionAsync(gathered, () => admission ??= new SourceAdmission(target, cancellation), baseDirectory, cancellation)
+            var collected = await PartitionAsync(gathered, () => admission ??= SourceAdmission.Open(target, cancellation), baseDirectory, cancellation)
                 .ConfigureAwait(false);
             return Number(collected, staticTypes);
         }

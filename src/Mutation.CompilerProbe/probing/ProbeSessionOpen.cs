@@ -57,7 +57,7 @@ internal sealed partial class ProbeSession
         }
 
         var admission = new SourceAdmission(original, loaded);
-        switch (await admission.JudgeOriginalAsync(cancellation).ConfigureAwait(false))
+        switch (await admission.JudgeWholeAsync(original, cancellation).ConfigureAwait(false))
         {
             case AdmissionVerdict.Undecided undecided:
                 return (null, new ProbeResponse(undecided.Reason));
