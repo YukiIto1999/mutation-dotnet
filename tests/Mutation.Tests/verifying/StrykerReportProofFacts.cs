@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Mutation.Domain;
-using Mutation.Infrastructure.Reports;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -22,15 +21,15 @@ public sealed class StrykerReportProofFacts
     [Arguments("review", "shared")]
     public async Task Each_mutant_names_how_its_verdict_was_established(string policy, string shared)
     {
-        var verdicts = new Dictionary<MutantId, MutantVerdict>
-        {
-            [new MutantId(0)] = new MutantVerdict.Killed("Calc.Add"),
-            [new MutantId(1)] = new MutantVerdict.Survived(),
-            [new MutantId(2)] = new MutantVerdict.Killed("Calc.Sub"),
-            [new MutantId(3)] = new MutantVerdict.NoCoverage(),
-            [new MutantId(4)] = new MutantVerdict.CompileError(),
-            [new MutantId(5)] = new MutantVerdict.Survived(),
-        };
+        MutantVerdict[] verdicts =
+        [
+            new MutantVerdict.Killed("Calc.Add"),
+            new MutantVerdict.Survived(),
+            new MutantVerdict.Killed("Calc.Sub"),
+            new MutantVerdict.NoCoverage(),
+            new MutantVerdict.CompileError(),
+            new MutantVerdict.Survived(),
+        ];
         MutantTiming[] timings =
         [
             new(new MutantId(0), 10, 1),
@@ -39,7 +38,7 @@ public sealed class StrykerReportProofFacts
             new(new MutantId(5), 40, 3, Isolated: true),
         ];
 
-        var mutants = await WriteAsync(verdicts, timings, policy, sourceMutant: new MutantId(5));
+        var mutants = Written(verdicts, timings, policy, sourceMutant: new MutantId(5));
 
         await Assert.That(string.Join(',', mutants.Select(m => m.GetProperty("proof").GetString())))
             .IsEqualTo($"{shared},isolated,inherited,coverage,compiler,source");
@@ -52,56 +51,28 @@ public sealed class StrykerReportProofFacts
     [Test]
     public async Task A_rejected_mutant_names_the_diagnostic_that_failed_the_build()
     {
-        var verdicts = new Dictionary<MutantId, MutantVerdict>
-        {
-            [new MutantId(0)] = new MutantVerdict.CompileError("A.cs(3,5): error CS0162: Unreachable code detected"),
-            [new MutantId(1)] = new MutantVerdict.CompileError(),
-        };
+        MutantVerdict[] verdicts =
+        [
+            new MutantVerdict.CompileError("A.cs(3,5): error CS0162: Unreachable code detected"),
+            new MutantVerdict.CompileError(),
+        ];
 
-        var mutants = await WriteAsync(verdicts, [], "strict", sourceMutant: new MutantId(0));
+        var mutants = Written(verdicts, [], "strict", sourceMutant: new MutantId(0));
 
         await Assert.That(mutants[0].GetProperty("statusReason").GetString())
             .IsEqualTo("Rejected by the build: A.cs(3,5): error CS0162: Unreachable code detected");
         await Assert.That(mutants[1].TryGetProperty("statusReason", out _)).IsFalse();
     }
 
-    /// <summary>指定の判定と実行の記録を持つ対象一件の報告の書き出しと変異の連番順の読み戻し</summary>
-    /// <param name="verdicts">変異の連番から確定結果への対応</param>
+    /// <summary>指定の判定と実行の記録を持つ対象一件の、報告の変異の連番順の列</summary>
+    /// <param name="verdicts">連番順の判定</param>
     /// <param name="timings">変異ごとの実行の記録</param>
     /// <param name="policy">走行の判定方針</param>
     /// <param name="sourceMutant">単体ソースで検査した変異</param>
     /// <returns>書き出した報告の変異の列</returns>
-    private static async Task<JsonElement[]> WriteAsync(
-        Dictionary<MutantId, MutantVerdict> verdicts,
-        MutantTiming[] timings,
-        string policy,
-        MutantId sourceMutant
-    )
-    {
-        var mutants = verdicts
-            .Keys.Select(id => new Mutant(id, "BinaryOperatorMutator", "/repo/src/A.cs", new SourceSpan(1, 1, 1, 5), "a + b", "a - b", false))
-            .ToArray();
-        var target = new TargetResult("T", mutants, verdicts, [], TargetTimings.None, timings, 0, new Dictionary<MutantId, DetectionRow>())
-        {
-            SourceMutantIds = new HashSet<MutantId> { sourceMutant },
-        };
-        var result = new MutationRunResult([new TargetOutcome.Completed(target)], new PhaseTimings(0, 0, 0, 0, 0, 0)) { ExecutionPolicy = policy };
-        var path = Path.Combine(Path.GetTempPath(), $"mutation-report-{Guid.NewGuid():N}.json");
-        try
-        {
-            StrykerReport.Write(result, "/repo", path);
-            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-            return document
-                .RootElement.GetProperty("files")
-                .GetProperty("src/A.cs")
-                .GetProperty("mutants")
-                .EnumerateArray()
-                .Select(m => m.Clone())
-                .ToArray();
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
+    private static JsonElement[] Written(MutantVerdict[] verdicts, MutantTiming[] timings, string policy, MutantId sourceMutant) =>
+        WrittenReports.Mutants(
+            WrittenReports.Target("T", verdicts) with { MutantTimings = timings, SourceMutantIds = new HashSet<MutantId> { sourceMutant } },
+            policy
+        );
 }

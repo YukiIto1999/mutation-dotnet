@@ -33,15 +33,23 @@ public sealed class SarifReportFacts
             var run = document.RootElement.GetProperty("runs")[0];
             var results = run.GetProperty("results").EnumerateArray().ToArray();
 
-            await Assert.That(document.RootElement.GetProperty("version").GetString()).IsEqualTo("2.1.0");
+            await Assert.That($"{document.RootElement.GetProperty("version")} {document.RootElement.GetProperty("$schema")}")
+                .IsEqualTo("2.1.0 https://json.schemastore.org/sarif-2.1.0.json");
+            await Assert.That(run.GetProperty("tool").GetProperty("driver").GetProperty("name").GetString()).IsEqualTo("mutation-dotnet");
             await Assert.That(run.GetProperty("originalUriBaseIds").GetProperty("PROJECTROOT").GetProperty("uri").GetString()).IsEqualTo("file:///repo/");
             await Assert.That(results.Select(result => $"{result.GetProperty("ruleId").GetString()}:{result.GetProperty("level").GetString()}"))
                 .IsEquivalentTo(["mutant-survived:warning", "mutant-no-coverage:warning", "mutant-unjudged:note"]);
             var location = results[0].GetProperty("locations")[0].GetProperty("physicalLocation");
-            await Assert.That(location.GetProperty("artifactLocation").GetProperty("uri").GetString()).IsEqualTo("src/My%20File.cs");
+            await Assert.That($"{location.GetProperty("artifactLocation").GetProperty("uriBaseId")}/{location.GetProperty("artifactLocation").GetProperty("uri")}")
+                .IsEqualTo("PROJECTROOT/src/My%20File.cs");
             await Assert.That(location.GetProperty("region").GetProperty("startLine").GetInt32()).IsEqualTo(4);
             await Assert.That(location.GetProperty("region").GetProperty("endColumn").GetInt32()).IsEqualTo(14);
-            await Assert.That(results[2].GetProperty("message").GetProperty("text").GetString()).Contains("worker exited");
+            await Assert.That(results.Select(result => result.GetProperty("properties").GetProperty("mutantId").GetString()!)).IsEquivalentTo(["T:1", "T:2", "T:3"]);
+            await Assert.That(results.Select(result => result.GetProperty("message").GetProperty("text").GetString()!)).IsEquivalentTo([
+                "Survived: `a + b` → `a - b` (BinaryOperatorMutator) passed every test that reached it.",
+                "NoCoverage: no test reached `a + b` → `a - b` (BinaryOperatorMutator).",
+                "Pending: `a + b` → `a - b` (BinaryOperatorMutator). Unjudged: the test runner failed, so no test result exists for this mutant; it is not counted as detected (worker exited)",
+            ]);
         }
         finally
         {

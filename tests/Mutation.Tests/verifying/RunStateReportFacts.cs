@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Mutation.Domain;
-using Mutation.Infrastructure.Reports;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -8,9 +7,6 @@ namespace Mutation.Tests;
 /// <summary>判定を確定できなかった変異と走行の状態が、二つの報告にどう残るかの検査</summary>
 public sealed class RunStateReportFacts
 {
-    /// <summary>報告内の相対 path の基準</summary>
-    private const string ProjectRoot = "/repo";
-
     /// <summary>取り消された走行が、Pending の変異に理由を添え、走行の状態を二つの報告へ残すこと</summary>
     /// <remarks>検出と、実行に至らなかったものと、途中だったものと、競合で遅れた未判定の対比</remarks>
     [Test]
@@ -24,7 +20,7 @@ public sealed class RunStateReportFacts
             new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(300_000)),
         };
 
-        var (report, timings) = await WriteAsync(Result(verdicts));
+        var (report, timings) = Written(Result(verdicts));
 
         var mutants = report.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants").EnumerateArray().ToArray();
         await Assert.That(mutants.Select(m => m.GetProperty("status").GetString()!).ToArray())
@@ -48,7 +44,7 @@ public sealed class RunStateReportFacts
     [Test]
     public async Task Completed_run_records_a_complete_state_without_pending_mutants()
     {
-        var (report, timings) = await WriteAsync(Result([new MutantVerdict.Killed("Calc.Add"), new MutantVerdict.Survived()]));
+        var (report, timings) = Written(Result([new MutantVerdict.Killed("Calc.Add"), new MutantVerdict.Survived()]));
 
         await AssertRunAsync(report.GetProperty("run"), "completed", unjudged: 0, notRun: 0, interrupted: 0, contended: 0);
         await AssertRunAsync(timings.GetProperty("run"), "completed", unjudged: 0, notRun: 0, interrupted: 0, contended: 0);
@@ -67,7 +63,7 @@ public sealed class RunStateReportFacts
             new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("the test host did not open: no host\n   at Host.Open()")),
         };
 
-        var (report, timings) = await WriteAsync(Result(verdicts));
+        var (report, timings) = Written(Result(verdicts));
 
         var mutants = report.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants").EnumerateArray().ToArray();
         await Assert.That(mutants.Select(m => m.GetProperty("status").GetString()!).ToArray())
@@ -94,7 +90,7 @@ public sealed class RunStateReportFacts
             new PhaseTimings(0, 0, 0, 0, 0, 0)
         );
 
-        var (report, timings) = await WriteAsync(result);
+        var (report, timings) = Written(result);
 
         await Assert.That(report.GetProperty("run").GetProperty("state").GetString()).IsEqualTo("interrupted");
         await Assert.That(report.GetProperty("run").GetProperty("interruptedTargets").EnumerateArray().Select(e => e.GetString()!).ToArray())
@@ -115,7 +111,7 @@ public sealed class RunStateReportFacts
             new PhaseTimings(0, 0, 0, 0, 0, 0)
         );
 
-        var (report, timings) = await WriteAsync(result);
+        var (report, timings) = Written(result);
 
         foreach (var run in new[] { report.GetProperty("run"), timings.GetProperty("run") })
         {
@@ -154,8 +150,8 @@ public sealed class RunStateReportFacts
             Target([]) with { Name = "Grouped", Suites = [Empty("Grouped (A)", new SelectionScope.ExplicitSubset())] },
         ];
 
-        var (report, _) = await WriteAsync(
-            new MutationRunResult([.. targets.Select(target => new TargetOutcome.Completed(target))], new PhaseTimings(0, 0, 0, 0, 0, 0))
+        var (report, _) = Written(
+            WrittenReports.Run(targets)
         );
 
         await Assert.That(
@@ -194,42 +190,15 @@ public sealed class RunStateReportFacts
     }
 
     /// <summary>判定を連番順に持つ一対象の走行結果</summary>
-    private static MutationRunResult Result(MutantVerdict[] verdicts) =>
-        new([new TargetOutcome.Completed(Target(verdicts))], new PhaseTimings(0, 0, 0, 0, 0, 0));
+    private static MutationRunResult Result(MutantVerdict[] verdicts) => WrittenReports.Run(Target(verdicts));
 
     /// <summary>連番順の判定を持つ対象一件の確定結果</summary>
-    private static TargetResult Target(MutantVerdict[] verdicts)
-    {
-        var ids = verdicts.Select((_, index) => new MutantId(index)).ToArray();
-        var mutants = ids
-            .Select(id => new Mutant(id, "BinaryOperatorMutator", "/repo/src/A.cs", new SourceSpan(1, 1, 1, 5), "a + b", "a - b", false))
-            .ToArray();
-        return new TargetResult(
-            "T",
-            mutants,
-            ids.Zip(verdicts).ToDictionary(pair => pair.First, pair => pair.Second),
-            [],
-            TargetTimings.None,
-            [],
-            0,
-            new Dictionary<MutantId, DetectionRow>()
-        );
-    }
+    private static TargetResult Target(MutantVerdict[] verdicts) => WrittenReports.Target("T", verdicts);
 
     /// <summary>二つの報告の書き出しと読み戻し</summary>
-    private static async Task<(JsonElement Report, JsonElement Timings)> WriteAsync(MutationRunResult result)
+    private static (JsonElement Report, JsonElement Timings) Written(MutationRunResult result)
     {
-        var directory = Directory.CreateTempSubdirectory("mutation-run-state").FullName;
-        try
-        {
-            ReportBundle.Write(result, ProjectRoot, directory);
-            using var report = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "mutation-report.json")));
-            using var timings = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "timings.json")));
-            return (report.RootElement.Clone(), timings.RootElement.Clone());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var reports = WrittenReports.Of(result);
+        return (reports["mutation-report.json"], reports["timings.json"]);
     }
 }
