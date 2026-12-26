@@ -11,6 +11,16 @@ public abstract record PipelineFailure
     {
     }
 
+    /// <summary>solution から、対象とテストの project の組を求められなかった</summary>
+    /// <param name="SolutionPath">solution の絶対 path</param>
+    /// <param name="Reason">求められなかった理由</param>
+    public sealed record SolutionUnresolved(string SolutionPath, string Reason) : PipelineFailure;
+
+    /// <summary>project を MSBuild で評価できなかった</summary>
+    /// <param name="ProjectPath">project の絶対 path</param>
+    /// <param name="Detail">MSBuild の出力の末尾</param>
+    public sealed record ProjectUnevaluated(string ProjectPath, string Detail) : PipelineFailure;
+
     /// <summary>対象の初回 build が失敗した</summary>
     /// <param name="Detail">build 出力の末尾</param>
     public sealed record BuildFailed(string Detail) : PipelineFailure;
@@ -26,8 +36,8 @@ public abstract record PipelineFailure
 
     /// <summary>テスト project の target framework を一つに決められなかった</summary>
     /// <param name="TestProjectPath">テスト project の絶対 path</param>
-    /// <param name="Requested">指定された target framework。不在なら指定がなく、build が複数の target framework を持っていた</param>
-    /// <param name="Built">build がテスト project に評価した target framework の列。読み取れなければ空</param>
+    /// <param name="Requested">指定された target framework。不在なら指定がなく、テスト project が複数の target framework を持っていた</param>
+    /// <param name="Built">テスト project を評価した target framework の列。読み取れなければ空</param>
     public sealed record TargetFrameworkUnresolved(string TestProjectPath, string? Requested, IReadOnlyList<string> Built)
         : PipelineFailure;
 

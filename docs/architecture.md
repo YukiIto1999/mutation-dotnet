@@ -13,7 +13,7 @@ source を変える変更と同じ変更で、対応する節を直し、対応�
 流れ全体の所有者は `application/usecases/run-mutation-testing/RunMutationTesting.cs` であり、対象一件の遂行は同じ directory の `TargetRun.cs` にある。
 
 build の前に、変異を一件も作らないと決まる対象を外す。
-`--since` に `--changed-lines` を併せた走行と `--mutate` を指定した走行だけが、`MutationSource` から `IProjectEvaluations`（`infrastructure/msbuild/ProjectEvaluations.cs`）で production の project の `Compile` item の絶対 path を `dotnet msbuild -getItem:Compile` の評価で読み、`domain/services/BuildScope.cs` の `Exclusion` が外す理由（`UnbuiltReason`）を決める。
+`--since` に `--changed-lines` を併せた走行と `--mutate` を指定した走行だけが、`MutationSource` から `IProjectEvaluations`（`infrastructure/msbuild/ProjectEvaluations.cs`）で production の project の `Compile` item の絶対 path を `dotnet msbuild -getItem` の評価で読み、`domain/services/BuildScope.cs` の `Exclusion` が外す理由（`UnbuiltReason`）を決める。
 `--changed-lines` は、消えていない変更 file のどれも project の `Compile` item でも置き場の下の `.cs` でもない対象を外す。
 `--mutate` は、どの `Compile` item も変異の生成と同じ `MutationScope` に入らない対象を外す。
 評価か差分の解決に失敗した対象は外さず、build の後の今の扱いに任せる。

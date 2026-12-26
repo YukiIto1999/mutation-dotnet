@@ -53,7 +53,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | Option | Meaning |
 |---|---|
 | `--project PATHS` | Projects to mutate. `,` separates several |
-| `--solution PATH` | A `.sln` or `.slnx`. Checks each test project against every non-test project of the solution it references directly; replaces `--project` and `--test-project` |
+| `--solution PATH` | A `.sln` or `.slnx`. Checks each test project against every non-test project of the solution it references directly; replaces `--project` and `--test-project`. With `--framework`, each test project is checked at those of the frameworks it has |
 | `--test-project PATHS` | One test project per `--project`, in the same order, or several suites for a single subject. A detected fault counts once across suites; the separate suite reports retain their evidence |
 | `--framework TFMS` | Test target frameworks, comma separated. Required for a multi-target test project. Limits compilation, not the SDK restore graph |
 | `--mode strict\|review` | Default `strict`: two controls, a serial control and certified shared runs of small test units, and full-roster isolation for anything uncertified. `review` permits coverage-based selection, host sharing and explicit reuse |

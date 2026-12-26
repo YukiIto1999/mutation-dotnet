@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `run --solution` evaluates every project with the given `--configuration` and inside each of its target frameworks. A test project that lists a single framework in `TargetFrameworks` was missed when its test packages or references depend on the framework, and conditional references were read from the first framework only.
+- `run --solution --framework A,B` checks each test project at the frameworks it has. Until now a solution whose test projects do not all share the frameworks failed after the build. A test project with none of them, or one with several frameworks and no `--framework`, is refused before the build.
+- `run --solution` no longer treats a project referenced with `ReferenceOutputAssembly="false"`, such as a source generator, as a target of the test project.
+- Interrupting `run --solution` while the solution is restored or evaluated stops the `dotnet` processes and exits with 130 or 143.
 - The build of the targets no longer hangs when a program it starts, such as a daemon of a custom task, stays alive and keeps the output open. The build ends with the `dotnet build` process, and what remains in its private process group is stopped. The build also always runs with the build servers off.
 - `run` builds the targets with the SDK that the `global.json` above the test project selects. It used the one above the directory the tool was started from.
 - `--ignore-methods` no longer hides the code a call is made on. With `--ignore-methods ConfigureAwait`, `await SaveAsync(x > 3).ConfigureAwait(false)` got no mutant at all; now only the named calls and their arguments are left out, and an awaited call chain only when every call in it is named. The removal of `log?.Write(...)` is left out like that of `log.Write(...)`.

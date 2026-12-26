@@ -13,6 +13,8 @@ public static class FailureLines
     public static string Describe(PipelineFailure failure) =>
         failure switch
         {
+            PipelineFailure.SolutionUnresolved solution => $"{solution.SolutionPath} から対象を決められない: {solution.Reason}",
+            PipelineFailure.ProjectUnevaluated project => $"{project.ProjectPath} を MSBuild で評価できない:\n{project.Detail}",
             PipelineFailure.BuildFailed failed => $"dotnet build が失敗した:\n{failed.Detail}",
             PipelineFailure.BuildRecordUnreadable unreadable =>
                 $"build の記録 {unreadable.BinlogPath} を使えない: {unreadable.Reason}",
@@ -48,12 +50,12 @@ public static class FailureLines
             : $"{headline}\n{ChangedLineSummary.OmittedImpact(unjudged.Unanalysed)}";
     }
 
-    /// <summary>テスト project の target framework を決められなかった失敗の説明。build が評価した target framework と選び方を添える</summary>
+    /// <summary>テスト project の target framework を決められなかった失敗の説明。評価した target framework と選び方を添える</summary>
     private static string Framework(PipelineFailure.TargetFrameworkUnresolved unresolved)
     {
         var built = unresolved.Built.Count == 0
-            ? "binlog から target framework を読み取れない"
-            : $"build が評価した target framework: {string.Join(", ", unresolved.Built)}";
+            ? "target framework を読み取れない"
+            : $"評価した target framework: {string.Join(", ", unresolved.Built)}";
         return unresolved.Requested is { } requested
             ? $"{unresolved.TestProjectPath} は --framework {requested} を持たない({built})"
             : $"{unresolved.TestProjectPath} は複数の target framework を持つ。--framework で選ぶ({built})";

@@ -57,12 +57,16 @@ public static class BuildCore
 
     /// <summary>solution のテスト project と、それが直接参照する solution 内の非テスト project の組</summary>
     /// <param name="solution">`.sln` か `.slnx` の path</param>
+    /// <param name="configuration">build 構成の名前</param>
+    /// <param name="frameworks">検査する target framework の指定。空なら、テスト project が一つだけ持つ target framework</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>対象 project とテスト project の絶対 path の組の列か、解決できない理由</returns>
-    public static Task<(IReadOnlyList<(string Project, string TestProject)> Pairs, string? Error)> SolutionTargetsAsync(
+    /// <returns>対象の列か、解決できない理由</returns>
+    public static Task<Result<IReadOnlyList<TargetProjects>, PipelineFailure>> SolutionTargetsAsync(
         string solution,
+        string configuration,
+        IReadOnlyList<string> frameworks,
         CancellationToken cancellation
-    ) => SolutionTargets.ResolveAsync(solution, cancellation);
+    ) => SolutionTargets.ResolveAsync(solution, configuration, frameworks, cancellation);
 
     /// <summary>同じ出力先にある明示的な走行の再開記録の占有</summary>
     /// <param name="request">再開の指定を除いた実効引数</param>

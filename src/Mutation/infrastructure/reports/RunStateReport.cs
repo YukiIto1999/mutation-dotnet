@@ -76,11 +76,13 @@ internal static class RunStateReport
     {
         var detail = failure switch
         {
+            PipelineFailure.SolutionUnresolved solution => $"{solution.SolutionPath}: {solution.Reason}",
+            PipelineFailure.ProjectUnevaluated project => $"{project.ProjectPath}: {project.Detail}",
             PipelineFailure.BuildFailed failed => failed.Detail,
             PipelineFailure.BuildRecordUnreadable unreadable => $"{unreadable.BinlogPath}: {unreadable.Reason}",
             PipelineFailure.CompilerArgumentsNotFound notFound => notFound.ProjectPath,
             PipelineFailure.TargetFrameworkUnresolved framework =>
-                $"{framework.TestProjectPath} (requested: {framework.Requested ?? "none"}; built: {string.Join(", ", framework.Built)})",
+                $"{framework.TestProjectPath} (requested: {framework.Requested ?? "none"}; available: {string.Join(", ", framework.Built)})",
             PipelineFailure.CompilationUnresolved compilation => $"{compilation.ProjectPath}: {compilation.Reason}",
             PipelineFailure.TargetsConflict conflict => conflict.Reason,
             PipelineFailure.CompileFailed compile => compile.Diagnostics,
