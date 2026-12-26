@@ -147,8 +147,8 @@ internal sealed class SwapLanes : IDisposable
 
     /// <summary>名前から前後を除いた残り。前後が違えば不在</summary>
     private static string? Between(string name, string beginning, string ending) =>
-        name.Length >= beginning.Length + ending.Length && name.StartsWith(beginning, StringComparison.Ordinal) && name.EndsWith(ending, StringComparison.Ordinal)
-            ? name[beginning.Length..^ending.Length]
+        name.StartsWith(beginning, StringComparison.Ordinal) && name[beginning.Length..] is var rest && rest.EndsWith(ending, StringComparison.Ordinal)
+            ? rest[..^ending.Length]
             : null;
 
     /// <summary>占有した写しの除去と、除去できたときの占有の file の除去</summary>

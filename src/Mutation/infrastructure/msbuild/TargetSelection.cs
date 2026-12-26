@@ -146,7 +146,7 @@ public static class TargetSelection
         };
     }
 
-    /// <summary>project と評価と出力と引数による同じ compile 記録の識別</summary>
+    /// <summary>project と評価と出力と引数による同じ compile の記録の識別</summary>
     private static bool Equivalent(RecordedCompilation left, RecordedCompilation right) =>
         ReferenceEquals(left, right)
         || (SameFile(left.Invocation.ProjectFile, right.Invocation.ProjectFile)

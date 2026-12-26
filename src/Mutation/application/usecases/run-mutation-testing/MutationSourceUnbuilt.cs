@@ -69,11 +69,6 @@ public sealed partial class MutationSource
     )
     {
         string[] distinct = [.. projects.Distinct(StringComparer.Ordinal)];
-        if (distinct.Length == 0)
-        {
-            return new Dictionary<string, IReadOnlyList<string>?>(StringComparer.Ordinal);
-        }
-
         var items = await evaluations.CompileItemsAsync(distinct, configuration, cancellation).ConfigureAwait(false);
         return distinct.Zip(items).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
     }

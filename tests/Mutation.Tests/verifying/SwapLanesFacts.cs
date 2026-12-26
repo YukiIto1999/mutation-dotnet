@@ -76,6 +76,20 @@ public sealed class SwapLanesFacts : IDisposable
         await Assert.That(Beside(deployed)).IsEquivalentTo([directory, deployed + record]);
     }
 
+    /// <summary>写しの名前と一緒に別のものも挙げる記録は、この道具の記録と言えないので、挙げられたものを一つも消さないこと</summary>
+    [Test]
+    public async Task A_record_that_also_names_something_else_deletes_nothing()
+    {
+        var deployed = Deploy();
+        var record = deployed + ".mutation-0badc0de.lock";
+        string[] named = [Directory.CreateDirectory(deployed + ".mutation-0badc0de-0").FullName, Directory.CreateDirectory(deployed + ".other").FullName];
+        await File.WriteAllLinesAsync(record, named.Select(directory => Path.GetFileName(directory)));
+
+        new SwapLanes(deployed, Path.Combine(root, "results"), 1).Dispose();
+
+        await Assert.That(Beside(deployed)).IsEquivalentTo([.. named, record]);
+    }
+
     /// <summary>消せない写しは占有の file とともに残り、消せるようになった後の走行が消すこと</summary>
     [Test]
     public async Task Lanes_that_cannot_be_removed_are_left_to_the_next_run()

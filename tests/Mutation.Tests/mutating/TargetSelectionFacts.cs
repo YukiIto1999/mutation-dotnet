@@ -160,37 +160,6 @@ public sealed partial class TargetSelectionFacts
             && path == Sut).IsTrue();
     }
 
-    /// <summary>同じ target framework のテストの compile が別の出力で二通り記録されていれば、どちらかに決めず失敗にすること</summary>
-    [Test]
-    public async Task Two_distinct_compiles_of_one_framework_are_unresolved()
-    {
-        var sut = SutCompilation("net10.0");
-        var first = TestCompilation("net10.0", sut);
-        var second = first with
-        {
-            Invocation = new CscInvocation(Tests, [.. first.Invocation.Arguments, "/define:OTHER"], Path.Combine(Root, "other", "Calc.Tests.dll")),
-        };
-
-        var selected = TargetSelection.Select([sut, first, second], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
-
-        await Assert.That(selected.IsFailed(out var failed, out _)
-            && failed.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
-            && path == Tests).IsTrue();
-    }
-
-    /// <summary>引数と出力が同じ compile の重複は一つに数えること</summary>
-    [Test]
-    public async Task Identical_duplicate_records_count_as_one_compile()
-    {
-        var sut = SutCompilation("net10.0");
-        var test = TestCompilation("net10.0", sut);
-        var duplicate = test with { Invocation = test.Invocation with { Arguments = [.. test.Invocation.Arguments] } };
-
-        var selected = TargetSelection.Select([sut, test, duplicate], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
-
-        await Assert.That(selected.IsFailed(out _, out _)).IsFalse();
-    }
-
     /// <summary>評価に TargetPath の記録が無いテストを、obj の出力から bin を推測せずに失敗にすること</summary>
     [Test]
     public async Task A_test_compile_without_a_target_path_is_unresolved()

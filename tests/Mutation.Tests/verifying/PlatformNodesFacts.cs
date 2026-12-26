@@ -56,7 +56,7 @@ public sealed class PlatformNodesFacts
             {"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"r","changes":[
               {"node":{"uid":"a","display-name":"A","node-type":"action","execution-state":"error","error.message":"boom","error.stacktrace":"at A.Run()\n   at A.Main()"}},
               {"node":{"uid":"b","display-name":"B","node-type":"action","execution-state":"timed-out"}},
-              {"node":{"uid":"c","display-name":"C","node-type":"action","execution-state":"passed","error.message":"ignored"}}
+              {"node":{"uid":"c","display-name":"C","node-type":"action","execution-state":"passed","error.message":"ignored","error.stacktrace":"at C"}}
             ]}}
             """
         );
@@ -67,6 +67,7 @@ public sealed class PlatformNodesFacts
         await Assert.That(events[1].Failure).IsEqualTo("timed-out");
         await Assert.That(events[2].Failure).IsNull();
         await Assert.That(events[2].ErrorMessage).IsNull();
+        await Assert.That(events[2].ErrorStackTrace).IsNull();
     }
 
     /// <summary>失敗の記述は例外の型を種別に続け、空の message を省き、stack trace は空行を除いた先頭の六行に留めること</summary>

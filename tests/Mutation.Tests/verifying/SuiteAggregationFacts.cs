@@ -198,9 +198,9 @@ public sealed class SuiteAggregationFacts
         await Assert.That(cause.Suites.Single()).IsEqualTo("Unit");
     }
 
-    /// <summary>途中で終わった実行の観測も、束ねた後の通し番号でテストを指すこと</summary>
+    /// <summary>計画したテストと途中で終わった実行の観測が、束ねた後の通し番号でテストを指すこと</summary>
     [Test]
-    public async Task Interrupted_runs_refer_to_the_merged_test_numbers()
+    public async Task Rows_and_interrupted_runs_refer_to_the_merged_test_numbers()
     {
         var interrupted = new DetectionRow([new(0), new(1)], [], []) { InterruptedRuns = [new InterruptedMatrixRun(Guid.Empty, [new(0)], [new(1)])] };
         var second = Suite("Integration", 6, new MutantVerdict.Survived(), interrupted);
@@ -209,6 +209,7 @@ public sealed class SuiteAggregationFacts
         var row = Merge(Suite("Unit", 4, new MutantVerdict.Survived(), new DetectionRow([new(0)], [], [])), second, detectionMatrix: true)
             .Completed.Single().Detections.Values.Single();
 
+        await Assert.That(row.Planned.SequenceEqual([new TestIndex(0), new TestIndex(1), new TestIndex(2)])).IsTrue();
         await Assert.That(row.InterruptedRuns.Single().Passed.Single()).IsEqualTo(new TestIndex(1));
         await Assert.That(row.InterruptedRuns.Single().Failed.Single()).IsEqualTo(new TestIndex(2));
     }

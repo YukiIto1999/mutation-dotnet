@@ -39,6 +39,22 @@ public sealed class SolutionTargetsFacts
         )).IsEqualTo("Tests>Core");
     }
 
+    /// <summary>target framework の一つだけがテストの印を持つ project もテストとし、solution 内の非テストを参照しないテストは target framework が決まらなくても失敗にしないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Tests_without_a_production_reference_need_no_framework()
+    {
+        var unmarked = At("netstandard2.0").Replace("?", "", StringComparison.Ordinal);
+
+        await Assert.That(Pairs(
+            [
+                Project("/s/Core.csproj", isTest: false, At("net10.0")),
+                Project("/s/Testing.csproj", isTest: true, unmarked, At("net10.0")),
+                Project("/s/Tests.csproj", isTest: true, At("net10.0", "/s/Core.csproj", "/s/Testing.csproj")),
+            ]
+        )).IsEqualTo("Tests>Core");
+    }
+
     /// <summary>指定した target framework のうちテスト project が持つものだけを、その評価の参照で検査すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -55,7 +71,7 @@ public sealed class SolutionTargetsFacts
         await Assert.That(Pairs(projects, "NET8.0", "net10.0"))
             .IsEqualTo("OldTests>Core@net8.0 Tests>Core@net8.0 Tests>Legacy@net8.0 Tests>Core@net10.0");
         await Assert.That(Pairs(projects, "net10.0")).IsEqualTo("/s/OldTests.csproj lacks net10.0: net8.0");
-        await Assert.That(Pairs(projects)).IsEqualTo("/s/Tests.csproj lacks : net8.0,net9.0,net10.0");
+        await Assert.That(Pairs(projects)).IsEqualTo("/s/Tests.csproj lacks a choice: net8.0,net9.0,net10.0");
     }
 
     /// <summary>実際の solution の、構成と target framework で決まるテストの印と参照を読むこと</summary>
@@ -103,7 +119,7 @@ public sealed class SolutionTargetsFacts
         if (SolutionTargets.Targets(projects, "Debug", frameworks).IsFailed(out var failed, out var targets))
         {
             var unresolved = (PipelineFailure.TargetFrameworkUnresolved)failed.Failure;
-            return $"{unresolved.TestProjectPath} lacks {unresolved.Requested}: {string.Join(',', unresolved.Built)}";
+            return $"{unresolved.TestProjectPath} lacks {unresolved.Requested ?? "a choice"}: {string.Join(',', unresolved.Built)}";
         }
 
         return string.Join(' ', targets.Select(target =>

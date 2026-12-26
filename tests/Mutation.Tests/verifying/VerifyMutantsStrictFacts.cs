@@ -30,7 +30,7 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Ignored());
     }
 
-    /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になり、判定し直しは全名簿を逆の順に並べた新規 process で行い、件数を通知すること</summary>
+    /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になって追記の記録にも残り、判定し直しは全名簿を逆の順に並べた新規 process で行い、件数を通知すること</summary>
     [Test]
     public async Task A_verdict_that_flips_on_the_reversed_recheck_becomes_unstable()
     {
@@ -58,6 +58,7 @@ public sealed partial class VerifyMutantsFacts
 
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>().Single()).IsEqualTo(new RunProgress.VerdictsRechecked(2, 1));
         await Assert.That(result.Verdicts[mutants[0].Id]).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Unstable("Survived", "Killed")));
+        await Assert.That(pipeline.Appended[^1]).IsEqualTo((mutants[0].Id, result.Verdicts[mutants[0].Id]));
         await Assert.That(result.Verdicts[mutants[1].Id]).IsEqualTo(new MutantVerdict.Killed("second"));
         var first = pipeline.Executed[0][0].Execution.IsolatedSlice.TestOrder.Select(test => test.Value).ToArray();
         var recheck = pipeline.Executed[1][0].Execution;
