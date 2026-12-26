@@ -1,0 +1,82 @@
+using Mutation.Application;
+using Mutation.Domain;
+using TypeModeling.Domain;
+
+namespace Mutation.Tests;
+
+/// <summary>基準経路の代役 <see cref="ReferenceScene"/> の上で、配備済みのテストを差し替えない単体検査を走らせる足場</summary>
+internal static class SourceFallbackHarness
+{
+    /// <summary>全件が成功した worker の名簿</summary>
+    /// <param name="count">テストの件数</param>
+    /// <returns>UID が uid-0 から並ぶ名簿</returns>
+    public static TestCaseInfo[] Roster(int count) =>
+        [.. Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"Calc.Test{i}", 1, true, $"uid-{i}"))];
+
+    /// <summary>対象の文書に鍵を持つ単体ソースの変異</summary>
+    /// <param name="id">変異の連番</param>
+    /// <param name="key">鍵。単体の編集で表せなければ不在</param>
+    /// <param name="document">Target の下の file 名</param>
+    /// <returns>source の編集を持つ変異</returns>
+    public static Mutant Member(int id, string? key, string document = "Rules.cs") =>
+        new(new MutantId(id), "BinaryOperatorMutator", new ReferenceScene().Document(document), new SourceSpan(1, 1, 1, 6), "a + b", "a - b", false)
+        {
+            ReferenceKey = key, SourceEdit = new SourcePatch(0, 5, "a - b"), SourceDocumentSha256 = "00",
+        };
+
+    /// <summary>一件の worker の名簿での、取り消しの無い単体検査</summary>
+    /// <param name="scene">基準経路の代役</param>
+    /// <param name="mutants">単体ソースの候補</param>
+    /// <returns>単体検査を合流した対象結果</returns>
+    public static Task<TargetResult> JudgeAll(ReferenceScene scene, params Mutant[] mutants) =>
+        JudgeAsync(scene, false, Roster(1), CancellationToken.None, mutants);
+
+    /// <summary>全変異を単体ソースの候補とした単体検査。scene が compile の記録を持てば検査器にかける</summary>
+    /// <param name="scene">基準経路の代役</param>
+    /// <param name="matrix">検出行列を求める走行か</param>
+    /// <param name="observed">worker が観測した元の名簿</param>
+    /// <param name="cancellation">走行の取り消し</param>
+    /// <param name="mutants">単体ソースの候補</param>
+    /// <returns>単体検査を合流した対象結果</returns>
+    public static Task<TargetResult> JudgeAsync(
+        ReferenceScene scene, bool matrix, TestCaseInfo[] observed, CancellationToken cancellation, params Mutant[] mutants)
+    {
+        var projects = scene.Projects;
+        var output = Path.Combine(scene.Root, "out");
+        var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), new ExecutionSettings(1, false, false, matrix), output, false);
+        var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, new PhaseClock(),
+            cancellation);
+        var fast = new TargetResult("Target", [], new Dictionary<MutantId, MutantVerdict>(), observed, TargetTimings.None, [], 0,
+            new Dictionary<MutantId, DetectionRow>());
+        var artifact = new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = mutants };
+        var target = new Target(projects, Path.Combine(scene.Root, "deployed", "Tests.dll"))
+        {
+            Subject = scene.Subject, SubjectBinlog = Path.Combine(scene.Root, "build.binlog"),
+        };
+        return SourceFallback.CompleteAsync(new ReplayReference(scene, scene, scene, scene, scene), new FakePipeline(), session, target, fast, artifact, null);
+    }
+
+    /// <summary>単体検査の結果の、連番順の判定の要約</summary>
+    /// <param name="result">単体検査を合流した対象結果</param>
+    /// <returns>判定の種類と、検出したテスト・診断・未判定の理由</returns>
+    public static IEnumerable<string> Verdicts(TargetResult result) =>
+        result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value switch
+        {
+            MutantVerdict.Killed killed => $"Killed:{killed.KillerTest}",
+            MutantVerdict.Survived => "Survived",
+            MutantVerdict.CompileError rejected => $"CompileError:{rejected.Detail}",
+            MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } => $"Unjudged:{failure.Detail}",
+            MutantVerdict.Unjudged unjudged => $"Unjudged:{unjudged.Cause.GetType().Name}",
+            var other => other.ToString(),
+        });
+
+    /// <summary>生成を使わない準備済みの対象</summary>
+    /// <param name="Request">元の対象とテストの project</param>
+    /// <param name="TestAssemblyPath">配備済みのテスト assembly</param>
+    private sealed record Target(TargetProjects Request, string TestAssemblyPath) : PreparedTarget(Request, TestAssemblyPath, "Target", null, null)
+    {
+        /// <inheritdoc/>
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
+            throw new NotSupportedException();
+    }
+}

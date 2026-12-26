@@ -31,6 +31,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>対象ごとの変異の一覧。連番 0 の一件だけが既定</summary>
     public IReadOnlyList<Mutant> Mutants { get; init; } = [MutantOf(0)];
 
+    /// <summary>変異 assembly に織り込めない単体ソースの候補。<see cref="Engine"/> で判定する</summary>
+    public IReadOnlyList<Mutant> SourceOnly { get; init; } = [];
+
+    /// <summary>単体ソースの候補を判定する基準経路。既定は無い</summary>
+    public ReplayReference? Engine { get; init; }
+
     /// <summary>rollback で無効化された変異の連番</summary>
     public IReadOnlySet<MutantId> CompileErrors { get; init; } = new HashSet<MutantId>();
 
@@ -102,7 +108,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         names.Select(name => new TargetProjects($"/work/{name}/{name}.csproj", $"/work/{name}/{name}.Tests.csproj", "Debug")).ToArray();
 
     /// <summary>この環境の代役を全ての port に使った workflow</summary>
-    public RunMutationTesting Workflow => new(this, new VerifyMutants(this, this), this, this, this);
+    public RunMutationTesting Workflow => new(this, new VerifyMutants(this, this), this, this, this, Engine);
 
     /// <summary>名簿の先頭のテストだけを持つ名簿</summary>
     public static TestRoster Roster { get; } = new(["test-0"], [10]);
@@ -294,7 +300,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         {
             Owner.Generated.Add(TargetAssemblyName);
             return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
-                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address"), 0, 0)
+                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address"), 0, 0) { SourceOnly = Owner.SourceOnly }
             ));
         }
     }
