@@ -65,7 +65,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 届く関係が一つもなければ `no-impact` で候補は空である。
 届く関係があれば、変えたソースの未変更の呼び出し元と、変えたテストが検出する production を file より細かく選べないので、対象の全範囲(`full-production`)を候補にし、呼び出し元を `callers-of-changed-production` として理由に加える。
 `--changed-lines` は広げず、変えたソースだけを候補にする明示した部分集合(`changed-lines`)にし、ほかの関係を `unanalysed` として残す。
-消えたファイルと、行の差分を持たない binary のファイルは、`infrastructure/git/ChangedFiles.cs` が `git diff --name-only` から拾い、`ChangedLines.Deleted` に載せる。
+消えたファイルと、行の差分を持たない binary のファイルは、`infrastructure/git/ChangedLinesFromGit.cs` が `git diff --name-only` から拾い、`ChangedLines.Deleted` に載せる。
 選択は `CandidateSelection` として `PreparedTarget`、`TargetResult` を通り、`RunStateReport.cs` が報告の `run.selection` に書く。
 選択を見分ける鍵(`ImpactAssessment.Key`)は、全体の再構築の指紋に含める。
 振る舞いは `tests/Mutation.Tests/mutating/ChangeImpactFacts.cs`、`tests/Mutation.Tests/root/ChangedLinesRunFacts.cs` と `ChangedLinesDeletionFacts.cs`、`tests/e2e/medium/impact/verify-impact.sh` が固定する。

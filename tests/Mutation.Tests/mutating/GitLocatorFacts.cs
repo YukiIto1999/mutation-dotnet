@@ -11,7 +11,7 @@ public sealed class GitLocatorFacts
     [Test]
     public async Task Repository_location_variables_are_removed_and_others_are_kept()
     {
-        var locationVariables = await LocalEnvironmentVariablesAsync();
+        var locationVariables = LocalEnvironmentVariables();
         var startInfo = new ProcessStartInfo();
         foreach (var name in locationVariables)
         {
@@ -28,14 +28,6 @@ public sealed class GitLocatorFacts
     }
 
     /// <summary>`git rev-parse --local-env-vars` が並べる、repository の位置を決める環境変数の名前</summary>
-    private static async Task<string[]> LocalEnvironmentVariablesAsync()
-    {
-        var startInfo = GitLocator.StartInfo(Path.GetTempPath());
-        startInfo.ArgumentList.Add("rev-parse");
-        startInfo.ArgumentList.Add("--local-env-vars");
-        using var process = Process.Start(startInfo)!;
-        var output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-    }
+    private static string[] LocalEnvironmentVariables() =>
+        FixtureGit.Run(Path.GetTempPath(), "rev-parse", "--local-env-vars").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }

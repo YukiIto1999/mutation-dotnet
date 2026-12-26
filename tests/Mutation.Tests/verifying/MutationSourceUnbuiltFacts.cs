@@ -81,7 +81,7 @@ public sealed class MutationSourceUnbuiltFacts
 
     /// <summary>評価と差分を置き換え、build と指紋の計算を数えるだけの準備の入力</summary>
     /// <param name="changes">差分の解決の結果</param>
-    private sealed class Scene(Result<ChangedLines, PipelineFailure> changes) : IBinlogBuilds, ILocateTargets, IProjectEvaluations, IChangeSets, IFingerprints
+    private sealed class Scene(Result<ChangedLines, PipelineFailure> changes) : IBinlogBuilds, ILocateTargets, IProjectEvaluations, IChangedLines, IFingerprints
     {
         /// <summary>build を求められた回数</summary>
         public int Built { get; private set; }
@@ -103,7 +103,7 @@ public sealed class MutationSourceUnbuiltFacts
             Task.FromResult<IReadOnlyList<IReadOnlyList<string>?>>([.. projects.Select(project => (IReadOnlyList<string>?)[Path.ChangeExtension(project, ".cs")])]);
 
         /// <inheritdoc />
-        public Result<ChangedLines, PipelineFailure> Resolve(string projectDirectory, string sinceRef) => changes;
+        public Result<ChangedLines, PipelineFailure> Resolve(string directory, string sinceRef) => changes;
 
         /// <inheritdoc />
         public Task<Result<string, PipelineFailure>> BuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation)

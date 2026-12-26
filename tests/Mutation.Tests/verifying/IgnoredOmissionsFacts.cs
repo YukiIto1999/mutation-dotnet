@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using Mutation.Domain;
-using Mutation.Infrastructure.Git;
 using Mutation.Infrastructure.Reference;
 using TUnit.Core;
 
@@ -92,7 +90,7 @@ public sealed partial class IgnoredInputsFacts
     /// <returns>作業木の中の project の絶対 path</returns>
     private static async Task<string> CreateRepositoryAsync(string root)
     {
-        await GitAsync(root, "init", "-q");
+        FixtureGit.Run(root, "init", "-q");
         await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), ".devenv/\nreports/\nbin/\ndata/\n");
         var project = Path.Combine(root, "Target", "Target.csproj");
         foreach (var file in Files.Select(relative => Path.Combine(root, relative)).Append(project))
@@ -102,28 +100,5 @@ public sealed partial class IgnoredInputsFacts
         }
 
         return project;
-    }
-
-    /// <summary>作業木での git の実行。失敗したら例外</summary>
-    /// <param name="root">作業木の root</param>
-    /// <param name="arguments">git の引数</param>
-    /// <returns>実行の完了</returns>
-    internal static async Task GitAsync(string root, params string[] arguments)
-    {
-        var start = GitLocator.StartInfo(root);
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        await output;
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException(await error);
-        }
     }
 }

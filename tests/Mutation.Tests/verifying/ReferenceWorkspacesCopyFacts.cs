@@ -129,12 +129,12 @@ public sealed class ReferenceWorkspacesCopyFacts
         public static async Task<Repository> CreateAsync()
         {
             var repository = new Repository();
-            await IgnoredInputsFacts.GitAsync(repository.Root, "init", "-q");
+            FixtureGit.Run(repository.Root, "init", "-q");
             Directory.CreateDirectory(Path.Combine(repository.Root, "src"));
             Directory.CreateDirectory(Path.Combine(repository.Root, "Target"));
             await File.WriteAllTextAsync(Path.Combine(repository.Root, "src", "Real.cs"), "class Real { }");
             await File.WriteAllTextAsync(repository.Project, "<Project />");
-            await IgnoredInputsFacts.GitAsync(repository.Root, "add", "-A");
+            FixtureGit.Run(repository.Root, "add", "-A");
             return repository;
         }
 
@@ -152,46 +152,46 @@ public sealed class ReferenceWorkspacesCopyFacts
                 case "linked-directory":
                     Directory.CreateDirectory(Path.Combine(Root, "linked"));
                     await File.WriteAllTextAsync(Path.Combine(Root, "linked", "Shared.cs"), "class Shared { }");
-                    await IgnoredInputsFacts.GitAsync(Root, "add", "-A");
+                    FixtureGit.Run(Root, "add", "-A");
                     Directory.Move(Path.Combine(Root, "linked"), Path.Combine(Root, "shared"));
                     Directory.CreateSymbolicLink(Path.Combine(Root, "linked"), "shared");
                     break;
                 case "nested-repository": await NestAsync(); break;
                 case "module":
                     await NestAsync();
-                    await TrackModuleAsync();
+                    TrackModule();
                     break;
                 case "absent-module":
                     Directory.CreateDirectory(Path.Combine(Root, "module"));
-                    await TrackModuleAsync();
+                    TrackModule();
                     break;
                 case "module-without-repository":
                     Directory.CreateDirectory(Path.Combine(Root, "module"));
                     await File.WriteAllTextAsync(Path.Combine(Root, "module", "Library.cs"), "class Library { }");
-                    await TrackModuleAsync();
+                    TrackModule();
                     break;
                 default:
                     await File.WriteAllTextAsync(Path.Combine(Root, "Target", "Stale.cs"), "class Stale { }");
-                    await IgnoredInputsFacts.GitAsync(Root, "add", "-A");
+                    FixtureGit.Run(Root, "add", "-A");
                     File.Delete(Path.Combine(Root, "Target", "Stale.cs"));
                     break;
             }
         }
 
         /// <summary>`module` を submodule として追跡する index の entry の追加</summary>
-        private Task TrackModuleAsync() =>
-            IgnoredInputsFacts.GitAsync(Root, "update-index", "--add", "--cacheinfo", $"160000,{new string('b', 40)},module");
+        private void TrackModule() =>
+            FixtureGit.Run(Root, "update-index", "--add", "--cacheinfo", $"160000,{new string('b', 40)},module");
 
         /// <summary>`Library.cs` を追跡し `Secret.cs` を無視する作業木の、`module` への作成</summary>
         private async Task NestAsync()
         {
             var module = Path.Combine(Root, "module");
             Directory.CreateDirectory(module);
-            await IgnoredInputsFacts.GitAsync(module, "init", "-q");
+            FixtureGit.Run(module, "init", "-q");
             await File.WriteAllTextAsync(Path.Combine(module, ".gitignore"), "Secret.cs");
             await File.WriteAllTextAsync(Path.Combine(module, "Library.cs"), "class Library { }");
             await File.WriteAllTextAsync(Path.Combine(module, "Secret.cs"), "class Secret { }");
-            await IgnoredInputsFacts.GitAsync(module, "add", "-A");
+            FixtureGit.Run(module, "add", "-A");
         }
 
         /// <inheritdoc />

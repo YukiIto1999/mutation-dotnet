@@ -58,7 +58,7 @@ public sealed partial class IgnoredInputsFacts
     {
         using var tree = new IgnoredTree();
         await tree.CreateAsync("bin/\n", ["out/reports/report.json", "out/baseline.json", "outer/input.txt"]);
-        await GitAsync(tree.Root, "add", "out/baseline.json");
+        FixtureGit.Run(tree.Root, "add", "out/baseline.json");
 
         var layout = tree.Prepare("out");
 
@@ -101,7 +101,7 @@ public sealed partial class IgnoredInputsFacts
         /// <returns>作成の完了</returns>
         public async Task CreateAsync(string rules, IEnumerable<string> files)
         {
-            await GitAsync(Root, "init", "-q");
+            FixtureGit.Run(Root, "init", "-q");
             await File.WriteAllTextAsync(Path.Combine(Root, ".gitignore"), rules);
             foreach (var file in files.Append("Target/Target.csproj").Select(relative => Path.Combine(Root, relative)))
             {

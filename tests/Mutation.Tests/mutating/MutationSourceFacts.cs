@@ -18,7 +18,7 @@ public sealed class MutationSourceFacts
         using var fixture = new PreparedProjectFixture();
         var source = new MutationSource(
             new PrepareTarget(fixture, fixture),
-            new GenerateMutants(new MutationCompilation(), new ChangeSets()),
+            new GenerateMutants(new MutationCompilation(), new ChangedLinesFromGit()),
             new Fingerprints(),
             fixture
         );
@@ -71,7 +71,7 @@ public sealed class MutationSourceFacts
 
     /// <summary>build と評価と差分だけを置き換えた、二つの対象の入力</summary>
     /// <remarks>一方の対象の production と、もう一方の対象のテストだけが変わっている</remarks>
-    private sealed class TwoTargetFixture : IBinlogBuilds, ILocateTargets, IProjectEvaluations, IChangeSets
+    private sealed class TwoTargetFixture : IBinlogBuilds, ILocateTargets, IProjectEvaluations, IChangedLines
     {
         /// <summary>production の変わった対象</summary>
         public TargetProjects Changed { get; } = new(Path.GetFullPath("/repo/A/A.csproj"), Path.GetFullPath("/repo/A.Tests/A.Tests.csproj"), "Debug");
@@ -96,7 +96,7 @@ public sealed class MutationSourceFacts
             Task.FromResult<IReadOnlyList<IReadOnlyList<string>?>>([.. projects.Select(project => (IReadOnlyList<string>?)Items[project])]);
 
         /// <inheritdoc />
-        public Result<ChangedLines, PipelineFailure> Resolve(string projectDirectory, string sinceRef) =>
+        public Result<ChangedLines, PipelineFailure> Resolve(string directory, string sinceRef) =>
             Result.Succeeded(new ChangedLines(new Dictionary<string, IReadOnlyList<LineRange>>(StringComparer.Ordinal)
             {
                 [Path.GetFullPath("/repo/A/A.cs")] = [new LineRange(1, 1)],

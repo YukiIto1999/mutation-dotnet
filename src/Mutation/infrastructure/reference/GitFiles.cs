@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Mutation.Domain;
 using Mutation.Infrastructure.Git;
 using TypeModeling.Domain;
@@ -11,17 +10,7 @@ internal static class GitFiles
     /// <summary>directory を含む git の作業木の root</summary>
     /// <param name="directory">起点の directory</param>
     /// <returns>作業木の root の絶対 path か、作業木の外の失敗</returns>
-    public static Result<string, ReferenceFailure> TopLevel(string directory)
-    {
-        var run = Run(directory, ["rev-parse", "--show-toplevel"]);
-        if (run.IsFailed(out var failed, out var output))
-        {
-            return failed;
-        }
-
-        // git は path の後に改行を一つだけ足す。path 自身の空白は保つ
-        return Result.Succeeded(Path.GetFullPath(output.TrimEnd('\r', '\n')));
-    }
+    public static Result<string, ReferenceFailure> TopLevel(string directory) => Rooted(GitCommand.TopLevel(directory));
 
     /// <summary>複写候補の file と無視 path の列挙</summary>
     /// <remarks>
@@ -33,20 +22,20 @@ internal static class GitFiles
     /// <returns>root 相対の複写候補と無視 path の組か git の失敗</returns>
     public static Result<(string[] Files, string[] Ignored), ReferenceFailure> List(string root, string? output)
     {
-        var trackedRun = Run(root, ["ls-files", "-z", "--cached"]);
+        var trackedRun = Run(root, "ls-files", "-z", "--cached");
         if (trackedRun.IsFailed(out var failed, out var tracked))
         {
             return failed;
         }
 
-        var untrackedRun = Run(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+        var untrackedRun = Run(root, "ls-files", "-z", "--others", "--exclude-standard");
         if (untrackedRun.IsFailed(out failed, out var untracked))
         {
             return failed;
         }
 
         // 照合できない directory の中身を列挙しないため無視対象は directory 単位
-        var ignoredRun = Run(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]);
+        var ignoredRun = Run(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory");
         if (ignoredRun.IsFailed(out failed, out var ignored))
         {
             return failed;
@@ -68,35 +57,13 @@ internal static class GitFiles
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-    /// <summary>git の一 command の実行と標準出力の取得</summary>
-    private static Result<string, ReferenceFailure> Run(string workingDirectory, IReadOnlyList<string> arguments)
-    {
-        ProcessStartInfo startInfo;
-        try
-        {
-            startInfo = GitLocator.StartInfo(workingDirectory);
-        }
-        catch (InvalidOperationException error)
-        {
-            return Result.Failed(new ReferenceFailure("roots", error.Message));
-        }
+    /// <summary>作業木の path の一覧を取る git の実行</summary>
+    private static Result<string, ReferenceFailure> Run(string root, params IReadOnlyList<string> arguments) =>
+        Rooted(GitCommand.Run(root, arguments));
 
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
-        process.Start();
-        var stderr = new System.Text.StringBuilder();
-        process.ErrorDataReceived += (_, e) => stderr.AppendLine(e.Data);
-        process.BeginErrorReadLine();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return process.ExitCode == 0
-            ? Result.Succeeded(output)
-            : Result.Failed(
-                new ReferenceFailure("roots", $"git {string.Join(' ', arguments)} が {workingDirectory} で失敗した: {stderr.ToString().Trim()}")
-            );
-    }
+    /// <summary>git の失敗の、作業木を特定できない失敗としての返却</summary>
+    private static Result<string, ReferenceFailure> Rooted(Result<string, string> run) =>
+        run.IsFailed(out var failed, out var output)
+            ? Result.Failed(new ReferenceFailure("roots", failed.Failure))
+            : Result.Succeeded(output);
 }

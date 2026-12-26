@@ -5,8 +5,8 @@ namespace Mutation.Application;
 
 /// <summary>変異検査で使う選別方針の組み立てと変異 assembly の生成</summary>
 /// <param name="compilation">schemata コンパイルの port</param>
-/// <param name="changeSets">差分解決の port</param>
-public sealed class GenerateMutants(IMutationCompilation compilation, IChangeSets changeSets)
+/// <param name="changedLines">差分解決の port</param>
+public sealed class GenerateMutants(IMutationCompilation compilation, IChangedLines changedLines)
 {
     /// <summary>差分運用の基点から変わった行の解決。前回結果との照合と生成が同じ差分を使うよう、生成より先に解く</summary>
     /// <param name="selection">変異対象の選別の入力</param>
@@ -17,7 +17,7 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangeSet
         ChangedLines? changes = null;
         if (selection.SinceRef is { Length: > 0 } sinceRef)
         {
-            var resolved = changeSets.Resolve(Path.GetDirectoryName(projectPath)!, sinceRef);
+            var resolved = changedLines.Resolve(Path.GetDirectoryName(projectPath)!, sinceRef);
             if (resolved.IsFailed(out var sinceFailure, out var resolvedChanges))
             {
                 return sinceFailure;
