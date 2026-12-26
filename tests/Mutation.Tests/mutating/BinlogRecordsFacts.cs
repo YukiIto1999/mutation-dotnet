@@ -31,6 +31,64 @@ public sealed partial class BinlogCompilationsFacts
         }
     }
 
+    /// <summary>食い違いが続けば最初の一つを、食い違う二つの project と共に理由に示すこと</summary>
+    [Test]
+    public async Task The_first_conflict_names_both_projects()
+    {
+        using var log = new RecordedLog();
+        log.Project(SutNode, log.Sut, "Calc.dll");
+        log.Dispatch(Started(log.Tests));
+        log.Dispatch(Evaluated(log.PathOf("Later.csproj"), "TargetFramework", "net10.0"));
+        log.Dispatch(Started(log.PathOf("Later.csproj")));
+
+        var read = log.Read(succeeded: true);
+
+        var reason = read.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.BuildRecordUnreadable unreadable ? unreadable.Reason : "";
+        await Assert.That(reason).Contains(log.Sut).And.Contains(log.Tests).And.DoesNotContain("Later.csproj");
+    }
+
+    /// <summary>重複した評価の id を、評価した二つの project と共に理由に示すこと</summary>
+    [Test]
+    public async Task A_repeated_evaluation_names_both_projects()
+    {
+        using var log = new RecordedLog();
+        log.Project(SutNode, log.Sut, "Calc.dll");
+        log.Dispatch(Evaluated(log.Tests, "TargetFramework", "net10.0"));
+        log.Dispatch(Evaluated(log.PathOf("Later.csproj"), "TargetFramework", "net10.0"));
+
+        var read = log.Read(succeeded: true);
+
+        var reason = read.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.BuildRecordUnreadable unreadable ? unreadable.Reason : "";
+        await Assert.That(reason).Contains(log.Sut).And.Contains(log.Tests).And.DoesNotContain("Later.csproj");
+    }
+
+    /// <summary>評価の property から、テストの runner と、出力と参照 assembly の project directory を基準にした path を読むこと</summary>
+    /// <param name="property">評価が持つ property の名前</param>
+    /// <param name="value">property の値</param>
+    /// <param name="recorded">compile に添えた runner、出力、参照 assembly</param>
+    [Test]
+    [Arguments("IsTestingPlatformApplication", "true", "TestingPlatformApplication||")]
+    [Arguments("IsTestProject", "True", "Vstest||")]
+    [Arguments("IsTestProject", "false", "||")]
+    [Arguments("TargetPath", "bin/Calc.dll", "|bin/Calc.dll|")]
+    [Arguments("TargetRefPath", "obj/ref/Calc.dll", "||obj/ref/Calc.dll")]
+    public async Task The_runner_and_the_outputs_come_from_the_evaluation(string property, string value, string recorded)
+    {
+        using var log = new RecordedLog();
+        log.Dispatch(Evaluated(log.Sut, property, value));
+        log.Dispatch(Started(log.Sut));
+        log.Compile(SutNode, "CoreCompile", CoreCompile, "csc /out:Calc.dll");
+
+        var read = log.Read(succeeded: true);
+
+        await Assert.That(read.IsFailed(out _, out var build)).IsFalse();
+        var compiled = build!.Compilations.Single();
+        await Assert.That($"{compiled.TestRunner}|{Relative(log, compiled.TargetPath)}|{Relative(log, compiled.TargetRefPath)}").IsEqualTo(recorded);
+    }
+
+    /// <summary>project directory から見た path。不在なら不在</summary>
+    private static string? Relative(RecordedLog log, string? path) => path is null ? null : Path.GetRelativePath(log.Root, path);
+
     /// <summary>TargetFramework の無い評価は、外側の評価の TargetFrameworks の全てか、旧形式の TargetFrameworkVersion を framework とすること</summary>
     /// <param name="property">評価が持つ property の名前</param>
     /// <param name="value">property の値</param>

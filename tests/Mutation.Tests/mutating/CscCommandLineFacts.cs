@@ -31,4 +31,22 @@ public sealed class CscCommandLineFacts
 
         await Assert.That(restored?.Invocation.OutputPath ?? "").IsEqualTo(output);
     }
+
+    /// <summary>引数の前に記録された実行 file を引数から分け、その後の引数を最初の一つから残すこと。Linux の絶対 path を引数と取り違えないこと</summary>
+    /// <param name="commandLine">task が記録した command line</param>
+    /// <param name="compiler">引数の前に記録された実行 file の path。無ければ不在</param>
+    /// <param name="first">最初の引数</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("/usr/bin/csc /noconfig /out:Subject.dll", "/usr/bin/csc", "/noconfig")]
+    [Arguments("/usr/bin/dotnet exec /sdk/csc.dll -noconfig /out:Subject.dll", "/sdk/csc.dll", "-noconfig")]
+    [Arguments("/usr/bin/csc @shared.rsp /out:Subject.dll", "/usr/bin/csc", "@shared.rsp")]
+    [Arguments("/noconfig /out:Subject.dll", null, "/noconfig")]
+    public async System.Threading.Tasks.Task The_program_before_the_first_option_is_not_an_argument(string commandLine, string? compiler, string first)
+    {
+        var restored = CscCommandLine.Parse(ProjectFile, commandLine);
+
+        await Assert.That(restored?.Compiler).IsEqualTo(compiler);
+        await Assert.That(restored?.Invocation.Arguments.ToArray()).IsEquivalentTo([first, "/out:Subject.dll"]);
+    }
 }

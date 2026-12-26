@@ -47,10 +47,11 @@ public sealed partial class BinlogCompilationsFacts
 
     /// <summary>終わりの記録が無いか失敗した build を、成功した build の記録として使わないこと</summary>
     /// <param name="succeeded">build の終わりの成否。不在なら終わりを記録しない</param>
+    /// <param name="reason">使えない理由</param>
     [Test]
-    [Arguments(null)]
-    [Arguments(false)]
-    public async Task A_build_that_did_not_finish_successfully_is_not_a_record(bool? succeeded)
+    [Arguments(null, "build の終わりの記録がない")]
+    [Arguments(false, "失敗した build の記録である")]
+    public async Task A_build_that_did_not_finish_successfully_is_not_a_record(bool? succeeded, string reason)
     {
         using var log = new RecordedLog();
         log.Project(SutNode, log.Sut, "Calc.dll");
@@ -58,7 +59,7 @@ public sealed partial class BinlogCompilationsFacts
 
         var read = log.Read(succeeded);
 
-        await Assert.That(read.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.BuildRecordUnreadable).IsTrue();
+        await Assert.That(read.IsFailed(out var failed, out _) ? failed.Failure : null).IsEqualTo(new PipelineFailure.BuildRecordUnreadable(log.PathOf("build.binlog"), reason));
     }
 
     /// <summary>地域化した resource の satellite assembly を作る csc を、project の compile に数えないこと</summary>
@@ -94,11 +95,15 @@ public sealed partial class BinlogCompilationsFacts
     }
 
     /// <summary>引数だけを記録して compiler を起動しない評価の csc を、compile に数えないこと</summary>
+    /// <param name="property">compiler を起動させない property の名前</param>
     [Test]
-    public async Task A_compile_that_skips_the_compiler_is_not_counted()
+    [Arguments("SkipCompilerExecution")]
+    [Arguments("DesignTimeBuild")]
+    public async Task A_compile_that_skips_the_compiler_is_not_counted(string property)
     {
         using var log = new RecordedLog();
-        log.Project(SutNode, log.Sut, "Calc.dll", skipCompiler: true);
+        log.Dispatch(Evaluated(log.Sut, property, "true"));
+        log.Dispatch(Started(log.Sut));
         log.Compile(SutNode, "CoreCompile", CoreCompile, "csc /out:Calc.dll");
 
         var read = log.Read(succeeded: true);
@@ -150,7 +155,7 @@ public sealed partial class BinlogCompilationsFacts
 
         /// <summary>評価と build の開始の記録</summary>
         public void Project(
-            int node, string project, string output, bool isTest = false, bool skipCompiler = false, bool evaluated = true, string[]? references = null)
+            int node, string project, string output, bool isTest = false, bool evaluated = true, string[]? references = null)
         {
             var context = Context(node, BuildEventContext.InvalidTargetId, BuildEventContext.InvalidTaskId);
             if (evaluated)
@@ -164,7 +169,6 @@ public sealed partial class BinlogCompilationsFacts
                         ["TargetFramework"] = "net10.0",
                         ["TargetPath"] = output,
                         ["IsTestProject"] = isTest.ToString(),
-                        ["SkipCompilerExecution"] = skipCompiler.ToString(),
                     },
                     Items = (references ?? []).Select(include => new DictionaryEntry("ProjectReference", new Item(include))).ToArray(),
                 });
