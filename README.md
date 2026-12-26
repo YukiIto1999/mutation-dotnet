@@ -194,7 +194,7 @@ Branch, commit, and release conventions are described in [CONTRIBUTING.md](CONTR
 
 [docs/](docs/README.md) holds the tracked documents for maintainers: architecture, limitations, the performance measurement procedure, and deviations from the architecture standard. They are written in Japanese and project the current source and tests.
 
-`work/` holds ignored working records such as plans, research, experiments, drafts, and the mutation analysis backlog. It exists only in a checkout that created it, and no tracked document depends on its contents.
+`work/` holds ignored working records such as plans, research, experiments, and drafts. It exists only in a checkout that created it, and no tracked document depends on its contents.
 
 ## Limitations
 

@@ -280,7 +280,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 [docs/](docs/README.md) は、保守者向けの追跡対象の文書を置く。
 内容は、アーキテクチャ、制約、性能の測定手順、標準からの逸脱であり、日本語で書き、現在の source と test を投影する。
 
-`work/` は、計画、調査、実験、下書き、mutation の分析の作業台帳のような、追跡されない作業記録を置く。
+`work/` は、計画、調査、実験、下書きのような、追跡されない作業記録を置く。
 `work/` はそれを作った checkout にだけ存在し、追跡対象の文書は `work/` の内容に依存しない。
 
 ## 制約事項
