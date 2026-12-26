@@ -266,7 +266,8 @@ id() { jq -er --argjson line "$1" --arg replacement "$2" \
 # fixture を介して検出する変異も、fixture を共有するテストの単位で確定する。読めない一時 directory を残した検出も、事前状態が揃っていたので確定する
 # library の状態だけが変わるテストの変異は、常駐 worker で走らせてから新規 process で確かめ、検出なら失敗した単位の一件だけを走らせる。library が抱える対象の object を変えるテストの変異は、常駐 worker で走らせない
 # 指紋に見えない状態を通す変異は、常駐 worker での扱いを後の不活性の実行の失敗で取り下げ、新規 process で検査し直す
-jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
+# 純粋な関数の生存 (positive) も、同じ worker の後の不活性の実行が失敗すれば取り下げる。どの worker で走るかは時機によるので、取り下げの理由があるときだけ新規 process で走ることを確かめる
+checks=$(jq -nc --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
     --argjson twice "$(id 29 'x / 2')" --argjson positive "$(id 30 'x >= 0')" --argjson half "$(id 37 'x * 2')" \
     --argjson file "$(id 45 'x - 1')" --argjson once "$(id 46 'x - 1')" \
     --argjson class_fixture "$(id 47 'x - 1')" --argjson collection_fixture "$(id 48 'x - 1')" \
@@ -276,13 +277,22 @@ jq -ne --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --arg
     [inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add)
     | [.[] | .request | select(.cmd == "run") | .mutantId] as $isolated
     | [.[] | .request | select(.cmd == "step" and .mutantId >= 0) | .mutantId] as $stepped
-    | ([.[] | select(.request.cmd == "serial-control") | [.request.costsMs != null, .response.kind]] | sort)
-        == [[false, "serial-controlled"], [true, "failed"]]
-      and ($isolated | index($left) and index($value) and index($counter) and index($tally))
-      and ([$twice, $positive, $half, $class_fixture, $collection_fixture, $held]
-        | all(. as $settled | ($stepped | index($settled)) and ($isolated | index($settled) == null)))
-      and ([$left, $tally] | all(. as $unstepped | ($stepped | index($unstepped)) == null))
-      and ([.[] | .request | select(.cmd == "run" and .mutantId == $borrowed) | .testIds | length] == [1])
-      and ([$file, $once, $unchecked, $limit, $borrowed] | all(. as $refuted | ($stepped | index($refuted)) and ($isolated | index($refuted))))' "$evidence"/*/*.jsonl >/dev/null
+    | [.[] | select(.request.cmd == "step" and .request.mutantId == -1 and .response.outcome != "survived")] as $refuting
+    | [.[] | select(.request.cmd == "step" and .request.mutantId == $positive)] as $positives
+    | {
+        "serial-control": (([.[] | select(.request.cmd == "serial-control") | [.request.costsMs != null, .response.kind]] | sort)
+            == [[false, "serial-controlled"], [true, "failed"]]),
+        "state-sharing-isolated": ([$left, $value, $counter, $tally] | all(. as $shared | $isolated | index($shared) != null)),
+        "kills-settled-in-the-walk": ([$twice, $half, $class_fixture, $collection_fixture, $held]
+            | all(. as $settled | ($stepped | index($settled) != null) and ($isolated | index($settled) == null))),
+        "pure-survival-stepped": ($positives != []),
+        "pure-survival-withdrawn-only-by-a-later-failure": (($isolated | index($positive) == null)
+            or any($positives[] as $step | $refuting[] | select(.worker == $step.worker and .seq > $step.seq); true)),
+        "unstepped": ([$left, $tally] | all(. as $unstepped | $stepped | index($unstepped) == null)),
+        "borrowed-confirmed-by-one-test": ([.[] | .request | select(.cmd == "run" and .mutantId == $borrowed) | .testIds | length] == [1]),
+        "refuted-and-isolated": ([$file, $once, $unchecked, $limit, $borrowed]
+            | all(. as $refuted | ($stepped | index($refuted) != null) and ($isolated | index($refuted) != null)))
+      }' "$evidence"/*/*.jsonl)
+jq -e 'all(.[]; .)' <<<"$checks" >/dev/null || { echo "証明付き共有実行の経路が違う: $(jq -c 'to_entries | map(select(.value | not) | .key)' <<<"$checks")"; exit 1; }
 left=$(find "$root/tmp" -mindepth 1 -maxdepth 1 -name 'mutation-walk-*'); [ -z "$left" ] || { echo "常駐 worker の一時 directory が残った: $left"; exit 1; }
 echo "PASS strict certified walk isolates state-sharing tests and settles the rest in one worker"
