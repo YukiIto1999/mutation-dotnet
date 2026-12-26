@@ -33,6 +33,17 @@ public sealed partial class GeneratorExecutionFacts
         }
     }
 
+    /// <summary>診断の設定を読めなければ、候補の受け入れを確定せず SDK に回すこと</summary>
+    [Test]
+    public async Task Missing_analyzer_configuration_sends_the_candidate_to_the_build()
+    {
+        var result = await CollectWithAsync(null, ["/analyzerconfig:missing.editorconfig"],
+            "public class Number { public int Apply(int n) => n + 1; }", ["BinaryOperatorMutator"]);
+
+        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["n + 1"]);
+        await Assert.That(result.Mutants).IsEmpty();
+    }
+
     /// <summary>他の宣言の評価を変え得る field の初期化子の編集も一件ずつ検査し、analyzer の Error を生む編集だけを build へ回すこと</summary>
     [Test]
     public async Task Field_initializer_edits_are_checked_one_by_one()

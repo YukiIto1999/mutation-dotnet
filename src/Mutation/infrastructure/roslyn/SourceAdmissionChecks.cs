@@ -26,12 +26,9 @@ internal sealed partial class SourceAdmission
         var modified = ordinary.ReplaceSyntaxTree(original, edited);
         var model = modified.GetSemanticModel(edited);
         var scope = EditScope.Of(original, edited, cancellation);
-        var suppressibleFound = false;
-        foreach (var diagnostic in model.GetDiagnostics(scope.Member, cancellation))
+        if (CompilerRejection(model.GetDiagnostics(scope.Member, cancellation), out var suppressibleFound) is { } rejection)
         {
-            if (diagnostic.IsSuppressed || diagnostic.Severity != DiagnosticSeverity.Error) continue;
-            if (diagnostic.DefaultSeverity == DiagnosticSeverity.Error || !CanSuppress(diagnostic.Id)) return diagnostic;
-            suppressibleFound = true;
+            return rejection;
         }
 
         if ((suppressibleFound || HasSuppressible(original, cancellation))
@@ -62,6 +59,20 @@ internal sealed partial class SourceAdmission
         Failing(selected.IsEmpty
             ? compilation.GetDiagnostics(cancellation)
             : await compilation.WithAnalyzers(selected, options!).GetAllDiagnosticsAsync(cancellation).ConfigureAwait(false));
+
+    /// <summary>抑止器で外せない compiler の Error。昇格した警告だけが残る場合は抑止の検査が要ることを伝える</summary>
+    private Diagnostic? CompilerRejection(ImmutableArray<Diagnostic> diagnostics, out bool suppressibleFound)
+    {
+        suppressibleFound = false;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.IsSuppressed || diagnostic.Severity != DiagnosticSeverity.Error) continue;
+            if (diagnostic.DefaultSeverity == DiagnosticSeverity.Error || !CanSuppress(diagnostic.Id)) return diagnostic;
+            suppressibleFound = true;
+        }
+
+        return null;
+    }
 
     /// <summary>member と型と文書の範囲で走らせる analyzer の検査の、ビルドを失敗させる最初の診断</summary>
     private async Task<Diagnostic?> LocalRejectionAsync(CSharpCompilation modified, SemanticModel model, EditScope scope, AdmissionReach reached, CancellationToken cancellation)
@@ -125,19 +136,22 @@ internal sealed partial class SourceAdmission
             .Any(d => !d.IsSuppressed && d.Severity == DiagnosticSeverity.Error && d.DefaultSeverity != DiagnosticSeverity.Error && CanSuppress(d.Id)));
 
     /// <summary>抑止器が外し得る診断か。ここで決めるのは実行経路だけ</summary>
-    private bool CanSuppress(string id)
+    private bool CanSuppress(string id) => LazyInitializer.EnsureInitialized(ref suppressible, ReadSuppressions).Contains(id);
+
+    /// <summary>抑止対象の読み込み。読み取れない場合は以後の判定を確定に使わない</summary>
+    private HashSet<string> ReadSuppressions()
     {
         try
         {
-            return LazyInitializer.EnsureInitialized(ref suppressible, () => analyzers.OfType<DiagnosticSuppressor>()
+            return analyzers.OfType<DiagnosticSuppressor>()
                 .SelectMany(analyzer => analyzer.SupportedSuppressions)
                 .Select(descriptor => descriptor.SuppressedDiagnosticId)
-                .ToHashSet(StringComparer.Ordinal)).Contains(id);
+                .ToHashSet(StringComparer.Ordinal);
         }
         catch (Exception failure) when (failure is not (OperationCanceledException or OutOfMemoryException))
         {
             Volatile.Write(ref analyzerFailed, 1);
-            return false;
+            return [];
         }
     }
 }

@@ -53,6 +53,9 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>診断の中でビルドを失敗させる最初の一件。抑止されない Error か analyzer の例外</summary>
-    private static Diagnostic? Failing(IEnumerable<Diagnostic> diagnostics) =>
-        diagnostics.FirstOrDefault(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002"));
+    private static Diagnostic? Failing(IEnumerable<Diagnostic> diagnostics) => diagnostics.FirstOrDefault(IsFailure);
+
+    /// <summary>抑止されない Error または analyzer の例外か</summary>
+    private static bool IsFailure(Diagnostic diagnostic) =>
+        !diagnostic.IsSuppressed && (diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id is "AD0001" or "AD0002");
 }

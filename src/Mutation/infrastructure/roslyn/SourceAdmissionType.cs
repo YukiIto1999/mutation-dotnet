@@ -41,22 +41,25 @@ internal sealed partial class SourceAdmission
         var model = compilation.GetSemanticModel(tree);
         if (member is { } span)
         {
-            if (Outermost(root.FindNode(span)) is not { } declaration || model.GetDeclaredSymbol(declaration, cancellation) is not { } type)
-            {
-                return [(tree, span)];
-            }
-
-            return type.DeclaringSyntaxReferences.Select(reference => (reference.SyntaxTree, (TextSpan?)reference.Span));
+            return Enclosing(model, span, cancellation).DeclaringSyntaxReferences.Select(reference => (reference.SyntaxTree, (TextSpan?)reference.Span));
         }
 
+        // トップレベル文は、宣言の syntax を持たない Program 型の中身になる
+        var program = model.GetDeclaredSymbol((CompilationUnitSyntax)root, cancellation)?.ContainingType;
         var elsewhere = root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<BaseTypeDeclarationSyntax>()
             .Select(declaration => model.GetDeclaredSymbol(declaration, cancellation))
+            .Append(program)
             .SelectMany(type => type?.DeclaringSyntaxReferences ?? [])
             .Where(reference => reference.SyntaxTree != tree)
             .Select(reference => (reference.SyntaxTree, (TextSpan?)reference.Span));
         return [(tree, null), .. elsewhere];
     }
 
-    /// <summary>node を含む最も外側の型の宣言。型の外なら不在</summary>
-    private static BaseTypeDeclarationSyntax? Outermost(SyntaxNode node) => node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().LastOrDefault();
+    /// <summary>member を宣言する最も外側の型</summary>
+    /// <remarks>EditScope の member は型に宣言された method、property、event に限るので、必ずある</remarks>
+    private static INamedTypeSymbol Enclosing(SemanticModel model, TextSpan member, CancellationToken cancellation)
+    {
+        var node = model.SyntaxTree.GetRoot(cancellation).FindNode(member);
+        return model.GetDeclaredSymbol(node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Last(), cancellation)!;
+    }
 }

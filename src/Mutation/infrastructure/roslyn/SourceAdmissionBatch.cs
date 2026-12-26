@@ -109,8 +109,7 @@ internal sealed partial class SourceAdmission
     {
         var scope = EditScope.Of(original, edited, cancellation);
         if (scope is not { Member: { } member, Change: { } change }) return null;
-        string? type = null;
-        if (!reach.Type.IsEmpty && (type = OutermostType(original, OriginalSpan(member, change), cancellation)) is null) return null;
+        var type = reach.Type.IsEmpty ? null : Name(Enclosing(ordinary.GetSemanticModel(original), OriginalSpan(member, change), cancellation));
         var suppressing = HasSuppressible(original, cancellation);
         if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null, suppressing, type);
         return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched, suppressing, type) : null;
@@ -220,7 +219,7 @@ internal sealed partial class SourceAdmission
             foreach (var (edit, position) in ordered)
             {
                 spans[position] = new TextSpan(edit.Member.Start + shift, edit.Member.Length);
-                shift += (edit.Change.NewText?.Length ?? 0) - edit.Change.Span.Length;
+                shift += edit.Change.NewText!.Length - edit.Change.Span.Length;
                 if (!text.ToString(spans[position]).Equals(edit.Edited.GetText(cancellation).ToString(edit.Member), StringComparison.Ordinal)) return null;
             }
 
@@ -235,24 +234,23 @@ internal sealed partial class SourceAdmission
     /// <summary>member の範囲の compiler の診断による結論。抑止器で外し得る Error だけなら、文書単位の抑止の検査か一件ずつの検査に回す</summary>
     private BatchVerdict CompilerVerdict(SemanticModel model, TextSpan span, CancellationToken cancellation)
     {
-        var verdict = BatchVerdict.Admitted;
-        foreach (var diagnostic in model.GetDiagnostics(span, cancellation))
-        {
-            if (diagnostic.IsSuppressed || diagnostic.Severity != DiagnosticSeverity.Error) continue;
-            if (diagnostic.DefaultSeverity == DiagnosticSeverity.Error || !CanSuppress(diagnostic.Id)) return BatchVerdict.Rejected;
-            verdict = BatchVerdict.Undecided;
-        }
-
-        return verdict;
+        if (CompilerRejection(model.GetDiagnostics(span, cancellation), out var suppressibleFound) is not null) return BatchVerdict.Rejected;
+        return suppressibleFound ? BatchVerdict.Undecided : BatchVerdict.Admitted;
     }
 
     /// <summary>member の範囲の analyzer の診断による結論。ビルドを失敗させる診断が範囲の外にあれば一件ずつの検査に回す</summary>
     private BatchVerdict AnalyzerVerdict(IEnumerable<Diagnostic> diagnostics, SyntaxTree tree, TextSpan span)
     {
         if (Volatile.Read(ref analyzerFailed) != 0) return BatchVerdict.Rejected;
-        var failing = diagnostics.Where(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002")).ToArray();
-        if (failing.Length == 0) return BatchVerdict.Admitted;
-        return failing.All(d => d.Location.SourceTree == tree && span.Contains(d.Location.SourceSpan)) ? BatchVerdict.Rejected : BatchVerdict.Undecided;
+        var verdict = BatchVerdict.Admitted;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (!IsFailure(diagnostic)) continue;
+            if (diagnostic.Location.SourceTree != tree || !span.Contains(diagnostic.Location.SourceSpan)) return BatchVerdict.Undecided;
+            verdict = BatchVerdict.Rejected;
+        }
+
+        return verdict;
     }
 
     /// <summary>まとめて検査する編集</summary>
@@ -263,7 +261,7 @@ internal sealed partial class SourceAdmission
     /// <param name="Member">編集を含む member の編集後の範囲。始まりは元の文書と同じ</param>
     /// <param name="Touched">全体検査の要る編集が診断を変え得る型。全体検査の要らない編集では不在</param>
     /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり、文書単位の抑止の検査が要るか</param>
-    /// <param name="Type">編集を含む最も外側の型の文書注釈 ID。型の範囲の検査が無ければ不在</param>
+    /// <param name="Type">編集を含む最も外側の型の名前。型の範囲の検査が無ければ不在</param>
     private sealed record Batched(
         int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched, bool Suppressible, string? Type);
 }
