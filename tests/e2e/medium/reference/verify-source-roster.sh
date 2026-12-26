@@ -49,6 +49,11 @@ run() {
   printf '%s\n' "$status" > "$dest/exit"
   [[ $status == "$expected" ]] || { cat "$dest/"{stdout,stderr} >&2; return 1; }
 }
+# 単体ビルドの記録の置き場。配備済みのテストの対照の分は除く。置き場ごと無ければ、単体ビルドは一件も始まっていない
+source_builds() {
+  local records="$out/$1/run/reports/source"
+  [[ ! -d $records ]] || find "$records" -mindepth 2 -maxdepth 2 ! -name original
+}
 for scenario in different different-source; do
   scope='Calc*.cs'
   if [[ $scenario == different-source ]]; then scope=Calc.cs; fi
@@ -143,6 +148,7 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]] as $mutants |
   .run.complete and ($tests|map(.name)|sort)==["OutsideWorker","ReadsOther","RequiresLimit"] and
   ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete) and
   all($mutants[]; . as $m | any($tests[]; .id==$m.killedBy[0] and (.name=="RequiresLimit" or .name=="ReadsOther")))' "$report" >/dev/null
+[[ -n $(source_builds native-control) ]]
 # 切替 DLL を使う対象は従来どおり worker の元の対照を通し、その失敗を隠さない
 run worker-control 1
 jq -e '.run.state=="failed" and (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("original baseline did not pass")))' \
@@ -180,7 +186,7 @@ jq -e '.run.state=="failed" and (.run.complete|not) and .run.unjudgedBy.runnerFa
   (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("baseline-failures") and contains("FailsInDeployment"))) and
   ([.files[].mutants[]]|length==2 and all(.[]; .engine=="source" and .status=="Pending" and .killedBy==[] and .sourceEvidence==null and
     (.statusReason|contains("deployed original baseline"))))' "$report" >/dev/null
-[[ -z $(find "$out/deployed-failure/run/reports/source" -mindepth 2 -maxdepth 2 ! -name original -print -quit) ]]
+[[ -z $(source_builds deployed-failure) ]]
 printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original left every source mutant pending without source builds'
 
 # 名簿は通常起動と同じく Explicit を除くので、通常起動の単体ビルドで Explicit だけが検出する変異は Survived になる
