@@ -37,6 +37,12 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>単体ソースの候補を判定する基準経路。既定は無い</summary>
     public ReplayReference? Engine { get; init; }
 
+    /// <summary>変異 assembly を作らない対象の、配備済みのテスト実行体の種類。不在なら変異 assembly を作る</summary>
+    public NativeRunner? Deployed { get; init; }
+
+    /// <summary>配備済みのテスト実行体からの、元の名簿の発見。既定は基準実行の観測の名簿</summary>
+    public Func<Result<DiscoveredRoster, PipelineFailure>>? OnDiscover { get; init; }
+
     /// <summary>rollback で無効化された変異の連番</summary>
     public IReadOnlySet<MutantId> CompileErrors { get; init; } = new HashSet<MutantId>();
 
@@ -82,7 +88,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <inheritdoc />
     public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
-        Task.FromResult<Result<DiscoveredRoster, PipelineFailure>>(Result.Succeeded(new DiscoveredRoster(Baseline.Roster.Ids, 0)));
+        Task.FromResult(OnDiscover is { } behavior ? behavior() : Result.Succeeded(new DiscoveredRoster(Baseline.Roster.Ids, 0)));
 
     /// <summary>host を読まれた回数</summary>
     public int HostReads => hostReads;
@@ -280,7 +286,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <summary>準備に成功した対象一件。再利用の同一性は対象の名前から決まる値</summary>
     private Result<PreparedTarget, PipelineFailure> PreparedOf(TargetProjects request, string name) =>
-        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name));
+        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name) { TestRunner = Deployed });
 
     /// <summary>この検査環境の対象一件の変異生成</summary>
     /// <param name="Owner">検査環境</param>
@@ -299,8 +305,9 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation)
         {
             Owner.Generated.Add(TargetAssemblyName);
+            var assembly = Owner.Deployed is null ? new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address") : null;
             return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
-                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address"), 0, 0) { SourceOnly = Owner.SourceOnly }
+                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, assembly, 0, 0) { SourceOnly = Owner.SourceOnly }
             ));
         }
     }

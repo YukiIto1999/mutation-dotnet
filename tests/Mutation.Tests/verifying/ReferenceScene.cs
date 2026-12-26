@@ -70,6 +70,9 @@ internal sealed class ReferenceScene : IReferenceWorkspaces, IReferenceBuilds, I
     /// <summary>元の名簿の UID から導いた識別子の対応。不在なら導出を確かめられない起動</summary>
     public Result<Dictionary<string, int>, ReferenceFailure>? Roster { get; set; }
 
+    /// <summary>元の名簿の UID を結果の識別子へ対応させられない理由</summary>
+    public ReferenceFailure? UnmappedIds { get; set; }
+
     /// <summary>集約走行の対象を compile した csc。不在なら検査器にかけない</summary>
     public CscInvocation? Subject { get; set; }
 
@@ -212,7 +215,7 @@ internal sealed class ReferenceScene : IReferenceWorkspaces, IReferenceBuilds, I
 
     /// <inheritdoc/>
     public Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
-        Result.Succeeded(uids.Select((uid, index) => (uid, index)).ToDictionary(pair => pair.uid, pair => pair.index, StringComparer.Ordinal));
+        UnmappedIds is { } failure ? Result.Failed(failure) : Result.Succeeded(uids.Select((uid, index) => (uid, index)).ToDictionary(pair => pair.uid, pair => pair.index, StringComparer.Ordinal));
 
     /// <inheritdoc/>
     public Result<Dictionary<string, int>, ReferenceFailure>? RosterTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) => Roster;
