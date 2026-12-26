@@ -7,6 +7,9 @@ namespace Mutation.Tests;
 /// <summary>子 process を起動する前の取り消しと、監視が自ら停止しなかった終わり方の扱いの検査</summary>
 public sealed class ChildProcessesSupervisorFacts
 {
+    /// <summary>監視の引数から終了コードの file の path を探す、root の中の command。監視の引数はこの command の文も含むので、絶対 path の行だけを選ぶ</summary>
+    private const string FindExitFile = """tr '\0' '\n' <"/proc/$PPID/cmdline" | grep '^/.*/mutation-child-exit-'""";
+
     /// <summary>走行の前に取り消されていれば、起動できない作業 directory でも起動を試みず、取り消しとして終わること</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -34,11 +37,10 @@ public sealed class ChildProcessesSupervisorFacts
         }
 
         var directory = Directory.CreateTempSubdirectory("mutation-signalled-supervisor-");
-        // root は監視の引数から終了コードの file を探して 0 を書き、監視を SIGTERM で止める
-        const string host = """
-            exit_file=$(tr '\0' '\n' <"/proc/$PPID/cmdline" | grep 'mutation-child-exit-')
-            printf '0\n' >"$exit_file"
-            kill -TERM "$PPID"
+        // root は終了コードの file へ 0 を書けたときだけ、監視を SIGTERM で止める
+        const string host = $"""
+            exit_file=$({FindExitFile})
+            printf '0\n' >"$exit_file" && kill -TERM "$PPID"
             """;
         try
         {
@@ -55,5 +57,23 @@ public sealed class ChildProcessesSupervisorFacts
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>監視が終了コードを書いた file は、終了コードを読んだ後に残らないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task The_exit_file_is_deleted_after_the_run()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", FindExitFile], Path.GetTempPath(), new RunLimits(Patience.Limit), null,
+            CancellationToken.None);
+
+        await Assert.That(exit.ExitCode).IsEqualTo(0);
+        await Assert.That(Path.GetFileName(exit.OutputTail.TrimEnd())).StartsWith("mutation-child-exit-");
+        await Assert.That(File.Exists(exit.OutputTail.TrimEnd())).IsFalse();
     }
 }
