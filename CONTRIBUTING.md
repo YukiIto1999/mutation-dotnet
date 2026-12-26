@@ -53,15 +53,15 @@ devenv が .NET SDK と検証入口を管理する。
 受入は `verify-push` が決め、送る候補に対して一度走らせ、同じ内容で繰り返さない。
 hook は置いていないので、統合とリリースの前に作業者が走らせる。
 `verify-push` は、送る候補として HEAD の commit を受け入れ、作業木の未 commit の変更は含めない。
-候補を受入専用の worktree(`$DEVENV_STATE/accept/mutation-dotnet`)へ取り出し、その中の devenv で候補自身の `verify-push-run` を走らせる。
-分析の `mutation-select` も同じ形で、HEAD の commit を分析専用の worktree(`$DEVENV_STATE/analysis/mutation-dotnet`)で走らせ、結果は起動した checkout の `.mutation-output/select/` に残す。
-build は隣の `typemodeling-dotnet` を相対の path で参照するので、専用の worktree と同じ親へ、`main`(最新の release)を取り直した専用の clone を置く。
+候補を受入専用の clone(`$DEVENV_STATE/accept/mutation-dotnet`)へ取り出し、その中の devenv で候補自身の `verify-push-run` を走らせる。
+分析の `mutation-select` も同じ形で、HEAD の commit を分析専用の clone(`$DEVENV_STATE/analysis/mutation-dotnet`)で走らせ、結果は起動した checkout の `.mutation-output/select/` に残す。
+build は隣の `typemodeling-dotnet` を相対の path で参照するので、それぞれの clone と同じ親へ、`main`(最新の release)を取り直した専用の clone を置く。
 隣の live checkout では、作業中の版が結果を左右し、別の作業の build や clean が走行の途中で参照先の assembly を消す。使った commit は走行の最初の行に出る。
 作業中の `verify` は、共同開発の便のため隣の live checkout で build する。
 走行中に作業木を変えても走行に混ざらないので、受入と分析の間も作業木で作業を続けられる。
-専用の worktree は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す。
-git が無視する build の出力は前の候補から持ち越すので、消した project の古い出力など持ち越しが疑わしいときは、`git -C .devenv/state/accept/mutation-dotnet clean -ffdx`(分析なら `analysis`)で専用の worktree を空にしてから走らせる。
-同じ用途の二つの走行が同じ worktree を同時に使わないよう、repository の錠を用途ごとに取り、後から起動した走行は前の走行の終わりを待つ。
+専用の clone は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す。
+git が無視する build の出力は前の候補から持ち越すので、消した project の古い出力など持ち越しが疑わしいときは、`git -C .devenv/state/accept/mutation-dotnet clean -ffdx`(分析なら `analysis`)で専用の clone を空にしてから走らせる。
+同じ用途の二つの走行が同じ clone を同時に使わないよう、repository の錠を用途ごとに取り、後から起動した走行は前の走行の終わりを待つ。
 `verify-push-run` は開始と終了で、木が送る候補(HEAD)と同じであることを確かめ、未 commit の変更か未追跡の file があれば不成立にする。
 コミットは、その単位が触れた性質の検査が通った内容で作り、コミットごとに `verify-push` を待たない。
 E2E の suite は順に、変更によらず全て走らせる。

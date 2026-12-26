@@ -50,13 +50,13 @@ let
   # 検証の memory の上限 (GB)。10 GB の枠で、Small と受入の suite の全てが収まった (2026-12-27)
   verifyMemory = "12";
 
-  # HEAD の commit を用途ごとの専用の worktree($DEVENV_STATE/<用途>/mutation-dotnet)へ取り出し、その中の devenv で候補自身の入口を走らせる
+  # HEAD の commit を用途ごとの専用の clone($DEVENV_STATE/<用途>/mutation-dotnet)へ取り出し、その中の devenv で候補自身の入口を走らせる
   # $1 は用途の名前、残りは入口と引数。作業木の未 commit の変更は含めず、走行の間も作業木で作業を続けられる
-  # build は隣の typemodeling-dotnet を相対の path で参照するので、worktree と同じ親へ、typemodeling-dotnet の最新の release(main)の clone を置く。
+  # build は隣の typemodeling-dotnet を相対の path で参照するので、その clone と同じ親へ、typemodeling-dotnet の最新の release(main)の clone を置く。
   # 隣の live checkout では、作業中の版が結果を左右し、別の作業の build と clean が走行の途中で参照先の assembly を消す。
   # 版を固定すると、隣で進んだ版との食い違いが現れない
-  # worktree と clone は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す
-  # 二つの走行が同じ worktree を同時に使わないよう、repository の錠を用途ごとに取る。走行が残す build の server が錠を持ち続けないよう、錠は子へ渡さない
+  # どちらの clone も走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す
+  # 二つの走行が同じ clone を同時に使わないよう、repository の錠を用途ごとに取る。走行が残す build の server が錠を持ち続けないよう、錠は子へ渡さない
   runApart = pkgs.writeShellScript "run-apart" ''
     set -euo pipefail
     purpose=$1
@@ -65,7 +65,7 @@ let
     common=$(git rev-parse --path-format=absolute --git-common-dir)
     exec 9> "$common/mutation-$purpose.lock"
     if ! ${pkgs.util-linux}/bin/flock --nonblock 9; then
-      echo "$1: 同じ専用の worktree を使う別の走行の終わりを待つ" >&2
+      echo "$1: 同じ専用の clone を使う別の走行の終わりを待つ" >&2
       ${pkgs.util-linux}/bin/flock 9
     fi
     tree="$DEVENV_STATE/$purpose/mutation-dotnet"
@@ -79,8 +79,8 @@ let
     release=$(git -C "$upstream" rev-parse --verify 'FETCH_HEAD^{commit}')
     git -C "$upstream" checkout --quiet --detach --force "$release"
     git -C "$upstream" clean -ffdq
-    git worktree prune
-    [ -e "$tree/.git" ] || git worktree add --quiet --detach "$tree" "$candidate"
+    [ -d "$tree/.git" ] || git clone --quiet --no-checkout "$DEVENV_ROOT" "$tree"
+    git -C "$tree" fetch --quiet --force --prune --update-head-ok "$DEVENV_ROOT" '+refs/*:refs/*' "$candidate"
     git -C "$tree" checkout --quiet --detach --force "$candidate"
     git -C "$tree" clean -ffdq
     echo "$1: HEAD の commit $candidate を $tree で、typemodeling-dotnet の最新の release $release の隣で走らせる"
@@ -237,12 +237,12 @@ in
   '';
 
   # 受入。この入口が受入を決め、送る候補(develop への統合、リリース)に一度走らせ、同じ内容で繰り返さない
-  # 送る候補は HEAD の commit で、受入専用の worktree で候補自身の verify-push-run を走らせる
+  # 送る候補は HEAD の commit で、受入専用の clone で候補自身の verify-push-run を走らせる
   scripts.verify-push.exec = ''
     exec ${inOwnScope} verify --memory ${verifyMemory} -- ${runApart} accept verify-push-run
   '';
 
-  # 受入の中身。verify-push が受入専用の worktree の中で呼ぶ
+  # 受入の中身。verify-push が受入専用の clone の中で呼ぶ
   # mutation は検出力の分析で、受入の合否に結ばない
   scripts.verify-push-run.exec = ''
     exec ${whileActive} ${verifyPushSteps}
@@ -256,7 +256,7 @@ in
     exec ${inOwnScope} analysis -- ${runApart} analysis mutation-select-run "$DEVENV_ROOT" "$@"
   '';
 
-  # 分析の中身。mutation-select が分析専用の worktree の中で、受入と作業中の確認より低い優先度で呼ぶ
+  # 分析の中身。mutation-select が分析専用の clone の中で、受入と作業中の確認より低い優先度で呼ぶ
   scripts.mutation-select-run.exec = ''
     exec ${whileActive} ${pkgs.coreutils}/bin/nice -n 19 ${mutationSelectSteps} "$@"
   '';
