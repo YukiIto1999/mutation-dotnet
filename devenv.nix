@@ -212,7 +212,8 @@ in
     mkdir -p "$out" work
     heading="## $(date +%F) mutation-full $(git rev-parse --short HEAD)"
     # 前の走行の報告を今回の問いと commit の隣に残さない。前回との比較は undetected.json が持つ
-    rm -rf "$out/exit-status" "$out/reports"
+    # 上限で止まった走行が診断のために残した中間物(run-*)も、続きから走るときには要らない
+    rm -rf "$out/exit-status" "$out/reports" "$out"/run-*
     printf '%s\n' "$1" > "$out/question"
     git rev-parse HEAD > "$out/commit"
 
@@ -293,7 +294,7 @@ in
     run_dir="$out/runs/$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
     mkdir -p "$run_dir"
     rm -f "$out/exit-status" "$out/selection.json" "$out/undetected.txt" "$out/engine.log"
-    rm -rf "$out/reports"
+    rm -rf "$out/reports" "$out"/run-*
     : > "$out/candidates.txt"
 
     # 選択の記録と生の終了 status の保存 失敗は前回と同じ結果なら backlog へ記録し直さない
