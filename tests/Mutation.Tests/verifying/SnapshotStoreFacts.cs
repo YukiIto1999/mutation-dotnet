@@ -21,7 +21,7 @@ public sealed class SnapshotStoreFacts
 
         var loaded = SnapshotStore.Load(path);
         await Assert.That(loaded).IsNotNull();
-        await Assert.That(loaded!.Files[fixture.SourcePath].Mutants.Select(mutant => mutant.Status).ToArray())
+        await Assert.That(loaded!.Files[fixture.SourcePath].Select(mutant => mutant.Status).ToArray())
             .IsEquivalentTo(["Survived", "Survived", "Survived"]);
     }
 
@@ -74,7 +74,7 @@ public sealed class SnapshotStoreFacts
         await Assert.That(document.Tests).IsEquivalentTo(
             [new SnapshotTest("test-0", SnapshotFixture.TestName, 1, true), new SnapshotTest("added-id", "Calc.Added", 2, true)], CollectionOrdering.Matching);
         await Assert.That(document.BaselineTests).IsEqualTo(1);
-        var saved = document.Files[fixture.SourcePath].Mutants;
+        var saved = document.Files[fixture.SourcePath];
         await Assert.That(saved.Select(mutant => mutant.CoveringTests?.Count)).IsEquivalentTo([1, null, (int?)1], CollectionOrdering.Matching);
         await Assert.That(saved.Select(mutant => mutant.SourceReplayed)).IsEquivalentTo([false, true, false], CollectionOrdering.Matching);
     }
@@ -158,7 +158,7 @@ public sealed class SnapshotStoreFacts
         await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
         await Assert.That(fixture.Inherit(snapshots)).IsEmpty();
         await Assert.That(snapshots.PriorKillers(fixture.SnapshotPath, fixture.Mutants)).IsEmpty();
-        await Assert.That(snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName)).IsNull();
+        await Assert.That(snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName)).IsNull();
     }
 
     /// <summary>止まった走行の記録が違う版なら、それより古い保存へ戻らず、何も読まないこと</summary>

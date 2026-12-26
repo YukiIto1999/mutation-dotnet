@@ -37,6 +37,14 @@ internal sealed class InputWatch : IInputWatch
         return new InputWatch(Observed(deployed), Observed(graph.Inputs.Where(path => !deployed.Contains(path))));
     }
 
+    /// <summary>捕捉した内容からの、file の内容の hash の求め方</summary>
+    /// <returns>file の絶対 path から内容の hash への対応。見張っていない file は今の内容を読む。読めなければ不在</returns>
+    public Func<string, string?> Hashes()
+    {
+        var captured = deployed.Concat(built).ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
+        return path => captured.TryGetValue(path, out var content) ? content : InputClosure.HashOf(path);
+    }
+
     /// <inheritdoc />
     public IReadOnlyList<string> Changed(InputScope scope) =>
         [.. (scope is InputScope.Deployed ? deployed : deployed.Concat(built)).Where(file => file.IsReplaced()).Select(file => file.Path)];
@@ -86,7 +94,7 @@ internal sealed class InputWatch : IInputWatch
         private volatile FileStamp known = FileStamps.Of(path);
 
         /// <summary>捕捉したときの内容の hash。読めなかったときは不在</summary>
-        private readonly string? content = InputClosure.HashOf(path);
+        public string? Content { get; } = InputClosure.HashOf(path);
 
         /// <summary>file の絶対 path</summary>
         public string Path { get; } = path;
@@ -100,7 +108,7 @@ internal sealed class InputWatch : IInputWatch
                 return false;
             }
 
-            if (InputClosure.HashOf(Path) != content)
+            if (InputClosure.HashOf(Path) != Content)
             {
                 return true;
             }

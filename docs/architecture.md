@@ -331,7 +331,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 ## 入力の置き換わり
 
 走行の間に、同じ作業コピーで別の build や clean が動くと、前半の変異は元の版、後半の変異は別の版で判定され、消えたファイルは起動の失敗として現れる。
-判定が一つの版に対するものであることを保つため、`MutationSource` は build の後に入力の内容を捕捉し(`IFingerprints.Watch`)、`TargetRun` は段ごとに今の内容と照合する。
+判定が一つの版に対するものであることを保つため、`MutationSource` は build の後に入力の内容を捕捉し(`IFingerprints.Observe`)、`TargetRun` は段ごとに今の内容と照合する。
 範囲は二つある。`InputScope.Deployed` は、テスト assembly とその `deps.json`、`runtimeconfig.json`、`deps.json` が挙げて配備されているファイルである。`InputScope.Everything` は、それに対象とテストと参照先の project の build の入力を加える。
 織り込んだ assembly の実行は配備済みのファイルだけを読むので `Deployed`、変異の生成と、ソースを読み直す単体の build は `Everything` を前提にする。
 走行の間にソースを編集しても、織り込んだ変異の判定は続く。
@@ -363,9 +363,14 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 実行し直した標本は、今回の判定を報告する。負荷で測れないなどの理由で比べられなかった標本は、継承した判定のままにする。
 `--recheck` は、実行で判定した変異を、計画の新規 process での全件検査の実行形でテストの順を逆にして判定し直す (`VerifyMutantsRecheck.cs`)。検出と未検出が食い違えば `UnjudgedCause.Unstable`、判定し直しが確定しなければ `RunnerFailure` の未判定にする。一回目の判定は記録に追記せず、判定し直す前に走行が止まれば未判定で報告する。方式の名前に `+recheck` が付き、付けない走行とは判定を継承し合わない。
 保存と再利用の所在は `infrastructure/snapshot/` にある。
-再利用には、全体の再構築と変異ごとの継承の二つの経路があり、どちらも、入力の閉包の同一性が前回と一致することを条件にする。
+再利用には、全体の再構築と変異ごとの継承の二つの経路があり、どちらも、入力の同一性が前回と一致することを条件にする。
 
-閉包の同一性は `infrastructure/fingerprint/CompilationFingerprint.cs` が、`InputClosure.cs` の記述から計算し、`ReuseIdentity` として返す。
+同一性は `infrastructure/fingerprint/CompilationFingerprint.cs` が、`InputClosure.cs` の記述から計算し、`ReuseIdentity` として返す。次の三つがある。
+
+- 閉包(`Closure`)は、対象の compile とテストの実行の入力の同一性である。変異 assembly で得た判定の継承の条件にする。
+- 全体の指紋(`Fingerprint`)は、閉包に、対象のソースごとの変わった行の範囲と、`--since` が選んだ候補の範囲の鍵を加える。全体の再構築の条件にする。
+- 単体の source の同一性(`Replay`)は、閉包に、テストと参照先の project の project file、ソース、compile の入力と引数を加える。単体の source での検査はこれらの project も build し直すので、その判定の継承と、その判定を含む保存の再構築と、中断からの再開の条件にする。参照先に compile の記録が無いか読めない入力があれば不在とし、変異 assembly で得た判定だけを継承する。
+
 閉包には、csc 引数の文字列と、ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵の内容を含める。
 テスト assembly の directory の全 file の内容を含め、`TestResults` という名前だけでは除外しない。
 除外するのは engine が所有する作業 directory だけで、それがテスト assembly を含む場合は再利用を止める。
@@ -376,18 +381,19 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 設定の列は JSON の配列で記述し、一要素内の区切り文字と複数要素を混同しない。
 環境変数は hash にだけ使い、値を平文で保存しない。
 読めない入力が一つでもあれば同一性は不在になり、その走行は何も継承せず、保存も継承の根拠を持たない。
-全体の指紋は、閉包に、対象のソースごとの変わった行の範囲と、`--since` が選んだ候補の範囲の鍵を加える。
-同一性は `PreparedTarget` から `VerificationRequest` と `SnapshotSaveRequest` を通り、`SnapshotDocument.ClosureIdentity` に保存される。
+同一性は `PreparedTarget` から `VerificationRequest` と `SnapshotSaveRequest` を通り、`SnapshotDocument` に保存される。
+閉包がテスト assembly と全ソースの内容を含むので、保存は file ごとの内容の hash を別に持たない。
+入力の hash は、置き換わりの見張りの捕捉と同じ読みの結果を使う(`IFingerprints.Observe`)。別々に読むと、間に置き換わった入力が同一性と捕捉で食い違うためである。
 判定を確定できなかった変異が残る保存も、同一性を持つ。
 指紋の計算はテスト出力と参照 assembly の内容を読むが、数百 file、100 MB で 1 秒に満たないので、走行の指定で省かない。
 
 全体の再構築は、build と対象の特定の後、変異の生成より前に判定する。
-全体の指紋とテスト assembly の byte hash が前回と一致すると、`SnapshotReconstruction.cs` が変異の生成、compile、baseline、テスト実行を全て省いて前回の判定を復元する。
+全体の指紋が前回と一致し、保存が単体の source の判定を含むなら単体の source の同一性も一致すると、`SnapshotReconstruction.cs` が変異の生成、compile、baseline、テスト実行を全て省いて前回の判定を復元する。
 変異 assembly は指紋が捕捉した入力だけから決まるので、その hash は照合しない。
 報告は source を読み直して書くので、照合の後に入力が置き換わっていれば、前回の結果を報告せずに対象を失敗とする。
 
 全体が一致しないときは、baseline の後に `SnapshotReuse.cs` が変異ごとに判定を継承する。
-継承する変異は、閉包の同一性とテスト assembly の byte hash が前回と一致する保存の中で、そのファイルの内容 hash と、ファイル内の変異列の演算子と位置と置換が前回と一致し、判定の経路(織り込みか単体の source か)が同じものに限る。
+継承する変異は、閉包が前回と一致する保存の中で、ファイル内の変異列の演算子と位置と置換が前回と一致し、判定の経路(織り込みか単体の source か)が同じものに限る。単体の source で判定する変異では、単体の source の同一性も一致することを求める。
 さらに、その判定を決めるテストのうち元で通るものの集合が、前回と同じことを求める。
 判定を決めるのは、到達を観測した変異では到達したテストであり、観測していない変異と単体の source で判定する変異では元の名簿の全件である。
 元で失敗するテストは検出に数えないので比べない。
@@ -403,7 +409,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 判定の確定ごとに、`SnapshotJournal.cs` が保存に並べた `work/<対象名>/snapshot.verdicts.jsonl` へ一行ずつ追記する。
 一行目は、実行の前に分かっている判定(計画だけで決まった判定と継承した判定)を持ち、これから実行する変異を未判定の `Pending` で置いた保存の全体である。
 二行目からは、確定した判定の一件ずつである。
-変異を置いたファイルとテスト assembly の内容の hash は記録を始めたときに求め、始め直し(`IVerdictJournal.Restart`)と最後の保存でも使う。走行の間に置き換わった内容に、前の内容の判定を結び付けないためである。
+記録には、判定の前に求めた同一性を書く。走行の間に入力が置き換わっても、前の内容で得た判定が新しい内容に結び付くことはない。
 一行を書くたびに flush するので、process が殺されても書き終えた行は残る。
 次の実行では `SnapshotStore.Load` が、この記録があればそれを優先して保存を復元する(`SnapshotJournalReplay.cs`)。
 書き終える前に殺された最後の行は捨てる。

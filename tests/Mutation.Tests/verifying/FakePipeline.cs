@@ -43,9 +43,6 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <summary>全対象の再利用の同一性。不在なら対象の名前から決まる値</summary>
     public ReuseIdentity? Identity { get; init; }
 
-    /// <summary>全対象のテスト assembly の絶対 path。不在なら対象の名前から決まる、実在しない path</summary>
-    public string? TestAssembly { get; init; }
-
     /// <summary>schemata を組めなかった理由。不在なら組めた生成</summary>
     public string? SchemataFailure { get; init; }
 
@@ -267,12 +264,7 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     }
 
     /// <inheritdoc />
-    public TargetResult? TryRebuild(
-        string snapshotPath,
-        ReuseIdentity? identity,
-        string testAssemblyPath,
-        string targetName
-    )
+    public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
     {
         Consulted.Add(targetName);
         return OnRebuild(targetName);
@@ -323,9 +315,9 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     private sealed record FakePreparedTarget(FakePipeline Owner, TargetProjects Request, string TargetAssemblyName)
         : PreparedTarget(
             Request,
-            Owner.TestAssembly ?? $"/work/{TargetAssemblyName}/{TargetAssemblyName}.Tests.dll",
+            $"/work/{TargetAssemblyName}/{TargetAssemblyName}.Tests.dll",
             TargetAssemblyName,
-            Owner.Identity ?? new ReuseIdentity($"closure:{TargetAssemblyName}", $"fingerprint:{TargetAssemblyName}"),
+            Owner.Identity ?? new ReuseIdentity($"closure:{TargetAssemblyName}", $"fingerprint:{TargetAssemblyName}", $"replay:{TargetAssemblyName}"),
             null
         )
     {

@@ -21,9 +21,6 @@ internal sealed class SnapshotJournal : IVerdictJournal
     /// <summary>変異の連番から、保存の中での file と順番への対応</summary>
     private readonly Dictionary<MutantId, (string File, int Index)> places;
 
-    /// <summary>記録を始めたときの保存の全体。ファイルとテスト assembly の内容の hash を、始め直しと最後の保存でも使う</summary>
-    private readonly SnapshotDocument begun;
-
     /// <summary>追記の書き込み口。始め直しで置き換わる</summary>
     private StreamWriter writer;
 
@@ -35,9 +32,8 @@ internal sealed class SnapshotJournal : IVerdictJournal
     public SnapshotJournal(SnapshotSaveRequest checkpoint)
     {
         snapshotPath = checkpoint.SnapshotPath;
-        begun = SnapshotStore.Describe(checkpoint);
-        places = Places(checkpoint.Mutants, begun);
-        writer = Open(begun);
+        places = Places(checkpoint.Mutants);
+        writer = Open(SnapshotStore.Describe(checkpoint));
     }
 
     /// <inheritdoc />
@@ -63,7 +59,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
         lock (gate)
         {
             writer.Dispose();
-            writer = Open(SnapshotStore.Describe(checkpoint, begun));
+            writer = Open(SnapshotStore.Describe(checkpoint));
         }
     }
 
@@ -71,7 +67,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
     public void Commit(SnapshotSaveRequest final)
     {
         Dispose();
-        SnapshotStore.Save(SnapshotStore.Describe(final, begun), snapshotPath);
+        SnapshotStore.Save(SnapshotStore.Describe(final), snapshotPath);
     }
 
     /// <inheritdoc />
@@ -100,10 +96,9 @@ internal sealed class SnapshotJournal : IVerdictJournal
     }
 
     /// <summary>保存形が file ごとに連番順で並べる変異の、file と順番の控え</summary>
-    private static Dictionary<MutantId, (string File, int Index)> Places(IReadOnlyList<Mutant> mutants, SnapshotDocument document) =>
+    private static Dictionary<MutantId, (string File, int Index)> Places(IReadOnlyList<Mutant> mutants) =>
         mutants
             .GroupBy(m => m.FilePath, StringComparer.Ordinal)
-            .Where(group => document.Files.ContainsKey(group.Key))
             .SelectMany(group => group.OrderBy(m => m.Id.Value).Select((m, index) => (m.Id, (group.Key, index))))
             .ToDictionary(pair => pair.Id, pair => pair.Item2);
 }

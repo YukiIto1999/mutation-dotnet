@@ -30,7 +30,7 @@ public sealed partial class VerifyMutantsResumeFacts
         await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Killed("later"));
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        await Assert.That(new Snapshots().TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName))
+        await Assert.That(new Snapshots().TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName))
             .IsNotNull();
     }
 
@@ -109,6 +109,6 @@ public sealed partial class VerifyMutantsResumeFacts
     /// <summary>一度だけ求められた実行の、変異の連番の列</summary>
     private static IEnumerable<int> Requested(FakePipeline pipeline) => pipeline.Executed.Single().Select(plan => plan.MutantId.Value);
 
-    /// <summary>この環境と違う入力の、再利用の同一性。閉包が違えば全体の指紋も違う</summary>
-    private static ReuseIdentity WithClosure(string closure) => new(closure, $"fingerprint of {closure}");
+    /// <summary>この環境と違う入力の、再利用の同一性。閉包が違えば、それを含む他の同一性も違う</summary>
+    private static ReuseIdentity WithClosure(string closure) => new(closure, $"fingerprint of {closure}", $"replay of {closure}");
 }

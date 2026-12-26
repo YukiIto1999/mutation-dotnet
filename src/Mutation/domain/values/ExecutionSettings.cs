@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>実行と判定の制御</summary>
@@ -41,9 +40,6 @@ public sealed record ExecutionSettings(
 
     /// <summary>基準実行に使う worker 数。strict は発見の順を一つの host で保つため 1</summary>
     public int BaselineConcurrency => Mode == VerificationMode.Strict ? 1 : Concurrency;
-
-    /// <summary>判定の継承でなく再開の照合に使う入力指紋の捕捉</summary>
-    internal bool CaptureCheckpointInputs { get; init; }
 
     /// <summary>実行で判定した変異を、全名簿を逆の順に並べた新規 process で判定し直し、判定が揺れた変異を未判定にするか</summary>
     public bool Recheck { get; init; }

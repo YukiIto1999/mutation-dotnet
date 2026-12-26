@@ -1,16 +1,16 @@
 using Mutation.Application;
 using Mutation.Domain;
 
-
 namespace Mutation.Infrastructure.Snapshot;
 
 /// <summary>前回の保存から今回へ継承できる判定の算出</summary>
 public static class SnapshotReuse
 {
-    /// <summary>入力の閉包の同一性・ファイル・変異列・テスト assembly・判定の方法・判定を決めるテストが前回と一致する変異の判定の収集</summary>
+    /// <summary>入力の同一性、ファイルごとの変異列、判定の方法、判定を決めるテストが前回と一致する変異の判定の収集</summary>
     /// <remarks>
-    /// 閉包の同一性は、他のファイル、設定、参照する assembly、analyzer と generator、additional file、analyzer config、テストの補助 file の内容を含む
-    /// 保存と今回のどちらかが同一性を持たなければ、一致を示せないので何も継承しない
+    /// 閉包の同一性は、変異を置いた file とテスト assembly を含む、対象の compile とテストの実行の入力の内容を含む。file ごとの内容は別に照らさない
+    /// 単体の source で判定した変異は、テストと参照先の project も build し直した結果なので、それらの入力を加えた同一性も一致するときだけ継承する
+    /// 保存と今回のどちらかが同一性を持たなければ、一致を示せないので継承しない
     /// </remarks>
     /// <param name="document">前回の保存。なければ継承なし</param>
     /// <param name="query">今回の入力と観測</param>
@@ -18,28 +18,26 @@ public static class SnapshotReuse
     public static IReadOnlyDictionary<MutantId, MutantVerdict> Inheritable(SnapshotDocument? document, InheritanceQuery query)
     {
         var inherited = new Dictionary<MutantId, MutantVerdict>();
-        if (
-            document?.ClosureIdentity is null
-            || document.ClosureIdentity != query.Identity?.Closure
-            || document.TestAssemblyHash != SnapshotStore.HashOf(query.TestAssemblyPath)
-        )
+        if (document?.ClosureIdentity is null || document.ClosureIdentity != query.Identity?.Closure)
         {
             return inherited;
         }
 
+        var replaysMatch = ReplaysMatch(document, query.Identity);
         var tests = new DecidingTests(document, query.Baseline);
         foreach (var group in query.Mutants.GroupBy(m => m.FilePath, StringComparer.Ordinal))
         {
             var current = group.OrderBy(m => m.Id.Value).ToArray();
-            if (!TryMatchFile(document, group.Key, current, out var previous))
+            if (!document.Files.TryGetValue(group.Key, out var previous) || !IsSameSequence(current, previous))
             {
                 continue;
             }
 
-            foreach (var (mutant, saved) in current.Zip(previous.Mutants))
+            foreach (var (mutant, saved) in current.Zip(previous))
             {
                 var replayed = query.SourceReplayed.Contains(mutant.Id);
                 if (saved.SourceReplayed == replayed
+                    && (!replayed || replaysMatch)
                     && ToVerdict(saved) is { } verdict
                     && (verdict is MutantVerdict.CompileError || tests.Unchanged(mutant.Id, saved, replayed)))
                 {
@@ -51,33 +49,15 @@ public static class SnapshotReuse
         return inherited;
     }
 
-    /// <summary>ファイル内容と変異列が前回と完全一致するときだけの、前回の保存の取り出し</summary>
-    private static bool TryMatchFile(
-        SnapshotDocument document,
-        string filePath,
-        Mutant[] current,
-        out SnapshotFile previous
-    )
-    {
-        previous = null!;
-        if (!document.Files.TryGetValue(filePath, out var saved) || !File.Exists(filePath))
-        {
-            return false;
-        }
+    /// <summary>単体の source での検査が build し直す全 project の入力が、保存時と一致するか。どちらかが確かめられていなければ偽</summary>
+    /// <param name="document">前回の保存</param>
+    /// <param name="identity">今回の再利用の同一性</param>
+    internal static bool ReplaysMatch(SnapshotDocument document, ReuseIdentity? identity) =>
+        document.ReplayIdentity is { } saved && saved == identity?.Replay;
 
-        if (saved.Hash != SnapshotStore.HashOf(filePath))
-        {
-            return false;
-        }
-
-        if (current.Length != saved.Mutants.Count || !current.Zip(saved.Mutants).All(pair => Matches(pair.First, pair.Second)))
-        {
-            return false;
-        }
-
-        previous = saved;
-        return true;
-    }
+    /// <summary>ファイル一件の変異列が、件数と順番も含めて前回と一致するか</summary>
+    private static bool IsSameSequence(Mutant[] current, IReadOnlyList<SnapshotMutant> saved) =>
+        current.Length == saved.Count && current.Zip(saved).All(pair => Matches(pair.First, pair.Second));
 
     /// <summary>判定を決めるテストの、保存時と今回の照合</summary>
     /// <remarks>
@@ -136,7 +116,7 @@ public static class SnapshotReuse
                 continue;
             }
 
-            var matched = file.Mutants.Where(saved => Matches(mutant, saved)).Take(2).ToArray();
+            var matched = file.Where(saved => Matches(mutant, saved)).Take(2).ToArray();
             if (matched is [{ KilledBy: { } killer } only] && VerdictNames.Restore(only.Status, killer) is MutantVerdict.Killed)
             {
                 killers[mutant.Id] = killer;

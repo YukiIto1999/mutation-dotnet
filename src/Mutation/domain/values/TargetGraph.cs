@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>build graph が示す project 一件の、変更の影響を判定する入力</summary>
@@ -7,6 +6,9 @@ namespace Mutation.Domain;
 /// <param name="OtherInputs">ソース以外で、内容が生成物へ届く file の絶対 path。additional file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵</param>
 public sealed record ProjectInputs(string ProjectFile, IReadOnlyList<string> Sources, IReadOnlyList<string> OtherInputs)
 {
+    /// <summary>csc に渡した引数。file の内容に現れない定数、言語の版、最適化の指定を含む</summary>
+    public IReadOnlyList<string> Arguments { get; init; } = [];
+
     /// <summary>project file のある directory</summary>
     public string ProjectDirectory => Path.GetDirectoryName(ProjectFile) ?? "";
 }
@@ -23,9 +25,12 @@ public sealed record TargetGraph(
     IReadOnlyList<string> UnbuiltProjects
 )
 {
+    /// <summary>対象とテストと、build に含まれた参照先</summary>
+    public IEnumerable<ProjectInputs> Projects => Upstream.Prepend(Test).Prepend(Target);
+
     /// <summary>対象とテストと参照先の、project file と compiler の入力の絶対 path。重複は除く</summary>
     public IEnumerable<string> Inputs =>
-        Upstream.Prepend(Test).Prepend(Target)
+        Projects
             .SelectMany(project => project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile))
             .Distinct(StringComparer.Ordinal);
 }

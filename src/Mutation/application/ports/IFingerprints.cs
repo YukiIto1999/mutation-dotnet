@@ -2,7 +2,7 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>生成入力の指紋計算を担う port</summary>
+/// <summary>対象の入力の内容から、再利用の同一性と、走行の間の置き換わりの見張りを作る port</summary>
 public interface IFingerprints
 {
     /// <summary>走行一回の間、全ての対象で変わらない入力の捕捉</summary>
@@ -16,30 +16,26 @@ public interface IFingerprints
     /// <returns>走行の間共通の入力の閉包の部分。入力を読めなければ不在</returns>
     RunClosure? Capture(ReuseSettings settings, string outputDirectory, WorkerHost worker);
 
-    /// <summary>判定を決める入力の閉包の同一性と、変わった行を加えた全体の指紋の計算</summary>
-    /// <remarks>
-    /// 閉包は、走行の間共通の部分に、csc 引数、ソース、参照する assembly、analyzer と generator、additional file、analyzer config、resource の内容と、
-    /// test assembly の directory の全 file の内容を加えて求める。読めない入力が一つでもあれば、同一性を示せないので不在を返す
-    /// </remarks>
-    /// <param name="run">Capture が返した走行の間共通の部分</param>
+    /// <summary>対象一件の入力の、今の内容の観測</summary>
+    /// <remarks>同一性と見張りは、同じ一回の読み取りから作る。別々に読むと、二つの間に置き換わった入力の同一性を、走行が使う内容のものと取り違える</remarks>
+    /// <param name="run">Capture が返した走行の間共通の部分。不在なら、同一性を示せないので見張りだけを作る</param>
     /// <param name="invocation">対象 project の csc 呼び出し</param>
+    /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
     /// <param name="testAssemblyPath">テスト assembly の絶対 path。その directory の内容を閉包に含める</param>
     /// <param name="changes">差分運用の基点から変わった行。差分運用でなければ不在</param>
     /// <param name="selection">差分運用で選んだ変異候補の範囲を見分ける鍵。全体の指紋にだけ含める。差分運用でなければ空</param>
-    /// <param name="checkpointGraph">再開の照合で対象とテストと参照先の入力を全て確認するための graph。判定の継承には不在</param>
-    /// <returns>閉包の同一性と全体の指紋の対。入力を読めなければ不在</returns>
-    ReuseIdentity? Compute(
-        RunClosure run,
+    /// <returns>再利用の同一性と、今の内容を基準にした見張り</returns>
+    TargetInputs Observe(
+        RunClosure? run,
         CscInvocation invocation,
+        TargetGraph graph,
         string testAssemblyPath,
         ChangedLines? changes,
-        string selection,
-        TargetGraph? checkpointGraph = null
+        string selection
     );
-
-    /// <summary>走行の間に内容が置き換わったかを後で確かめるための、対象の入力の捕捉</summary>
-    /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
-    /// <param name="testAssemblyPath">テスト assembly の絶対 path</param>
-    /// <returns>今の内容を基準にした見張り</returns>
-    IInputWatch Watch(TargetGraph graph, string testAssemblyPath);
 }
+
+/// <summary>一回の読み取りで得た、対象一件の入力の観測</summary>
+/// <param name="Identity">再利用の同一性。閉包の入力を一つでも読めなければ不在</param>
+/// <param name="Watch">読み取った内容を基準にした見張り</param>
+public sealed record TargetInputs(ReuseIdentity? Identity, IInputWatch Watch);

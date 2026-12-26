@@ -63,7 +63,7 @@ public sealed partial class MutationSource(
     /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="run">走行で共通の入力指紋の部分</param>
-    /// <param name="execution">実行時の被覆の用途と再開記録の要求</param>
+    /// <param name="execution">実行時の被覆の用途を決める設定</param>
     /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
@@ -84,19 +84,14 @@ public sealed partial class MutationSource(
             return changeFailure;
         }
 
-        // 同一性の計算より先に捕捉し、計算の間に置き換わった入力も後の照合で見つける
-        var inputs = fingerprints.Watch(value.Graph, value.TestAssembly);
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
-        var capturedGraph = execution.CaptureCheckpointInputs ? value.Graph : null;
-        var identity = run is null
-            ? null
-            : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "", capturedGraph);
+        var inputs = fingerprints.Observe(run, value.Sut, value.Graph, value.TestAssembly, changes, impact?.Key ?? "");
         return Result.Succeeded<PreparedTarget>(
             new PreparedMutation(
                 target,
                 value.TestAssembly,
                 Path.GetFileNameWithoutExtension(value.Sut.OutputPath),
-                identity,
+                inputs.Identity,
                 impact?.Selection,
                 generateMutants,
                 value.Sut,
@@ -106,7 +101,7 @@ public sealed partial class MutationSource(
                 execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
             )
             {
-                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath, Inputs = inputs,
+                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath, Inputs = inputs.Watch,
                 ReferencedProjects = [.. value.Graph.Upstream.Select(project => project.ProjectFile), .. value.Graph.UnbuiltProjects],
             }
         );

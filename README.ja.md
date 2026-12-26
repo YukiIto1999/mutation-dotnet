@@ -17,8 +17,8 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 - RelationalPatternMutator が関係 pattern の演算子を交換する。成立するか、`switch` 式の網羅性を保つか、結果が変わり得るかは compiler の束縛で決める。
 - 過去の判定を再利用するのは、`--with-baseline` で記録対象の入力がすべて一致した場合に限る。`strict` では継承した判定の 1 割を実行し直して照合する。
   閉包は、compiler の引数、全ソース、参照する assembly、analyzer と generator、additional file、analyzer config、resource、テストの directory、engine と compiler の版、実行環境、設定である。
-  指紋と、テスト assembly と変異 assembly の hash が一致すると、build と対象の準備後に、生成、baseline、変異の実行を省ける。
-  それ以外の差があれば、mutant を再判定する。
+  `review` では全ての入力が一致すると、build と対象の準備後に、生成、baseline、変異の実行を省ける。差があれば、mutant を再判定する。
+  単体の source のビルドで得た判定は、テストと参照先の project が変わっていないことも条件にする。
   閉包が網羅しない範囲は [docs/limitations.md](docs/limitations.md) にある。
 
 2026 年 8 月に、現行より前の版で実測した結果として、21 module・2,921 mutants の実プロジェクトの全実行は 4 分 21 秒で完了し、compile error の mutant は 0 件だった。

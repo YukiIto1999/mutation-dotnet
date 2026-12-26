@@ -145,8 +145,9 @@ README の制約事項に加えて、source から確かめられるものを置
   宣言に合わない無視された directory は、glob の wildcard より前の区画がその中を名指すか、wildcard を含む glob の固定の区画がそれを含むときだけ中身を一件ずつ照合する。`**/bin` は全ての directory に届くので、拒否の診断は directory の中の最初のパスを示す。診断は拒む無視対象を 10 件まで並べる。
   所在は `Mutation/infrastructure/reference/IgnoredInputs.cs` である。
 - `--with-baseline` の再利用は、入力の閉包の同一性が前回と一致するときだけ許す。
-  全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋と、テスト assembly の hash を照合する。
-  変異ごとの継承は、閉包の同一性、テスト assembly の hash、そのファイルの内容、変異列、判定の経路、判定を決めるテストの集合を照合する。
+  全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋を照合する。
+  変異ごとの継承は、閉包の同一性、変異列、判定の経路、判定を決めるテストの集合を照合する。
+  単体の source で得た判定には、テストと参照先の project の project file、ソース、compile の入力と引数も加えた同一性の一致を求める。
   閉包は、csc 引数、ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵、test 出力の file、dotnet host と worker の配備 directory、engine・compiler の assembly、runtime と OS の版、環境変数、作業 directory、構造化した設定である。
   file は内容、環境変数は名前と値を hash に含める。
   読めない入力が一つでもあれば同一性を示せないので、何も継承せず、全体の再構築もしない。
@@ -156,7 +157,7 @@ README の制約事項に加えて、source から確かめられるものを置
 - `--recheck` は、変異を事前に活性化した新規 process でテストの順を逆にして判定し直し、判定が揺れた変異を未判定にする。揺れが二回の実行で現れなければ見逃す。xUnit v2 のように runner が独自の順で走らせる場合、逆順の要求は順を変えず、新規 process で全件を走らせる違いだけが残る。
 - 閉包に入れない入力がある。
   テスト assembly の directory と csc の引数が指す file の外にある file、network、時刻、SDK の props と targets のうち csc の引数と bin の内容に現れないものである。
-  テスト側の source と compiler 引数そのものは含めず、実行する assembly と runtime asset を含めるので、同じ実行成果物になる source だけの変更では無効化しない。
+  テスト側の source と compiler 引数は、単体の source で得た判定だけに照合する。変異 assembly で得た判定には、実行する assembly と runtime asset の内容を照合するので、同じ実行成果物になる source だけの変更では無効化しない。
   `--with-baseline` は、これらの外部状態から判定が独立しているテストに限って使う。
   実行時に必要な file は MSBuild の `CopyToOutputDirectory` などで test 出力に含め、外部状態を読むテストでは `--with-baseline` を付けず毎回判定する。
   worker が選ぶ共有 runtime の全 file や roll-forward による選択結果は別途捕捉しないので、再利用する間は installed runtime を固定する。

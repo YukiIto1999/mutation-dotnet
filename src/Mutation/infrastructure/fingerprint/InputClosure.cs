@@ -20,8 +20,9 @@ internal static class InputClosure
     /// </remarks>
     /// <param name="testAssemblyPath">test assembly の絶対 path</param>
     /// <param name="ownedDirectory">engine 自身が成果物を書く directory の絶対 path</param>
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
     /// <returns>path と内容 hash の列の記述。directory か file を読めなければ不在</returns>
-    public static string? TestClosure(string testAssemblyPath, string ownedDirectory)
+    public static string? TestClosure(string testAssemblyPath, string ownedDirectory, Func<string, string?> hashOf)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(testAssemblyPath));
         if (directory is null || IsUnder(ownedDirectory, testAssemblyPath) || FilesUnder(directory) is not { } files)
@@ -29,7 +30,7 @@ internal static class InputClosure
             return null;
         }
 
-        return Describe(files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal));
+        return Describe(files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal), hashOf);
     }
 
     /// <summary>engine と compiler と binlog の解釈の assembly、worker の実体、runtime の版の記述</summary>
@@ -69,20 +70,21 @@ internal static class InputClosure
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
-        return Describe(files) is { } described
+        return Describe(files, HashOf) is { } described
             ? $"{RuntimeInformation.FrameworkDescription}\n{RuntimeInformation.RuntimeIdentifier}\n{RuntimeInformation.OSDescription}\n{described}"
             : null;
     }
 
     /// <summary>file の path と内容 hash の一行ずつの記述</summary>
     /// <param name="paths">記述する file の絶対 path</param>
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
     /// <returns>記述。一つでも読めなければ不在</returns>
-    public static string? Describe(IEnumerable<string> paths)
+    public static string? Describe(IEnumerable<string> paths, Func<string, string?> hashOf)
     {
         var builder = new StringBuilder();
         foreach (var path in paths)
         {
-            if (HashOf(path) is not { } hash)
+            if (hashOf(path) is not { } hash)
             {
                 return null;
             }

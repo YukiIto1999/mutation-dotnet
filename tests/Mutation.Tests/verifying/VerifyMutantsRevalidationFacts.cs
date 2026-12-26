@@ -55,7 +55,7 @@ public sealed partial class VerifyMutantsResumeFacts
         await Assert.That(result.Verdicts.Values.All(v => v is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure })).IsTrue();
         var saved = SnapshotStore.Load(fixture.SnapshotPath)!;
         await Assert.That(saved.CompilationFingerprint).IsNull();
-        await Assert.That(saved.Files.Values.SelectMany(file => file.Mutants).Select(mutant => mutant.Status).ToArray())
+        await Assert.That(saved.Files.Values.SelectMany(mutants => mutants).Select(mutant => mutant.Status).ToArray())
             .IsEquivalentTo(["Pending", "Pending", "Pending"]);
     }
 

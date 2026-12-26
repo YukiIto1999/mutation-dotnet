@@ -116,11 +116,8 @@ public sealed class MutationSourceUnbuiltFacts
         public RunClosure? Capture(ReuseSettings settings, string outputDirectory, WorkerHost worker) => null;
 
         /// <inheritdoc />
-        public ReuseIdentity? Compute(RunClosure run, CscInvocation invocation, string testAssemblyPath, ChangedLines? changes, string selection, TargetGraph? checkpointGraph = null) =>
-            throw new InvalidOperationException("外した対象の指紋は build の閉包から求めない");
-
-        /// <inheritdoc />
-        public IInputWatch Watch(TargetGraph graph, string testAssemblyPath) =>
-            throw new InvalidOperationException("外した対象の入力は捕捉しない");
+        public TargetInputs Observe(
+            RunClosure? run, CscInvocation invocation, TargetGraph graph, string testAssemblyPath, ChangedLines? changes, string selection) =>
+            throw new InvalidOperationException("外した対象の同一性は build の入力から求めない");
     }
 }

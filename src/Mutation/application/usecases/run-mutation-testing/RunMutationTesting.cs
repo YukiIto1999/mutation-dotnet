@@ -55,11 +55,8 @@ public sealed class RunMutationTesting(
         }
 
         var host = workerRuns.Host;
-        var execution = request.Checkpoint is null
-            ? request.Execution
-            : request.Execution with { CaptureCheckpointInputs = true };
         var located = await mutantSource
-            .PrepareAsync(request.Targets, layout, execution, host, cancellation)
+            .PrepareAsync(request.Targets, layout, request.Execution, host, cancellation)
             .ConfigureAwait(false);
         var buildMs = clock.EndPhase();
         progress(new RunProgress.BuildCompleted(buildMs));
@@ -110,12 +107,13 @@ public sealed class RunMutationTesting(
                 return failed.Failure;
             }
 
-            if (prepared.Identity is not { } identity)
+            // 再開した走行は、止まるまでに確定した判定を継承の照合なしに合わせて読むので、build し直す全 project の入力の一致も求める
+            if (prepared.Identity is not { Replay: { } replay } identity)
             {
                 return new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
             }
 
-            inputs[index] = identity.Fingerprint;
+            inputs[index] = $"{identity.Fingerprint}\n{replay}";
         }
 
         var failure = checkpoint.AcceptInputs(inputs);

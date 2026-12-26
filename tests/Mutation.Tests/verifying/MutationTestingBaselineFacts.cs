@@ -42,7 +42,7 @@ public sealed class MutationTestingBaselineFacts
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         await Assert.That(pipeline.Consulted.Count > 0).IsEqualTo(rebuilds);
         await Assert.That(pipeline.Inherited.Count > 0).IsEqualTo(inherits);
-        await Assert.That(pipeline.Inherited.All(query => query.Identity == new ReuseIdentity("closure:Only", "fingerprint:Only"))).IsTrue();
+        await Assert.That(pipeline.Inherited.All(query => query.Identity == new ReuseIdentity("closure:Only", "fingerprint:Only", "replay:Only"))).IsTrue();
     }
 
     /// <summary>

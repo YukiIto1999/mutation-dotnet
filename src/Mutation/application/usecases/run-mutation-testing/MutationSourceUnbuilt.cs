@@ -118,7 +118,7 @@ public sealed partial class MutationSource
             ? reason.Name
             : string.Join('\n', [reason.Name, .. changes.Files.Order(StringComparer.Ordinal).Select(path => changes.Deleted.Contains(path) ? "-" + path : path)]);
         var digest = "unbuilt:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
-        return new ReuseIdentity(digest, digest);
+        return new ReuseIdentity(digest, digest, digest);
     }
 
     /// <summary>build しなかった対象。生成も検査もしない</summary>

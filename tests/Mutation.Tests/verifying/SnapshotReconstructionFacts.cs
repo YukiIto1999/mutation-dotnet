@@ -1,5 +1,3 @@
-
-
 using System.Text.Json;
 using Mutation.Infrastructure.Reports;
 using Mutation.Infrastructure;
@@ -12,40 +10,57 @@ namespace Mutation.Tests;
 /// <summary>完全一致短絡の判定と再構築の検査</summary>
 public sealed class SnapshotReconstructionFacts
 {
-    /// <summary>指紋とテスト assembly の hash が共に一致したときだけ完全一致になること</summary>
+    /// <summary>保存と今回の全体の指紋が共に有り、一致したときだけ完全一致になること</summary>
     [Test]
-    public async Task Full_match_requires_the_fingerprint_and_the_test_assembly_hash()
+    public async Task Full_match_requires_the_same_known_fingerprint()
     {
-        using var fixture = new SnapshotFixture();
-        var tests = fixture.TestAssemblyPath;
-        var document = Document(tests) with { CompilationFingerprint = "fp" };
-        await Assert.That(SnapshotReconstruction.IsFullMatch(document, "fp", tests)).IsTrue();
-        await Assert.That(SnapshotReconstruction.IsFullMatch(document, "other", tests)).IsFalse();
-        await Assert.That(SnapshotReconstruction.IsFullMatch(document with { CompilationFingerprint = null }, null, tests)).IsFalse();
-        await Assert.That(SnapshotReconstruction.IsFullMatch(null, "fp", tests)).IsFalse();
-        await File.AppendAllTextAsync(tests, "x");
-        await Assert.That(SnapshotReconstruction.IsFullMatch(document, "fp", tests)).IsFalse();
+        var document = Document() with { CompilationFingerprint = SnapshotFixture.Fingerprint };
+
+        await Assert.That(SnapshotReconstruction.IsFullMatch(document, SnapshotFixture.Identity)).IsTrue();
+        await Assert.That(SnapshotReconstruction.IsFullMatch(document, SnapshotFixture.Identity with { Fingerprint = "other" })).IsFalse();
+        await Assert.That(SnapshotReconstruction.IsFullMatch(document with { CompilationFingerprint = null }, null)).IsFalse();
+        await Assert.That(SnapshotReconstruction.IsFullMatch(document, null)).IsFalse();
+        await Assert.That(SnapshotReconstruction.IsFullMatch(null, SnapshotFixture.Identity)).IsFalse();
+    }
+
+    /// <summary>単体の source で判定した変異を持つ保存は、build し直す全 project の入力も一致すると示せるときだけ完全一致になり、持たない保存はそれによらないこと</summary>
+    /// <param name="replayed">保存に単体の source で判定した変異があるか</param>
+    /// <param name="saved">保存が持つ同一性。確かめられなかった保存は不在</param>
+    /// <param name="current">今回の同一性。確かめられなければ不在</param>
+    /// <param name="matches">完全一致か</param>
+    [Test]
+    [Arguments(true, "replay", "replay", true)]
+    [Arguments(true, "replay", "another-replay", false)]
+    [Arguments(true, null, null, false)]
+    [Arguments(false, "replay", "another-replay", true)]
+    [Arguments(false, null, null, true)]
+    public async Task A_replayed_verdict_needs_the_inputs_of_every_rebuilt_project(bool replayed, string? saved, string? current, bool matches)
+    {
+        var mutants = Document().Files["a.cs"];
+        var document = Document() with
+        {
+            CompilationFingerprint = SnapshotFixture.Fingerprint, ReplayIdentity = saved,
+            Files = Saved(("a.cs", [mutants[0], mutants[1] with { SourceReplayed = replayed }])),
+        };
+
+        await Assert.That(SnapshotReconstruction.IsFullMatch(document, SnapshotFixture.Identity with { Replay = current })).IsEqualTo(matches);
     }
 
     /// <summary>単体の source で判定した変異と、実行で決まった変異が、再構築した結果でも区別され、診断を保つこと</summary>
     [Test]
     public async Task Rebuild_restores_the_judging_method_and_the_diagnostic()
     {
-        using var fixture = new SnapshotFixture();
-        var document = Document(fixture.TestAssemblyPath);
-        var saved = document.Files["a.cs"].Mutants[0];
+        var document = Document();
+        var saved = document.Files["a.cs"][0];
         var result = SnapshotReconstruction.Rebuild(document with
         {
-            Files = new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
-            {
-                ["a.cs"] = new("hash",
-                [
-                    saved,
-                    saved with { Status = "CompileError", KilledBy = null, SourceReplayed = true, Detail = "CS0019", CoveringTests = null },
-                    saved with { Status = "NoCoverage", KilledBy = null, CoveringTests = [] },
-                    saved with { Status = "Ignored", KilledBy = null },
-                ]),
-            },
+            Files = Saved(("a.cs",
+            [
+                saved,
+                saved with { Status = "CompileError", KilledBy = null, SourceReplayed = true, Detail = "CS0019", CoveringTests = null },
+                saved with { Status = "NoCoverage", KilledBy = null, CoveringTests = [] },
+                saved with { Status = "Ignored", KilledBy = null },
+            ])),
         }, "Target");
 
         await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.CompileError("CS0019"));
@@ -57,8 +72,7 @@ public sealed class SnapshotReconstructionFacts
     [Test]
     public async Task Rebuild_restores_mutants_and_verdicts()
     {
-        using var fixture = new SnapshotFixture();
-        var document = Document(fixture.TestAssemblyPath);
+        var document = Document();
         var result = SnapshotReconstruction.Rebuild(document, "Target");
         await Assert.That(result.Mutants.Count).IsEqualTo(2);
         await Assert.That(result.Verdicts[new MutantId(0)] is MutantVerdict.Killed { KillerTest: "t1" }).IsTrue();
@@ -74,24 +88,17 @@ public sealed class SnapshotReconstructionFacts
         using var fixture = new SnapshotFixture();
         var root = Path.GetDirectoryName(fixture.SourcePath)!;
         var covering = new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "test-0", "a + b", CoveringTests: [1]);
-        var document = Document(fixture.TestAssemblyPath) with
+        var document = Document() with
         {
             CompilationFingerprint = SnapshotFixture.Fingerprint,
             SchemaVersion = SnapshotStore.SchemaVersion,
             Tests = [new SnapshotTest("test-0", "Same.Name", 1, true), new SnapshotTest("test-1", "Same.Name", 1, true)],
-            Files = new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
-            {
-                [Path.Combine(root, "z.cs")] = new(
-                    "hash",
-                    [covering, covering with { Line = 2, CoveringTests = null }, covering with { Line = 3, CoveringTests = [2] }]
-                ),
-                [Path.Combine(root, "a.cs")] = new("hash", [covering with { CoveringTests = [] }]),
-            },
+            Files = Saved(
+                (Path.Combine(root, "z.cs"), [covering, covering with { Line = 2, CoveringTests = null }, covering with { Line = 3, CoveringTests = [2] }]),
+                (Path.Combine(root, "a.cs"), [covering with { CoveringTests = [] }])),
         };
         SnapshotStore.Write(document, fixture.SnapshotPath);
-        var rebuilt = new Snapshots().TryRebuild(
-            fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, "T"
-        );
+        var rebuilt = new Snapshots().TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, "T");
         await Assert.That(rebuilt).IsNotNull();
 
         var run = new MutationRunResult([new TargetOutcome.Completed(rebuilt!)], new PhaseTimings(0, 0, 0, 0, 0, 0));
@@ -121,7 +128,7 @@ public sealed class SnapshotReconstructionFacts
         journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
         var narrowed = SnapshotFixture.Identity with { Fingerprint = "narrower-scope" };
 
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, narrowed, fixture.TestAssemblyPath, SnapshotFixture.TargetName);
+        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, narrowed, SnapshotFixture.TargetName);
         var inherited = snapshots.Inherit(fixture.Query(narrowed));
 
         await Assert.That(rebuilt).IsNull();
@@ -137,7 +144,7 @@ public sealed class SnapshotReconstructionFacts
         using var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
         journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
 
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, identity: null, fixture.TestAssemblyPath, SnapshotFixture.TargetName);
+        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, identity: null, SnapshotFixture.TargetName);
         var inherited = snapshots.Inherit(fixture.Query(null));
 
         await Assert.That(rebuilt).IsNull();
@@ -145,20 +152,17 @@ public sealed class SnapshotReconstructionFacts
     }
 
     /// <summary>一つのファイルに、検出と生存の変異を一件ずつ持つ保存の内容</summary>
-    private static SnapshotDocument Document(string testAssembly) =>
+    private static SnapshotDocument Document() =>
         new(
-            SnapshotStore.HashOf(testAssembly),
             CompilationFingerprint: null,
             Tests: [new SnapshotTest("t-0", "t0", 1, true)],
-            new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
-            {
-                ["a.cs"] = new(
-                    "hash",
-                    [
-                        new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "t1", "a + b", false, [0]),
-                        new SnapshotMutant("op", 2, 1, 2, 5, "a * b", "Survived", null, "a + b", false, [0]),
-                    ]
-                ),
-            }
-        );
+            Saved(("a.cs",
+            [
+                new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "t1", "a + b", false, [0]),
+                new SnapshotMutant("op", 2, 1, 2, 5, "a * b", "Survived", null, "a + b", false, [0]),
+            ])));
+
+    /// <summary>file ごとの、保存した変異の並び</summary>
+    private static Dictionary<string, IReadOnlyList<SnapshotMutant>> Saved(params (string Path, SnapshotMutant[] Mutants)[] files) =>
+        files.ToDictionary(file => file.Path, IReadOnlyList<SnapshotMutant> (file) => file.Mutants, StringComparer.Ordinal);
 }

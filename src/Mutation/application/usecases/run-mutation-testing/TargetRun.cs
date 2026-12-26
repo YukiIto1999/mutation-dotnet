@@ -76,12 +76,7 @@ internal sealed partial class TargetRun(
     /// <summary>保存と生成入力が完全一致したときの、前回結果の再利用。一致しなければ不在</summary>
     private TargetResult? TryRebuild(PipelineSession session, TargetLayout layout, PreparedTarget target)
     {
-        var rebuilt = snapshots.TryRebuild(
-            layout.SnapshotPath,
-            target.Identity,
-            target.TestAssemblyPath,
-            layout.TargetName
-        );
+        var rebuilt = snapshots.TryRebuild(layout.SnapshotPath, target.Identity, layout.TargetName);
         if (rebuilt is not null)
         {
             session.Progress(new RunProgress.SnapshotMatched());

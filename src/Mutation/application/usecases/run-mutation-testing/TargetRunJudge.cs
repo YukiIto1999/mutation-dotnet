@@ -201,7 +201,7 @@ internal sealed partial class TargetRun
         }
 
         return new SnapshotSaveRequest(
-            state.Mutants, verdicts, ReuseBasis(judging), judging.Target.Identity, judging.Target.TestAssemblyPath, judging.Layout.SnapshotPath)
+            state.Mutants, verdicts, ReuseBasis(judging), judging.Target.Identity, judging.Layout.SnapshotPath)
         {
             SourceReplayed = state.SourceMutantIds!,
             AddedTests = [.. state.Tests.Skip(judging.Baseline?.Tests.Count ?? 0)],

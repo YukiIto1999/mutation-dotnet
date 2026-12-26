@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Mutation.Domain;
 
 
@@ -7,14 +8,14 @@ namespace Mutation.Infrastructure.Snapshot;
 public static class SnapshotReconstruction
 {
     /// <summary>保存が今回の入力と完全一致し、そのまま再利用できるか</summary>
+    /// <remarks>単体の source で判定した変異は、テストと参照先の project を build し直した結果なので、それらの入力の一致も求める</remarks>
     /// <param name="document">前回の保存</param>
-    /// <param name="fingerprint">今回の生成入力の指紋</param>
-    /// <param name="testAssemblyPath">今回のテスト assembly の絶対 path</param>
+    /// <param name="identity">今回の再利用の同一性。不在なら一致を示せない</param>
     /// <returns>全段階を省けるなら真</returns>
-    public static bool IsFullMatch(SnapshotDocument? document, string? fingerprint, string testAssemblyPath) =>
+    public static bool IsFullMatch([NotNullWhen(true)] SnapshotDocument? document, ReuseIdentity? identity) =>
         document?.CompilationFingerprint is { } saved
-        && saved == fingerprint
-        && document.TestAssemblyHash == SnapshotStore.HashOf(testAssemblyPath);
+        && saved == identity?.Fingerprint
+        && (SnapshotReuse.ReplaysMatch(document, identity) || !document.Files.Values.Any(mutants => mutants.Any(mutant => mutant.SourceReplayed)));
 
     /// <summary>保存からの対象の確定結果の再構築</summary>
     /// <param name="document">完全一致した前回の保存</param>
@@ -29,9 +30,9 @@ public static class SnapshotReconstruction
         HashSet<MutantId>? unknown = null;
         var testCount = document.Tests.Count;
         var nextId = 0;
-        foreach (var (path, file) in document.Files.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        foreach (var (path, savedMutants) in document.Files.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            foreach (var saved in file.Mutants)
+            foreach (var saved in savedMutants)
             {
                 var id = new MutantId(nextId++);
                 mutants.Add(

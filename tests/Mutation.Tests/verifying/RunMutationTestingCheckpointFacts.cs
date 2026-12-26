@@ -8,12 +8,16 @@ namespace Mutation.Tests;
 /// <summary>再開記録を占有した走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
 public sealed class RunMutationTestingCheckpointFacts
 {
-    /// <summary>準備に失敗した対象か入力指紋の無い対象があれば、記録に指紋を渡さず、どの対象も検査せずに走行を拒むこと</summary>
+    /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せずに走行を拒むこと</summary>
+    /// <param name="unverifiable">確かめられない理由。prepare は準備の失敗、identity は同一性の不在、replay は参照先の入力の不在</param>
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task An_unverifiable_target_refuses_the_checkpoint_before_any_target_runs(bool prepareFails)
+    [Arguments("prepare")]
+    [Arguments("identity")]
+    [Arguments("replay")]
+    public async Task An_unverifiable_target_refuses_the_checkpoint_before_any_target_runs(string unverifiable)
     {
+        var prepareFails = unverifiable == "prepare";
+        var identity = unverifiable == "replay" ? new ReuseIdentity("closure:B", "fingerprint:B", null) : null;
         var fake = new FakePipeline("A", "B");
         var requests = fake.TargetRequests();
         PipelineFailure expected = prepareFails
@@ -21,8 +25,8 @@ public sealed class RunMutationTestingCheckpointFacts
             : new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
         Result<PreparedTarget, PipelineFailure> unverified = prepareFails
             ? Result.Failed<PipelineFailure>(expected)
-            : Result.Succeeded<PreparedTarget>(new Unverified(requests[1], null));
-        Result<PreparedTarget, PipelineFailure> verified = Result.Succeeded<PreparedTarget>(new Unverified(requests[0], new ReuseIdentity("closure:A", "fingerprint:A")));
+            : Result.Succeeded<PreparedTarget>(new Unverified(requests[1], identity));
+        Result<PreparedTarget, PipelineFailure> verified = Result.Succeeded<PreparedTarget>(new Unverified(requests[0], new ReuseIdentity("closure:A", "fingerprint:A", "replay:A")));
         var source = new Preparation(verified, unverified);
         var checkpoint = new Checkpoint();
         var progress = new List<RunProgress>();
@@ -60,7 +64,7 @@ public sealed class RunMutationTestingCheckpointFacts
         string[] generated = accepted ? ["A", "B"] : [];
         PipelineFailure? expected = outcome == "refused" ? refusal : FinishedFailure(outcome, unfinished);
         PipelineFailure? failure = result.IsFailed(out var failed, out _) ? failed.Failure : null;
-        await Assert.That(checkpoint.Accepted.Single()).IsEquivalentTo(["fingerprint:A", "fingerprint:B"], CollectionOrdering.Matching);
+        await Assert.That(checkpoint.Accepted.Single()).IsEquivalentTo(["fingerprint:A\nreplay:A", "fingerprint:B\nreplay:B"], CollectionOrdering.Matching);
         await Assert.That(progress.OfType<RunProgress.CheckpointReady>().Select(ready => ready.Token)).IsEquivalentTo(tokens);
         await Assert.That(fake.Generated).IsEquivalentTo(generated, CollectionOrdering.Matching);
         await Assert.That(checkpoint.Finished).IsEqualTo(accepted ? 1 : 0);
@@ -96,7 +100,7 @@ public sealed class RunMutationTestingCheckpointFacts
     }
 
     /// <summary>
-    /// 再開記録を持つ走行は、再開の照合に使う入力の指紋を求め、今回専用の置き場の指定を無視して記録の置き場を使い、
+    /// 再開記録を持つ走行は、今回専用の置き場の指定を無視して記録の置き場を使い、
     /// 記録の無い走行は、中間物だけを今回専用の置き場に置き、判定は次の走行が読む出力先に保存すること
     /// </summary>
     /// <param name="withCheckpoint">再開記録を持つか</param>
@@ -114,8 +118,7 @@ public sealed class RunMutationTestingCheckpointFacts
         var result = await fake.Workflow.ExecuteAsync(request, _ => { });
 
         await Assert.That(result.IsFailed(out _, out _)).IsFalse();
-        var (execution, _, layout) = fake.Prepared.Single();
-        await Assert.That(execution.CaptureCheckpointInputs).IsEqualTo(withCheckpoint);
+        var (_, _, layout) = fake.Prepared.Single();
         await Assert.That(layout.WorkDirectory).IsEqualTo(work);
         await Assert.That(fake.Launches[0].MutatedDirectory).IsEqualTo(mutated);
         await Assert.That(fake.Saved.Single().SnapshotPath).IsEqualTo(Path.Combine(request.OutputDirectory, saved));

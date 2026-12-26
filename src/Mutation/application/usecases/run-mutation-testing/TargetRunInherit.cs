@@ -24,7 +24,6 @@ internal sealed partial class TargetRun
                 judging.Layout.SnapshotPath,
                 judging.Target.Identity,
                 [.. judging.Artifact.Mutants, .. judging.Artifact.SourceOnly],
-                judging.Target.TestAssemblyPath,
                 ReuseBasis(judging)) { SourceReplayed = replayed })
             .Where(pair => replayed.Contains(pair.Key)
                 || (unreached.TryGetValue(pair.Key, out var unobserved) && (unobserved || pair.Value is not MutantVerdict.NoCoverage)))

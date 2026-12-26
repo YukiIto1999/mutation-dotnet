@@ -7,20 +7,10 @@ namespace Mutation.Infrastructure.Snapshot;
 public sealed class Snapshots : ISnapshots
 {
     /// <inheritdoc />
-    public TargetResult? TryRebuild(
-        string snapshotPath,
-        ReuseIdentity? identity,
-        string testAssemblyPath,
-        string targetName
-    )
+    public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
     {
         var document = SnapshotStore.Load(snapshotPath);
-        if (!SnapshotReconstruction.IsFullMatch(document, identity?.Fingerprint, testAssemblyPath))
-        {
-            return null;
-        }
-
-        return SnapshotReconstruction.Rebuild(document!, targetName);
+        return SnapshotReconstruction.IsFullMatch(document, identity) ? SnapshotReconstruction.Rebuild(document, targetName) : null;
     }
 
     /// <inheritdoc />

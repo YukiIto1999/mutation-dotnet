@@ -60,18 +60,19 @@ public sealed partial class CompilationFingerprintFacts
             }
         }
 
-        /// <summary>閉包の同一性と全体の指紋の計算。走行共通の部分の捕捉からやり直す</summary>
+        /// <summary>再利用の同一性の計算。走行共通の部分の捕捉からやり直す</summary>
         public ReuseIdentity? Compute(
             ReuseSettings? settings = null,
             string? extraArgument = null,
             ChangedLines? changes = null,
             string selection = "",
             string? outputDirectory = null,
-            TargetGraph? checkpointGraph = null,
+            TargetGraph? graph = null,
             WorkerHost? worker = null
         ) =>
             CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker ?? Worker()) is { } run
-                ? CompilationFingerprint.Compute(run, Invocation(extraArgument), inputs["test-assembly"], changes, selection, checkpointGraph)
+                ? CompilationFingerprint.Compute(
+                    run, Invocation(extraArgument), graph ?? Graph(), inputs["test-assembly"], changes, selection, InputClosure.HashOf)
                 : null;
 
         /// <summary>この環境の worker の実体</summary>
@@ -86,7 +87,7 @@ public sealed partial class CompilationFingerprintFacts
         /// <returns>絶対 path</returns>
         public string PathOf(string input) => inputs[input];
 
-        /// <summary>対象とテストと上流の project 一つの入力を持つ、再開の照合の graph</summary>
+        /// <summary>対象とテストと上流の project 一つの入力を持つ graph</summary>
         /// <param name="unbuilt">compile の記録の無い参照先を持たせるか</param>
         /// <returns>この環境の file を指す graph</returns>
         public TargetGraph Graph(bool unbuilt = false) =>

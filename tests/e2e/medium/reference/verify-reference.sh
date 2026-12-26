@@ -183,7 +183,7 @@ snapshots=("$output/hybrid"/selections/*/work/"$target"/snapshot.json)
 [[ ${#snapshots[@]} == 1 && -f "${snapshots[0]}" ]]
 snapshot=${snapshots[0]}
 jq -e --arg target "$target" --arg key "$const_key" --slurpfile report "$report" '
-  [.files[].mutants[]] as $saved |
+  [.files[][]] as $saved |
   [.tests[].id] as $ids |
   [$report[0].files[].mutants[]] as $reported |
   .compilationFingerprint == null and .closureIdentity == null and

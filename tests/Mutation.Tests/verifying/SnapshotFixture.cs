@@ -5,7 +5,7 @@ using Mutation.Infrastructure.Snapshot;
 namespace Mutation.Tests;
 
 /// <summary>一時 directory に置いた、変異三件を持つ一対象の保存の検査環境</summary>
-/// <remarks>変異は一つのソースに置き、どれも名簿の先頭のテストが被覆する。保存の継承と再構築が読む実ファイルを持つ</remarks>
+/// <remarks>変異は一つのソースに置き、どれも名簿の先頭のテストが被覆する。保存は一時 directory の中に置く</remarks>
 internal sealed class SnapshotFixture : IDisposable
 {
     /// <summary>この環境の一時 directory</summary>
@@ -23,14 +23,15 @@ internal sealed class SnapshotFixture : IDisposable
     /// <summary>入力の閉包の同一性として保存に添える値</summary>
     public const string ClosureIdentity = "closure";
 
-    /// <summary>生成入力の指紋と入力の閉包の同一性の対として保存に添える値</summary>
-    public static ReuseIdentity Identity { get; } = new(ClosureIdentity, Fingerprint);
+    /// <summary>単体の source での検査が build し直す全 project の入力の同一性として保存に添える値</summary>
+    public const string ReplayIdentity = "replay";
+
+    /// <summary>保存に添える再利用の同一性</summary>
+    public static ReuseIdentity Identity { get; } = new(ClosureIdentity, Fingerprint, ReplayIdentity);
 
     /// <summary>変異三件を持つ環境の作成</summary>
     public SnapshotFixture()
     {
-        File.WriteAllText(SourcePath, "class C { int M(int a, int b) => a + b; }");
-        File.WriteAllText(TestAssemblyPath, "tests");
         Mutants =
         [
             Mutant(0, "a - b"),
@@ -48,9 +49,6 @@ internal sealed class SnapshotFixture : IDisposable
 
     /// <summary>変異を置いたソースの絶対 path</summary>
     public string SourcePath => Path.Combine(directory, "Target.cs");
-
-    /// <summary>テスト assembly の絶対 path</summary>
-    public string TestAssemblyPath => Path.Combine(directory, "Tests.dll");
 
     /// <summary>この環境を出力先とする走行の、出力先の絶対 path。対象の名前は <see cref="TargetName"/></summary>
     public string OutputDirectory => directory;
@@ -82,14 +80,13 @@ internal sealed class SnapshotFixture : IDisposable
             verdicts.ToDictionary(pair => new MutantId(pair.Id), pair => pair.Verdict),
             Baseline,
             Identity,
-            TestAssemblyPath,
             SnapshotPath
         );
 
     /// <summary>この環境の変異と観測で、保存から継承できる判定を求める入力</summary>
     /// <param name="identity">今回の再利用の同一性</param>
     /// <returns>この環境の対象の継承の入力</returns>
-    public InheritanceQuery Query(ReuseIdentity? identity) => new(SnapshotPath, identity, Mutants, TestAssemblyPath, Baseline);
+    public InheritanceQuery Query(ReuseIdentity? identity) => new(SnapshotPath, identity, Mutants, Baseline);
 
     /// <summary>この環境の保存と追記の記録から、この環境の再利用の同一性で継承できる判定</summary>
     /// <param name="snapshots">保存の読み書き</param>
@@ -98,13 +95,13 @@ internal sealed class SnapshotFixture : IDisposable
 
     /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
     /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>
-    /// <param name="identity">対象の再利用の同一性。不在ならこの環境の対</param>
+    /// <param name="identity">対象の再利用の同一性。不在ならこの環境の同一性</param>
     /// <returns>この環境を出力先とする代役</returns>
     public FakePipeline Pipeline(Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult> behavior, ReuseIdentity? identity = null) =>
         new(TargetName)
         {
             Mutants = Mutants, Baseline = Baseline, OnControlled = behavior, Snapshots = new Snapshots(), OutputDirectory = directory,
-            TestAssembly = TestAssemblyPath, Identity = identity ?? Identity,
+            Identity = identity ?? Identity,
         };
 
     /// <summary>未判定の三件目までを置いた保存の内容に使う未判定</summary>

@@ -39,7 +39,7 @@ internal static class TargetGraphs
             .Read(arguments, invocation.Arguments, baseDirectory)
             .Where(path => !sources.Contains(path))
             .ToArray();
-        return new ProjectInputs(invocation.ProjectFile, [.. sources.Order(StringComparer.Ordinal)], others);
+        return new ProjectInputs(invocation.ProjectFile, [.. sources.Order(StringComparer.Ordinal)], others) { Arguments = invocation.Arguments };
     }
 
     /// <summary>対象とテストから辿れる推移的な project 参照の列挙</summary>

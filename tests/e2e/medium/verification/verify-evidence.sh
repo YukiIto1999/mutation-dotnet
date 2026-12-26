@@ -84,7 +84,7 @@ MUTATION_FIXTURE=normal "${strict[@]}"
 jq -e '.run.complete and (.run.evidencePath == null) and ([.files[].mutants[]] | length == 4)' "$out/reports/mutation-report.json" >/dev/null
 for path in "${sentinels[@]}"; do grep -Fxq 'not engine-owned' "$out/$path"; done
 saved=$(cd "$out" && find selections -name snapshot.json)
-[[ $(jq '[.files[].mutants[]] | length' "$out/$saved") == 4 ]]
+[[ $(jq '[.files[][]] | length' "$out/$saved") == 4 ]]
 diff -u <(printf '%s\n' "${sentinels[@]}" "$saved" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
         <(find "$out" -type f -printf '%P\n' | sort)
 [[ $(find "$out" -maxdepth 1 -type d -name 'run-*' -printf '%f\n') == run-previous ]]

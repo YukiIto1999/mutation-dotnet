@@ -33,7 +33,7 @@ public sealed partial class CompilationFingerprintFacts
 
         var description = InputClosure.DescribeToolchain(project.Worker());
 
-        await Assert.That(description).Contains(InputClosure.Describe([assembly.Assembly.Location])!);
+        await Assert.That(description).Contains(InputClosure.Describe([assembly.Assembly.Location], InputClosure.HashOf)!);
     }
 
     /// <summary>csc が埋め込む file の内容の変化が、閉包の同一性を変えること</summary>

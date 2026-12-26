@@ -3,10 +3,7 @@ using Mutation.Domain;
 namespace Mutation.Application;
 
 /// <summary>判定の確定ごとに追記し、最後に保存へ畳む記録</summary>
-/// <remarks>
-/// 最後の保存の前に走行が止まっても、追記した判定は次の継承で使える。
-/// 変異を置いたファイルとテスト assembly の内容は、記録を始めたときのものを最後の保存まで使う。走行の間に置き換わった内容に、前の内容の判定を結び付けないためである
-/// </remarks>
+/// <remarks>最後の保存の前に走行が止まっても、追記した判定は次の継承で使える</remarks>
 public interface IVerdictJournal : IDisposable
 {
     /// <summary>確定した判定一件の追記</summary>

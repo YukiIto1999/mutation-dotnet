@@ -36,7 +36,7 @@ public sealed class SnapshotJournalLifetimeFacts
         journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName);
+        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName);
         await Assert.That(rebuilt).IsNotNull();
         await Assert.That(rebuilt!.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.TimedOut());
     }
@@ -52,7 +52,7 @@ public sealed class SnapshotJournalLifetimeFacts
         journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, SnapshotFixture.Pending)));
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName);
+        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName);
         await Assert.That(rebuilt).IsNull();
         await Assert.That(fixture.Inherit(snapshots).Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1]);
     }
@@ -100,40 +100,6 @@ public sealed class SnapshotJournalLifetimeFacts
 
         await Assert.That(openableWhileLive).IsFalse();
         await Assert.That(CanOpenExclusively(fixture.JournalPath)).IsTrue();
-    }
-
-    /// <summary>走行の間に source が置き換わっても、確定した判定は記録を始めたときの内容に結び付き、置き換わった内容の次の走行へ継承されないこと</summary>
-    /// <param name="restarted">確定の前に記録を始め直したか</param>
-    /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
-    [Test]
-    [Arguments(false, true)]
-    [Arguments(true, true)]
-    [Arguments(true, false)]
-    public async Task Verdicts_belong_to_the_content_the_journal_began_with(bool restarted, bool committed)
-    {
-        using var fixture = new SnapshotFixture();
-        var snapshots = new Snapshots();
-        var original = await File.ReadAllTextAsync(fixture.SourcePath);
-        var settled = fixture.Request((0, new MutantVerdict.Survived()), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending));
-        using (var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))))
-        {
-            await File.WriteAllTextAsync(fixture.SourcePath, original + " // edited");
-            if (restarted)
-            {
-                journal.Restart(settled);
-            }
-
-            if (committed)
-            {
-                journal.Commit(settled);
-            }
-        }
-
-        var edited = fixture.Inherit(snapshots);
-        await File.WriteAllTextAsync(fixture.SourcePath, original);
-
-        await Assert.That(edited).IsEmpty();
-        await Assert.That(fixture.Inherit(snapshots)).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Survived() });
     }
 
     /// <summary>始め直した記録が、前に追記した判定を捨て、始め直した時点の判定とそれより後の追記だけを持つこと</summary>

@@ -30,7 +30,7 @@ public interface IMutantSource
 /// <param name="Request">元になった対象の指定</param>
 /// <param name="TestAssemblyPath">テスト assembly の絶対 path</param>
 /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
-/// <param name="Identity">再利用の同一性。入力の閉包の同一性と全体の指紋の対。入力を読めなかったときは不在で、不在なら全体の再構築も変異ごとの継承もしない</param>
+/// <param name="Identity">再利用の同一性。入力を読めなかったときは不在で、不在なら全体の再構築も変異ごとの継承もしない</param>
 /// <param name="Selection">`--since` の実行で、変異候補をどの範囲に選んだかの記録。差分運用でなければ不在</param>
 public abstract record PreparedTarget(
     TargetProjects Request,

@@ -1,29 +1,23 @@
-
-
 namespace Mutation.Infrastructure.Snapshot;
 
 /// <summary>継承元となる一回分の実行の保存形</summary>
-/// <param name="TestAssemblyHash">テスト assembly 内容の hash</param>
+/// <remarks>file の内容は同一性が含むので、file ごとの hash を別に持たない</remarks>
 /// <param name="CompilationFingerprint">変異の生成入力の全体の指紋</param>
 /// <param name="Tests">連番順の全テストの素性。元のテストの観測の名簿に、単体の source の実行が足したテストが続く</param>
-/// <param name="Files">ファイルの絶対 path から、その hash と変異列への対応</param>
+/// <param name="Files">ファイルの絶対 path から、連番順の変異の素性と判定への対応</param>
 /// <param name="ClosureIdentity">判定を決める入力の閉包の同一性。判定を確定できなかった変異が残る保存も持つ。この項を持たない前の版の保存は継承の根拠にしない</param>
+/// <param name="ReplayIdentity">閉包に、テストと参照先の project の入力を加えた同一性。単体の source で判定した変異は、これも一致するときだけ継承する。入力を全て確かめられなかった保存は不在</param>
 /// <param name="SchemaVersion">保存の書式と判定の意味の版。SnapshotStore.SchemaVersion と違う保存は、再構築にも継承にも順序の手がかりにも使わない。この項を持たない前の版の保存は不在</param>
 /// <param name="BaselineTests">Tests の先頭から、元のテストの観測が名簿に持つ件数</param>
 public sealed record SnapshotDocument(
-    string TestAssemblyHash,
     string? CompilationFingerprint,
     IReadOnlyList<SnapshotTest> Tests,
-    IReadOnlyDictionary<string, SnapshotFile> Files,
+    IReadOnlyDictionary<string, IReadOnlyList<SnapshotMutant>> Files,
     string? ClosureIdentity = null,
+    string? ReplayIdentity = null,
     int? SchemaVersion = null,
     int BaselineTests = 0
 );
-
-/// <summary>一ファイル分の継承情報</summary>
-/// <param name="Hash">ファイル内容の hash</param>
-/// <param name="Mutants">連番順の変異の素性と判定</param>
-public sealed record SnapshotFile(string Hash, IReadOnlyList<SnapshotMutant> Mutants);
 
 /// <summary>変異一件の素性と前回の判定</summary>
 /// <param name="Operator">変異演算子の名前</param>
