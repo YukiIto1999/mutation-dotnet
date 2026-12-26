@@ -16,6 +16,8 @@ public sealed class RuntimeConfigsFacts
     [Arguments("""{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"10.0.9"}}}""", "own.json")]
     [Arguments("""{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"9.0.0"}}}""", "own.json")]
     [Arguments("""{"runtimeOptions":{"frameworks":[{"name":"Microsoft.AspNetCore.App","version":"12.0.0"}]}}""", "own.json")]
+    [Arguments("""{"runtimeOptions":{/* 利用者の注釈 */"framework":{"name":"Microsoft.NETCore.App","version":"11.0.1"}}}""", "loaded.json")]
+    [Arguments("""{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"11.0.1"},}}""", "own.json")]
     [Arguments("""{"runtimeOptions":{}}""", "own.json")]
     [Arguments("not json", "own.json")]
     [Arguments(null, "own.json")]

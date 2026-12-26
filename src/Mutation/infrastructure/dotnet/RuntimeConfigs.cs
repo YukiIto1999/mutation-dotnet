@@ -20,12 +20,13 @@ internal static class RuntimeConfigs
         FrameworkVersion(loaded) is { } required && (FrameworkVersion(own) is not { } current || required.Major > current.Major) ? loaded : own;
 
     /// <summary>設定が求める基本の framework の版。設定が無いか読めないか、framework を持たない配置では不在</summary>
+    /// <remarks>host と同じく、注釈を読み飛ばし、末尾の余分な `,` は受け付けない</remarks>
     private static Version? FrameworkVersion(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
             if (!document.RootElement.TryGetProperty("runtimeOptions", out var options))
             {
                 return null;
