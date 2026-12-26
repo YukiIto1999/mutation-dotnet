@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - When the random tenth that `strict` tests again contradicts an inherited verdict, the inherited verdicts leave the saved file at once. Until now they stayed until the end of the run, so a run stopped after the contradiction handed them on to the next `--with-baseline`.
 - A run with `--recheck` that is stopped before the second pass reports the verdicts it could not test again as `Pending`, and saves only confirmed ones. Until now a verdict of the first pass could be saved and inherited as if it had been confirmed.
 - A run that reuses the whole earlier result fails the target with `InputsChanged` when a build replaces its inputs while the report is written. The report could show the new source with the old verdicts.
+- `--with-baseline` works for a project that embeds a resource whose file name contains a comma. The name was cut at the comma, so the engine could not read the file, saved no identity of the inputs and never inherited a verdict.
 - A file that was rewritten with its size and modification time restored, as `cp -p` or an archive tool does, counts as changed. The check now also compares the change time and the inode.
 - `KeySelectorMutator` now replaces `x.Value.Length` with `x.Key` when the dictionary value is an array and the key is an `int`.
 - An edit to top-level statements is also checked against analyzer errors in `partial class Program` declarations in other files. Until now such an edit could be judged by its tests although the build would have refused it.

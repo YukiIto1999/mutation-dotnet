@@ -32,7 +32,8 @@ public sealed partial class CompilationFingerprintFacts
                 ["analyzer"] = Path.Combine(root, "analyzers", "Generator.dll"),
                 ["additional-file"] = Path.Combine(root, "src", "data.txt"),
                 ["analyzer-config"] = Path.Combine(root, ".editorconfig"),
-                ["resource"] = Path.Combine(root, "src", "strings.bin"),
+                // 引数の区切りの「,」を名前に含む file を、MSBuild は引用符で囲んで渡す
+                ["resource"] = Path.Combine(root, "src", "strings,en.bin"),
                 ["embedded"] = Path.Combine(root, "src", "embedded.txt"),
                 ["test-assembly"] = Path.Combine(root, "tests", "bin", "Tests.dll"),
                 ["test-support-file"] = Path.Combine(root, "tests", "bin", "config.json"),
@@ -168,7 +169,7 @@ public sealed partial class CompilationFingerprintFacts
                 $"/analyzer:{inputs["analyzer"]}",
                 $"/additionalfile:{inputs["additional-file"]}",
                 $"/analyzerconfig:{inputs["analyzer-config"]}",
-                $"/resource:{inputs["resource"]},Target.strings",
+                $"/resource:\"{inputs["resource"]}\",Target.strings",
                 "/out:obj/Target.dll",
             };
             if (extraArgument is not null)

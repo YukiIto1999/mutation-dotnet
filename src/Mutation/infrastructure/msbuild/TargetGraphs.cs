@@ -24,7 +24,7 @@ internal static class TargetGraphs
         var referenced = ReferencedProjects(references, sut.ProjectFile, test.ProjectFile);
         ProjectInputs[] upstream = [.. compiled.Where(invocation => referenced.Contains(invocation.ProjectFile)).Select(Inputs)];
         referenced.ExceptWith(compiled.Select(invocation => invocation.ProjectFile));
-        return new TargetGraph(Inputs(sut), Inputs(test), upstream, [.. referenced.Order(StringComparer.Ordinal)]);
+        return new TargetGraph(Inputs(sut), Inputs(test), upstream, [.. referenced]);
     }
 
     /// <summary>project の変更判定用入力の抽出</summary>
@@ -34,12 +34,11 @@ internal static class TargetGraphs
     {
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
-        var sources = arguments.SourceFiles.Select(file => Path.GetFullPath(file.Path)).ToHashSet(StringComparer.Ordinal);
-        var others = CompilerInputs
-            .Read(arguments, invocation.Arguments, baseDirectory)
-            .Where(path => !sources.Contains(path))
-            .ToArray();
-        return new ProjectInputs(invocation.ProjectFile, [.. sources.Order(StringComparer.Ordinal)], others) { Arguments = invocation.Arguments };
+        return new ProjectInputs(
+            invocation.ProjectFile,
+            [.. CompilerInputs.Sources(arguments, baseDirectory)],
+            [.. CompilerInputs.References(arguments, baseDirectory), .. CompilerInputs.Auxiliary(arguments, baseDirectory)]
+        ) { Arguments = invocation.Arguments };
     }
 
     /// <summary>対象とテストから辿れる推移的な project 参照の列挙</summary>

@@ -3,7 +3,7 @@ namespace Mutation.Domain;
 /// <summary>build graph が示す project 一件の、変更の影響を判定する入力</summary>
 /// <param name="ProjectFile">project file の絶対 path</param>
 /// <param name="Sources">csc が読むソースの絶対 path</param>
-/// <param name="OtherInputs">ソース以外で、内容が生成物へ届く file の絶対 path。additional file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵</param>
+/// <param name="OtherInputs">compile するソースとして読むほかに、内容が生成物へ届く file の絶対 path。additional file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵</param>
 public sealed record ProjectInputs(string ProjectFile, IReadOnlyList<string> Sources, IReadOnlyList<string> OtherInputs)
 {
     /// <summary>csc に渡した引数。file の内容に現れない定数、言語の版、最適化の指定を含む</summary>

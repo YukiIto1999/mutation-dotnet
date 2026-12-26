@@ -27,7 +27,7 @@ internal sealed class ProbeCompile
         Parsed = CSharpCommandLineParser.Default.Parse(recorded.Arguments, directory, sdkDirectory: null);
         Directory = Parsed.BaseDirectory ?? directory;
         Sources = CompilerInputs.Sources(Parsed, Directory).ToHashSet(StringComparer.Ordinal);
-        auxiliary = CompilerInputs.Auxiliary(Parsed, recorded.Arguments, Directory).ToHashSet(StringComparer.Ordinal);
+        auxiliary = CompilerInputs.Auxiliary(Parsed, Directory).ToHashSet(StringComparer.Ordinal);
         Inputs =
         [
             .. CompilerInputs.References(Parsed, Directory).Select(path => new ProbeInput(path, IsReference: true)),
