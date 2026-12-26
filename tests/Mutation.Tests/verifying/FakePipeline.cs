@@ -25,7 +25,7 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <param name="names">対象 project の名前の列</param>
     public FakePipeline(params string[] names) => this.names = names;
 
-    /// <summary>対象ごとの変異の一覧。連番 0 の一件だけが既定</summary>
+    /// <summary>対象ごとの、変異 assembly に織り込む変異の一覧。空なら変異 assembly を作らない。連番 0 の一件だけが既定</summary>
     public IReadOnlyList<Mutant> Mutants { get; init; } = [MutantOf(0)];
 
     /// <summary>変異 assembly に織り込めない単体ソースの候補。<see cref="Engine"/> で判定する</summary>
@@ -46,10 +46,13 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <summary>schemata を組めなかった理由。不在なら組めた生成</summary>
     public string? SchemataFailure { get; init; }
 
+    /// <summary>変異の生成の間に起きること。既定は何も起きない</summary>
+    public Action OnGenerate { get; init; } = () => { };
+
     /// <summary>全対象の準備が持つ対象の compile。不在なら compile が分からない対象</summary>
     public CscInvocation? Subject { get; init; }
 
-    /// <summary>変異 assembly を作らない対象の、配備済みのテスト実行体の種類。不在なら変異 assembly を作る</summary>
+    /// <summary>配備済みのテスト実行体の種類。既定は分からない対象</summary>
     public NativeRunner? Deployed { get; init; }
 
     /// <summary>配備済みのテスト実行体からの、元の名簿の発見。既定は基準実行の観測の名簿</summary>
@@ -325,7 +328,8 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
         public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation)
         {
             Owner.Generated.Add(TargetAssemblyName);
-            var assembly = Owner.Deployed is null ? new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address") : null;
+            Owner.OnGenerate();
+            var assembly = Owner.Mutants.Count > 0 ? new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address") : null;
             return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
                 new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, assembly, 0, 0) { SourceOnly = Owner.SourceOnly, SchemataFailure = Owner.SchemataFailure }
             ));

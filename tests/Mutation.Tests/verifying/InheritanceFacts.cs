@@ -7,8 +7,8 @@ namespace Mutation.Tests;
 /// <remarks>標本は走行ごとに無作為に選ぶので、どの変異が選ばれても同じ結果になる入力だけを使う</remarks>
 public sealed partial class InheritanceFacts
 {
-    /// <summary>今回の観測で決まる未被覆と static 除外は前回の判定より優先し、実行を求めた変異だけが継承すること</summary>
-    /// <remarks>連番 0 は被覆され、1 は被覆されず、2 と 3 は static で除外する。3 は単体の source の変異</remarks>
+    /// <summary>今回の観測で決まる未被覆と static 除外は前回の判定より優先し、実行を求めた変異だけが継承し、その内訳を実行の前に伝えること</summary>
+    /// <remarks>連番 0 は被覆され、1 と 4 は被覆されず、2 と 3 は static で除外する。3 は単体の source の変異</remarks>
     [Test]
     public async Task Only_mutants_the_current_plan_would_execute_inherit()
     {
@@ -16,7 +16,7 @@ public sealed partial class InheritanceFacts
         var covered = FakePipeline.MutantOf(0);
         var pipeline = new FakePipeline("Target")
         {
-            Mutants = [covered, FakePipeline.MutantOf(1), FakePipeline.MutantOf(2) with { InStaticContext = true }],
+            Mutants = [covered, FakePipeline.MutantOf(1), FakePipeline.MutantOf(2) with { InStaticContext = true }, FakePipeline.MutantOf(4)],
             SourceOnly = [SourceFallbackHarness.Member(3, "k3") with { InStaticContext = true }],
             Engine = new ReplayReference(scene, scene, scene, scene, scene),
             Baseline = FakePipeline.ProfileOf([covered]),
@@ -29,10 +29,11 @@ public sealed partial class InheritanceFacts
         await Assert.That(result.Verdicts).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict>
         {
             [new(0)] = new MutantVerdict.Killed("earlier"), [new(1)] = new MutantVerdict.NoCoverage(),
-            [new(2)] = new MutantVerdict.Ignored(), [new(3)] = new MutantVerdict.Ignored(),
+            [new(2)] = new MutantVerdict.Ignored(), [new(3)] = new MutantVerdict.Ignored(), [new(4)] = new MutantVerdict.NoCoverage(),
         });
         await Assert.That(result.InheritedMutantIds!.Select(id => id.Value)).IsEquivalentTo([0]);
         await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(1);
+        await Assert.That(progress.OfType<RunProgress.ExecutionPlanned>().Single()).IsEqualTo(new RunProgress.ExecutionPlanned(0, NoCoverage: 2, ExcludedStatic: 1));
         await Assert.That(pipeline.Executed).IsEmpty();
     }
 

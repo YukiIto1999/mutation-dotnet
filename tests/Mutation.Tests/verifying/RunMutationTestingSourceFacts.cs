@@ -23,6 +23,7 @@ public sealed class RunMutationTestingSourceFacts
         var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
 
         await Assert.That(!result.IsFailed(out _, out var run) && run.Completed.Single().Timings.TestingMs > 0).IsTrue();
+        await Assert.That(run!.Completed.Single().Coverage).IsEqualTo(fake.Baseline.Coverage);
         var saved = fake.Saved.Single();
         await Assert.That(saved.Baseline.Roster.Ids).IsEquivalentTo(["test-0"]);
         await Assert.That(saved.AddedTests.Select(test => test.Id)).IsEquivalentTo((string?[])["reference/trx/t-add"]);
@@ -57,7 +58,7 @@ public sealed class RunMutationTestingSourceFacts
         await Assert.That(fake.Saved).IsEmpty();
     }
 
-    /// <summary>schemata を組めなかった対象は、元のテストの成功を確かめてから単体検査だけで判定すること</summary>
+    /// <summary>schemata を組めなかった対象は、元のテストの成功を確かめてから単体検査だけで判定し、織り込んだ変異の計画も被覆も、求めていない継承も伝えないこと</summary>
     [Test]
     public async Task A_target_without_schemata_is_judged_by_source_builds_after_the_baseline()
     {
@@ -70,10 +71,12 @@ public sealed class RunMutationTestingSourceFacts
             Engine = new ReplayReference(scene, scene, scene, scene, scene),
             SchemataFailure = "CS0101",
         };
+        var progress = new List<RunProgress>();
 
-        var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
+        var result = await fake.JudgeAsync(FakePipeline.Review, progress: progress);
 
-        await Assert.That(result.IsFailed(out _, out _)).IsFalse();
+        await Assert.That(result.Coverage).IsNull();
+        await Assert.That(progress.Where(reported => reported is RunProgress.ExecutionPlanned or RunProgress.VerdictsInherited)).IsEmpty();
         await Assert.That(fake.Observed).IsEquivalentTo(["Target"]);
         await Assert.That(fake.Saved.Single().Mutants.Select(mutant => mutant.Id.Value)).IsEquivalentTo([1]);
     }

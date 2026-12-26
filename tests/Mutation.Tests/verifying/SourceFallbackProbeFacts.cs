@@ -41,6 +41,29 @@ public sealed class SourceFallbackProbeFacts
         await Assert.That(Unavailable(result)).IsEquivalentTo(["1:対象を compile した csc の記録が無い"]);
     }
 
+    /// <summary>継承の照合が食い違って二回に分けて判定しても、先の回の検査器の結果と根拠が、後の回の結果と並んで残ること</summary>
+    [Test]
+    public async Task A_second_round_keeps_what_the_first_round_learned()
+    {
+        var scene = new ReferenceScene();
+        scene.Subject = new CscInvocation(scene.Projects.ProjectPath, [], "obj/Target.dll");
+        scene.Probes["k1"] = new ProbeOutcome.Rejected("Rules.cs(1,1): error CS0019");
+        scene.Probes["k2"] = new ProbeOutcome.Unavailable("first");
+        scene.Probes["k3"] = new ProbeOutcome.Rejected("Rules.cs(3,1): error CS0019");
+        scene.Probes["k4"] = new ProbeOutcome.Unavailable("second");
+        scene.Candidates = [scene.Candidate("k2"), scene.Candidate("k4")];
+
+        var first = await JudgeAll(scene, Member(1, "k1"), Member(2, "k2"));
+        var result = await JudgeAsync(scene, new ExecutionSettings(1, false, false, false), Roster(1),
+            new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = [Member(3, "k3"), Member(4, "k4")] }, CancellationToken.None, first);
+
+        await Assert.That(Verdicts(result)).IsEquivalentTo(
+            ["CompileError:Rules.cs(1,1): error CS0019", "Survived", "CompileError:Rules.cs(3,1): error CS0019", "Survived"], CollectionOrdering.Matching);
+        await Assert.That(result.ProbeMutantIds!.Select(id => id.Value)).IsEquivalentTo([1, 3]);
+        await Assert.That(Unavailable(result)).IsEquivalentTo(["2:first", "4:second"], CollectionOrdering.Matching);
+        await Assert.That(result.SourceEvidence!.Keys.Select(id => id.Value)).IsEquivalentTo([1, 2, 3, 4]);
+    }
+
     /// <summary>検査器を使えなかった変異の連番と理由の、連番順の要約</summary>
     private static IEnumerable<string> Unavailable(TargetResult result) =>
         result.ProbeUnavailable!.OrderBy(pair => pair.Key.Value).Select(pair => $"{pair.Key.Value}:{pair.Value}");

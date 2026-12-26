@@ -35,6 +35,26 @@ public sealed class SwapLaneFacts : IDisposable
         await Assert.That(Tree(outside)).IsEqualTo("input.txt=kept");
     }
 
+    /// <summary>テストが内容を変えずに更新時刻か権限だけを変えた file も、配備と同じ状態に戻ること</summary>
+    [Test]
+    public async Task The_time_and_the_mode_of_an_unchanged_file_are_restored()
+    {
+        var deployed = Deploy();
+        var lane = new SwapLane(deployed, Path.Combine(root, "lane"), Path.Combine(root, "results"));
+        var touched = Path.Combine(lane.Output, "Target.dll");
+        var opened = Path.Combine(lane.Output, "data", "input.txt");
+        File.SetLastWriteTimeUtc(touched, DateTime.UnixEpoch);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(opened, File.GetUnixFileMode(opened) | UnixFileMode.OtherExecute);
+        }
+
+        lane.Restore();
+
+        await Assert.That(File.GetLastWriteTimeUtc(touched)).IsEqualTo(File.GetLastWriteTimeUtc(Path.Combine(deployed, "Target.dll")));
+        await Assert.That(new FileInfo(opened).UnixFileMode).IsEqualTo(new FileInfo(Path.Combine(deployed, "data", "input.txt")).UnixFileMode);
+    }
+
     /// <summary>テストが書き込みの権限を外した file と directory も戻せること</summary>
     [Test]
     public async Task Entries_whose_permissions_a_test_removed_are_restored()

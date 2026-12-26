@@ -49,4 +49,14 @@ public sealed class CscCommandLineFacts
         await Assert.That(restored?.Compiler).IsEqualTo(compiler);
         await Assert.That(restored?.Invocation.Arguments.ToArray()).IsEquivalentTo([first, "/out:Subject.dll"]);
     }
+
+    /// <summary>名前が # で始まる source と、その後の引数を、注釈として捨てないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async System.Threading.Tasks.Task A_source_named_with_a_hash_is_not_a_comment()
+    {
+        var restored = CscCommandLine.Parse(ProjectFile, "/usr/bin/csc /noconfig /out:Subject.dll #odd.cs Subject.cs");
+
+        await Assert.That(restored?.Invocation.Arguments.ToArray()).IsEquivalentTo(["/noconfig", "/out:Subject.dll", "#odd.cs", "Subject.cs"]);
+    }
 }

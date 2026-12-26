@@ -4,14 +4,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>走行の間に入力の内容が置き換わったとき、置き換わる前に確定した判定だけを残し、残りを未判定か対象の失敗にすることの検査</summary>
+/// <summary>判定の間に入力の内容が置き換わったとき、置き換わる前に確定した判定だけを残し、残りを未判定にすることの検査</summary>
 public sealed class InputsChangedFacts
 {
     /// <summary>変異の実行の途中で配備済みの file が置き換わると、前に確定した判定とその検出の行だけが報告と保存に残り、残りの変異はその file を理由に未判定となり、実行が止まること</summary>
     [Test]
     public async Task Verdicts_settled_after_a_deployed_file_was_replaced_are_left_unjudged()
     {
-        var inputs = new Watch();
+        var inputs = new ReplaceableInputs();
         var stopped = false;
         var pipeline = new FakePipeline("Target")
         {
@@ -42,7 +42,7 @@ public sealed class InputsChangedFacts
     [Test]
     public async Task An_edited_source_only_stops_the_mutants_that_are_built_from_source()
     {
-        var inputs = new Watch();
+        var inputs = new ReplaceableInputs();
         var scene = new ReferenceScene();
         scene.Candidates = [scene.Candidate("k1")];
         var pipeline = Replaying(scene, inputs, _ =>
@@ -64,7 +64,7 @@ public sealed class InputsChangedFacts
     [Arguments(false)]
     public async Task A_file_error_is_explained_only_by_a_replaced_input(bool replaced)
     {
-        var inputs = new Watch();
+        var inputs = new ReplaceableInputs();
         var scene = new ReferenceScene();
         scene.Candidates = [scene.Candidate("k1")];
         scene.OnRun = _ =>
@@ -88,34 +88,6 @@ public sealed class InputsChangedFacts
         }
     }
 
-    /// <summary>判定の前に配備済みの file が置き換わった対象は、変異を実行せずに失敗となり、基準実行の失敗より先に置き換わりを伝えること</summary>
-    /// <param name="passed">置き換わった file での基準実行が成功したか</param>
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task A_target_whose_inputs_were_replaced_before_judgement_fails(bool passed)
-    {
-        var inputs = new Watch();
-        var pipeline = new FakePipeline("Target")
-        {
-            Inputs = inputs,
-            OnObserve = _ =>
-            {
-                inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
-                return passed
-                    ? Result.Succeeded(FakePipeline.ProfileOf([FakePipeline.MutantOf(0)]))
-                    : Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed("exited"));
-            },
-        };
-
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(), _ => { });
-
-        var failure = pipeline.Written.Single().Result.FailedTargets.Single().Failure;
-        await Assert.That(((PipelineFailure.InputsChanged)failure).Paths).IsEquivalentTo(["/deployed/Library.dll"]);
-        await Assert.That(pipeline.Executed).IsEmpty();
-        await Assert.That(run.IsFailed(out _, out var result) || result.IsComplete).IsFalse();
-    }
-
     /// <summary>入力が置き換わった後に、先に伝えた判定が取り下げられるか別の判定に代わると、どちらの判定も採らず、記録から取り下げること</summary>
     /// <param name="withdrawn">取り下げか。偽なら別の判定への置き換え</param>
     [Test]
@@ -123,7 +95,7 @@ public sealed class InputsChangedFacts
     [Arguments(false)]
     public async Task A_verdict_revised_after_the_replacement_is_withdrawn_from_the_journal(bool withdrawn)
     {
-        var inputs = new Watch();
+        var inputs = new ReplaceableInputs();
         var notRun = new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());
         var pipeline = new FakePipeline("Target")
         {
@@ -145,41 +117,26 @@ public sealed class InputsChangedFacts
         await Assert.That(Replaced(result)).IsEquivalentTo([(0, "/deployed/Library.dll")]);
     }
 
-    /// <summary>前回の保存と完全に一致した対象も、照合の後に source が置き換わっていれば、前回の結果を報告せずに失敗となること</summary>
+    /// <summary>継承の照合の途中で入力が置き換わった走行は、確かめ終えた標本があっても、残りの標本を未判定のまま報告し、残りを実行し直さず、継承した判定を全て次の走行へ残すこと</summary>
+    /// <param name="settled">二件の標本のうち、置き換わる前に継承した判定と一致した件数</param>
     [Test]
-    public async Task A_reused_result_fails_when_a_source_was_replaced_after_the_match()
+    [Arguments(0)]
+    [Arguments(1)]
+    public async Task A_replaced_input_during_the_audit_keeps_the_inherited_verdicts(int settled)
     {
-        var inputs = new Watch();
+        var inputs = new ReplaceableInputs();
         var pipeline = new FakePipeline("Target")
         {
             Inputs = inputs,
-            OnRebuild = name =>
-            {
-                inputs.Replace(InputScope.Everything, "/work/Target.cs");
-                return FakePipeline.RebuiltResult(name, [FakePipeline.MutantOf(0)]);
-            },
-        };
-
-        _ = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline: true, FakePipeline.Review), _ => { });
-
-        var written = pipeline.Written.Single().Result;
-        await Assert.That(((PipelineFailure.InputsChanged)written.FailedTargets.Single().Failure).Paths).IsEquivalentTo(["/work/Target.cs"]);
-        await Assert.That(written.Completed).IsEmpty();
-        await Assert.That(pipeline.Generated).IsEmpty();
-    }
-
-    /// <summary>継承の照合の途中で入力が置き換わった走行は、標本を未判定のまま報告し、残りを実行し直さず、継承した判定を全て次の走行へ残すこと</summary>
-    [Test]
-    public async Task A_replaced_input_during_the_audit_keeps_the_inherited_verdicts()
-    {
-        var inputs = new Watch();
-        var pipeline = new FakePipeline("Target")
-        {
-            Inputs = inputs,
-            Mutants = [.. Enumerable.Range(0, 10).Select(FakePipeline.MutantOf)],
+            Mutants = [.. Enumerable.Range(0, 20).Select(FakePipeline.MutantOf)],
             OnInherit = mutants => mutants.ToDictionary(mutant => mutant.Id, _ => (MutantVerdict)new MutantVerdict.Survived()),
-            OnExecute = plans =>
+            OnControlled = (plans, control) =>
             {
+                foreach (var plan in plans.Take(settled))
+                {
+                    control.Settled(plan.MutantId, new MutantVerdict.Survived());
+                }
+
                 inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
                 return FakePipeline.Detecting(plans);
             },
@@ -188,8 +145,8 @@ public sealed class InputsChangedFacts
         var result = await pipeline.JudgeAsync(new ExecutionSettings(1, false, false, false), withBaseline: true);
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
-        await Assert.That(Replaced(result).Length).IsEqualTo(1);
-        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Survived)).IsEqualTo(9);
+        await Assert.That(Replaced(result).Length).IsEqualTo(2 - settled);
+        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Survived)).IsEqualTo(18 + settled);
         await Assert.That(pipeline.Saved.Single().Verdicts.Values.All(verdict => verdict is MutantVerdict.Survived)).IsTrue();
     }
 
@@ -198,7 +155,7 @@ public sealed class InputsChangedFacts
     public async Task A_cancelled_mutant_keeps_its_cause_when_the_inputs_change_afterwards()
     {
         using var cancellation = new CancellationTokenSource();
-        var inputs = new Watch();
+        var inputs = new ReplaceableInputs();
         var pipeline = new FakePipeline("Target")
         {
             Inputs = inputs,
@@ -232,19 +189,4 @@ public sealed class InputsChangedFacts
             .Where(pair => pair.Value is MutantVerdict.Unjudged { Cause: UnjudgedCause.InputsChanged })
             .Select(pair => (pair.Key.Value, string.Join(",", ((UnjudgedCause.InputsChanged)((MutantVerdict.Unjudged)pair.Value).Cause).Paths))),
     ];
-
-    /// <summary>検査が決めた時点で内容が置き換わる入力の見張り</summary>
-    private sealed class Watch : IInputWatch
-    {
-        /// <summary>置き換わった file の範囲と path</summary>
-        private (InputScope Scope, string Path)? replaced;
-
-        /// <summary>一つの file の置き換え</summary>
-        /// <param name="scope">file を含む最も狭い範囲</param>
-        /// <param name="path">file の絶対 path</param>
-        public void Replace(InputScope scope, string path) => replaced = (scope, path);
-
-        /// <inheritdoc />
-        public IReadOnlyList<string> Changed(InputScope scope) => replaced is { } file && file.Scope <= scope ? [file.Path] : [];
-    }
 }
