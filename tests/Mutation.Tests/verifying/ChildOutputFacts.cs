@@ -21,8 +21,7 @@ public sealed class ChildOutputFacts
         }
 
         var script = $"i=0; while [ $i -lt {wanted} ]; do echo \"wanted $i\"; i=$((i+1)); done; i=0; while [ $i -lt {noise} ]; do echo noise-noise-noise-noise; i=$((i+1)); done";
-        // 期限はこの検査の対象でない。負荷の高い機械での起動と出力の遅れで切れないよう長く取る。子が終われば待たない
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), TimeSpan.FromMinutes(10), null, CancellationToken.None,
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), Patience.Limit, null, CancellationToken.None,
             line => line.StartsWith("wanted ", StringComparison.Ordinal));
 
         await Assert.That(exit.ExitCode).IsEqualTo(0);

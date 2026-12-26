@@ -40,12 +40,12 @@ public sealed class WorkerAdmissionFacts
         var entrants = Enumerable.Range(0, 4).Select(_ => admission.EnterAsync(stop.Token)).ToArray();
         try
         {
-            var first = await Task.WhenAny(entrants).WaitAsync(TimeSpan.FromSeconds(30));
+            var first = await Task.WhenAny(entrants).WaitAsync(Patience.Limit);
             var waiting = entrants.Where(entrant => !entrant.IsCompleted).ToArray();
             await Assert.That(await first).IsTrue();
             await Assert.That(waiting.Length).IsEqualTo(3);
             admission.Exit();
-            var second = await Task.WhenAny(waiting).WaitAsync(TimeSpan.FromSeconds(30));
+            var second = await Task.WhenAny(waiting).WaitAsync(Patience.Limit);
             await Assert.That(await second).IsTrue();
         }
         finally
@@ -95,7 +95,7 @@ public sealed class WorkerAdmissionFacts
 
         using (admission.Sample(processId: 2))
         {
-            await runawayMeasured.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await runawayMeasured.Task.WaitAsync(Patience.Limit);
         }
         using (var finished = admission.Sample(processId: 1))
         {
@@ -116,7 +116,7 @@ public sealed class WorkerAdmissionFacts
             ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
         using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), detectionMatrix: false, RunDeadlines.Standard, lanes: 1,
             new MemoryAdmission(() => 1000L, _ => null));
-        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var patience = new CancellationTokenSource(Patience.Limit);
         var ahead = Isolated(2);
 
         isolations.Prepare(ahead, patience.Token);
@@ -149,7 +149,7 @@ public sealed class WorkerAdmissionFacts
         }
 
         admission.Exit();
-        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var patience = new CancellationTokenSource(Patience.Limit);
         var next = await isolations.RunAsync(plan, patience.Token);
         await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
     }
@@ -169,7 +169,7 @@ public sealed class WorkerAdmissionFacts
         await isolations.DiscardStagedAsync();
 
         await Assert.That(ScriptedWorkerRun.IsRunning(timing.FailedWorker)).IsFalse();
-        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var patience = new CancellationTokenSource(Patience.Limit);
         var next = await isolations.RunAsync(plan, patience.Token);
         await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
     }

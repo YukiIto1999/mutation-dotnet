@@ -46,7 +46,7 @@ public sealed class ChildProcessesFacts
         try
         {
             var marker = Path.Combine(directory.FullName, "child.stat");
-            var timeout = TimeSpan.FromMinutes(5);
+            var timeout = Patience.Limit;
             var run = ChildProcesses.RunAsync(
                 ["/bin/sh", "-c", NativeHost, "native-host", marker, mode],
                 directory.FullName,
@@ -96,14 +96,14 @@ public sealed class ChildProcessesFacts
                 <Project>
                   <Target Name="Hang">
                     <WriteLinesToFile File="{marker}" Lines="started" Overwrite="true" />
-                    <Exec Command="sleep 60" />
+                    <Exec Command="sleep 600" />
                   </Target>
                 </Project>
                 """);
             var run = ChildProcesses.RunDotnetAsync(
                 ["msbuild", project, "-nologo"],
                 directory.FullName,
-                TimeSpan.FromSeconds(60),
+                Patience.Limit,
                 cancellation.Token,
                 new("TMPDIR", temporary)
             );
@@ -138,7 +138,7 @@ public sealed class ChildProcessesFacts
         // root は、子孫が新しい session へ移って監視の標準エラーを開き終えたことを fifo で受けてから終わる
         const string host = """
             mkfifo "$1.ready" || exit 125
-            setsid /bin/sh -c 'printf ready >"$0"; exec sleep 60' "$1.ready" 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
+            setsid /bin/sh -c 'printf ready >"$0"; exec sleep 600' "$1.ready" 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
             printf '%s\n' "$!" > "$1"
             read -r ready <"$1.ready" || :
             exit 3
@@ -146,7 +146,7 @@ public sealed class ChildProcessesFacts
         try
         {
             var clock = new ManualClock();
-            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, TimeSpan.FromMinutes(5), null,
+            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, Patience.Limit, null,
                 CancellationToken.None, clock: clock);
             await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
 
@@ -201,7 +201,7 @@ public sealed class ChildProcessesFacts
         var pid = originalStat[..originalStat.IndexOf(' ', StringComparison.Ordinal)];
         var currentStat = $"/proc/{pid}/stat";
         var startTime = StatFields(originalStat)[StartTimeOffset];
-        using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var grace = new CancellationTokenSource(Patience.Limit);
         while (!grace.IsCancellationRequested)
         {
             try

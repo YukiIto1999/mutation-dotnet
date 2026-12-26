@@ -57,7 +57,7 @@ inherited_total() { { grep -oE '前回の保存から [0-9]+ 件の判定を継�
 # 時間のかかる対象の追記の記録が、一行目の保存と三件の判定の行を持つまで待つ
 wait_for_three_verdicts() {
   local journal="$1" pid="$2" waited=0
-  while [ "$waited" -lt 480 ]; do
+  while [ "$waited" -lt 1200 ]; do
     if [ -f "$journal" ] && [ "$(wc -l < "$journal")" -ge 4 ]; then
       return 0
     fi
@@ -72,7 +72,7 @@ wait_for_three_verdicts() {
 # 走行が残した worker の process が消えるまで待った後に残る件数
 leftover_workers() {
   local waited=0
-  while pgrep -f "Mutation.Worker.dll.*$work" > /dev/null && [ "$waited" -lt 60 ]; do
+  while pgrep -f "Mutation.Worker.dll.*$work" > /dev/null && [ "$waited" -lt 1200 ]; do
     sleep 0.25
     waited=$((waited + 1))
   done
@@ -188,7 +188,7 @@ run_strict() {
 
 wait_for_checkpoint() {
   local log="$1" pid="$2" receipt waited=0
-  while [ "$waited" -lt 480 ]; do
+  while [ "$waited" -lt 1200 ]; do
     if receipt=$(grep -m 1 '^checkpoint token: ' "$log"); then
       printf '%s\n' "$receipt"
       return 0

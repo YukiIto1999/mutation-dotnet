@@ -1,6 +1,6 @@
 namespace Mutation.Domain;
 
-/// <summary>worker 応答の期限と隔離実行の所要時間を測る境界</summary>
+/// <summary>worker の応答と終了の期限と、隔離実行の所要時間を測る境界</summary>
 internal class WorkerTiming
 {
     /// <summary>実時間で期限と所要時間を測る設定</summary>
@@ -8,6 +8,9 @@ internal class WorkerTiming
 
     /// <summary>隔離実行の経過を測る単調時計</summary>
     public virtual TimeProvider Clock => TimeProvider.System;
+
+    /// <summary>要求の pipe を閉じてから、worker が自分で終わるのを待つ上限。過ぎたら殺す</summary>
+    public virtual TimeSpan ExitGrace => TimeSpan.FromSeconds(5);
 
     /// <summary>指定の交換の応答を期限まで待つ</summary>
     /// <param name="response">受信した応答の一行。接続が閉じたら不在</param>

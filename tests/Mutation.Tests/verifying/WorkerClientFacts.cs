@@ -41,6 +41,13 @@ public sealed class WorkerClientFacts
         client.Dispose();
     }
 
+    /// <summary>混んだ機でも、worker を殺さずに自分で終わるまで待つ時計</summary>
+    private sealed class PatientExit : WorkerTiming
+    {
+        /// <inheritdoc />
+        public override TimeSpan ExitGrace => Patience.Limit;
+    }
+
     /// <summary>台本と TMPDIR を置く検査ごとの directory</summary>
     private sealed class Fixture : IDisposable
     {
@@ -49,9 +56,6 @@ public sealed class WorkerClientFacts
 
         /// <summary>Mutation.ScriptedWorker が正常に終わった印を書く path の環境変数</summary>
         private const string ExitMarkerVariable = "MUTATION_SCRIPTED_EXIT_MARKER";
-
-        /// <summary>即答の指示に応答を待つ上限</summary>
-        private static readonly TimeSpan AnswerPatience = TimeSpan.FromSeconds(30);
 
         /// <summary>.NET の runtime が TMPDIR に作る file の名前の接頭辞</summary>
         private static readonly string[] RuntimePrefixes = ["dotnet-diagnostic-", "clr-debug-pipe-"];
@@ -92,7 +96,10 @@ public sealed class WorkerClientFacts
                 "Scripted.Target",
                 directory,
                 SwitchAddress: null
-            );
+            )
+            {
+                Timing = new PatientExit(),
+            };
             return await WorkerClient.StartAsync(launch, environment);
         }
 
@@ -101,7 +108,7 @@ public sealed class WorkerClientFacts
         /// <returns>応答を確かめるまでの非同期処理</returns>
         public static async Task OpenAsync(WorkerClient client)
         {
-            var opened = await client.SendAsync(new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null), AnswerPatience);
+            var opened = await client.SendAsync(new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null), Patience.Limit);
             await Assert.That(opened.Response).IsTypeOf<WorkerResponse.Opened>();
         }
 

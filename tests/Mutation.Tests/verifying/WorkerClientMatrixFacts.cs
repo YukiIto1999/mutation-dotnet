@@ -9,7 +9,6 @@ namespace Mutation.Tests;
 /// <summary>検出行列の一往復を途中で打ち切ったときの、受理済みのセルと証跡の検査</summary>
 public sealed class WorkerClientMatrixFacts
 {
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
     private static readonly WorkerRequest.Run Request = new(1, ["A", "B"], AllFailures: true) { MatrixRunId = Guid.NewGuid() };
     private static readonly WorkerResponse.MatrixBatch Cell = new(Guid.Empty, [], ["A"], true);
     private static readonly WorkerResponse.RunCompleted Killed = new(WorkerContract.OutcomeKilled, "A", 2, 1, true);
@@ -30,7 +29,7 @@ public sealed class WorkerClientMatrixFacts
         WorkerExchange exchange;
         using (var client = await WorkerClient.StartAsync(launch, environment))
         {
-            exchange = await client.SendAsync(Request, Budget, cancellation.Token);
+            exchange = await client.SendAsync(Request, Patience.Limit, cancellation.Token);
         }
 
         await Assert.That(exchange.Response).IsNull();
@@ -64,7 +63,7 @@ public sealed class WorkerClientMatrixFacts
         var launch = Recording(run) with { Timing = new InterruptedAfterCell("deadline", cancellation) };
         using var client = await WorkerClient.StartAsync(launch);
 
-        var exchange = await client.SendAsync(Request, Budget);
+        var exchange = await client.SendAsync(Request, Patience.Limit);
 
         await Assert.That(exchange.DeadlineExpired).IsFalse();
         await Assert.That(exchange.Interrupted).IsNull();
@@ -82,7 +81,7 @@ public sealed class WorkerClientMatrixFacts
         var launch = Recording(run);
         using var client = await WorkerClient.StartAsync(launch);
 
-        var exchange = await client.SendAsync(Request, Budget);
+        var exchange = await client.SendAsync(Request, Patience.Limit);
 
         await Assert.That(exchange.Interrupted).IsNull();
         await Assert.That(exchange.Response).IsTypeOf<WorkerResponse.Failed>();
@@ -110,7 +109,7 @@ public sealed class WorkerClientMatrixFacts
         WorkerExchange exchange;
         using (var client = await WorkerClient.StartAsync(launch, environment))
         {
-            exchange = await client.ExchangeAndCloseAsync(Request, Budget, new BrokenEvidence(failProgress), CancellationToken.None);
+            exchange = await client.ExchangeAndCloseAsync(Request, Patience.Limit, new BrokenEvidence(failProgress), CancellationToken.None);
         }
 
         var verdict = RunEvidence.Judge(exchange, true, new RunExpectation(Request.TestIds, true, false));
@@ -143,9 +142,9 @@ public sealed class WorkerClientMatrixFacts
         using var run = Script(Cell, Killed, crash: true);
         var launch = Recording(run);
         using var client = await WorkerClient.StartAsync(launch);
-        await client.SendAsync(Request, Budget);
+        await client.SendAsync(Request, Patience.Limit);
 
-        var exchange = await client.SendAsync(new WorkerRequest.Shutdown(), Budget);
+        var exchange = await client.SendAsync(new WorkerRequest.Shutdown(), Patience.Limit);
 
         await Assert.That(exchange.Response).IsNull();
         await Assert.That(exchange.DeadlineExpired).IsFalse();
@@ -186,7 +185,7 @@ public sealed class WorkerClientMatrixFacts
                 cancellation.ThrowIfCancellationRequested();
             }
             var line = await response.WaitAsync(cancellation);
-            if (stop == "deadline") clock.Advance((long)Budget.TotalMilliseconds);
+            if (stop == "deadline") clock.Advance((long)Patience.Limit.TotalMilliseconds);
             received = true;
             return line;
         }

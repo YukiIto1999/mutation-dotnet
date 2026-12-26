@@ -41,12 +41,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>Mutation.ScriptedWorker と共有する受信記録の file 名</summary>
     private const string JournalFileName = "journal.log";
 
-    /// <summary>終了を命じた worker の process が消えるのを待つ上限</summary>
-    private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(10);
-
-    /// <summary>取り消す時点に至るまで worker の指示を待つ上限</summary>
-    private static readonly TimeSpan ReachPatience = TimeSpan.FromSeconds(60);
-
     /// <summary>process の消滅を見る間隔</summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
 
@@ -296,7 +290,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         var waited = Stopwatch.StartNew();
         while (!reached(await ReadJournalAsync()))
         {
-            if (waited.Elapsed > ReachPatience)
+            if (waited.Elapsed > Patience.Limit)
             {
                 await cancellation.CancelAsync();
                 throw new TimeoutException("worker が条件の指示を受けなかった");
@@ -308,14 +302,14 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         await cancellation.CancelAsync();
     }
 
-    /// <summary>終了猶予を過ぎても存続する worker の特定</summary>
+    /// <summary>待ちの上限を過ぎても存続する worker の特定</summary>
     /// <param name="calls">終了を確かめる worker が受けた指示の記録</param>
-    /// <returns>終了猶予を過ぎても存続する process id の列</returns>
+    /// <returns>待ちの上限を過ぎても存続する process id の列</returns>
     private static async Task<List<int>> StillRunningAsync(List<WorkerCall> calls)
     {
         var running = calls.Select(call => call.Pid).Distinct().Where(IsRunning).ToList();
         var waited = Stopwatch.StartNew();
-        while (running.Count > 0 && waited.Elapsed < ExitGrace)
+        while (running.Count > 0 && waited.Elapsed < Patience.Limit)
         {
             await Task.Delay(PollInterval);
             running = running.Where(IsRunning).ToList();

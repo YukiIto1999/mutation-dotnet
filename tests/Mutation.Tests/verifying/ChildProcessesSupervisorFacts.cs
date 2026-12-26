@@ -15,7 +15,7 @@ public sealed class ChildProcessesSupervisorFacts
         await cancellation.CancelAsync();
         var missing = Path.Combine(Path.GetTempPath(), $"mutation-absent-{Guid.NewGuid():N}");
 
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", "exit 0"], missing, TimeSpan.FromMinutes(5), null, cancellation.Token);
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", "exit 0"], missing, Patience.Limit, null, cancellation.Token);
 
         await Assert.That(exit.Cancelled).IsTrue();
         await Assert.That(exit.StartFailure).IsNull();
@@ -42,7 +42,7 @@ public sealed class ChildProcessesSupervisorFacts
         try
         {
             var clock = new ManualClock();
-            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host], directory.FullName, TimeSpan.FromMinutes(5), null, CancellationToken.None,
+            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host], directory.FullName, Patience.Limit, null, CancellationToken.None,
                 clock: clock);
             await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
 

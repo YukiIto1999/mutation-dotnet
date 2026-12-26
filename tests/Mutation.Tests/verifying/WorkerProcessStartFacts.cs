@@ -58,7 +58,7 @@ public sealed class WorkerProcessStartFacts
         var launch = Launch with { Host = Launch.Host with { TestDeploymentMount = "bin/bwrap" } };
         var error = await Assert.ThrowsAsync<ArgumentException>(async () =>
         {
-            using var client = await WorkerClient.StartAsync(launch).AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+            using var client = await WorkerClient.StartAsync(launch).AsTask().WaitAsync(Patience.Limit);
         });
 
         await Assert.That(error?.Message).Contains("MUTATION_MTP_BWRAP");

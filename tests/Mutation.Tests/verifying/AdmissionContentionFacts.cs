@@ -6,9 +6,6 @@ namespace Mutation.Tests;
 /// <summary>入場の判定と常駐メモリの最大を、同時に触れる相手がいるときにも正しく保つかの検査</summary>
 public sealed class AdmissionContentionFacts
 {
-    /// <summary>応答を待つ上限。正しければ即座に終わる</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
-
     /// <summary>取り消し済みで入場を求めると入場せず、枠を数えないので、後の入場が一つ目として認められること</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -34,17 +31,17 @@ public sealed class AdmissionContentionFacts
         using var admission = new MemoryAdmission(() =>
         {
             measuring.Set();
-            release.Wait(Patience);
+            release.Wait(Patience.Limit);
             return 1L << 40;
         }, _ => null);
 
         var first = Task.Run(() => admission.EnterAsync(CancellationToken.None));
-        await Assert.That(measuring.Wait(Patience)).IsTrue();
+        await Assert.That(measuring.Wait(Patience.Limit)).IsTrue();
         var refused = admission.TryEnter();
         release.Set();
 
         await Assert.That(refused).IsFalse();
-        await Assert.That(await first.WaitAsync(Patience)).IsTrue();
+        await Assert.That(await first.WaitAsync(Patience.Limit)).IsTrue();
         await Assert.That(admission.TryEnter()).IsFalse();
     }
 
@@ -63,7 +60,7 @@ public sealed class AdmissionContentionFacts
             {
                 HostSampling.Raise(ref peak, ((long)i * writers) + writer);
             }
-        })).WaitAsync(Patience);
+        })).WaitAsync(Patience.Limit);
 
         await Assert.That(Interlocked.Read(ref peak)).IsEqualTo(((long)perWriter * writers) + writers - 1);
     }

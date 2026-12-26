@@ -18,7 +18,7 @@ public sealed class HostMemoryTreeFacts
     private const string Child = """sh -c "$1" & wait""";
 
     /// <summary>32 MB の文字列を抱えたまま眠る孫の台本。末尾の : で sleep への置き換えを避け、抱えた文字列を残す</summary>
-    private const string Grandchild = """x=$(head -c 32000000 /dev/zero | tr '\000' a); echo ready; sleep 60; :""";
+    private const string Grandchild = """x=$(head -c 32000000 /dev/zero | tr '\000' a); echo ready; sleep 600; :""";
 
     /// <summary>別の thread にも現れる子を一度だけ数え、読めない子と消えた task は他の観測を失わせないこと</summary>
     [Test]
@@ -61,7 +61,7 @@ public sealed class HostMemoryTreeFacts
         using var root = Process.Start(start)!;
         try
         {
-            var ready = await root.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            var ready = await root.StandardOutput.ReadLineAsync().WaitAsync(Patience.Limit);
             await Assert.That(ready).IsEqualTo("ready");
 
             await Assert.That(HostMemory.TreeResidentBytes(root.Id) ?? 0).IsGreaterThan(CountedBytes);

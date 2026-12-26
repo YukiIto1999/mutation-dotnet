@@ -29,7 +29,7 @@ public sealed partial class SourceFallbackSwapFacts
             .IsEquivalentTo([new MutantTiming(new MutantId(1), 0, 1, true), new MutantTiming(new MutantId(2), 0, 0, true)]);
         var rebuilt = result.MutantTimings.Single(timing => timing.MutantId.Value == 3);
         await Assert.That((rebuilt.ExecutedTests, rebuilt.Isolated)).IsEqualTo((0, true));
-        var batch = Regex.Match(result.SourceEvidence![new MutantId(1)], "^(source/[0-9a-f]{32})/1/result\\.json$", RegexOptions.None, TimeSpan.FromSeconds(1));
+        var batch = Regex.Match(result.SourceEvidence![new MutantId(1)], "^(source/[0-9a-f]{32})/1/result\\.json$", RegexOptions.None, Patience.Limit);
         await Assert.That(batch.Success).IsTrue();
         await Assert.That(result.SourceEvidence).IsEquivalentTo(new Dictionary<MutantId, string>
         {
