@@ -25,8 +25,7 @@ public sealed partial class MutationSource(
     )
     {
         var selection = layout.Selection;
-        var captures = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs;
-        var unbuilt = await UnbuiltAsync(targets, selection, captures, cancellation).ConfigureAwait(false);
+        var unbuilt = await UnbuiltAsync(targets, selection, cancellation).ConfigureAwait(false);
         TargetProjects[] kept = [.. targets.Where((_, index) => !unbuilt[index].HasValue)];
         IReadOnlyList<Result<PreparedProject, PipelineFailure>> projectResults = [];
         if (kept.Length > 0)
@@ -40,17 +39,15 @@ public sealed partial class MutationSource(
             projectResults = builtResults;
         }
 
-        var run = captures
-            ? fingerprints.Capture(
-                new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
-                {
-                    OmittedIgnored = execution.OmittedIgnored.Patterns,
-                    ExcludedTestTraits = execution.ExcludedTestTraits.Patterns,
-                },
-                layout.WorkDirectory,
-                host
-            )
-            : null;
+        var run = fingerprints.Capture(
+            new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
+            {
+                OmittedIgnored = execution.OmittedIgnored.Patterns,
+                ExcludedTestTraits = execution.ExcludedTestTraits.Patterns,
+            },
+            layout.WorkDirectory,
+            host
+        );
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
         var built = 0;
         for (var index = 0; index < targets.Count; index++)

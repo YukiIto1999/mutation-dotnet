@@ -12,9 +12,7 @@ public sealed partial class VerifyMutantsResumeFacts
     public async Task A_review_survival_is_not_journaled_before_requested_revalidation()
     {
         using var fixture = new SnapshotFixture();
-        var snapshots = new Snapshots();
-        var request = ValidatingRequest(fixture);
-        var dying = new ScriptedRuns((plans, control) =>
+        var dying = fixture.Pipeline((plans, control) =>
         {
             if (plans[0].Execution is MutantExecution.Isolated)
             {
@@ -29,14 +27,12 @@ public sealed partial class VerifyMutantsResumeFacts
 
             return Results(plans, survived);
         });
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await new VerifyMutants(dying, snapshots).ExecuteAsync(request)
-        );
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await dying.JudgeAsync(Validating, withBaseline: true));
 
-        var resumed = new ScriptedRuns((plans, _) => Results(plans, new MutantVerdict.Killed("fresh")));
-        await new VerifyMutants(resumed, snapshots).ExecuteAsync(request);
+        var resumed = fixture.Pipeline((plans, _) => Results(plans, new MutantVerdict.Killed("fresh")));
+        await resumed.JudgeAsync(Validating, withBaseline: true);
 
-        await Assert.That(resumed.Requested.Single()).IsEquivalentTo([0, 1, 2]);
+        await Assert.That(Requested(resumed)).IsEquivalentTo([0, 1, 2]);
     }
 
     /// <summary>新規 host で結果を得られなかった暫定生存を未判定のまま保存すること</summary>
@@ -44,7 +40,7 @@ public sealed partial class VerifyMutantsResumeFacts
     public async Task A_failed_survivor_revalidation_is_saved_as_pending()
     {
         using var fixture = new SnapshotFixture();
-        var runs = new ScriptedRuns((plans, _) =>
+        var pipeline = fixture.Pipeline((plans, _) =>
             Results(
                 plans,
                 plans[0].Execution is MutantExecution.Isolated
@@ -53,9 +49,9 @@ public sealed partial class VerifyMutantsResumeFacts
             )
         );
 
-        var result = await new VerifyMutants(runs, new Snapshots()).ExecuteAsync(ValidatingRequest(fixture));
+        var result = await pipeline.JudgeAsync(Validating, withBaseline: true);
 
-        await Assert.That(runs.Requested.Count).IsEqualTo(2);
+        await Assert.That(pipeline.Executed.Count).IsEqualTo(2);
         await Assert.That(result.Verdicts.Values.All(v => v is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure })).IsTrue();
         var saved = SnapshotStore.Load(fixture.SnapshotPath)!;
         await Assert.That(saved.CompilationFingerprint).IsNull();
@@ -63,7 +59,6 @@ public sealed partial class VerifyMutantsResumeFacts
             .IsEquivalentTo(["Pending", "Pending", "Pending"]);
     }
 
-    /// <summary>暫定の生存を新規 host で再検証する review の要求</summary>
-    private static VerificationRequest ValidatingRequest(SnapshotFixture fixture) =>
-        Request(fixture, withBaseline: true) with { Execution = FakePipeline.Review with { ValidateSurvivors = true } };
+    /// <summary>暫定の生存を新規 host で再検証する review の制御</summary>
+    private static ExecutionSettings Validating { get; } = FakePipeline.Review with { ValidateSurvivors = true };
 }

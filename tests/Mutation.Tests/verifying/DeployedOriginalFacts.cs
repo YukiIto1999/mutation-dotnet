@@ -28,7 +28,7 @@ public sealed class DeployedOriginalFacts
         await Assert.That(fake.Observed).IsEmpty();
         await Assert.That(scene.Runs[0].Built).IsEqualTo(ReferenceScene.Original);
         await Assert.That(string.Join(',', scene.Runs[0].Uids)).IsEqualTo(selection);
-        await Assert.That(fake.Saved.Single().Baseline.Roster.Ids).IsEquivalentTo([ReferenceScene.TestId]);
+        await Assert.That(fake.Saved.Single().Baseline!.Roster.Ids).IsEquivalentTo([ReferenceScene.TestId]);
         var baseline = reported.OfType<RunProgress.BaselineCompleted>().Single();
         await Assert.That((baseline.Tests, baseline.FailingExcluded, baseline.ExcludedByTrait)).IsEqualTo((1, 0, excluded.Length == 0 ? 0 : 2));
     }

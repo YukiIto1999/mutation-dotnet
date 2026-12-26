@@ -39,8 +39,6 @@ public sealed class RunMutationTestingProgressFacts
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         await Assert.That(progress.Select(Describe).OfType<string>())
             .IsEquivalentTo(["build", "start A 1/2", "matched", "start B 2/2", "generated 3", "baseline 2 failing 1"], CollectionOrdering.Matching);
-        await Assert.That(pipeline.RebuildPaths)
-            .IsEquivalentTo([Path.Combine("/out", "mutated", "A", "A.dll"), Path.Combine("/out", "mutated", "B", "B.dll")], CollectionOrdering.Matching);
     }
 
     /// <summary>この検査が見る段階の通知の一行の要約。他の通知は不在</summary>

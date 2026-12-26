@@ -70,6 +70,9 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>単体検査の段の進行の出来事。振り分けの一行は除く</summary>
         public ConcurrentQueue<RunProgress> Progress { get; } = new();
 
+        /// <summary>確定するたびに追記された判定</summary>
+        public ConcurrentQueue<(MutantId Id, MutantVerdict Verdict)> Settled { get; } = new();
+
         /// <summary>単体検査の候補の振り分け</summary>
         public RunProgress.SourceRouted? Routed { get; private set; }
 
@@ -100,11 +103,11 @@ public sealed partial class SourceFallbackSwapFacts
             {
                 Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),
             };
-            var fast = new TargetResult("Target", [], new Dictionary<MutantId, MutantVerdict>(), tests, TargetTimings.None, [], 0,
+            var state = new TargetResult("Target", mutants, new Dictionary<MutantId, MutantVerdict>(), tests, TargetTimings.None, [], 0,
                 new Dictionary<MutantId, DetectionRow>());
-            var artifact = new MutatedArtifact([], new HashSet<MutantId>(), null, 0, 0) { SourceOnly = mutants };
             var engine = new ReplayReference(Workspaces, Builds, new Unused(), new Unused(), new Reports());
-            return SourceFallback.CompleteAsync(engine, Runs, session, target, fast, artifact, baseline);
+            return SourceFallback.CompleteAsync(engine, Runs, session, target, state, mutants, baseline,
+                (id, verdict) => Settled.Enqueue((id, verdict)));
         }
 
         public void Dispose()

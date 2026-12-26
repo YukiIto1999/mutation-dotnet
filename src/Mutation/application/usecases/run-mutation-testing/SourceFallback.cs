@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Globalization;
 using Mutation.Domain;
 
@@ -26,30 +25,25 @@ internal static partial class SourceFallback
     internal static TimeSpan Timeout(PipelineSession session) =>
         session.BuildElapsed * BuildMultiple is var scaled && scaled > MinimumTimeout ? scaled : MinimumTimeout;
 
-    /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
+    /// <summary>単体の source での候補の判定と、対象結果への合流</summary>
     /// <param name="engine">基準経路。使えなければ不在</param>
     /// <param name="workerRuns">差し替えたテスト出力を実行する worker の起動</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
-    /// <param name="fast">単体検査前の対象結果</param>
-    /// <param name="artifact">高速経路の生成成果</param>
+    /// <param name="state">これまでの判定を持つ対象結果</param>
+    /// <param name="candidates">この回で判定する一件以上の候補</param>
     /// <param name="baseline">観測済みの元の全テスト。無ければ差し替えずに増分 build で判定する</param>
-    /// <returns>単体検査を合流した対象結果</returns>
+    /// <param name="record">確定した判定の追記先。複数の lane から呼ぶ</param>
+    /// <returns>候補の判定を足した対象結果</returns>
     public static async Task<TargetResult> CompleteAsync(
-        ReplayReference? engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact, BaselineProfile? baseline)
+        ReplayReference? engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, TargetResult state, Mutant[] candidates,
+        BaselineProfile? baseline, Action<MutantId, MutantVerdict> record)
     {
-        if (!artifact.RequiresSourceReplay)
-        {
-            return fast;
-        }
-
-        var total = Stopwatch.StartNew();
         var batch = $"source/{Guid.NewGuid():N}";
-        Mutant[] candidates = [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
         var emit = Path.Combine(session.Layout.WorkDirectory, "emit", Guid.NewGuid().ToString("N"));
         try
         {
-            var probed = await ProbeAsync(engine, session, target, candidates, emit).ConfigureAwait(false);
+            var probed = await ProbeAsync(engine, session, target, candidates, emit, record).ConfigureAwait(false);
             var compiled = candidates
                 .Select(mutant => (Mutant: mutant, Branch: probed.GetValueOrDefault(mutant.Id) as ProbeOutcome.Emitted))
                 .Where(pair => pair.Branch is not null)
@@ -60,11 +54,11 @@ internal static partial class SourceFallback
                 ReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>.Empty;
             if (context is not null)
             {
-                (swapped, absence) = await SwapAsync(context, compiled).ConfigureAwait(false);
+                (swapped, absence) = await SwapAsync(context, compiled, record).ConfigureAwait(false);
             }
 
             session.Progress(Routed(session, candidates, probed, swapped, absence));
-            return await JoinAsync(engine, session, target, fast, artifact, candidates, probed, swapped, batch, total).ConfigureAwait(false);
+            return await JoinAsync(engine, session, target, state, candidates, baseline?.Tests ?? [], probed, swapped, batch, record).ConfigureAwait(false);
         }
         finally
         {

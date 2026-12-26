@@ -190,7 +190,8 @@ internal sealed class ReferenceScene : IReferenceWorkspaces, IReferenceBuilds, I
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation)
+        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout,
+        CancellationToken cancellation)
     {
         Probed.AddRange(mutants.Select(mutant => mutant.ReferenceKey));
         return Task.FromResult<IReadOnlyList<ProbeOutcome>>(

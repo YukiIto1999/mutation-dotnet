@@ -13,6 +13,9 @@ public static partial class RunCommand
     /// <summary>信号を受けずに取り消された走行の終了コード。SIGTERM の慣例に合わせる</summary>
     private const int InterruptedWithoutSignal = 143;
 
+    /// <summary>全件の判定を終え、score が --break-at を下回った走行の終了コード</summary>
+    private const int BelowBreakAt = 2;
+
     /// <summary>対象 project の変異検査の、最初から最後までの実行</summary>
     /// <param name="project">-p, 変異対象 project の csproj の path。複数は `,` 区切り</param>
     /// <param name="testProject">-t, テスト project の csproj。対象と同数を同じ順で並べるか、一つの対象に複数のテストを指定する</param>
@@ -108,7 +111,6 @@ public static partial class RunCommand
             new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst)
             {
                 StrictConcurrency = strictConcurrency,
-                CaptureReuseInputs = verification == VerificationMode.Strict && withBaseline,
                 Recheck = recheck,
                 OmittedIgnored = IgnoredOmissions.From(omitIgnored ?? [], Environment.CurrentDirectory),
                 ExcludedTestTraits = TestTraitExclusion.From(excludeTestTrait ?? []),
@@ -116,7 +118,7 @@ public static partial class RunCommand
             Path.GetFullPath(output),
             withBaseline
         ) { RecordEvidence = evidence };
-        if (!keepWork && verification == VerificationMode.Strict && !evidence && since is null && !checkpoint && resume is null && !withBaseline)
+        if (!keepWork && !evidence && !checkpoint && resume is null)
         {
             return await RunWithTemporaryWorkAsync(request, breakAt, termination).ConfigureAwait(false);
         }
@@ -128,8 +130,8 @@ public static partial class RunCommand
             ? "--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。"
             : BuildCore.OperatorSelectionError(operators);
 
-    /// <summary>報告の公開と終了判定に成功した場合だけ回収する作業領域での走行</summary>
-    /// <param name="request">出力先を確定した strict 走行の入力</param>
+    /// <summary>全件の判定を終えて報告を公開した場合だけ回収する作業領域での走行</summary>
+    /// <param name="request">出力先を確定した走行の入力</param>
     /// <param name="breakAt">終了判定に使う score の下限</param>
     /// <param name="termination">走行を止める信号</param>
     /// <returns>報告を公開した走行の終了コード</returns>
@@ -149,7 +151,7 @@ public static partial class RunCommand
                 .ConfigureAwait(false);
 
             // 報告は公開し終えているので、作業先を消せなくても走行の結果は変えない
-            cleaned = status == 0 && TestLeftovers.TryDiscard(owned.FullName) is null;
+            cleaned = status is 0 or BelowBreakAt && TestLeftovers.TryDiscard(owned.FullName) is null;
             return status;
         }
         finally
@@ -241,6 +243,6 @@ public static partial class RunCommand
         await Console.Error.WriteLineAsync(
             $"mutation score {score * 100:F2}% が --break-at {breakAt:F2} を下回った"
         ).ConfigureAwait(false);
-        return 2;
+        return BelowBreakAt;
     }
 }

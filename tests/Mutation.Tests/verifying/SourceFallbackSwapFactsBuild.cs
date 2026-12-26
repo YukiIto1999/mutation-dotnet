@@ -39,31 +39,42 @@ public sealed partial class SourceFallbackSwapFacts
         }
 
         public Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-            ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation)
+            ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout,
+            CancellationToken cancellation)
         {
             EmitDirectory = emitDirectory;
-            var branches = mutants.Select(mutant =>
+            var branches = new List<ProbeOutcome>();
+            foreach (var mutant in mutants)
             {
-                probed();
-                var (assembly, symbols) = emitted[mutant.Id.Value - 1];
-                if (Incomplete is not null || assembly == "accepted")
-                {
-                    return new ProbeOutcome.Accepted(Incomplete ?? Unwritten);
-                }
-                if (assembly == "reject")
-                {
-                    return new ProbeOutcome.Rejected(Rejection);
-                }
-                var directory = Directory.CreateDirectory(Path.Combine(emitDirectory, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
-                var outputs = new List<CompiledAssembly> { Write(directory, "Target", assembly, symbols, "Target.dll") };
-                if (stage.Consumer is { } consumer)
-                {
-                    outputs.Add(Write(directory, "Consumer", consumer, null, "Consumer.dll", Path.Combine("plugins", "Consumer.dll")));
-                }
+                var branch = Probe(mutant, emitDirectory);
+                probed(mutant, branch);
+                branches.Add(branch);
+            }
 
-                return (ProbeOutcome)new ProbeOutcome.Emitted(outputs);
-            }).ToArray();
             return Task.FromResult<IReadOnlyList<ProbeOutcome>>(branches);
+        }
+
+        /// <summary>変異一件の、決めた中身に従う検査器の結果</summary>
+        private ProbeOutcome Probe(Mutant mutant, string emitDirectory)
+        {
+            var (assembly, symbols) = emitted[mutant.Id.Value - 1];
+            if (Incomplete is not null || assembly == "accepted")
+            {
+                return new ProbeOutcome.Accepted(Incomplete ?? Unwritten);
+            }
+            if (assembly == "reject")
+            {
+                return new ProbeOutcome.Rejected(Rejection);
+            }
+
+            var directory = Directory.CreateDirectory(Path.Combine(emitDirectory, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
+            var outputs = new List<CompiledAssembly> { Write(directory, "Target", assembly, symbols, "Target.dll") };
+            if (stage.Consumer is { } consumer)
+            {
+                outputs.Add(Write(directory, "Consumer", consumer, null, "Consumer.dll", Path.Combine("plugins", "Consumer.dll")));
+            }
+
+            return new ProbeOutcome.Emitted(outputs);
         }
 
         /// <summary>assembly 一つと、あれば pdb の書き出し</summary>

@@ -12,7 +12,7 @@ public sealed partial class ReferenceBuilds
         ProbeSubject subject,
         IReadOnlyList<Mutant> mutants,
         string emitDirectory,
-        Action probed,
+        Action<Mutant, ProbeOutcome> probed,
         TimeSpan timeout,
         CancellationToken cancellation
     )
@@ -48,7 +48,7 @@ public sealed partial class ReferenceBuilds
             results[i] = edit is null
                 ? new ProbeOutcome.Unavailable(unprobeable)
                 : CompilerProbes.Judge(await client.SendAsync(new ProbeRequest(Check: new ProbeCheck(edit, emit)), timeout, cancellation).ConfigureAwait(false));
-            probed();
+            probed(mutants[i], results[i]);
         }
 
         return results;

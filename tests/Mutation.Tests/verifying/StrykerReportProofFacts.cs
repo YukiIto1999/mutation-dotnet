@@ -10,7 +10,7 @@ public sealed class StrykerReportProofFacts
     /// <summary>判定と最初の実行の記録から、判定を確かめた方法と経路が決まること</summary>
     /// <remarks>
     /// 隔離の記録を持たない実行は strict では証明付き共有実行、review では事前状態を確かめない共有 worker。
-    /// 実行の記録の無い検出と生存は継承、実行の記録の無い未被覆は対照で決まった判定、判定し直しの後の記録は方法を変えない
+    /// 継承した変異は、判定の種類によらず継承、実行の記録の無い未被覆は対照で決まった判定、判定し直しの後の記録は方法を変えない
     /// </remarks>
     /// <param name="policy">走行の判定方針</param>
     /// <param name="shared">隔離でない実行で判定した変異の proof</param>
@@ -38,7 +38,7 @@ public sealed class StrykerReportProofFacts
             new(new MutantId(5), 40, 3, Isolated: true),
         ];
 
-        var mutants = Written(verdicts, timings, policy, sourceMutant: new MutantId(5));
+        var mutants = Written(verdicts, timings, policy, sourceMutant: new MutantId(5), inherited: new MutantId(2));
 
         await Assert.That(string.Join(',', mutants.Select(m => m.GetProperty("proof").GetString())))
             .IsEqualTo($"{shared},isolated,inherited,coverage,compiler,source");
@@ -69,10 +69,15 @@ public sealed class StrykerReportProofFacts
     /// <param name="timings">変異ごとの実行の記録</param>
     /// <param name="policy">走行の判定方針</param>
     /// <param name="sourceMutant">単体ソースで検査した変異</param>
+    /// <param name="inherited">前回の保存から継承した変異</param>
     /// <returns>書き出した報告の変異の列</returns>
-    private static JsonElement[] Written(MutantVerdict[] verdicts, MutantTiming[] timings, string policy, MutantId sourceMutant) =>
+    private static JsonElement[] Written(
+        MutantVerdict[] verdicts, MutantTiming[] timings, string policy, MutantId sourceMutant, params MutantId[] inherited) =>
         WrittenReports.Mutants(
-            WrittenReports.Target("T", verdicts) with { MutantTimings = timings, SourceMutantIds = new HashSet<MutantId> { sourceMutant } },
+            WrittenReports.Target("T", verdicts) with
+            {
+                MutantTimings = timings, SourceMutantIds = new HashSet<MutantId> { sourceMutant }, InheritedMutantIds = inherited.ToHashSet(),
+            },
             policy
         );
 }

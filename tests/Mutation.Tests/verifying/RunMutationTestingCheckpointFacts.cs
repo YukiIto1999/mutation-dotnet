@@ -27,7 +27,7 @@ public sealed class RunMutationTestingCheckpointFacts
         var checkpoint = new Checkpoint();
         var progress = new List<RunProgress>();
 
-        var result = await new RunMutationTesting(source, new VerifyMutants(fake, fake), fake, fake, fake)
+        var result = await fake.WorkflowOf(source)
             .ExecuteAsync(fake.Request() with { Checkpoint = checkpoint }, progress.Add);
 
         await Assert.That(result.IsFailed(out var failed, out _)).IsTrue();
@@ -89,23 +89,24 @@ public sealed class RunMutationTestingCheckpointFacts
             Result.Failed<PipelineFailure>(new PipelineFailure.BuildFailed("error CS0001"));
         var source = conflict ? (IMutantSource)fake : new Preparation(failed);
 
-        var result = await new RunMutationTesting(source, new VerifyMutants(fake, fake), fake, fake, fake).ExecuteAsync(request, _ => { });
+        var result = await fake.WorkflowOf(source).ExecuteAsync(request, _ => { });
 
         await Assert.That(result.IsFailed(out _, out _)).IsTrue();
         await Assert.That(fake.Written.Count).IsEqualTo(checkpoint == "resume" ? 0 : 1);
     }
 
     /// <summary>
-    /// 再開記録を持つ走行は、準備に入力の指紋を求め、今回専用の置き場の指定を無視して記録の置き場を使い、
-    /// 記録の無い走行は、指紋を求めず今回専用の置き場を使うこと
+    /// 再開記録を持つ走行は、再開の照合に使う入力の指紋を求め、今回専用の置き場の指定を無視して記録の置き場を使い、
+    /// 記録の無い走行は、中間物だけを今回専用の置き場に置き、判定は次の走行が読む出力先に保存すること
     /// </summary>
     /// <param name="withCheckpoint">再開記録を持つか</param>
     /// <param name="work">対象間で共有する build の中間物の置き場</param>
     /// <param name="mutated">対象の変異 assembly の置き場</param>
+    /// <param name="saved">判定の保存先。出力先からの相対か絶対の path</param>
     [Test]
-    [Arguments(true, "/checkpoint/work", "/checkpoint/attempt/mutated/A")]
-    [Arguments(false, "/scratch/work", "/scratch/mutated/A")]
-    public async Task A_checkpoint_takes_the_place_of_the_scratch_directory(bool withCheckpoint, string work, string mutated)
+    [Arguments(true, "/checkpoint/work", "/checkpoint/attempt/mutated/A", "/checkpoint/attempt/work/A/snapshot.json")]
+    [Arguments(false, "/scratch/work", "/scratch/mutated/A", "work/A/snapshot.json")]
+    public async Task A_checkpoint_takes_the_place_of_the_scratch_directory(bool withCheckpoint, string work, string mutated, string saved)
     {
         var fake = new FakePipeline("A");
         var request = fake.Request() with { Checkpoint = withCheckpoint ? new Checkpoint() : null, ScratchDirectory = "/scratch" };
@@ -117,6 +118,7 @@ public sealed class RunMutationTestingCheckpointFacts
         await Assert.That(execution.CaptureCheckpointInputs).IsEqualTo(withCheckpoint);
         await Assert.That(layout.WorkDirectory).IsEqualTo(work);
         await Assert.That(fake.Launches[0].MutatedDirectory).IsEqualTo(mutated);
+        await Assert.That(fake.Saved.Single().SnapshotPath).IsEqualTo(Path.Combine(request.OutputDirectory, saved));
     }
 
     /// <summary>確定に失敗した場合だけの失敗</summary>

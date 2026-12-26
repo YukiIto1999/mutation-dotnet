@@ -2,6 +2,7 @@ using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TUnit.Assertions.Enums;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -39,16 +40,43 @@ public sealed class SnapshotStoreFacts
         await Assert.That(await text.ReadToEndAsync()).IsEqualTo(earlier);
     }
 
-    /// <summary>判定を確定できなかった変異を持つ保存が 生成入力の指紋も変異 assembly の hash も持たないこと</summary>
+    /// <summary>判定を確定できなかった変異か、元のテストの観測の失敗を持つ保存が、全体の再構築を許す生成入力の指紋を持たないこと</summary>
+    /// <param name="settled">全変異の判定が確定したか</param>
+    /// <param name="rebuildable">元のテストを観測できたか</param>
+    /// <param name="fingerprint">保存が持つ指紋</param>
     [Test]
-    public async Task A_save_with_an_unjudged_mutant_carries_neither_the_fingerprint_nor_the_assembly_hash()
+    [Arguments(true, true, SnapshotFixture.Fingerprint)]
+    [Arguments(false, true, null)]
+    [Arguments(true, false, null)]
+    public async Task Only_a_settled_run_with_an_observed_baseline_saves_the_fingerprint(bool settled, bool rebuildable, string? fingerprint)
     {
         using var fixture = new SnapshotFixture();
+        var verdict = settled ? new MutantVerdict.Survived() : SnapshotFixture.Pending;
 
-        var document = DescribeAll(fixture, SnapshotFixture.Pending);
+        var document = SnapshotStore.Describe(fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]) with { Rebuildable = rebuildable });
 
-        await Assert.That(document.CompilationFingerprint).IsNull();
-        await Assert.That(document.MutatedAssemblyHash).IsNull();
+        await Assert.That(document.CompilationFingerprint).IsEqualTo(fingerprint);
+    }
+
+    /// <summary>元の名簿に無いテストは名簿の後に続けて保存し、元の名簿の件数を区別し、単体の source で判定した変異の被覆は未観測とすること</summary>
+    [Test]
+    public async Task Added_tests_follow_the_observed_roster_and_replayed_mutants_have_no_coverage()
+    {
+        using var fixture = new SnapshotFixture();
+        var request = fixture.Request((0, new MutantVerdict.Survived()), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.Survived())) with
+        {
+            SourceReplayed = new HashSet<MutantId> { new(1) },
+            AddedTests = [new TestCaseInfo(new TestIndex(1), "Calc.Added", 2, true, "added-id")],
+        };
+
+        var document = SnapshotStore.Describe(request);
+
+        await Assert.That(document.Tests).IsEquivalentTo(
+            [new SnapshotTest("test-0", SnapshotFixture.TestName, 1, true), new SnapshotTest("added-id", "Calc.Added", 2, true)], CollectionOrdering.Matching);
+        await Assert.That(document.BaselineTests).IsEqualTo(1);
+        var saved = document.Files[fixture.SourcePath].Mutants;
+        await Assert.That(saved.Select(mutant => mutant.CoveringTests?.Count)).IsEquivalentTo([1, null, (int?)1], CollectionOrdering.Matching);
+        await Assert.That(saved.Select(mutant => mutant.SourceReplayed)).IsEquivalentTo([false, true, false], CollectionOrdering.Matching);
     }
 
     /// <summary>判定を確定できなかった変異を持つ保存も、入力の閉包の同一性を持つこと。止まった走行の続きを同じ入力にだけ許すため</summary>
@@ -97,14 +125,7 @@ public sealed class SnapshotStoreFacts
         await File.WriteAllTextAsync(fixture.SnapshotPath, written.ToJsonString());
 
         var loaded = SnapshotStore.Load(fixture.SnapshotPath);
-        var inherited = new Snapshots().Inherit(
-            fixture.SnapshotPath,
-            SnapshotFixture.Identity,
-            fixture.Mutants,
-            fixture.TestAssemblyPath,
-            fixture.Coverage,
-            fixture.Roster
-        );
+        var inherited = new Snapshots().Inherit(fixture.Query(SnapshotFixture.Identity));
 
         await Assert.That(loaded).IsNotNull();
         await Assert.That(loaded!.ClosureIdentity).IsNull();
@@ -135,15 +156,9 @@ public sealed class SnapshotStoreFacts
 
         await Assert.That(current?.SchemaVersion).IsEqualTo(SnapshotStore.SchemaVersion);
         await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
-        await Assert.That(
-                snapshots.Inherit(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.Mutants, fixture.TestAssemblyPath, fixture.Coverage, fixture.Roster)
-            )
-            .IsEmpty();
+        await Assert.That(snapshots.Inherit(fixture.Query(SnapshotFixture.Identity))).IsEmpty();
         await Assert.That(snapshots.PriorKillers(fixture.SnapshotPath, fixture.Mutants)).IsEmpty();
-        await Assert.That(
-                snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T")
-            )
-            .IsNull();
+        await Assert.That(snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName)).IsNull();
     }
 
     /// <summary>止まった走行の記録が違う版なら、それより古い保存へ戻らず、何も読まないこと</summary>

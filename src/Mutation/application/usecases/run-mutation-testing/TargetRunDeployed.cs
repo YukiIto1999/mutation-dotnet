@@ -73,7 +73,8 @@ internal sealed partial class TargetRun
 
         var original = NativeRoster(run, uids, ids);
         session.Progress(new RunProgress.BaselineCompleted(baselineMs, original.Tests.Count, 0) { ExcludedByTrait = roster.Excluded });
-        return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, baselineMs, null, original).ConfigureAwait(false));
+        return Result.Succeeded(await JudgeAsync(
+            new Judging(session, layout, target, artifact, original, Launch: null) { BaselineMs = baselineMs }).ConfigureAwait(false));
     }
 
     /// <summary>元の名簿の根拠が得られなかった対象の、単体検査を始めない結果</summary>

@@ -24,15 +24,16 @@ public static class VerdictNames
     /// <param name="status">保存されていた status 値</param>
     /// <param name="killerTest">Killed のときの検出テストの識別子</param>
     /// <param name="killerName">Killed のときの、変異で増えた検出テストの表示名。元の名簿にあるテストなら不在</param>
+    /// <param name="detail">CompileError のときの診断。残っていなければ不在</param>
     /// <returns>状態名に対応する確定結果</returns>
-    public static MutantVerdict Restore(string status, string? killerTest, string? killerName = null) =>
+    public static MutantVerdict Restore(string status, string? killerTest, string? killerName = null, string? detail = null) =>
         status switch
         {
             "Killed" => new MutantVerdict.Killed(killerTest ?? "(baseline)") { KillerName = killerName },
             "Survived" => new MutantVerdict.Survived(),
             "Timeout" => new MutantVerdict.TimedOut(),
             "NoCoverage" => new MutantVerdict.NoCoverage(),
-            "CompileError" => new MutantVerdict.CompileError(),
+            "CompileError" => new MutantVerdict.CompileError(detail),
             "Pending" => new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
             _ => new MutantVerdict.Ignored(),
         };

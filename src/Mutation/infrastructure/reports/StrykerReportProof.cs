@@ -31,6 +31,11 @@ public static partial class StrykerReport
         /// <returns>方法の名前か不在</returns>
         public string? Of(TargetResult target, Mutant mutant, MutantVerdict verdict)
         {
+            if (target.InheritedMutantIds?.Contains(mutant.Id) == true)
+            {
+                return "inherited";
+            }
+
             if (target.ProbeMutantIds?.Contains(mutant.Id) == true)
             {
                 return "probe";
@@ -45,7 +50,6 @@ public static partial class StrykerReport
             {
                 (MutantVerdict.CompileError, _) => "compiler",
                 (MutantVerdict.NoCoverage, null) => "coverage",
-                (MutantVerdict.Killed or MutantVerdict.Survived or MutantVerdict.TimedOut, null) => "inherited",
                 (_, { Isolated: true }) => "isolated",
                 (_, not null) => strict ? "walk" : "shared",
                 _ => null,

@@ -18,7 +18,7 @@ public sealed class MutationSourceUnbuiltFacts
     /// <summary>対象の置き場の外の source</summary>
     private static readonly string Shared = Path.GetFullPath("/repo/docs/Shared.cs");
 
-    /// <summary>外した対象の同一性は、変わった file の集合と消えたかどうかで変わり、差分の並びでは変わらず、同一性を求めない走行では不在であること</summary>
+    /// <summary>外した対象の同一性は、変わった file の集合と消えたかどうかで変わり、差分の並びでは変わらないこと</summary>
     /// <remarks>再開記録は同一性で照合するので、差分が変わったのに同じ同一性なら前の走行の続きを誤って受け入れる</remarks>
     [Test]
     public async Task Identity_of_an_unbuilt_target_follows_the_changed_and_deleted_files()
@@ -29,13 +29,11 @@ public sealed class MutationSourceUnbuiltFacts
         var reordered = await Identity(selection, Changes([Shared, Readme], []));
         var fewer = await Identity(selection, Changes([Readme], []));
         var deleted = await Identity(selection, Changes([Readme, Shared], [Shared]));
-        var uncaptured = await Identity(selection, Changes([Readme, Shared], []), captures: false);
 
         await Assert.That(original).IsNotNull();
         await Assert.That(reordered).IsEqualTo(original);
         await Assert.That(fewer).IsNotEqualTo(original);
         await Assert.That(deleted).IsNotEqualTo(original);
-        await Assert.That(uncaptured).IsNull();
     }
 
     /// <summary>`--mutate` の範囲の外の対象も、`--since` の差分を解いて候補の範囲を記録し、差分を解けなければ外した理由でなく差分の失敗を返すこと</summary>
@@ -49,7 +47,7 @@ public sealed class MutationSourceUnbuiltFacts
 
         PipelineFailure? expected = resolvable ? null : failure;
 
-        var prepared = await scene.PrepareAsync(new MutationSelection(["Other.cs"], "base", false, [], []), captures: false);
+        var prepared = await scene.PrepareAsync(new MutationSelection(["Other.cs"], "base", false, [], []));
         PipelineFailure? actual = prepared.IsFailed(out var failed, out var target) ? failed.Failure : null;
 
         await Assert.That(scene.Built).IsEqualTo(0);
@@ -61,11 +59,10 @@ public sealed class MutationSourceUnbuiltFacts
     /// <summary>決めた差分で準備した、外した対象の同一性</summary>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="changes">差分の解決の結果</param>
-    /// <param name="captures">同一性を求める走行か</param>
     /// <returns>準備した対象の同一性</returns>
-    private static async Task<ReuseIdentity?> Identity(MutationSelection selection, Result<ChangedLines, PipelineFailure> changes, bool captures = true)
+    private static async Task<ReuseIdentity?> Identity(MutationSelection selection, Result<ChangedLines, PipelineFailure> changes)
     {
-        var prepared = await new Scene(changes).PrepareAsync(selection, captures);
+        var prepared = await new Scene(changes).PrepareAsync(selection);
         return prepared.IsFailed(out var failed, out var target) ? throw new InvalidOperationException(failed.Failure.ToString()) : target.Identity;
     }
 
@@ -88,12 +85,11 @@ public sealed class MutationSourceUnbuiltFacts
 
         /// <summary>一件の対象の準備</summary>
         /// <param name="selection">変異候補を選ぶ指定</param>
-        /// <param name="captures">同一性を求める走行か</param>
         /// <returns>対象の準備の結果</returns>
-        public async Task<Result<PreparedTarget, PipelineFailure>> PrepareAsync(MutationSelection selection, bool captures)
+        public async Task<Result<PreparedTarget, PipelineFailure>> PrepareAsync(MutationSelection selection)
         {
             var source = new MutationSource(new PrepareTarget(this, this), new GenerateMutants(new MutationCompilation(), this), this, this);
-            var execution = new ExecutionSettings(1, false, false, false) { CaptureReuseInputs = captures };
+            var execution = new ExecutionSettings(1, false, false, false);
             var prepared = await source.PrepareAsync([Target], new RunLayout("/missing/output", selection), execution, new WorkerHost("/missing/dotnet", "/missing/worker.dll"));
             return prepared.IsFailed(out var failed, out var targets) ? throw new InvalidOperationException(failed.Failure.ToString()) : targets.Single();
         }

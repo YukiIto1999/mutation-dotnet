@@ -5,14 +5,12 @@ namespace Mutation.Application;
 
 /// <summary>build から報告書き出しまでの一回の変異検査を所有する use-case</summary>
 /// <param name="mutantSource">変異一式の提供の port</param>
-/// <param name="verifyMutants">対象の変異の判定と保存</param>
 /// <param name="workerRuns">worker 実行の port</param>
 /// <param name="snapshots">保存と継承の port</param>
 /// <param name="reports">報告書き出しの port</param>
 /// <param name="reference">schemata が注入できない候補を実行する単体経路</param>
 public sealed class RunMutationTesting(
     IMutantSource mutantSource,
-    VerifyMutants verifyMutants,
     IWorkerRuns workerRuns,
     ISnapshots snapshots,
     IVerificationReports reports,
@@ -20,7 +18,7 @@ public sealed class RunMutationTesting(
 )
 {
     /// <summary>対象一件の遂行</summary>
-    private readonly TargetRun targetRun = new(verifyMutants, workerRuns, snapshots, reference);
+    private readonly TargetRun targetRun = new(workerRuns, snapshots, reference);
 
     /// <summary>全対象の全段階の実行による確定結果の算出。成功も失敗も報告を書き出す</summary>
     /// <remarks>

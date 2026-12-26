@@ -34,7 +34,10 @@ internal static class SnapshotJournalReplay
         {
             if (mutants.TryGetValue(entry.File, out var file) && entry.Index >= 0 && entry.Index < file.Length)
             {
-                file[entry.Index] = file[entry.Index] with { Status = entry.Status, KilledBy = entry.KilledBy, KillerName = entry.KillerName };
+                file[entry.Index] = file[entry.Index] with
+                {
+                    Status = entry.Status, KilledBy = entry.KilledBy, KillerName = entry.KillerName, Detail = entry.Detail,
+                };
             }
         }
 

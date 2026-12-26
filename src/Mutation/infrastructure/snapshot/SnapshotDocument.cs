@@ -5,19 +5,19 @@ namespace Mutation.Infrastructure.Snapshot;
 /// <summary>継承元となる一回分の実行の保存形</summary>
 /// <param name="TestAssemblyHash">テスト assembly 内容の hash</param>
 /// <param name="CompilationFingerprint">変異の生成入力の全体の指紋</param>
-/// <param name="MutatedAssemblyHash">変異 assembly 内容の hash</param>
-/// <param name="Tests">連番順の全テストの素性</param>
+/// <param name="Tests">連番順の全テストの素性。元のテストの観測の名簿に、単体の source の実行が足したテストが続く</param>
 /// <param name="Files">ファイルの絶対 path から、その hash と変異列への対応</param>
 /// <param name="ClosureIdentity">判定を決める入力の閉包の同一性。判定を確定できなかった変異が残る保存も持つ。この項を持たない前の版の保存は継承の根拠にしない</param>
 /// <param name="SchemaVersion">保存の書式と判定の意味の版。SnapshotStore.SchemaVersion と違う保存は、再構築にも継承にも順序の手がかりにも使わない。この項を持たない前の版の保存は不在</param>
+/// <param name="BaselineTests">Tests の先頭から、元のテストの観測が名簿に持つ件数</param>
 public sealed record SnapshotDocument(
     string TestAssemblyHash,
     string? CompilationFingerprint,
-    string? MutatedAssemblyHash,
     IReadOnlyList<SnapshotTest> Tests,
     IReadOnlyDictionary<string, SnapshotFile> Files,
     string? ClosureIdentity = null,
-    int? SchemaVersion = null
+    int? SchemaVersion = null,
+    int BaselineTests = 0
 );
 
 /// <summary>一ファイル分の継承情報</summary>
@@ -39,6 +39,8 @@ public sealed record SnapshotFile(string Hash, IReadOnlyList<SnapshotMutant> Mut
 /// <param name="CoveringTests">被覆したテストの連番。Tests への添字。被覆を観測できなかった変異は不在</param>
 /// <param name="ReferenceKey">同じ source 編集を単体で再現するための鍵。鍵のない変異は不在</param>
 /// <param name="KillerName">変異で増えた検出テストの表示名。元の名簿にあるテストと検出以外は不在</param>
+/// <param name="SourceReplayed">単体の source で判定したか</param>
+/// <param name="Detail">compile の失敗の診断。それ以外の判定は不在</param>
 public sealed record SnapshotMutant(
     string Operator,
     int Line,
@@ -52,7 +54,9 @@ public sealed record SnapshotMutant(
     bool InStaticContext = false,
     IReadOnlyList<int>? CoveringTests = null,
     string? ReferenceKey = null,
-    string? KillerName = null
+    string? KillerName = null,
+    bool SourceReplayed = false,
+    string? Detail = null
 );
 
 /// <summary>保存した一テストの素性</summary>

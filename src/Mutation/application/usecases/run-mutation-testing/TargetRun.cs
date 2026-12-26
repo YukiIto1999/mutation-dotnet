@@ -4,17 +4,18 @@ using TypeModeling.Domain;
 namespace Mutation.Application;
 
 /// <summary>対象一件の、継承の照合から判定確定までの遂行</summary>
-/// <param name="verifyMutants">対象の変異の判定と保存</param>
 /// <param name="workerRuns">worker 実行の port</param>
 /// <param name="snapshots">保存と継承の port</param>
 /// <param name="reference">元の source と単体変異を再ビルドして検査する経路</param>
 internal sealed partial class TargetRun(
-    VerifyMutants verifyMutants,
     IWorkerRuns workerRuns,
     ISnapshots snapshots,
     ReplayReference? reference
 )
 {
+    /// <summary>一括で織り込んだ変異の実行</summary>
+    private readonly VerifyMutants verify = new(workerRuns);
+
     /// <summary>継承の照合、変異生成、baseline 観測、判定確定の遂行</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
@@ -61,7 +62,6 @@ internal sealed partial class TargetRun(
             layout.SnapshotPath,
             target.Identity,
             target.TestAssemblyPath,
-            Path.Combine(layout.MutatedDirectory, target.TargetAssemblyName + ".dll"),
             layout.TargetName
         );
         if (rebuilt is not null)
@@ -101,7 +101,7 @@ internal sealed partial class TargetRun(
         // 判定する変異が一件もない対象では、基準実行の観測を使う判定がないので test を流さない
         if (artifact.Mutants.Count == 0 && artifact.SourceOnly.Count == 0)
         {
-            return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, 0, null).ConfigureAwait(false));
+            return Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, Baseline: null, Launch: null)).ConfigureAwait(false));
         }
 
         var launch = new WorkerLaunchPlan(
@@ -127,10 +127,9 @@ internal sealed partial class TargetRun(
 
         if (artifact.SchemataFailure is not null)
         {
-            return Result.Succeeded(
-                await WithoutBaselineAsync(session, layout, target, artifact, 0, null).ConfigureAwait(false)
-            );
+            return Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, Baseline: null, Launch: null)).ConfigureAwait(false));
         }
+
         return await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
     }
 
@@ -161,19 +160,13 @@ internal sealed partial class TargetRun(
             }
 
             return artifact.RequiresSourceReplay
-                ? Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, session.Clock.EndPhase(), baselineFailure.Failure)
-                    .ConfigureAwait(false))
+                ? Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, Baseline: null, Launch: null)
+                {
+                    BaselineMs = session.Clock.EndPhase(), Failure = baselineFailure.Failure,
+                }).ConfigureAwait(false))
                 : baselineFailure;
         }
 
-        return await VerifyObservedAsync(session, layout, target, artifact, launch, baseline).ConfigureAwait(false);
-    }
-
-    /// <summary>元の名簿と、生成した assembly がある場合の不活性対照に基づく対象の判定</summary>
-    private async Task<Result<TargetResult, PipelineFailure>> VerifyObservedAsync(
-        PipelineSession session, TargetLayout layout, PreparedTarget target, MutatedArtifact artifact, WorkerLaunchPlan launch, BaselineProfile baseline)
-    {
-        var hasSourceFallback = artifact.RequiresSourceReplay;
         var baselineMs = session.Clock.EndPhase();
         session.Progress(
             new RunProgress.BaselineCompleted(
@@ -183,45 +176,7 @@ internal sealed partial class TargetRun(
                 baseline.WalkAbsence
             ) { ExcludedByTrait = baseline.ExcludedTests }
         );
-        if (artifact.Assembly is not { Path: var mutatedPath })
-        {
-            return Result.Succeeded(await WithoutBaselineAsync(session, layout, target, artifact, baselineMs, null, baseline)
-                .ConfigureAwait(false));
-        }
-
-        var verdicts = await verifyMutants
-            .ExecuteAsync(
-                new VerificationRequest(
-                    artifact.Mutants,
-                    artifact.CompileErrorIds,
-                    baseline,
-                    launch,
-                    session.Request.Execution,
-                    session.Request.InheritanceRequested && !hasSourceFallback,
-                    hasSourceFallback ? null : target.Identity,
-                    mutatedPath,
-                    layout.SnapshotPath,
-                    session.Progress,
-                    session.Cancellation
-                ) { DeferSnapshot = hasSourceFallback }
-            )
-            .ConfigureAwait(false);
-        var fast = new TargetResult(
-            layout.TargetName,
-            artifact.Mutants,
-            verdicts.Verdicts,
-            baseline.Tests,
-            new TargetTimings(artifact.MutateMs, artifact.CompileMs, baselineMs, session.Clock.EndPhase()),
-            verdicts.Timings,
-            verdicts.WorkerRestarts,
-            verdicts.Detections,
-            target.Selection
-        ) { Coverage = baseline.Coverage, Subject = target.Subject };
-        return Result.Succeeded(
-            hasSourceFallback
-                ? await CompleteSourceAsync(session, layout, target, artifact, fast, baseline).ConfigureAwait(false)
-                : fast
-        );
+        return Result.Succeeded(await JudgeAsync(
+            new Judging(session, layout, target, artifact, baseline, artifact.Assembly is null ? null : launch) { BaselineMs = baselineMs }).ConfigureAwait(false));
     }
-
 }

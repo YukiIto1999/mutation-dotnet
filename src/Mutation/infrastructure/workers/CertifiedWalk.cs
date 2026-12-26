@@ -172,7 +172,7 @@ internal sealed class CertifiedWalk(
         }
         else if (stepped.LibraryChanges.Count > 0)
         {
-            ledger.Doubt(pending, $"the covering test changed the state of a third-party library: {string.Join(", ", stepped.LibraryChanges.Take(3))}");
+            ledger.Doubt(pending, $"the covering test changed the state of a third-party library reached from {string.Join(", ", stepped.LibraryChanges.Take(3))}");
         }
 
         return null;

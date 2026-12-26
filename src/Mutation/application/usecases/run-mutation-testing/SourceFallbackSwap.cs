@@ -57,9 +57,10 @@ internal static partial class SourceFallback
     /// <summary>差し替えで判定できる候補の、lane ごとのテスト出力の写しでの並列の判定</summary>
     /// <param name="context">差し替えの文脈</param>
     /// <param name="swappable">変異と、検査器が書いた、変異で変わる全ての assembly</param>
+    /// <param name="record">確定した判定の追記先</param>
     /// <returns>変異ごとの判定、根拠の報告の path、検出の行と、写しで判定できなければその理由</returns>
     private static async Task<(IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> Judged, string? Absence)> SwapAsync(
-        SwapContext context, (Mutant Mutant, IReadOnlyList<CompiledAssembly> Outputs)[] swappable)
+        SwapContext context, (Mutant Mutant, IReadOnlyList<CompiledAssembly> Outputs)[] swappable, Action<MutantId, MutantVerdict> record)
     {
         var session = context.Session;
         var results = new ConcurrentDictionary<MutantId, (MutantVerdict, string, DetectionRow?)>();
@@ -91,7 +92,9 @@ internal static partial class SourceFallback
                     return;
                 }
 
-                results[item.Mutant.Id] = await lanes.UseAsync(lane => SwapOneAsync(context, lane, item.Mutant, item.Outputs)).ConfigureAwait(false);
+                var judged = await lanes.UseAsync(lane => SwapOneAsync(context, lane, item.Mutant, item.Outputs)).ConfigureAwait(false);
+                results[item.Mutant.Id] = judged;
+                RecordSettled(record, item.Mutant.Id, judged.Item1);
                 progress.Step();
             }).ConfigureAwait(false);
         }

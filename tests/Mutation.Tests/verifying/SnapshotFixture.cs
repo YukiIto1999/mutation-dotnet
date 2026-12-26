@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Infrastructure.Snapshot;
 
 namespace Mutation.Tests;
 
@@ -9,6 +10,9 @@ internal sealed class SnapshotFixture : IDisposable
 {
     /// <summary>この環境の一時 directory</summary>
     private readonly string directory = Directory.CreateTempSubdirectory("mutation-snapshot-facts").FullName;
+
+    /// <summary>保存を持つ対象の名前</summary>
+    public const string TargetName = "T";
 
     /// <summary>名簿の先頭のテストの表示名</summary>
     public const string TestName = "Calc.Add";
@@ -27,7 +31,6 @@ internal sealed class SnapshotFixture : IDisposable
     {
         File.WriteAllText(SourcePath, "class C { int M(int a, int b) => a + b; }");
         File.WriteAllText(TestAssemblyPath, "tests");
-        File.WriteAllText(MutatedAssemblyPath, "mutated");
         Mutants =
         [
             Mutant(0, "a - b"),
@@ -49,14 +52,14 @@ internal sealed class SnapshotFixture : IDisposable
     /// <summary>テスト assembly の絶対 path</summary>
     public string TestAssemblyPath => Path.Combine(directory, "Tests.dll");
 
-    /// <summary>変異 assembly の絶対 path</summary>
-    public string MutatedAssemblyPath => Path.Combine(directory, "Target.dll");
+    /// <summary>この環境を出力先とする走行の、出力先の絶対 path。対象の名前は <see cref="TargetName"/></summary>
+    public string OutputDirectory => directory;
 
     /// <summary>保存 file の絶対 path</summary>
-    public string SnapshotPath => Path.Combine(directory, "work", "T", "snapshot.json");
+    public string SnapshotPath => Path.Combine(directory, "work", TargetName, "snapshot.json");
 
     /// <summary>追記の記録の絶対 path</summary>
-    public string JournalPath => Path.Combine(directory, "work", "T", "snapshot.verdicts.jsonl");
+    public string JournalPath => Path.Combine(directory, "work", TargetName, "snapshot.verdicts.jsonl");
 
     /// <summary>連番 0 から 2 の変異</summary>
     public IReadOnlyList<Mutant> Mutants { get; }
@@ -80,12 +83,24 @@ internal sealed class SnapshotFixture : IDisposable
             Baseline,
             Identity,
             TestAssemblyPath,
-            MutatedAssemblyPath,
             SnapshotPath
         );
 
-    /// <summary>worker の起動情報。判定の検査では起動しないので path だけを持つ</summary>
-    public WorkerLaunchPlan Launch => new(new WorkerHost("host", "worker.dll"), TestAssemblyPath, directory, "Target", directory, "address");
+    /// <summary>この環境の変異と観測で、保存から継承できる判定を求める入力</summary>
+    /// <param name="identity">今回の再利用の同一性</param>
+    /// <returns>この環境の対象の継承の入力</returns>
+    public InheritanceQuery Query(ReuseIdentity? identity) => new(SnapshotPath, identity, Mutants, TestAssemblyPath, Baseline);
+
+    /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
+    /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>
+    /// <param name="identity">対象の再利用の同一性。不在ならこの環境の対</param>
+    /// <returns>この環境を出力先とする代役</returns>
+    public FakePipeline Pipeline(Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult> behavior, ReuseIdentity? identity = null) =>
+        new(TargetName)
+        {
+            Mutants = Mutants, Baseline = Baseline, OnControlled = behavior, Snapshots = new Snapshots(), OutputDirectory = directory,
+            TestAssembly = TestAssemblyPath, Identity = identity ?? Identity,
+        };
 
     /// <summary>未判定の三件目までを置いた保存の内容に使う未判定</summary>
     public static MutantVerdict Pending => new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());

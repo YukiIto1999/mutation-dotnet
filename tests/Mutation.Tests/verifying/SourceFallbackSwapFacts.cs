@@ -31,6 +31,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.Killed(TestId));
         await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(result.Verdicts[new MutantId(3)]).IsEqualTo(new MutantVerdict.Killed(Runs.AddedId) { KillerName = Runs.AddedName });
+        await Assert.That(stage.Settled.ToDictionary(entry => entry.Id, entry => entry.Verdict)).IsEquivalentTo(result.Verdicts);
         await Assert.That(stage.Workspaces.Prepared).IsEqualTo(0);
         await Assert.That(stage.Builds.Built).IsEqualTo(0);
         await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original, ("kill", "kill-pdb"), ("survive", "original-pdb"), ("added", "added-pdb")]);

@@ -68,13 +68,16 @@ internal static class SourceFallbackHarness
         var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, output, false);
         var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, new PhaseClock(),
             cancellation);
-        var fast = new TargetResult("Target", [], new Dictionary<MutantId, MutantVerdict>(), observed, TargetTimings.None, [], 0,
-            new Dictionary<MutantId, DetectionRow>());
+        var state = new TargetResult("Target", [.. artifact.Mutants, .. artifact.SourceOnly], new Dictionary<MutantId, MutantVerdict>(), observed,
+            TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>());
+        Mutant[] candidates = [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)), .. artifact.SourceOnly];
+        var baseline = new BaselineProfile(observed, new TestRoster([.. observed.Select(test => test.Id!)], [.. observed.Select(_ => 0L)]),
+            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), 1);
         var target = new Target(projects, Path.Combine(scene.Root, "deployed", "Tests.dll"))
         {
             Subject = scene.Subject, SubjectBinlog = Path.Combine(scene.Root, "build.binlog"),
         };
-        return SourceFallback.CompleteAsync(new ReplayReference(scene, scene, scene, scene, scene), new FakePipeline(), session, target, fast, artifact, null);
+        return SourceFallback.CompleteAsync(new ReplayReference(scene, scene, scene, scene, scene), new FakePipeline(), session, target, state, candidates, baseline, (_, _) => { });
     }
 
     /// <summary>単体検査の結果の、連番順の判定の要約</summary>

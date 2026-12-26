@@ -8,12 +8,12 @@ public sealed partial class ReplayReference
     /// <param name="subject">対象を compile した build と配備済みのテスト</param>
     /// <param name="mutants">source の編集で表せる変異</param>
     /// <param name="emitDirectory">受け入れた変異で変わる assembly を書く directory</param>
-    /// <param name="probed">検査器が変異一件を調べ終えるたびに呼ぶ通知先</param>
+    /// <param name="probed">検査器が変異一件を調べ終えるたびに、その変異と結果を渡す通知先</param>
     /// <param name="timeout">検査器の応答一つを待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>mutants と同じ順の結果</returns>
     internal Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation) =>
+        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout, CancellationToken cancellation) =>
         builds.ProbeAsync(subject, mutants, emitDirectory, probed, timeout, cancellation);
 
     /// <summary>compile の検査器が拒否を確定した変異の記録の書き出し</summary>

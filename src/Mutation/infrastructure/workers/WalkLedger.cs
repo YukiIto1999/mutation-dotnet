@@ -243,7 +243,7 @@ public sealed class WalkLedger
             remaining[mutant].Remove(position);
             if (step.LibraryChanges.Count > 0)
             {
-                Doubt([plan], $"the mutant changed the state of a third-party library: {string.Join(", ", step.LibraryChanges.Take(3))}");
+                Doubt([plan], $"the mutant changed the state of a third-party library reached from {string.Join(", ", step.LibraryChanges.Take(3))}");
             }
         }
 

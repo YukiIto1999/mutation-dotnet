@@ -10,20 +10,11 @@ public static class SnapshotReconstruction
     /// <param name="document">前回の保存</param>
     /// <param name="fingerprint">今回の生成入力の指紋</param>
     /// <param name="testAssemblyPath">今回のテスト assembly の絶対 path</param>
-    /// <param name="mutatedAssemblyPath">前回の変異 assembly の置き場所</param>
     /// <returns>全段階を省けるなら真</returns>
-    public static bool IsFullMatch(
-        SnapshotDocument? document,
-        string? fingerprint,
-        string testAssemblyPath,
-        string mutatedAssemblyPath
-    ) =>
-        document is { CompilationFingerprint: not null, MutatedAssemblyHash: not null }
-        && fingerprint is not null
-        && document.CompilationFingerprint == fingerprint
-        && document.TestAssemblyHash == SnapshotStore.HashOf(testAssemblyPath)
-        && File.Exists(mutatedAssemblyPath)
-        && document.MutatedAssemblyHash == SnapshotStore.HashOf(mutatedAssemblyPath);
+    public static bool IsFullMatch(SnapshotDocument? document, string? fingerprint, string testAssemblyPath) =>
+        document?.CompilationFingerprint is { } saved
+        && saved == fingerprint
+        && document.TestAssemblyHash == SnapshotStore.HashOf(testAssemblyPath);
 
     /// <summary>保存からの対象の確定結果の再構築</summary>
     /// <param name="document">完全一致した前回の保存</param>
@@ -34,6 +25,7 @@ public static class SnapshotReconstruction
         var mutants = new List<Mutant>();
         var verdicts = new Dictionary<MutantId, MutantVerdict>();
         var covering = new Dictionary<MutantId, IReadOnlyList<TestIndex>>();
+        var replayed = new HashSet<MutantId>();
         HashSet<MutantId>? unknown = null;
         var testCount = document.Tests.Count;
         var nextId = 0;
@@ -53,7 +45,12 @@ public static class SnapshotReconstruction
                         saved.InStaticContext
                     ) { ReferenceKey = saved.ReferenceKey }
                 );
-                verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy, saved.KillerName);
+                verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy, saved.KillerName, saved.Detail);
+                if (saved.SourceReplayed)
+                {
+                    replayed.Add(id);
+                }
+
                 if (CoveringIndexes(saved, testCount) is { } indexes)
                 {
                     if (indexes.Length > 0)
@@ -74,7 +71,15 @@ public static class SnapshotReconstruction
         var coverage = new CoverageMap(covering, new HashSet<MutantId>(), null) { UnknownMutants = unknown };
         return new TargetResult(
             targetName, mutants, verdicts, tests, TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>()
-        ) { Coverage = coverage };
+        )
+        {
+            Coverage = coverage,
+            SourceMutantIds = replayed,
+            InheritedMutantIds = verdicts
+                .Where(pair => pair.Value is MutantVerdict.Killed or MutantVerdict.Survived or MutantVerdict.TimedOut or MutantVerdict.CompileError)
+                .Select(pair => pair.Key)
+                .ToHashSet(),
+        };
     }
 
     /// <summary>保存時の名簿を参照する被覆テスト連番の復元</summary>

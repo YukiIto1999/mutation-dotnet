@@ -10,9 +10,11 @@ internal static partial class SourceFallback
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="emitDirectory">受け入れた変異で変わる assembly を書く directory</param>
+    /// <param name="record">拒否を確定した変異の判定の追記先</param>
     /// <returns>変異の連番から検査器の結果への対応。基準経路が無いか取り消されていれば空</returns>
     private static async Task<IReadOnlyDictionary<MutantId, ProbeOutcome>> ProbeAsync(
-        ReplayReference? engine, PipelineSession session, PreparedTarget target, IReadOnlyList<Mutant> candidates, string emitDirectory)
+        ReplayReference? engine, PipelineSession session, PreparedTarget target, IReadOnlyList<Mutant> candidates, string emitDirectory,
+        Action<MutantId, MutantVerdict> record)
     {
         var eligible = candidates.Where(mutant => !Excluded(session, mutant)).ToArray();
         if (engine is null || eligible.Length == 0 || session.Cancellation.IsCancellationRequested)
@@ -41,8 +43,17 @@ internal static partial class SourceFallback
         if (probeable.Count > 0 && target is { SubjectBinlog: { } binlog, Subject: { } sut })
         {
             var progress = new StageProgress(session, probeable.Count, (done, total) => new RunProgress.SourceProbed(done, total));
+            void Probed(Mutant mutant, ProbeOutcome outcome)
+            {
+                progress.Step();
+                if (outcome is ProbeOutcome.Rejected rejected)
+                {
+                    record(mutant.Id, new MutantVerdict.CompileError(rejected.Detail));
+                }
+            }
+
             var outcomes = await engine.ProbeAsync(
-                new ProbeSubject(binlog, sut, target.Request.TestProjectPath, target.TestAssemblyPath), probeable, emitDirectory, progress.Step, Timeout(session), session.Cancellation)
+                new ProbeSubject(binlog, sut, target.Request.TestProjectPath, target.TestAssemblyPath), probeable, emitDirectory, Probed, Timeout(session), session.Cancellation)
                 .ConfigureAwait(false);
             foreach (var (mutant, outcome) in probeable.Zip(outcomes))
             {

@@ -14,13 +14,11 @@ public sealed partial class MutationSource
     /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="captures">再利用か再開記録の同一性を求める走行か</param>
     /// <param name="cancellation">評価を中断する要求</param>
     /// <returns>入力と同じ順の、build しない対象の準備結果か、build する対象の不在</returns>
     private async Task<Result<PreparedTarget, PipelineFailure>?[]> UnbuiltAsync(
         IReadOnlyList<TargetProjects> targets,
         MutationSelection selection,
-        bool captures,
         CancellationToken cancellation
     )
     {
@@ -57,7 +55,7 @@ public sealed partial class MutationSource
             : null;
         foreach (var index in excluded)
         {
-            unbuilt[index] = Unbuilt(targets[index], reasons[index]!, compileItems[targets[index].ProjectPath]!, testItems, changes[index], selection, captures);
+            unbuilt[index] = Unbuilt(targets[index], reasons[index]!, compileItems[targets[index].ProjectPath]!, testItems, changes[index], selection);
         }
 
         return unbuilt;
@@ -91,8 +89,7 @@ public sealed partial class MutationSource
         IReadOnlyList<string> compileItems,
         Dictionary<string, IReadOnlyList<string>?>? testItems,
         ChangedLines? resolved,
-        MutationSelection selection,
-        bool captures
+        MutationSelection selection
     )
     {
         var changes = resolved;
@@ -114,9 +111,8 @@ public sealed partial class MutationSource
             []
         );
         var impact = GenerateMutants.Assess(changes, graph, selection);
-        var identity = captures ? UnbuiltIdentity(reason, changes) : null;
         return Result.Succeeded<PreparedTarget>(
-            new UnbuiltTarget(target, "", Path.GetFileNameWithoutExtension(target.ProjectPath), identity, impact?.Selection) { Unbuilt = reason }
+            new UnbuiltTarget(target, "", Path.GetFileNameWithoutExtension(target.ProjectPath), UnbuiltIdentity(reason, changes), impact?.Selection) { Unbuilt = reason }
         );
     }
 

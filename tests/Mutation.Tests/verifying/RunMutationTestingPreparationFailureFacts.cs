@@ -20,10 +20,10 @@ public sealed class RunMutationTestingPreparationFailureFacts
         {
             var pipeline = new FakePipeline("Only");
             var request = pipeline.Request() with { OutputDirectory = output };
-            var succeeded = await WorkflowOf(pipeline, pipeline, new VerificationReports())
+            var succeeded = await pipeline.WorkflowOf(pipeline, new VerificationReports())
                 .ExecuteAsync(request, _ => { }, CancellationToken.None);
 
-            var failed = await WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001")), pipeline, new VerificationReports())
+            var failed = await pipeline.WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001")), new VerificationReports())
                 .ExecuteAsync(request, _ => { }, CancellationToken.None);
 
             await Assert.That((succeeded.IsFailed(out _, out _), failed.IsFailed(out _, out _))).IsEqualTo((false, true));
@@ -40,7 +40,7 @@ public sealed class RunMutationTestingPreparationFailureFacts
     public async Task A_failed_preparation_without_a_cancellation_stays_the_typed_failure_of_the_run()
     {
         var pipeline = new FakePipeline("Only");
-        var workflow = WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001")), pipeline, pipeline);
+        var workflow = pipeline.WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001")));
 
         var run = await workflow.ExecuteAsync(pipeline.Request(), _ => { }, CancellationToken.None);
 
@@ -54,21 +54,13 @@ public sealed class RunMutationTestingPreparationFailureFacts
     {
         using var cancellation = new CancellationTokenSource();
         var pipeline = new FakePipeline("Only");
-        var workflow = WorkflowOf(
-            new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001"), cancellation.Cancel),
-            pipeline,
-            pipeline
-        );
+        var workflow = pipeline.WorkflowOf(new FailingPreparation(new PipelineFailure.BuildFailed("error CS0001"), cancellation.Cancel));
 
         var run = await workflow.ExecuteAsync(pipeline.Request(), _ => { }, cancellation.Token);
 
         await Assert.That(run.IsFailed(out var failed, out var result) ? $"failed: {failed.Failure}" : result.State)
             .IsEqualTo("interrupted");
     }
-
-    /// <summary>準備に変異一式の代役を使い 他の port には同じ代役を使う workflow</summary>
-    private static RunMutationTesting WorkflowOf(IMutantSource source, FakePipeline pipeline, IVerificationReports reports) =>
-        new(source, new VerifyMutants(pipeline, pipeline), pipeline, pipeline, reports);
 
     /// <summary>書き出された報告の run の欄の 状態と完了と失敗した対象の一行への要約</summary>
     private static async Task<string> RunRecordAsync(string output)

@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class VerifyMutantsFacts
 {
-    /// <summary>strict が 被覆されない変異も即時の未被覆にせず 無効化以外の全変異を新規 host で実行すること</summary>
+    /// <summary>strict が 被覆されない変異も即時の未被覆にせず 織り込めた全変異を新規 host で実行すること</summary>
     /// <remarks>連番 0 は static で除外 1 は無効化 2 は被覆される 3 は被覆されない</remarks>
     [Test]
     public async Task Strict_runs_every_valid_mutant_in_a_fresh_host_and_settles_nothing_from_coverage()
@@ -20,7 +20,7 @@ public sealed partial class VerifyMutantsFacts
             Baseline = FakePipeline.ProfileOf([covered]),
         };
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { ExcludeStatic = true }));
+        var result = await pipeline.JudgeAsync(Strict with { ExcludeStatic = true });
 
         var plans = pipeline.Executed.Single();
         await Assert.That(plans.Select(plan => plan.MutantId.Value).ToArray()).IsEquivalentTo([2, 3]);
@@ -28,48 +28,6 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(plans.Select(plan => plan.NoCoverageIfUnreached).ToArray()).IsEquivalentTo([false, true]);
         await Assert.That(result.Verdicts.Values.OfType<MutantVerdict.NoCoverage>()).IsEmpty();
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Ignored());
-    }
-
-    /// <summary>strict が継承した判定の一割を切り上げた件数だけ実行し直して一致を確かめ、残りを継承し、前回の検出テストは読まないこと</summary>
-    /// <param name="inherited">継承できた判定の件数</param>
-    /// <param name="sampled">実行し直す件数</param>
-    [Test]
-    [Arguments(10, 1)]
-    [Arguments(15, 2)]
-    public async Task Strict_reruns_a_sample_of_inherited_verdicts_and_keeps_the_rest_when_it_agrees(int inherited, int sampled)
-    {
-        var pipeline = new FakePipeline("Target")
-        {
-            Mutants = [.. Enumerable.Range(0, inherited).Select(FakePipeline.MutantOf)],
-            OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Killed("earlier")),
-        };
-        var progress = new List<RunProgress>();
-
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(BaselineRequest(pipeline, Strict, progress.Add));
-
-        await Assert.That(pipeline.PriorKillersRead).IsEqualTo(0);
-        await Assert.That(pipeline.Executed.Single().Count).IsEqualTo(sampled);
-        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(inherited - sampled);
-        await Assert.That(progress.OfType<RunProgress.InheritanceAudited>().Single()).IsEqualTo(new RunProgress.InheritanceAudited(sampled, 0));
-        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Killed { KillerTest: "earlier" })).IsEqualTo(inherited - sampled);
-    }
-
-    /// <summary>strict で実行し直した判定が継承した判定と食い違えば、継承をやめて残りの変異も実行すること</summary>
-    [Test]
-    public async Task Strict_runs_every_mutant_when_an_audited_verdict_disagrees()
-    {
-        var pipeline = new FakePipeline("Target")
-        {
-            Mutants = [.. Enumerable.Range(0, 10).Select(FakePipeline.MutantOf)],
-            OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Survived()),
-        };
-        var progress = new List<RunProgress>();
-
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(BaselineRequest(pipeline, Strict, progress.Add));
-
-        await Assert.That(pipeline.Executed.Select(plans => plans.Count).ToArray()).IsEquivalentTo([1, 9]);
-        await Assert.That(progress.OfType<RunProgress.InheritanceAudited>().Single()).IsEqualTo(new RunProgress.InheritanceAudited(1, 1));
-        await Assert.That(result.Verdicts.Values.All(verdict => verdict is MutantVerdict.Killed { KillerTest: FakePipeline.TestName })).IsTrue();
     }
 
     /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になり、判定し直しは全名簿を逆の順に並べた新規 process で行い、件数を通知すること</summary>
@@ -96,7 +54,7 @@ public sealed partial class VerifyMutantsFacts
 
         var progress = new List<RunProgress>();
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { Recheck = true }) with { Progress = progress.Add });
+        var result = await pipeline.JudgeAsync(Strict with { Recheck = true }, progress: progress);
 
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>().Single()).IsEqualTo(new RunProgress.VerdictsRechecked(2, 1));
         await Assert.That(result.Verdicts[mutants[0].Id]).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Unstable("Survived", "Killed")));
@@ -118,7 +76,7 @@ public sealed partial class VerifyMutantsFacts
         };
         var progress = new List<RunProgress>();
 
-        await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { Recheck = true }) with { Progress = progress.Add });
+        await pipeline.JudgeAsync(Strict with { Recheck = true }, progress: progress);
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>()).IsEmpty();
@@ -140,11 +98,11 @@ public sealed partial class VerifyMutantsFacts
             ),
         };
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict));
+        var result = await pipeline.JudgeAsync(Strict);
 
-        await Assert.That(pipeline.Executed.Single()).IsEmpty();
+        await Assert.That(pipeline.Executed).IsEmpty();
         await Assert.That(result.Verdicts[new MutantId(0)] is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
-        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.CompileError());
+        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(NotReplayable);
     }
 
     /// <summary>strict の生存の再検証が 既に新規 host の判定なので 二度目の実行を求めないこと</summary>
@@ -157,12 +115,11 @@ public sealed partial class VerifyMutantsFacts
             OnExecute = plans => FakePipeline.Verdicts(plans, _ => new MutantVerdict.Survived()),
         };
 
-        await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Strict with { ValidateSurvivors = true }));
+        await pipeline.JudgeAsync(Strict with { ValidateSurvivors = true });
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
     }
 
     /// <summary>既定の strict の制御</summary>
     private static ExecutionSettings Strict { get; } = new(1, ValidateSurvivors: false, ExcludeStatic: false, DetectionMatrix: false);
-
 }

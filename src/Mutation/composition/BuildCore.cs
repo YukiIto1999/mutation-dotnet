@@ -29,7 +29,6 @@ public static class BuildCore
         return new MutationApi(
             new RunMutationTesting(
                 mutantSource,
-                new VerifyMutants(workerRuns, snapshots),
                 workerRuns,
                 snapshots,
                 new VerificationReports(),

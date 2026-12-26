@@ -20,9 +20,10 @@ public static class SnapshotStore
     /// <summary>保存の書式と判定の意味の版</summary>
     /// <remarks>
     /// 版 2 で、strict と review の判定を検査の方式ごとの同一性へ分け、新規 host での到達の観測による未被覆を加えた。
+    /// 版 3 で、単体の source で判定した変異の印と診断、元のテストの観測の名簿の件数を加えた。
     /// 判定の意味が変わったので、版を持たない前の保存と違う版の保存は、再構築にも継承にも順序の手がかりにも使わず、捨てて走らせ直す
     /// </remarks>
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の path</summary>
     /// <param name="snapshotPath">保存 file の path</param>
@@ -31,14 +32,14 @@ public static class SnapshotStore
 
     /// <summary>実行全体の判定の、次回の継承元としての保存形への写像</summary>
     /// <remarks>
-    /// 判定を確定できなかった変異が残る保存は、生成入力の全体の指紋と変異 assembly の hash を持たない。全体の再構築に一致せず、変異ごとの継承だけが使える
+    /// 判定を確定できなかった変異が残る保存は、生成入力の全体の指紋を持たない。全体の再構築に一致せず、変異ごとの継承だけが使える
     /// 入力の閉包の同一性は、判定を確定できなかった変異が残る保存も持つ。止まった走行の続きを、同じ入力に対してだけ許すため
     /// </remarks>
     /// <param name="request">判定と被覆の観測と、再利用の同一性を持つ保存要求</param>
     /// <returns>書き出す保存形</returns>
     public static SnapshotDocument Describe(SnapshotSaveRequest request)
     {
-        var complete = !request.Verdicts.Values.Any(verdict => verdict is MutantVerdict.Unjudged);
+        var complete = request.Rebuildable && !request.Verdicts.Values.Any(verdict => verdict is MutantVerdict.Unjudged);
         var files = request.Mutants
             .GroupBy(m => m.FilePath, StringComparer.Ordinal)
             .Where(group => File.Exists(group.Key))
@@ -46,20 +47,21 @@ public static class SnapshotStore
                 group => group.Key,
                 group => new SnapshotFile(
                     HashOf(group.Key),
-                    group.OrderBy(m => m.Id.Value).Select(m => ToSaved(m, request.Verdicts[m.Id], request.Baseline.Coverage)).ToArray()
+                    group.OrderBy(m => m.Id.Value).Select(m => ToSaved(m, request)).ToArray()
                 ),
                 StringComparer.Ordinal
             );
+        var observed = request.Baseline is { } baseline
+            ? baseline.Tests.Select(t => new SnapshotTest(baseline.Roster.Id(t.Index), t.DisplayName, t.BaselineMs, t.BaselinePassed)).ToArray()
+            : [];
         return new SnapshotDocument(
             HashOf(request.TestAssemblyPath),
             complete ? request.Identity?.Fingerprint : null,
-            complete && File.Exists(request.MutatedAssemblyPath) ? HashOf(request.MutatedAssemblyPath) : null,
-            request.Baseline.Tests
-                .Select(t => new SnapshotTest(request.Baseline.Roster.Id(t.Index), t.DisplayName, t.BaselineMs, t.BaselinePassed))
-                .ToArray(),
+            [.. observed, .. request.AddedTests.Select(t => new SnapshotTest(t.Id ?? t.DisplayName, t.DisplayName, t.BaselineMs, t.BaselinePassed))],
             files,
             request.Identity?.Closure,
-            SchemaVersion
+            SchemaVersion,
+            observed.Length
         );
     }
 
@@ -123,9 +125,11 @@ public static class SnapshotStore
     }
 
     /// <summary>一変異の保存形への写像</summary>
-    private static SnapshotMutant ToSaved(Mutant mutant, MutantVerdict verdict, CoverageMap coverage)
+    private static SnapshotMutant ToSaved(Mutant mutant, SnapshotSaveRequest request)
     {
+        var verdict = request.Verdicts[mutant.Id];
         var killed = verdict as MutantVerdict.Killed;
+        var replayed = request.SourceReplayed.Contains(mutant.Id);
         return new(
             mutant.OperatorName,
             mutant.Span.Line,
@@ -137,9 +141,11 @@ public static class SnapshotStore
             killed?.KillerTest,
             mutant.Original,
             mutant.InStaticContext,
-            coverage.ObservedCoveringTests(mutant.Id)?.Select(t => t.Value).Order().ToArray(),
+            replayed ? null : request.Baseline?.Coverage.ObservedCoveringTests(mutant.Id)?.Select(t => t.Value).Order().ToArray(),
             mutant.ReferenceKey,
-            killed?.KillerName
+            killed?.KillerName,
+            replayed,
+            (verdict as MutantVerdict.CompileError)?.Detail
         );
     }
 }

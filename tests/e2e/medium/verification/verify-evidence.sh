@@ -69,7 +69,7 @@ for scenario in normal review original-fail crash; do
       ;;
   esac
   evidence="$out/reports/$(jq -er .run.evidencePath "$report")"
-  jq -se 'any(.[]; .request.cmd == "init" and .request.original == true) and any(.[]; .response.kind == "opened" and .response.target.mvid and .response.tests.mvid)' "$evidence"/*/*.jsonl >/dev/null
+  jq -se 'any(.[]; .request.cmd == "init" and (.request | has("instruction") and .instruction == null)) and any(.[]; .response.kind == "opened" and .response.target.mvid and .response.tests.mvid)' "$evidence"/*/*.jsonl >/dev/null
   if [[ "$scenario" == crash ]]; then jq -se 'any(.[]; .stop == "end-of-stream" or .stop == "broken-pipe")' "$evidence"/*/*.jsonl >/dev/null; fi
   echo "PASS $scenario exit=$status statuses=$(jq -c '[.files[].mutants[].status]' "$report")"
 done
@@ -83,7 +83,9 @@ strict=(dotnet "$cli" run --project "$root/Oracle.Target/Oracle.Target.csproj"
 MUTATION_FIXTURE=normal "${strict[@]}"
 jq -e '.run.complete and (.run.evidencePath == null) and ([.files[].mutants[]] | length == 4)' "$out/reports/mutation-report.json" >/dev/null
 for path in "${sentinels[@]}"; do grep -Fxq 'not engine-owned' "$out/$path"; done
-diff -u <(printf '%s\n' "${sentinels[@]}" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
+saved=$(cd "$out" && find selections -name snapshot.json)
+[[ $(jq '[.files[].mutants[]] | length' "$out/$saved") == 4 ]]
+diff -u <(printf '%s\n' "${sentinels[@]}" "$saved" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
         <(find "$out" -type f -printf '%P\n' | sort)
 [[ $(find "$out" -maxdepth 1 -type d -name 'run-*' -printf '%f\n') == run-previous ]]
 dotnet "$cli" html --report "$out/reports/mutation-report.json" > "$out.html"
@@ -105,6 +107,6 @@ unpublished=$(sed -n 's/^診断用の作業先: //p' "$out.report.log")
 [[ "$unpublished" == "$out/run-"* && "$unpublished" != "$failed" ]]
 [[ -s "$unpublished/work/build.binlog" && -s "$unpublished/mutated/Oracle.Target/Oracle.Target.dll" ]]
 [[ -s "$failed/work/build.binlog" && -d "$out/reports/timings.json" ]]
-echo 'PASS strict success reclaims only its own work; baseline and report failures retain distinct diagnostics'
+echo 'PASS a completed run keeps its verdicts and reclaims only its own work; baseline and report failures retain distinct diagnostics'
 
 bash "$repo/tests/e2e/medium/verification/verify-roster.sh" "$root/out/changed-roster"

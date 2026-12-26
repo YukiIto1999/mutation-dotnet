@@ -18,7 +18,7 @@ for scenario in original-fail shared-pass; do
   if [[ "$scenario" == original-fail ]]; then
     test "$status" = 1
     jq -se '
-      any(.[]; .request.cmd == "init" and .request.original)
+      any(.[]; .request.cmd == "init" and (.request | has("instruction") and .instruction == null))
       and ([.[] | select(.request.cmd == "baseline") | .request] | length == 1
         and .[0].attributeCoverage == false and (.[0].testIds | length) == 2)
       and all(.[]; .request.cmd != "run")
@@ -43,7 +43,7 @@ for scenario in original-fail shared-pass; do
       and ([.[] | select(.request.cmd == "serial-control")] | length) == 1
       and ([.[] | select(.response.kind == "serial-controlled") | .response.units | map(length)]) == [[2]]
       and any($workers[];
-        any(.[]; .request.cmd == "init" and .request.original == false)
+        any(.[]; .request.cmd == "init" and .request.instruction != null)
         and any(.[]; .response.kind == "baselined" and .response.batchMs != null and (.response.ambient
           | index($reached) != null and index($unreached) == null)))
       and any(.[]; .request.cmd == "step" and .request.mutantId == $reached and (.request.testIds | length) == 2)

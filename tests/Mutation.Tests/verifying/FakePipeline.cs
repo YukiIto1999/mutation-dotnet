@@ -7,10 +7,10 @@ namespace Mutation.Tests;
 /// <summary>変異検査の workflow を port の代役だけで通す検査環境</summary>
 /// <remarks>
 /// 資源に触れない代役なので 取り消しや失敗を段階の途中に差し込める
-/// 対象ごとの準備と継承の照合と生成と基準実行と変異の実行が 何に何回呼ばれたかの記録
+/// 対象ごとの準備と継承の照合と生成と基準実行と変異の実行と判定の追記が 何に何回呼ばれたかの記録
 /// 既定の応答は 全変異を名簿の先頭のテストが被覆し 実行した変異を全て検出する
 /// </remarks>
-internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVerificationReports
+internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVerificationReports
 {
     /// <summary>名簿の先頭のテストの表示名</summary>
     public const string TestName = "Calc.Add";
@@ -33,6 +33,18 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <summary>単体ソースの候補を判定する基準経路。既定は無い</summary>
     public ReplayReference? Engine { get; init; }
+
+    /// <summary>前回の保存と追記の読み書き。既定はこの環境の代役</summary>
+    public ISnapshots? Snapshots { get; init; }
+
+    /// <summary>走行の出力先。相対 path の基準にもなる</summary>
+    public string OutputDirectory { get; init; } = "/out";
+
+    /// <summary>全対象の再利用の同一性。不在なら対象の名前から決まる値</summary>
+    public ReuseIdentity? Identity { get; init; }
+
+    /// <summary>全対象のテスト assembly の絶対 path。不在なら対象の名前から決まる、実在しない path</summary>
+    public string? TestAssembly { get; init; }
 
     /// <summary>schemata を組めなかった理由。不在なら組めた生成</summary>
     public string? SchemataFailure { get; init; }
@@ -64,6 +76,9 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
 
     /// <summary>計画から、実行の結果への対応。既定は計画の全変異を検出</summary>
     public Func<IReadOnlyList<MutantPlan>, OrchestrationResult>? OnExecute { get; init; }
+
+    /// <summary>計画と、判定の確定を伝える先を持つ実行の制御から、実行の結果への対応。<see cref="OnExecute"/> より優先する</summary>
+    public Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult>? OnControlled { get; init; }
 
     /// <summary>変異の一覧から、前回の保存から継承する判定への対応。既定は継承なし</summary>
     public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>>? OnInherit { get; init; }
@@ -102,17 +117,14 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     /// <summary>前回の保存との照合を求められた対象の名前</summary>
     public List<string> Consulted { get; } = [];
 
-    /// <summary>前回の保存との照合が受けた変異 assembly の path。呼び出しごとに一つ</summary>
-    public List<string> RebuildPaths { get; } = [];
-
     /// <summary>基準実行を求められた対象の名前</summary>
     public List<string> Observed { get; } = [];
 
     /// <summary>変異の実行を求められた計画の呼び出しごとの列</summary>
     public List<IReadOnlyList<MutantPlan>> Executed { get; } = [];
 
-    /// <summary>判定の継承が受けた再利用の同一性。呼び出しごとに一つ</summary>
-    public List<ReuseIdentity?> Inherited { get; } = [];
+    /// <summary>判定の継承が受けた今回の入力と観測。呼び出しごとに一つ</summary>
+    public List<InheritanceQuery> Inherited { get; } = [];
 
     /// <summary>対象の指定の列</summary>
     /// <returns>対象 project の名前ごとの指定</returns>
@@ -120,7 +132,29 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         names.Select(name => new TargetProjects($"/work/{name}/{name}.csproj", $"/work/{name}/{name}.Tests.csproj", "Debug")).ToArray();
 
     /// <summary>この環境の代役を全ての port に使った workflow</summary>
-    public RunMutationTesting Workflow => new(this, new VerifyMutants(this, this), this, this, this, Engine);
+    public RunMutationTesting Workflow => WorkflowOf(this);
+
+    /// <summary>変異一式の提供と報告の書き出しを差し替え、他の port にはこの環境を使った workflow</summary>
+    /// <param name="source">変異一式の提供</param>
+    /// <param name="written">報告の書き出し。不在ならこの環境</param>
+    /// <returns>差し替えた port を使う workflow</returns>
+    public RunMutationTesting WorkflowOf(IMutantSource source, IVerificationReports? written = null) =>
+        new(source, this, Snapshots ?? this, written ?? this, Engine);
+
+    /// <summary>判定まで進む一対象の走行の、対象の確定結果</summary>
+    /// <param name="execution">実行と判定の制御</param>
+    /// <param name="withBaseline">前回実行の保存から判定を継承するか</param>
+    /// <param name="progress">進行の通知の記録先</param>
+    /// <param name="cancellation">走行の取り消し</param>
+    /// <returns>唯一の対象の確定結果</returns>
+    public async Task<TargetResult> JudgeAsync(
+        ExecutionSettings execution, bool withBaseline = false, List<RunProgress>? progress = null, CancellationToken cancellation = default)
+    {
+        var run = await Workflow.ExecuteAsync(Request(withBaseline, execution), reported => progress?.Add(reported), cancellation);
+        return run.IsFailed(out var failure, out var result)
+            ? throw new InvalidOperationException(failure.Failure.ToString())
+            : result.Completed.Single();
+    }
 
     /// <summary>名簿の先頭のテストだけを持つ名簿</summary>
     public static TestRoster Roster { get; } = new(["test-0"], [10]);
@@ -171,7 +205,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
             TargetRequests(),
             new MutationSelection([], null, false, [], []),
             execution ?? new ExecutionSettings(1, false, false, false),
-            "/out",
+            OutputDirectory,
             withBaseline
         );
 
@@ -226,7 +260,7 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     {
         Launches.Add(launch);
         Executed.Add(plans);
-        return Task.FromResult(OnExecute is { } behavior ? behavior(plans) : Detecting(plans));
+        return Task.FromResult(OnControlled is { } controlled ? controlled(plans, control) : (OnExecute ?? Detecting)(plans));
     }
 
     /// <inheritdoc />
@@ -234,27 +268,18 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         string snapshotPath,
         ReuseIdentity? identity,
         string testAssemblyPath,
-        string mutatedAssemblyPath,
         string targetName
     )
     {
         Consulted.Add(targetName);
-        RebuildPaths.Add(mutatedAssemblyPath);
         return OnRebuild(targetName);
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(
-        string snapshotPath,
-        ReuseIdentity? identity,
-        IReadOnlyList<Mutant> mutants,
-        string testAssemblyPath,
-        CoverageMap coverage,
-        TestRoster roster
-    )
+    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(InheritanceQuery query)
     {
-        Inherited.Add(identity);
-        return OnInherit is { } behavior ? behavior(mutants) : new Dictionary<MutantId, MutantVerdict>();
+        Inherited.Add(query);
+        return OnInherit is { } behavior ? behavior(query.Mutants) : new Dictionary<MutantId, MutantVerdict>();
     }
 
     /// <inheritdoc />
@@ -263,22 +288,6 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
         PriorKillersRead++;
         return OnPriorKillers is { } behavior ? behavior(mutants) : new Dictionary<MutantId, string>();
     }
-
-    /// <summary>判定の記録を始めたときの、実行前に分かっている判定の保存の内容。呼び出しごとに一つ</summary>
-    public List<SnapshotSaveRequest> Begun { get; } = [];
-
-    /// <inheritdoc />
-    public IVerdictJournal Begin(SnapshotSaveRequest checkpoint)
-    {
-        Begun.Add(checkpoint);
-        return new SilentJournal();
-    }
-
-    /// <summary>追記を使わない最終保存の要求</summary>
-    public List<SnapshotSaveRequest> Saved { get; } = [];
-
-    /// <inheritdoc />
-    public void Save(SnapshotSaveRequest final) => Saved.Add(final);
 
     /// <summary>書き出しを求められた確定結果と、報告内の相対 path の基準と、報告の置き場。呼び出しごとに一つ</summary>
     public List<(MutationRunResult Result, string ProjectRoot, string ReportsDirectory)> Written { get; } = [];
@@ -311,9 +320,9 @@ internal sealed class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVe
     private sealed record FakePreparedTarget(FakePipeline Owner, TargetProjects Request, string TargetAssemblyName)
         : PreparedTarget(
             Request,
-            $"/work/{TargetAssemblyName}/{TargetAssemblyName}.Tests.dll",
+            Owner.TestAssembly ?? $"/work/{TargetAssemblyName}/{TargetAssemblyName}.Tests.dll",
             TargetAssemblyName,
-            new ReuseIdentity($"closure:{TargetAssemblyName}", $"fingerprint:{TargetAssemblyName}"),
+            Owner.Identity ?? new ReuseIdentity($"closure:{TargetAssemblyName}", $"fingerprint:{TargetAssemblyName}"),
             null
         )
     {

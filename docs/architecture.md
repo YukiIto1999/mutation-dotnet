@@ -142,7 +142,7 @@ emit に失敗したときは、`SchemataCompiler.cs` が rollback する。
 差し替えはテスト出力を lane ごとに一度だけ写し、変異ごとに変わる assembly と、build が隣に pdb を配備した場所ではその pdb を書き、元の対照と同じ形の新規 worker で、変異の下で発見した全テストを一括実行してから元の bytes に戻す (`BaselineSuite.cs`)。戻すときは、テストが足した file と directory と link を消し、消した、書き換えた、種類か権限を変えたものを写し直す。長さを保って書き換え、更新時刻を戻したテストも見逃さないように、状態が同じ file は内容も比べる。link は辿らないので、写しの外は触らない (`SwapLane.cs`)。lane の数は `--strict-concurrency` で、テストの実行だけが lane の数で並ぶ。写しは配備済みのテスト出力の隣に、その名前に `.mutation-<識別子>-<番号>` を付けて置く (`SwapLanes.cs`)。出力の場所から上へ辿って fixture や repository の根を探すテストが、変異と関係なく失敗しないように、祖先と深さを配備と揃えるためである。末端の名前だけは変わるので、差し替える前に、変異の実行と同じだけ並べて、全ての写しで元の内容のまま全テストを走らせる。固定の port のように同時の実行と取り合うテストも、ここで見つかる。どれかの写しで一つでも成功しなければ、候補をすべて理由を添えて増分 build に回す。写しの名前は、写しを作る前に隣の `.lock` の file へ書き、使う間はその file を占有する。写しは対象の差し替えが終わると消し、`.lock` は写しを消せたときだけ消す。強制終了した走行と消せなかった走行の写しは、次の走行が `.lock` を占有できたときに、そこに書かれた名前のものだけを消す。期限を超えた変異は、同じ lane で元の bytes の対照の所要時間を測り、それから作り直した予算で変異をもう一度実行して、また超えれば `Timeout` とする。対照が終わらなければ競合による遅れとして未判定にする。判定の根拠は `reference/result.json` (schema `mutation-assembly-swap/2`) に、差し替えた assembly の名前、SHA-256、差し替えた配備先とともに残す。
 差し替えられなかった候補の増分 build は対象ごとに一つの作業領域で直列に行う。参照用の形が変わらない編集では利用側の csc が省かれるので、テストの起動は元の build の特定を使う。テストの実行が作業領域に足した file と directory は実行の後に消し、既存の file を書き換えたか消していれば作業領域を原本から写し直して、次の変異のテストに前の実行の状態を渡さない (`ReferenceWorkspacesSettle.cs`)。build は SDK の build server と compiler server を使い記憶域を多く取るので、同時に一つだけにして強制終了を避ける。
 切替 DLL を使わない MTP の対象では、worker は元のテストの UID を発見して終了する。配備済みのテスト実行体を新規プロセスで一度起動し、発見した全 UID が一度ずつ成功を報告した場合だけ、その結果を元の名簿にする。
-各単体検査の元版も、同じ UID と表示名を返す必要がある。照合は `TargetRunSource.cs` と `ReplayReferenceTests.cs` が行う。
+各単体検査の元版も、同じ UID と表示名を返す必要がある。照合は `TargetRunDeployed.cs` と `ReplayReferenceTests.cs` が行う。
 MTP のテスト実行体の native 実行 (配備済みの対照、単体検査の元と変異のテスト、`reference`) は、`infrastructure/reference/PlatformTestRuns.cs` が実行体を server mode の子プロセスで起動し、`testing/runTests` で UID を選んで、テストごとの最終状態を受ける。結果の識別子は UID そのもので、TRX 拡張の有無と版に依らない。server とのやり取りは worker と同じ `infrastructure/platform/` の client を使う。server mode の実行体は合否によらず終了コード 0 で終わるので、失敗は各テストの状態から、異常は接続・要求の失敗、0 以外の終了コード、`timed-out` などの状態から決める。VSTest は `dotnet test --no-build` の TRX logger で受ける。
 配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めずに全候補を `Pending` にする。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
 `tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
@@ -317,7 +317,7 @@ PIT は実行中に JVM が落ちた変異を `MEMORY_ERROR` や `RUN_ERROR` と
 `WorkerClient.SendAsync` は、応答を待つ間に要求を受けると worker process を殺して返す。
 `TestingOrchestrator` は、要求の後に新しい変異へ取りかからず、実行中だった変異の結果を採らない。
 実行中だった変異は `UnjudgedCause.Interrupted`、取りかからなかった変異は `UnjudgedCause.NotRun` の未判定になり、`RunTally.Abandon` が記録する。
-`VerifyMutants` は確定した判定と未判定を保存に畳み、`RunMutationTesting` は止まった走行でも報告を書き出す。
+`TargetRun` は確定した判定と未判定を保存に畳み、`RunMutationTesting` は止まった走行でも報告を書き出す。
 取り消しの要求を受けた後に始まる対象は、`PipelineFailure.Interrupted` で判定に至らなかった対象として記録する。
 baseline は worker を止めて失敗として返し、`TargetRun` が `Interrupted` に直す。
 build と変異の生成は要求を受けても終えるまで走り、その後の段階の前で止まる。
@@ -328,7 +328,16 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 ## 継承
 
 保存は、継承を求めない走行も含めて、全ての走行が対象ごとに `work/<対象名>/snapshot.json` へ書く。
-`--with-baseline` で以前の判定を再利用する。`review` は全体の再構築と変異ごとの継承を使う。`strict` は全体の再構築をせず、二つの対照と直列の対照を毎回実行したうえで変異ごとの継承だけを使い、被覆テストの照合には直列の対照の被覆を使う。継承した、実行で得た判定 (Killed、Survived、Timeout) から無作為に 1 割 (最低 1 件) を実行し直し、一件でも種類が食い違えば継承をやめて残りも実行する (`VerifyMutantsAudit.cs`)。`strict` で `--with-baseline` を付けない走行は入力の指紋を計算しない。単体ソース経路が必要な対象では、一括コンパイル部分だけの保存から全体を復元しない。
+入力の同一性も全ての走行が求めるので、止まった走行も、普通に終えた走行も、次の `--with-baseline` の継承元になる。
+`--with-baseline` は以前の判定を再利用する。
+`review` は全体の再構築と変異ごとの継承を使う。
+`strict` は全体の再構築をせず、二つの対照と直列の対照を毎回実行してから、変異ごとの継承だけを使う。
+
+一件の対象の判定は `TargetRunJudge.cs` の `JudgeAsync` が、計画、継承、残りの実行、照合、保存の順に進める。
+織り込んだ assembly で判定する変異と、単体の source で判定する変異は、同じ継承、同じ追記の記録、同じ照合を通る。
+`strict` は、継承した判定から無作為に 1 割(最低 1 件)を選んで今回も実行する(`TargetRunInherit.cs` の `AuditSample`)。
+検出、未検出、compile の失敗、未判定の区分が一件でも食い違うか、一件も比べられなければ、継承を全てやめて残りも実行する(`Accepts`)。
+実行し直した標本は、今回の判定を報告する。
 `--recheck` は、実行で判定した変異を、計画の新規 process での全件検査の実行形でテストの順を逆にして判定し直す (`VerifyMutantsRecheck.cs`)。検出と未検出が食い違えば `UnjudgedCause.Unstable`、判定し直しが確定しなければ `RunnerFailure` の未判定にする。方式の名前に `+recheck` が付き、付けない走行とは判定を継承し合わない。
 保存と再利用の所在は `infrastructure/snapshot/` にある。
 再利用には、全体の再構築と変異ごとの継承の二つの経路があり、どちらも、入力の閉包の同一性が前回と一致することを条件にする。
@@ -347,29 +356,34 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 全体の指紋は、閉包に、対象のソースごとの変わった行の範囲と、`--since` が選んだ候補の範囲の鍵を加える。
 同一性は `PreparedTarget` から `VerificationRequest` と `SnapshotSaveRequest` を通り、`SnapshotDocument.ClosureIdentity` に保存される。
 判定を確定できなかった変異が残る保存も、同一性を持つ。
+指紋の計算はテスト出力と参照 assembly の内容を読むが、数百 file、100 MB で 1 秒に満たないので、走行の指定で省かない。
 
 全体の再構築は、build と対象の特定の後、変異の生成より前に判定する。
-全体の指紋、テスト assembly の byte hash、保存した変異 assembly の byte hash が全て前回と一致すると、`SnapshotReconstruction.cs` が変異の生成、compile、baseline、テスト実行を全て省いて前回の判定を復元する。
+全体の指紋とテスト assembly の byte hash が前回と一致すると、`SnapshotReconstruction.cs` が変異の生成、compile、baseline、テスト実行を全て省いて前回の判定を復元する。
+変異 assembly は指紋が捕捉した入力だけから決まるので、その hash は照合しない。
 
 全体が一致しないときは、baseline の後に `SnapshotReuse.cs` が変異ごとに判定を継承する。
-継承する変異は、閉包の同一性とテスト assembly の byte hash が前回と一致する保存の中で、そのファイルの内容 hash、ファイル内の変異列の演算子と位置と置換、変異を被覆する通常のテストの集合が、前回と全て一致するものに限る。
-継承するのは `Killed`、`Survived`、`TimedOut` である。
+継承する変異は、閉包の同一性とテスト assembly の byte hash が前回と一致する保存の中で、そのファイルの内容 hash と、ファイル内の変異列の演算子と位置と置換が前回と一致し、判定の経路(織り込みか単体の source か)が同じものに限る。
+さらに、その判定を決めるテストのうち元で通るものの集合が、前回と同じことを求める。
+判定を決めるのは、到達を観測した変異では到達したテストであり、観測していない変異と単体の source で判定する変異では元の名簿の全件である。
+元で失敗するテストは検出に数えないので比べない。
+`strict` の不活性対照はテストごとの被覆を採らないので、直列の対照の被覆で照合する。
+継承するのは `Killed`、`Survived`、`TimedOut` と、単体の source の `CompileError` と、今回も到達を観測していない変異の `NoCoverage` である。
+`CompileError` はテストが決める判定ではないので、名簿を照合しない。
 設定、他のファイル、参照する assembly、analyzer と generator、additional file、analyzer config、テストの補助 file のどれが変わっても閉包の同一性が変わるので、継承しない。
 同一性を持たない前の版の保存も、継承しない。
-判定の合成は、今回の `CompileError`、`NoCoverage`、`Ignored` を先に置き、継承した判定は今回の分類のない変異にだけ置き、実行した判定を最後に置く。
-所在は `application/usecases/run-mutation-testing/VerdictMerge.cs` の `Merge` である。
-継承が届くのは今回の実行計画に載った変異だけで、`VerifyMutants` は継承した件数を実行計画に載った変異の中で数える。
-振る舞いは `tests/Mutation.Tests/verifying/VerifyMutantsFacts.cs`、`SnapshotReuseFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs`、`tests/Mutation.Tests/mutating/CompilationFingerprintFacts.cs`、`tests/e2e/medium/reuse/verify-reuse.sh` が固定する。
+今回の観測だけで決まる分類(織り込みの拒否、到達を観測した対照から決まる `NoCoverage`、除外、計画の前提を欠く未判定)は、前回の判定より優先する。
+振る舞いは `tests/Mutation.Tests/verifying/InheritanceFacts.cs`、`SnapshotReuseFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs`、`tests/Mutation.Tests/mutating/CompilationFingerprintFacts.cs`、`tests/e2e/medium/reuse/verify-reuse.sh`、`verify-strict-reuse.sh` が固定する。
 閉包が見ない入力は [limitations.md](limitations.md) にある。
 
 判定の確定ごとに、`SnapshotJournal.cs` が保存に並べた `work/<対象名>/snapshot.verdicts.jsonl` へ一行ずつ追記する。
-一行目は、実行の前に分かっている判定(即時確定と継承した判定)を持ち、これから実行する変異を未判定の `Pending` で置いた保存の全体である。
+一行目は、実行の前に分かっている判定(計画だけで決まった判定と継承した判定)を持ち、これから実行する変異を未判定の `Pending` で置いた保存の全体である。
 二行目からは、確定した判定の一件ずつである。
 一行を書くたびに flush するので、process が殺されても書き終えた行は残る。
 次の実行では `SnapshotStore.Load` が、この記録があればそれを優先して保存を復元する(`SnapshotJournalReplay.cs`)。
 書き終える前に殺された最後の行は捨てる。
-走行が終わると `VerifyMutants` が最終の判定を保存し(`IVerdictJournal.Commit`)、記録を取り除く。
-`Pending` が残る保存は、生成入力の指紋と変異 assembly の hash を持たないので、全体の再構築に一致しない。
+走行が終わると `TargetRunJudge.cs` が最終の判定を保存し(`IVerdictJournal.Commit`)、記録を取り除く。
+`Pending` が残る保存は、全体の指紋を持たないので、全体の再構築に一致しない。
 `Pending` が前回の結果として再利用されることはなく、確定した判定だけが変異ごとの継承で次の実行に残り、残りの変異だけが実行される。
 `--detection-matrix` の実行は継承を使わないので、この記録から続きを実行することはできない。
 振る舞いは `tests/Mutation.Tests/verifying/SnapshotJournalFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs` が固定する。
@@ -382,14 +396,17 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 | 置き場 | 内容 |
 |---|---|
 | `work/` | 対象間で共有する build の中間物と binlog。build から外した対象の試験 project は含まない |
-| `work/<対象名>/` | 対象ごとの `snapshot.json`、走行の間だけ残る追記の記録 `snapshot.verdicts.jsonl`、テスト実行体の成果物 |
+| `work/<対象名>/` | 対象ごとの判定の保存 `snapshot.json`、走行の間だけ残る追記の記録 `snapshot.verdicts.jsonl`、テスト実行体の成果物 |
 | `mutated/<対象名>/` | 変異 assembly と、失敗時の `failed-sources/` |
 | `since/work/<対象名>/`、`since/mutated/<対象名>/` | `--since` を指定した実行の保存と変異 assembly |
 | `selections/<鍵>/work/<対象名>/`、`selections/<鍵>/mutated/<対象名>/` | `--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods` を指定した実行の保存と変異 assembly。鍵はそれらの指定から求め、`--since` と併せると `since/selections/<鍵>/` に置く |
+| `run-<識別子>/` | `--keep-work`、`--evidence`、`--checkpoint`、`--resume` のどれも指定しない実行の、上の表の中間物。判定の保存だけは入れない |
 | `reports/` | 対象をまたいで一つの `mutation-report.json`、`mutation-report.sarif`、`timings.json` |
 
+`run-<識別子>/` は、全件の判定を終えて報告を公開した実行が自分の分だけを消し、判定の保存と報告だけを残す。
+それ以外の終わり方では診断のために残し、場所を stderr に書く(`RunCommand.cs` の `RunWithTemporaryWorkAsync`)。
 `--since` の実行は、全量の実行の保存と変異 assembly を上書きしないよう、`since/` の下に置く。
-`--mutate`、`--ignore-operators`、`--ignore-methods` だけが違う実行は同じ置き場を共有するが、設定の要約が入力の閉包の同一性に入るので、これらを切り替えた実行は、前回の保存を継承も再構築もせず、保存を上書きする。
+`--mode`、`--validate-survivors`、`--exclude-static` などの判定の設定だけが違う実行は同じ置き場を共有するが、設定は入力の閉包の同一性に入るので、これらを切り替えた実行は、前回の保存を継承も再構築もせず、保存を上書きする。
 
 ## 報告
 

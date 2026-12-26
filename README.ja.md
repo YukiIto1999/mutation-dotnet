@@ -83,14 +83,14 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--ignore-methods NAMES` | 呼び出しとその引数を変異させない method 名。例 `LogInformation`。`,` 区切り。呼び出しの受信側は変異させる。`await` する呼び出しの連なりは、すべての呼び出しを指定したときだけ外す。`WaitAsync` だけの指定では `await SaveAsync(x).WaitAsync(token)` は外れない |
 | `--validate-survivors` | `review` 専用。共有 worker で生存した mutant を新規プロセスで再検証する。`strict` の生存は証明付き共有実行か新規プロセスで確かめるので、揺れを確かめるには `--recheck` を使う |
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
-| `--with-baseline` | 同じ出力先で入力・実行条件が一致する確定判定を再利用する。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
+| `--with-baseline` | 同じ出力先の前回の走行の確定判定を、入力・実行条件が一致すれば再利用する。前回は、終えた走行でも止まった走行でもよい。単体の source build で判定した変異も含む。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
 | `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
 | `--omit-ignored GLOBS` | 単体ソースの判定で、ビルドとテストが読まない Git の無視対象を宣言する。ビルドの生成先と道具の出力先は宣言しなくてよい。現在の directory 相対の glob で、`**` は任意の数の区画、`*` は一つの区画の中に合い、`,` で区切る。無視対象自身か祖先が合えば省く。宣言の真偽は確かめない。`reference` でも指定できる。例 `.devenv,.direnv,node_modules,reports` |
 | `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
 | `--detection-matrix` | 最初の失敗で打ち切らず全失敗を記録し、過去の verdict は継承しない |
 | `--evidence` | `run.evidencePath` が指す報告内の directory に worker ごとの要求・応答・停止理由を JSON Lines で保存する。ローカル path とテスト ID を含むため共有前に内容を確認する |
-| `--keep-work` | strict の成功後も binlog、計装した DLL、テストホストの出力を残す。通常は報告と、そこから参照する証跡だけが残る。失敗時は診断用の保存先を表示する。review、差分、再開対象、証跡を指定した走行では中間物を保持する |
+| `--keep-work` | 終えた走行の binlog、計装した DLL、テストホストの出力も残す。通常は報告と、そこから参照する証跡と、判定の保存だけが残る。失敗した走行と未判定の変異が残った走行は中間物を残し、その場所を表示する。再開対象と証跡を指定した走行は常に中間物を残す |
 
 再利用は、installed runtime を固定し、捕捉した compilation、テスト出力、実行環境だけで判定が決まるテストに限って使う。
 実行時に読む fixture は test 出力へ含め、それ以外の file、network、時刻に依存するテストでは `--with-baseline` を付けず毎回判定する。
@@ -169,7 +169,7 @@ build と mutant の生成は、取り消しの要求を受けても終えるま
 
 `resume: fresh-recheck` は、走行の識別子は保つが、判定は継承しないという意味である。外部ファイルや時刻が以前と同じだとは証明できない。`strict` では対照とテスト名簿を取り直し、確定済みだった変異も再判定する。各試行の途中記録は `<output>/work/continuations/<token>/attempt-*/work/` に分けて残す。
 
-`review` で中断した場合は、同じ出力先で `--mode review --with-baseline` を指定すると、入力が一致した一括コンパイル経路の確定判定を継承し、残りを検査する。`--detection-matrix` と単体ソース経路を要する対象では判定を継承しない。
+確定した判定を活かして続けるには `--with-baseline` を使う。どの走行も判定が確定するたびに保存するので、`--checkpoint` を付けずに始めた走行が中断や強制終了で止まっても、同じ command に `--with-baseline` を足せば確定済みの判定を継承して残りを検査する。`strict` では継承した判定の 1 割を実行し直す。`--checkpoint`・`--resume` とは併用できず、`--detection-matrix` の走行は判定を継承しない。
 
 | `run` の終了コード | 意味 |
 |---|---|

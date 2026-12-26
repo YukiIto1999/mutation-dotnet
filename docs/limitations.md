@@ -142,14 +142,14 @@ README の制約事項に加えて、source から確かめられるものを置
   宣言に合わない無視された directory は、glob の wildcard より前の区画がその中を名指すか、wildcard を含む glob の固定の区画がそれを含むときだけ中身を一件ずつ照合する。`**/bin` は全ての directory に届くので、拒否の診断は directory の中の最初のパスを示す。診断は拒む無視対象を 10 件まで並べる。
   所在は `Mutation/infrastructure/reference/IgnoredInputs.cs` である。
 - `--with-baseline` の再利用は、入力の閉包の同一性が前回と一致するときだけ許す。
-  全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋と、テスト assembly と変異 assembly の hash を照合する。
-  変異ごとの継承は、閉包の同一性、テスト assembly の hash、そのファイルの内容、変異列、被覆するテストの集合を照合する。
+  全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋と、テスト assembly の hash を照合する。
+  変異ごとの継承は、閉包の同一性、テスト assembly の hash、そのファイルの内容、変異列、判定の経路、判定を決めるテストの集合を照合する。
   閉包は、csc 引数、ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵、test 出力の file、dotnet host と worker の配備 directory、engine・compiler の assembly、runtime と OS の版、環境変数、作業 directory、構造化した設定である。
   file は内容、環境変数は名前と値を hash に含める。
   読めない入力が一つでもあれば同一性を示せないので、何も継承せず、全体の再構築もしない。
   同一性を持たない前の版の保存は、継承の根拠にしない。
   所在は `Mutation/infrastructure/fingerprint/CompilationFingerprint.cs`、`InputClosure.cs` と `Mutation/infrastructure/snapshot/SnapshotReuse.cs` である。
-- `strict` の `--with-baseline` は、継承した判定の 1 割を実行し直して照合するが、残りの 9 割は照合しない。閉包の外の状態 (時刻、外部の file やサービス) に判定が左右されるテストでは、標本が一致しても継承した判定が今回の結果と食い違うことがある。
+- `strict` の `--with-baseline` は、継承した判定の 1 割を実行し直して照合するが、残りの 9 割は照合しない。標本は織り込みと単体の source を区別せずに選ぶので、単体の source の変異が少なければ標本に入らないことがある。閉包の外の状態 (時刻、外部の file やサービス) に判定が左右されるテストでは、標本が一致しても継承した判定が今回の結果と食い違うことがある。
 - `--recheck` は、変異を事前に活性化した新規 process でテストの順を逆にして判定し直し、判定が揺れた変異を未判定にする。揺れが二回の実行で現れなければ見逃す。xUnit v2 のように runner が独自の順で走らせる場合、逆順の要求は順を変えず、新規 process で全件を走らせる違いだけが残る。
 - 閉包に入れない入力がある。
   テスト assembly の directory と csc の引数が指す file の外にある file、network、時刻、SDK の props と targets のうち csc の引数と bin の内容に現れないものである。
@@ -163,14 +163,15 @@ README の制約事項に加えて、source から確かめられるものを置
   deterministic でない compile は、build のたびに内容が変わり、同一性が一致しないので再利用できない。
   再検査は強制されるので判定は壊れないが、再利用の利点を失う。
   `tests/e2e/medium/reuse/verify-reuse.sh` の fixture では、同じ入力の再利用と、設定を変えた後の同じ入力の再利用を実行して確かめている。
-- review は継承を求めない走行でも次回のために入力を照合して保存する。通常の strict は前回判定を使わず、そのためだけの指紋を計算しない。明示的な `--checkpoint` と `--resume` は同じ入力の確認を別に行う。
-  内容照合では参照 assembly とテスト出力を読むため、保存を使う場合はこの I/O も再実行の費用に含める。
-- 設定(`--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods`、`--exclude-static`、`--validate-survivors`、`--since` の基点と `--changed-lines`、絶対 path に解決した `--omit-ignored` の glob)は列の要素境界を保った JSON として閉包に入る。
-  これらを切り替えた走行は、同じ出力先の保存を継承せず、保存を上書きする。
+- 継承を求めない走行も、次回のために入力の同一性を求めて判定を保存する。参照 assembly とテスト出力の内容を読む I/O が、走行ごとに対象の数だけかかる。
+  生成する変異を絞る指定(`--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods`)と `--since` の有無は保存の置き場を分けるので、切り替えても互いの保存を失わない。
+  それ以外の設定(`--mode`、`--exclude-static`、`--validate-survivors`、`--since` の基点、`--changed-lines`、絶対 path に解決した `--omit-ignored` の glob など)は、列の要素境界を保った JSON として閉包に入る。
+  これらを切り替えた走行は、同じ置き場の保存を継承せず上書きする。設定ごとに残すには `--output` を分ける。
   `--validate-survivors` を求めなかった走行の `Survived` を、求めた走行が継承することはない。
-- 今回の `CompileError`、`NoCoverage`、`Ignored` の分類は、継承した判定より常に優先する。
-  継承が届くのは、今回の実行計画に載った変異だけである。
-  所在は `Mutation/application/usecases/run-mutation-testing/VerdictMerge.cs` の `Merge` と `VerifyMutants.cs` である。
+  `--checkpoint` と `--resume` の走行は試行ごとの置き場に保存するので、`--with-baseline` の継承元にならない。
+- 今回の観測だけで決まる分類は、継承した判定より常に優先する。織り込みの拒否、到達を観測した対照から決まる `NoCoverage`、`Ignored` である。
+  継承が届くのは、今回の実行計画に載った変異と、単体の source で判定する変異だけである。
+  所在は `Mutation/application/usecases/run-mutation-testing/TargetRunInherit.cs` である。
 - 判定の確定ごとの追記の記録は、`--validate-survivors` の再検証の結果と `--detection-matrix` の行列の行を持たない。
   `--detection-matrix` の実行は継承を使わないので、止まった行列の実行を続きから実行することはできない。
   所在は `Mutation/infrastructure/snapshot/SnapshotJournal.cs` と `Mutation/application/usecases/run-mutation-testing/RunRequest.cs` である。

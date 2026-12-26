@@ -58,10 +58,10 @@ public interface IReferenceBuilds
     /// <param name="subject">対象を compile した build と配備済みのテスト</param>
     /// <param name="mutants">source の編集で表せる変異</param>
     /// <param name="emitDirectory">受け入れた変異で変わる assembly を、変異の連番の名前の下位 directory に書く directory</param>
-    /// <param name="probed">検査器が変異一件を調べ終えるたびに呼ぶ通知先。検査器を使えず全件を同じ理由で確定できないときは呼ばない</param>
+    /// <param name="probed">検査器が変異一件を調べ終えるたびに、その変異と結果を渡す通知先。検査器を使えず全件を同じ理由で確定できないときは呼ばない</param>
     /// <param name="timeout">検査器の応答一つを待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>mutants と同じ順の結果</returns>
     Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation);
+        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout, CancellationToken cancellation);
 }

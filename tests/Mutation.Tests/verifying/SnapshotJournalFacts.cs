@@ -54,6 +54,33 @@ public sealed class SnapshotJournalFacts
         await Assert.That(Inherit(fixture, snapshots)[new MutantId(1)]).IsEqualTo(added);
     }
 
+    /// <summary>単体の source で compile できなかった変異の判定が、追記からも保存からも、その診断を保って戻ること</summary>
+    /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_rejected_mutant_keeps_its_diagnostic_across_runs(bool committed)
+    {
+        using var fixture = new SnapshotFixture();
+        var snapshots = new Snapshots();
+        var rejected = new MutantVerdict.CompileError("CS0019");
+        var replayed = new HashSet<MutantId> { new(1) };
+        using (var journal = snapshots.Begin(
+            fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)) with { SourceReplayed = replayed }))
+        {
+            journal.Append(new MutantId(1), rejected);
+            if (committed)
+            {
+                journal.Commit(fixture.Request((0, SnapshotFixture.Pending), (1, rejected), (2, SnapshotFixture.Pending)) with { SourceReplayed = replayed });
+            }
+        }
+
+        var inherited = snapshots.Inherit(fixture.Query(SnapshotFixture.Identity) with { SourceReplayed = replayed });
+
+        await Assert.That(inherited).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict> { [new MutantId(1)] = rejected });
+    }
+
     /// <summary>判定を確定するたびに記録が一行ずつ増え、実行の途中でも読めること</summary>
     [Test]
     public async Task The_journal_gains_one_line_per_verdict_while_the_run_is_still_going()
@@ -99,7 +126,7 @@ public sealed class SnapshotJournalFacts
         journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T");
+        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName);
         await Assert.That(rebuilt).IsNotNull();
         await Assert.That(rebuilt!.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.TimedOut());
     }
@@ -115,7 +142,7 @@ public sealed class SnapshotJournalFacts
         journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, SnapshotFixture.Pending)));
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T");
+        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, fixture.TestAssemblyPath, SnapshotFixture.TargetName);
         await Assert.That(rebuilt).IsNull();
         await Assert.That(Inherit(fixture, snapshots).Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1]);
     }
@@ -184,61 +211,9 @@ public sealed class SnapshotJournalFacts
         await Assert.That(inherited.Keys.Select(id => id.Value).ToArray()).IsEquivalentTo([0]);
     }
 
-    /// <summary>変異 assembly が既に無い走行でも、全件の判定を保存し、次の走行が継承できること</summary>
-    [Test]
-    public async Task A_completed_run_is_saved_for_inheritance_even_when_its_mutated_assembly_is_gone()
-    {
-        using var fixture = new SnapshotFixture();
-        var snapshots = new Snapshots();
-        File.Delete(fixture.MutatedAssemblyPath);
-        using var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
-
-        journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
-
-        await Assert.That(Inherit(fixture, snapshots).Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1, 2]);
-    }
-
-    /// <summary>閉包の同一性が同じで全体の指紋だけが違う走行が、判定を継承しても、全体を再構築しないこと</summary>
-    /// <remarks>差分運用の範囲だけが違う走行がこれにあたる。対のうち、閉包の同一性が変異ごとの継承を、全体の指紋が全体の再構築を決める</remarks>
-    [Test]
-    public async Task An_identity_with_the_same_closure_and_another_fingerprint_inherits_but_never_rebuilds_in_full()
-    {
-        using var fixture = new SnapshotFixture();
-        var snapshots = new Snapshots();
-        using var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
-        journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
-        var narrowed = SnapshotFixture.Identity with { Fingerprint = "narrower-scope" };
-
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, narrowed, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T");
-        var inherited = Inherit(fixture, snapshots, narrowed);
-
-        await Assert.That(rebuilt).IsNull();
-        await Assert.That(inherited.Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1, 2]);
-    }
-
-    /// <summary>再利用の同一性を示せない走行が、全件を確定した保存からも、何も再構築も継承もしないこと</summary>
-    [Test]
-    public async Task Without_an_identity_a_complete_snapshot_is_neither_rebuilt_nor_inherited()
-    {
-        using var fixture = new SnapshotFixture();
-        var snapshots = new Snapshots();
-        using var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
-        journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
-
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, identity: null, fixture.TestAssemblyPath, fixture.MutatedAssemblyPath, "T");
-        var inherited = Inherit(fixture, snapshots, identity: null);
-
-        await Assert.That(rebuilt).IsNull();
-        await Assert.That(inherited).IsEmpty();
-    }
-
     /// <summary>この環境の保存から、この環境の再利用の同一性で継承できる判定</summary>
     private static IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(SnapshotFixture fixture, Snapshots snapshots) =>
-        Inherit(fixture, snapshots, SnapshotFixture.Identity);
-
-    /// <summary>この環境の保存から、指定の再利用の同一性で継承できる判定</summary>
-    private static IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(SnapshotFixture fixture, Snapshots snapshots, ReuseIdentity? identity) =>
-        snapshots.Inherit(fixture.SnapshotPath, identity, fixture.Mutants, fixture.TestAssemblyPath, fixture.Coverage, fixture.Roster);
+        snapshots.Inherit(fixture.Query(SnapshotFixture.Identity));
 
     /// <summary>file を他の保持と共有せずに開けるか</summary>
     private static bool CanOpenExclusively(string path)
