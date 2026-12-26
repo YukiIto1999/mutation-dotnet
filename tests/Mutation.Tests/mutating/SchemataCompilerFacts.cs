@@ -97,6 +97,68 @@ public sealed class SchemataCompilerFacts
         }
     }
 
+    /// <summary>
+    /// 変異させない文書の static 初期化から変異へ届く実行も、初期化への帰属と見分けること。帰属を必要としない走査では計装しないこと
+    /// </summary>
+    /// <param name="aggregate">個別テストや初期化への帰属を必要としない走査か</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_document_without_mutants_tracks_its_static_initializers_unless_only_the_whole_run_counts(bool aggregate)
+    {
+        var directory = Directory.CreateTempSubdirectory("schemata-static");
+        try
+        {
+            var target = Target("public static class Number { public static int Double(int value) => value * 2; }", directory.FullName);
+            var generated = CSharpSyntaxTree.ParseText(
+                "public static class Table { public static readonly int[] Values = { Number.Double(1) }; }", target.ParseOptions,
+                path: Path.Combine(directory.FullName, "Table.g.cs"));
+            target = target with { OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(generated), AggregateCoverageOnly = aggregate };
+
+            var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
+
+            await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
+            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact!.Assembly!.Path));
+            var control = assembly.GetType($"{MutantSwitchSource.Namespace}.{MutantSwitchSource.ClassName}")!;
+            control.GetMethod("StartCoverage")!.Invoke(null, null);
+            _ = assembly.GetType("Table")!.GetField("Values")!.GetValue(null);
+            await Assert.That((int[])control.GetMethod(aggregate ? "DrainStaticHits" : "DrainHits")!.Invoke(null, null)!).IsEmpty();
+            await Assert.That((int[])control.GetMethod(aggregate ? "DrainHits" : "DrainStaticHits")!.Invoke(null, null)!).IsNotEmpty();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>変異に帰せない compile error では、どの変異もコンパイルできないとは判定せず、全て単体のソースでの判定へ回すことの検査</summary>
+    /// <returns>変異の行き先と理由の検査</returns>
+    [Test]
+    public async Task An_error_no_mutant_causes_leaves_every_mutant_to_its_own_source()
+    {
+        var directory = Directory.CreateTempSubdirectory("schemata-taken");
+        try
+        {
+            var target = Target("public static class Number { public static int Double(int value) => value * 2; }", directory.FullName);
+            var taken = CSharpSyntaxTree.ParseText(
+                $"namespace {MutantSwitchSource.Namespace} {{ public static class {MutantSwitchSource.ClassName} {{ }} }}", target.ParseOptions);
+            target = target with { OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(taken) };
+
+            var outcome = await SchemataCompiler.CompileAsync(target, directory.FullName, MutationPolicy.Everything);
+
+            await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
+            await Assert.That(artifact!.Assembly).IsNull();
+            await Assert.That(artifact.Mutants).IsEmpty();
+            await Assert.That(artifact.SourceOnly).IsNotEmpty();
+            await Assert.That(artifact.SchemataFailure!).Contains("CS0101");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     /// <summary>解決できない元ソースから有効な成果物を装わず診断材料を返すことの検査</summary>
     /// <returns>コンパイラ診断とソースを参照できる失敗の検査</returns>
     [Test]

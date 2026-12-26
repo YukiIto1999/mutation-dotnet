@@ -57,11 +57,10 @@ public static class SchemataCompiler
             path: "MutantSwitch.g.cs"
         );
         var disabled = new HashSet<int>();
-        var disabledStatics = new HashSet<string>();
         SyntaxTree[] mutatedTrees = [];
         for (var round = 0; round < MaxRollbackRounds; round++)
         {
-            mutatedTrees = RewriteAll(target, collected, disabled, disabledStatics);
+            mutatedTrees = RewriteAll(target, collected, disabled);
             var compilation = CSharpCompilation.Create(
                 target.Arguments.CompilationName,
                 mutatedTrees.Append(switchTree),
@@ -92,14 +91,13 @@ public static class SchemataCompiler
             }
 
             var errors = emitFailure.Failure;
-            var culprits = RollbackAnalysis.FindCulprits(errors, disabledStatics);
-            if (culprits.IsEmpty)
+            var culprits = RollbackAnalysis.FindCulprits(errors);
+            if (culprits.All(disabled.Contains))
             {
                 return Fallback(SchemataEmission.Render(errors), mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
             }
 
-            disabled.UnionWith(culprits.MutantIds);
-            disabledStatics.UnionWith(culprits.StaticKeys);
+            disabled.UnionWith(culprits);
         }
 
         return Fallback($"rollback を {MaxRollbackRounds} 回試しても emit が成功しない", mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
@@ -129,34 +127,23 @@ public static class SchemataCompiler
         });
     }
 
-    /// <summary>元のコンパイル順を保った計装済み構文木の列</summary>
+    /// <summary>元のコンパイル順を保った計装済み構文木の列。static 初期化は、変異させない文書や生成コードのものも変異へ届くので、全ての文書で包む</summary>
     /// <param name="target">生成ソースを含む元のコンパイル</param>
     /// <param name="collected">手書きソースごとの計装対象</param>
     /// <param name="disabled">rollback で除外する変異番号</param>
-    /// <param name="disabledStatics">rollback で除外する静的初期化の識別子</param>
     /// <returns>不変の構文木を共有するコンパイル入力</returns>
     private static SyntaxTree[] RewriteAll(
         LoadedTarget target,
         CollectedMutations collected,
-        IReadOnlySet<int> disabled,
-        IReadOnlySet<string> disabledStatics
+        IReadOnlySet<int> disabled
     ) =>
         target
             .OriginalCompilation.SyntaxTrees.AsParallel().AsOrdered()
             .Select(tree =>
             {
-                if (!collected.NumberedByTree.TryGetValue(tree, out var candidates))
-                {
-                    return tree;
-                }
-
                 var root = tree.GetRoot();
-                var rewritten = candidates.Count == 0 ? root : SchemataRewriter.Rewrite(root, candidates, disabled);
-                if (root.ContainsAnnotations)
-                {
-                    rewritten = StaticContextRewriter.Rewrite(rewritten, collected.StaticTypesByTree[tree], disabledStatics);
-                }
-
+                var rewritten = collected.NumberedByTree.TryGetValue(tree, out var candidates) ? SchemataRewriter.Rewrite(root, candidates, disabled) : root;
+                if (!target.AggregateCoverageOnly) rewritten = StaticContextRewriter.Rewrite(rewritten);
                 return ReferenceEquals(root, rewritten) ? tree : tree.WithRootAndOptions(rewritten, tree.Options);
             })
             .ToArray();

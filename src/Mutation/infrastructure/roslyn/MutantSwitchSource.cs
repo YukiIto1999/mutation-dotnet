@@ -18,8 +18,8 @@ public static class MutantSwitchSource
     /// <summary>static 初期化子の値の評価の前に呼ぶ、初期化文脈へ入る呼び出しの完全修飾名</summary>
     public const string OpenStaticInvocation = Namespace + "." + ClassName + ".OpenStatic";
 
-    /// <summary>static 初期化子の値を受け取って初期化文脈から出る呼び出しの完全修飾名</summary>
-    public const string CloseStaticInvocation = Namespace + "." + ClassName + ".CloseStatic";
+    /// <summary>static 初期化子の値を受け取って初期化文脈から出る method の名前</summary>
+    public const string CloseStaticMethod = "CloseStatic";
 
     /// <summary>static 初期化文脈へ入る呼び出しの完全修飾名</summary>
     public const string EnterStaticInvocation = Namespace + "." + ClassName + ".EnterStatic";

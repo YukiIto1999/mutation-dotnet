@@ -18,20 +18,14 @@ public static partial class MutationNumbering
         var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath)!;
         var operators = CandidateCollector.OperatorsFor(policy.Operators);
         var gathered = new List<(SyntaxTree Tree, IReadOnlyList<MutationCandidate> Candidates, List<MutationCandidate> Source)>();
-        var staticTypes = new Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>>();
         foreach (var tree in target.SourceTrees)
         {
             cancellation.ThrowIfCancellationRequested();
-            var selected = policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath));
-            if (!selected && target.AggregateCoverageOnly) continue;
+            if (!policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath))) continue;
             var root = await tree.GetRootAsync(cancellation).ConfigureAwait(false);
-            if (!selected && !root.ContainsAnnotations) continue;
-            var model = target.OriginalCompilation.GetSemanticModel(tree);
-            if (root.ContainsAnnotations) staticTypes.Add(tree, StaticInitializerIndex.Build(root, model));
             var source = new List<MutationCandidate>();
-            var candidates = selected ? CandidateCollector.Collect(root, model, operators, policy, source) : [];
-            if (candidates.Count == 0 && source.Count == 0 && !root.ContainsAnnotations) continue;
-            gathered.Add((tree, candidates, source));
+            var candidates = CandidateCollector.Collect(root, target.OriginalCompilation.GetSemanticModel(tree), operators, policy, source);
+            if (candidates.Count != 0 || source.Count != 0) gathered.Add((tree, candidates, source));
         }
 
         SourceAdmission? admission = null;
@@ -39,7 +33,7 @@ public static partial class MutationNumbering
         {
             var collected = await PartitionAsync(gathered, () => admission ??= SourceAdmission.Open(target, cancellation), baseDirectory, cancellation)
                 .ConfigureAwait(false);
-            return Number(collected, staticTypes);
+            return Number(collected);
         }
         finally
         {
@@ -47,9 +41,7 @@ public static partial class MutationNumbering
         }
     }
 
-    private static CollectedMutations Number(
-        List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)> collected,
-        Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>> staticTypes)
+    private static CollectedMutations Number(List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)> collected)
     {
         var mutants = new List<Mutant>();
         var numberedByTree = new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>(collected.Count);
@@ -64,7 +56,7 @@ public static partial class MutationNumbering
                 mutants.Add(ToMutant(id, entry, tree));
             }
 
-            numberedByTree[tree] = numbered;
+            if (numbered.Count != 0) numberedByTree.Add(tree, numbered);
         }
 
         var sourceOnly = new List<Mutant>();
@@ -76,7 +68,7 @@ public static partial class MutationNumbering
             }
         }
 
-        return new CollectedMutations(numberedByTree, mutants, staticTypes) { SourceOnly = sourceOnly };
+        return new CollectedMutations(numberedByTree, mutants) { SourceOnly = sourceOnly };
     }
 
     /// <summary>元の候補の単体編集による識別</summary>
@@ -115,11 +107,9 @@ public static partial class MutationNumbering
 /// <summary>候補収集と採番の成果一式</summary>
 /// <param name="NumberedByTree">構文木ごとの採番済み候補</param>
 /// <param name="Mutants">採番順の全変異の素性</param>
-/// <param name="StaticTypesByTree">構文木ごとの static 初期化文脈の対応</param>
 public sealed record CollectedMutations(
     IReadOnlyDictionary<SyntaxTree, IReadOnlyList<(int Id, MutationCandidate Candidate)>> NumberedByTree,
-    IReadOnlyList<Mutant> Mutants,
-    IReadOnlyDictionary<SyntaxTree, IReadOnlyDictionary<string, string>> StaticTypesByTree
+    IReadOnlyList<Mutant> Mutants
 )
 {
     /// <summary>高速経路で意味を保てず、単体で実行する候補。ID は高速経路と重ならない</summary>

@@ -6,43 +6,54 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>compile error から無効化する注入箇所を選ぶ解析の検査</summary>
+/// <summary>compile error から無効化する変異を選ぶ解析の検査</summary>
 public sealed class RollbackAnalysisFacts
 {
-    /// <summary>無効化済みの static 計装を飛ばし、その内側の変異へ帰属させること</summary>
+    /// <summary>error を囲む最も内側の変異だけを選び、囲む変異が無ければ同じ member の変異を全て、member にも変異が無ければ何も選ばないこと</summary>
+    /// <param name="at">error の位置のソース</param>
+    /// <param name="expected">無効化する変異の連番</param>
     /// <returns>検査の完了</returns>
     [Test]
-    public async Task A_disabled_static_key_passes_the_error_to_the_mutant_inside_it()
+    [Arguments("1", "1")]
+    [Arguments("1 + 2", "1")]
+    [Arguments("Pick(1 + 2)", "0")]
+    [Arguments("int", "0,1,2")]
+    [Arguments("value;", "")]
+    public async Task An_error_names_the_innermost_mutant_or_every_mutant_of_its_member(string at, string expected)
     {
-        var parsed = CSharpSyntaxTree.ParseText("""
+        const string source = """
             public static class Subject
             {
-                private static readonly int Field = Pick(1 + 2);
+                private static readonly int Field = Pick(1 + 2) - 3;
                 private static int Pick(int value) => value;
             }
-            """);
+            """;
+        var parsed = CSharpSyntaxTree.ParseText(source);
         var root = await parsed.GetRootAsync();
-        var call = root.DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
-        var binary = call.DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
-        var annotated = root.ReplaceNodes(
-            new SyntaxNode[] { call, binary },
-            (original, rewritten) => original == call
-                ? rewritten.WithAdditionalAnnotations(new SyntaxAnnotation(StaticContextRewriter.AnnotationKind, "0"))
-                : rewritten.WithAdditionalAnnotations(new SyntaxAnnotation(SchemataRewriter.AnnotationKind, "7"))
-        );
-        var tree = parsed.WithRootAndOptions(annotated, parsed.Options);
-        var target = (await tree.GetRootAsync()).DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
+        SyntaxNode[] mutated = [
+            root.DescendantNodes().OfType<InvocationExpressionSyntax>().Single(),
+            root.DescendantNodes().OfType<BinaryExpressionSyntax>().Single(binary => binary.IsKind(SyntaxKind.AddExpression)),
+            root.DescendantNodes().OfType<LiteralExpressionSyntax>().Last(),
+        ];
+        var tree = parsed.WithRootAndOptions(
+            root.ReplaceNodes(mutated, (original, rewritten) => rewritten.WithAdditionalAnnotations(
+                new SyntaxAnnotation(SchemataRewriter.AnnotationKind, Array.IndexOf(mutated, original).ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+            parsed.Options);
         var error = Diagnostic.Create(
-            new DiagnosticDescriptor("CS0411", "inference", "inference", "Compiler", DiagnosticSeverity.Error, true),
-            Location.Create(tree, target.Span)
-        );
+            new DiagnosticDescriptor("CS0029", "conversion", "conversion", "Compiler", DiagnosticSeverity.Error, true),
+            Location.Create(tree, new Microsoft.CodeAnalysis.Text.TextSpan(source.IndexOf(at, StringComparison.Ordinal), at.Length)));
 
-        var first = RollbackAnalysis.FindCulprits([error], new HashSet<string>());
-        var second = RollbackAnalysis.FindCulprits([error], new HashSet<string>(first.StaticKeys));
+        await Assert.That(string.Join(',', RollbackAnalysis.FindCulprits([error]).Order())).IsEqualTo(expected);
+    }
 
-        await Assert.That(first.StaticKeys.ToArray()).IsEquivalentTo(["0"]);
-        await Assert.That(first.MutantIds.Count).IsEqualTo(0);
-        await Assert.That(second.StaticKeys.Count).IsEqualTo(0);
-        await Assert.That(second.MutantIds.ToArray()).IsEquivalentTo([7]);
+    /// <summary>ソースの無い診断は、どの変異にも帰さないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task An_error_without_a_source_names_nothing()
+    {
+        var error = Diagnostic.Create(
+            new DiagnosticDescriptor("CS5001", "entry", "entry", "Compiler", DiagnosticSeverity.Error, true), Location.None);
+
+        await Assert.That(RollbackAnalysis.FindCulprits([error])).IsEmpty();
     }
 }

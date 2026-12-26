@@ -1,143 +1,108 @@
-using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>static 初期化の実行区間を切替クラスへ通知する計装の織り込み</summary>
-public sealed class StaticContextRewriter : CSharpSyntaxRewriter
+/// <remarks>
+/// 一つでも計装から漏れた初期化は、変異への到達を、たまたま最初に型へ触れたテストだけの到達として記録し、残りのテストを走らせずに生存と判定させる。
+/// 包み方は宣言の構文だけで決め、包めないものを黙って外す分岐を持たない。包んだ結果がコンパイルできなければ、対象の変異は全て単体のソースで判定される
+/// </remarks>
+public static class StaticContextRewriter
 {
-    /// <summary>計装箇所を読込時から書換後まで辿るための注釈種別</summary>
-    public const string AnnotationKind = "mutation.static";
+    private static readonly TypeSyntax Address = ParseTypeName("global::System.IntPtr");
 
-    /// <summary>目印の鍵から、その static 初期化を持つ型の完全修飾名への対応</summary>
-    private readonly IReadOnlyDictionary<string, string> initializerTypes;
+    private static readonly ExpressionSyntax SwitchClass = ParseExpression($"global::{MutantSwitchSource.Namespace}.{MutantSwitchSource.ClassName}");
 
-    /// <summary>rollback で計装を外した目印の鍵の集合</summary>
-    private readonly IReadOnlySet<string> disabled;
-
-    private StaticContextRewriter(IReadOnlyDictionary<string, string> initializerTypes, IReadOnlySet<string> disabled)
+    /// <summary>static 初期化で実行される本体と初期化子を包む計装の追加</summary>
+    /// <param name="root">変異を織り込んだ後の構文木の根。変異させない文書では元の根</param>
+    /// <returns>計装を足した根。対象がなければ元のまま</returns>
+    public static SyntaxNode Rewrite(SyntaxNode root)
     {
-        this.initializerTypes = initializerTypes;
-        this.disabled = disabled;
+        var members = root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax)
+            .Where(RunsDuringInitialization)
+            .ToArray();
+        return members.Length == 0 ? root : root.ReplaceNodes(members, (_, member) => Tracked(member));
     }
 
-    /// <summary>static 初期化に当たる node への読込時の目印付け</summary>
-    /// <param name="root">解析直後の構文木の根</param>
-    /// <returns>目印付きの根。対象がなければ元のまま</returns>
-    public static SyntaxNode Annotate(SyntaxNode root)
-    {
-        var targets = root.DescendantNodes().Where(IsStaticInitialization).ToList();
-        if (targets.Count == 0)
-        {
-            return root;
-        }
-
-        var next = 0;
-        return root.ReplaceNodes(
-            targets,
-            (_, rewritten) =>
-                rewritten.WithAdditionalAnnotations(
-                    new SyntaxAnnotation(AnnotationKind, (next++).ToString(CultureInfo.InvariantCulture))
-                )
-        );
-    }
-
-    /// <summary>目印付き node の鍵</summary>
-    /// <param name="node">読込時に目印を付けた node</param>
-    /// <returns>鍵。目印がなければ不在</returns>
-    public static string? KeyOf(SyntaxNode node) => node.GetAnnotations(AnnotationKind).FirstOrDefault()?.Data;
-
-    /// <summary>schemata 済みの構文木への static 追跡の計装の追加</summary>
-    /// <param name="root">schemata を織り込んだ構文木の根</param>
-    /// <param name="initializerTypes">初期化子の鍵から包むときの型名への対応</param>
-    /// <param name="disabled">rollback で無効化された計装の鍵の集合</param>
-    /// <returns>計装を足した構文木の根</returns>
-    public static SyntaxNode Rewrite(
-        SyntaxNode root,
-        IReadOnlyDictionary<string, string> initializerTypes,
-        IReadOnlySet<string> disabled
-    ) => new StaticContextRewriter(initializerTypes, disabled).Visit(root) ?? root;
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// 値の式を delegate に移さず、`CloseStatic&lt;T&gt;(OpenStatic(), 値)` の第二引数として static 初期化の中で評価する。
-    /// 引数は左から評価されるので、値の評価の間だけ初期化文脈に入り、初期化中の reflection が見る呼び出し元も元の初期化のまま。
-    /// 値の評価が例外で終われば文脈を出ないので、以後のその thread の hit は static とみなす
-    /// </remarks>
-    public override SyntaxNode? VisitEqualsValueClause(EqualsValueClauseSyntax node)
-    {
-        var visited = (EqualsValueClauseSyntax)base.VisitEqualsValueClause(node)!;
-        var key = KeyOf(node);
-        if (key is null || disabled.Contains(key) || !initializerTypes.TryGetValue(key, out var typeName))
-        {
-            return visited;
-        }
-
-        var close = (InvocationExpressionSyntax)SyntaxFactory.ParseExpression(
-            $"global::{MutantSwitchSource.CloseStaticInvocation}<{typeName}>(global::{MutantSwitchSource.OpenStaticInvocation}(), default!)"
-        );
-        var arguments = close.ArgumentList.Arguments;
-        var wrapped = close.WithArgumentList(close.ArgumentList.WithArguments(arguments.Replace(arguments[1], SyntaxFactory.Argument(visited.Value.WithoutTrivia()))));
-        return visited.WithValue(wrapped.WithTriviaFrom(visited.Value));
-    }
-
-    /// <inheritdoc />
-    public override SyntaxNode? VisitConstructorDeclaration(ConstructorDeclarationSyntax node)
-    {
-        var visited = (ConstructorDeclarationSyntax)base.VisitConstructorDeclaration(node)!;
-        var key = KeyOf(node);
-        if (key is null || disabled.Contains(key)) return visited;
-        var body = InitializerBody(visited.Body, visited.ExpressionBody);
-        return body is null ? visited : visited.WithExpressionBody(null).WithSemicolonToken(default).WithBody(WrapBody(body));
-    }
-
-    /// <inheritdoc />
-    public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
-    {
-        var visited = (MethodDeclarationSyntax)base.VisitMethodDeclaration(node)!;
-        var key = KeyOf(node);
-        if (key is null || disabled.Contains(key)) return visited;
-        var arrow = visited.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword } ? visited.ExpressionBody : null;
-        var body = InitializerBody(visited.Body, arrow);
-        return body is null ? visited : visited.WithExpressionBody(null).WithSemicolonToken(default).WithBody(WrapBody(body));
-    }
-
-    private static BlockSyntax? InitializerBody(BlockSyntax? body, ArrowExpressionClauseSyntax? arrow) =>
-        body ?? (arrow?.Expression switch
-        {
-            ThrowExpressionSyntax thrown => SyntaxFactory.Block(SyntaxFactory.ThrowStatement(thrown.Expression)),
-            { } expression => SyntaxFactory.Block(SyntaxFactory.ExpressionStatement(expression)),
-            null => null,
-        });
-
-    /// <summary>static 初期化の構文かの判定</summary>
-    private static bool IsStaticInitialization(SyntaxNode node) =>
+    /// <summary>static 初期化の間に実行するコードを持つ member かの判定</summary>
+    private static bool RunsDuringInitialization(SyntaxNode node) =>
         node switch
         {
-            ConstructorDeclarationSyntax ctor => ctor.Modifiers.Any(SyntaxKind.StaticKeyword),
-            MethodDeclarationSyntax method => method
-                .AttributeLists.SelectMany(l => l.Attributes)
-                .Any(a => a.Name.ToString().Contains("ModuleInitializer", StringComparison.Ordinal)),
-            EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: FieldDeclarationSyntax field } } =>
-                field.Modifiers.Any(SyntaxKind.StaticKeyword) && !field.Modifiers.Any(SyntaxKind.ConstKeyword),
-            EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax property } => property.Modifiers.Any(
-                SyntaxKind.StaticKeyword
-            ),
+            ConstructorDeclarationSyntax constructor => constructor.Modifiers.Any(SyntaxKind.StaticKeyword) && HasBody(constructor),
+            MethodDeclarationSyntax method => IsModuleInitializer(method) && HasBody(method),
+            BaseFieldDeclarationSyntax field => field.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && field.Declaration.Variables.Any(variable => Computes(variable.Initializer, field.Declaration.Type)),
+            PropertyDeclarationSyntax property => property.Modifiers.Any(SyntaxKind.StaticKeyword) && Computes(property.Initializer, property.Type),
             _ => false,
         };
 
+    private static bool HasBody(BaseMethodDeclarationSyntax method) => method.Body is not null || method.ExpressionBody is not null;
+
+    private static bool IsModuleInitializer(MethodDeclarationSyntax method) =>
+        method.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword }
+        && method.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => attribute.Name.GetLastToken().ValueText is "ModuleInitializer" or "ModuleInitializerAttribute");
+
+    /// <summary>評価にコードの実行を伴いうる初期化子か。組み込みの型の定数は変異に届かず、包めば元に無い型初期化子を生むだけになる</summary>
+    /// <remarks>ほかの型では、定数からの変換が利用者の定めた演算子のことがある</remarks>
+    private static bool Computes(EqualsValueClauseSyntax? initializer, TypeSyntax declared) =>
+        initializer is not null
+        && !(initializer.Value is LiteralExpressionSyntax && NotNull(declared) is PredefinedTypeSyntax);
+
+    private static TypeSyntax NotNull(TypeSyntax type) => type is NullableTypeSyntax nullable ? nullable.ElementType : type;
+
+    private static SyntaxNode Tracked(SyntaxNode member) =>
+        member switch
+        {
+            BaseMethodDeclarationSyntax method => method.WithExpressionBody(null).WithSemicolonToken(default).WithBody(Guarded(method)),
+            PropertyDeclarationSyntax property => property.WithInitializer(Enclosed(property.Initializer!, property.Type)),
+            BaseFieldDeclarationSyntax field => field.WithDeclaration(field.Declaration.ReplaceNodes(
+                field.Declaration.Variables.Select(variable => variable.Initializer).OfType<EqualsValueClauseSyntax>()
+                    .Where(initializer => Computes(initializer, field.Declaration.Type)),
+                (_, initializer) => Enclosed(initializer, field.Declaration.Type))),
+            _ => member,
+        };
+
     /// <summary>本体の EnterStatic / ExitStatic での包み込み</summary>
-    private static BlockSyntax WrapBody(BlockSyntax body)
+    private static BlockSyntax Guarded(BaseMethodDeclarationSyntax method)
     {
-        var enter = SyntaxFactory.ParseStatement($"global::{MutantSwitchSource.EnterStaticInvocation}();");
-        var exit = SyntaxFactory.ParseStatement($"global::{MutantSwitchSource.ExitStaticInvocation}();");
-        var guarded = SyntaxFactory.TryStatement(
-            SyntaxFactory.Block(body.Statements),
-            default,
-            SyntaxFactory.FinallyClause(SyntaxFactory.Block(exit))
-        );
-        return SyntaxFactory.Block(enter, guarded);
+        var body = method.Body ?? Block(method.ExpressionBody!.Expression is ThrowExpressionSyntax thrown
+            ? ThrowStatement(thrown.Expression)
+            : ExpressionStatement(method.ExpressionBody.Expression));
+        return Block(
+            ParseStatement($"global::{MutantSwitchSource.EnterStaticInvocation}();"),
+            TryStatement(Block(body.Statements), default, FinallyClause(Block(ParseStatement($"global::{MutantSwitchSource.ExitStaticInvocation}();")))));
     }
+
+    /// <summary>値を static 初期化の中で評価したまま、評価の間だけ初期化文脈に入る初期化子</summary>
+    /// <param name="initializer">宣言の初期化子</param>
+    /// <param name="declared">宣言に書かれた型。値を包む前と同じ変換を値へ掛ける</param>
+    /// <returns>値を `CloseStatic&lt;T&gt;(OpenStatic(), 値)` の第二引数へ移した初期化子</returns>
+    /// <remarks>
+    /// 引数は左から評価されるので、値の評価の間だけ初期化文脈に入る。値を delegate に移さないので、初期化中の reflection が見る呼び出し元も元の初期化のままになる。
+    /// 値の評価が例外で終われば文脈を出ないので、以後のその thread の hit は static とみなす
+    /// </remarks>
+    private static EqualsValueClauseSyntax Enclosed(EqualsValueClauseSyntax initializer, TypeSyntax declared)
+    {
+        var type = declared.WithoutTrivia();
+        var value = initializer.Value is InitializerExpressionSyntax elements ? ArrayOf(type, elements) : initializer.Value.WithoutTrivia();
+        ExpressionSyntax tracked = type is PointerTypeSyntax or FunctionPointerTypeSyntax
+            ? CastExpression(type, Evaluated(Address, CastExpression(Address, CastExpression(type, ParenthesizedExpression(value)))))
+            : Evaluated(type, value);
+        return initializer.WithValue(tracked.WithTriviaFrom(initializer.Value));
+    }
+
+    private static InvocationExpressionSyntax Evaluated(TypeSyntax type, ExpressionSyntax value) =>
+        InvocationExpression(
+            MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, SwitchClass,
+                GenericName(MutantSwitchSource.CloseStaticMethod).AddTypeArgumentListArguments(type)),
+            ArgumentList(SeparatedList([Argument(ParseExpression($"global::{MutantSwitchSource.OpenStaticInvocation}()")), Argument(value)])));
+
+    /// <summary>宣言でしか書けない `{ … }` の配列初期化子と同じ配列を作る式。型名に配列の次元が現れない別名では collection expression にする</summary>
+    private static ExpressionSyntax ArrayOf(TypeSyntax type, InitializerExpressionSyntax elements) =>
+        NotNull(type) is ArrayTypeSyntax array
+            ? ArrayCreationExpression(Token(SyntaxKind.NewKeyword).WithTrailingTrivia(Space), array, elements)
+            : CollectionExpression(SeparatedList<CollectionElementSyntax>(elements.Expressions.Select(ExpressionElement)));
 }

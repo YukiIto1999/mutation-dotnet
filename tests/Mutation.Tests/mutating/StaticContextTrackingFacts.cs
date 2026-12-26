@@ -1,6 +1,6 @@
 using Mutation.Infrastructure.Roslyn;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using TUnit.Core;
 
@@ -9,36 +9,64 @@ namespace Mutation.Tests;
 /// <summary>static 初期化の実行時追跡の計装の検査</summary>
 public sealed class StaticContextTrackingFacts
 {
-    /// <summary>static field 初期化子と static constructor への目印付け</summary>
+    /// <summary>
+    /// 宣言の形と型の書き方によらず、static 初期化の中の到達を static の被覆として記録し、初期化の後の到達と分けること。
+    /// 漏れた形は、最初に型へ触れたテストだけの到達として記録される
+    /// </summary>
+    /// <param name="declaration">Field を初期化する宣言</param>
+    /// <returns>検査の完了</returns>
     [Test]
-    public async Task Static_initializers_and_constructors_are_annotated_on_load()
+    [Arguments("static readonly int Field = Read(1);")]
+    [Arguments("static readonly int First = 1, Field = Read(1);")]
+    [Arguments("static int Field { get; } = Read(1);")]
+    [Arguments("static readonly int[] Field = { Read(1), 2 };")]
+    [Arguments("static readonly int[]? Field = { Read(1) };")]
+    [Arguments("static readonly int[,] Field = { { Read(1) }, { 2 } };")]
+    [Arguments("static readonly int[][] Field = { new[] { Read(1) }, new int[2] };")]
+    [Arguments("static readonly Numbers Field = { Read(1), 2 };")]
+    [Arguments("static readonly System.Collections.Generic.List<int> Field = new() { Read(1) };")]
+    [Arguments("static readonly System.Collections.Immutable.ImmutableArray<int> Field = [Read(1)];")]
+    [Arguments("static readonly (int First, string? Second) Field = (Read(1), null);")]
+    [Arguments("static readonly long? Field = Read(1);")]
+    [Arguments("static readonly dynamic Field = Read(1);")]
+    [Arguments("static readonly int Field = (int)((dynamic)Read(1)).CompareTo(1);")]
+    [Arguments("static readonly int Field = Sum(stackalloc int[] { Read(1), 2 });")]
+    [Arguments("static readonly Wrapped Field = 1;")]
+    [Arguments("static readonly runtime::System.Version Field = new(Read(1), 0);")]
+    [Arguments("static readonly System.Func<int, int> Field = Read(1) == 1 ? Read : throw new System.InvalidOperationException();")]
+    [Arguments("static event System.Func<int, int> Field = Bind(Read(1));")]
+    [Arguments("static unsafe int* Field = (int*)Read(1);")]
+    [Arguments("static unsafe void* Field = Read(1) == 0 ? (void*)1 : null;")]
+    [Arguments("static unsafe delegate*<int, int> Field = Read(1) == 1 ? &Read : null;")]
+    [Arguments("static readonly unsafe int*[] Field = { (int*)Read(1) };")]
+    [Arguments("static readonly int Field; static Sample() { Field = Read(1); }")]
+    [Arguments("static readonly int Field; static Sample() => Field = Read(1);")]
+    [Arguments("static readonly int Field; static Sample() => throw new System.InvalidOperationException(Read(1).ToString());")]
+    public async Task Every_form_of_static_initialization_is_tracked(string declaration)
     {
-        var (tree, _) = Snippet.Parse("class C { static int A = 1; int b = 2; static C() { } const int K = 3; }");
-        var annotated = StaticContextRewriter.Annotate(await tree.GetRootAsync());
-        var keys = annotated.GetAnnotatedNodes(StaticContextRewriter.AnnotationKind).ToArray();
-        await Assert.That(keys.Length).IsEqualTo(2);
-        await Assert.That(keys.OfType<EqualsValueClauseSyntax>().Count()).IsEqualTo(1);
-        await Assert.That(keys.OfType<ConstructorDeclarationSyntax>().Count()).IsEqualTo(1);
-    }
-
-    /// <summary>包める初期化子だけへの型名の割り当て</summary>
-    [Test]
-    public async Task Only_wrappable_initializers_get_a_type()
-    {
-        var source = """
-            class C
+        var observed = Observe($$"""
+            extern alias runtime;
+            using Numbers = int[];
+            using static Reader;
+            #nullable enable
+            public static class Reader
             {
-                static int A = Compute();
-                static int[] B = { 1, 2 };
-                static string? N = null;
-                static System.Collections.Generic.List<int> L = new();
-                static int Compute() => 1;
+                public static int Read(int seed) => MutationInjected.MutantSwitch.IsActive(0) ? 0 : seed;
             }
-            """;
-        var (tree, model) = Snippet.ParseAnnotated(source);
-        var index = StaticInitializerIndex.Build(await tree.GetRootAsync(), model);
-        var types = index.Values.Order().ToArray();
-        await Assert.That(types.SequenceEqual(["global::System.Collections.Generic.List<int>", "int"])).IsTrue();
+            public readonly struct Wrapped
+            {
+                public static implicit operator Wrapped(int seed) { Read(seed); return default; }
+            }
+            public class Sample
+            {
+                public {{declaration}}
+                private static int Sum(System.ReadOnlySpan<int> values) => values.Length;
+                private static System.Func<int, int> Bind(int seed) => _ => seed;
+            }
+            """);
+
+        await Assert.That(observed.During).IsEqualTo((0, 1));
+        await Assert.That(observed.After).IsEqualTo((1, 0));
     }
 
     /// <summary>static 初期化中の probe は static hit にだけ記録され、通常の hit から分かれること</summary>
@@ -95,35 +123,6 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(staticHits).IsNotEmpty();
     }
 
-    /// <summary>同じ関数を初期化中と通常の呼び出しで通ったときの被覆を区別すること</summary>
-    [Test]
-    public async Task Expression_bodied_constructor_records_the_same_site_as_both_static_and_regular()
-    {
-        const string source = """
-            public static class Sample
-            {
-                static Sample() => Saved = Read();
-                public static readonly bool Saved;
-                public static bool Read() => MutationInjected.MutantSwitch.IsActive(0);
-            }
-            """;
-        var (tree, model) = Snippet.ParseAnnotated(source);
-        var root = await tree.GetRootAsync();
-        var rewritten = StaticContextRewriter.Rewrite(root, StaticInitializerIndex.Build(root, model), new HashSet<string>());
-        var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1, "Sample")));
-        var (direct, duringInitialization) = Snippet.Inspect(compilation, assembly =>
-        {
-            var control = assembly.GetType("MutationInjected.MutantSwitch")!;
-            control.GetMethod("StartCoverage")!.Invoke(null, []);
-            assembly.GetType("Sample")!.GetMethod("Read")!.Invoke(null, []);
-            return ((int[])control.GetMethod("DrainHits")!.Invoke(null, [])!,
-                    (int[])control.GetMethod("DrainStaticHits")!.Invoke(null, [])!);
-        });
-        await Assert.That(direct).IsEquivalentTo([0]);
-        await Assert.That(duringInitialization).IsEquivalentTo([0]);
-    }
-
     /// <summary>module initializer の中で通る変異を、本体の形によらず static の被覆として記録し、終わった後の呼び出しと分けること</summary>
     /// <param name="body">module initializer の本体</param>
     /// <returns>検査の完了</returns>
@@ -154,5 +153,49 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(during.Item2).IsNotEmpty();
         await Assert.That(after.Item1).IsNotEmpty();
         await Assert.That(after.Item2).IsEmpty();
+    }
+
+    /// <summary>実行を伴わない定数の初期化子には、元に無い型初期化子を足さないこと</summary>
+    /// <param name="declaration">定数で初期化する宣言</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("static int Field = 1;")]
+    [Arguments("static string? Field = null;")]
+    [Arguments("static bool Field { get; } = true;")]
+    [Arguments("const int Field = 1 + 2;")]
+    [Arguments("int Field = int.Parse(\"1\");")]
+    public async Task Constant_and_instance_initializers_are_left_alone(string declaration)
+    {
+        var root = await CSharpSyntaxTree.ParseText($"class Sample {{ {declaration} }}").GetRootAsync();
+
+        await Assert.That(ReferenceEquals(StaticContextRewriter.Rewrite(root), root)).IsTrue();
+    }
+
+    /// <summary>計装した Sample の初期化の間と、その後の Reader.Read の呼び出しの、通常と static の到達の数</summary>
+    private static ((int Regular, int Static) During, (int Regular, int Static) After) Observe(string source)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source);
+        var compilation = CSharpCompilation.Create($"Tracked{Guid.NewGuid():N}",
+            [tree.WithRootAndOptions(StaticContextRewriter.Rewrite(tree.GetRoot()), tree.Options), CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(1, "Sample"))],
+            Snippet.References.Select(reference => reference.WithAliases(["global", "runtime"])),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+        return Snippet.Inspect(compilation, assembly =>
+        {
+            var control = assembly.GetType("MutationInjected.MutantSwitch")!;
+            (int, int) Drained() => (((int[])control.GetMethod("DrainHits")!.Invoke(null, [])!).Length, ((int[])control.GetMethod("DrainStaticHits")!.Invoke(null, [])!).Length);
+            control.GetMethod("StartCoverage")!.Invoke(null, []);
+            try
+            {
+                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(assembly.GetType("Sample")!.TypeHandle);
+            }
+            catch (TypeInitializationException)
+            {
+                // 初期化が例外で終わる形も、到達の記録だけを見る
+            }
+
+            var during = Drained();
+            assembly.GetType("Reader")!.GetMethod("Read")!.Invoke(null, [1]);
+            return (during, Drained());
+        });
     }
 }
