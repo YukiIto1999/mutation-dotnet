@@ -1,8 +1,6 @@
 using Mutation.Domain;
 using Mutation.Infrastructure.Roslyn.Operators;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 
 namespace Mutation.Infrastructure.Roslyn;
 
@@ -79,7 +77,7 @@ public static class CandidateCollector
     /// <summary>範囲内の候補を高速経路か単体ソース経路のどちらか一方に割り当てる</summary>
     private static void Select(MutationCandidate candidate, SemanticModel model, MutationPolicy policy, List<MutationCandidate> fast, List<MutationCandidate>? sourceOnly)
     {
-        if ((policy.ChangedLinesOnly && !IncludesChangedLine(candidate, policy, model.SyntaxTree.FilePath)) || InsideIgnoredCall(candidate, policy))
+        if ((policy.ChangedLinesOnly && !IncludesChangedLine(candidate, policy, model.SyntaxTree.FilePath)) || IgnoredCalls.Contain(candidate.ReportTarget, policy))
         {
             return;
         }
@@ -104,34 +102,6 @@ public static class CandidateCollector
         var span = candidate.ReportTarget.GetLocation().GetLineSpan();
         return policy.IncludesSpan(filePath, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1);
     }
-
-    /// <summary>無視指定の呼び出しの引数の中かの判定</summary>
-    private static bool InsideIgnoredCall(MutationCandidate candidate, MutationPolicy policy)
-    {
-        if (!policy.HasIgnoredMethods)
-        {
-            return false;
-        }
-
-        var start = candidate.ReportTarget is ExpressionStatementSyntax statement ? statement.Expression : candidate.ReportTarget;
-        return start
-            .AncestorsAndSelf()
-            .OfType<InvocationExpressionSyntax>()
-            .Any(invocation => policy.IgnoresMethod(CalleeName(invocation)))
-            || (start is AwaitExpressionSyntax { Expression: InvocationExpressionSyntax awaited }
-                && policy.IgnoresMethod(CalleeName(awaited)));
-    }
-
-    /// <summary>呼び出し先の単純名の取り出し</summary>
-    private static string CalleeName(InvocationExpressionSyntax invocation) =>
-        invocation.Expression switch
-        {
-            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
-            MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
-            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
-            GenericNameSyntax generic => generic.Identifier.ValueText,
-            _ => "",
-        };
 
     /// <summary>文脈の禁則と意味検査を通る候補かの判定</summary>
     private static bool IsAdmissible(MutationCandidate candidate, SemanticModel model) =>

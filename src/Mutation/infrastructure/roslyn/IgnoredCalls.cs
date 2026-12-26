@@ -1,0 +1,55 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Domain;
+
+namespace Mutation.Infrastructure.Roslyn;
+
+/// <summary>変異させない method の呼び出しに属する候補の判定</summary>
+/// <remarks>属するのは呼び出しそのものと引数。受信側は別の処理なので属さない</remarks>
+internal static class IgnoredCalls
+{
+    /// <summary>報告範囲が、無視指定の method の呼び出しか、その引数の中かの判定</summary>
+    /// <param name="reported">候補の報告範囲</param>
+    /// <param name="policy">無視する method 名を持つ選別方針</param>
+    /// <returns>属するなら真</returns>
+    public static bool Contain(SyntaxNode reported, MutationPolicy policy) =>
+        policy.HasIgnoredMethods && (IsCall(reported, policy) || IsArgument(reported, policy));
+
+    /// <summary>無視指定の呼び出しの引数の中かの判定</summary>
+    private static bool IsArgument(SyntaxNode reported, MutationPolicy policy) =>
+        reported
+            .AncestorsAndSelf()
+            .OfType<ArgumentListSyntax>()
+            .Any(list => list.Parent is InvocationExpressionSyntax call && policy.IgnoresMethod(CalleeName(call)));
+
+    /// <summary>無視指定の呼び出しそのものかの判定</summary>
+    /// <remarks><c>await</c> する連なりの末尾は、先の呼び出しが始めた処理の待ち方だけを変えることが多い。連なりの全ての呼び出しが無視指定のときだけ属するとみなす</remarks>
+    private static bool IsCall(SyntaxNode node, MutationPolicy policy) =>
+        node switch
+        {
+            ExpressionStatementSyntax statement => IsCall(statement.Expression, policy),
+            ParenthesizedExpressionSyntax wrapped => IsCall(wrapped.Expression, policy),
+            ConditionalAccessExpressionSyntax access => IsCall(access.WhenNotNull, policy),
+            AwaitExpressionSyntax awaited => Chain(awaited.Expression) is { Length: > 0 } calls
+                && calls.All(call => policy.IgnoresMethod(CalleeName(call))),
+            InvocationExpressionSyntax call => policy.IgnoresMethod(CalleeName(call)),
+            SimpleNameSyntax { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } access } name when access.Name == name =>
+                IsCall(call, policy),
+            SimpleNameSyntax { Parent: MemberBindingExpressionSyntax { Parent: InvocationExpressionSyntax call } } => IsCall(call, policy),
+            _ => false,
+        };
+
+    /// <summary>引数の中を除く、式が行う呼び出しの列挙</summary>
+    private static InvocationExpressionSyntax[] Chain(ExpressionSyntax expression) =>
+        [.. expression.DescendantNodesAndSelf(node => node is not ArgumentListSyntax).OfType<InvocationExpressionSyntax>()];
+
+    /// <summary>呼び出し先の単純名</summary>
+    private static string CalleeName(InvocationExpressionSyntax invocation) =>
+        invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+            MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
+            SimpleNameSyntax name => name.Identifier.ValueText,
+            _ => "",
+        };
+}
