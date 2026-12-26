@@ -186,7 +186,7 @@ jq -e --arg target "$target" --arg key "$const_key" --slurpfile report "$report"
   [.files[][]] as $saved |
   [.tests[].id] as $ids |
   [$report[0].files[].mutants[]] as $reported |
-  .compilationFingerprint == null and .closureIdentity == null and
+  (.compilationFingerprint | type) == "string" and (.closureIdentity | type) == "string" and
   ($ids | sort) == ([$report[0].testFiles[$target].tests[].id] | sort) and
   ($saved | map({referenceKey, status}) | sort_by(.referenceKey, .status)) ==
     ($reported | map({referenceKey, status}) | sort_by(.referenceKey, .status)) and
