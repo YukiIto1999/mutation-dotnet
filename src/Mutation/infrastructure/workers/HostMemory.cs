@@ -20,15 +20,18 @@ public static class HostMemory
     /// <summary>process と、その全ての子孫の常駐メモリの合計</summary>
     /// <param name="processId">根の process の id</param>
     /// <returns>常駐メモリの byte 数。根の process を読めなければ不在</returns>
-    public static long? TreeResidentBytes(int processId)
+    public static long? TreeResidentBytes(int processId) => TreeResidentBytes(processId, "/proc");
+
+    /// <summary>指定した procfs の木で、複数の thread に現れた子を一度だけ数えた常駐メモリ</summary>
+    internal static long? TreeResidentBytes(int processId, string proc)
     {
-        if (ResidentBytes(processId) is not { } total)
+        if (ResidentBytes(processId, proc) is not { } total)
         {
             return null;
         }
 
         var visited = new HashSet<int> { processId };
-        var pending = new Queue<int>(Children(processId));
+        var pending = new Queue<int>(Children(processId, proc));
         while (pending.TryDequeue(out var child))
         {
             if (!visited.Add(child))
@@ -36,8 +39,8 @@ public static class HostMemory
                 continue;
             }
 
-            total += ResidentBytes(child) ?? 0;
-            foreach (var grandchild in Children(child))
+            total += ResidentBytes(child, proc) ?? 0;
+            foreach (var grandchild in Children(child, proc))
             {
                 pending.Enqueue(grandchild);
             }
@@ -115,31 +118,36 @@ public static class HostMemory
         );
 
     /// <summary>process 一つの常駐メモリ。読めなければ不在</summary>
-    private static long? ResidentBytes(int processId) =>
-        Read($"/proc/{processId}/statm")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var resident, ..]
+    private static long? ResidentBytes(int processId, string proc) =>
+        Read($"{proc}/{processId}/statm")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var resident, ..]
         && TryLong(resident, out var pages)
             ? pages * Environment.SystemPageSize
             : null;
 
     /// <summary>process の全 thread の直接の子 process の id</summary>
-    private static int[] Children(int processId)
+    private static IEnumerable<int> Children(int processId, string proc)
     {
         string[] tasks;
         try
         {
-            tasks = Directory.GetDirectories($"/proc/{processId}/task");
+            tasks = Directory.GetDirectories($"{proc}/{processId}/task");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return [];
+            yield break;
         }
 
-        return tasks
-            .Select(task => Read(Path.Join(task, "children")))
-            .SelectMany(text => (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .Select(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var child) ? child : -1)
-            .Where(child => child > 0)
-            .ToArray();
+        foreach (var task in tasks)
+        {
+            if (Read(Path.Join(task, "children")) is not { } children) continue;
+            foreach (var id in children.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var child) && child > 0)
+                {
+                    yield return child;
+                }
+            }
+        }
     }
 
     /// <summary>memory.stat の一項目</summary>

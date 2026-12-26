@@ -1,5 +1,6 @@
 using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Infrastructure.Workers;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -102,6 +103,23 @@ public sealed class TestingOrchestratorCrashFacts
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(CrashingTest));
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("1,-1,1");
+    }
+
+    /// <summary>一件の異常終了の再検査で対照も変異も成功すれば、検出にも生存にも数えず行を未観測とすること</summary>
+    [Test]
+    public async Task A_single_test_exit_that_does_not_repeat_remains_unjudged()
+    {
+        using var run = Crashing(new Dictionary<string, string[]>());
+        using var isolation = new IsolationRuns(run.Launch, Roster, true, run.Deadlines, 1, new MemoryAdmission());
+        var adjudication = new CrashAdjudication(isolation, Roster, detectionMatrix: true);
+        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(2)], BudgetMs));
+
+        var outcome = await adjudication.AdjudicateAsync(plan, CancellationToken.None);
+
+        var detail = outcome.Verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+        await Assert.That(detail).Contains("exit did not reproduce");
+        await Assert.That(outcome.Detection!.NotRun.Single()).IsEqualTo(new TestIndex(2));
+        await Assert.That(outcome.Detection.Failed).IsEmpty();
     }
 
     /// <summary>共有 worker だけが落ち、新規 process では落ちない変異は、新規 process の判定を採ること</summary>

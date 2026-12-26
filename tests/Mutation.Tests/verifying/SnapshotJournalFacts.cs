@@ -31,6 +31,25 @@ public sealed class SnapshotJournalFacts
         await Assert.That(inherited[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
     }
 
+    /// <summary>保存対象にない連番の追記を捨て、前後の判定は元の変異に帰属させて復元すること</summary>
+    [Test]
+    public async Task A_verdict_outside_the_snapshot_does_not_corrupt_the_journal()
+    {
+        using var fixture = new SnapshotFixture();
+        var snapshots = new Snapshots();
+        using (var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))))
+        {
+            journal.Append(new MutantId(0), new MutantVerdict.Survived());
+            journal.Append(new MutantId(3), new MutantVerdict.Killed("outside"));
+            journal.Append(new MutantId(1), new MutantVerdict.TimedOut());
+        }
+
+        var inherited = Inherit(fixture, snapshots);
+        await Assert.That(inherited[new MutantId(0)]).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(inherited[new MutantId(1)]).IsEqualTo(new MutantVerdict.TimedOut());
+        await Assert.That(await File.ReadAllTextAsync(fixture.JournalPath)).DoesNotContain("outside");
+    }
+
     /// <summary>変異で増えたテストによる検出が、追記からも保存からも、そのテストの表示名を保って戻ること</summary>
     /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
     /// <returns>検査の完了</returns>

@@ -45,6 +45,27 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         await Assert.That(Open(token).IsFailed(out _, out _)).IsTrue();
     }
 
+    /// <summary>完了を書けなければ失敗を伝え、最後に確定した入力で再開できること</summary>
+    [Test]
+    public async Task A_failed_finish_keeps_the_last_durable_checkpoint_resumable()
+    {
+        string token;
+        using (var running = Opened(null))
+        {
+            token = running.Token;
+            await Assert.That(running.AcceptInputs(["sha-a"])).IsNull();
+            Directory.CreateDirectory(Path.Combine(running.WorkDirectory, "state.json.tmp"));
+
+            var failure = running.Finish() as PipelineFailure.ContinuationUnavailable;
+
+            await Assert.That(failure?.Reason).Contains("再開記録を確定");
+        }
+
+        using var resumed = Opened(token);
+        await Assert.That(resumed.AcceptInputs(["sha-a"])).IsNull();
+        await Assert.That(resumed.AcceptInputs(["sha-b"])).IsTypeOf<PipelineFailure.ContinuationUnavailable>();
+    }
+
     /// <summary>判定か報告を変え得る引数が一つでも違えば再開できないこと</summary>
     /// <param name="changed">前の試行と変える引数</param>
     [Test]

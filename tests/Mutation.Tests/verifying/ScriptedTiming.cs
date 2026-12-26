@@ -65,6 +65,11 @@ internal sealed class ScriptedTiming(
             return (ScriptedWorkerRun.BatchBaselineKey, 1);
         }
 
+        if (received is { Request: "step" })
+        {
+            return ($"step:{received.MutantId}:{string.Join(',', received.TestIds)}", 1);
+        }
+
         if (received is not { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed)
         {
             return null;
@@ -76,7 +81,7 @@ internal sealed class ScriptedTiming(
     }
 
     /// <summary>台本の所要時間だけを加える単調時計</summary>
-    private sealed class LogicalClock : TimeProvider
+    internal sealed class LogicalClock : TimeProvider
     {
         private long timestamp;
 

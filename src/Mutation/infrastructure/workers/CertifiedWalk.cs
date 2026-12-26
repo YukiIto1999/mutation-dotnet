@@ -91,7 +91,7 @@ internal sealed class CertifiedWalk(
                 continue;
             }
 
-            if (await MutantsAsync(position, cancellation).ConfigureAwait(false))
+            if (await MutantsAsync(position, cancellation).ConfigureAwait(false) && !cancellation.IsCancellationRequested)
             {
                 await ConfirmAsync(position, cancellation).ConfigureAwait(false);
                 position++;
@@ -202,7 +202,7 @@ internal sealed class CertifiedWalk(
             var activated = await Active.ActivatedAsync(position, plan.MutantId, cancellation).ConfigureAwait(false);
             if (cancellation.IsCancellationRequested)
             {
-                return true;
+                break;
             }
 
             if (activated.IsFailed(out var lost, out var stepped))

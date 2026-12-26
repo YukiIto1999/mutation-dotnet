@@ -46,6 +46,7 @@ public sealed class BaselineWalkFacts
     [Test]
     [Arguments("A,B", "A;B")]
     [Arguments("A,B,D", "A;B,C")]
+    [Arguments("A,B,B", "A;B,C")]
     [Arguments("A,B,C", "A;;B,C")]
     [Arguments("A,B,C", "A,B")]
     [Arguments("A,B,C", "A,A;B")]
@@ -58,6 +59,28 @@ public sealed class BaselineWalkFacts
 
         await Assert.That(profile.Walk).IsNull();
         await Assert.That(profile.WalkAbsence).IsNotNullOrEmpty();
+    }
+
+    /// <summary>直列の対照の全件成功と共有範囲を確認できなければ、証明付き実行を使わず理由を残すこと</summary>
+    [Test]
+    [Arguments("wrong-response", "直列の対照に応答がない")]
+    [Arguments("failure", "成功")]
+    [Arguments("unknown-fixture", "fixture")]
+    public async Task A_serial_control_without_valid_evidence_cannot_certify_a_walk(string defect, string reason)
+    {
+        var serial = (WorkerResponse.SerialControlled)Serial("serial-control", AllTests, ValidUnits).Answer;
+        WorkerResponse answer = defect switch
+        {
+            "failure" => serial with { Tests = [Passed("A"), Passed("B") with { Passed = false, Status = WorkerContract.StatusFailed }, Passed("C")] },
+            "unknown-fixture" => serial with { SharedFixtureTests = ["D"] },
+            _ => new WorkerResponse.Done(),
+        };
+        using var run = new ScriptedWorkerRun([.. Baseline, ("serial-control", answer)]);
+
+        var profile = await ObserveAsync(run, walk: true);
+
+        await Assert.That(profile.Walk).IsNull();
+        await Assert.That(profile.WalkAbsence).Contains(reason);
     }
 
     /// <summary>所要時間の順で成功しなければ名簿の順でもう一度だけ採り、それも成功しなければ理由を残すこと</summary>

@@ -20,6 +20,30 @@ public sealed class HostMemoryTreeFacts
     /// <summary>32 MB の文字列を抱えたまま眠る孫の台本。末尾の : で sleep への置き換えを避け、抱えた文字列を残す</summary>
     private const string Grandchild = """x=$(head -c 32000000 /dev/zero | tr '\000' a); echo ready; sleep 60; :""";
 
+    /// <summary>別の thread にも現れる子を一度だけ数え、読めない子と消えた task は他の観測を失わせないこと</summary>
+    [Test]
+    public async Task An_incomplete_process_tree_counts_each_readable_process_once()
+    {
+        var proc = Directory.CreateTempSubdirectory();
+        try
+        {
+            var first = proc.CreateSubdirectory("1/task/1");
+            var second = proc.CreateSubdirectory("1/task/2");
+            await File.WriteAllTextAsync(Path.Join(proc.FullName, "1/statm"), "100 5 0");
+            await File.WriteAllTextAsync(Path.Join(first.FullName, "children"), "3 4 ");
+            await File.WriteAllTextAsync(Path.Join(second.FullName, "children"), "3 ");
+            await File.WriteAllTextAsync(Path.Join(proc.CreateSubdirectory("3").FullName, "statm"), "100 7 0");
+            using var locked = File.Create(Path.Join(proc.CreateSubdirectory("4").FullName, "statm"));
+
+            await Assert.That(HostMemory.TreeResidentBytes(1, proc.FullName)).IsEqualTo(12L * Environment.SystemPageSize);
+            await Assert.That(HostMemory.TreeResidentBytes(4, proc.FullName)).IsNull();
+        }
+        finally
+        {
+            proc.Delete(recursive: true);
+        }
+    }
+
     /// <summary>根の常駐メモリに、子の先の孫が抱えた常駐メモリまで足すこと</summary>
     /// <returns>process 木を起こして測る非同期検査</returns>
     [Test]

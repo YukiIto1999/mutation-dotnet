@@ -53,10 +53,18 @@ public static partial class BaselineExecution
     private static Result<WalkBasis, string> Basis(TestRoster roster, WorkerResponse.SerialControlled controlled)
     {
         var index = roster.Ids.Select((id, position) => (id, position)).ToDictionary(pair => pair.id, pair => new TestIndex(pair.position), StringComparer.Ordinal);
-        var byId = controlled.Tests.ToDictionary(test => test.Id, StringComparer.Ordinal);
-        if (byId.Count != index.Count || !index.Keys.All(byId.ContainsKey))
+        var byId = new Dictionary<string, WorkerTestResult>(StringComparer.Ordinal);
+        if (controlled.Tests.Count != index.Count || controlled.Tests.Any(test => !index.ContainsKey(test.Id) || !byId.TryAdd(test.Id, test)))
         {
             return Result.Failed($"直列の結果 {controlled.Tests.Count} 件が名簿 {index.Count} 件と一対一に対応しない");
+        }
+        if (controlled.Tests.Any(test => !test.Passed || test.Status != WorkerContract.StatusPassed))
+        {
+            return Result.Failed("直列の対照で全テストの成功を確認できない");
+        }
+        if (!controlled.SharedFixtureTests.All(index.ContainsKey))
+        {
+            return Result.Failed("fixture を共有するテストが名簿にない");
         }
 
         var covered = controlled.Units.SelectMany(unit => unit).ToArray();

@@ -11,33 +11,9 @@ public sealed partial class WorkerClient
     private static Process Spawn(WorkerLaunchPlan launch, string? mount, string requestHandle, string responseHandle,
         IReadOnlyDictionary<string, string>? environment)
     {
-        var host = launch.Host;
-        var start = new ProcessStartInfo(host.ExecutablePath)
-        {
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        };
-        var platform = launch.TestRunner == NativeRunner.TestingPlatformApplication;
-        if (mount is not null)
-        {
-            ConfigureMount(start, launch, mount);
-        }
-        var runtimeConfig = Path.ChangeExtension(launch.TestAssemblyPath, ".runtimeconfig.json");
-        if (platform || File.Exists(runtimeConfig))
-        {
-            Add(start, "exec", "--runtimeconfig", runtimeConfig);
-            if (mount is not null)
-            {
-                Add(start, "--depsfile", Path.ChangeExtension(launch.TestAssemblyPath, ".deps.json"));
-            }
-        }
-        start.ArgumentList.Add(host.DllPath);
-        if (mount is not null)
-        {
-            start.ArgumentList.Add("--test-deployment");
-        }
-        Add(start, "--request-handle", requestHandle, "--response-handle", responseHandle, "--results-directory", launch.ResultsDirectory);
+        var start = StartInfo(launch, mount, requestHandle, responseHandle, File.Exists);
         RuntimeFiles.Suppress(start);
-        if (host.PipeEnvironment is { } pipe)
+        if (launch.Host.PipeEnvironment is { } pipe)
         {
             start.Environment[pipe.Key] = pipe.Value;
         }
@@ -51,7 +27,39 @@ public sealed partial class WorkerClient
         return Process.Start(start) ?? throw new InvalidOperationException($"worker process が起動しなかった: {start.FileName}");
     }
 
-    private static void ConfigureMount(ProcessStartInfo start, WorkerLaunchPlan launch, string mount)
+    /// <summary>配備されている file と起動条件から決まる、worker の実行体と引数と標準入出力</summary>
+    internal static ProcessStartInfo StartInfo(WorkerLaunchPlan launch, string? mount, string requestHandle, string responseHandle,
+        Func<string, bool> exists)
+    {
+        var host = launch.Host;
+        var start = new ProcessStartInfo(host.ExecutablePath)
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        var platform = launch.TestRunner == NativeRunner.TestingPlatformApplication;
+        if (mount is not null)
+        {
+            ConfigureMount(start, launch, mount, exists);
+        }
+        var runtimeConfig = Path.ChangeExtension(launch.TestAssemblyPath, ".runtimeconfig.json");
+        if (platform || exists(runtimeConfig))
+        {
+            Add(start, "exec", "--runtimeconfig", runtimeConfig);
+            if (mount is not null)
+            {
+                Add(start, "--depsfile", Path.ChangeExtension(launch.TestAssemblyPath, ".deps.json"));
+            }
+        }
+        start.ArgumentList.Add(host.DllPath);
+        if (mount is not null)
+        {
+            start.ArgumentList.Add("--test-deployment");
+        }
+        Add(start, "--request-handle", requestHandle, "--response-handle", responseHandle, "--results-directory", launch.ResultsDirectory);
+        return start;
+    }
+
+    private static void ConfigureMount(ProcessStartInfo start, WorkerLaunchPlan launch, string mount, Func<string, bool> exists)
     {
         if (!Path.IsPathFullyQualified(mount))
         {
@@ -62,7 +70,7 @@ public sealed partial class WorkerClient
         var deployed = Path.GetDirectoryName(launch.TestAssemblyPath)!;
         var name = launch.TargetAssemblyName;
         Bind(start, launch.MutatedDirectory, deployed, name + ".dll");
-        if (File.Exists(Path.Combine(launch.MutatedDirectory, name + ".pdb")) && File.Exists(Path.Combine(deployed, name + ".pdb")))
+        if (exists(Path.Combine(launch.MutatedDirectory, name + ".pdb")) && exists(Path.Combine(deployed, name + ".pdb")))
         {
             Bind(start, launch.MutatedDirectory, deployed, name + ".pdb");
         }

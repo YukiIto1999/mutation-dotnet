@@ -327,7 +327,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>worker process の残存の判定</summary>
     /// <param name="pid">状態を確かめる process の id</param>
     /// <returns>実行中なら真</returns>
-    private static bool IsRunning(int pid)
+    internal static bool IsRunning(int pid)
     {
         try
         {

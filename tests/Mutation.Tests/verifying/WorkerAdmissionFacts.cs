@@ -129,6 +129,65 @@ public sealed class WorkerAdmissionFacts
         static MutantPlan Isolated(int mutantId) => new(new MutantId(mutantId), new MutantExecution.Isolated([new TestIndex(0)], 30_000));
     }
 
+    /// <summary>メモリを待つ間の取り消しでは検査せず、続く計画が起動できるよう同時実行の枠を返すこと</summary>
+    [Test]
+    public async Task Cancelled_memory_waits_leave_the_lane_available()
+    {
+        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1,
+            new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
+        var admission = new MemoryAdmission(() => 1000L, _ => null);
+        using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), false, run.Deadlines, 1, admission);
+        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
+        await Assert.That(admission.TryEnter()).IsTrue();
+        for (var i = 0; i < 2; i++)
+        {
+            using var stop = new CancellationTokenSource();
+            var waiting = isolations.RunAsync(plan, stop.Token);
+            await stop.CancelAsync();
+
+            await Assert.That((await waiting).Verdict).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        }
+
+        admission.Exit();
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var next = await isolations.RunAsync(plan, patience.Token);
+        await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
+    }
+
+    /// <summary>先行起動した worker の初期化が中断しても process を残さず、後の計画は検査できること</summary>
+    [Test]
+    public async Task Discarding_a_failed_initialization_releases_its_worker_and_admission()
+    {
+        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1,
+            new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
+        var timing = new FailedInitialization();
+        using var isolations = new IsolationRuns(run.Launch with { Timing = timing }, new TestRoster(["W.A"], [1]), false,
+            run.Deadlines, 1, new MemoryAdmission(() => 1000L, _ => null));
+        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
+
+        isolations.Prepare(plan, CancellationToken.None);
+        await isolations.DiscardStagedAsync();
+
+        await Assert.That(ScriptedWorkerRun.IsRunning(timing.FailedWorker)).IsFalse();
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var next = await isolations.RunAsync(plan, patience.Token);
+        await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
+    }
+
+    private sealed class FailedInitialization : WorkerTiming
+    {
+        public int FailedWorker { get; private set; }
+
+        public override async Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
+        {
+            var answer = await response.WaitAsync(cancellation);
+            if (FailedWorker != 0) return answer;
+
+            FailedWorker = processId;
+            throw new InvalidOperationException("initialization interrupted");
+        }
+    }
+
     /// <summary>使えるメモリを測れない機では、必要量が分からなくても同時に入場させること</summary>
     [Test]
     public async Task Without_a_memory_reading_entrants_are_not_held()

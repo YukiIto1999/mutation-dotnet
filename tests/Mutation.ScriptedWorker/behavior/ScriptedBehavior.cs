@@ -210,7 +210,7 @@ internal sealed partial class ScriptedBehavior
         {
             var key = $"{BaselineKeyPrefix}:{testId}";
             var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない baseline: {key}");
-            if (answer is not WorkerResponse.Baselined observed)
+            if (baseline.TestIds.Count == 1 || answer is not WorkerResponse.Baselined observed)
             {
                 return answer;
             }

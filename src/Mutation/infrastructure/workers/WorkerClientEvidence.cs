@@ -34,7 +34,13 @@ public sealed partial class WorkerClient
             return new WorkerExchange(null, output.Take()) { EvidenceFailure = DescribeEvidenceFailure("open", error) };
         }
 
-        // worker の終了時まで writer を持つと判定後に閉じる失敗が起こり得るため交換ごとの所有
+        return await ExchangeAndCloseAsync(request, timeout, writer, cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>判定の前にこの交換専用の証跡を閉じる。書き込みと終了の両方が失敗したら先の失敗を伝える</summary>
+    internal async Task<WorkerExchange> ExchangeAndCloseAsync(
+        WorkerRequest request, TimeSpan timeout, StreamWriter writer, CancellationToken cancellation)
+    {
         WorkerExchange exchange;
         string? closeFailure = null;
         try

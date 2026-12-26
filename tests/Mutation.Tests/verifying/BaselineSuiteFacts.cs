@@ -48,6 +48,7 @@ public sealed class BaselineSuiteFacts
     [Test]
     [Arguments("discover-failed", "no test host")]
     [Arguments("batch-failed", "host crashed")]
+    [Arguments("wrong-response", "一括実行に応答がない")]
     [Arguments("missing", "")]
     [Arguments("duplicated", "")]
     public async Task Answers_that_do_not_account_for_every_test_end_abnormally(string answer, string reason)
@@ -60,6 +61,23 @@ public sealed class BaselineSuiteFacts
         await Assert.That(detail).IsNotNullOrEmpty();
         await Assert.That(detail!).Contains(reason);
         await Assert.That(suite.Results).IsEmpty();
+    }
+
+    /// <summary>状態名が抜けたテストは成功の印があっても生存の根拠にならず、報告に状態名を補わないこと</summary>
+    [Test]
+    public async Task A_missing_test_status_cannot_establish_survival()
+    {
+        var passed = Roster.Select(id => Observed(id, WorkerContract.StatusPassed)).ToArray();
+        var original = passed.Select(test => new NativeTestResult(test.Id, test.Name, NativeTestOutcome.Passed, WorkerContract.StatusPassed)).ToArray();
+        passed[1] = passed[1] with { Status = null };
+        using var run = new ScriptedWorkerRun(Discovered, (ScriptedWorkerRun.BatchBaselineKey, new WorkerResponse.Baselined(passed, [], BatchMs)));
+
+        var suite = await new WorkerRuns(run.Launch.Host).RunSuiteAsync(run.Launch, BudgetMs, CancellationToken.None);
+        var baseline = suite with { Completion = new NativeTestCompletion.Passed(), Results = original };
+
+        await Assert.That(suite.Results[1].Outcome).IsEqualTo(NativeTestOutcome.Abnormal);
+        await Assert.That(suite.Results[1].RawOutcome).IsEmpty();
+        await Assert.That(ReferenceJudgement.Judge(baseline, suite, null)).IsTypeOf<ReferenceVerdict.Unjudged>();
     }
 
     /// <summary>取り消し済みの要求は失敗でなく取り消しとして終わること</summary>
@@ -108,6 +126,7 @@ public sealed class BaselineSuiteFacts
     {
         "discover-failed" => [ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Failed("no test host"))],
         "batch-failed" => [Discovered, (ScriptedWorkerRun.BatchBaselineKey, new WorkerResponse.Failed("host crashed"))],
+        "wrong-response" => [Discovered, (ScriptedWorkerRun.BatchBaselineKey, new WorkerResponse.Done())],
         "missing" => [Discovered, Batch(Roster[0], Roster[1])],
         _ => [Discovered, Batch(Roster[0], Roster[1], Roster[1])],
     };

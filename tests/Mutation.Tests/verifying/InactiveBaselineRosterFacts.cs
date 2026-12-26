@@ -68,6 +68,26 @@ public sealed class InactiveBaselineRosterFacts
         }
     }
 
+    /// <summary>一括の所要時間とテスト別被覆を混同した対照や、観測でない応答を理由付きで拒むこと</summary>
+    [Test]
+    [Arguments(false, "batch control")]
+    [Arguments(true, "per-test coverage")]
+    [Arguments(false, "応答がない")]
+    public async Task A_baseline_must_supply_the_requested_kind_of_evidence(bool attributeCoverage, string reason)
+    {
+        WorkerResponse answer = reason == "応答がない"
+            ? new WorkerResponse.Done()
+            : new WorkerResponse.Baselined([Observed("A", Covered)], [], 2);
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(["A"])),
+            ($"{WorkerCall.BaselineRequest}:A", answer));
+
+        var observed = await BaselineExecution.RunAsync(run.Launch, 1, attributeCoverage, CancellationToken.None);
+
+        await Assert.That(observed.IsFailed(out var failure, out _)).IsTrue();
+        await Assert.That(((PipelineFailure.WorkerFailed)failure.Failure).Reason).Contains(reason);
+    }
+
     /// <summary>テストごとの観測の台本。A だけが変異 Covered を被覆する</summary>
     /// <param name="ids">台本を書くテストの識別子</param>
     /// <returns>台本の列</returns>

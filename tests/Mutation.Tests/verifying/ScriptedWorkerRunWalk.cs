@@ -8,6 +8,17 @@ namespace Mutation.Tests;
 /// <summary>証明付き共有実行の途中で取り消す台本の実行</summary>
 internal sealed partial class ScriptedWorkerRun
 {
+    /// <summary>証明付きの計画を終えるまでの、判定と隔離の理由と process の残存</summary>
+    public async Task<(ScriptedExecution Execution, IReadOnlyList<RunProgress> Progress)> ExecuteWalkReportingAsync(
+        TestRoster roster, WalkBasis walk, params MutantPlan[] plans)
+    {
+        var progress = new ConcurrentQueue<RunProgress>();
+        using var orchestrator = new TestingOrchestrator(launch, roster, progress.Enqueue, detectionMatrix: false, Deadlines, concurrency: 1) { Walk = walk };
+        var result = await orchestrator.ExecuteAsync(plans, ExecutionControl.None);
+        var calls = await ReadJournalAsync();
+        return (new ScriptedExecution(result, calls, await StillRunningAsync(calls)), [.. progress]);
+    }
+
     /// <summary>worker が指示を受けた時点で取り消す、一本の walker での証明付き共有実行と進捗と worker の終了の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="walk">直列の対照の観測</param>

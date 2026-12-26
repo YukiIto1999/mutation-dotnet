@@ -1,4 +1,5 @@
 using Mutation.Domain;
+using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
 using static Mutation.Tests.WalkScript;
@@ -10,6 +11,57 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
 {
     /// <summary>変異 1 を走らせた後の、W.A の不活性の対照の台本のキー</summary>
     private const string ControlAfterKill = "step:-1:W.A|after:1";
+
+    /// <summary>順を裏付ける対照の無い証明付き計画は、検査の代わりに不足している前提を伝えること</summary>
+    [Test]
+    public async Task A_certified_plan_requires_a_serial_control()
+    {
+        using var run = new ScriptedWorkerRun(Steppable);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.ExecuteAsync(Roster, Certified(1, 0)));
+
+        await Assert.That(error?.Message).Contains("直列の対照");
+    }
+
+    /// <summary>開設できない worker と期限を超えた一歩は理由を分けて報告し、新規 process の検査結果だけを採ること</summary>
+    [Test]
+    [Arguments(true, "could not open a worker")]
+    [Arguments(false, "exceeded its time budget")]
+    public async Task A_lost_walk_reports_why_it_needs_an_independent_verdict(bool refuse, string reason)
+    {
+        var delays = new Dictionary<string, int>();
+        if (!refuse) delays.Add("step:1:W.A", ScriptedWorkerRun.NeverAnswers);
+        using var run = ScriptedWorkerRun.WithScriptedTiming(delays, RunDeadlines.Standard,
+            refuse ? ScriptedWorkerRun.InitAnswer(ScriptedWorkerRun.SharedInitKey, new WorkerResponse.Done()) : Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.Failed("no host")));
+
+        var (execution, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0));
+
+        await Assert.That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason).Contains(reason);
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
+        await Assert.That(execution.Verdict(1)).IsTypeOf<MutantVerdict.Unjudged>();
+        await Assert.That(execution.SurvivingProcesses).IsEmpty();
+    }
+
+    /// <summary>同じ位置の次の変異の一歩で取り消したら、確定を待つ生存も未判定のままにすること</summary>
+    [Test]
+    public async Task Cancellation_during_activation_does_not_confirm_a_pending_survivor()
+    {
+        using var run = new ScriptedWorkerRun(
+            new Dictionary<string, int> { ["step:2:W.A"] = ScriptedWorkerRun.NeverAnswers },
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
+            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived)));
+
+        var (execution, progress) = await run.ExecuteWalkCancellingAsync(Roster, Walk(0, 1, 2),
+            calls => calls.Any(call => call is { Request: "step", MutantId: 2 }), Certified(1, 0), Certified(2, 0));
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert.That(progress.OfType<RunProgress.WalkIsolated>()).IsEmpty();
+        await Assert.That(execution.SurvivingProcesses).IsEmpty();
+    }
 
     /// <summary>対照を待つ検出と、まだたどっていない位置の変異は、取り消すと結果を採らない未判定として残り、新規 process に回したとも報告しないこと</summary>
     /// <remarks>W.A で検出した変異 1 の対照の一歩が応えない間に取り消す。変異 2 の W.C にはたどり着かない</remarks>
