@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - An expression that declares a variable is mutated by `BinaryPatternMutator`, `IsPatternNegationMutator` and the method swaps as well: in the shared assembly when only a lambda or a `switch` expression arm inside the expression sees the variable, and as a source edit otherwise. The other expression mutations inside such lambdas and arms no longer need a source edit. `RegexMutator` accepts a literal `[` in a character class.
 - `LiteralMutator` no longer flips the boolean passed to `ConfigureAwait` of a task. The difference only shows under a `SynchronizationContext` or a non-default `TaskScheduler`, so these mutants survived in every asynchronous library.
 - Progress lines appear at least once a minute while verdicts settle, besides every twentieth of the total. Until now a run of several hours could stay silent for tens of minutes, which looked like a hang.
+- The development entries no longer limit the total time of a run. Each stops a run whose output has been silent for 1800 seconds instead. `mutation-select` takes its base and further engine arguments on the command line, measures from the branch point of `origin/develop` by default, and leaves one list of undetected mutants; the record of the last analysed commit, the per-run history and the entries in `work/backlog.md` are gone. `mutation-full` is removed, because an analysis of the whole engine did not finish within its limit.
 
 ### Fixed
 

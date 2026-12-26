@@ -1,40 +1,41 @@
 { pkgs, ... }:
 
 let
-  # 一走行の上限(秒)。終わらない走行と資源の占有を止めるためだけに置き、時間の目標にしない。上限で取り消した走行は合格にしない
-  # timeout は command を自分の process group で走らせ、端末の中断はその group に届かないので、受けた中断を渡す。
-  # 起動の前に trap を置き、起動の途中で受けた中断も、起動の直後に渡す
-  runLimited = pkgs.writeShellScript "run-limited" ''
-    seconds=$1
-    shift
-    pid=
-    interrupted=0
-    trap 'interrupted=1; [ -z "$pid" ] || kill -TERM "$pid" 2>/dev/null' INT TERM HUP
-    ${pkgs.coreutils}/bin/timeout --kill-after=30 "$seconds" "$@" &
+  # 出力が止まった走行の打ち切り。どの入口も終わらない走行をこれで止め、全体の時間の上限は置かない。
+  # 固定の上限は、他の作業と重なって遅いだけの走行を落とす。打ち切った走行は終了 status 124 で、合格でも不合格でもない
+  # 1800 秒は、負荷の下で測った最も長い E2E の suite 全体の所要 543 秒 (2026-12-27) の約 3 倍。suite は途中でも確かめた件ごとに一行を出し、
+  # engine は判定の進みを 1 分ごとに出すので、進んでいる走行の出力がこの長さ途切れることは無い
+  # 走行は自分の session で走らせ、打ち切りと中断では残った子孫まで、猶予の 30 秒の後に止める。端末の中断はその session に届かないので渡す
+  # 出力は file を経て写す。pipe で写すと、走行の後に残る build の server が pipe を持ち続け、走行の終わりを知れない
+  whileActive = pkgs.writeShellScript "while-active" ''
+    export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.util-linux ]}:$PATH
+    silence=1800
+    stopped=
+    trap 'stopped=130' INT TERM HUP
+    log=$(mktemp)
+    setsid "$@" > "$log" 2>&1 &
     pid=$!
-    if [ "$interrupted" = 1 ]; then
-      kill -TERM "$pid" 2>/dev/null
-    fi
-    status=0
-    wait "$pid" || status=$?
-    if [ "$interrupted" = 1 ]; then
-      wait "$pid" 2>/dev/null
-      status=130
-    fi
-    # timeout は監視する子が終わると猶予の KILL を待たずに終わり、TERM を受けても準備を続ける子孫が残りうる。
-    # timeout は自分の process group を作るので、上限か中断で止めた走行は、猶予の 30 秒の後に group に残った子孫を止める
-    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || [ "$status" -eq 130 ]; then
-      for _ in $(${pkgs.coreutils}/bin/seq 30); do
+    tail --pid="$pid" -n +1 -s 0.5 -f "$log" &
+    viewer=$!
+    while [ -z "$stopped" ] && kill -0 "$pid" 2>/dev/null; do
+      sleep 1
+      [ "$(($(date +%s) - $(stat -c %Y "$log")))" -lt "$silence" ] || stopped=124
+    done
+    if [ -n "$stopped" ]; then
+      kill -TERM -- "-$pid" 2>/dev/null
+      for _ in $(seq 30); do
         kill -0 -- "-$pid" 2>/dev/null || break
-        ${pkgs.coreutils}/bin/sleep 1
+        sleep 1
       done
       kill -KILL -- "-$pid" 2>/dev/null
     fi
-    exit "$status"
+    status=0
+    wait "$pid" 2>/dev/null || status=$?
+    wait "$viewer"
+    rm -f "$log"
+    [ "$stopped" != 124 ] || echo "出力が $silence 秒途切れたので止めた。未完了" >&2
+    exit "''${stopped:-$status}"
   '';
-  limit = seconds: "${runLimited} ${toString seconds}";
-  # 分析は受入と作業中の確認より低い優先度で走らせる
-  lowPriority = "${pkgs.coreutils}/bin/nice -n 19";
 
   # HEAD の commit を用途ごとの専用の worktree($DEVENV_STATE/<用途>/mutation-dotnet)へ取り出し、その中の devenv で候補自身の入口を走らせる
   # $1 は用途の名前、残りは入口と引数。作業木の未 commit の変更は含めず、走行の間も作業木で作業を続けられる
@@ -156,72 +157,43 @@ let
     rm -rf "$scratch"
   '';
 
-  # 全量の分析の build、mutation、前回からの差の集計。生の終了 status を .mutation-output/full/exit-status へ残し、
-  # 前回の分析から増えた失敗と未検出の変異を work/backlog.md へ記録する
-  mutationFullSteps = pkgs.writeShellScript "mutation-full-steps" ''
+  # 分析の中身。比較元から変わった src/Mutation の行に重なる変異を review で判定し、変わった行の未検出を一覧にする
+  # $1 は結果を残す checkout、続く引数は mutation-select が受けた比較元と engine の引数
+  # Mutation.Tests は process の外の資源を共有しないので 2 本重ねる。Medium のテストは一件ごとに実際の SDK の build を数回走らせ、
+  # 基準実行を数倍に延ばすので外す。Medium だけが通る変異は NoCoverage に出る
+  mutationSelectSteps = pkgs.writeShellScript "mutation-select-steps" ''
     set -euo pipefail
 
-    out="$1/.mutation-output/full"
-    analyzed="$1/.mutation-output/select/analyzed-commit"
-    backlog="$1/work/backlog.md"
+    out="$1/.mutation-output/select"
+    shift
+    if [ "$#" -gt 0 ] && [ "''${1#-}" = "$1" ]; then
+      base=$(git merge-base "$1" HEAD)
+      shift
+    else
+      base=$(git merge-base origin/develop HEAD)
+    fi
+    echo "mutation-select: 比較元 $base から変わった行を調べる"
+    dotnet build Mutation.slnx
+
     cli=src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll
-    mkdir -p "$out" "$(dirname "$backlog")" "$(dirname "$analyzed")"
-    heading="## $(date +%F) mutation-full $(git rev-parse --short HEAD)"
-    # 前の走行の報告を今回の問いと commit の隣に残さない。前回との比較は undetected.json が持つ
-    # 上限で止まった走行が診断のために残した中間物(run-*)も、続きから走るときには要らない
-    rm -rf "$out/exit-status" "$out/reports" "$out"/run-*
-    printf '%s\n' "$2" > "$out/question"
-    git rev-parse HEAD > "$out/commit"
-
-    # 前回の分析と同じ段の失敗は記録し直さない。第 2 引数は終了 status
-    failed() {
-      if [ "$(cat "$out/failed-stage" 2>/dev/null)" != "$1" ]; then
-        printf '\n%s\n\n- [ ] %s が失敗した\n' "$heading" "$1" >> "$backlog"
-      fi
-      printf '%s' "$1" > "$out/failed-stage"
-      echo "mutation-full: $1 が失敗した" >&2
-      exit "$2"
-    }
-
-    # 単独で実行しても engine の CLI と test project の成果物がそろうよう、build を先に通す
-    dotnet build Mutation.slnx || failed "分析の前の build" 1
-    # Mutation.Tests は既定で並列に走り process の外の資源を共有しないので、strict の検査も 2 本重ねる
-    # Medium のテストは一件ごとに実際の SDK の build を数回走らせ、全名簿の一回を数倍に延ばすので外す。Medium だけが通る変異は NoCoverage に出る
+    # 止まった走行が診断のために残した中間物は、続きから走るときに要らない
+    rm -rf "$out/reports" "$out"/run-*
     status=0
     dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
       --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
-      --exclude-test-trait Medium --with-baseline \
-      --concurrency 2 --strict-concurrency 2 --output "$out" || status=$?
-    printf '%s\n' "$status" > "$out/exit-status"
-    echo "mutation-full: 全量の mutation の終了 status $status"
-    [ "$status" -eq 0 ] || failed "全量の mutation" "$status"
-    mutants=$(jq '.counters.mutants' "$out/reports/timings.json") || failed "全量の mutation の報告の読み取り" 1
-    [ "$mutants" -gt 0 ] || failed "全量の mutation(変異の生成が 0 件。対象の指定を確かめる)" 1
-    rm -f "$out/failed-stage"
+      --exclude-test-trait Medium \
+      --since "$base" --changed-lines --mode review --with-baseline \
+      --concurrency 2 --output "$out" "$@" || status=$?
+    # 終了 status 3 は、判定できない変異が残っただけで、確定した判定は読める
+    [ "$status" -eq 0 ] || [ "$status" -eq 3 ] || exit "$status"
 
-    # 未検出の変異は、ファイル・演算子・置換・変異前の行の文面で前回と突き合わせ、行番号のずれを新規と数えない
-    # 同じ鍵の未検出が複数あり得るので多重集合として比べ、前回の件数を超えた分を新規と数える
-    jq '[.files | to_entries[] | .key as $file | (.value.source | split("\n")) as $lines
-        | .value.mutants[] | select(.status == "Survived" or .status == "NoCoverage")
-        | { key: ([$file, .mutatorName, .replacement, (($lines[.location.start.line - 1] // "") | gsub("^\\s+|\\s+$"; ""))] | join("\t")),
-            line: "\($file):\(.location.start.line) \(.status) \(.mutatorName): \(.replacement)" }]' \
-      "$out/reports/mutation-report.json" > "$out/undetected.next.json"
-    [ -f "$out/undetected.json" ] || echo '[]' > "$out/undetected.json"
-    jq -r --slurpfile previous "$out/undetected.json" \
-      '(reduce $previous[0][].key as $k ({}; .[$k] += 1)) as $known
-        | reduce .[] as $m ({ known: $known, added: [] };
-            if (.known[$m.key] // 0) > 0 then .known[$m.key] -= 1 else .added += [$m.line] end)
-        | .added[]' \
-      "$out/undetected.next.json" > "$out/delta.txt"
-    # 比較の基点は backlog への追記の後に更新し、追記に失敗した走行を再実行で回復できるようにする
-    if [ -s "$out/delta.txt" ]; then
-      { printf '\n%s\n\n' "$heading"; sed 's/^/- [ ] /' "$out/delta.txt"; } >> "$backlog"
-    fi
-    mv "$out/undetected.next.json" "$out/undetected.json"
-    # 全量は選択型の範囲を含むので、mutation-select の次の比較元もこの commit へ進める
-    cp "$out/commit" "$analyzed"
-    echo "mutation-full: 変異 $mutants 件、前回の分析から増えた未検出 $(wc -l < "$out/delta.txt") 件($backlog)"
+    gate=0
+    dotnet "$cli" changed-lines --report "$out/reports/mutation-report.json" --since "$base" > "$out/undetected.txt" || gate=$?
+    cat "$out/undetected.txt"
+    [ "$gate" -eq 0 ] || [ "$gate" -eq 2 ] || exit "$gate"
+    echo "mutation-select: 未検出の一覧 $out/undetected.txt、報告 $out/reports/"
+    exit "$status"
   '';
 in
 {
@@ -246,9 +218,8 @@ in
   '';
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う
-  # 上限 690 秒は、他の検証が並走して load average が 23 から 34 だった 2026-11-18 の最も遅い完走 229.2 秒の 3 倍
   scripts.verify.exec = ''
-    exec ${limit 690} ${verifySteps}
+    exec ${whileActive} ${verifySteps}
   '';
 
   # 受入。この入口が受入を決め、送る候補(develop への統合、リリース)に一度走らせ、同じ内容で繰り返さない
@@ -259,228 +230,20 @@ in
 
   # 受入の中身。verify-push が受入専用の worktree の中で呼ぶ
   # mutation は検出力の分析で、受入の合否に結ばない
-  # 上限 7200 秒は、2026-12-08 に ef85382 を段ごとに測った所要(低い優先度の下で、Medium のユニットテストと E2E 26 段の合計 3002 秒。verify-impact は
-  # 途中で止めたので下限)に、2026-12-07 の完走の verifySteps の分(約 400 秒)を足したおよそ 3400 秒の 2 倍。完走した走行の所要が上限の 2/3 を超えたら、
-  # 所要の内訳を確かめて決め直す
   scripts.verify-push-run.exec = ''
-    exec ${limit 7200} ${verifyPushSteps}
+    exec ${whileActive} ${verifyPushSteps}
   '';
 
-  # 分析: 全量の mutation。答える問いを一つの引数で渡し、それが要るときだけ明示して起動する。受入とは別の走行で、受入、commit、push、統合を止めない
-  # 分析専用の worktree で HEAD の commit を走らせ、問いと commit と報告を呼び出し元の .mutation-output/full へ残す
-  scripts.mutation-full.exec = ''
-    if [ "$#" -ne 1 ] || [ -z "''${1//[[:space:]]/}" ]; then
-      echo "mutation-full: 全量の mutation で答える問いを一つの引数で渡す(例: mutation-full '変更行の判定が見逃す変異はあるか')" >&2
-      exit 2
-    fi
-    exec ${runApart} analysis mutation-full-run "$DEVENV_ROOT" "$1"
-  '';
-
-  # 全量の分析の中身。mutation-full が分析専用の worktree の中で呼ぶ。第 1 引数は結果を残す checkout、第 2 引数は問い
-  # 上限 18000 秒は一回の占有を区切る値で、build と集計を含む全体に掛ける。全量の完走に足りる値ではない
-  # 2026-12-26 に 33ee515 の 10,516 mutant (実行 5,330) を他の作業と並べて測ると、5 時間では終わらない速さ (1 時間に約 700 件) だった
-  # 上限で止めた走行は確定した判定を記録に残し、同じ commit で起動し直せば --with-baseline がその続きから判定する
-  # engine 自身の assembly が判定の同一性に入るので、違う commit の判定は継承しない
-  scripts.mutation-full-run.exec = ''
-    set -euo pipefail
-    out="$1/.mutation-output/full"
-    status=0
-    ${limit 18000} ${lowPriority} ${mutationFullSteps} "$@" || status=$?
-    # 上限で止めた走行は未完了として生の終了 status を残す
-    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
-      mkdir -p "$out"
-      printf '%s\n' "$status" > "$out/exit-status"
-      echo "mutation-full: 上限 18000 秒で止めた未完了(終了 status $status)。同じ commit で起動し直すと、確定した判定の続きから走る" >&2
-    fi
-    exit "$status"
-  '';
-
-  # 分析: 選択型の mutation(受入の合否に結ばない)。比較元からの変更部分を engine の --since --changed-lines で選ぶ
-  # 比較元は前回完了した分析(全量か選択型)の commit(記録)で 記録が無ければ upstream との merge-base で どちらも無ければ導入時点の HEAD
-  # 既定 branch まで遡らない 遡ると記録の無い初回に 前回の分析からの変更でなく分岐からの全変更を分析することになるため
-  # 導入時点の HEAD を使った走行は それより前の source を選択型の分析の対象外として selection.json の baseSource と未分析の範囲へ記録し 全量が要る問いには mutation-full を使う
-  # 変更部分は engine が選ぶ変わった行に重なる mutant で 残した影響は engine が報告する未分析の関係と file(run.selection[].unanalysed)をそのまま記録
-  # 影響の全体を選ぶ --since だけの走行は 変更が対象へ届けば対象の全範囲を候補にするので 費用も答える問いも mutation-full と同じになり ここでは使わない
-  # 変わった行の判定は changed-lines の生の終了 status で残し 未検出(2)と分析の不成立(1、上限切れ)を分ける
-  # 分析専用の worktree で HEAD の commit を走らせ、記録を呼び出し元の .mutation-output/select へ残す
-  # 専用の worktree は branch の上に無いので、呼び出し元の branch の upstream を渡す。無ければ空を渡す
+  # 分析。引数は、あれば比較元の commit(既定は origin/develop との分岐点)と、engine の run へ渡す引数
+  # 未検出は作業の手がかりで、終了 status に出さず、受入、commit、push、統合を止めない
+  # 前回の分析からの差を比較元にしない。間に合わなかった分析の範囲が次へ積み上がり、いつまでも終わらない範囲になる
+  # engine 全体を調べる入口は持たない。engine の変異は一万件を超え、2026-12-26 の走行は 5 時間で終わらなかった
   scripts.mutation-select.exec = ''
-    exec ${runApart} analysis mutation-select-run "$DEVENV_ROOT" \
-      "$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+    exec ${runApart} analysis mutation-select-run "$DEVENV_ROOT" "$@"
   '';
 
-  # 選択型の分析の中身。mutation-select が分析専用の worktree の中で呼ぶ。第 1 引数は結果を残す checkout、第 2 引数は upstream の名前か空
-  # 上限 1800 秒で、上限で止まった分析は timeout の生の status のまま未完了として残す。受入と作業中の確認より低い優先度で走らせる
-  # 1800 秒は、2026-11-16 に 1 file の変更から選んだ 7 mutant の走行が 146 秒、2026-11-07 の 64 mutant の走行が 263 秒(1 mutant 約 3.3 秒)だった実測から、
-  # build と baseline の固定費約 50 秒を除き 1 mutant 5.5 秒で見て、約 300 mutant の変更までを完走させる値
+  # 分析の中身。mutation-select が分析専用の worktree の中で、受入と作業中の確認より低い優先度で呼ぶ
   scripts.mutation-select-run.exec = ''
-    set -uo pipefail
-
-    out="$1/.mutation-output/select"
-    backlog="$1/work/backlog.md"
-    upstream=$2
-    cli=src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll
-    mkdir -p "$out" "$(dirname "$backlog")"
-    limit=1800
-    deadline=$((SECONDS + limit))
-    head=$(git rev-parse HEAD) || { echo "mutation-select: HEAD を読めない" >&2; exit 1; }
-    heading="## $(date +%F) mutation-select $(git rev-parse --short HEAD)"
-    base="" base_source="" adoption="" engine="" mutants="" gate=""
-    # 分析ごとの記録は上書きしない(比較元と HEAD、生の報告、未検出 mutant ごとの変更行との重なりと後から書く原因と重大度の欄)
-    run_dir="$out/runs/$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
-    mkdir -p "$run_dir"
-    rm -f "$out/exit-status" "$out/selection.json" "$out/undetected.txt" "$out/engine.log"
-    rm -rf "$out/reports" "$out"/run-*
-    : > "$out/candidates.txt"
-
-    # 選択の記録と生の終了 status の保存 失敗は前回と同じ結果なら backlog へ記録し直さない
-    finish() {
-      printf '%s\n' "$1" > "$out/exit-status"
-      jq -n --arg head "$head" --arg base "$base" --arg baseSource "$base_source" --arg adoption "$adoption" \
-        --arg outcome "$2" --arg summary "$3" --argjson limit "$limit" \
-        --arg engine "$engine" --arg mutants "$mutants" --arg gate "$gate" \
-        --rawfile candidates "$out/candidates.txt" \
-        --slurpfile report <(cat "$out/reports/mutation-report.json" 2>/dev/null || echo null) \
-        '{ scope: "selected", head: $head, base: $base, baseSource: $baseSource,
-           outcome: $outcome, summary: $summary, limitSeconds: $limit,
-           candidates: ($candidates | split("\n") | map(select(. != ""))),
-           candidatesRole: "file 単位の候補の参考の記録で、生成対象の選択には使わない",
-           targets: ($report[0].files // {} | keys),
-           selection: "engine の --since --changed-lines が、比較元と head の差分のうち src/Mutation の変わった行に重なる mutant だけを生成する",
-           changedLines: "生成した mutant の判定は changed-lines --report --since base の出力(runs/*/changed-lines.txt)と未検出の記録(runs/*/undetected.json)に残す",
-           changedLinesExitStatus: ($gate | tonumber? // null),
-           outsideScope: ((if $adoption == "" then [] else [$adoption] end) + [
-             "src/Mutation の外の production(Mutation.Cli、Mutation.Worker)"
-           ]),
-           unanalysed: (if $report[0].run.selection then [$report[0].run.selection[].unanalysed[]] else null end),
-           unanalysedRole: "engine が変更行の部分集合の外に残した影響の関係と file。null は engine が報告を書く前に分析が終わったことを示す。影響の全体を問うときは mutation-full を使う",
-           engineExitStatus: ($engine | tonumber? // null),
-           reportRun: ($report[0].run // null),
-           mutants: ($mutants | tonumber? // null) }' > "$out/selection.json"
-      jq -c . "$out/selection.json" >> "$out/history.jsonl"
-      cp "$out/selection.json" "$run_dir/selection.json"
-      cp "$out/candidates.txt" "$run_dir/candidates.txt"
-      [ ! -f "$out/engine.log" ] || cp "$out/engine.log" "$run_dir/engine.log"
-      [ ! -d "$out/reports" ] || cp -r "$out/reports" "$run_dir/reports"
-      if [ "$1" -ne 0 ]; then
-        if [ "$(cat "$out/failed-stage" 2>/dev/null)" != "$2" ]; then
-          printf '\n%s\n\n- [ ] mutation-select: %s\n' "$heading" "$3" >> "$backlog"
-        fi
-        printf '%s' "$2" > "$out/failed-stage"
-      else
-        rm -f "$out/failed-stage"
-      fi
-      echo "mutation-select: $3(選択型の分析で全量ではない。終了 status $1、記録 $out/selection.json)"
-      [ -z "$adoption" ] || echo "mutation-select: 範囲外: $adoption"
-      exit "$1"
-    }
-
-    # 完了した分析の commit を次回の比較元にする
-    completed() {
-      printf '%s\n' "$head" > "$out/analyzed-commit"
-    }
-
-    # 走行全体の上限の残りで実行し 残りが無ければ実行せず timeout と同じ 124 を返す
-    bounded() {
-      local left=$((deadline - SECONDS))
-      [ "$left" -gt 0 ] || return 124
-      timeout --kill-after=30 "$left" ${lowPriority} "$@"
-    }
-
-    # 前回完了した分析の commit か導入時点の HEAD(記録) → upstream との merge-base → 導入時点の HEAD の順で比較元を選ぶ
-    recorded=$(cat "$out/analyzed-commit" 2>/dev/null || true)
-    missing="分析の記録が無く"
-    [ -z "$recorded" ] || missing="記録した commit $recorded から HEAD との merge-base を得られず"
-    if [ -n "$recorded" ] && base=$(git merge-base "$recorded" HEAD 2>/dev/null); then
-      base_source="記録した commit $recorded(前回完了した分析か導入時点の HEAD)と HEAD との merge-base"
-    elif [ -n "$upstream" ] && base=$(git merge-base "$upstream" HEAD); then
-      base_source="$missing、upstream $upstream との merge-base"
-    else
-      # 記録も upstream も無ければ既定 branch まで遡らず HEAD を比較元にする。この走行が完了しなくても
-      # 次の走行が同じ commit から測るよう、導入時点の HEAD は先に記録する
-      base=$head
-      base_source="$missing、upstream も無いので、導入時点の HEAD $head を比較元にした(既定 branch まで遡らない)"
-      adoption="導入時点の HEAD $head より前の source(選択型の分析の対象外で、全量が要る問いには mutation-full を使う)"
-      printf '%s\n' "$head" > "$out/analyzed-commit"
-    fi
-
-    # 候補は engine の --since と同じ範囲(比較元と HEAD の差分)の記録で 生成対象の選択には使わない
-    git diff --name-status --no-renames "$base" HEAD -- > "$out/candidates.txt" || finish 1 diff-failed "不成立: 比較元 $base からの差分を取得できない"
-    if [ ! -s "$out/candidates.txt" ]; then
-      completed
-      finish 0 no-change "変更なし: 比較元 $base から変更入力が無い"
-    fi
-
-    bounded dotnet build Mutation.slnx
-    build=$?
-    case $build in
-      0) ;;
-      124 | 137) finish "$build" incomplete "未完了: 上限 $limit 秒の中で分析の前の build が終わらなかった" ;;
-      *) finish "$build" build-failed "不成立: 分析の前の build が失敗した" ;;
-    esac
-    bounded dotnet "$cli" run \
-      --project src/Mutation/Mutation.csproj \
-      --test-project tests/Mutation.Tests/Mutation.Tests.csproj \
-      --exclude-test-trait Medium \
-      --since "$base" --changed-lines --mode review --with-baseline \
-      --concurrency 2 --output "$out" 2>&1 | tee "$out/engine.log"
-    engine=''${PIPESTATUS[0]}
-    case $engine in
-      0) ;;
-      124 | 137) finish "$engine" incomplete "未完了: 上限 $limit 秒で分析を止めた" ;;
-      3) finish "$engine" incomplete "未完了: 競合で遅れた timeout か test runner の失敗で判定できない mutant が残った(reportRun を見る)" ;;
-      *)
-        if grep -qF -- "--since の差分を解決できない" "$out/engine.log"; then
-          finish "$engine" diff-failed "不成立: engine が比較元 $base からの差分を取得できない"
-        fi
-        finish "$engine" engine-failed "不成立: 選択した範囲の mutation の終了 status $engine" ;;
-    esac
-    mutants=$(jq '.counters.mutants' "$out/reports/timings.json") \
-      || finish 1 report-unreadable "不成立: 選択した範囲の mutation の報告を読めない"
-    if [ "$mutants" -eq 0 ]; then
-      completed
-      finish 0 no-mutant "候補 $(wc -l < "$out/candidates.txt") 件はあるが、src/Mutation の変わった行に変異できる箇所が 0 件"
-    fi
-
-    jq -r '.files | to_entries[] | .key as $file | .value.mutants[]
-        | select(.status == "Survived" or .status == "NoCoverage")
-        | "\($file):\(.location.start.line) \(.status) \(.mutatorName): \(.replacement)"' \
-      "$out/reports/mutation-report.json" > "$out/undetected.txt" \
-      || finish 1 report-unreadable "不成立: 選択した範囲の mutation の報告を読めない"
-    if [ -s "$out/undetected.txt" ]; then
-      { printf '\n%s\n\n' "$heading"; sed 's/^/- [ ] /' "$out/undetected.txt"; } >> "$backlog"
-    fi
-    # 変わった行の未検出は道具の changed-lines の判定を使い、独自の差分の判定は持たない
-    bounded dotnet "$cli" changed-lines --report "$out/reports/mutation-report.json" --since "$base" \
-      > "$run_dir/changed-lines.txt" 2> "$run_dir/changed-lines.err"
-    gate=$?
-    printf '%s\n' "$gate" > "$run_dir/changed-lines-status"
-    case $gate in
-      0 | 2) ;;
-      124 | 137) finish "$gate" incomplete "未完了: 上限 $limit 秒の中で changed-lines の判定が終わらなかった" ;;
-      *) finish "$gate" changed-lines-failed "不成立: changed-lines が報告か比較元 $base からの差分を得られない(終了 status $gate)" ;;
-    esac
-    jq --arg root "$PWD/" --arg gate "$gate" --arg base "$base" --arg head "$head" \
-      --rawfile blocked "$run_dir/changed-lines.txt" \
-      '.projectRoot as $project
-       | ($blocked | split("\n") | map(select(. != ""))) as $lines
-       | { base: $base, head: $head,
-           changedLinesExitStatus: ($gate | tonumber),
-           overlap: "onChangedLine は changed-lines --report reports/mutation-report.json --since base が未検出として出した mutant かで、真なら受入に変更行の gate があれば止めていた。範囲は比較元から head までの変更行で、その間の push の変更行の和である",
-           causeChoices: ["元の実装の欠陥", "検証の不足", "等価変異", "契約内の観測差", "別の保証への影響", "runner または実行環境の失敗"],
-           causeStandard: "architecture-standard principles/verification/test-reliability.md の未検出の mutant の原因(検証の不足、元の実装の欠陥、等価な変異、契約が許す差)。cause、causeEvidence、severity は後から書く",
-           mutants: [ .files | to_entries[] | .key as $file | .value.mutants[]
-             | select(.status == "Survived" or .status == "NoCoverage")
-             | ((($project + "/" + $file) | ltrimstr($root))) as $path
-             | "\($path):\(.location.start.line):\(.location.start.column) \(.status) \(.mutatorName): \(.replacement)" as $line
-             | { id, file: $path, line: .location.start.line, column: .location.start.column,
-                 status, mutator: .mutatorName, replacement,
-                 onChangedLine: any($lines[]; . == $line),
-                 cause: null, causeEvidence: null, severity: null } ] }' \
-      "$out/reports/mutation-report.json" > "$run_dir/undetected.json" \
-      || finish 1 report-unreadable "不成立: 選択した範囲の mutation の報告を読めない"
-    blocking=$(jq '[.mutants[] | select(.onChangedLine == true)] | length' "$run_dir/undetected.json")
-    completed
-    finish 0 analyzed "変わった行で変異 $mutants 件、未検出 $(wc -l < "$out/undetected.txt") 件($backlog)、そのうち changed-lines が変わった行の未検出とした $blocking 件(生の終了 status $gate、$run_dir/undetected.json)"
+    exec ${whileActive} ${pkgs.coreutils}/bin/nice -n 19 ${mutationSelectSteps} "$@"
   '';
 }
