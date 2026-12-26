@@ -36,6 +36,9 @@ internal sealed partial class ScriptedWorkerRun
     /// <returns>台本の時計のキー</returns>
     public static string Nth(string key, int occurrence) => $"{key}#{occurrence}";
 
+    /// <summary>被覆の帰属を求めない一括の baseline に答える台本のキー。待ちと所要時間の台本も同じキーで引く</summary>
+    public const string BatchBaselineKey = "batch-baseline";
+
     /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <param name="answer">返す応答</param>

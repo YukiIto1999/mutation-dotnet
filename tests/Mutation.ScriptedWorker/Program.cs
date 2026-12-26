@@ -23,6 +23,12 @@ while (await reader.ReadLineAsync() is { } line)
     sequence++;
     var request = JsonSerializer.Deserialize<WorkerRequest>(line, serializer);
     var response = await behavior.AnswerAsync(request);
+    foreach (var progress in behavior.TakeProgress())
+    {
+        await writer.WriteLineAsync(JsonSerializer.Serialize(progress, serializer));
+    }
+
+    behavior.CrashAfterProgress();
     await writer.WriteLineAsync(JsonSerializer.Serialize(response, serializer));
     if (request is WorkerRequest.Run && File.Exists(Path.Combine(results, "hold-output-boundary")))
     {

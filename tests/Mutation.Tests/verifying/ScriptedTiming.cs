@@ -6,6 +6,7 @@ namespace Mutation.Tests;
 /// <remarks>
 /// 応答の内容、読み取り、process の停止は本物の通信を通す。台本に待ちがなければ worker の応答が届くまで期限を進めない
 /// 所要時間は回数を付けたキーを先に引き、無ければ回数のないキーを引く。期限を超える所要時間は、期限の分だけ時計を進めて期限切れにする
+/// baseline の指示は batch-baseline のキーで引く
 /// </remarks>
 internal sealed class ScriptedTiming(
     Func<Task<List<WorkerCall>>> journal,
@@ -54,12 +55,17 @@ internal sealed class ScriptedTiming(
         elapsedByRun!.TryGetValue(ScriptedWorkerRun.Nth(run.Key, run.Occurrence), out var nth) ? nth
         : elapsedByRun.GetValueOrDefault(run.Key);
 
-    /// <summary>指示が記録されたら、run の実行形と変異連番と、同じ組の run のうち何回目かで台本に対応づける</summary>
+    /// <summary>指示が記録されたら、run の実行形と変異連番と、同じ組の run のうち何回目かで台本に対応づける。baseline は batch-baseline のキーに対応づける</summary>
     private async Task<(string Key, int Occurrence)?> ObservedRunAsync(int processId, int sequence)
     {
         var calls = await journal();
-        if (calls.Where(call => call.Pid == processId).ElementAtOrDefault(sequence - 1) is not
-            { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed)
+        var received = calls.Where(call => call.Pid == processId).ElementAtOrDefault(sequence - 1);
+        if (received is { Request: WorkerCall.BaselineRequest })
+        {
+            return (ScriptedWorkerRun.BatchBaselineKey, 1);
+        }
+
+        if (received is not { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed)
         {
             return null;
         }

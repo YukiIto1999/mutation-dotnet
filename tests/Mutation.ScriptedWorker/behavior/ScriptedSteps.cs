@@ -8,6 +8,12 @@ internal sealed partial class ScriptedBehavior
     /// <summary>step のキーの接頭辞</summary>
     private const string StepKeyPrefix = "step";
 
+    /// <summary>名簿の順の直列の対照に答える台本のキー</summary>
+    private const string SerialControlKey = "serial-control";
+
+    /// <summary>所要時間の順を求めた直列の対照に答える台本のキー。無ければ名簿の順のキーを引く</summary>
+    private const string CostedSerialControlKey = "serial-control:costed";
+
     /// <summary>先に走らせていない単位を続ける、step のキーの印</summary>
     private const string SkippedMark = "|without:";
 
@@ -47,5 +53,16 @@ internal sealed partial class ScriptedBehavior
         return step.MutantId < 0
             ? new WorkerResponse.Stepped(WorkerContract.OutcomeSurvived, 1, false, [], [], [], step.TestIds.Count)
             : new WorkerResponse.Failed($"台本にない step: {key}");
+    }
+
+    /// <summary>台本に沿った直列の対照の応答</summary>
+    /// <param name="serial">走らせる名簿と、あれば所要時間の順の指定</param>
+    /// <returns>台本の応答。台本に無ければ失敗</returns>
+    private async Task<WorkerResponse> SerialControlAsync(WorkerRequest.SerialControl serial)
+    {
+        await JournalAsync(SerialControlKey, serial.CostsMs is null ? "roster" : "costed", NoValue, serial.TestIds, NoValue);
+        return serial.CostsMs is not null && script.TryGetValue(CostedSerialControlKey, out var costed)
+            ? costed
+            : script.GetValueOrDefault(SerialControlKey) ?? new WorkerResponse.Failed("台本にない serial-control");
     }
 }

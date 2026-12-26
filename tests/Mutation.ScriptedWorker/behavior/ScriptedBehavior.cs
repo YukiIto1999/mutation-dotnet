@@ -8,14 +8,15 @@ namespace Mutation.ScriptedWorker;
 /// results directory の script.json に置くキー別の応答
 /// run のキーは shared:{変異の連番} と isolated:{変異の連番}。後ろに :{識別子,…} を付けたキーは、その列だけを要求した run で優先する
 /// 実行形の区別は run 指示の probe 上限の有無
-/// discover のキーは discover で baseline のキーは baseline:{識別子}
+/// discover のキーは discover で baseline のキーは baseline:{識別子}。被覆の帰属を求めない baseline は batch-baseline を先に引く
 /// baseline の結果は要求順の観測と重複を除いた Ambient
 /// Baselined 以外の baseline 応答は観測の連結を打ち切る失敗
 /// 台本にない指示や識別子は失敗の応答
 /// journal.log の列は pid・指示・実行形・変異の連番・テスト識別子・打ち切り方で区切りは縦棒
 /// 打ち切り方は全失敗の記録を求めた run が all で最初の失敗で打ち切る run が first
 /// 検出かつ未到達の応答を返した共有 worker は後続の run も失敗させる汚染状態
-/// delays.json は同じキーの応答の前に待つ ms で、負なら応えない。run と discover と init だけが読む。応答を待たせる検査のための台本
+/// delays.json は同じキーの応答の前に待つ ms で、負なら応えない。run と discover と init と batch-baseline だけが読む。応答を待たせる検査のための台本
+/// serial-control のキーは名簿の順の直列の対照の応答で、serial-control:costed は所要時間の順を求めた要求で先に引く
 /// init のキーは init:shared と init:isolated で、環境変数で活性化済みの process が isolated を読む。台本にない init は開設の応答
 /// outputs.json は run のキーごとに、応答を書いた後で完了の目印の前に実 stdout へ書く行。応答の後に出る出力を再現する検査のための台本
 /// crashes.json は run のキーごとのテスト識別子の列で、要求したテストがそれを全て含めば応答せずに process を終える。空の列なら常に終える。テストが test host ごと落とす異常終了を再現する台本
@@ -54,6 +55,9 @@ internal sealed partial class ScriptedBehavior
 
     /// <summary>テスト識別子別の baseline 応答のキー接頭辞</summary>
     private const string BaselineKeyPrefix = "baseline";
+
+    /// <summary>被覆の帰属を求めない一括の baseline に答える台本のキー</summary>
+    private const string BatchBaselineKey = "batch-baseline";
 
 
     /// <summary>汚れた process が返す検出のテスト名</summary>
@@ -126,7 +130,7 @@ internal sealed partial class ScriptedBehavior
             Lines(Path.Combine(resultsDirectory, OutputFileName)),
             Lines(Path.Combine(resultsDirectory, CrashFileName)),
             Path.Combine(resultsDirectory, JournalFileName)
-        );
+        ) { matrix = Matrix(resultsDirectory) };
     }
 
     /// <summary>キーごとの文字列の列を持つ台本の読み込み</summary>
@@ -146,6 +150,7 @@ internal sealed partial class ScriptedBehavior
             WorkerRequest.Baseline baseline => await BaselineAsync(baseline),
             WorkerRequest.Run run => await RunAsync(run),
             WorkerRequest.Step step => await StepAsync(step),
+            WorkerRequest.SerialControl serial => await SerialControlAsync(serial),
             WorkerRequest.Shutdown => await ExitAsync(),
             _ => new WorkerResponse.Failed("台本にない指示"),
         };
@@ -194,8 +199,9 @@ internal sealed partial class ScriptedBehavior
     private async Task<WorkerResponse> BaselineAsync(WorkerRequest.Baseline baseline)
     {
         await JournalAsync("baseline", NoValue, NoValue, baseline.TestIds, NoValue);
-        if (!baseline.AttributeCoverage && script.TryGetValue("batch-baseline", out var batch))
+        if (!baseline.AttributeCoverage && script.TryGetValue(BatchBaselineKey, out var batch))
         {
+            await DelayAsync(BatchBaselineKey);
             return batch;
         }
 
@@ -233,7 +239,8 @@ internal sealed partial class ScriptedBehavior
         var key = $"{mode}:{run.MutantId}";
         var narrowed = $"{key}:{string.Join(',', run.TestIds)}";
         key = script.ContainsKey(narrowed) || delaysMs.ContainsKey(narrowed) ? narrowed : key;
-        if (crashes.TryGetValue(key, out var triggers) && triggers.All(run.TestIds.Contains))
+        var crashing = crashes.TryGetValue(key, out var triggers) && triggers.All(run.TestIds.Contains);
+        if (!StageProgress(key, run, crashing) && crashing)
         {
             Environment.Exit(CrashExitCode);
         }
@@ -242,7 +249,7 @@ internal sealed partial class ScriptedBehavior
         var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない run: {key}");
         polluted = answer is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, Reached: false };
         pendingOutput = lateOutputs.GetValueOrDefault(key) ?? [];
-        return Expanded(answer, run);
+        return WithRunId(Expanded(answer, run), run);
     }
 
     /// <summary>短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開した応答</summary>
