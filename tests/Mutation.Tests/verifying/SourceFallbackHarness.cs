@@ -66,8 +66,7 @@ internal static class SourceFallbackHarness
         var projects = scene.Projects;
         var output = Path.Combine(scene.Root, "out");
         var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, output, false);
-        var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, new PhaseClock(),
-            cancellation);
+        var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, cancellation);
         var state = new TargetResult("Target", [.. artifact.Mutants, .. artifact.SourceOnly], new Dictionary<MutantId, MutantVerdict>(), observed,
             TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>());
         Mutant[] candidates = [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)), .. artifact.SourceOnly];

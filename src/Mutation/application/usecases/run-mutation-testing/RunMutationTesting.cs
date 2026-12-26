@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Domain;
 using TypeModeling.Domain;
 
@@ -36,7 +37,7 @@ public sealed class RunMutationTesting(
         CancellationToken cancellation = default
     )
     {
-        var clock = new PhaseClock();
+        var started = Stopwatch.GetTimestamp();
         var layout = new RunLayout(request.OutputDirectory, request.Selection)
         {
             EvidencePath = request.RecordEvidence ? $"evidence/{Guid.NewGuid():N}" : null,
@@ -46,7 +47,7 @@ public sealed class RunMutationTesting(
         if (RunTargets.Conflict(request.Targets) is { } conflict)
         {
             if (request.Checkpoint?.IsResume != true
-                && Record(request, layout, AbandonAll(request.Targets, conflict), 0, clock).IsFailed(out var recordFailure, out _))
+                && Record(request, layout, AbandonAll(request.Targets, conflict), 0, started).IsFailed(out var recordFailure, out _))
             {
                 return recordFailure;
             }
@@ -58,7 +59,7 @@ public sealed class RunMutationTesting(
         var located = await mutantSource
             .PrepareAsync(request.Targets, layout, request.Execution, host, cancellation)
             .ConfigureAwait(false);
-        var buildMs = clock.EndPhase();
+        var buildMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         progress(new RunProgress.BuildCompleted(buildMs));
         if (located.IsFailed(out var preparationFailure, out var targets))
         {
@@ -69,7 +70,7 @@ public sealed class RunMutationTesting(
                 return Result.Failed<PipelineFailure>(cause);
             }
 
-            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, clock);
+            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, started);
             return cancelled ? abandoned : preparationFailure;
         }
 
@@ -78,9 +79,9 @@ public sealed class RunMutationTesting(
             return Result.Failed<PipelineFailure>(rejected);
         }
 
-        var session = new PipelineSession(request, layout, host, progress, clock, cancellation) { BuildElapsed = TimeSpan.FromMilliseconds(buildMs) };
+        var session = new PipelineSession(request, layout, host, progress, cancellation) { BuildElapsed = TimeSpan.FromMilliseconds(buildMs) };
         var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets)).ConfigureAwait(false);
-        return Record(request, layout, outcomes, buildMs, clock);
+        return Record(request, layout, outcomes, buildMs, started);
     }
 
     /// <summary>検証可能な入力が全対象でそろったときだけ行う再開記録の受理</summary>
@@ -130,10 +131,10 @@ public sealed class RunMutationTesting(
         RunLayout layout,
         IReadOnlyList<TargetOutcome> outcomes,
         double buildMs,
-        PhaseClock clock
+        long started
     )
     {
-        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, clock.TotalMs))
+        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, Stopwatch.GetElapsedTime(started).TotalMilliseconds))
         {
             EvidencePath = layout.EvidencePath,
             ExecutionPolicy = request.Execution.Policy,
@@ -187,10 +188,11 @@ public sealed class RunMutationTesting(
             return Abandon(session, name, new PipelineFailure.Interrupted(), 0);
         }
 
+        var started = Stopwatch.GetTimestamp();
         var outcome = await targetRun.ExecuteAsync(session, prepared, name).ConfigureAwait(false);
         if (outcome.IsFailed(out var runFailure, out var completed))
         {
-            return Abandon(session, name, runFailure.Failure, session.Clock.EndPhase());
+            return Abandon(session, name, runFailure.Failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
 
         return new TargetOutcome.Completed(completed);

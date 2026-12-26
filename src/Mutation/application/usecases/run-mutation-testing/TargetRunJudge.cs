@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Mutation.Domain;
 
 namespace Mutation.Application;
@@ -35,7 +36,7 @@ internal sealed partial class TargetRun
     private async Task<TargetResult> JudgeAsync(Judging judging)
     {
         var session = judging.Session;
-        session.Clock.StartPhase();
+        var started = Stopwatch.GetTimestamp();
         var schedule = Schedule(judging);
         var start = Start(judging, schedule);
         var audit = new InheritanceAudit(session.Request.Execution.Mode, Inherited(judging, schedule));
@@ -58,14 +59,14 @@ internal sealed partial class TargetRun
         if (audit.Accepts(judged.Verdicts, stopped, session.Progress))
         {
             journal.Commit(Saved(judging, judged, audit.Inherited));
-            return Timed(session, WithInherited(judged, audit.Inherited, stopped));
+            return Timed(started, WithInherited(judged, audit.Inherited, stopped));
         }
 
         // 継承した判定を信用できないので、確かめた判定だけを持つ記録に置き換えてから残りを実行する
         journal.Restart(Saved(judging, judged, none));
         judged = await RoundAsync(judging, schedule, judged, audit.Keeps, journal.Append).ConfigureAwait(false);
         journal.Commit(Saved(judging, judged, none));
-        return Timed(session, judged);
+        return Timed(started, judged);
     }
 
     /// <summary>織り込んだ変異の実行計画。織り込んだ変異が無ければ空の計画</summary>
@@ -190,6 +191,8 @@ internal sealed partial class TargetRun
     }
 
     /// <summary>判定の段階の所要時間の書き入れ</summary>
-    private static TargetResult Timed(PipelineSession session, TargetResult judged) =>
-        judged with { Timings = judged.Timings with { TestingMs = session.Clock.EndPhase() } };
+    /// <param name="started">判定の段階を始めた時刻の刻み</param>
+    /// <param name="judged">判定を終えた対象結果</param>
+    private static TargetResult Timed(long started, TargetResult judged) =>
+        judged with { Timings = judged.Timings with { TestingMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds } };
 }

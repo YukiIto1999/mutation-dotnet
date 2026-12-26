@@ -93,7 +93,7 @@ public sealed partial class SourceFallbackSwapFacts
                     {
                         Progress.Enqueue(progress);
                     }
-                }, new PhaseClock(), Cancellation.Token);
+                }, Cancellation.Token);
             var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
             {
                 Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),

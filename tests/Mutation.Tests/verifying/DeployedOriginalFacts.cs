@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Application;
 using Mutation.Domain;
 using TUnit.Assertions.Enums;
@@ -65,6 +66,33 @@ public sealed class DeployedOriginalFacts
         await Assert.That(fake.Saved).IsEmpty();
         await Assert.That(scene.Runs.Count).IsEqualTo(ran);
         await Assert.That(scene.Builds).IsEmpty();
+    }
+
+    /// <summary>元の基準で失敗した対象の所要時間が、発見と native 実行にかかった時間を含むこと</summary>
+    [Test]
+    public async Task The_time_spent_on_a_failed_original_is_recorded()
+    {
+        var spent = TimeSpan.Zero;
+        void Spend()
+        {
+            var started = Stopwatch.GetTimestamp();
+            _ = SpinWait.SpinUntil(() => false, TimeSpan.FromMilliseconds(30));
+            spent += Stopwatch.GetElapsedTime(started);
+        }
+
+        var scene = Scene();
+        scene.Outcomes[ReferenceScene.Original] = ReferenceScene.Failing(ReferenceScene.TestId);
+        scene.OnRun = _ => Spend();
+        var fake = Pipeline(scene, () =>
+        {
+            Spend();
+            return Result.Succeeded(new DiscoveredRoster([ReferenceScene.TestId], 0));
+        });
+
+        var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
+
+        await Assert.That(result.IsFailed(out _, out var run)).IsFalse();
+        await Assert.That(((TargetOutcome.Failed)run!.Outcomes.Single()).ElapsedMs).IsGreaterThanOrEqualTo(spent.TotalMilliseconds);
     }
 
     /// <summary>発見か native 実行の最中に取り消されたら、失敗した基準とせずに対象を中断とすること</summary>

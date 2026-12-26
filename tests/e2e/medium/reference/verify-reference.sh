@@ -209,17 +209,18 @@ done
 [[ -z $(find "$compact" -type f \( -name '*.binlog' -o -name '*.dll' -o -name '*.html' \) -print -quit) ]]
 echo 'ok: compact source replay retains the referenced JSON and native TRX reports'
 
+failing=$(mktemp -d "$output/worker-baseline-fails-XXXXXXXX")
 status=0
 MUTATION_REFERENCE_FAIL_WORKER=1 dotnet "$cli" run \
   --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
-  --output "$output/worker-baseline-fails" --ignore-operators MethodBodyNullifier \
-  >"$output/worker-baseline-fails.log" 2>&1 || status=$?
-[[ $status == 1 ]] || { cat "$output/worker-baseline-fails.log"; exit 1; }
+  --output "$failing" --ignore-operators MethodBodyNullifier \
+  >"$failing.log" 2>&1 || status=$?
+[[ $status == 1 ]] || { cat "$failing.log"; exit 1; }
 jq -e --arg target "$target" '
   .run.state == "failed" and .run.complete == false and .files == {} and
   (.run.failureReasons[$target] | contains("baseline did not pass"))
-' "$output/worker-baseline-fails/reports/mutation-report.json" >/dev/null
-[[ -z $(find "$output/worker-baseline-fails" -path '*/reference/*' -name '*.trx' -print -quit) ]]
+' "$failing/reports/mutation-report.json" >/dev/null
+[[ -z $(find "$failing" -path '*/reference/*' -name '*.trx' -print -quit) ]]
 echo 'ok: a failed worker baseline ends the target before any source replay'
 
 invoke warm-list 0 --list

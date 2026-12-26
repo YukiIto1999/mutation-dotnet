@@ -17,8 +17,7 @@ public sealed class SourceFallbackFacts
         var output = Path.Combine(Path.GetTempPath(), "source-fallback-timeout");
         var projects = new TargetProjects(Path.Combine(output, "Target.csproj"), Path.Combine(output, "Tests.csproj"), "Debug");
         var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), new ExecutionSettings(1, false, false, false), output, false);
-        var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, new PhaseClock(),
-            CancellationToken.None)
+        var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, CancellationToken.None)
         {
             BuildElapsed = TimeSpan.FromSeconds(buildSeconds),
         };

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Domain;
 using TypeModeling.Domain;
 
@@ -46,7 +47,6 @@ internal sealed partial class TargetRun(
             );
         }
 
-        session.Clock.StartPhase();
         if (session.Request.ReuseEnabled && TryRebuild(session, layout, target) is { } reused)
         {
             // 報告は source を読み直して書くので、保存と照らした内容が今も同じことを確かめる
@@ -152,7 +152,7 @@ internal sealed partial class TargetRun(
         WorkerLaunchPlan launch
     )
     {
-        session.Clock.StartPhase();
+        var started = Stopwatch.GetTimestamp();
         var observed = await workerRuns
             .ObserveAsync(
                 launch,
@@ -172,7 +172,7 @@ internal sealed partial class TargetRun(
             return session.Cancellation.IsCancellationRequested ? Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted()) : baselineFailure;
         }
 
-        var baselineMs = session.Clock.EndPhase();
+        var baselineMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         session.Progress(new RunProgress.BaselineCompleted(baselineMs, baseline.Tests.Count, baseline.WalkAbsence) { ExcludedByTrait = baseline.ExcludedTests });
         return Result.Succeeded(await JudgeAsync(
             new Judging(session, layout, target, artifact, baseline, artifact.Assembly is null ? null : launch) { BaselineMs = baselineMs }).ConfigureAwait(false));

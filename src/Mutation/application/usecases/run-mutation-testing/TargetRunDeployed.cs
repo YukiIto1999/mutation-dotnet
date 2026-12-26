@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Mutation.Domain;
 using TypeModeling.Domain;
@@ -38,7 +39,7 @@ internal sealed partial class TargetRun
             target.TestAssemblyPath,
             target.Request.Configuration
         );
-        session.Clock.StartPhase();
+        var started = Stopwatch.GetTimestamp();
         var discovered = await workerRuns.DiscoverOriginalAsync(discovery, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested) return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
         if (Replaced(target, InputScope.Deployed) is { } replaced) return Result.Failed<PipelineFailure>(replaced);
@@ -58,7 +59,7 @@ internal sealed partial class TargetRun
             .RunDeployedAsync(launch, session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
                 diagnostics ?? output, diagnostics is null ? null : output, SourceFallback.Timeout(session), session.Cancellation)
             .ConfigureAwait(false);
-        var baselineMs = session.Clock.EndPhase();
+        var baselineMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (session.Cancellation.IsCancellationRequested || run.Completion is NativeTestCompletion.Cancelled)
         {
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
