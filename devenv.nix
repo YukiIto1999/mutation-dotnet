@@ -37,6 +37,19 @@ let
     exit "''${stopped:-$status}"
   '';
 
+  # 重い走行を、呼び手の session と別の資源の枠(systemd の scope)で走らせる。session の枠で走らせると、memory が尽きたときに走行でなく session ごと止まる
+  # 枠を作るのは作業機が持つ heavy-run で、無い環境(CI など)ではそのまま走らせる。heavy-run の枠の中から呼ばれたときは、heavy-run がその枠を使う
+  # $1 から `--` までは heavy-run に渡す種類と上限、残りは走行
+  inOwnScope = pkgs.writeShellScript "in-own-scope" ''
+    ! command -v heavy-run >/dev/null || exec heavy-run "$@"
+    while [ "$1" != -- ]; do shift; done
+    shift
+    exec "$@"
+  '';
+
+  # 検証の memory の上限 (GB)。10 GB の枠で、Small と受入の suite の全てが収まった (2026-12-27)
+  verifyMemory = "12";
+
   # HEAD の commit を用途ごとの専用の worktree($DEVENV_STATE/<用途>/mutation-dotnet)へ取り出し、その中の devenv で候補自身の入口を走らせる
   # $1 は用途の名前、残りは入口と引数。作業木の未 commit の変更は含めず、走行の間も作業木で作業を続けられる
   # build は隣の typemodeling-dotnet を相対の path で参照するので、worktree と同じ親へ、typemodeling-dotnet の最新の release(main)の clone を置く。
@@ -220,13 +233,13 @@ in
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う
   scripts.verify.exec = ''
-    exec ${whileActive} ${verifySteps}
+    exec ${inOwnScope} verify --memory ${verifyMemory} -- ${whileActive} ${verifySteps}
   '';
 
   # 受入。この入口が受入を決め、送る候補(develop への統合、リリース)に一度走らせ、同じ内容で繰り返さない
   # 送る候補は HEAD の commit で、受入専用の worktree で候補自身の verify-push-run を走らせる
   scripts.verify-push.exec = ''
-    exec ${runApart} accept verify-push-run
+    exec ${inOwnScope} verify --memory ${verifyMemory} -- ${runApart} accept verify-push-run
   '';
 
   # 受入の中身。verify-push が受入専用の worktree の中で呼ぶ
@@ -240,7 +253,7 @@ in
   # 前回の分析からの差を比較元にしない。間に合わなかった分析の範囲が次へ積み上がり、いつまでも終わらない範囲になる
   # engine 全体を調べる入口は持たない。engine の変異は一万件を超え、2026-12-26 の走行は 5 時間で終わらなかった
   scripts.mutation-select.exec = ''
-    exec ${runApart} analysis mutation-select-run "$DEVENV_ROOT" "$@"
+    exec ${inOwnScope} analysis -- ${runApart} analysis mutation-select-run "$DEVENV_ROOT" "$@"
   '';
 
   # 分析の中身。mutation-select が分析専用の worktree の中で、受入と作業中の確認より低い優先度で呼ぶ
