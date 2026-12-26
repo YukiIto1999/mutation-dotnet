@@ -46,17 +46,44 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("System.Environment.ProcessorCount * 2");
     }
 
-    /// <summary>参照を消す編集をまとめて全体検査しても、別々の型で Error を生む編集を一件残らず build へ回し、巻き込まれた編集を残すこと</summary>
+    /// <summary>参照を消す編集をまとめて全体検査しても、別々の型で Error を生む編集を一件残らず build へ回し、巻き込まれた編集と、Error にならない警告のある型の編集を残すこと</summary>
+    /// <param name="second">二つ目の Error を生む編集のある型</param>
+    /// <param name="noted">警告のある型の、二つ目の型から指される宣言</param>
+    /// <param name="guilty">二つ目の Error を生む編集の元の文</param>
+    /// <returns>検査の完了</returns>
     [Test]
-    public async Task Every_guilty_reference_removal_is_found_among_the_edits_checked_together()
+    [Arguments("public class Second { public void Apply(int n) { Tally(n); } private void Tally(int n) { } }", "", "Tally(n);")]
+    [Arguments("public class Second { public void Apply(System.Action<string> log) { log(nameof(Note)); } }", "internal static void Note() { }", "log(nameof(Note));")]
+    public async Task Every_guilty_reference_removal_is_found_among_the_edits_checked_together(string second, string noted, string guilty)
     {
         var result = await CollectWithAsync(UnusedMethodRule, [],
-            "public class First { public void Apply(int n) { Count(n); } private void Count(int n) { } }\n"
-            + "public class Second { public void Apply(int n) { Tally(n); } private void Tally(int n) { } }\n"
-            + "public class Other { public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); } }",
+            $$"""
+            using static Other;
+            public class First { public void Apply(int n) { Count(n); } private void Count(int n) { } }
+            {{second}}
+            public class Other
+            {
+                private int unread;
+                public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); }
+                {{noted}}
+            }
+            """,
             ["StatementRemover"]);
 
-        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["Count(n);", "Tally(n);"]);
+        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["Count(n);", guilty]);
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["xs.Add(1);"]);
+    }
+
+    /// <summary>参照を消すと別の overload に結び付く編集は、呼ばれなくなった宣言の Error で build へ回し、結び付きの変わらない編集は残すこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_removal_that_binds_to_another_overload_is_checked_alone()
+    {
+        var result = await CollectWithAsync(UnusedMethodRule, [],
+            "public class Number { public void Apply(string a, object b) { Of(a ?? b); } public void Of(string n) { } private void Of(object n) { } }",
+            ["NullCoalesceMutator"]);
+
+        await Assert.That(result.SourceOnly.Select(m => m.Replacement)).IsEquivalentTo(["a"]);
+        await Assert.That(result.Mutants.Select(m => m.Replacement)).IsEquivalentTo(["b"]);
     }
 }

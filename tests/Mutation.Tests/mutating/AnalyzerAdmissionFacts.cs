@@ -5,12 +5,13 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>呼ばれない private method を compilation の終わりに Error で報告する analyzer</summary>
+    /// <summary>呼ばれず nameof でも指されない、公開でない method を compilation の終わりに Error で報告する analyzer</summary>
     private const string UnusedMethodRule = """
         using System.Collections.Concurrent;
         using System.Collections.Immutable;
         using System.Linq;
         using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.CSharp;
         using Microsoft.CodeAnalysis.Diagnostics;
         using Microsoft.CodeAnalysis.Operations;
         [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -22,10 +23,14 @@ public sealed partial class GeneratorExecutionFacts
             {
                 var used = new ConcurrentDictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
                 s.RegisterOperationAction(o => used[((IInvocationOperation)o.Operation).TargetMethod.OriginalDefinition] = true, OperationKind.Invocation);
+                s.RegisterSyntaxNodeAction(n =>
+                {
+                    foreach (var named in n.SemanticModel.GetSymbolInfo(n.Node).CandidateSymbols) used[named.OriginalDefinition] = true;
+                }, SyntaxKind.IdentifierName);
                 s.RegisterCompilationEndAction(e =>
                 {
                     foreach (var m in e.Compilation.GetSymbolsWithName(_ => true, SymbolFilter.Member).OfType<IMethodSymbol>())
-                        if (m.DeclaredAccessibility == Accessibility.Private && m.MethodKind == MethodKind.Ordinary && !used.ContainsKey(m))
+                        if (m.DeclaredAccessibility is Accessibility.Private or Accessibility.Internal && m.MethodKind == MethodKind.Ordinary && !used.ContainsKey(m))
                             e.ReportDiagnostic(Diagnostic.Create(Rule, m.Locations[0]));
                 });
             });
