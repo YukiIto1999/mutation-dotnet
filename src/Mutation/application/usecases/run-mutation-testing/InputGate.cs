@@ -56,18 +56,28 @@ internal sealed class InputGate : IAsyncDisposable
     public CancellationToken Cancellation => stop.Token;
 
     /// <summary>確定した判定一件の、入力が置き換わっていないことを確かめてからの追記</summary>
+    /// <remarks>
+    /// 実行していない扱いの判定は、先に伝えた判定の取り下げである。取り下げは入力の内容に依らないので、置き換わった後でも伝える。
+    /// 置き換わった後に、先に伝えた判定に代わる判定が届いたときは、代わりの判定は採れず、先の判定も使えないと分かっているので取り下げる
+    /// </remarks>
     /// <param name="id">判定を確定した変異の連番</param>
     /// <param name="verdict">確定した判定</param>
     public void Record(MutantId id, MutantVerdict verdict)
     {
-        if (IsReplaced())
+        if (verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun })
         {
             admitted.TryRemove(id, out _);
-            return;
+            record(id, verdict);
         }
-
-        admitted[id] = verdict;
-        record(id, verdict);
+        else if (!IsReplaced())
+        {
+            admitted[id] = verdict;
+            record(id, verdict);
+        }
+        else if (admitted.TryRemove(id, out _))
+        {
+            record(id, new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        }
     }
 
     /// <summary>段が投げた file の例外が、入力の置き換わりによるものか</summary>

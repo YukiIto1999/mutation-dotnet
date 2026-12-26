@@ -49,7 +49,10 @@ internal sealed partial class TargetRun(
         session.Clock.StartPhase();
         if (session.Request.ReuseEnabled && TryRebuild(session, layout, target) is { } reused)
         {
-            return Result.Succeeded(reused with { Selection = target.Selection, Subject = target.Subject });
+            // 報告は source を読み直して書くので、保存と照らした内容が今も同じことを確かめる
+            return Replaced(target, InputScope.Everything) is { } replaced
+                ? Result.Failed<PipelineFailure>(replaced)
+                : Result.Succeeded(reused with { Selection = target.Selection, Subject = target.Subject });
         }
 
         try

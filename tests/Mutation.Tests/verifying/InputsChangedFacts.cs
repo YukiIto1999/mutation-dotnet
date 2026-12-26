@@ -114,6 +114,58 @@ public sealed class InputsChangedFacts
         await Assert.That(run.IsFailed(out _, out var result) || result.IsComplete).IsFalse();
     }
 
+    /// <summary>入力が置き換わった後に、先に伝えた判定が取り下げられるか別の判定に代わると、どちらの判定も採らず、記録から取り下げること</summary>
+    /// <param name="withdrawn">取り下げか。偽なら別の判定への置き換え</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_verdict_revised_after_the_replacement_is_withdrawn_from_the_journal(bool withdrawn)
+    {
+        var inputs = new Watch();
+        var notRun = new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());
+        var pipeline = new FakePipeline("Target")
+        {
+            Inputs = inputs,
+            OnControlled = (plans, control) =>
+            {
+                var id = plans.Single().MutantId;
+                control.Settled(id, new MutantVerdict.Killed(FakePipeline.TestName));
+                inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
+                control.Settled(id, withdrawn ? notRun : new MutantVerdict.Survived());
+                return FakePipeline.Verdicts(plans, _ => new MutantVerdict.Survived());
+            },
+        };
+
+        var result = await pipeline.JudgeAsync(FakePipeline.Review);
+
+        await Assert.That(pipeline.Appended.Select(entry => entry.Verdict).ToArray()).IsEquivalentTo(
+            new MutantVerdict[] { new MutantVerdict.Killed(FakePipeline.TestName), notRun }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(Replaced(result)).IsEquivalentTo([(0, "/deployed/Library.dll")]);
+    }
+
+    /// <summary>前回の保存と完全に一致した対象も、照合の後に source が置き換わっていれば、前回の結果を報告せずに失敗となること</summary>
+    [Test]
+    public async Task A_reused_result_fails_when_a_source_was_replaced_after_the_match()
+    {
+        var inputs = new Watch();
+        var pipeline = new FakePipeline("Target")
+        {
+            Inputs = inputs,
+            OnRebuild = name =>
+            {
+                inputs.Replace(InputScope.Everything, "/work/Target.cs");
+                return FakePipeline.RebuiltResult(name, [FakePipeline.MutantOf(0)]);
+            },
+        };
+
+        _ = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline: true, FakePipeline.Review), _ => { });
+
+        var written = pipeline.Written.Single().Result;
+        await Assert.That(((PipelineFailure.InputsChanged)written.FailedTargets.Single().Failure).Paths).IsEquivalentTo(["/work/Target.cs"]);
+        await Assert.That(written.Completed).IsEmpty();
+        await Assert.That(pipeline.Generated).IsEmpty();
+    }
+
     /// <summary>継承の照合の途中で入力が置き換わった走行は、標本を未判定のまま報告し、残りを実行し直さず、継承した判定を全て次の走行へ残すこと</summary>
     [Test]
     public async Task A_replaced_input_during_the_audit_keeps_the_inherited_verdicts()
