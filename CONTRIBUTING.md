@@ -47,19 +47,21 @@ devenv が .NET SDK と検証入口を管理する。
 | --- | --- | --- | --- | --- |
 | `devenv shell verify` | 作業中の確認 | 690 秒 | 触れた性質を確かめるとき | 警告 0 の build(S3776 の認知的複雑度 15 を含む)と、`Category("Medium")` の無いユニットテスト |
 | `devenv shell verify-push` | 受入 | 7200 秒 | 送る候補(`develop` への統合、リリース)に一度 | `verify` の中身、実際の SDK の build を使う `Medium` のユニットテスト、E2E 検証 |
-| `devenv shell mutation-select` | 分析 | 1800 秒 | 作業の終わりに一度 | 選択型の mutation の分析。比較元から変わった `src/Mutation` の行に重なる mutant を engine の `--since --changed-lines` で選び、`--with-baseline` で前回の判定を継承し、`changed-lines` で判定する。比較元、候補、生成対象、未分析の範囲と生の終了 status を `.mutation-output/select/` へ、分析ごとの記録を `.mutation-output/select/runs/` へ残し、未検出 mutant と失敗を `work/backlog.md` へ追記する |
-| `devenv shell mutation-full '<問い>'` | 分析 | 18000 秒 | 全量で答える問いがあるときだけ明示して | 全量の mutation の分析。問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回から増えた失敗と未検出 mutant を `work/backlog.md` へ追記する |
+| `devenv shell mutation-select` | 分析 | 1800 秒 | 作業の終わりに一度 | HEAD の commit に対する選択型の mutation の分析。比較元から変わった `src/Mutation` の行に重なる mutant を engine の `--since --changed-lines` で選び、`--with-baseline` で前回の判定を継承し、`changed-lines` で判定する。比較元、候補、生成対象、未分析の範囲と生の終了 status を `.mutation-output/select/` へ、分析ごとの記録を `.mutation-output/select/runs/` へ残し、未検出 mutant と失敗を `work/backlog.md` へ追記する |
+| `devenv shell mutation-full '<問い>'` | 分析 | 18000 秒 | 全量で答える問いがあるときだけ明示して | HEAD の commit に対する全量の mutation の分析。問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回から増えた失敗と未検出 mutant を `work/backlog.md` へ追記する |
 
 受入は `verify-push` が決め、送る候補に対して一度走らせ、同じ内容で繰り返さない。
 hook は置いていないので、統合とリリースの前に作業者が走らせる。
 `verify-push` は、送る候補として HEAD の commit を受け入れ、作業木の未 commit の変更は含めない。
 候補を受入専用の worktree(`$DEVENV_STATE/accept/mutation-dotnet`)へ取り出し、その中の devenv で候補自身の `verify-push-run` を走らせる。
-build は隣の `typemodeling-dotnet` を相対の path で参照するので、受入専用の worktree と同じ親へ、`main`(最新の release)を取り直した専用の clone を置く。
-受入は隣の live checkout の作業中の版に左右されない。使った commit は走行の最初の行に出る。作業中の `verify` は、共同開発の便のため隣の live checkout で build する。
-走行中に作業木を変えても受入に混ざらないので、受入の間も作業木で作業を続けられる。
-受入専用の worktree は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す。
-git が無視する build の出力は前の候補から持ち越すので、消した project の古い出力など持ち越しが疑わしいときは、`git -C .devenv/state/accept/mutation-dotnet clean -ffdx` で受入専用の worktree を空にしてから走らせる。
-二つの受入が同じ worktree を同時に使わないよう、repository の錠を取る。
+分析の `mutation-select` と `mutation-full` も同じ形で、HEAD の commit を分析専用の worktree(`$DEVENV_STATE/analysis/mutation-dotnet`)で走らせ、結果は起動した checkout の `.mutation-output/` と `work/backlog.md` に残す。
+build は隣の `typemodeling-dotnet` を相対の path で参照するので、専用の worktree と同じ親へ、`main`(最新の release)を取り直した専用の clone を置く。
+隣の live checkout では、作業中の版が結果を左右し、別の作業の build や clean が走行の途中で参照先の assembly を消す。使った commit は走行の最初の行に出る。
+作業中の `verify` は、共同開発の便のため隣の live checkout で build する。
+走行中に作業木を変えても走行に混ざらないので、受入と分析の間も作業木で作業を続けられる。
+専用の worktree は走行をまたいで使い回して build の続きを使い、追跡外で無視されない file は走行の前に消す。
+git が無視する build の出力は前の候補から持ち越すので、消した project の古い出力など持ち越しが疑わしいときは、`git -C .devenv/state/accept/mutation-dotnet clean -ffdx`(分析なら `analysis`)で専用の worktree を空にしてから走らせる。
+同じ用途の二つの走行が同じ worktree を同時に使わないよう、repository の錠を用途ごとに取り、後から起動した走行は前の走行の終わりを待つ。
 `verify-push-run` は開始と終了で、木が送る候補(HEAD)と同じであることを確かめ、未 commit の変更か未追跡の file があれば不成立にする。
 コミットは、その単位が触れた性質の検査が通った内容で作り、コミットごとに `verify-push` を待たない。
 E2E の suite は順に、変更によらず全て走らせる。
@@ -70,7 +72,7 @@ mutation は検出力の分析であり、commit、push、統合、release の�
 分析は受入と上限、取消、終了 status を共有しない別の走行で、受入と作業中の確認より低い優先度(`nice -n 19`)で走らせる。
 `nice` は CPU の配分を下げるだけで memory の上限を置かないので、作業機では分析の入口を、CPU を空きだけで使い memory に上限のある実行枠(systemd の user slice など)の中で起動する。
 上限で止まった走行は未完了として、timeout の生の終了 status(124 か 137)を残し、上限か中断で止めた走行の子孫は猶予の 30 秒の後に止める。
-`mutation-full` は答える問いを一つの引数で取り、作業木に差分の無い commit に対してだけ走らせ、build と集計を含む入口全体に上限を掛ける。
+`mutation-full` は答える問いを一つの引数で取り、build と集計を含む全体に上限を掛ける。
 全量は一回の上限に収まらないことがある。上限で止まった走行は確定した判定を残すので、同じ commit で同じ端末から起動し直すと続きから判定する。
 続きでは対照を取り直し、残っていた判定の 1 割を実行し直して確かめる。環境変数も判定の同一性に入るので、起動のしかたを変えると継承しない。
 
@@ -78,7 +80,7 @@ mutation は検出力の分析であり、commit、push、統合、release の�
 記録が無ければ upstream との merge-base(未 push の変更)、upstream も無ければ既定 branch まで遡らず、導入時点の HEAD を比較元にして同じ `analyzed-commit` へ記録する。
 既定 branch まで遡ると、記録の無い初回に前回の分析からの変更ではなく分岐からの全変更を分析することになるため遡らない。
 導入時点の HEAD より前の source は選択型の分析の対象外として、`selection.json` の `baseSource` と `outsideScope` に記録する。全量が要る問いには `mutation-full` を使う。
-比較元と作業木の差分と未追跡 file のうち、内容が変わった `src/Mutation` の file の一覧は候補として記録するだけで、選択には使わない。
+比較元と HEAD の差分のうち、内容が変わった `src/Mutation` の file の一覧は候補として記録するだけで、選択には使わない。
 変更行の部分集合の外に残る影響は、engine が報告の `run.selection[].unanalysed` に書く関係と file を、そのまま `selection.json` の `unanalysed` に記録する。
 未変更の呼び出し元、変わったテスト、build の設定、参照先、削除した file の影響がここに入る。
 `src/Mutation` の外の production は engine に渡していないので、`outsideScope` に記録する。
