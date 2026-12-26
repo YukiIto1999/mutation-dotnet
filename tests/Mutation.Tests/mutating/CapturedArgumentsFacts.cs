@@ -24,6 +24,7 @@ public sealed class CapturedArgumentsFacts
     [Arguments("Known.Must(a > 1)", "a > 1")]
     [Arguments("((bool?)(a > 1))?.Must()", "a > 1")]
     [Arguments("((bool?)(a > 1))?.Must().ToString()", "a > 1")]
+    [Arguments("((int?)(a > 1 ? 1 : 2))?.Equals(Check(a == 2)).ToString()", "a == 2")]
     [Arguments("new Guard(a > 1).Text", "a > 1")]
     [Arguments("((Guard)new(a > 1)).Text", "a > 1")]
     [Arguments("new Derived(a).Text", null)]

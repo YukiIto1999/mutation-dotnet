@@ -22,6 +22,7 @@ public sealed class RelationalPatternBindingFacts
     [Arguments("int M(object v) => v switch { string { Length: 3 } => 0, string { Length: > 3 and < 9 } => 1, _ => 2 };", "< 3;<= 9;>= 9")]
     [Arguments("int M(int v) => v switch { < 0 => 0, > 0 => 1 };", "<= 0;>= 0")]
     [Arguments("int M(int v) => v switch { < 0 => 0, not < 0 => 1 };", "<= 0")]
+    [Arguments("int M(int v, int w) => v switch { 0 => w switch { <= 0 => 1, > 0 => 2 }, _ => 0 };", "")]
     [Arguments("int M(int v) { switch (v) { case 5: return 2; case > 10: return 1; } return 0; }", "< 10;>= 10")]
     [Arguments("int M(int v) { switch (v) { case > 10: return 1; case 5: return 2; } return 0; }", ">= 10")]
     [Arguments("int M(int v) { switch (v) { case 10: return 1; case > 10: return 2; } return 0; }", "< 10")]
