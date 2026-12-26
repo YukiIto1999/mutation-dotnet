@@ -357,10 +357,11 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 
 一件の対象の判定は `TargetRunJudge.cs` の `JudgeAsync` が、計画、継承、残りの実行、照合、保存の順に進める。
 織り込んだ assembly で判定する変異と、単体の source で判定する変異は、同じ継承、同じ追記の記録、同じ照合を通る。
-`strict` は、継承した判定から無作為に 1 割(最低 1 件)を選んで今回も実行する(`TargetRunInherit.cs` の `AuditSample`)。
-検出、未検出、compile の失敗、未判定の区分が一件でも食い違うか、一件も比べられなければ、継承を全てやめて残りも実行する(`Accepts`)。
-実行し直した標本は、今回の判定を報告する。
-`--recheck` は、実行で判定した変異を、計画の新規 process での全件検査の実行形でテストの順を逆にして判定し直す (`VerifyMutantsRecheck.cs`)。検出と未検出が食い違えば `UnjudgedCause.Unstable`、判定し直しが確定しなければ `RunnerFailure` の未判定にする。方式の名前に `+recheck` が付き、付けない走行とは判定を継承し合わない。
+`strict` は、継承した判定から無作為に 1 割(最低 1 件)を選んで今回も実行する(`InheritanceAudit.cs`)。
+検出、未検出、compile の失敗、未判定の区分が一件でも食い違うか、一件も比べられなければ、継承を全てやめて残りも実行する。
+食い違いを見つけた時点で、記録を今回確かめた判定だけに置き換える。照合の終わりまで待つと、その前に走行が止まったとき、否定した判定を次の走行が継承するためである。
+実行し直した標本は、今回の判定を報告する。負荷で測れないなどの理由で比べられなかった標本は、継承した判定のままにする。
+`--recheck` は、実行で判定した変異を、計画の新規 process での全件検査の実行形でテストの順を逆にして判定し直す (`VerifyMutantsRecheck.cs`)。検出と未検出が食い違えば `UnjudgedCause.Unstable`、判定し直しが確定しなければ `RunnerFailure` の未判定にする。一回目の判定は記録に追記せず、判定し直す前に走行が止まれば未判定で報告する。方式の名前に `+recheck` が付き、付けない走行とは判定を継承し合わない。
 保存と再利用の所在は `infrastructure/snapshot/` にある。
 再利用には、全体の再構築と変異ごとの継承の二つの経路があり、どちらも、入力の閉包の同一性が前回と一致することを条件にする。
 
@@ -396,7 +397,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 設定、他のファイル、参照する assembly、analyzer と generator、additional file、analyzer config、テストの補助 file のどれが変わっても閉包の同一性が変わるので、継承しない。
 同一性を持たない前の版の保存も、継承しない。
 今回の観測だけで決まる分類(織り込みの拒否、到達を観測した対照から決まる `NoCoverage`、除外、計画の前提を欠く未判定)は、前回の判定より優先する。
-振る舞いは `tests/Mutation.Tests/verifying/InheritanceFacts.cs`、`SnapshotReuseFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs`、`tests/Mutation.Tests/mutating/CompilationFingerprintFacts.cs`、`tests/e2e/medium/reuse/verify-reuse.sh`、`verify-strict-reuse.sh` が固定する。
+振る舞いは `tests/Mutation.Tests/verifying/InheritanceFacts.cs`、`InheritanceAuditFacts.cs`、`SnapshotReuseFacts.cs`、`SnapshotStoreFacts.cs`、`VerifyMutantsResumeFacts.cs`、`tests/Mutation.Tests/mutating/CompilationFingerprintFacts.cs`、`tests/e2e/medium/reuse/verify-reuse.sh`、`verify-strict-reuse.sh` が固定する。
 閉包が見ない入力は [limitations.md](limitations.md) にある。
 
 判定の確定ごとに、`SnapshotJournal.cs` が保存に並べた `work/<対象名>/snapshot.verdicts.jsonl` へ一行ずつ追記する。

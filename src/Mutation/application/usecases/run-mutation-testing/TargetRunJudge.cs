@@ -41,42 +41,32 @@ internal sealed partial class TargetRun
         session.Clock.StartPhase();
         var schedule = Schedule(judging);
         var start = Start(judging, schedule);
-        var inherited = Inherited(judging, schedule);
-        var sample = AuditSample(session.Request.Execution.Mode, inherited);
-        var kept = inherited.Keys.Where(id => !sample.Contains(id)).ToHashSet();
+        var audit = new InheritanceAudit(session.Request.Execution.Mode, Inherited(judging, schedule));
         if (session.Request.InheritanceRequested)
         {
-            session.Progress(new RunProgress.VerdictsInherited(kept.Count));
+            session.Progress(new RunProgress.VerdictsInherited(audit.KeptCount));
         }
         if (judging.Launch is not null)
         {
             session.Progress(new RunProgress.ExecutionPlanned(
-                schedule.Plans.Count(plan => !kept.Contains(plan.MutantId)), schedule.NoCoverageMutants.Count, schedule.ExcludedStaticMutants.Count));
+                schedule.Plans.Count(plan => !audit.Keeps(plan.MutantId)), schedule.NoCoverageMutants.Count, schedule.ExcludedStaticMutants.Count));
         }
 
-        using var journal = snapshots.Begin(Saved(judging, start, inherited));
-
-        // 確かめ直せなかった標本は、継承した判定を記録に残す
-        void Record(MutantId id, MutantVerdict verdict)
-        {
-            if (ClassOf(verdict) is not null || !inherited.ContainsKey(id))
-            {
-                journal.Append(id, verdict);
-            }
-        }
-
-        var judged = await RoundAsync(judging, schedule, start, id => !kept.Contains(id), Record).ConfigureAwait(false);
+        var none = ImmutableDictionary<MutantId, MutantVerdict>.Empty;
+        using var journal = snapshots.Begin(Saved(judging, start, audit.Inherited));
+        var record = audit.Recording(journal, observed => Saved(
+            judging, start with { Verdicts = start.Verdicts.ToImmutableDictionary().SetItems(observed) }, none));
+        var judged = await RoundAsync(judging, schedule, start, id => !audit.Keeps(id), record).ConfigureAwait(false);
         var stopped = Stopped(session, judged);
-        if (Accepts(session, judged, inherited, sample, stopped))
+        if (audit.Accepts(judged.Verdicts, stopped, session.Progress))
         {
-            journal.Commit(Saved(judging, judged, inherited));
-            return Timed(session, WithInherited(judged, inherited, stopped));
+            journal.Commit(Saved(judging, judged, audit.Inherited));
+            return Timed(session, WithInherited(judged, audit.Inherited, stopped));
         }
 
         // 継承した判定を信用できないので、確かめた判定だけを持つ記録に置き換えてから残りを実行する
-        var none = ImmutableDictionary<MutantId, MutantVerdict>.Empty;
         journal.Restart(Saved(judging, judged, none));
-        judged = await RoundAsync(judging, schedule, judged, kept.Contains, journal.Append).ConfigureAwait(false);
+        judged = await RoundAsync(judging, schedule, judged, audit.Keeps, journal.Append).ConfigureAwait(false);
         journal.Commit(Saved(judging, judged, none));
         return Timed(session, judged);
     }
