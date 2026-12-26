@@ -29,12 +29,55 @@ public sealed class ReferenceWorkspacesSettleFacts
             .IsEquivalentTo([Path.Combine(layout.Workspace, "bin"), Path.Combine(layout.Workspace, "bin", "Target.dll")]);
     }
 
-    /// <summary>実行が元からあった file を書き換えるか消せば、足した分を消すだけでは戻らないと報告すること</summary>
-    /// <param name="change">実行による元の file の変更</param>
+    /// <summary>実行が足した directory の権限を外したままでも消え、足した link は指す先を残して消え、中身の無い directory を消していれば戻ること</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task Locked_and_linked_leftovers_and_removed_empty_directories_are_settled()
+    {
+        using var scratch = new Scratch();
+        var layout = scratch.Layout;
+        var empty = Directory.CreateDirectory(Path.Combine(layout.Workspace, "obj", "empty")).FullName;
+        var outside = Directory.CreateDirectory(Path.Combine(layout.Scratch, "outside")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(outside, "kept.txt"), "kept");
+        var workspaces = new ReferenceWorkspaces();
+        var mark = workspaces.Mark(layout);
+
+        Lock(layout);
+        Directory.CreateSymbolicLink(Path.Combine(layout.Workspace, "bin", "link"), outside);
+        Directory.Delete(empty);
+
+        await Assert.That(workspaces.Settle(layout, mark)).IsNull();
+        await Assert.That(Directory.EnumerateFileSystemEntries(layout.Workspace, "*", SearchOption.AllDirectories))
+            .IsEquivalentTo([Path.Combine(layout.Workspace, "bin"), Path.Combine(layout.Workspace, "obj"), empty]);
+        await Assert.That(File.Exists(Path.Combine(outside, "kept.txt"))).IsTrue();
+    }
+
+    /// <summary>元からある link の中へは入らず、link の先の中身が増えても link を残すこと</summary>
+    /// <returns>判定を待つ非同期検査</returns>
+    [Test]
+    public async Task A_directory_behind_an_existing_link_is_left_alone()
+    {
+        using var scratch = new Scratch();
+        var layout = scratch.Layout;
+        var outside = Directory.CreateDirectory(Path.Combine(layout.Scratch, "outside")).FullName;
+        var link = Directory.CreateSymbolicLink(Path.Combine(layout.Workspace, "bin", "link"), outside);
+        var workspaces = new ReferenceWorkspaces();
+        var mark = workspaces.Mark(layout);
+
+        await File.WriteAllTextAsync(Path.Combine(outside, "added.txt"), "added");
+
+        await Assert.That(workspaces.Settle(layout, mark)).IsNull();
+        await Assert.That(File.Exists(Path.Combine(link.FullName, "added.txt"))).IsTrue();
+    }
+
+    /// <summary>実行が元からあった file か link を書き換えるか消せば、足した分を消すだけでは戻らないと報告すること</summary>
+    /// <param name="change">実行による元の file か link の変更</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     [Arguments("rewrite")]
     [Arguments("delete")]
+    [Arguments("unlink")]
+    [Arguments("replace the link by a directory")]
     public async Task A_test_run_that_changes_an_existing_file_cannot_be_settled(string change)
     {
         using var scratch = new Scratch();
@@ -42,16 +85,26 @@ public sealed class ReferenceWorkspacesSettleFacts
         var data = Path.Combine(layout.Workspace, "bin", "data.db");
         await File.WriteAllTextAsync(data, "seed");
         File.SetLastWriteTimeUtc(data, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var link = Path.Combine(layout.Workspace, "bin", "link");
+        Directory.CreateSymbolicLink(link, layout.Scratch);
         var workspaces = new ReferenceWorkspaces();
         var mark = workspaces.Mark(layout);
 
-        if (change == "rewrite")
+        switch (change)
         {
-            await File.WriteAllTextAsync(data, "rows");
-        }
-        else
-        {
-            File.Delete(data);
+            case "rewrite":
+                await File.WriteAllTextAsync(data, "rows");
+                break;
+            case "delete":
+                File.Delete(data);
+                break;
+            case "unlink":
+                File.Delete(link);
+                break;
+            default:
+                File.Delete(link);
+                Directory.CreateDirectory(link);
+                break;
         }
 
         await Assert.That(workspaces.Settle(layout, mark)?.Stage).IsEqualTo("settle");

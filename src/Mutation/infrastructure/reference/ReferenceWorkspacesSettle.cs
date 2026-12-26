@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using Mutation.Application;
 using Mutation.Domain;
 
@@ -12,13 +13,13 @@ public sealed partial class ReferenceWorkspaces
         var directories = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in Entries(layout))
         {
-            if (entry is FileInfo file)
+            if (IsPlainDirectory(entry))
             {
-                files[file.FullName] = (file.Length, file.LastWriteTimeUtc);
+                directories.Add(entry.FullName);
             }
             else
             {
-                directories.Add(entry.FullName);
+                files[entry.FullName] = StateOf(entry);
             }
         }
 
@@ -30,24 +31,28 @@ public sealed partial class ReferenceWorkspaces
     {
         try
         {
-            var entries = Entries(layout).ToArray();
-            var files = entries.OfType<FileInfo>().ToArray();
+            var entries = Entries(layout, mark.Directories).ToArray();
+            var files = entries.Where(entry => !IsPlainDirectory(entry)).ToArray();
             if (files.Count(file => mark.Files.ContainsKey(file.FullName)) != mark.Files.Count)
             {
                 return new ReferenceFailure("settle", "テストの実行が作業領域の file を消した");
             }
 
-            if (files.FirstOrDefault(file => mark.Files.TryGetValue(file.FullName, out var before) && before != (file.Length, file.LastWriteTimeUtc))
+            if (files.FirstOrDefault(file => mark.Files.TryGetValue(file.FullName, out var before) && before != StateOf(file))
                 is { } changed)
             {
                 return new ReferenceFailure("settle", $"テストの実行が作業領域の {changed.FullName} を書き換えた");
             }
 
-            // 足された directory は中身ごと消す。個別に消すのは、元からあった directory の直下に足された file と directory だけ
-            var added = entries.Where(entry => entry is FileInfo ? !mark.Files.ContainsKey(entry.FullName) : !mark.Directories.Contains(entry.FullName));
-            foreach (var entry in added.Where(entry => Kept(layout, mark, Path.GetDirectoryName(entry.FullName)!)))
+            foreach (var added in entries.Where(entry => IsPlainDirectory(entry) ? !mark.Directories.Contains(entry.FullName) : !mark.Files.ContainsKey(entry.FullName)))
             {
-                TestLeftovers.Discard(entry);
+                TestLeftovers.Discard(added);
+            }
+
+            // file は一つも消えていないので、消えた directory は中身を持っていなかった
+            foreach (var removed in mark.Directories.Except(entries.Where(IsPlainDirectory).Select(directory => directory.FullName)))
+            {
+                Directory.CreateDirectory(removed);
             }
 
             return null;
@@ -58,14 +63,24 @@ public sealed partial class ReferenceWorkspaces
         }
     }
 
-    /// <summary>実行の前からあった directory か</summary>
-    private static bool Kept(ReferenceLayout layout, WorkspaceMark mark, string directory) =>
-        directory == layout.Workspace || mark.Directories.Contains(directory);
+    /// <summary>link でない directory か。directory を指す link は、指す先でなく link 自身の状態を見る</summary>
+    private static bool IsPlainDirectory(FileSystemInfo entry) =>
+        (entry.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
 
-    /// <summary>作業領域の全ての file と directory。隠し file を含み、directory の symbolic link はたどらない</summary>
-    private static IEnumerable<FileSystemInfo> Entries(ReferenceLayout layout) =>
-        new DirectoryInfo(layout.Workspace).EnumerateFileSystemInfos(
-            "*",
+    /// <summary>file か link の大きさと更新時刻</summary>
+    private static (long Length, DateTime Modified) StateOf(FileSystemInfo entry) => (entry is FileInfo file ? file.Length : 0, entry.LastWriteTimeUtc);
+
+    /// <summary>作業領域の file と directory。隠し file を含み、directory の symbolic link はたどらない</summary>
+    /// <param name="layout">作業領域の配置</param>
+    /// <param name="known">中を調べる directory の絶対 path の集合。不在なら全て調べる。テストが足した directory は権限を外されていることがあり、中を調べずに丸ごと消す</param>
+    private static FileSystemEnumerable<FileSystemInfo> Entries(ReferenceLayout layout, IReadOnlySet<string>? known = null) =>
+        new(
+            layout.Workspace,
+            static (ref entry) => entry.ToFileSystemInfo(),
             new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }
-        );
+        )
+        {
+            ShouldRecursePredicate = (ref entry) =>
+                (entry.Attributes & FileAttributes.ReparsePoint) == 0 && known?.Contains(entry.ToFullPath()) != false,
+        };
 }
