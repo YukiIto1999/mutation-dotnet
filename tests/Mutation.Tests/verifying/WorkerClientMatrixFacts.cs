@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
@@ -153,6 +155,25 @@ public sealed class WorkerClientMatrixFacts
         await Assert.That(records[^1].GetProperty("stop").GetString()).IsEqualTo("broken-pipe");
     }
 
+    /// <summary>テストのコードが起動した process が worker より長く残っても、worker の異常終了が期限を待たずに接続の終わりとして届くこと</summary>
+    [Test]
+    public async Task A_crash_ends_the_exchange_while_a_process_the_worker_started_lives_on()
+    {
+        using var run = Script(Cell, Killed, crash: true);
+        var launch = Recording(run) with { Timing = WorkerTiming.System };
+        var daemonId = Path.Join(launch.ResultsDirectory, "daemon");
+        using var client = await WorkerClient.StartAsync(launch, new Dictionary<string, string> { ["MUTATION_SCRIPTED_DAEMON"] = daemonId });
+
+        var exchange = await client.SendAsync(Request, Patience.Limit);
+
+        using var daemon = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(daemonId), CultureInfo.InvariantCulture));
+        var outlived = !daemon.HasExited;
+        daemon.Kill();
+        await Assert.That(outlived).IsTrue();
+        await Assert.That(exchange.DeadlineExpired).IsFalse();
+        await Assert.That((await RecordsAsync(launch))[^1].GetProperty("stop").GetString()).IsEqualTo("end-of-stream");
+    }
+
     private static ScriptedWorkerRun Script(WorkerResponse.MatrixBatch batch, WorkerResponse final, bool crash = false) =>
         ScriptedWorkerRun.WithMatrixBatches(
             new Dictionary<string, WorkerResponse.MatrixBatch[]> { [ScriptedWorkerRun.IsolatedKey(1)] = [batch] },
@@ -173,6 +194,9 @@ public sealed class WorkerClientMatrixFacts
     {
         private readonly ScriptedTiming.LogicalClock clock = new();
         private bool received;
+
+        // 台本が装う切断では worker は生きているので、終了の通知は届かない
+        public override TimeSpan ExitNotice => stop == "broken-pipe" ? TimeSpan.Zero : base.ExitNotice;
 
         public override TimeProvider Clock => clock;
 

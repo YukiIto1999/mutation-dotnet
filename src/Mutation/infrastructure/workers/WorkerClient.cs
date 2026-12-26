@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.IO.Pipes;
-using System.Text;
 using System.Text.Json;
 using Mutation.Protocol;
 using Mutation.Domain;
@@ -13,26 +11,17 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
 
-    /// <summary>応答 pipe が閉じた後に、worker の終了の通知を待つ上限</summary>
-    private static readonly TimeSpan ExitAfterClosedPipe = TimeSpan.FromSeconds(5);
-
     /// <summary>worker の process</summary>
     private readonly Process process;
 
     /// <summary>応答の期限を測る時計</summary>
     private readonly WorkerTiming timing;
 
-    /// <summary>指示を流す側の匿名パイプ</summary>
-    private readonly AnonymousPipeServerStream requestPipe;
+    /// <summary>指示と応答の接続</summary>
+    private readonly WorkerChannel channel;
 
-    /// <summary>応答を受ける側の匿名パイプ</summary>
-    private readonly AnonymousPipeServerStream responsePipe;
-
-    /// <summary>指示の書き込み口</summary>
-    private readonly StreamWriter requestWriter;
-
-    /// <summary>応答の読み取り口</summary>
-    private readonly StreamReader responseReader;
+    /// <summary>worker の process の終了の通知。出力を引き継いだ別の process が残っていても届く</summary>
+    private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>実 stdout の回収と目印の待ち合わせ</summary>
     private readonly WorkerOutputBuffer output = new();
@@ -46,27 +35,17 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>送った指示の連番。目印との突き合わせに使う値</summary>
     private int sequence;
 
-    /// <summary>専用 pipe での往復に必要な資源を引き取る構築</summary>
+    /// <summary>worker との往復に必要な資源を引き取る構築</summary>
     /// <param name="process">起動済みの worker</param>
-    /// <param name="requestPipe">要求を送る側の pipe</param>
-    /// <param name="responsePipe">応答を読む側の pipe</param>
+    /// <param name="channel">worker に渡した接続先を待つ接続</param>
     /// <param name="evidenceDirectory">証跡を求める場合の保存先</param>
     /// <param name="timing">応答の期限を測る時計</param>
-    private WorkerClient(
-        Process process,
-        AnonymousPipeServerStream requestPipe,
-        AnonymousPipeServerStream responsePipe,
-        string? evidenceDirectory,
-        WorkerTiming timing
-    )
+    private WorkerClient(Process process, WorkerChannel channel, string? evidenceDirectory, WorkerTiming timing)
     {
         this.process = process;
-        this.timing = timing;
-        this.requestPipe = requestPipe;
-        this.responsePipe = responsePipe;
+        this.channel = channel;
         this.evidenceDirectory = evidenceDirectory;
-        requestWriter = new StreamWriter(requestPipe, new UTF8Encoding(false)) { AutoFlush = true };
-        responseReader = new StreamReader(responsePipe, new UTF8Encoding(false));
+        this.timing = timing;
     }
 
     /// <summary>process が既に終了しているか</summary>
@@ -89,28 +68,22 @@ public sealed partial class WorkerClient : IDisposable
 
     private static WorkerClient Open(WorkerLaunchPlan launch, string? mount, IReadOnlyDictionary<string, string>? environment)
     {
-        var host = launch.Host;
-        var requestPipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
-        var responsePipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        var channel = new WorkerChannel();
         Process process;
         try
         {
-            process = Spawn(launch, mount, requestPipe.GetClientHandleAsString(),
-                responsePipe.GetClientHandleAsString(), environment);
+            process = Spawn(launch, mount, channel.Address, environment);
         }
         catch
         {
-            requestPipe.Dispose();
-            responsePipe.Dispose();
+            channel.Dispose();
             throw;
         }
 
-        requestPipe.DisposeLocalCopyOfClientHandle();
-        responsePipe.DisposeLocalCopyOfClientHandle();
-        var client = new WorkerClient(process, requestPipe, responsePipe, host.EvidenceDirectory, launch.Timing);
+        var client = new WorkerClient(process, channel, launch.Host.EvidenceDirectory, launch.Timing);
         try
         {
-            client.StartDraining();
+            client.Observe();
         }
         catch
         {
@@ -130,7 +103,7 @@ public sealed partial class WorkerClient : IDisposable
             ? SendWithEvidenceAsync(directory, request, timeout, cancellation)
             : ExchangeAsync(request, timeout, null, cancellation);
 
-    /// <summary>専用 pipe での要求と応答の交換</summary>
+    /// <summary>worker との接続での要求と応答の交換</summary>
     /// <param name="request">worker に送る指示</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">待つ間に process を止める取り消しの要求</param>
@@ -153,60 +126,45 @@ public sealed partial class WorkerClient : IDisposable
             return new WorkerExchange(null, output.Take()) { EvidenceFailure = writeFailure };
         }
 
-        string? stop = null;
-        try
-        {
-            await requestWriter.WriteLineAsync(json).ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            stop = "broken-pipe";
-        }
-
-        if (stop is null && request is WorkerRequest.Run { MatrixRunId: { } runId } run)
-        {
-            return await ReadMatrixAsync(runId, run.TestIds, seq, timeout, writer, cancellation).ConfigureAwait(false);
-        }
-
-        return await ReadFinalAsync(seq, timeout, writer, stop, cancellation).ConfigureAwait(false);
+        // 起動を終えて接続するまでの待ちと、要求の送信も応答の期限に含める
+        var first = channel.ExchangeAsync(json);
+        return request is WorkerRequest.Run { MatrixRunId: { } runId } run
+            ? await ReadMatrixAsync(new MatrixReceipts(runId, run.TestIds), first, seq, timeout, writer, cancellation).ConfigureAwait(false)
+            : await ReadFinalAsync(first, seq, timeout, writer, cancellation).ConfigureAwait(false);
     }
 
     /// <summary>途中通知を伴わない worker の最終応答</summary>
+    /// <param name="first">要求の送信から応答の一行までの受信</param>
     /// <param name="seq">要求完了の目印に対応する連番</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="writer">証跡を保存する場合の書き込み口</param>
-    /// <param name="stop">送信時に接続を失った場合の停止理由</param>
     /// <param name="cancellation">worker を停止する取り消しの要求</param>
     /// <returns>応答または停止の観測を含む交換結果</returns>
-    private async Task<WorkerExchange> ReadFinalAsync(int seq, TimeSpan timeout, StreamWriter? writer, string? stop,
+    private async Task<WorkerExchange> ReadFinalAsync(Task<string?> first, int seq, TimeSpan timeout, StreamWriter? writer,
         CancellationToken cancellation)
     {
         string? line = null;
+        string? stop = null;
         var expired = false;
-        if (stop is null)
+        try
         {
-            try
+            line = await timing.WaitAsync(first, process.Id, seq, timeout, cancellation).ConfigureAwait(false);
+            if (line is not null)
             {
-                var pending = responseReader.ReadLineAsync(CancellationToken.None).AsTask();
-                line = await timing.WaitAsync(pending, process.Id, seq, timeout, cancellation).ConfigureAwait(false);
-                if (line is not null)
-                {
-                    await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
-                }
-                else
-                {
-                    await AwaitExitAfterClosedPipeAsync().ConfigureAwait(false);
-                }
+                await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
             }
-            catch (TimeoutException) when (line is not null)
+            else
             {
-                // stdout の区切りがなくても判定の根拠は専用 pipe のテスト結果に限る
+                await AwaitExitNoticeAsync().ConfigureAwait(false);
             }
-            catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
-            {
-                (stop, expired) = StopReason(error, cancellation.IsCancellationRequested);
-                Kill();
-            }
+        }
+        catch (TimeoutException) when (line is not null)
+        {
+            // stdout の区切りがなくても判定の根拠は接続で受けたテスト結果に限る
+        }
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
+        {
+            (stop, expired) = await StopAsync(error, cancellation.IsCancellationRequested).ConfigureAwait(false);
         }
 
         var response = stop is null && line is not null ? Parse(line) : null;
@@ -221,16 +179,16 @@ public sealed partial class WorkerClient : IDisposable
         return new WorkerExchange(response, output.Take(), DeadlineExpired: expired);
     }
 
-    /// <summary>応答 pipe が閉じた worker の終了を、短い上限まで待つ</summary>
+    /// <summary>接続を閉じた worker の終了を、短い上限まで待つ</summary>
     /// <remarks>
-    /// pipe の終端は process の消滅と同時に届くが、終了の通知はその後に届くことがあり、すぐに見ると終了前と区別できない。
+    /// 接続の終端は process の消滅と同時に届くが、終了の通知はその後に届くことがあり、すぐに見ると終了前と区別できない。
     /// 上限を過ぎても終了していなければ、終了の観測が無いまま進む
     /// </remarks>
-    private async Task AwaitExitAfterClosedPipeAsync()
+    private async Task AwaitExitNoticeAsync()
     {
         try
         {
-            await process.WaitForExitAsync(CancellationToken.None).WaitAsync(ExitAfterClosedPipe).ConfigureAwait(false);
+            await exited.Task.WaitAsync(timing.ExitNotice).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -238,17 +196,25 @@ public sealed partial class WorkerClient : IDisposable
         }
     }
 
-    /// <summary>応答を中断した原因を示す証跡の値</summary>
+    /// <summary>応答を得られなかった worker の停止</summary>
     /// <param name="error">応答または stdout の待機の失敗</param>
     /// <param name="cancelled">呼び出し側が取り消したか</param>
-    /// <returns>停止の理由と応答の期限切れの有無</returns>
-    private static (string Reason, bool Expired) StopReason(Exception error, bool cancelled) =>
-        (cancelled, error is TimeoutException) switch
+    /// <returns>証跡に書く停止の理由と、応答の期限切れの有無</returns>
+    private async Task<(string Reason, bool Expired)> StopAsync(Exception error, bool cancelled)
+    {
+        if (!cancelled && error is IOException)
+        {
+            await AwaitExitNoticeAsync().ConfigureAwait(false);
+        }
+
+        Kill();
+        return (cancelled, error is TimeoutException) switch
         {
             (true, _) => ("cancelled", false),
             (_, true) => ("deadline", true),
             _ => ("broken-pipe", false),
         };
+    }
 
     /// <summary>応答一行の解釈。壊れていれば不在</summary>
     private static WorkerResponse? Parse(string line)
@@ -263,12 +229,18 @@ public sealed partial class WorkerClient : IDisposable
         }
     }
 
-    /// <summary>stdout / stderr の吸い上げの開始</summary>
-    private void StartDraining()
+    /// <summary>stdout / stderr の吸い上げと、接続せずに終わる worker の見張りの開始</summary>
+    private void Observe()
     {
         process.OutputDataReceived += (_, e) => output.OnLine(e.Data);
         process.ErrorDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        process.Exited += (_, _) =>
+        {
+            channel.Abandon();
+            exited.TrySetResult();
+        };
+        process.EnableRaisingEvents = true;
     }
 }

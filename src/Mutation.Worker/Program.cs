@@ -1,4 +1,4 @@
-using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Text;
 using Mutation.Worker;
 
@@ -7,13 +7,23 @@ if (args is ["--mtp-discovery", var assembly, var directory, var name, var port,
     return PlatformDiscovery.Serve(assembly, directory, name, port, arguments);
 }
 
-var requestHandle = ArgumentAfter("--request-handle");
-var responseHandle = ArgumentAfter("--response-handle");
+var channel = ArgumentAfter("--channel");
 var resultsDirectory = ArgumentAfter("--results-directory");
-using var requests = new AnonymousPipeClientStream(PipeDirection.In, requestHandle);
-using var responses = new AnonymousPipeClientStream(PipeDirection.Out, responseHandle);
-using var reader = new StreamReader(requests, new UTF8Encoding(false));
-using var writer = new StreamWriter(responses, new UTF8Encoding(false)) { AutoFlush = true };
+using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+try
+{
+    await socket.ConnectAsync(new UnixDomainSocketEndPoint(channel));
+}
+catch (SocketException error)
+{
+    // 起動を終える前に CLI が終わったか、この worker を待つのをやめた
+    await Console.Error.WriteLineAsync($"CLI に接続できない: {error.Message}");
+    return 1;
+}
+
+using var stream = new NetworkStream(socket);
+using var reader = new StreamReader(stream, new UTF8Encoding(false));
+using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
 var realOut = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
 Console.SetOut(Console.Error);
 using var session = new WorkerSession(writer, realOut, resultsDirectory);

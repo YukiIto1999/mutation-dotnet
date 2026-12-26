@@ -9,7 +9,10 @@ internal class WorkerTiming
     /// <summary>隔離実行の経過を測る単調時計</summary>
     public virtual TimeProvider Clock => TimeProvider.System;
 
-    /// <summary>要求の pipe を閉じてから、worker が自分で終わるのを待つ上限。過ぎたら殺す</summary>
+    /// <summary>worker が接続を閉じてから、process の終了の通知を待つ上限</summary>
+    public virtual TimeSpan ExitNotice => TimeSpan.FromSeconds(5);
+
+    /// <summary>要求の終端を伝えてから、worker が自分で終わるのを待つ上限。過ぎたら殺す</summary>
     public virtual TimeSpan ExitGrace => TimeSpan.FromSeconds(5);
 
     /// <summary>指定の交換の応答を期限まで待つ</summary>

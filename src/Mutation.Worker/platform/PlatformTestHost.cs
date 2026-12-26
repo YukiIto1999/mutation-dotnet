@@ -136,7 +136,7 @@ public sealed partial class PlatformTestHost : ITestHost
 
     /// <summary>全件の最終結果を対照の名簿で照合する新規ホストの走査</summary>
     /// <param name="request">全テストの完了を求める隔離実行</param>
-    /// <param name="publish">専用 pipe への途中結果の通知</param>
+    /// <param name="publish">CLI への途中結果の通知</param>
     /// <returns>名簿の一致を確認した判定</returns>
     internal WorkerResponse RunAll(WorkerRequest.Run request, Action<WorkerResponse.MatrixBatch> publish)
     {

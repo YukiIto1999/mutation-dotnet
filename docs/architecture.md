@@ -160,7 +160,9 @@ code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で e
 変異を織り込んだ assembly は `mutated/<対象名>/` に書き出す。
 既定の `strict` は、全変異を不活性にした直列の対照で始めた順をたどる一つの常駐 worker で、変異を通るテストを元の実行と同じ事前状態から走らせる (証明付き共有実行)。証明できない変異は、変異を事前に有効にした新規 worker に元の全テスト名簿を渡す。`review` は検証なしに被覆でテストを選び、隔離が必要な変異だけ新規 process を使う。
 worker の起動と指示の送信は `infrastructure/workers/WorkerClient.cs` にある。
-CLI と worker は匿名パイプで一行の JSON を交わし、指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`serial-control`、`run`、`step`、`exit` の閉じた直和である。
+CLI と worker は、worker ごとに作る Unix domain socket で一行の JSON を交わす。
+worker の側の端は接続した worker だけが持つので、worker が落ちれば、並んで起動した別の process やテストのコードが残した process が生きていても、CLI は接続の終わりを直ちに観測する (`infrastructure/workers/WorkerChannel.cs`)。
+指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`serial-control`、`run`、`step`、`exit` の閉じた直和である。
 worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.OutputSentinel` で CLI へ伝える。
 `WorkerClient` は応答を読んだ後も目印を待ち、その指示の処理中に worker が書いた出力を応答に添える。
 この回収は `tests/Mutation.Tests/verifying/TestingOrchestratorOutputFacts.cs` が固定する。

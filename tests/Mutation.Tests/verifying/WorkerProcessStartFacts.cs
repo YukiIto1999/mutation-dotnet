@@ -27,14 +27,14 @@ public sealed class WorkerProcessStartFacts
         if (deployed) files.Add("/tests/Calc.pdb");
         string[] symbols = bindSymbols ? ["--ro-bind", "/work/new target/Calc.pdb", "/tests/Calc.pdb"] : [];
 
-        var start = WorkerClient.StartInfo(Launch, "/bin/bwrap", "10", "11", files.Contains);
+        var start = WorkerClient.StartInfo(Launch, "/bin/bwrap", "/run/w", files.Contains);
 
         await Assert.That(start.FileName).IsEqualTo("/bin/bwrap");
         await Assert.That(start.ArgumentList).IsEquivalentTo([
             "--die-with-parent", "--bind", "/", "/", "--dev-bind", "/dev", "/dev",
             "--ro-bind", "/work/new target/Calc.dll", "/tests/Calc.dll", .. symbols,
             "--", "/host/dotnet", "exec", "--runtimeconfig", "/tests/Suite.runtimeconfig.json", "--depsfile", "/tests/Suite.deps.json",
-            "/app/worker.dll", "--test-deployment", "--request-handle", "10", "--response-handle", "11", "--results-directory", "/work/results",
+            "/app/worker.dll", "--test-deployment", "--channel", "/run/w", "--results-directory", "/work/results",
         ], CollectionOrdering.Matching);
     }
 
@@ -42,12 +42,12 @@ public sealed class WorkerProcessStartFacts
     [Test]
     public async Task An_unmounted_platform_worker_keeps_its_own_dependencies()
     {
-        var start = WorkerClient.StartInfo(Launch, null, "20", "21", _ => false);
+        var start = WorkerClient.StartInfo(Launch, null, "/run/w", _ => false);
 
         await Assert.That(start.FileName).IsEqualTo("/host/dotnet");
         await Assert.That(start.ArgumentList).IsEquivalentTo([
             "exec", "--runtimeconfig", "/tests/Suite.runtimeconfig.json", "/app/worker.dll",
-            "--request-handle", "20", "--response-handle", "21", "--results-directory", "/work/results",
+            "--channel", "/run/w", "--results-directory", "/work/results",
         ], CollectionOrdering.Matching);
     }
 

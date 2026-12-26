@@ -41,6 +41,36 @@ public sealed class WorkerClientFacts
         client.Dispose();
     }
 
+    /// <summary>接続する前に終わった worker は、期限を待たずに応答なしの終了として届くこと</summary>
+    /// <returns>交換の結果まで含む非同期検査</returns>
+    [Test]
+    public async Task A_worker_that_ends_before_connecting_ends_the_exchange_at_once()
+    {
+        using var fixture = new Fixture();
+        using var client = await fixture.StartAsync(assembly: "Missing.Worker.dll");
+
+        var exchange = await client.SendAsync(Fixture.Init, Patience.Limit);
+
+        await Assert.That(exchange.Response).IsNull();
+        await Assert.That(exchange.DeadlineExpired).IsFalse();
+        await Assert.That(client.HasExited).IsTrue();
+    }
+
+    /// <summary>接続していない worker にも最初の要求の期限が効き、期限で止まること</summary>
+    /// <returns>worker の停止まで含む非同期検査</returns>
+    [Test]
+    public async Task The_deadline_of_the_first_request_covers_the_start_of_the_worker()
+    {
+        using var fixture = new Fixture();
+        var client = await fixture.StartAsync(fixture.ExitMarker);
+
+        var exchange = await client.SendAsync(Fixture.Init, TimeSpan.Zero);
+        client.Dispose();
+
+        await Assert.That(exchange.DeadlineExpired).IsTrue();
+        await Assert.That(File.Exists(fixture.ExitMarker)).IsFalse();
+    }
+
     /// <summary>混んだ機でも、worker を殺さずに自分で終わるまで待つ時計</summary>
     private sealed class PatientExit : WorkerTiming
     {
@@ -75,13 +105,17 @@ public sealed class WorkerClientFacts
             File.WriteAllText(Path.Combine(directory, "delays.json"), """{"discover":-1}""");
         }
 
+        /// <summary>開設済みと答えさせる最初の要求</summary>
+        public static WorkerRequest Init { get; } = new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null);
+
         /// <summary>worker が正常に終わったときだけ書かれる印の path</summary>
         public string ExitMarker => Path.Combine(directory, "exited");
 
         /// <summary>台本の worker の起動</summary>
         /// <param name="exitMarker">正常に終わった印を書かせる path。不在なら書かせない</param>
+        /// <param name="assembly">起動する worker の assembly 名</param>
         /// <returns>起動済みの worker</returns>
-        public async Task<WorkerClient> StartAsync(string? exitMarker = null)
+        public async Task<WorkerClient> StartAsync(string? exitMarker = null, string assembly = WorkerAssembly)
         {
             var environment = new Dictionary<string, string> { ["TMPDIR"] = temporary };
             if (exitMarker is not null)
@@ -90,7 +124,7 @@ public sealed class WorkerClientFacts
             }
 
             var launch = new WorkerLaunchPlan(
-                DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, WorkerAssembly) },
+                DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, assembly) },
                 Path.Combine(directory, "Scripted.Tests.dll"),
                 directory,
                 "Scripted.Target",
@@ -108,7 +142,7 @@ public sealed class WorkerClientFacts
         /// <returns>応答を確かめるまでの非同期処理</returns>
         public static async Task OpenAsync(WorkerClient client)
         {
-            var opened = await client.SendAsync(new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null), Patience.Limit);
+            var opened = await client.SendAsync(Init, Patience.Limit);
             await Assert.That(opened.Response).IsTypeOf<WorkerResponse.Opened>();
         }
 

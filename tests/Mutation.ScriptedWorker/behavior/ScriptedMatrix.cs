@@ -3,7 +3,7 @@ using Mutation.Protocol;
 
 namespace Mutation.ScriptedWorker;
 
-/// <summary>検出行列の隔離実行で、最終応答の前に専用 pipe へ書く途中結果の台本</summary>
+/// <summary>検出行列の隔離実行で、最終応答の前にCLI へ書く途中結果の台本</summary>
 /// <remarks>
 /// matrix.json は run のキーごとの途中結果の列で、要求が実行の識別子を持つ run だけが読む。RunId が空の途中結果は要求の識別子へ置き換える
 /// 同じキーの crashes.json が要求に当たれば、途中結果を書いた後で最終応答を書かずに process を終える

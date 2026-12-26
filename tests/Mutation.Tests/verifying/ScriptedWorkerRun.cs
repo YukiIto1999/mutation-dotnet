@@ -111,7 +111,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         return run;
     }
 
-    /// <summary>run の応答を専用 pipe に書いた位置で stdout の完了を保留した worker</summary>
+    /// <summary>run の応答を CLI へ書いた位置で stdout の完了を保留した worker</summary>
     public static ScriptedWorkerRun HoldingOutputBoundary(params (string Key, WorkerResponse Answer)[] script)
     {
         var run = new ScriptedWorkerRun(script);

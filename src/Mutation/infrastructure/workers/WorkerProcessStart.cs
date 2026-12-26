@@ -7,11 +7,11 @@ namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class WorkerClient
 {
-    /// <summary>プロトコルの pipe を引き継ぐ host と、CLR の起動前に確定する配備先の選択</summary>
-    private static Process Spawn(WorkerLaunchPlan launch, string? mount, string requestHandle, string responseHandle,
+    /// <summary>接続先を渡す host と、CLR の起動前に確定する配備先の選択</summary>
+    private static Process Spawn(WorkerLaunchPlan launch, string? mount, string channel,
         IReadOnlyDictionary<string, string>? environment)
     {
-        var start = StartInfo(launch, mount, requestHandle, responseHandle, File.Exists);
+        var start = StartInfo(launch, mount, channel, File.Exists);
         RuntimeFiles.Suppress(start);
         if (launch.Host.PipeEnvironment is { } pipe)
         {
@@ -28,7 +28,7 @@ public sealed partial class WorkerClient
     }
 
     /// <summary>配備されている file と起動条件から決まる、worker の実行体と引数と標準入出力</summary>
-    internal static ProcessStartInfo StartInfo(WorkerLaunchPlan launch, string? mount, string requestHandle, string responseHandle,
+    internal static ProcessStartInfo StartInfo(WorkerLaunchPlan launch, string? mount, string channel,
         Func<string, bool> exists)
     {
         var host = launch.Host;
@@ -55,7 +55,7 @@ public sealed partial class WorkerClient
         {
             start.ArgumentList.Add("--test-deployment");
         }
-        Add(start, "--request-handle", requestHandle, "--response-handle", responseHandle, "--results-directory", launch.ResultsDirectory);
+        Add(start, "--channel", channel, "--results-directory", launch.ResultsDirectory);
         return start;
     }
 

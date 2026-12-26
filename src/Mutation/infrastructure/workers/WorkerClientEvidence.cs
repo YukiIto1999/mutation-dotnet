@@ -73,7 +73,7 @@ public sealed partial class WorkerClient
     /// <param name="writer">この交換だけが所有する書き込み口</param>
     /// <param name="seq">交換の連番</param>
     /// <param name="accepted">応答行を解釈できたか</param>
-    /// <param name="line">専用 pipe から読んだ応答行</param>
+    /// <param name="line">worker から読んだ応答行</param>
     /// <param name="stop">応答が無い場合の既知の停止理由</param>
     /// <returns>記録できなかった理由または成功なら不在</returns>
     private Task<string?> WriteOutcomeAsync(StreamWriter writer, int seq, bool accepted, string? line, string? stop)

@@ -3,7 +3,7 @@ using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>専用 pipe で一つの要求に受理した最終セル</summary>
+/// <summary>一つの要求に worker から受理した最終セル</summary>
 internal sealed class MatrixReceipts(Guid runId, IReadOnlyList<string> requested)
 {
     private readonly HashSet<string> expected = requested.ToHashSet(StringComparer.Ordinal);

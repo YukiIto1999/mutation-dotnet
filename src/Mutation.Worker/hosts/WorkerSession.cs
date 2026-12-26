@@ -4,7 +4,7 @@ using Mutation.Protocol;
 namespace Mutation.Worker;
 
 /// <summary>親 process から一行ずつ届く指示の解釈と、開いたテストホストへの委譲</summary>
-/// <param name="responses">応答を書く pipe</param>
+/// <param name="responses">応答を書く口</param>
 /// <param name="sentinels">応答ごとの区切りを書く本来の標準出力</param>
 /// <param name="resultsDirectory">テスト実行体が成果物を書く directory</param>
 internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, string resultsDirectory) : IDisposable
@@ -16,7 +16,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
     private int sequence;
 
     /// <summary>指示が尽きるか終了の指示を受けるまでの応答</summary>
-    /// <param name="requests">指示を読む pipe</param>
+    /// <param name="requests">指示を読む口</param>
     public async Task ServeAsync(TextReader requests)
     {
         while (await requests.ReadLineAsync() is { } line)

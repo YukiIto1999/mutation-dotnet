@@ -34,20 +34,7 @@ internal sealed class MtpPipeDirectory : IDisposable
             return null;
         }
 
-        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        if (runtime is null || !Path.IsPathFullyQualified(runtime) || !Directory.Exists(runtime))
-        {
-            return null;
-        }
-
-        var path = Path.Combine(runtime, $"mtp-{Guid.NewGuid():N}");
-        if (Encoding.UTF8.GetByteCount(path) > MaxTempDirectoryBytes)
-        {
-            return null;
-        }
-
-        Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return new MtpPipeDirectory(path);
+        return new MtpPipeDirectory(SocketDirectory.Create("mtp", MaxTempDirectoryBytes));
     }
 
     /// <inheritdoc />
