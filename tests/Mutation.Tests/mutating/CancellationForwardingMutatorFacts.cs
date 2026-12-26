@@ -32,7 +32,7 @@ public sealed class CancellationForwardingMutatorFacts
         var (tree, model) = Snippet.Parse(code);
         var candidates = CandidateCollector.Collect(await tree.GetRootAsync(), model,
             CandidateCollector.OperatorsFor([nameof(CancellationForwardingMutator)]), MutationPolicy.Everything);
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidates.Single(), tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidates.Single())).Patch;
         var patched = code[..edit.Start] + edit.Text + code[edit.End..];
         await Assert.That(patched).IsEqualTo(code.Replace("token: ct", "token: global::System.Threading.CancellationToken.None", StringComparison.Ordinal));
         static int Call(Assembly assembly) => assembly.GetType("Flow")!.GetMethod("Call")!.CreateDelegate<Func<int>>()();

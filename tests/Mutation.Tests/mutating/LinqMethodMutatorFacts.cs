@@ -107,7 +107,7 @@ public sealed class LinqMethodMutatorFacts
             .IsEquivalentTo(["Take", "Last<T>", "FirstOrDefault<T>", "SingleOrDefault"]);
         foreach (var swap in swaps)
         {
-            var edit = ((SourceRendering.Rendered)SourceEdits.Render(swap, swap.Target.SyntaxTree)).Patch;
+            var edit = ((SourceRendering.Rendered)SourceEdits.Render(swap)).Patch;
             var site = swap.ReportTarget.Span;
             await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
                 .IsEqualTo(source[..site.Start] + swap.ReplacementText + source[site.End..]);

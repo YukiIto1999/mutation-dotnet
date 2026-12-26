@@ -34,23 +34,17 @@ public static class SourceEdits
 {
     /// <summary>候補一件の、単体変異として元の文書へ当てる編集の導出</summary>
     /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
-    /// <param name="tree">候補の対象 node を含む構文木</param>
-    /// <returns>編集か、表せなかった理由</returns>
-    public static SourceRendering Render(MutationCandidate candidate, SyntaxTree tree) => Render(candidate, tree, out _);
+    /// <returns>候補の属する文書への編集か、表せなかった理由</returns>
+    public static SourceRendering Render(MutationCandidate candidate) => Render(candidate, out _);
 
     /// <summary>単体編集とその編集を再解析した構文木の取得</summary>
     /// <param name="candidate">正規化前の候補</param>
-    /// <param name="tree">元の文書</param>
     /// <param name="edited">単体編集を忠実に表せた場合の構文木</param>
-    /// <returns>文書への編集か表せなかった理由</returns>
-    internal static SourceRendering Render(MutationCandidate candidate, SyntaxTree tree, out SyntaxTree? edited)
+    /// <returns>候補の属する文書への編集か表せなかった理由</returns>
+    internal static SourceRendering Render(MutationCandidate candidate, out SyntaxTree? edited)
     {
         edited = null;
-        if (candidate.Target.SyntaxTree != tree)
-        {
-            return new SourceRendering.Unrepresentable("target-outside-document");
-        }
-
+        var tree = candidate.Target.SyntaxTree;
         var root = tree.GetRoot();
         var text = tree.GetText();
         foreach (var form in Forms(candidate, root))
@@ -68,17 +62,17 @@ public static class SourceEdits
 
     /// <summary>同じ振る舞いの別の書き方の編集と、それを当てた構文木の取得</summary>
     /// <param name="candidate">正規化前の候補</param>
-    /// <param name="tree">元の文書</param>
     /// <param name="edited">編集を当てた構文木</param>
-    /// <returns>文書への編集。別の書き方が無いか、構文の誤りを増やせば不在</returns>
-    internal static SourcePatch? Rephrase(MutationCandidate candidate, SyntaxTree tree, out SyntaxTree? edited)
+    /// <returns>候補の属する文書への編集。別の書き方が無いか、構文の誤りを増やせば不在</returns>
+    internal static SourcePatch? Rephrase(MutationCandidate candidate, out SyntaxTree? edited)
     {
         edited = null;
-        if (candidate.Target.SyntaxTree != tree || candidate.Rephrase?.Invoke() is not { NewText: { } insert } change)
+        if (candidate.Rephrase?.Invoke() is not { NewText: { } insert } change)
         {
             return null;
         }
 
+        var tree = candidate.Target.SyntaxTree;
         var text = tree.GetText();
         var reparsed = tree.WithChangedText(text.WithChanges(change));
         if (!KeepsSyntax(tree.GetRoot(), reparsed.GetRoot()))

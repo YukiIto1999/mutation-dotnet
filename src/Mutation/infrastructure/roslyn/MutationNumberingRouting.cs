@@ -21,8 +21,8 @@ public static partial class MutationNumbering
     {
         /// <summary>同じ振る舞いの別の書き方の編集。無ければ不在</summary>
         public CheckedEdit? Rephrased() =>
-            SourceEdits.Rephrase(Identified.Candidate, Document.Document!.Tree, out var edited) is { } patch
-                ? this with { Identified = Identify(Identified.Candidate, Document.Document, patch), Edited = edited! }
+            SourceEdits.Rephrase(Identified.Candidate, out var edited) is { } patch
+                ? this with { Identified = Identify(Identified.Candidate, Document.Document!, patch), Edited = edited! }
                 : null;
     }
 
@@ -103,7 +103,7 @@ public static partial class MutationNumbering
         for (var row = 0; row < count; row++)
         {
             var candidate = row < candidates.Count ? candidates[row].Origin ?? candidates[row] : source[row - candidates.Count];
-            var patch = SourceEdits.Render(candidate, tree, out var edited) is SourceRendering.Rendered rendered ? rendered.Patch : null;
+            var patch = SourceEdits.Render(candidate, out var edited) is SourceRendering.Rendered rendered ? rendered.Patch : null;
             identified.Rows[row] = Identify(candidate, identified.Document!, patch);
             identified.Edited[row] = row < candidates.Count || (candidate.Rephrase is not null && identified.Rows[row].Key is not null) ? edited : null;
         }

@@ -66,8 +66,8 @@ public static class ReferenceCandidates
     /// <summary>候補一件の、演算子の編集と、あれば別の書き方の編集</summary>
     private static IEnumerable<ReferenceCandidate> Forms(MutationCandidate candidate, SourceDocument document, string? exclusion)
     {
-        yield return new ReferenceCandidate(candidate, document, exclusion, SourceEdits.Render(candidate, document.Tree));
-        if (SourceEdits.Rephrase(candidate, document.Tree, out _) is { } patch)
+        yield return new ReferenceCandidate(candidate, document, exclusion, SourceEdits.Render(candidate));
+        if (SourceEdits.Rephrase(candidate, out _) is { } patch)
         {
             yield return new ReferenceCandidate(candidate, document, exclusion, new SourceRendering.Rendered(patch));
         }

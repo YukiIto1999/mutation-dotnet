@@ -45,7 +45,7 @@ public sealed class CopyOmissionMutatorFacts
         var lines = (await tree.GetTextAsync()).Lines;
         foreach (var copy in copies)
         {
-            var edit = ((SourceRendering.Rendered)SourceEdits.Render(copy, tree)).Patch;
+            var edit = ((SourceRendering.Rendered)SourceEdits.Render(copy)).Patch;
             var patched = Projection[..edit.Start] + edit.Text + Projection[edit.End..];
             var line = lines.GetLineFromPosition(copy.ReportTarget.SpanStart).SpanIncludingLineBreak;
             await Assert.That(patched).IsEqualTo(Projection.Remove(line.Start, line.Length));
@@ -128,7 +128,7 @@ public sealed class CopyOmissionMutatorFacts
             """;
         var (tree, model) = Snippet.Parse(source);
         var candidate = Candidates(tree, model).Single();
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
             .IsEqualTo(source.Replace("Safe = input.Safe, ", "", StringComparison.Ordinal));
     }

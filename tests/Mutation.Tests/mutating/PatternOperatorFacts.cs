@@ -202,7 +202,7 @@ public sealed class PatternOperatorFacts
         await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
         var (tree, model) = Snippet.Parse(source);
         var test = (await tree.GetRootAsync()).DescendantNodes().OfType<MethodDeclarationSyntax>().Single().ExpressionBody!.Expression;
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(new IsPatternNegationMutator().Candidates(test, model).Single(), tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(new IsPatternNegationMutator().Candidates(test, model).Single())).Patch;
         await Assert.That(source[..patch.Start] + patch.Text + source[(patch.Start + patch.Length)..])
             .IsEqualTo(source.Replace("shape is Shape.Circle", "shape is not Shape.Circle", StringComparison.Ordinal));
         var (assembly, _) = Snippet.EmitWithSchemata(source);

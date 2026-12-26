@@ -52,7 +52,7 @@ public sealed class UnaryMutatorFacts
         var original = (await tree.GetRootAsync()).DescendantNodes().OfType<PrefixUnaryExpressionSyntax>().Single();
         var candidates = new UnaryMutator().Candidates(original, model).ToArray();
         var candidate = candidates.Single(c => c.ReplacementText == "+value");
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
         var mutatedTree = CSharpSyntaxTree.ParseText(mutated);
         var mutatedModel = model.Compilation.ReplaceSyntaxTree(tree, mutatedTree).GetSemanticModel(mutatedTree);
@@ -80,7 +80,7 @@ public sealed class UnaryMutatorFacts
         var original = (await tree.GetRootAsync()).DescendantNodes().OfType<PrefixUnaryExpressionSyntax>().Single();
         var candidates = new UnaryMutator().Candidates(original, model).ToArray();
         var removal = candidates.Single(c => c.ReplacementText == "value");
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(removal, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(removal)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
         var mutatedTree = CSharpSyntaxTree.ParseText(mutated);
         var mutatedModel = model.Compilation.ReplaceSyntaxTree(tree, mutatedTree).GetSemanticModel(mutatedTree);
@@ -109,7 +109,7 @@ public sealed class UnaryMutatorFacts
         var (tree, model) = Snippet.Parse(source);
         var original = (await tree.GetRootAsync()).DescendantNodes().OfType<PrefixUnaryExpressionSyntax>().Single();
         var candidate = new UnaryMutator().Candidates(original, model).Single();
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
         var mutatedTree = CSharpSyntaxTree.ParseText(mutated);
         var mutatedModel = model.Compilation.ReplaceSyntaxTree(tree, mutatedTree).GetSemanticModel(mutatedTree);

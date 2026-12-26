@@ -93,7 +93,7 @@ public sealed class BinaryOperatorMutatorFacts
             .Single(m => m.Identifier.ValueText == "Compare")
             .ExpressionBody!.Expression;
         var candidate = new BinaryOperatorMutator().Candidates(comparison, model).Single();
-        var rendered = (SourceRendering.Rendered)SourceEdits.Render(candidate, tree);
+        var rendered = (SourceRendering.Rendered)SourceEdits.Render(candidate);
         var patch = rendered.Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
 
@@ -181,7 +181,7 @@ public sealed class BinaryOperatorMutatorFacts
             .Single(node => node.IsKind(SyntaxKind.ExclusiveOrExpression));
         var candidate = new BinaryOperatorMutator().Candidates(xor, model)
             .Single(c => c.ReplacementText == "(a & b) == (c == d)");
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
 
         await Assert.That(mutated)
@@ -201,7 +201,7 @@ public sealed class BinaryOperatorMutatorFacts
         var outer = (await tree.GetRootAsync()).DescendantNodes().OfType<MethodDeclarationSyntax>().Single()
             .ExpressionBody!.Expression;
         var candidate = new BinaryOperatorMutator().Candidates(outer, model).Single();
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
         await Assert.That(candidate.ReplacementText).IsEqualTo(replacement);
         await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();

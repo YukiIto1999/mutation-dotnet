@@ -65,7 +65,7 @@ public sealed class AssignmentMutatorFacts
         var (tree, model) = Snippet.Parse(source);
         var target = (await tree.GetRootAsync()).DescendantNodes().OfType<AssignmentExpressionSyntax>().Single();
         var replacement = new AssignmentMutator().Candidates(target, model).Single();
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(replacement, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(replacement)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
         var mutatedTree = CSharpSyntaxTree.ParseText(mutated);
         var mutatedModel = model.Compilation.ReplaceSyntaxTree(tree, mutatedTree).GetSemanticModel(mutatedTree);
@@ -97,7 +97,7 @@ public sealed class AssignmentMutatorFacts
             root, model, [new AssignmentMutator()], MutationPolicy.Everything, sourceOnly
         );
         var candidate = sourceOnly.Single();
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
         var mutatedTree = CSharpSyntaxTree.ParseText(mutated);
         var mutatedModel = model.Compilation.ReplaceSyntaxTree(tree, mutatedTree).GetSemanticModel(mutatedTree);

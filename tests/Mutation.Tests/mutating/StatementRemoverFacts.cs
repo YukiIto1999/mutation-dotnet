@@ -115,7 +115,7 @@ public sealed class StatementRemoverFacts
         var (id, candidate) = candidates
             .Select((candidate, id) => (id, candidate))
             .Single(pair => pair.candidate.OperatorName == nameof(StatementRemover) && pair.candidate.Target.ToString() == original);
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var edited = Source[..patch.Start] + patch.Text + Source[patch.End..];
         await Assert.That(edited).IsEqualTo(Source.Replace(before, after, StringComparison.Ordinal));
         await Assert.That(Snippet.Inspect(model.Compilation, item => Run(item, witness))).IsEqualTo(baseline);

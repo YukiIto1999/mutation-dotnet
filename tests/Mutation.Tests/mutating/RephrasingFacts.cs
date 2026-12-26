@@ -60,9 +60,9 @@ public sealed class RephrasingFacts
         foreach (var candidate in CandidateCollector.Collect(tree.GetRoot(), model, CandidateCollector.DefaultOperators, MutationPolicy.Everything))
         {
             var edit = candidate.Origin ?? candidate;
-            if (edit.Target.SpanStart >= start && SourceEdits.Rephrase(edit, tree, out var other) is not null)
+            if (edit.Target.SpanStart >= start && SourceEdits.Rephrase(edit, out var other) is not null)
             {
-                _ = SourceEdits.Render(edit, tree, out var primary);
+                _ = SourceEdits.Render(edit, out var primary);
                 yield return (edit, primary!, other!);
             }
         }

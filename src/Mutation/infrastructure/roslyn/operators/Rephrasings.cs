@@ -125,9 +125,10 @@ internal static class Rephrasings
     /// <returns>到達しなくなる文がディレクティブかラベルを含めば偽</returns>
     private static bool DropUnreachable(StatementSyntax statement, List<TextChange> changes, SemanticModel model)
     {
-        for (SyntaxNode node = statement; node.Parent is { } parent; node = parent)
+        SyntaxNode node = statement;
+        while (true)
         {
-            switch (parent)
+            switch (node.Parent)
             {
                 case BlockSyntax block when !Drop(block.Statements, (StatementSyntax)node, changes):
                 case SwitchSectionSyntax section when !Drop(section.Statements, (StatementSyntax)node, changes):
@@ -140,9 +141,9 @@ internal static class Rephrasings
                 default:
                     return true;
             }
-        }
 
-        return true;
+            node = node.Parent;
+        }
     }
 
     /// <summary>文の列の、終わりへ達しない文より後の文を取り除く編集の追加</summary>

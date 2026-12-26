@@ -38,7 +38,7 @@ public sealed class KeySelectorMutatorFacts
         var (tree, model) = Snippet.Parse(Lookup);
         var candidate = Candidates(tree, model).Single();
         await Assert.That(candidate.ReplacementText).IsEqualTo("x.Key");
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         await Assert.That(edit.Text).IsEqualTo("Key");
         var patched = Lookup[..edit.Start] + edit.Text + Lookup[edit.End..];
         await Assert.That(patched)
@@ -87,7 +87,7 @@ public sealed class KeySelectorMutatorFacts
         var (tree, model) = Snippet.Parse(source);
         await Assert.That(Errors(model)).IsEmpty();
         var candidate = Candidates(tree, model).Single();
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var member = call.Contains("x.Value.Code", StringComparison.Ordinal) ? "x.Value.Code" : "x.Value.Name";
         await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
             .IsEqualTo(source.Replace(member, "x.Key", StringComparison.Ordinal));
