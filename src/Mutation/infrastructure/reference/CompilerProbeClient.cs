@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Mutation.Infrastructure.Dotnet;
+using Mutation.Infrastructure.Processes;
 using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Reference;
@@ -10,9 +11,6 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>応答を期限までに受け取れなければ process を止め、以後の要求には答えない</remarks>
 internal sealed class CompilerProbeClient : IDisposable
 {
-    /// <summary>失敗の説明に残す標準エラーの末尾の文字数</summary>
-    private const int TailLength = 2000;
-
     /// <summary>入力を閉じてから終わりを待つ時間</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
 
@@ -20,7 +18,7 @@ internal sealed class CompilerProbeClient : IDisposable
     private readonly Process process;
 
     /// <summary>標準エラーの末尾</summary>
-    private readonly StringBuilder errors = new();
+    private readonly OutputTail errors = new(2000);
 
     /// <summary>止めた後か</summary>
     private bool stopped;
@@ -29,17 +27,7 @@ internal sealed class CompilerProbeClient : IDisposable
     private CompilerProbeClient(Process process)
     {
         this.process = process;
-        process.ErrorDataReceived += (_, line) =>
-        {
-            lock (errors)
-            {
-                errors.AppendLine(line.Data);
-                if (errors.Length > TailLength * 2)
-                {
-                    errors.Remove(0, errors.Length - TailLength);
-                }
-            }
-        };
+        process.ErrorDataReceived += (_, line) => errors.Append(line.Data);
         process.BeginErrorReadLine();
     }
 
@@ -99,7 +87,7 @@ internal sealed class CompilerProbeClient : IDisposable
             await process.StandardInput.FlushAsync(cancellation).ConfigureAwait(false);
             var line = await process.StandardOutput.ReadLineAsync(cancellation).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
             return line is null
-                ? Stop($"検査器が応答せずに終わった: {Tail()}")
+                ? Stop($"検査器が応答せずに終わった: {errors.Read()}")
                 : JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json) ?? Stop("検査器の応答が空");
         }
         catch (TimeoutException)
@@ -112,7 +100,7 @@ internal sealed class CompilerProbeClient : IDisposable
         }
         catch (Exception failure) when (failure is IOException or JsonException or InvalidOperationException)
         {
-            return Stop($"検査器と通信できない: {failure.Message} {Tail()}");
+            return Stop($"検査器と通信できない: {failure.Message} {errors.Read()}");
         }
     }
 
@@ -157,16 +145,6 @@ internal sealed class CompilerProbeClient : IDisposable
         catch (InvalidOperationException)
         {
             // 既に終わっている
-        }
-    }
-
-    /// <summary>標準エラーの末尾</summary>
-    private string Tail()
-    {
-        lock (errors)
-        {
-            var text = errors.ToString();
-            return text.Length <= TailLength ? text : text[^TailLength..];
         }
     }
 }

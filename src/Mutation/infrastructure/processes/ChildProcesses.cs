@@ -1,13 +1,12 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Mutation.Infrastructure.Dotnet;
 
 [assembly: InternalsVisibleTo("Mutation.Tests")]
 
-namespace Mutation.Infrastructure.Reference;
+namespace Mutation.Infrastructure.Processes;
 
-/// <summary>基準経路の子 process の起動と終了時の隔離範囲の停止</summary>
+/// <summary>対象の code を動かす子 process の起動と、終了時の隔離範囲の停止</summary>
 internal static class ChildProcesses
 {
     /// <summary>残す出力の末尾の文字数。出力がこの長さに達したら先頭は失われている</summary>
@@ -96,7 +95,7 @@ internal static class ChildProcesses
             }
 
             using var control = linux ? process.StandardInput : null;
-            var output = new StringBuilder();
+            var output = new OutputTail(TailLength);
             var kept = keep is null ? null : new ChildOutputLines(keep);
             var drains = Task.WhenAll(Drain(process.StandardOutput, output, kept), Drain(process.StandardError, output, kept));
             using var deadline = new CancellationTokenSource(timeout, waits);
@@ -113,7 +112,7 @@ internal static class ChildProcesses
                 (_, true) => (null, null),
                 _ => ReadExit(process.ExitCode, exitFile),
             };
-            return new ChildExit(exitCode, timedOut, cancelled, failure, Tail(output), watch.Elapsed.TotalMilliseconds, kept?.Complete());
+            return new ChildExit(exitCode, timedOut, cancelled, failure, output.Read(), watch.Elapsed.TotalMilliseconds, kept?.Complete());
         }
         finally
         {
@@ -124,7 +123,7 @@ internal static class ChildProcesses
         }
     }
 
-    /// <summary>常駐を止めた基準経路の起動情報</summary>
+    /// <summary>常駐を止めた起動情報</summary>
     /// <param name="command">実行 file と引数</param>
     /// <param name="workingDirectory">子の作業 directory</param>
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
@@ -241,45 +240,18 @@ internal static class ChildProcesses
     /// 専用の thread で同期に読む。thread pool の継続で読むと、負荷の高い機械で pool が詰まったとき、子の終了後の猶予のうちに
     /// 出力の終わりまで読み切れず末尾を失う。group の外へ移った子孫が出力を持ち続ける場合、thread はその子孫が終わるか process の破棄で読み口が閉じるまで残る
     /// </remarks>
-    private static Task Drain(TextReader reader, StringBuilder sink, ChildOutputLines? kept) =>
+    private static Task Drain(TextReader reader, OutputTail sink, ChildOutputLines? kept) =>
         Task.Factory.StartNew(
             () =>
             {
                 while (reader.ReadLine() is { } line)
                 {
                     kept?.Offer(line);
-                    Append(sink, line);
+                    sink.Append(line);
                 }
             },
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default
         );
-
-    /// <summary>上限付きの末尾の記録への一行の追加</summary>
-    /// <param name="sink">両方の出力が共有する末尾の記録</param>
-    /// <param name="line">読んだ一行</param>
-    private static void Append(StringBuilder sink, string line)
-    {
-        lock (sink)
-        {
-            sink.AppendLine(line);
-            if (sink.Length > TailLength * 2)
-            {
-                sink.Remove(0, sink.Length - TailLength);
-            }
-        }
-    }
-
-    /// <summary>出力の末尾</summary>
-    private static string Tail(StringBuilder output)
-    {
-        string text;
-        lock (output)
-        {
-            text = output.ToString();
-        }
-
-        return text.Length <= TailLength ? text : text[^TailLength..];
-    }
 }

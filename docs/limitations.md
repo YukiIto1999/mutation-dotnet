@@ -100,8 +100,8 @@ README の制約事項に加えて、source から確かめられるものを置
 - 到達と被覆のビットは thread 間で同期する。終了を待たずにテストが残した background task は、次のテストの観測区間に入ることがある。review の被覆だけで、このようなテストの独立性は証明できない。
 - worker への各指示には応答の期限があり、期限を超えるか取り消しの要求を受けると worker process を終了する。
   実行全体を包む期限は持たず、外側の期限は SIGTERM などの信号で与える。
-  SDK build の途中では、起動した build のプロセスツリーを終了して中断を報告する。候補列挙と単体編集の診断は取消要求を確認する。すでに始まった一括 emit が即座に停止することは保証しない。
-  所在は `Mutation/infrastructure/msbuild/BuildExecution.cs`、`Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
+  SDK build の途中では、起動した build の隔離範囲 (Linux では専用のプロセスグループ、他の OS ではプロセスツリー) を終了して中断を報告する。候補列挙と単体編集の診断は取消要求を確認する。すでに始まった一括 emit が即座に停止することは保証しない。
+  所在は `Mutation/infrastructure/msbuild/BinlogBuilds.cs`、`Mutation/infrastructure/workers/WorkerClient.cs` と `Mutation/application/usecases/run-mutation-testing/TargetRun.cs` である。
 - worker が応答を返さず終了した変異は、変異のない対照の実行が全テストを成功させ、変異の下でテスト列を半分ずつ走らせて落とすテストを一件に絞れた場合だけ検出に数え、それ以外は未判定にする。
   二つ以上のテストが揃って初めて落ちる変異と、落ちたり落ちなかったりする変異は、変異が原因でも未判定になる。
   絞る間に環境の障害で落ちた場合は、検出と区別できない。

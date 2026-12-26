@@ -24,7 +24,7 @@ build の前に、変異を一件も作らないと決まる対象を外す。
 残した対象だけを build の入口に渡し、全対象を外したときは build しない。
 振る舞いは `tests/Mutation.Tests/mutating/BuildScopeFacts.cs`、`MutationSourceFacts.cs`、`tests/e2e/medium/solution/verify-solution.sh` が固定する。
 
-build は `BuildExecution.RunAsync` の一回だけで、TFM 指定があるときは選択した内側の build を実行する。
+build は `BinlogBuilds.BuildAsync` の一回だけで、TFM 指定があるときは選択した内側の build を実行する。
 増分 build は、入力の更新時刻が成果物より古い compile を省き、省いた csc の引数を binlog に残さない。
 そこで `$(NonExistentFile)` に存在しない path を与え、テストが依存する全 project の `CoreCompile` を必ず走らせる。SDK の `CoreCompile` はこの property を出力に数えるので、常に古いと判定される。
 restore、参照の解決、複写は増分のまま残る。以前の build の引数を保存して照合する仕組みは持たず、csc の引数は常にその走行の記録から取る。

@@ -20,7 +20,7 @@ Measured in August 2026 on earlier revisions, a full run over 2,921 mutants of a
 ## Requirements
 
 - .NET SDK 10 or newer (`devenv shell` in this repository provides SDK 10). With a newer SDK alone, the tool runs on that SDK's runtime.
-- On Linux the single-source path requires `setsid`, `/bin/sh`, and `/proc`. Cleanup covers descendants remaining in the private process group, not processes that create a different group or session.
+- On Linux the tool requires `setsid`, `/bin/sh`, and `/proc`. The build of the targets and the test processes of the single-source path run in a private process group each. Cleanup covers descendants remaining in the private process group, not processes that create a different group or session.
 - Only when **building the tool from source**: a sibling checkout of [typemodeling-dotnet](../typemodeling-dotnet). Tool consumers do not need either checkout.
 - Target projects: SDK-style .NET projects (verified on net8.0 and net10.0; .NET Framework is out of scope because the worker is a .NET process of net8.0 or newer)
 - Test frameworks: xunit v2 (in-process front controller), TUnit / xunit v3 (Microsoft.Testing.Platform 1.x / 2.x), NUnit / MSTest (VSTest adapter run in process)

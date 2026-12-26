@@ -1,4 +1,4 @@
-namespace Mutation.Infrastructure.Reference;
+namespace Mutation.Infrastructure.Processes;
 
 /// <summary>子 process 一つの終わり方と出力</summary>
 /// <param name="ExitCode">終了コード。止めたか起動できなければ不在</param>

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
-namespace Mutation.Infrastructure.Reference;
+namespace Mutation.Infrastructure.Processes;
 
 /// <summary>Linux の専用 process group に残る子孫だけを停止する起動</summary>
 /// <remarks>自ら別の process group に移る子孫は対象外</remarks>

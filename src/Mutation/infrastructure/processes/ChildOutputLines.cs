@@ -1,4 +1,4 @@
-namespace Mutation.Infrastructure.Reference;
+namespace Mutation.Infrastructure.Processes;
 
 /// <summary>子 process の出力から、末尾の切り詰めと別に条件に合う行を全て集める記録</summary>
 /// <remarks>csc は DiagnosticSuppressor の抑止を info 行で大量に出すので、末尾だけでは前に出た error を失う</remarks>
