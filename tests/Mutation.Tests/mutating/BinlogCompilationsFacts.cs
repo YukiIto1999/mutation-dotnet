@@ -76,6 +76,23 @@ public sealed partial class BinlogCompilationsFacts
         await Assert.That(build!.Compilations.Select(c => c.Invocation.OutputPath).ToArray()).IsEquivalentTo([log.PathOf("Calc.dll")]);
     }
 
+    /// <summary>参照専用の assembly だけを作る csc と、出力の指定の無い csc を、compile に数えないこと</summary>
+    /// <param name="commandLine">Csc task が記録した command line</param>
+    [Test]
+    [Arguments("csc /refonly /out:Calc.dll")]
+    [Arguments("csc /target:library Calc.cs")]
+    public async Task A_compile_without_an_implementation_assembly_is_not_counted(string commandLine)
+    {
+        using var log = new RecordedLog();
+        log.Project(SutNode, log.Sut, "Calc.dll");
+        log.Compile(SutNode, "CoreCompile", CoreCompile, commandLine);
+
+        var read = log.Read(succeeded: true);
+
+        await Assert.That(read.IsFailed(out _, out var build)).IsFalse();
+        await Assert.That(build!.Compilations).IsEmpty();
+    }
+
     /// <summary>引数だけを記録して compiler を起動しない評価の csc を、compile に数えないこと</summary>
     [Test]
     public async Task A_compile_that_skips_the_compiler_is_not_counted()

@@ -102,6 +102,7 @@ public sealed partial class CompilerSitesFacts
     {
         using var log = new SiteLog(present);
         log.Compile("CoreCompile", compilers == 0 ? "obj/Other.dll" : "obj/Target.dll", recorded);
+        log.Compile("CoreCompile", "obj/Target.dll", recorded, "Vbc");
         if (compilers == 2)
         {
             log.Compile("CoreCompile", "obj/Target.dll", recorded);
@@ -181,9 +182,10 @@ public sealed partial class CompilerSitesFacts
         /// <param name="target">target の名前</param>
         /// <param name="output">csc の出力の project 相対 path</param>
         /// <param name="compiler">引数の前に記録する実行 file の名前</param>
-        public void Compile(string target, string output, string compiler = "csc")
+        /// <param name="name">task の名前</param>
+        public void Compile(string target, string output, string compiler = "csc", string name = "Csc")
         {
-            var task = new LoggedTask { Name = "Csc", CommandLineArguments = $"{PathOf(compiler)} /noconfig /out:{output} domain/Result.cs Other.cs" };
+            var task = new LoggedTask { Name = name, CommandLineArguments = $"{PathOf(compiler)} /noconfig /out:{output} domain/Result.cs Other.cs" };
             Add(target, Chain(task, new Parameter { Name = "Sources" }, new Item { Text = "domain/Result.cs" }));
         }
 

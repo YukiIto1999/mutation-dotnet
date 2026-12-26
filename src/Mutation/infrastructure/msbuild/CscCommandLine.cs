@@ -21,13 +21,9 @@ internal static class CscCommandLine
         {
             arguments.RemoveRange(0, firstOption);
         }
-        if (arguments.Any(argument => argument is "/refonly" or "-refonly" or "/refonly+" or "-refonly+"))
-        {
-            return null;
-        }
-
-        return OutputArgument(arguments, Path.GetDirectoryName(projectFile) ?? "") is { } output
-            ? (new CscInvocation(Path.GetFullPath(projectFile), arguments, output), compiler)
+        // Csc task は、この二つの switch を必ずこの形で書く
+        return !arguments.Contains("/refonly") && arguments.Find(argument => argument.StartsWith("/out:", StringComparison.Ordinal)) is { } output
+            ? (new CscInvocation(Path.GetFullPath(projectFile), arguments, OutputPath(output, projectFile)), compiler)
             : null;
     }
 
@@ -45,11 +41,7 @@ internal static class CscCommandLine
         || token.StartsWith('@')
         || (token.StartsWith('/') && !token.AsSpan(1).Contains('/'));
 
-    /// <summary>/out: 引数からの出力 path の取り出し。なければ不在</summary>
-    private static string? OutputArgument(List<string> arguments, string baseDirectory) =>
-        arguments.Find(argument =>
-            argument.StartsWith("/out:", StringComparison.Ordinal) || argument.StartsWith("-out:", StringComparison.Ordinal)
-        ) is { } output
-            ? Path.GetFullPath(output["/out:".Length..].Trim('"'), baseDirectory)
-            : null;
+    /// <summary>/out: 引数が指す、project の directory を起点にした絶対 path</summary>
+    private static string OutputPath(string argument, string projectFile) =>
+        Path.GetFullPath(argument["/out:".Length..].Trim('"'), Path.GetDirectoryName(projectFile)!);
 }
