@@ -83,7 +83,7 @@ compiler 入力に現れないことだけでは影響なしにせず、関係�
 | `AssignmentMutator` | 複合代入演算子を同系統の別演算子へ置き換える |
 | `UnaryMutator` | 単項演算子を除去し、増減演算子を反転する |
 | `CheckedMutator` | `checked(...)` 式を外し、桁あふれの検査を外側の文脈へ戻す。外側も checked の場合と、実行時に桁あふれを検査する演算を含まない場合は対象外 |
-| `LiteralMutator` | 真偽値と文字列のリテラルを裏返す |
+| `LiteralMutator` | 真偽値と文字列のリテラルを裏返す。`System.Threading.Tasks` の `ConfigureAwait` に渡す真偽値は、違いが `SynchronizationContext` か既定でない `TaskScheduler` の下でだけ現れ、テストの結果に出ないので対象外 |
 | `RegexMutator` | `Regex` の構築子と static method の pattern 引数に直接書いた文字列リテラルを、アンカーの除去、量指定子の除去・遅延化・回数の増減、文字クラスの否定の反転・要素の除去・範囲の端の増減、文字種の略記の否定、括弧の非捕捉化、先読み・後読みの肯否の反転などで書き換える。`Regex` を構築できない書き換えは生成しない |
 | `ConditionMutator` | 分岐と繰り返しの条件式を定数または否定へ置き換える |
 | `LinqMethodMutator`、`StringMethodMutator`、`MathMethodMutator` | 署名が対称な method の対を入れ替える。仕様は `MethodPairSwaps.cs` の一機構が持つ |

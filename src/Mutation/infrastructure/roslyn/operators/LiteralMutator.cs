@@ -15,15 +15,15 @@ public sealed class LiteralMutator : IMutationOperator
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model) =>
         node switch
         {
-            LiteralExpressionSyntax literal => LiteralCandidates(literal),
+            LiteralExpressionSyntax literal => LiteralCandidates(literal, model),
             InterpolatedStringExpressionSyntax interpolated => InterpolatedCandidates(interpolated, model),
             _ => [],
         };
 
     /// <summary>数値・真偽・文字列リテラルの候補の列挙</summary>
-    private static IEnumerable<MutationCandidate> LiteralCandidates(LiteralExpressionSyntax literal)
+    private static IEnumerable<MutationCandidate> LiteralCandidates(LiteralExpressionSyntax literal, SemanticModel model)
     {
-        if (IsLoopOrBranchCondition(literal))
+        if (IsLoopOrBranchCondition(literal) || IsContinuationContext(literal, model))
         {
             yield break;
         }
@@ -79,6 +79,30 @@ public sealed class LiteralMutator : IMutationOperator
             ForStatementSyntax loop => loop.Condition == literal,
             IfStatementSyntax branch => branch.Condition == literal,
             _ => false,
+        };
+
+    /// <summary>task の <c>ConfigureAwait</c> に渡す、続きを元の文脈へ戻す指定かの判定</summary>
+    /// <remarks>違いは SynchronizationContext か既定でない TaskScheduler の下でだけ現れ、テストの結果には出ない</remarks>
+    private static bool IsContinuationContext(LiteralExpressionSyntax literal, SemanticModel model) =>
+        literal.Parent is ArgumentSyntax
+        {
+            Parent.Parent: InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait" }
+                    or MemberBindingExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait" }
+            } call
+        }
+        && model.GetSymbolInfo(call).Symbol is IMethodSymbol
+        {
+            ContainingNamespace:
+            {
+                Name: "Tasks",
+                ContainingNamespace:
+                {
+                    Name: "Threading",
+                    ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                }
+            }
         };
 
     /// <summary>文字列リテラルの置き換え先の生成</summary>

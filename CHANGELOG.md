@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Source replay and `reference` copy a submodule, or another Git working tree inside the root, by its own list of files. Until now a repository with either was refused. A submodule that is not checked out is empty and copies nothing.
 - Relational patterns get the swaps the compiler accepts instead of those an integer range calculation could prove. New are swaps in a `switch` over floating-point values, with `when` clauses, with property or type patterns, without a catch-all arm, and in a `switch` statement with constant labels. Gone are swaps that never compiled, such as `>= 0` for `> 0` on an unsigned value, and swaps of the boundary when an earlier arm or the neighbouring condition already takes the boundary value, because they change nothing.
 - An expression that declares a variable is mutated by `BinaryPatternMutator`, `IsPatternNegationMutator` and the method swaps as well: in the shared assembly when only a lambda or a `switch` expression arm inside the expression sees the variable, and as a source edit otherwise. The other expression mutations inside such lambdas and arms no longer need a source edit. `RegexMutator` accepts a literal `[` in a character class.
+- `LiteralMutator` no longer flips the boolean passed to `ConfigureAwait` of a task. The difference only shows under a `SynchronizationContext` or a non-default `TaskScheduler`, so these mutants survived in every asynchronous library.
 
 ### Fixed
 
