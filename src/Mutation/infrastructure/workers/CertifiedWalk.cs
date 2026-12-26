@@ -9,7 +9,9 @@ namespace Mutation.Infrastructure.Workers;
 /// 作り直した worker では、省ける位置を除いて前の位置をたどり直す。省ける位置の決め方は <see cref="WalkReplay"/> にある
 /// 不活性の実行で対象とテストの状態が変わる位置では、事前状態を揃えられないので変異を走らせない
 /// その変異と、第三者の library の状態だけが変わる位置の変異は、残りの位置で失敗する単位を探すためだけに走らせ、新規 process でその単位から検査する
-/// 変異の実行で対象とテストの状態が戻らないか、不活性の実行では変わらない library の状態が変われば、worker を作り直して前の位置まで不活性でたどり直す
+/// 変異の実行で対象とテストの状態が戻らなければ、worker を作り直して前の位置まで不活性でたどり直す
+/// 変異が、不活性の実行では変わらない library の状態を変えたときは、証明できる変異を次に走らせる前に作り直す
+/// 証明できない変異は、どの状態から走らせても失敗する単位を探すだけなので、同じ worker で続ける。cache の多い library では作り直しがたどる時間のほとんどを占める
 /// 照合する状態には見えない所があるので、不活性の実行の成功を対照に使う
 /// 変異を走らせた worker で後の位置の不活性のテストが失敗すれば、その worker での成功に基づく扱いを取り下げて新規 process での検査に回す
 /// 検出のあった位置では最後に不活性でもう一度走らせ、失敗すれば繰り返しに耐えない単位なので、その位置で走らせた変異を同じく回す
@@ -38,6 +40,9 @@ internal sealed class CertifiedWalk(
 
     /// <summary>作り直した worker でのたどり直しの記録</summary>
     private readonly WalkReplay replay = new();
+
+    /// <summary>不活性の実行では変わらない library の状態を、今の worker で変異が変えたか。そこからの一歩は、変異の判定も、位置の変えうる状態も証明しない</summary>
+    private bool strayed;
 
     /// <summary>開いた worker の数。作り直すたびに変異を一つ以上走らせ終えているか、省かないたどり直しに切り替えるので、限りがある</summary>
     private int opened;
@@ -133,7 +138,7 @@ internal sealed class CertifiedWalk(
 
             if (replay.Abridges)
             {
-                replay.Learn(i, stepped);
+                Learn(i, stepped);
             }
         }
 
@@ -155,7 +160,11 @@ internal sealed class CertifiedWalk(
             return null;
         }
 
-        replay.Learn(position, stepped);
+        if (!strayed)
+        {
+            Learn(position, stepped);
+        }
+
         if (stepped.Changes.Count > 0)
         {
             var reason = $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}";
@@ -163,11 +172,17 @@ internal sealed class CertifiedWalk(
         }
         else if (stepped.LibraryChanges.Count > 0)
         {
-            shifting.UnionWith(stepped.LibraryChanges);
             ledger.Doubt(pending, $"the covering test changed the state of a third-party library: {string.Join(", ", stepped.LibraryChanges.Take(3))}");
         }
 
         return null;
+    }
+
+    /// <summary>変異に触れられていない状態からの不活性の一歩で分かる、省ける位置と、変異によらず変わる library の根の記録</summary>
+    private void Learn(int position, WorkerResponse.Stepped stepped)
+    {
+        replay.Learn(position, stepped);
+        shifting.UnionWith(stepped.LibraryChanges);
     }
 
     /// <summary>この位置の単位が通る未決の変異を一つずつ走らせる。worker を作り直すなら偽</summary>
@@ -177,6 +192,12 @@ internal sealed class CertifiedWalk(
         for (var i = 0; i < pending.Count; i++)
         {
             var plan = pending[i];
+            if (strayed && ledger.Certifiable(plan.MutantId))
+            {
+                Restart();
+                return false;
+            }
+
             advanced(position, i + 1);
             var activated = await Active.ActivatedAsync(position, plan.MutantId, cancellation).ConfigureAwait(false);
             if (cancellation.IsCancellationRequested)
@@ -197,11 +218,13 @@ internal sealed class CertifiedWalk(
                 settle(plan, unproven);
             }
 
-            if (stepped.Changes.Count > 0 || !shifting.IsSupersetOf(stepped.LibraryChanges))
+            if (stepped.Changes.Count > 0)
             {
                 Restart();
                 return false;
             }
+
+            strayed |= !shifting.IsSupersetOf(stepped.LibraryChanges);
         }
 
         return true;
@@ -243,6 +266,7 @@ internal sealed class CertifiedWalk(
     {
         worker?.Dispose();
         worker = null;
+        strayed = false;
         ledger.ChangeWorker();
     }
 

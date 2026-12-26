@@ -225,7 +225,7 @@ VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の�
 `infrastructure/workers/CertifiedWalk.cs` は一つの worker で単位の順をたどる。被覆する単位の位置では不活性の実行の前後で process の状態の指紋を照合する。指紋は、対象とテストの状態と、対象が使う第三者の library の状態に分かれる。対象とテストの状態が変われば事前状態を揃えられないので、その位置では変異を走らせない。library の状態だけが変わる位置では走らせる。library の cache や object pool は使うたびに中身が変わり、変わった根だけでは意味のある違いと区別できないからである。
 走らせなかった位置より後と、library の状態が変わった位置から後では、その変異の元の実行と違いうる状態から単位が走る。たとえば一度だけ登録するための条件を変えた変異は、登録の済んだ状態から走ると、元の実行では起きない二重の登録で失敗する。そこで、これらの位置での失敗も生存も確定しない。残りの被覆する単位は失敗する単位を探すために走らせ、見つかればその単位だけを、見つからなければ隔離の規則が選ぶ単位を、新規 process で先に試す。
 変わらなければ変異ごとに `step` で被覆する単位を走らせ、単位のテストの失敗を検出として確定する。成功した場合は実行後の状態が事前に戻ったことを確かめ、被覆する全ての単位で成功すれば生存とする。
-対象とテストの状態が戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直す。変異だけが library の状態を変えた一歩は、検出なら確定し、生き残れば後の位置での結果を確定せずに隔離に回す。変わった根が、それまでの不活性の実行で変わるのを見たことのない根なら、変異が書き換えた設定かもしれないので worker も作り直す。判定の規則は `WalkLedger.cs` にある。
+対象とテストの状態が戻らない場合と応答が得られない場合はその変異を隔離に回し、worker を作り直す。変異だけが library の状態を変えた一歩は、検出なら確定し、生き残れば後の位置での結果を確定せずに隔離に回す。変わった根が、それまでの不活性の実行で変わるのを見たことのない根なら、変異が書き換えた設定かもしれないので、判定を確定できる変異を次に走らせる前に worker も作り直す。それまでの不活性の実行からは、省ける位置も、変異によらず変わる根も学ばない。結果を確定できない変異は、失敗する単位を探すためだけに同じ worker で走らせ続ける。Roslyn のように使うたびに pool の中身が変わる library では、変わるたびに作り直すと、たどり直しが時間のほとんどを占めて最後までたどれない。判定の規則は `WalkLedger.cs` にある。
 指紋に見えない状態は、不活性の実行の失敗で確かめる。変異を走らせた worker で後の位置の不活性の単位が失敗すれば、その worker での成功に基づく生存と途中の扱いを取り下げて隔離に回し、新しい worker で同じ位置から続ける。確定済みの判定は `RunTally.Withdraw` が消し、保存の追記にも未判定を重ねる。
 不活性の一歩を待つ上限は対照の上限 (`TimeoutJudgement.ControlCeiling`) とし、変異の一歩の上限は同じ単位の直前の不活性の所要時間から決め直す。ほかの走行の負荷で遅れただけの対照が、残りの変異を全て隔離に回すことを防ぐ。
 作り直した worker では、前の位置を不活性でたどり直してから続ける。不活性の実行で対象とテストの状態も library の状態も変えないと確かめた位置は省く。その位置を走らせても走らせなくても、次の位置の事前状態の指紋は同じだからである。指紋に見えない状態に頼るテストがあれば、省いた後の不活性の単位が失敗する。そのときは、それから先のたどり直しで位置を省かない (`WalkReplay.cs`)。省いたまま成功した位置の判定は、直前の不活性の成功と状態の照合が支える。
@@ -244,7 +244,7 @@ object の中身は、型を定義した側の状態とみなす (`GraphHash.cs`
 辿る object が 200 万を超えれば残りを読まず、照合のたびに対象とテストの状態が変わったとみなす。
 標準の collection が変更のたびに進める番号 (`_version`) は読まず、標準の collection の列挙子は、作った後に collection が変わって無効になったかだけを読む (`GraphReader.cs`)。
 中身の読み取りは、型ごとに field の番地から直接読む手続きを実行時に生成する (`GraphReader.cs`)。照合は一歩ごとに全ての根を辿り直すので、反映で一つずつ読むと、変異の実行より照合のほうが長くかかる。
-振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`TestingOrchestratorWalkStateFacts.cs`、`TestingOrchestratorLikelyFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`DeclaredOrderFacts.cs`、`GraphHashFacts.cs`、`GraphHashIdentityFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`TestingOrchestratorWalkStateFacts.cs`、`TestingOrchestratorWalkLibraryFacts.cs`、`TestingOrchestratorLikelyFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`DeclaredOrderFacts.cs`、`GraphHashFacts.cs`、`GraphHashIdentityFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
 以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
 要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。

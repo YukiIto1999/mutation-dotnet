@@ -188,6 +188,11 @@ public sealed class WalkLedger
         resting.Remove(mutant);
     }
 
+    /// <summary>今の位置までの状態が元の実行と同じで、単位の失敗か全ての単位の成功で判定を確定できる変異か</summary>
+    /// <param name="mutant">変異の連番</param>
+    /// <returns>結果を確定できない理由がなければ真</returns>
+    public bool Certifiable(MutantId mutant) => !doubts.ContainsKey(mutant);
+
     /// <summary>元の実行と違いうる状態で走る変異の記録。ここから後の失敗と、全ての被覆テストの成功を、新規 process での検査に回す</summary>
     /// <param name="plans">変異の計画</param>
     /// <param name="reason">結果を確定できない理由</param>
