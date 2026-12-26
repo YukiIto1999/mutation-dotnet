@@ -78,10 +78,10 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     public Func<string, Result<BaselineProfile, PipelineFailure>>? OnObserve { get; init; }
 
     /// <summary>計画から、実行の結果への対応。既定は計画の全変異を検出</summary>
-    public Func<IReadOnlyList<MutantPlan>, OrchestrationResult>? OnExecute { get; init; }
+    public Func<IReadOnlyList<MutantPlan>, OrchestrationResult>? OnExecute { get; set; }
 
     /// <summary>計画と、判定の確定を伝える先を持つ実行の制御から、実行の結果への対応。<see cref="OnExecute"/> より優先する</summary>
-    public Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult>? OnControlled { get; init; }
+    public Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult>? OnControlled { get; set; }
 
     /// <summary>変異の一覧から、前回の保存から継承する判定への対応。既定は継承なし</summary>
     public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>>? OnInherit { get; init; }

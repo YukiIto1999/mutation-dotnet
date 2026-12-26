@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 
 namespace Mutation.Domain;
 
@@ -13,6 +14,10 @@ public sealed record OrchestrationResult(
     IReadOnlyDictionary<MutantId, DetectionRow> Detections
 )
 {
+    /// <summary>一件も実行していない集計</summary>
+    public static OrchestrationResult None { get; } = new(
+        ImmutableDictionary<MutantId, MutantVerdict>.Empty, [], 0, ImmutableDictionary<MutantId, DetectionRow>.Empty);
+
     /// <summary>再検証した変異の暫定結果を置き換えた集計</summary>
     /// <param name="later">再検証した変異だけの集計。未判定も暫定結果の置換対象</param>
     /// <returns>両方の実行を反映した集計</returns>

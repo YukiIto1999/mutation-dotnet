@@ -7,10 +7,26 @@ namespace Mutation.Application;
 internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
 {
     /// <summary>計画した変異の判定の確定と、確定ごとの追記</summary>
+    /// <remarks>判定し直しを求められた走行では、一回目の検出と未検出はまだ確定していないので追記しない。止まった走行の記録に残すと、確かめていない判定を次の走行が継承する</remarks>
     /// <param name="request">実行する計画と、その実行に要る入力一式</param>
     /// <returns>計画した全変異の判定と実行の記録</returns>
-    public async Task<OrchestrationResult> ExecuteAsync(VerificationRequest request) =>
-        await RecheckAsync(request, await RunAsync(request).ConfigureAwait(false)).ConfigureAwait(false);
+    public async Task<OrchestrationResult> ExecuteAsync(VerificationRequest request)
+    {
+        if (!request.Execution.Recheck)
+        {
+            return await RunAsync(request).ConfigureAwait(false);
+        }
+
+        void Record(MutantId id, MutantVerdict verdict)
+        {
+            if (Settled(verdict) is null)
+            {
+                request.Record(id, verdict);
+            }
+        }
+
+        return await RecheckAsync(request, await RunAsync(request with { Record = Record }).ConfigureAwait(false)).ConfigureAwait(false);
+    }
 
     /// <summary>計画の実行と、求められた場合の生存の再検証</summary>
     private async Task<OrchestrationResult> RunAsync(VerificationRequest request)

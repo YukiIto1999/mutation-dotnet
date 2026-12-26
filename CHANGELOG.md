@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A build or clean of the tested projects during a run no longer mixes two versions in one report or ends the whole run with a file error. The run compares the deployed test output, and for mutants built from source also the sources and references, with the content it started from. Verdicts settled before the replacement stay; every later mutant is `Pending` with `run.unjudgedBy.inputsChanged` and the names of the replaced files, and a target whose inputs were replaced before its first verdict fails with `InputsChanged`. Saved verdicts keep the content they were judged on, so a later `--with-baseline` never attaches them to the edited file.
+- A run with `--recheck` that is stopped before the second pass reports the verdicts it could not test again as `Pending`, and saves only confirmed ones. Until now a verdict of the first pass could be saved and inherited as if it had been confirmed.
 - A file that was rewritten with its size and modification time restored, as `cp -p` or an archive tool does, counts as changed. The check now also compares the change time and the inode.
 - `KeySelectorMutator` now replaces `x.Value.Length` with `x.Key` when the dictionary value is an array and the key is an `int`.
 - An edit to top-level statements is also checked against analyzer errors in `partial class Program` declarations in other files. Until now such an edit could be judged by its tests although the build would have refused it.
