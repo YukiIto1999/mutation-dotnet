@@ -1,0 +1,98 @@
+using Mutation.Domain;
+using Mutation.Infrastructure;
+
+namespace Mutation.Tests;
+
+/// <summary>内容を読まずに求める file の状態が、statx と .NET の API のどちらで求めても、file の有無と長さと link の指す先を見分けることの検査</summary>
+public sealed class FileStampsFacts
+{
+    /// <summary>file の状態は長さを持ち、同じ file では等しく、長さの違う書き換えで変わり、消えた file では無い状態になること</summary>
+    /// <param name="native">statx で求めるか。偽なら .NET の API だけで求める</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_file_is_described_by_its_own_state(bool native)
+    {
+        using var scene = new Scene(native);
+        var path = scene.Write("file.txt", "first");
+
+        var before = scene.Of(path);
+        await Assert.That(before.Length).IsEqualTo(5);
+        await Assert.That(before.Modified).IsEqualTo(File.GetLastWriteTimeUtc(path));
+        await Assert.That(before.LinkTarget).IsNull();
+        await Assert.That(scene.Of(path)).IsEqualTo(before);
+        await Assert.That(scene.OfEntry(new FileInfo(path))).IsEqualTo(before);
+
+        scene.Write("file.txt", "longer content");
+        await Assert.That(scene.Of(path).Length).IsEqualTo(14);
+
+        File.Delete(path);
+        await Assert.That(scene.Of(path)).IsEqualTo(FileStamp.Missing);
+        await Assert.That(scene.OfEntry(new FileInfo(path))).IsEqualTo(FileStamp.Missing);
+    }
+
+    /// <summary>link の先の状態は指す先の file と等しく、link 自身の状態は指す先を持ち、指す先の内容によらないこと</summary>
+    /// <param name="native">statx で求めるか。偽なら .NET の API だけで求める</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_link_is_followed_or_described_itself(bool native)
+    {
+        using var scene = new Scene(native);
+        var target = scene.Write("target.txt", "first");
+        var link = File.CreateSymbolicLink(scene.At("link.txt"), File.CreateSymbolicLink(scene.At("middle.txt"), target).FullName).FullName;
+
+        await Assert.That(scene.Of(link)).IsEqualTo(scene.Of(target));
+        var own = scene.OfEntry(new FileInfo(link));
+        await Assert.That(own.LinkTarget).IsEqualTo(scene.At("middle.txt"));
+
+        scene.Write("target.txt", "longer content");
+        await Assert.That(scene.Of(link).Length).IsEqualTo(14);
+        await Assert.That(scene.OfEntry(new FileInfo(link))).IsEqualTo(own);
+    }
+
+    /// <summary>指す先の無い link と循環する link は、たどれば無い状態になり、link 自身は指す先を持つこと</summary>
+    /// <param name="native">statx で求めるか。偽なら .NET の API だけで求める</param>
+    /// <param name="target">link の指す先の名前</param>
+    [Test]
+    [MatrixDataSource]
+    public async Task A_link_without_a_target_is_missing([Matrix(true, false)] bool native, [Matrix("absent.txt", "link.txt")] string target)
+    {
+        using var scene = new Scene(native);
+        var link = File.CreateSymbolicLink(scene.At("link.txt"), scene.At(target));
+
+        await Assert.That(scene.Of(link.FullName)).IsEqualTo(FileStamp.Missing);
+        await Assert.That(scene.OfEntry(new FileInfo(link.FullName)).LinkTarget).IsEqualTo(scene.At(target));
+    }
+
+    /// <summary>file を置く一時 directory と、状態の求め方</summary>
+    /// <param name="native">statx で求めるか</param>
+    private sealed class Scene(bool native) : IDisposable
+    {
+        /// <summary>この環境の根</summary>
+        private readonly string root = Directory.CreateTempSubdirectory("mutation-file-stamps-facts").FullName;
+
+        /// <summary>statx を呼べる環境でだけ statx で求める</summary>
+        private bool Native => native && StatXStamps.Available;
+
+        /// <summary>指す先の file の状態</summary>
+        public FileStamp Of(string path) => Native ? StatXStamps.Of(path) : PortableStamps.Of(path);
+
+        /// <summary>file か link 自身の状態</summary>
+        public FileStamp OfEntry(FileSystemInfo entry) => Native ? StatXStamps.OfEntry(entry) : PortableStamps.OfEntry(entry);
+
+        /// <summary>この環境の file の絶対 path</summary>
+        public string At(string name) => Path.Combine(root, name);
+
+        /// <summary>file の書き込み</summary>
+        /// <returns>書いた file の絶対 path</returns>
+        public string Write(string name, string content)
+        {
+            File.WriteAllText(At(name), content);
+            return At(name);
+        }
+
+        /// <inheritdoc />
+        public void Dispose() => Directory.Delete(root, recursive: true);
+    }
+}
