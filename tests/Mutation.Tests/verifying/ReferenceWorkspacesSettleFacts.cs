@@ -75,6 +75,7 @@ public sealed class ReferenceWorkspacesSettleFacts
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     [Arguments("rewrite")]
+    [Arguments("rewrite and restore the time")]
     [Arguments("delete")]
     [Arguments("unlink")]
     [Arguments("replace the link by a directory")]
@@ -96,6 +97,15 @@ public sealed class ReferenceWorkspacesSettleFacts
         {
             case "rewrite":
                 await File.WriteAllTextAsync(data, "rows");
+                break;
+            case "rewrite and restore the time":
+                if (!OperatingSystem.IsLinux())
+                {
+                    return;
+                }
+
+                await File.WriteAllTextAsync(data, "rows");
+                File.SetLastWriteTimeUtc(data, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
                 break;
             case "delete":
                 File.Delete(data);

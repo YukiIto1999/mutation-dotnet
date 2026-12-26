@@ -51,6 +51,51 @@ public sealed class InputWatchFacts
         await Assert.That(watch.Changed(InputScope.Everything)).IsEmpty();
     }
 
+    /// <summary>同じ長さの内容へ書き換えて更新日時を戻した入力も、更新日時の同じ別の file へ付け替えた link も、置き換わりになること</summary>
+    /// <param name="link">入力が symbolic link か</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_replacement_that_restores_the_time_stamp_is_reported(bool link)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        using var scene = new Scene();
+        var (source, time) = (scene.At("src/Target.cs"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        foreach (var (name, content) in new[] { ("src/first.txt", "first"), ("src/other.txt", "other") })
+        {
+            scene.Write(name, content);
+            File.SetLastWriteTimeUtc(scene.At(name), time);
+        }
+
+        File.Delete(source);
+        if (link)
+        {
+            File.CreateSymbolicLink(source, scene.At("src/first.txt"));
+        }
+        else
+        {
+            File.Copy(scene.At("src/first.txt"), source);
+        }
+
+        var watch = scene.Capture();
+        if (link)
+        {
+            File.Delete(source);
+            File.CreateSymbolicLink(source, scene.At("src/other.txt"));
+        }
+        else
+        {
+            await File.WriteAllTextAsync(source, "other");
+            File.SetLastWriteTimeUtc(source, time);
+        }
+
+        await Assert.That(watch.Changed(InputScope.Everything)).IsEquivalentTo([source]);
+    }
+
     /// <summary>消えた入力も置き換わりになり、捕捉したときに無かった入力が現れても置き換わりになること</summary>
     [Test]
     public async Task A_removed_input_and_an_input_that_appears_are_reported()
@@ -141,8 +186,8 @@ public sealed class InputWatchFacts
         }
 
         /// <summary>今の内容を基準にした見張り</summary>
-        public IInputWatch Capture() =>
-            new Fingerprints().Watch(
+        public InputWatch Capture() =>
+            InputWatch.Capture(
                 new TargetGraph(
                     new ProjectInputs(At("src/Target.csproj"), [At("src/Target.cs")], [At("src/Reference.dll")]),
                     new ProjectInputs(At("src/Tests.csproj"), [], []),

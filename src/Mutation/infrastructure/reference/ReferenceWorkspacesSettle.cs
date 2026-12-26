@@ -9,7 +9,7 @@ public sealed partial class ReferenceWorkspaces
     /// <inheritdoc />
     public WorkspaceMark Mark(ReferenceLayout layout)
     {
-        var files = new Dictionary<string, (long, DateTime)>(StringComparer.Ordinal);
+        var files = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
         var directories = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in Entries(layout))
         {
@@ -19,7 +19,7 @@ public sealed partial class ReferenceWorkspaces
             }
             else
             {
-                files[entry.FullName] = StateOf(entry);
+                files[entry.FullName] = FileStamps.OfEntry(entry);
             }
         }
 
@@ -38,7 +38,7 @@ public sealed partial class ReferenceWorkspaces
                 return new ReferenceFailure("settle", "テストの実行が作業領域の file を消した");
             }
 
-            if (files.FirstOrDefault(file => mark.Files.TryGetValue(file.FullName, out var before) && before != StateOf(file))
+            if (files.FirstOrDefault(file => mark.Files.TryGetValue(file.FullName, out var before) && before != FileStamps.OfEntry(file))
                 is { } changed)
             {
                 return new ReferenceFailure("settle", $"テストの実行が作業領域の {changed.FullName} を書き換えた");
@@ -66,9 +66,6 @@ public sealed partial class ReferenceWorkspaces
     /// <summary>link でない directory か。directory を指す link は、指す先でなく link 自身の状態を見る</summary>
     private static bool IsPlainDirectory(FileSystemInfo entry) =>
         (entry.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
-
-    /// <summary>file か link の大きさと更新時刻</summary>
-    private static (long Length, DateTime Modified) StateOf(FileSystemInfo entry) => (entry is FileInfo file ? file.Length : 0, entry.LastWriteTimeUtc);
 
     /// <summary>作業領域の file と directory。隠し file を含み、directory の symbolic link はたどらない</summary>
     /// <param name="layout">作業領域の配置</param>

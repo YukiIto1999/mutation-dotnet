@@ -6,7 +6,7 @@ namespace Mutation.Infrastructure;
 
 /// <summary>対象一件の入力の、捕捉したときの内容との照合</summary>
 /// <remarks>
-/// 判定一件ごとに照合するので、長さと更新日時が捕捉したときと同じ file は読まない。違うときだけ内容の hash を求め、同じ内容なら次から新しい更新日時と比べる。
+/// 判定一件ごとに照合するので、状態 (<see cref="FileStamp"/>) が捕捉したときと同じ file は読まない。違うときだけ内容の hash を求め、同じ内容なら次から新しい状態と比べる。
 /// 配備済みの file は、テスト assembly の deps.json が挙げるものに限る。テストが書く file と、deps.json に現れない設定や test data は見ない
 /// </remarks>
 internal sealed class InputWatch : IInputWatch
@@ -81,9 +81,9 @@ internal sealed class InputWatch : IInputWatch
     /// <param name="path">file の絶対 path</param>
     private sealed class WatchedFile(string path)
     {
-        /// <summary>内容が捕捉したときと同じだと最後に確かめたときの、長さと更新日時</summary>
-        /// <remarks>内容の hash より先に求める。後に求めると、二つの間に置き換わった file の更新日時を、前の内容のものと取り違える</remarks>
-        private volatile Stamp known = Stamp.Of(path);
+        /// <summary>内容が捕捉したときと同じだと最後に確かめたときの状態</summary>
+        /// <remarks>内容の hash より先に求める。後に求めると、二つの間に置き換わった file の状態を、前の内容のものと取り違える</remarks>
+        private volatile FileStamp known = FileStamps.Of(path);
 
         /// <summary>捕捉したときの内容の hash。読めなかったときは不在</summary>
         private readonly string? content = InputClosure.HashOf(path);
@@ -94,7 +94,7 @@ internal sealed class InputWatch : IInputWatch
         /// <summary>内容が捕捉したときと違うか</summary>
         public bool IsReplaced()
         {
-            var now = Stamp.Of(Path);
+            var now = FileStamps.Of(Path);
             if (now == known)
             {
                 return false;
@@ -107,21 +107,6 @@ internal sealed class InputWatch : IInputWatch
 
             known = now;
             return false;
-        }
-    }
-
-    /// <summary>読まずに分かる file の状態</summary>
-    /// <param name="Length">長さ。file が無ければ -1</param>
-    /// <param name="ModifiedUtc">更新日時</param>
-    private sealed record Stamp(long Length, DateTime ModifiedUtc)
-    {
-        /// <summary>file の今の状態</summary>
-        /// <param name="path">file の絶対 path</param>
-        /// <returns>長さと更新日時</returns>
-        public static Stamp Of(string path)
-        {
-            var file = new FileInfo(path);
-            return file.Exists ? new Stamp(file.Length, file.LastWriteTimeUtc) : new Stamp(-1, default);
         }
     }
 }

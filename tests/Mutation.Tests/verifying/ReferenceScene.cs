@@ -168,7 +168,7 @@ internal sealed class ReferenceScene : IReferenceWorkspaces, IReferenceBuilds, I
     }
 
     /// <inheritdoc/>
-    public WorkspaceMark Mark(ReferenceLayout layout) => new(new Dictionary<string, (long, DateTime)>(), new HashSet<string>());
+    public WorkspaceMark Mark(ReferenceLayout layout) => new(new Dictionary<string, FileStamp>(), new HashSet<string>());
 
     /// <inheritdoc/>
     public ReferenceFailure? Settle(ReferenceLayout layout, WorkspaceMark mark) => null;
