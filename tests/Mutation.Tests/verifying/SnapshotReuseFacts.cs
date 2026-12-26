@@ -113,6 +113,31 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 
+    /// <summary>保存が知らないファイル、変異が減ったファイル、被覆するテストが分からない変異は、継承されないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task What_the_saved_run_cannot_vouch_for_inherits_nothing()
+    {
+        using var files = new ReuseFiles();
+        var (sourcePath, testAssemblyPath) = files;
+        var document = Document(sourcePath, testAssemblyPath, Saved("Killed", "t1"), Saved("Survived", null, "a * b"));
+        var second = Mutant(1, sourcePath) with { Replacement = "a * b" };
+        var unknown = document with
+        {
+            Files = new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
+            {
+                [sourcePath] = document.Files[sourcePath] with { Mutants = [Saved("Killed", "t1") with { CoveringTests = null }, Saved("Survived", null, "a * b")] },
+            },
+        };
+
+        int[] Inherited(SnapshotDocument saved, params Mutant[] mutants) =>
+            [.. SnapshotReuse.Inheritable(saved, Closure, mutants, testAssemblyPath, Coverage(), Roster).Keys.Select(id => id.Value)];
+
+        await Assert.That(Inherited(document, Mutant(0, sourcePath + ".other"), Mutant(1, sourcePath) with { Id = new MutantId(1) })).IsEmpty();
+        await Assert.That(Inherited(document, Mutant(0, sourcePath))).IsEmpty();
+        await Assert.That(Inherited(unknown, Mutant(0, sourcePath), second)).IsEquivalentTo([1]);
+    }
+
     /// <summary>前回の検出テストの手がかりが、ファイルの内容や閉包が変わっても同じ演算子、範囲、置換の検出だけから得られること</summary>
     [Test]
     public async Task Prior_killers_come_from_matching_detections_even_after_the_file_changed()
