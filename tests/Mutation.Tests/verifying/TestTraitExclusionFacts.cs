@@ -15,7 +15,7 @@ public sealed class TestTraitExclusionFacts
     [Arguments("=Medium")]
     public async Task A_condition_without_a_key_is_refused(string pattern)
     {
-        var problem = TestTraitExclusion.Problem(["Small", pattern]);
+        var problem = TestTraitExclusion.Problem(["Small", pattern, "=other"]);
 
         await Assert.That(problem).Contains($"'{pattern}'");
     }

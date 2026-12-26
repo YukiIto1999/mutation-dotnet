@@ -1,3 +1,4 @@
+using Mutation.Application;
 using Mutation.Domain;
 using TUnit.Core;
 
@@ -40,6 +41,23 @@ public sealed class RunTargetsFacts
         await Assert.That(names).IsEquivalentTo(["Calc@Calc.Unit", "Calc@Calc.Integration"]);
     }
 
+    /// <summary>名前がそれでも重なる対象は、並べた順の 2 からの連番で分け、同じ変異を検査する suite の組にはその後の名前を付けること</summary>
+    [Test]
+    public async Task Remaining_collisions_are_numbered_in_order_and_suite_groups_get_their_own_names()
+    {
+        TargetProjects[] targets =
+        [
+            At("/a", "/a", "Calc.Tests"), At("/a", "/b", "Calc.Tests"),
+            At("/b", "/c", "Calc.Tests"), At("/b", "/d", "Calc.Tests"),
+        ];
+
+        await Assert.That(string.Join(' ', RunTargets.Names(targets))).IsEqualTo("Calc Calc-2 Calc-3 Calc-4");
+        await Assert.That(string.Join(' ', RunTargets.Groups(targets).Select(group => $"{group.Name}:{string.Join(',', group.Members)}")))
+            .IsEqualTo("Calc-5:0,1 Calc-6:2,3");
+
+        static TargetProjects At(string root, string testRoot, string tests) => new($"{root}/Calc.csproj", $"{testRoot}/{tests}.csproj", "Debug", null);
+    }
+
     /// <summary>build 構成が混在する指定を、最初の構成で build せずに準備の前に拒否すること</summary>
     [Test]
     public async Task Mixed_configurations_are_rejected_before_the_build()
@@ -57,18 +75,24 @@ public sealed class RunTargetsFacts
     }
 
     /// <summary>同じ対象とテストと target framework の組の重複を、二度検査せずに拒否すること</summary>
+    /// <param name="first">先の対象の target framework</param>
+    /// <param name="second">後の対象の target framework</param>
+    /// <param name="shown">拒否の理由に示す target framework</param>
     [Test]
-    public async Task A_duplicated_target_is_rejected()
+    [Arguments("net9.0", "NET9.0", "net9.0")]
+    [Arguments(null, null, "未指定")]
+    public async Task A_duplicated_target_is_rejected(string? first, string? second, string shown)
     {
         var pipeline = new FakePipeline("Calc", "Calc");
         var request = pipeline.Request() with
         {
-            Targets = [Target("Calc", "Calc.Tests", "net9.0"), Target("Calc", "Calc.Tests", "NET9.0")],
+            Targets = [Target("Calc", "Calc.Tests", first), Target("Calc", "Calc.Tests", second)],
         };
 
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
 
-        await Assert.That(run.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.TargetsConflict).IsTrue();
+        await Assert.That(run.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.TargetsConflict { Reason: var reason } ? reason : null)
+            .Contains($", {shown})");
         await Assert.That(pipeline.Prepared).IsEmpty();
     }
 

@@ -26,6 +26,19 @@ public sealed class MatrixReceiptFacts
         await Assert.That(receipts.Agrees(final with { FailedTestIds = ["two"], MatrixRunId = Guid.NewGuid() })).IsFalse();
     }
 
+    /// <summary>変異に触れる前と触れた後の成功だけの通知は受け取り、触れた後に触れていないと伝える通知は矛盾とすること</summary>
+    [Test]
+    public async Task Reach_never_goes_back_between_batches_of_passing_tests()
+    {
+        var id = Guid.NewGuid();
+        var receipts = new MatrixReceipts(id, ["one", "two", "three"]);
+        receipts.Receive(new WorkerResponse.MatrixBatch(id, ["one"], [], false));
+        receipts.Receive(new WorkerResponse.MatrixBatch(id, ["two"], [], true));
+        await Assert.That(receipts.Defect).IsNull();
+        receipts.Receive(new WorkerResponse.MatrixBatch(id, ["three"], [], false));
+        await Assert.That(receipts.Defect).IsNotNull();
+    }
+
     /// <summary>後続の矛盾による先行セルの失効</summary>
     /// <param name="kind">先行する成功通知と両立しない後続通知の種類</param>
     [Test]
@@ -39,6 +52,7 @@ public sealed class MatrixReceiptFacts
         var id = Guid.NewGuid();
         var receipts = new MatrixReceipts(id, ["one", "two"]);
         receipts.Receive(new WorkerResponse.MatrixBatch(id, ["one"], [], false));
+        await Assert.That(receipts.Defect).IsNull();
         var batch = new WorkerResponse.MatrixBatch(id, [], ["two"], true);
         receipts.Receive(kind switch
         {

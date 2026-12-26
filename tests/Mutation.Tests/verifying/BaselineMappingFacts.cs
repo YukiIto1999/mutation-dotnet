@@ -74,7 +74,26 @@ public sealed class BaselineMappingFacts
         await Assert.That(reason).IsNotNull();
         await Assert.That(reason!).Contains("inactive baseline did not pass 1 of 2 tests: B\n");
         await Assert.That(reason).Contains("t-b (B): failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()");
+        await Assert.That(WorkerRuns.FailedBaseline(outcome, original: true)).StartsWith("original baseline did not pass 1 of 2 tests: B\n");
         var passing = BaselineMapping.Map([new WorkerTestResult("t-a", "A", 10, true, [], 0, [], WorkerContract.StatusPassed)], []);
         await Assert.That(WorkerRuns.FailedBaseline(passing, original: true)).IsNull();
+    }
+
+    /// <summary>落ちたテストが多ければ、名前は 50 件までを並べて残りの件数を添え、失敗の記述は先頭の 3 件だけにすること</summary>
+    /// <param name="count">落ちたテストの数</param>
+    /// <param name="rest">名前の列の後に続く文字列</param>
+    [Test]
+    [Arguments(50, "T49\n")]
+    [Arguments(52, "T49 (and 2 more)\n")]
+    public async Task A_long_list_of_failed_tests_is_cut_to_the_first_names(int count, string rest)
+    {
+        var outcome = BaselineMapping.Map(
+            [.. Enumerable.Range(0, count).Select(at => new WorkerTestResult($"t{at}", $"T{at}", 10, false, [], 0, [], WorkerContract.StatusFailed, at == 1 ? null : $"failure {at}"))],
+            []
+        );
+
+        await Assert.That(WorkerRuns.FailedBaseline(outcome, original: false)).IsEqualTo(
+            $"inactive baseline did not pass {count} of {count} tests: {string.Join(", ", Enumerable.Range(0, 49).Select(at => $"T{at}"))}, {rest}"
+            + "t0 (T0): failure 0\nt1 (T1): the runner reported no failure text\nt2 (T2): failure 2");
     }
 }
