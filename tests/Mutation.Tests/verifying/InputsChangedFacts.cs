@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>走行の間に入力の内容が置き換わったとき、置き換わる前に確定した判定だけを残し、残りを未判定か対象の失敗にすることの検査</summary>
 public sealed class InputsChangedFacts
 {
-    /// <summary>変異の実行の途中で配備済みの file が置き換わると、前に確定した判定だけが報告と保存に残り、残りの変異はその file を理由に未判定となり、実行が止まること</summary>
+    /// <summary>変異の実行の途中で配備済みの file が置き換わると、前に確定した判定とその検出の行だけが報告と保存に残り、残りの変異はその file を理由に未判定となり、実行が止まること</summary>
     [Test]
     public async Task Verdicts_settled_after_a_deployed_file_was_replaced_are_left_unjudged()
     {
@@ -23,7 +23,8 @@ public sealed class InputsChangedFacts
                 inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
                 control.Settled(plans[1].MutantId, new MutantVerdict.Killed(FakePipeline.TestName));
                 stopped = control.Cancellation.IsCancellationRequested;
-                return FakePipeline.Verdicts(plans, plan => plan.MutantId.Value == 0 ? new MutantVerdict.Survived() : new MutantVerdict.Killed(FakePipeline.TestName));
+                return FakePipeline.Verdicts(plans, plan => plan.MutantId.Value == 0 ? new MutantVerdict.Survived() : new MutantVerdict.Killed(FakePipeline.TestName))
+                    with { Detections = plans.ToDictionary(plan => plan.MutantId, _ => new DetectionRow([new TestIndex(0)], [], [])) };
             },
         };
 
@@ -32,6 +33,7 @@ public sealed class InputsChangedFacts
         await Assert.That(stopped).IsTrue();
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(Replaced(result)).IsEquivalentTo([(1, "/deployed/Library.dll"), (2, "/deployed/Library.dll")]);
+        await Assert.That(result.Detections.Keys).IsEquivalentTo([new MutantId(0)]);
         await Assert.That(pipeline.Appended).IsEquivalentTo([(new MutantId(0), (MutantVerdict)new MutantVerdict.Survived())]);
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }

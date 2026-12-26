@@ -119,12 +119,12 @@ internal sealed class InputGate : IAsyncDisposable
     }
 
     /// <summary>入力が置き換わった段での、変異一件の判定</summary>
-    /// <remarks>指定で外した変異は実行の結果に依らない。利用者の取り消しで止まった変異は、その理由を残す</remarks>
+    /// <remarks>置き換わる前に確定した判定は、段の結果でなく記録した判定を採る。段の結果は、その後の入力で変わっていることがある。指定で外した変異は実行の結果に依らない。利用者の取り消しで止まった変異は、その理由を残す</remarks>
     private MutantVerdict Settled(MutantId id, MutantVerdict? verdict)
     {
         if (admitted.TryGetValue(id, out var before))
         {
-            return verdict ?? before;
+            return before;
         }
 
         var stands = verdict is MutantVerdict.Ignored
