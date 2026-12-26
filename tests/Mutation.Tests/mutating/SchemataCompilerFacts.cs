@@ -195,7 +195,7 @@ public sealed class SchemataCompilerFacts
     /// <param name="source">成功またはコンパイラ診断を生じる対象ソース</param>
     /// <param name="directory">検査が所有する出力先</param>
     /// <returns>同じ source と参照を持つ元コンパイル付きの入力</returns>
-    private static LoadedTarget Target(string source, string directory)
+    internal static LoadedTarget Target(string source, string directory)
     {
         var options = CSharpParseOptions.Default;
         var tree = CSharpSyntaxTree.ParseText(source, options, path: Path.Combine(directory, "Subject.cs"));

@@ -9,9 +9,6 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>全変異を織り込んだ assembly の一括コンパイル</summary>
 public static class SchemataCompiler
 {
-    /// <summary>rollback を試す回数の上限</summary>
-    private const int MaxRollbackRounds = 5;
-
     /// <summary>候補収集から emit までの遂行。失敗した変異は rollback で確定させる形</summary>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
@@ -29,7 +26,7 @@ public static class SchemataCompiler
         try
         {
             var collected = await MutationNumbering.CollectAsync(target, policy, cancellation).ConfigureAwait(false);
-            return CompileCollected(target, outputDirectory, collected, stopwatch);
+            return Compile(target, outputDirectory, collected, stopwatch.Elapsed.TotalMilliseconds);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -37,10 +34,15 @@ public static class SchemataCompiler
         }
     }
 
-    private static Result<MutatedArtifact, PipelineFailure> CompileCollected(LoadedTarget target, string outputDirectory,
-        CollectedMutations collected, System.Diagnostics.Stopwatch stopwatch)
+    /// <summary>採番済みの候補の織り込みと emit。error を帰した変異を無効化し、emit が成功するか帰せる変異が尽きるまで繰り返す形</summary>
+    /// <remarks>前の error に隠れた error は次の回に現れるので、回数の上限を置かない。無効化した変異は毎回増えるので必ず終わる</remarks>
+    /// <param name="target">変異対象のコンパイル入力一式</param>
+    /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
+    /// <param name="collected">採番済みの候補</param>
+    /// <param name="mutateMs">候補の収集にかかった時間</param>
+    /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
+    internal static Result<MutatedArtifact, PipelineFailure> Compile(LoadedTarget target, string outputDirectory, CollectedMutations collected, double mutateMs)
     {
-        var mutateMs = stopwatch.Elapsed.TotalMilliseconds;
         if (collected.Mutants.Count == 0 && collected.SourceOnly.Count != 0)
         {
             return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, 0)
@@ -49,7 +51,7 @@ public static class SchemataCompiler
             });
         }
 
-        stopwatch.Restart();
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var address = Guid.NewGuid().ToString("N");
         var switchTree = CSharpSyntaxTree.ParseText(
             MutantSwitchSource.Render(collected.Mutants.Count, address, target.AggregateCoverageOnly),
@@ -57,10 +59,9 @@ public static class SchemataCompiler
             path: "MutantSwitch.g.cs"
         );
         var disabled = new HashSet<int>();
-        SyntaxTree[] mutatedTrees = [];
-        for (var round = 0; round < MaxRollbackRounds; round++)
+        while (true)
         {
-            mutatedTrees = RewriteAll(target, collected, disabled);
+            var mutatedTrees = RewriteAll(target, collected, disabled);
             var compilation = CSharpCompilation.Create(
                 target.Arguments.CompilationName,
                 mutatedTrees.Append(switchTree),
@@ -99,8 +100,6 @@ public static class SchemataCompiler
 
             disabled.UnionWith(culprits);
         }
-
-        return Fallback($"rollback を {MaxRollbackRounds} 回試しても emit が成功しない", mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>書換後ソースを診断用に残した上でのコンパイル失敗</summary>

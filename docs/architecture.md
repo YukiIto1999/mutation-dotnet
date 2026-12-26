@@ -122,7 +122,7 @@ worker がテスト文脈ごとに到達を帰属させるときは、`MutantCou
 
 emit に失敗したときは、`SchemataCompiler.cs` が rollback する。
 `RollbackAnalysis.cs` が compile error の位置から注入の目印 `mutation.id` を最内側へ遡って特定し、該当する変異を無効化して再 emit する。
-emit の試行は初回を含めて 5 回までで、error を帰せる変異が無いか上限に達したときは、書換後の source を `mutated/<対象名>/failed-sources/` に残し、織り込むはずだった変異も全て単体の source で判定する。変異が一件も無ければ対象の失敗とする。
+前の error に隠れていた error は次の試行に現れるので、error を帰した変異が増える限り繰り返す。増えなくなったときは、書換後の source を `mutated/<対象名>/failed-sources/` に残し、織り込むはずだった変異も全て単体の source で判定する。変異が一件も無ければ対象の失敗とする。
 `run` からの単体再検査では、既に選んだ文書と演算子に限って鍵を再計算する。
 他のプロジェクトやソースはビルドから外さない。
 直接指定する `reference --list` では従来どおり対象の候補を列挙する。
