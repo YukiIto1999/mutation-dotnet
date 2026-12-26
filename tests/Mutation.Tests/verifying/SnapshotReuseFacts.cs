@@ -201,9 +201,7 @@ public sealed class SnapshotReuseFacts
             SnapshotStore.HashOf(testAssemblyPath),
             CompilationFingerprint: null,
             MutatedAssemblyHash: null,
-            CompileErrorIds: [],
-            Tests: [new SnapshotTest("test-0", "t0", 1, true, 10)],
-            AmbientMutants: [],
+            Tests: [new SnapshotTest("test-0", "t0", 1, true)],
             new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
             {
                 [sourcePath] = new(SnapshotStore.HashOf(sourcePath), mutants),
@@ -212,5 +210,5 @@ public sealed class SnapshotReuseFacts
         );
 
     private static SnapshotMutant Saved(string status, string? killedBy, string replacement = "a - b") =>
-        new("op", 1, 1, 1, 5, replacement, status, killedBy, "a + b", false, CoveringTests: [0], TriggeringTests: []);
+        new("op", 1, 1, 1, 5, replacement, status, killedBy, "a + b", false, CoveringTests: [0]);
 }

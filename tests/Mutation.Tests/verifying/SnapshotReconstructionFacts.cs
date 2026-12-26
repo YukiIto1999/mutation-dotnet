@@ -47,12 +47,12 @@ public sealed class SnapshotReconstructionFacts
     {
         using var fixture = new SnapshotFixture();
         var root = Path.GetDirectoryName(fixture.SourcePath)!;
-        var covering = new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "test-0", CoveringTests: [1]);
+        var covering = new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "test-0", "a + b", CoveringTests: [1]);
         var document = Document(fixture.TestAssemblyPath, fixture.MutatedAssemblyPath) with
         {
             CompilationFingerprint = SnapshotFixture.Fingerprint,
             SchemaVersion = SnapshotStore.SchemaVersion,
-            Tests = [new SnapshotTest("test-0", "Same.Name", 1, true, 10), new SnapshotTest("test-1", "Same.Name", 1, true, 20)],
+            Tests = [new SnapshotTest("test-0", "Same.Name", 1, true), new SnapshotTest("test-1", "Same.Name", 1, true)],
             Files = new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
             {
                 [Path.Combine(root, "z.cs")] = new(
@@ -115,16 +115,14 @@ public sealed class SnapshotReconstructionFacts
             SnapshotStore.HashOf(testAssembly),
             CompilationFingerprint: null,
             SnapshotStore.HashOf(mutatedAssembly),
-            CompileErrorIds: [],
-            Tests: [new SnapshotTest("t-0", "t0", 1, true, 10)],
-            AmbientMutants: [],
+            Tests: [new SnapshotTest("t-0", "t0", 1, true)],
             new Dictionary<string, SnapshotFile>(StringComparer.Ordinal)
             {
                 ["a.cs"] = new(
                     "hash",
                     [
-                        new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "t1", "a + b", false, [0], []),
-                        new SnapshotMutant("op", 2, 1, 2, 5, "a * b", "Survived", null, "a + b", false, [0], []),
+                        new SnapshotMutant("op", 1, 1, 1, 5, "a - b", "Killed", "t1", "a + b", false, [0]),
+                        new SnapshotMutant("op", 2, 1, 2, 5, "a * b", "Survived", null, "a + b", false, [0]),
                     ]
                 ),
             }

@@ -168,17 +168,5 @@ public sealed class SnapshotStoreFacts
 
     /// <summary>全変異が同じ判定で、指定の再利用の同一性を添えた保存の内容</summary>
     private static SnapshotDocument DescribeAll(SnapshotFixture fixture, MutantVerdict verdict, ReuseIdentity? identity) =>
-        SnapshotStore.Describe(
-            fixture.Mutants,
-            fixture.Mutants.ToDictionary(mutant => mutant.Id, _ => verdict),
-            fixture.Baseline.Tests,
-            fixture.Coverage,
-            new SnapshotContext(
-                fixture.TestAssemblyPath,
-                identity,
-                fixture.MutatedAssemblyPath,
-                new HashSet<MutantId>(),
-                fixture.Roster
-            )
-        );
+        SnapshotStore.Describe(fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]) with { Identity = identity });
 }

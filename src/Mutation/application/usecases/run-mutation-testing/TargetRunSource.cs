@@ -77,7 +77,6 @@ internal sealed partial class TargetRun
             null,
             target.TestAssemblyPath,
             artifact.Assembly?.Path,
-            artifact.CompileErrorIds,
             layout.SnapshotPath
         ));
         return final;
@@ -89,29 +88,8 @@ internal sealed partial class TargetRun
     /// <returns>保存するテスト名簿と被覆の観測</returns>
     private static BaselineProfile SnapshotBaseline(TargetResult final, BaselineProfile? baseline)
     {
-        var roster = baseline?.Roster;
-        if (roster is null || roster.Ids.Count != final.Tests.Count)
-        {
-            var ids = new string[final.Tests.Count];
-            var probes = new long[ids.Length];
-            var fastCount = roster?.Ids.Count ?? 0;
-            if (roster is not null)
-            {
-                for (var i = 0; i < fastCount; i++)
-                {
-                    ids[i] = roster.Ids[i];
-                    probes[i] = roster.ProbeCounts[i];
-                }
-            }
-            for (var i = fastCount; i < ids.Length; i++)
-            {
-                var test = final.Tests[i];
-                ids[i] = test.Id ?? test.DisplayName;
-            }
-
-            roster = new TestRoster(ids, probes);
-        }
-
+        var known = baseline?.Roster.Ids ?? [];
+        string[] ids = [.. known, .. final.Tests.Skip(known.Count).Select(test => test.Id ?? test.DisplayName)];
         var unknownCoverage = baseline?.Coverage.UnknownMutants;
         if (final.SourceMutantIds is { } source)
         {
@@ -121,6 +99,6 @@ internal sealed partial class TargetRun
             ? new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null)
                 { UnknownMutants = final.Mutants.Select(mutant => mutant.Id).ToHashSet() }
             : baseline.Coverage with { UnknownMutants = unknownCoverage };
-        return new BaselineProfile(final.Tests, roster, coverage, baseline?.SuiteMs ?? final.Tests.Sum(test => test.BaselineMs));
+        return new BaselineProfile(final.Tests, new TestRoster(ids, new long[ids.Length]), coverage, baseline?.SuiteMs ?? final.Tests.Sum(test => test.BaselineMs));
     }
 }

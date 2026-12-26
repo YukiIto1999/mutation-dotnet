@@ -92,7 +92,6 @@ public static class CompilationFingerprint
                 '\n',
                 arguments
                     .SourceFiles.Select(file => file.Path)
-                    .Order(StringComparer.Ordinal)
                     .Select(path => changes.RangesOf(path) is { } ranges ? $"{path}:{string.Join(',', ranges)}" : null)
                     .OfType<string>()
             );

@@ -29,8 +29,7 @@ public static class SnapshotReuse
     {
         var inherited = new Dictionary<MutantId, MutantVerdict>();
         if (
-            document?.Tests is not { } savedTests
-            || document.ClosureIdentity is null
+            document?.ClosureIdentity is null
             || document.ClosureIdentity != closureIdentity
             || document.TestAssemblyHash != SnapshotStore.HashOf(testAssemblyPath)
         )
@@ -50,7 +49,7 @@ public static class SnapshotReuse
             {
                 var coveringUnchanged = SameTestSet(
                     saved.CoveringTests,
-                    savedTests,
+                    document.Tests,
                     coverage.CoveringTests(mutant.Id),
                     roster
                 );

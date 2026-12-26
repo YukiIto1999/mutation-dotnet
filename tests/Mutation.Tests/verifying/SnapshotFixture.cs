@@ -81,7 +81,6 @@ internal sealed class SnapshotFixture : IDisposable
             Identity,
             TestAssemblyPath,
             MutatedAssemblyPath,
-            new HashSet<MutantId>(),
             SnapshotPath
         );
 

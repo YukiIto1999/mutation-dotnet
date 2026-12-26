@@ -123,7 +123,6 @@ public sealed partial class VerifyMutants(IWorkerRuns workerRuns, ISnapshots sna
             request.Identity,
             request.Launch.TestAssemblyPath,
             request.MutatedAssemblyPath,
-            request.CompileErrorIds,
             request.SnapshotPath
         );
 

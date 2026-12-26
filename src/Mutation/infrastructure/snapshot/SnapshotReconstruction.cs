@@ -18,7 +18,7 @@ public static class SnapshotReconstruction
         string testAssemblyPath,
         string mutatedAssemblyPath
     ) =>
-        document is { CompilationFingerprint: not null, MutatedAssemblyHash: not null, Tests: not null }
+        document is { CompilationFingerprint: not null, MutatedAssemblyHash: not null }
         && fingerprint is not null
         && document.CompilationFingerprint == fingerprint
         && document.TestAssemblyHash == SnapshotStore.HashOf(testAssemblyPath)
@@ -35,7 +35,7 @@ public static class SnapshotReconstruction
         var verdicts = new Dictionary<MutantId, MutantVerdict>();
         var covering = new Dictionary<MutantId, IReadOnlyList<TestIndex>>();
         HashSet<MutantId>? unknown = null;
-        var testCount = document.Tests?.Count ?? 0;
+        var testCount = document.Tests.Count;
         var nextId = 0;
         foreach (var (path, file) in document.Files.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
@@ -48,7 +48,7 @@ public static class SnapshotReconstruction
                         saved.Operator,
                         path,
                         new SourceSpan(saved.Line, saved.Column, saved.EndLine, saved.EndColumn),
-                        saved.Original ?? "",
+                        saved.Original,
                         saved.Replacement,
                         saved.InStaticContext
                     ) { ReferenceKey = saved.ReferenceKey }
@@ -68,7 +68,7 @@ public static class SnapshotReconstruction
             }
         }
 
-        var tests = (document.Tests ?? [])
+        var tests = document.Tests
             .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Passed, t.Id))
             .ToArray();
         var coverage = new CoverageMap(covering, new HashSet<MutantId>(), null) { UnknownMutants = unknown };
