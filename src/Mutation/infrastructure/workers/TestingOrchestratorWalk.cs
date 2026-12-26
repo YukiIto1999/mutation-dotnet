@@ -5,7 +5,7 @@ namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class TestingOrchestrator
 {
-    /// <summary>直列の対照で観測した順と被覆。証明付き共有実行に使う</summary>
+    /// <summary>直列の対照で観測した順と被覆。証明付きの計画を渡すなら要る</summary>
     public WalkBasis? Walk { get; init; }
 
     /// <summary>証明付き共有実行の計画を順をたどって確定し、証明できない変異を新規 process での検査に回す</summary>
@@ -25,12 +25,7 @@ public sealed partial class TestingOrchestrator
             return;
         }
 
-        if (Walk is not { } basis)
-        {
-            Isolate(plans, isolated);
-            return;
-        }
-
+        var basis = Walk ?? throw new InvalidOperationException("証明付きの計画に、順をたどるための直列の対照の観測が無い");
         var reasons = new ConcurrentDictionary<MutantId, string>();
         var meter = new WalkMeter(basis, progress);
         var walks = Partition(plans, walkers).Select(group =>
@@ -111,15 +106,6 @@ public sealed partial class TestingOrchestrator
                 break;
             case WalkDecision.Pending:
                 break;
-        }
-    }
-
-    /// <summary>新規 process で検査する計画への付け替え</summary>
-    private static void Isolate(IEnumerable<MutantPlan> plans, ConcurrentQueue<MutantPlan> isolated)
-    {
-        foreach (var plan in plans)
-        {
-            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
         }
     }
 }
