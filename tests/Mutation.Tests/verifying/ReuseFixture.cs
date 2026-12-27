@@ -1,6 +1,7 @@
 using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -11,8 +12,12 @@ internal static class ReuseFixture
     /// <summary>変異対象のソースの絶対 path</summary>
     public const string SourcePath = "/work/Target.cs";
 
+    /// <summary>前回と今回に共通する、build し直す全 project の入力の同一性</summary>
+    private const string Replay = "replay";
+
     /// <summary>前回と今回に共通する再利用の同一性</summary>
-    public static ReuseIdentity Identity { get; } = new("closure", "fingerprint", "replay");
+    public static ReuseIdentity Identity { get; } =
+        new("closure", "fingerprint", Result.Succeeded(Replay));
 
     /// <summary>連番だけが違う、対象のソースの変異</summary>
     /// <param name="id">変異の連番</param>
@@ -51,7 +56,7 @@ internal static class ReuseFixture
                 [SourcePath] = mutants,
             },
             Identity.Closure,
-            Identity.Replay
+            Replay
         );
 
     /// <summary>どちらも元で通るテスト二件の観測の下での、継承の入力</summary>
@@ -64,7 +69,7 @@ internal static class ReuseFixture
     ) =>
         new(
             "snapshot.json",
-            Identity,
+            Result.Succeeded(Identity),
             mutants,
             new BaselineProfile(
                 [

@@ -1,5 +1,6 @@
 using Mutation.Application;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
@@ -7,7 +8,11 @@ namespace Mutation.Infrastructure.Snapshot;
 public sealed class Snapshots : ISnapshots
 {
     /// <inheritdoc />
-    public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
+    public TargetResult? TryRebuild(
+        string snapshotPath,
+        Result<ReuseIdentity, UnverifiedInput> identity,
+        string targetName
+    )
     {
         var document = SnapshotStore.Load(snapshotPath);
         return SnapshotReconstruction.IsFullMatch(document, identity)
@@ -19,10 +24,7 @@ public sealed class Snapshots : ISnapshots
     public Inheritance Inherit(InheritanceQuery query)
     {
         var document = SnapshotStore.Load(query.SnapshotPath);
-        return new Inheritance(
-            SnapshotReuse.Inheritable(document, query),
-            SnapshotReuse.GapOf(document, query.Identity)
-        );
+        return SnapshotReuse.Inherit(document, query);
     }
 
     /// <inheritdoc />

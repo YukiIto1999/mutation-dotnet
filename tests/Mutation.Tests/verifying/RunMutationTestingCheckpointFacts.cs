@@ -6,10 +6,10 @@ using TypeModeling.Domain;
 namespace Mutation.Tests;
 
 /// <summary>再開記録を開いた走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
-public sealed class RunMutationTestingCheckpointFacts
+public sealed partial class RunMutationTestingCheckpointFacts
 {
-    /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せずに走行を拒むこと</summary>
-    /// <param name="unverifiable">確かめられない理由。prepare は準備の失敗、identity は同一性の不在、replay は参照先の入力の不在</param>
+    /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せず、確かめられない入力を挙げて走行を拒むこと</summary>
+    /// <param name="unverifiable">確かめられない理由。prepare は準備の失敗、identity は対象の入力、replay は参照先の入力</param>
     [Test]
     [Arguments("prepare")]
     [Arguments("identity")]
@@ -20,7 +20,14 @@ public sealed class RunMutationTestingCheckpointFacts
     {
         var prepareFails = unverifiable == "prepare";
         var identity =
-            unverifiable == "replay" ? new ReuseIdentity("closure:B", "fingerprint:B", null) : null;
+            unverifiable == "replay"
+                ? Result.Succeeded(
+                    FakePipeline.IdentityOf("B") with
+                    {
+                        Replay = UnverifiedInputs.Digest(null),
+                    }
+                )
+                : UnverifiedInputs.Identity;
         var fake = new FakePipeline("A", "B");
         var requests = fake.TargetRequests();
         PipelineFailure expected = prepareFails
@@ -28,12 +35,14 @@ public sealed class RunMutationTestingCheckpointFacts
                 requests[1].ProjectPath,
                 "参照を解決できない"
             )
-            : new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
+            : new PipelineFailure.ContinuationUnavailable(
+                "対象の入力の指紋を取得できません: /work/input.dll (読めない)"
+            );
         Result<PreparedTarget, PipelineFailure> unverified = prepareFails
             ? Result.Failed<PipelineFailure>(expected)
             : Result.Succeeded<PreparedTarget>(new Unverified(requests[1], identity));
         Result<PreparedTarget, PipelineFailure> verified = Result.Succeeded<PreparedTarget>(
-            new Unverified(requests[0], new ReuseIdentity("closure:A", "fingerprint:A", "replay:A"))
+            new Unverified(requests[0], Result.Succeeded(FakePipeline.IdentityOf("A")))
         );
         var source = new Preparation(verified, unverified);
         var checkpoint = new Checkpoint();
@@ -179,84 +188,4 @@ public sealed class RunMutationTestingCheckpointFacts
     /// <returns>確定に失敗した走行なら、その失敗</returns>
     private static PipelineFailure? FinishedFailure(string outcome, PipelineFailure unfinished) =>
         outcome == "unfinished" ? unfinished : null;
-
-    /// <summary>入力指紋の受理と確定の結末を決め、呼び出しを記録する再開記録</summary>
-    private sealed class Checkpoint : IRunCheckpoint
-    {
-        /// <inheritdoc/>
-        public string Token => "0123456789abcdef";
-
-        /// <inheritdoc/>
-        public bool IsResume { get; init; }
-
-        /// <inheritdoc/>
-        public string WorkDirectory => "/checkpoint/work";
-
-        /// <inheritdoc/>
-        public string AttemptDirectory => "/checkpoint/attempt";
-
-        /// <summary>指紋の受理の失敗。不在なら受理する</summary>
-        public PipelineFailure? Refusal { get; init; }
-
-        /// <summary>確定の失敗。不在なら確定する</summary>
-        public PipelineFailure? FinishFailure { get; init; }
-
-        /// <summary>受理を求められた指紋の列</summary>
-        public List<IReadOnlyList<string>> Accepted { get; } = [];
-
-        /// <summary>確定を求められた回数</summary>
-        public int Finished { get; private set; }
-
-        /// <inheritdoc/>
-        public PipelineFailure? AcceptInputs(IReadOnlyList<string> inputs)
-        {
-            Accepted.Add(inputs);
-            return Refusal;
-        }
-
-        /// <inheritdoc/>
-        public PipelineFailure? Finish()
-        {
-            Finished++;
-            return FinishFailure;
-        }
-    }
-
-    /// <summary>決めた準備の結果を返す変異一式の提供</summary>
-    /// <param name="outcome">全対象の準備の結果</param>
-    private sealed class Preparation(
-        Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> outcome
-    ) : IMutantSource
-    {
-        /// <summary>対象ごとの準備の結果を決めた提供</summary>
-        /// <param name="prepared">入力と同じ順の対象ごとの準備の結果</param>
-        public Preparation(params Result<PreparedTarget, PipelineFailure>[] prepared)
-            : this(
-                Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(prepared)
-            ) { }
-
-        /// <inheritdoc/>
-        public Task<
-            Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>
-        > PrepareAsync(
-            IReadOnlyList<TargetProjects> targets,
-            RunLayout layout,
-            ExecutionSettings execution,
-            WorkerHost host,
-            CancellationToken cancellation = default
-        ) => Task.FromResult(outcome);
-    }
-
-    /// <summary>入力指紋を持つか持たない、生成に進まない準備済みの対象</summary>
-    /// <param name="Request">対象の指定</param>
-    /// <param name="Identity">再利用の同一性。入力を読めなければ不在</param>
-    private sealed record Unverified(TargetProjects Request, ReuseIdentity? Identity)
-        : PreparedTarget(Request, "/work/Tests.dll", "Target", Identity, null)
-    {
-        /// <inheritdoc/>
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(
-            string mutatedDirectory,
-            CancellationToken cancellation
-        ) => throw new NotSupportedException();
-    }
 }

@@ -1,6 +1,7 @@
 using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -30,7 +31,7 @@ internal sealed class SnapshotFixture : IDisposable
 
     /// <summary>保存に添える再利用の同一性</summary>
     public static ReuseIdentity Identity { get; } =
-        new(ClosureIdentity, Fingerprint, ReplayIdentity);
+        new(ClosureIdentity, Fingerprint, Result.Succeeded(ReplayIdentity));
 
     /// <summary>変異三件を持つ環境の作成</summary>
     public SnapshotFixture()
@@ -83,15 +84,35 @@ internal sealed class SnapshotFixture : IDisposable
             Mutants,
             verdicts.ToDictionary(pair => new MutantId(pair.Id), pair => pair.Verdict),
             Baseline,
-            Identity,
+            Result.Succeeded(Identity),
             SnapshotPath
         );
 
     /// <summary>この環境の変異と観測で、保存から継承できる判定を求める入力</summary>
+    /// <param name="identity">今回の再利用の同一性か、確かめられなかった入力</param>
+    /// <returns>この環境の対象の継承の入力</returns>
+    public InheritanceQuery Query(Result<ReuseIdentity, UnverifiedInput> identity) =>
+        new(SnapshotPath, identity, Mutants, Baseline);
+
+    /// <summary>この環境の変異と観測で、指定の再利用の同一性で継承できる判定を求める入力</summary>
     /// <param name="identity">今回の再利用の同一性</param>
     /// <returns>この環境の対象の継承の入力</returns>
-    public InheritanceQuery Query(ReuseIdentity? identity) =>
-        new(SnapshotPath, identity, Mutants, Baseline);
+    public InheritanceQuery Query(ReuseIdentity identity) => Query(Result.Succeeded(identity));
+
+    /// <summary>この環境の保存との完全一致で再構築した、前回の結果。一致しなければ不在</summary>
+    /// <param name="snapshots">保存の読み書き</param>
+    /// <param name="identity">今回の再利用の同一性か、確かめられなかった入力</param>
+    /// <returns>再構築した結果</returns>
+    public TargetResult? Rebuild(
+        Snapshots snapshots,
+        Result<ReuseIdentity, UnverifiedInput> identity
+    ) => snapshots.TryRebuild(SnapshotPath, identity, TargetName);
+
+    /// <summary>この環境の再利用の同一性で再構築した、前回の結果。一致しなければ不在</summary>
+    /// <param name="snapshots">保存の読み書き</param>
+    /// <returns>再構築した結果</returns>
+    public TargetResult? Rebuild(Snapshots snapshots) =>
+        Rebuild(snapshots, Result.Succeeded(Identity));
 
     /// <summary>この環境の保存と追記の記録から、この環境の再利用の同一性で継承できる判定</summary>
     /// <param name="snapshots">保存の読み書き</param>

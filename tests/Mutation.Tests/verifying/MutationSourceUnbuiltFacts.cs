@@ -34,7 +34,6 @@ public sealed class MutationSourceUnbuiltFacts
         var fewer = await Identity(selection, Changes([Readme], []));
         var deleted = await Identity(selection, Changes([Readme, Shared], [Shared]));
 
-        await Assert.That(original).IsNotNull();
         await Assert.That(reordered).IsEqualTo(original);
         await Assert.That(fewer).IsNotEqualTo(original);
         await Assert.That(deleted).IsNotEqualTo(original);
@@ -74,7 +73,7 @@ public sealed class MutationSourceUnbuiltFacts
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="changes">差分の解決の結果</param>
     /// <returns>準備した対象の同一性</returns>
-    private static async Task<ReuseIdentity?> Identity(
+    private static async Task<ReuseIdentity> Identity(
         MutationSelection selection,
         Result<ChangedLines, PipelineFailure> changes
     )
@@ -82,7 +81,7 @@ public sealed class MutationSourceUnbuiltFacts
         var prepared = await new Scene(changes).PrepareAsync(selection);
         return prepared.IsFailed(out var failed, out var target)
             ? throw new InvalidOperationException(failed.Failure.ToString())
-            : target.Identity;
+            : target.Identity.Verified();
     }
 
     /// <summary>変わった file と消えた file からの差分</summary>
@@ -180,15 +179,15 @@ public sealed class MutationSourceUnbuiltFacts
             throw new InvalidOperationException("外した対象の binlog は読まない");
 
         /// <inheritdoc />
-        public RunClosure? Capture(
+        public Result<RunClosure, UnverifiedInput> Capture(
             ReuseSettings settings,
             string outputDirectory,
             WorkerHost worker
-        ) => null;
+        ) => Result.Failed(UnverifiedInputs.Unreadable);
 
         /// <inheritdoc />
         public TargetInputs Observe(
-            RunClosure? run,
+            Result<RunClosure, UnverifiedInput> run,
             CscInvocation invocation,
             TargetGraph graph,
             string testAssemblyPath,

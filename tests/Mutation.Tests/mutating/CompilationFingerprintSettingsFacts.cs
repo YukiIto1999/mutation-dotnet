@@ -25,9 +25,9 @@ public sealed partial class CompilationFingerprintFacts
     )
     {
         using var project = new ClosureProject();
-        var before = project.Compute()!;
+        var before = project.Compute().Verified();
 
-        var after = project.Compute(Changed(setting))!;
+        var after = project.Compute(Changed(setting)).Verified();
 
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
@@ -50,8 +50,8 @@ public sealed partial class CompilationFingerprintFacts
     {
         using var project = new ClosureProject();
 
-        var joined = project.Compute(Listing(list, ["a,b"]))!;
-        var split = project.Compute(Listing(list, ["a", "b"]))!;
+        var joined = project.Compute(Listing(list, ["a,b"])).Verified();
+        var split = project.Compute(Listing(list, ["a", "b"])).Verified();
 
         await Assert.That(joined.Closure).IsNotEqualTo(split.Closure);
         await Assert.That(joined.Fingerprint).IsNotEqualTo(split.Fingerprint);

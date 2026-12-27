@@ -123,7 +123,7 @@ public sealed class InputWatchFacts
             .IsEquivalentTo([scene.At("bin/Target.dll"), scene.At("src/Upstream.cs")]);
     }
 
-    /// <summary>内容の hash は、見張る file では捕捉したときの内容から、見張らない file では今の内容から求め、読めない file では不在になること</summary>
+    /// <summary>内容の hash は、見張る file では捕捉したときの内容から、見張らない file では今の内容から求め、読めない file では、その path を返すこと</summary>
     /// <param name="name">捕捉の後に書き換える file</param>
     /// <param name="captured">捕捉したときの内容の hash になるか</param>
     [Test]
@@ -133,16 +133,18 @@ public sealed class InputWatchFacts
     public async Task The_hash_of_a_watched_file_stays_the_captured_one(string name, bool captured)
     {
         using var scene = new InputWatchScene();
-        var before = InputClosure.HashOf(scene.At(name));
+        var before = InputClosure.HashOf(scene.At(name)).Verified();
         var hashes = scene.Capture().Hashes();
 
         scene.Write(name, "REPLACED");
 
         await Assert
-            .That(hashes(scene.At(name)))
-            .IsEqualTo(captured ? before : InputClosure.HashOf(scene.At(name)));
-        await Assert.That(InputClosure.HashOf(scene.At(name))).IsNotEqualTo(before);
-        await Assert.That(hashes(scene.At("src/absent.cs"))).IsNull();
+            .That(hashes(scene.At(name)).Verified())
+            .IsEqualTo(captured ? before : InputClosure.HashOf(scene.At(name)).Verified());
+        await Assert.That(InputClosure.HashOf(scene.At(name)).Verified()).IsNotEqualTo(before);
+        await Assert
+            .That(hashes(scene.At("src/absent.cs")).UnverifiedPath())
+            .IsEqualTo(scene.At("src/absent.cs"));
     }
 
     /// <summary>deps.json が挙げない配備先の file は、テストが書いても置き換わりにならないこと</summary>

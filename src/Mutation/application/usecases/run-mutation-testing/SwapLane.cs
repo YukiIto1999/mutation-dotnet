@@ -6,14 +6,15 @@ namespace Mutation.Application;
 /// <remarks>
 /// テストは自分の出力 directory に file を書くことがある。変異の実行が残した file は次の実行の入力になるので、差し替えた assembly だけでなく、
 /// 内容か権限が変わった file と directory、消えたもの、増えたもの、別の種類に置き換わったものも戻す。
-/// 写しは link を持たないので、実行の後にある link はテストが作ったものである。写しの外を指し得るので、辿らずに link だけを消す
+/// 写しは link を持たないので、実行の後にある link はテストが作ったものである。写しの外を指し得るので、辿らずに link だけを消す。
+/// 前のテストの実行が残した socket や名前付き pipe は長さ 0 の file として写す。開くと失敗するか、書き手を待って止まるので、長さ 0 の file は写す元を開かない
 /// </remarks>
 internal sealed class SwapLane
 {
     /// <summary>配備済みのテスト出力の directory</summary>
     private readonly string source;
 
-    /// <summary>写した file の絶対 path ごとの、写した元と、写した直後の状態</summary>
+    /// <summary>写した file の絶対 path ごとの、link をたどった写す元と、写した直後の状態</summary>
     private readonly Dictionary<string, (string Source, FileState? State)> files = new(
         StringComparer.Ordinal
     );
@@ -44,7 +45,11 @@ internal sealed class SwapLane
 
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
-            Copy(file, Placed(file));
+            // 指す先の無い link は、テストから見ても内容を持たないので写さない
+            if (Origin(new FileInfo(file)) is { } origin)
+            {
+                Copy(origin, Placed(file));
+            }
         }
     }
 
@@ -93,7 +98,11 @@ internal sealed class SwapLane
         foreach (var (path, (origin, state)) in files.ToArray())
         {
             // 長さを保って書き換え、更新時刻を戻すテストもあるので、状態が同じ file は内容も比べる
-            if (state != FileState.Of(path) || !FileContents.Same(origin, path))
+            if (
+                state is not { } copied
+                || copied != FileState.Of(path)
+                || (copied.Length > 0 && !FileContents.Same(origin, path))
+            )
             {
                 Copy(origin, path);
             }
@@ -145,8 +154,40 @@ internal sealed class SwapLane
     private void Copy(string origin, string path)
     {
         File.Delete(path);
-        File.Copy(origin, path);
+        var original = new FileInfo(origin);
+        if (original.Length > 0)
+        {
+            File.Copy(origin, path);
+        }
+        else
+        {
+            File.Create(path).Dispose();
+            File.SetLastWriteTimeUtc(path, original.LastWriteTimeUtc);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, original.UnixFileMode);
+            }
+        }
+
         files[path] = (origin, FileState.Of(path));
+    }
+
+    /// <summary>file か、それが link なら最後に指す先の絶対 path。指す先の無い link と循環する link では不在</summary>
+    private static string? Origin(FileInfo file)
+    {
+        try
+        {
+            return file.ResolveLinkTarget(returnFinalTarget: true) switch
+            {
+                null => file.FullName,
+                { Exists: true } target => target.FullName,
+                _ => null,
+            };
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>配備済みのテスト出力の path の、写しの中の絶対 path</summary>

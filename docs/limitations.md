@@ -157,7 +157,8 @@ README の制約事項に加えて、source から確かめられるものを置
   file は内容、環境変数は名前と値を hash に含める。
   `INVOCATION_ID`、`SSH_CONNECTION`、`TMUX_PANE`、`SHLVL` など、起動した session、端末、shell の一回分だけを名指す環境変数は、テストにも build にも渡さず、同一性にも含めない。全ての名前は `Mutation/infrastructure/dotnet/ChildEnvironment.cs` にある。
   それ以外の環境変数が起動ごとに変わる環境では、毎回継承できない。`env -u <名前>` で除いて起動する。
-  読めない入力が一つでもあれば同一性を示せないので、何も継承せず、全体の再構築もしない。
+  確かめられない入力が一つでもあれば同一性を示せないので、何も継承せず、全体の再構築も再開もしない。その入力の path と理由を表示する。
+  test 出力の directory にテストが残した socket、名前付き pipe、指す先の無い link は、内容を持たないものとして種類か指す先だけを含め、継承を妨げない。種類を調べられるのは Linux だけで、他の OS では socket を確かめられない入力として扱う。
   同一性を持たない前の版の保存は、継承の根拠にしない。
   所在は `Mutation/infrastructure/fingerprint/CompilationFingerprint.cs`、`InputClosure.cs` と `Mutation/infrastructure/snapshot/SnapshotReuse.cs` である。
 - `strict` の `--with-baseline` は、継承した判定の 1 割を実行し直して照合するが、残りの 9 割は照合しない。標本は織り込みと単体の source を区別せずに選ぶので、単体の source の変異が少なければ標本に入らないことがある。閉包の外の状態 (時刻、外部の file やサービス) に判定が左右されるテストでは、標本が一致しても継承した判定が今回の結果と食い違うことがある。

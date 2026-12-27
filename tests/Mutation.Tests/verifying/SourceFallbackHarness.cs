@@ -189,7 +189,7 @@ internal static class SourceFallbackHarness
     /// <param name="Request">元の対象とテストの project</param>
     /// <param name="TestAssemblyPath">配備済みのテスト assembly</param>
     private sealed record Target(TargetProjects Request, string TestAssemblyPath)
-        : PreparedTarget(Request, TestAssemblyPath, "Target", null, null)
+        : PreparedTarget(Request, TestAssemblyPath, "Target", UnverifiedInputs.Identity, null)
     {
         /// <inheritdoc/>
         public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(

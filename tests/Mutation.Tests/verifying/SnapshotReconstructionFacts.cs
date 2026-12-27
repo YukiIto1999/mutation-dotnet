@@ -82,11 +82,7 @@ public sealed class SnapshotReconstructionFacts
         using var fixture = new SnapshotFixture();
         var root = Path.GetDirectoryName(fixture.SourcePath)!;
         SnapshotStore.Write(CoveringDocument(root), fixture.SnapshotPath);
-        var rebuilt = new Snapshots().TryRebuild(
-            fixture.SnapshotPath,
-            SnapshotFixture.Identity,
-            "T"
-        );
+        var rebuilt = fixture.Rebuild(new Snapshots());
         await Assert.That(rebuilt).IsNotNull();
 
         var run = new MutationRunResult(

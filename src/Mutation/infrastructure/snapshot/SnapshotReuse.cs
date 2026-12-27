@@ -1,11 +1,34 @@
 using Mutation.Application;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
 /// <summary>前回の保存から今回へ継承できる判定の算出</summary>
 public static class SnapshotReuse
 {
+    /// <summary>継承する判定と、一件も継承できないときの理由</summary>
+    /// <param name="document">前回の保存。なければ継承なし</param>
+    /// <param name="query">今回の入力と観測</param>
+    /// <returns>保存との照合の結果</returns>
+    internal static Inheritance Inherit(SnapshotDocument? document, InheritanceQuery query)
+    {
+        var verdicts = Inheritable(document, query);
+        var gap = GapOf(document, query.Identity);
+        if (
+            gap is null
+            && verdicts.Count == 0
+            && query.SourceReplayed.Count > 0
+            && document is not null
+            && !query.Identity.IsFailed(out _, out var identity)
+        )
+        {
+            gap = ReplayGapOf(document, identity);
+        }
+
+        return new Inheritance(verdicts, gap);
+    }
+
     /// <summary>入力の同一性、ファイルごとの変異列、判定の方法、判定を決めるテストが前回と一致する変異の判定の収集</summary>
     /// <remarks>
     /// 閉包の同一性は、変異を置いた file とテスト assembly を含む、対象の compile とテストの実行の入力の内容を含む。file ごとの内容は別に照らさない
@@ -21,12 +44,16 @@ public static class SnapshotReuse
     )
     {
         var inherited = new Dictionary<MutantId, MutantVerdict>();
-        if (document is null || GapOf(document, query.Identity) is not null)
+        if (
+            document is null
+            || GapOf(document, query.Identity) is not null
+            || query.Identity.IsFailed(out _, out var identity)
+        )
         {
             return inherited;
         }
 
-        var replaysMatch = ReplaysMatch(document, query.Identity);
+        var replaysMatch = ReplayGapOf(document, identity) is null;
         var tests = new DecidingTests(document, query.Baseline);
         foreach (var group in query.Mutants.GroupBy(m => m.FilePath, StringComparer.Ordinal))
         {
@@ -63,33 +90,54 @@ public static class SnapshotReuse
     /// <summary>入力の閉包の同一性が保存時と一致しない理由。一致していれば不在</summary>
     /// <param name="document">前回の保存。なければ不在</param>
     /// <param name="identity">今回の再利用の同一性</param>
-    internal static InheritanceGap? GapOf(SnapshotDocument? document, ReuseIdentity? identity)
+    /// <remarks>今回の入力を確かめられなければ、今回の判定も次の走行へ継承できないので、保存の有無より先に伝える</remarks>
+    internal static InheritanceGap? GapOf(
+        SnapshotDocument? document,
+        Result<ReuseIdentity, UnverifiedInput> identity
+    )
     {
+        if (identity.IsFailed(out var unverified, out var current))
+        {
+            return new InheritanceGap.Unverifiable(unverified.Failure);
+        }
+
         if (document is null)
         {
-            return InheritanceGap.NoSave;
+            return new InheritanceGap.NoSave();
         }
 
-        if (document.ClosureIdentity is null || identity is null)
+        if (document.ClosureIdentity is not { } saved)
         {
-            return InheritanceGap.Unverifiable;
+            return new InheritanceGap.SaveUnverified();
         }
 
-        if (document.ClosureIdentity == identity.Closure)
+        if (saved == current.Closure)
         {
             return null;
         }
 
-        return document.RunIdentity == identity.Run
-            ? InheritanceGap.TargetInputs
-            : InheritanceGap.RunInputs;
+        return document.RunIdentity == current.Run
+            ? new InheritanceGap.TargetInputs()
+            : new InheritanceGap.RunInputs();
     }
 
-    /// <summary>単体の source での検査が build し直す全 project の入力が、保存時と一致するか。どちらかが確かめられていなければ偽</summary>
+    /// <summary>単体の source での検査が build し直す全 project の入力の同一性が、保存時と一致しない理由。一致していれば不在</summary>
     /// <param name="document">前回の保存</param>
     /// <param name="identity">今回の再利用の同一性</param>
-    internal static bool ReplaysMatch(SnapshotDocument document, ReuseIdentity? identity) =>
-        document.ReplayIdentity is { } saved && saved == identity?.Replay;
+    internal static InheritanceGap? ReplayGapOf(SnapshotDocument document, ReuseIdentity identity)
+    {
+        if (identity.Replay.IsFailed(out var unverified, out var current))
+        {
+            return new InheritanceGap.Unverifiable(unverified.Failure);
+        }
+
+        if (document.ReplayIdentity is not { } saved)
+        {
+            return new InheritanceGap.SaveUnverified();
+        }
+
+        return saved == current ? null : new InheritanceGap.TargetInputs();
+    }
 
     /// <summary>ファイル一件の変異列が、件数と順番も含めて前回と一致するか</summary>
     private static bool IsSameSequence(Mutant[] current, IReadOnlyList<SnapshotMutant> saved) =>

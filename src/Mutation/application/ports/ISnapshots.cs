@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Application;
 
@@ -8,14 +9,18 @@ public interface ISnapshots
 {
     /// <summary>保存と生成入力が完全一致するときの、前回結果の再構築。一致しなければ不在</summary>
     /// <param name="snapshotPath">保存 file の絶対 path</param>
-    /// <param name="identity">今回の再利用の同一性。全体の指紋を使い、保存に単体の source で判定した変異があれば Replay の一致も求める。不在なら一致を示せないので再構築しない</param>
+    /// <param name="identity">今回の再利用の同一性。全体の指紋を使い、保存に単体の source で判定した変異があれば Replay の一致も求める。確かめられない入力があれば一致を示せないので再構築しない</param>
     /// <param name="targetName">対象 project の名前</param>
     /// <returns>前回と同じ判定を持つ対象の確定結果。一致しなければ不在</returns>
-    TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName);
+    TargetResult? TryRebuild(
+        string snapshotPath,
+        Result<ReuseIdentity, UnverifiedInput> identity,
+        string targetName
+    );
 
     /// <summary>前回の保存から継承できる判定の取得。入力の閉包の同一性が前回と一致するときだけ継承する</summary>
     /// <param name="query">今回の入力と観測</param>
-    /// <returns>継承する判定と、入力の同一性が一致しない理由</returns>
+    /// <returns>継承する判定と、何も継承できない理由</returns>
     Inheritance Inherit(InheritanceQuery query);
 
     /// <summary>前回の保存が記す、今回の変異と同じファイル、演算子、範囲、置換の変異を検出したテストの記録の取得。記録は検出したテストの識別子か表示名</summary>
@@ -39,12 +44,12 @@ public interface ISnapshots
 
 /// <summary>前回の判定を継承してよいかを照らし合わせる、今回の入力と観測</summary>
 /// <param name="SnapshotPath">保存 file の絶対 path</param>
-/// <param name="Identity">今回の再利用の同一性。閉包の同一性を使い、単体の source で判定した変異には Replay の一致も求める。不在なら一致を示せないので何も継承しない</param>
+/// <param name="Identity">今回の再利用の同一性。閉包の同一性を使い、単体の source で判定した変異には Replay の一致も求める。確かめられない入力があれば一致を示せないので何も継承しない</param>
 /// <param name="Mutants">今回の全変異</param>
 /// <param name="Baseline">今回の、全件が成功した元のテストの観測</param>
 public sealed record InheritanceQuery(
     string SnapshotPath,
-    ReuseIdentity? Identity,
+    Result<ReuseIdentity, UnverifiedInput> Identity,
     IReadOnlyList<Mutant> Mutants,
     BaselineProfile Baseline
 )
@@ -65,13 +70,13 @@ public sealed record Inheritance(
 /// <param name="Mutants">全変異</param>
 /// <param name="Verdicts">変異の連番から確定結果への対応</param>
 /// <param name="Baseline">全件が成功した元のテストの観測</param>
-/// <param name="Identity">再利用の同一性。不在なら全体の再構築も変異ごとの継承も根拠を持たない。判定を確定できなかった変異が残る保存は、全体の指紋を保存せず、変異ごとの継承に使う同一性だけを保存する</param>
+/// <param name="Identity">再利用の同一性。確かめられない入力があれば、保存は全体の再構築にも変異ごとの継承にも根拠を持たない。判定を確定できなかった変異が残る保存は、全体の指紋を保存せず、変異ごとの継承に使う同一性だけを保存する</param>
 /// <param name="SnapshotPath">書き出す file の絶対 path</param>
 public sealed record SnapshotSaveRequest(
     IReadOnlyList<Mutant> Mutants,
     IReadOnlyDictionary<MutantId, MutantVerdict> Verdicts,
     BaselineProfile Baseline,
-    ReuseIdentity? Identity,
+    Result<ReuseIdentity, UnverifiedInput> Identity,
     string SnapshotPath
 )
 {

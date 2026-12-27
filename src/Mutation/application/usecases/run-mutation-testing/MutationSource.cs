@@ -75,14 +75,14 @@ public sealed partial class MutationSource(
     /// <param name="target">元の対象指定</param>
     /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="run">走行で共通の入力指紋の部分</param>
+    /// <param name="run">走行で共通の入力指紋の部分か、確かめられなかった入力</param>
     /// <param name="execution">実行時の被覆の用途を決める設定</param>
     /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
         Result<PreparedProject, PipelineFailure> project,
         MutationSelection selection,
-        RunClosure? run,
+        Result<RunClosure, UnverifiedInput> run,
         ExecutionSettings execution
     )
     {
@@ -151,7 +151,7 @@ public sealed partial class MutationSource(
         TargetProjects Request,
         string TestAssemblyPath,
         string TargetAssemblyName,
-        ReuseIdentity? Identity,
+        Result<ReuseIdentity, UnverifiedInput> Identity,
         CandidateSelection? Selection,
         GenerateMutants Generator,
         CscInvocation Sut,

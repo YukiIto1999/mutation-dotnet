@@ -1,6 +1,7 @@
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 using TUnit.Core;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -42,7 +43,12 @@ public sealed class SnapshotReuseFacts
             document,
             ReuseFixture.Query(mutants) with
             {
-                Identity = ReuseFixture.Identity with { Closure = "another-closure" },
+                Identity = Result.Succeeded(
+                    ReuseFixture.Identity with
+                    {
+                        Closure = "another-closure",
+                    }
+                ),
             }
         );
         await Assert.That(inherited.Count).IsEqualTo(0);
@@ -71,11 +77,8 @@ public sealed class SnapshotReuseFacts
             ReuseFixture.Query(mutants) with
             {
                 Identity = current is null
-                    ? null
-                    : ReuseFixture.Identity with
-                    {
-                        Closure = current,
-                    },
+                    ? UnverifiedInputs.Identity
+                    : Result.Succeeded(ReuseFixture.Identity with { Closure = current }),
             }
         );
         await Assert.That(inherited.Count).IsEqualTo(0);

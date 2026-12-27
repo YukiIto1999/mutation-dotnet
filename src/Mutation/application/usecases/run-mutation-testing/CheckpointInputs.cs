@@ -31,10 +31,13 @@ internal static class CheckpointInputs
             }
 
             // 再開した走行は、止まるまでに確定した判定を継承の照合なしに合わせて読むので、build し直す全 project の入力の一致も求める
-            if (prepared.Identity is not { Replay: { } replay } identity)
+            if (
+                prepared.Identity.IsFailed(out var unverified, out var identity)
+                || identity.Replay.IsFailed(out unverified, out var replay)
+            )
             {
                 return new PipelineFailure.ContinuationUnavailable(
-                    "対象の入力の指紋を取得できません"
+                    $"対象の入力の指紋を取得できません: {unverified.Failure}"
                 );
             }
 

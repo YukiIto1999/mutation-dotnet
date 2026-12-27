@@ -171,7 +171,7 @@ public sealed partial class MutationSource
                 target,
                 "",
                 Path.GetFileNameWithoutExtension(target.ProjectPath),
-                UnbuiltIdentity(reason, changes),
+                Result.Succeeded(UnbuiltIdentity(reason, changes)),
                 impact?.Selection
             )
             {
@@ -197,7 +197,7 @@ public sealed partial class MutationSource
         var digest =
             "unbuilt:"
             + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
-        return new ReuseIdentity(digest, digest, digest);
+        return new ReuseIdentity(digest, digest, Result.Succeeded(digest));
     }
 
     /// <summary>build しなかった対象。生成も検査もしない</summary>
@@ -210,7 +210,7 @@ public sealed partial class MutationSource
         TargetProjects Request,
         string TestAssemblyPath,
         string TargetAssemblyName,
-        ReuseIdentity? Identity,
+        Result<ReuseIdentity, UnverifiedInput> Identity,
         CandidateSelection? Selection
     ) : PreparedTarget(Request, TestAssemblyPath, TargetAssemblyName, Identity, Selection)
     {

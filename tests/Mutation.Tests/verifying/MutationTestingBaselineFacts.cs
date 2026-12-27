@@ -49,8 +49,7 @@ public sealed class MutationTestingBaselineFacts
         await Assert
             .That(
                 pipeline.Inherited.All(query =>
-                    query.Identity
-                    == new ReuseIdentity("closure:Only", "fingerprint:Only", "replay:Only")
+                    query.Identity.Verified() == FakePipeline.IdentityOf("Only")
                 )
             )
             .IsTrue();

@@ -386,7 +386,7 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 
 - 閉包(`Closure`)は、対象の compile とテストの実行の入力の同一性である。変異 assembly で得た判定の継承の条件にする。
 - 全体の指紋(`Fingerprint`)は、閉包に、対象のソースごとの変わった行の範囲と、`--since` が選んだ候補の範囲の鍵を加える。全体の再構築の条件にする。
-- 単体の source の同一性(`Replay`)は、閉包に、テストと参照先の project の project file、ソース、compile の入力と引数を加える。単体の source での検査はこれらの project も build し直すので、その判定の継承と、その判定を含む保存の再構築と、中断からの再開の条件にする。参照先に compile の記録が無いか読めない入力があれば不在とし、変異 assembly で得た判定だけを継承する。
+- 単体の source の同一性(`Replay`)は、閉包に、テストと参照先の project の project file、ソース、compile の入力と引数を加える。単体の source での検査はこれらの project も build し直すので、その判定の継承と、その判定を含む保存の再構築と、中断からの再開の条件にする。参照先に compile の記録が無いか確かめられない入力があれば、同一性の代わりにその入力を持ち、変異 assembly で得た判定だけを継承する。
 
 閉包には、csc 引数の文字列と、ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵の内容を含める。
 テスト assembly の directory の全 file の内容を含め、`TestResults` という名前だけでは除外しない。
@@ -398,8 +398,9 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 設定の列は JSON の配列で記述し、一要素内の区切り文字と複数要素を混同しない。
 環境変数は hash にだけ使い、値を平文で保存しない。
 起動した session、端末、shell の一回分だけを名指す環境変数(`INVOCATION_ID`、`SSH_CONNECTION`、`SHLVL` など)は、同じ command でも起動のたびに変わる。`ChildEnvironment` はこれらを、build、検査器、worker のどの子 process にも渡さず、同一性にも含めない。渡さずに除くので、同一性が同じ二つの走行でテストの見る環境は同じである。
-何も継承できなかった走行は、保存がない、読めない入力がある、走行の共通入力が違う、対象の入力が違う、のどれかを `InheritanceGap` で伝える。共通入力の hash は、この区別のためだけに `SnapshotDocument.RunIdentity` に保存する。
-読めない入力が一つでもあれば同一性は不在になり、その走行は何も継承せず、保存も継承の根拠を持たない。
+何も継承できなかった走行は、保存がない、前回の走行が入力を確かめられなかった、今回の入力に確かめられないものがある、走行の共通入力が違う、対象の入力が違う、のどれかを `InheritanceGap` で伝える。共通入力の hash は、この区別のためだけに `SnapshotDocument.RunIdentity` に保存する。
+確かめられない入力が一つでもあれば、同一性の代わりにその path と理由を `UnverifiedInput` で返す。その走行は何も継承せず、保存も継承の根拠を持たない。再開記録を使う走行は、同じ path と理由を示して始めない。
+test 出力と worker の directory にあるだけの socket、名前付き pipe、device、指す先の無い link は、読んで決まる内容を持たない。確かめられない入力とせず、種類か link の指す先を閉包に入れる。compile の入力や worker の実体がこれらに置き換わっていれば、確かめられない入力とする。どちらも開く前に `FileStamps.SpecialKind` で見分ける。名前付き pipe は、書き手がいなければ開くだけで止まる。
 同一性は `PreparedTarget` から `VerificationRequest` と `SnapshotSaveRequest` を通り、`SnapshotDocument` に保存される。
 閉包がテスト assembly と全ソースの内容を含むので、保存は file ごとの内容の hash を別に持たない。
 入力の hash は、置き換わりの見張りの捕捉と同じ読みの結果を使う(`IFingerprints.Observe`)。別々に読むと、間に置き換わった入力が同一性と捕捉で食い違うためである。

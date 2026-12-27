@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Mutation.Infrastructure;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -80,7 +81,7 @@ public sealed partial class CompilationFingerprintFacts
         }
 
         /// <summary>再利用の同一性の計算。走行共通の部分の捕捉からやり直す</summary>
-        public ReuseIdentity? Compute(
+        public Result<ReuseIdentity, UnverifiedInput> Compute(
             ReuseSettings? settings = null,
             string? extraArgument = null,
             ChangedLines? changes = null,
@@ -89,13 +90,15 @@ public sealed partial class CompilationFingerprintFacts
             TargetGraph? graph = null,
             WorkerHost? worker = null
         ) =>
-            CompilationFingerprint.Capture(
-                settings ?? Baseline,
-                outputDirectory ?? ownedDirectory,
-                worker ?? Worker()
-            )
-                is { } run
-                ? CompilationFingerprint.Compute(
+            CompilationFingerprint
+                .Capture(
+                    settings ?? Baseline,
+                    outputDirectory ?? ownedDirectory,
+                    worker ?? Worker()
+                )
+                .IsFailed(out var unverified, out var run)
+                ? unverified
+                : CompilationFingerprint.Compute(
                     run,
                     Invocation(extraArgument),
                     graph ?? Graph(),
@@ -103,8 +106,7 @@ public sealed partial class CompilationFingerprintFacts
                     changes,
                     selection,
                     InputClosure.HashOf
-                )
-                : null;
+                );
 
         /// <summary>この環境の worker の実体</summary>
         /// <param name="relativeHost">host 実行体を、現在の directory からの相対 path で示すか</param>

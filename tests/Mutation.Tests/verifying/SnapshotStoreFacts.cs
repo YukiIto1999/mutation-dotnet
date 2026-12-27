@@ -4,6 +4,7 @@ using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 using TUnit.Assertions.Enums;
 using TUnit.Core;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -139,7 +140,11 @@ public sealed class SnapshotStoreFacts
     {
         using var fixture = new SnapshotFixture();
 
-        var document = DescribeAll(fixture, new MutantVerdict.Killed("t"), identity: null);
+        var document = DescribeAll(
+            fixture,
+            new MutantVerdict.Killed("t"),
+            UnverifiedInputs.Identity
+        );
 
         await Assert.That(document.CompilationFingerprint).IsNull();
         await Assert.That(document.ClosureIdentity).IsNull();
@@ -195,15 +200,7 @@ public sealed class SnapshotStoreFacts
         await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
         await Assert.That(fixture.Inherit(snapshots)).IsEmpty();
         await Assert.That(snapshots.PriorKillers(fixture.SnapshotPath, fixture.Mutants)).IsEmpty();
-        await Assert
-            .That(
-                snapshots.TryRebuild(
-                    fixture.SnapshotPath,
-                    SnapshotFixture.Identity,
-                    SnapshotFixture.TargetName
-                )
-            )
-            .IsNull();
+        await Assert.That(fixture.Rebuild(snapshots)).IsNull();
     }
 
     /// <summary>止まった走行の記録が違う版なら、それより古い保存へ戻らず、何も読まないこと</summary>
@@ -234,13 +231,13 @@ public sealed class SnapshotStoreFacts
 
     /// <summary>全変異が同じ判定の保存の内容。再利用の同一性はこの環境の対</summary>
     private static SnapshotDocument DescribeAll(SnapshotFixture fixture, MutantVerdict verdict) =>
-        DescribeAll(fixture, verdict, SnapshotFixture.Identity);
+        DescribeAll(fixture, verdict, Result.Succeeded(SnapshotFixture.Identity));
 
     /// <summary>全変異が同じ判定で、指定の再利用の同一性を添えた保存の内容</summary>
     private static SnapshotDocument DescribeAll(
         SnapshotFixture fixture,
         MutantVerdict verdict,
-        ReuseIdentity? identity
+        Result<ReuseIdentity, UnverifiedInput> identity
     ) =>
         SnapshotStore.Describe(
             fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]) with

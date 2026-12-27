@@ -2,6 +2,7 @@ using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 using TUnit.Core;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -11,30 +12,53 @@ public sealed class InheritanceGapFacts
     /// <summary>保存した走行の同一性</summary>
     private static readonly ReuseIdentity Saved = SnapshotFixture.Identity with { Run = "run" };
 
-    /// <summary>共通の入力の違い、対象の入力の違い、同一性の不在を、別の理由に分けること</summary>
-    /// <param name="closure">今回の閉包の同一性。入力を読めなかった走行は不在</param>
+    /// <summary>共通の入力の違いと対象の入力の違いを、別の理由に分けること</summary>
+    /// <param name="closure">今回の閉包の同一性</param>
     /// <param name="run">今回の、全対象で共通の部分の同一性</param>
-    /// <param name="expected">伝える理由。継承できれば不在</param>
+    /// <param name="expected">伝える理由の種類。継承できれば不在</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(SnapshotFixture.ClosureIdentity, "run", null)]
-    [Arguments("another", "another", InheritanceGap.RunInputs)]
-    [Arguments("another", "run", InheritanceGap.TargetInputs)]
-    [Arguments(null, "run", InheritanceGap.Unverifiable)]
+    [Arguments("another", "another", typeof(InheritanceGap.RunInputs))]
+    [Arguments("another", "run", typeof(InheritanceGap.TargetInputs))]
     public async Task The_reason_names_which_inputs_differ(
-        string? closure,
+        string closure,
         string run,
-        InheritanceGap? expected
+        Type? expected
     )
     {
         using var fixture = new SnapshotFixture();
-        Save(fixture, Saved);
-        var current = closure is null ? null : Saved with { Closure = closure, Run = run };
+        Save(fixture, Result.Succeeded(Saved));
 
-        var inheritance = new Snapshots().Inherit(fixture.Query(current));
+        var inheritance = new Snapshots().Inherit(
+            fixture.Query(Saved with { Closure = closure, Run = run })
+        );
 
-        await Assert.That(inheritance.Gap).IsEqualTo(expected);
+        await Assert.That(inheritance.Gap?.GetType()).IsEqualTo(expected);
         await Assert.That(inheritance.Verdicts.Count).IsEqualTo(expected is null ? 3 : 0);
+    }
+
+    /// <summary>確かめられない入力は、保存の有無によらず、その入力を理由に挙げること</summary>
+    /// <remarks>保存が無いことだけを伝えると、次の走行も継承できないことが、もう一度走らせるまで分からない</remarks>
+    /// <param name="saved">前回の保存があるか</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task An_unverified_input_is_the_reason_with_or_without_a_save(bool saved)
+    {
+        using var fixture = new SnapshotFixture();
+        if (saved)
+        {
+            Save(fixture, Result.Succeeded(Saved));
+        }
+
+        var inheritance = new Snapshots().Inherit(fixture.Query(UnverifiedInputs.Identity));
+
+        await Assert
+            .That(inheritance.Gap)
+            .IsEqualTo(new InheritanceGap.Unverifiable(UnverifiedInputs.Unreadable));
+        await Assert.That(inheritance.Verdicts).IsEmpty();
     }
 
     /// <summary>保存が無いことと、同一性を示せなかった走行の保存を、別の理由に分けること</summary>
@@ -45,17 +69,59 @@ public sealed class InheritanceGapFacts
         using var fixture = new SnapshotFixture();
 
         var missing = new Snapshots().Inherit(fixture.Query(Saved));
-        Save(fixture, null);
-        var unverifiable = new Snapshots().Inherit(fixture.Query(Saved));
+        Save(fixture, UnverifiedInputs.Identity);
+        var unverified = new Snapshots().Inherit(fixture.Query(Saved));
 
-        await Assert.That(missing.Gap).IsEqualTo(InheritanceGap.NoSave);
-        await Assert.That(unverifiable.Gap).IsEqualTo(InheritanceGap.Unverifiable);
+        await Assert.That(missing.Gap).IsEqualTo(new InheritanceGap.NoSave());
+        await Assert.That(unverified.Gap).IsEqualTo(new InheritanceGap.SaveUnverified());
+    }
+
+    /// <summary>単体の source で判定した変異だけの対象では、build し直す project の入力の違いを理由に挙げ、継承できる変異があれば挙げないこと</summary>
+    /// <param name="saved">保存が持つ、build し直す全 project の入力の同一性。確かめられなかった保存は不在</param>
+    /// <param name="current">今回の同一性。確かめられなければ不在</param>
+    /// <param name="replayed">判定を単体の source で求める変異の件数</param>
+    /// <param name="expected">伝える理由の種類。理由が無ければ不在</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("replay", "another", 3, typeof(InheritanceGap.TargetInputs))]
+    [Arguments(null, "replay", 3, typeof(InheritanceGap.SaveUnverified))]
+    [Arguments("replay", null, 3, typeof(InheritanceGap.Unverifiable))]
+    [Arguments("replay", "another", 2, null)]
+    public async Task The_inputs_of_the_rebuilt_projects_are_the_reason_when_nothing_else_is_inherited(
+        string? saved,
+        string? current,
+        int replayed,
+        Type? expected
+    )
+    {
+        using var fixture = new SnapshotFixture();
+        var ids = fixture.Mutants.Take(replayed).Select(mutant => mutant.Id).ToHashSet();
+        Save(
+            fixture,
+            Result.Succeeded(Saved with { Replay = UnverifiedInputs.Digest(saved) }),
+            ids
+        );
+
+        var inheritance = new Snapshots().Inherit(
+            fixture.Query(Saved with { Replay = UnverifiedInputs.Digest(current) }) with
+            {
+                SourceReplayed = ids,
+            }
+        );
+
+        await Assert.That(inheritance.Gap?.GetType()).IsEqualTo(expected);
+        await Assert.That(inheritance.Verdicts.Count).IsEqualTo(3 - replayed);
     }
 
     /// <summary>全ての変異を検出した走行の保存</summary>
     /// <param name="fixture">保存先と変異</param>
     /// <param name="identity">保存する同一性</param>
-    private static void Save(SnapshotFixture fixture, ReuseIdentity? identity)
+    /// <param name="replayed">単体の source で判定した変異。不在なら無い</param>
+    private static void Save(
+        SnapshotFixture fixture,
+        Result<ReuseIdentity, UnverifiedInput> identity,
+        HashSet<MutantId>? replayed = null
+    )
     {
         var killed = new MutantVerdict.Killed("t");
         SnapshotStore.Write(
@@ -63,6 +129,7 @@ public sealed class InheritanceGapFacts
                 fixture.Request((0, killed), (1, killed), (2, killed)) with
                 {
                     Identity = identity,
+                    SourceReplayed = replayed ?? [],
                 }
             ),
             fixture.SnapshotPath

@@ -52,11 +52,7 @@ public sealed class SnapshotJournalLifetimeFacts
         );
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(
-            fixture.SnapshotPath,
-            SnapshotFixture.Identity,
-            SnapshotFixture.TargetName
-        );
+        var rebuilt = fixture.Rebuild(snapshots);
         await Assert.That(rebuilt).IsNotNull();
         await Assert
             .That(rebuilt!.Verdicts[new MutantId(2)])
@@ -86,11 +82,7 @@ public sealed class SnapshotJournalLifetimeFacts
         );
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(
-            fixture.SnapshotPath,
-            SnapshotFixture.Identity,
-            SnapshotFixture.TargetName
-        );
+        var rebuilt = fixture.Rebuild(snapshots);
         await Assert.That(rebuilt).IsNull();
         await Assert
             .That(fixture.Inherit(snapshots).Keys.Select(id => id.Value).Order().ToArray())

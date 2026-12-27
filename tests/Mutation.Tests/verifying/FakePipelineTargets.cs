@@ -52,6 +52,11 @@ internal sealed partial class FakePipeline
             }
         );
 
+    /// <summary>対象の名前から決まる再利用の同一性</summary>
+    /// <param name="name">対象の名前</param>
+    public static ReuseIdentity IdentityOf(string name) =>
+        new($"closure:{name}", $"fingerprint:{name}", Result.Succeeded($"replay:{name}"));
+
     /// <summary>この検査環境の対象一件の変異生成</summary>
     /// <param name="Owner">検査環境</param>
     /// <param name="Request">対象の指定</param>
@@ -65,12 +70,7 @@ internal sealed partial class FakePipeline
             Request,
             $"/work/{TargetAssemblyName}/{TargetAssemblyName}.Tests.dll",
             TargetAssemblyName,
-            Owner.Identity
-                ?? new ReuseIdentity(
-                    $"closure:{TargetAssemblyName}",
-                    $"fingerprint:{TargetAssemblyName}",
-                    $"replay:{TargetAssemblyName}"
-                ),
+            Result.Succeeded(Owner.Identity ?? IdentityOf(TargetAssemblyName)),
             null
         )
     {

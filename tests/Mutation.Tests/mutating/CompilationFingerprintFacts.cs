@@ -5,21 +5,20 @@ namespace Mutation.Tests;
 
 /// <summary>判定を決める入力の閉包の同一性と、変わった行を加えた全体の指紋の検査</summary>
 /// <remarks>
-/// 一時 directory に csc の引数が指す実ファイル、test の出力、worker の実体を置き、読める入力の変化が同一性へ届くことと、読めない入力が同一性を不在にすることを見る
+/// 一時 directory に csc の引数が指す実ファイル、test の出力、worker の実体を置き、読める入力の変化が同一性へ届くことと、読めない入力が名指しされることを見る
 /// 同一性は走行のたびに読み直すので、どの検査も、同じ process の中で変更の前後に求めて比べる
 /// </remarks>
 public sealed partial class CompilationFingerprintFacts
 {
-    /// <summary>読める入力が不変なら、同一性が不在でなく、何度求めても同じこと</summary>
+    /// <summary>読める入力が不変なら、同一性を示せて、何度求めても同じこと</summary>
     [Test]
     public async Task Unchanged_inputs_give_the_same_identity()
     {
         using var project = new ClosureProject();
 
-        var first = project.Compute();
-        var second = project.Compute();
+        var first = project.Compute().Verified();
+        var second = project.Compute().Verified();
 
-        await Assert.That(first).IsNotNull();
         await Assert.That(second).IsEqualTo(first);
     }
 
@@ -52,10 +51,10 @@ public sealed partial class CompilationFingerprintFacts
     )
     {
         using var project = new ClosureProject();
-        var before = project.Compute()!;
+        var before = project.Compute().Verified();
 
         project.Change(input);
-        var after = project.Compute()!;
+        var after = project.Compute().Verified();
 
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
@@ -73,10 +72,10 @@ public sealed partial class CompilationFingerprintFacts
     )
     {
         using var project = new ClosureProject();
-        var before = project.Compute()!;
+        var before = project.Compute().Verified();
 
         project.Remove(input);
-        var after = project.Compute()!;
+        var after = project.Compute().Verified();
 
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
@@ -87,9 +86,9 @@ public sealed partial class CompilationFingerprintFacts
     public async Task A_change_of_compiler_arguments_changes_the_closure_identity()
     {
         using var project = new ClosureProject();
-        var baseline = project.Compute()!;
+        var baseline = project.Compute().Verified();
 
-        var otherArguments = project.Compute(extraArgument: "/define:EXTRA")!;
+        var otherArguments = project.Compute(extraArgument: "/define:EXTRA").Verified();
 
         await Assert.That(otherArguments.Closure).IsNotEqualTo(baseline.Closure);
     }
@@ -100,10 +99,10 @@ public sealed partial class CompilationFingerprintFacts
     public async Task Runtime_data_under_a_directory_named_TestResults_is_part_of_the_identity()
     {
         using var project = new ClosureProject();
-        var before = project.Compute()!;
+        var before = project.Compute().Verified();
 
         project.Change("test-results-data");
-        var after = project.Compute()!;
+        var after = project.Compute().Verified();
 
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
@@ -114,10 +113,10 @@ public sealed partial class CompilationFingerprintFacts
     public async Task Only_the_directory_the_engine_owns_is_left_out_of_the_test_closure()
     {
         using var project = new ClosureProject(outputInsideTests: true);
-        var before = project.Compute()!;
+        var before = project.Compute().Verified();
 
         project.WriteOwnedOutput();
-        var afterOwnedOutput = project.Compute();
+        var afterOwnedOutput = project.Compute().Verified();
 
         await Assert.That(afterOwnedOutput).IsEqualTo(before);
     }
@@ -127,15 +126,15 @@ public sealed partial class CompilationFingerprintFacts
     public async Task A_neighbour_whose_name_only_starts_like_the_owned_directory_is_part_of_the_identity()
     {
         using var project = new ClosureProject(outputInsideTests: true);
-        var before = project.Compute()!;
+        var before = project.Compute().Verified();
 
         project.WriteNeighbourOfOwnedDirectory();
-        var after = project.Compute()!;
+        var after = project.Compute().Verified();
 
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
     }
 
-    /// <summary>除外する出力先がテスト assembly を含むときは、不完全な閉包で前回の判定を再利用しないこと</summary>
+    /// <summary>除外する出力先がテスト assembly を含むときは、不完全な閉包で前回の判定を再利用せず、テスト assembly を理由に挙げること</summary>
     /// <param name="ancestor">テスト directory 自体ではなく、その親を出力先にするか</param>
     [Test]
     [Arguments(false)]
@@ -147,7 +146,9 @@ public sealed partial class CompilationFingerprintFacts
             ? Path.GetDirectoryName(project.TestOutputDirectory)!
             : project.TestOutputDirectory;
 
-        await Assert.That(project.Compute(outputDirectory: output)).IsNull();
+        await Assert
+            .That(project.Compute(outputDirectory: output).UnverifiedPath())
+            .IsEqualTo(project.PathOf("test-assembly"));
     }
 
     /// <summary>判定に届かない file の変化は、同一性を変えないこと</summary>
@@ -155,10 +156,10 @@ public sealed partial class CompilationFingerprintFacts
     public async Task A_file_that_is_not_an_input_does_not_change_the_identity()
     {
         using var project = new ClosureProject();
-        var before = project.Compute();
+        var before = project.Compute().Verified();
 
         project.WriteUnrelatedFile();
-        var after = project.Compute();
+        var after = project.Compute().Verified();
 
         await Assert.That(after).IsEqualTo(before);
     }
@@ -172,10 +173,10 @@ public sealed partial class CompilationFingerprintFacts
     public async Task A_test_project_source_that_does_not_reach_the_test_output_does_not_change_the_identity()
     {
         using var project = new ClosureProject();
-        var before = project.Compute();
+        var before = project.Compute().Verified();
 
         project.WriteTestProjectSource();
-        var after = project.Compute();
+        var after = project.Compute().Verified();
 
         await Assert.That(after).IsEqualTo(before);
     }
@@ -186,10 +187,14 @@ public sealed partial class CompilationFingerprintFacts
     public async Task Changed_line_ranges_change_the_fingerprint_but_not_the_closure_identity()
     {
         using var project = new ClosureProject();
-        var plain = project.Compute()!;
+        var plain = project.Compute().Verified();
 
-        var narrowed = project.Compute(changes: project.Changes("source", new LineRange(3, 5)))!;
-        var moved = project.Compute(changes: project.Changes("source", new LineRange(3, 6)))!;
+        var narrowed = project
+            .Compute(changes: project.Changes("source", new LineRange(3, 5)))
+            .Verified();
+        var moved = project
+            .Compute(changes: project.Changes("source", new LineRange(3, 6)))
+            .Verified();
 
         await Assert.That(narrowed.Closure).IsEqualTo(plain.Closure);
         await Assert.That(narrowed.Fingerprint).IsNotEqualTo(plain.Fingerprint);
@@ -202,11 +207,11 @@ public sealed partial class CompilationFingerprintFacts
     public async Task Changed_lines_of_a_file_that_is_not_a_source_do_not_change_the_fingerprint()
     {
         using var project = new ClosureProject();
-        var plain = project.Compute()!;
+        var plain = project.Compute().Verified();
 
-        var changed = project.Compute(
-            changes: project.Changes("test-support-file", LineRange.WholeFile)
-        )!;
+        var changed = project
+            .Compute(changes: project.Changes("test-support-file", LineRange.WholeFile))
+            .Verified();
 
         await Assert.That(changed).IsEqualTo(plain);
     }
@@ -217,14 +222,14 @@ public sealed partial class CompilationFingerprintFacts
     public async Task The_selected_scope_changes_the_fingerprint_but_not_the_closure_identity()
     {
         using var project = new ClosureProject();
-        var none = project.Compute(selection: "no-impact\n")!;
-        var full = project.Compute(selection: "full-production\n*")!;
+        var none = project.Compute(selection: "no-impact\n").Verified();
+        var full = project.Compute(selection: "full-production\n*").Verified();
 
         await Assert.That(full.Closure).IsEqualTo(none.Closure);
         await Assert.That(full.Fingerprint).IsNotEqualTo(none.Fingerprint);
     }
 
-    /// <summary>読めない入力が一つでもあれば、同一性を示せないので不在になること</summary>
+    /// <summary>読めない入力が一つでもあれば、同一性を示せず、その入力の path を返すこと</summary>
     /// <param name="input">消す入力の名前。test-directory はテスト assembly の directory 自体、worker-directory は worker assembly の directory 自体</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -241,10 +246,16 @@ public sealed partial class CompilationFingerprintFacts
     public async Task An_input_that_cannot_be_read_gives_no_identity(string input)
     {
         using var project = new ClosureProject();
-        await Assert.That(project.Compute()).IsNotNull();
+        var unverified = input switch
+        {
+            "test-directory" => project.TestOutputDirectory,
+            "worker-directory" => project.PathOf("worker-assembly"),
+            _ => project.PathOf(input),
+        };
+        await Assert.That(project.Compute().UnverifiedPath()).IsNull();
 
         project.Remove(input);
 
-        await Assert.That(project.Compute()).IsNull();
+        await Assert.That(project.Compute().UnverifiedPath()).IsEqualTo(unverified);
     }
 }

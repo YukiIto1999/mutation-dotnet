@@ -17,4 +17,11 @@ internal static class FileStamps
     /// <returns>entry の状態。読めなければ Missing</returns>
     public static FileStamp OfEntry(FileSystemInfo entry) =>
         StatXStamps.Available ? StatXStamps.OfEntry(entry) : PortableStamps.OfEntry(entry);
+
+    /// <summary>path の指す先が、読み取りで内容の決まる通常の file でないときの種類。link はたどる</summary>
+    /// <remarks>名前付き pipe は、書き手がいなければ開くだけで止まるので、開く前に見分ける</remarks>
+    /// <param name="path">file の絶対 path</param>
+    /// <returns>fifo、socket、device のどれか。通常の file か directory か、状態を読めないか、種類を調べられない OS では不在</returns>
+    public static string? SpecialKind(string path) =>
+        StatXStamps.Available ? StatXStamps.SpecialKind(path) : null;
 }

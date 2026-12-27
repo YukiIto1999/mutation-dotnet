@@ -48,8 +48,12 @@ public static class SnapshotStore
                     [.. group.OrderBy(m => m.Id.Value).Select(m => ToSaved(m, request))],
                 StringComparer.Ordinal
             );
+        var identity = request.Identity.Match(
+            static ReuseIdentity? (value) => value,
+            static _ => null
+        );
         return new SnapshotDocument(
-            complete ? request.Identity?.Fingerprint : null,
+            complete ? identity?.Fingerprint : null,
             [
                 .. request.Baseline.Tests.Select(t => new SnapshotTest(
                     request.Baseline.Roster.Id(t.Index),
@@ -63,11 +67,11 @@ public static class SnapshotStore
                 )),
             ],
             files,
-            request.Identity?.Closure,
-            request.Identity?.Replay,
+            identity?.Closure,
+            identity?.Replay.Match(static string? (value) => value, static _ => null),
             SchemaVersion,
             request.Baseline.Tests.Count,
-            request.Identity?.Run
+            identity?.Run
         );
     }
 

@@ -87,13 +87,14 @@ public static class ProgressLines
         {
             null => "入力は前回と同じだが、今回実行する変異に、前回確定した判定がない",
             InheritanceGap.NoSave => "この出力先に、この版の engine が読める保存がない",
-            InheritanceGap.Unverifiable =>
-                "読めない入力があり、入力が前回と同じことを確かめられない",
+            InheritanceGap.SaveUnverified =>
+                "前回の走行が入力を確かめられず、保存と今回の入力を照らせない",
+            InheritanceGap.Unverifiable unverifiable =>
+                $"入力が前回と同じことを確かめられない: {unverifiable.Input}",
             InheritanceGap.RunInputs =>
                 "engine、.NET、環境変数、作業 directory、実行の設定のどれかが前回と違う",
             InheritanceGap.TargetInputs =>
                 "対象かテストのソース、参照、build の出力のどれかが前回と違う",
-            _ => throw new InvalidOperationException($"未知の理由: {gap}"),
         };
 
     /// <summary>新規 process へ回した変異の件数と理由ごとの内訳</summary>

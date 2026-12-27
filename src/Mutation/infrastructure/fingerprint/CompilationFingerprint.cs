@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
@@ -11,27 +12,29 @@ public static class CompilationFingerprint
     /// <remarks>
     /// engine と compiler の assembly、渡された worker の host 実行体と worker assembly の directory の全 file、runtime の版、実行環境、設定から求める
     /// 設定は構造のまま JSON へ直列化して hash するので、列の区切りで二つの設定が同じ記述になることはない
-    /// process の間で使い回さないので、呼ぶたびに読み直す。一つでも読めなければ、同一性を示せないので不在を返す
+    /// process の間で使い回さないので、呼ぶたびに読み直す。一つでも確かめられなければ、同一性を示せないので、その入力を失敗として返す
     /// </remarks>
     /// <param name="settings">変異の集合と判定を左右する設定</param>
     /// <param name="outputDirectory">engine 自身が成果物を書く directory。test の directory の中にあっても、test の閉包に入れない</param>
     /// <param name="worker">test を動かす worker の実体</param>
-    /// <returns>走行の間共通の入力の閉包の部分。入力を読めなければ不在</returns>
-    public static RunClosure? Capture(
+    /// <returns>走行の間共通の入力の閉包の部分か、確かめられなかった入力</returns>
+    public static Result<RunClosure, UnverifiedInput> Capture(
         ReuseSettings settings,
         string outputDirectory,
         WorkerHost worker
     )
     {
-        if (InputClosure.DescribeToolchain(worker) is not { } toolchain)
+        if (InputClosure.DescribeToolchain(worker).IsFailed(out var unverified, out var toolchain))
         {
-            return null;
+            return unverified;
         }
 
         var inputs = new RunInputs(toolchain, ExecutionEnvironment.Identity(), settings);
-        return new RunClosure(
-            InputClosure.Sha256Of(JsonSerializer.Serialize(inputs)),
-            Path.GetFullPath(outputDirectory)
+        return Result.Succeeded(
+            new RunClosure(
+                InputClosure.Sha256Of(JsonSerializer.Serialize(inputs)),
+                Path.GetFullPath(outputDirectory)
+            )
         );
     }
 
@@ -40,7 +43,7 @@ public static class CompilationFingerprint
     /// 閉包は、走行の間共通の部分に、csc 引数の文字列、ソース、additional file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵の内容、
     /// test assembly の directory の全 file の内容を加えて求める
     /// 全体の指紋は、閉包に、対象のソースごとの変わった行の範囲と、差分運用で選んだ候補の範囲を加える。対象外のファイルの変化では変わらない
-    /// 閉包の入力を一つでも読めなければ、同一性を示せないので不在を返す
+    /// 閉包の入力を一つでも確かめられなければ、同一性を示せないので、その入力を失敗として返す
     /// </remarks>
     /// <param name="run">Capture が返した走行の間共通の部分</param>
     /// <param name="invocation">対象 project の csc 呼び出し</param>
@@ -48,16 +51,16 @@ public static class CompilationFingerprint
     /// <param name="testAssemblyPath">テスト assembly の絶対 path。その directory の内容を閉包に含める</param>
     /// <param name="changes">差分運用の基点から変わった行。差分運用でなければ不在</param>
     /// <param name="selection">差分運用で選んだ変異候補の範囲を見分ける鍵。差分運用でなければ空</param>
-    /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
-    /// <returns>三つの同一性。閉包の入力を読めなければ不在</returns>
-    public static ReuseIdentity? Compute(
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
+    /// <returns>三つの同一性か、閉包の入力のうち確かめられなかったもの</returns>
+    public static Result<ReuseIdentity, UnverifiedInput> Compute(
         RunClosure run,
         CscInvocation invocation,
         TargetGraph graph,
         string testAssemblyPath,
         ChangedLines? changes,
         string selection,
-        Func<string, string?> hashOf
+        Func<string, Result<string, UnverifiedInput>> hashOf
     )
     {
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
@@ -66,26 +69,30 @@ public static class CompilationFingerprint
             baseDirectory,
             sdkDirectory: null
         );
-        var compile = InputClosure.Describe(
-            Roslyn.CompilerInputs.Read(arguments, baseDirectory),
-            hashOf
-        );
-        var tests = InputClosure.TestClosure(testAssemblyPath, run.OwnedDirectory, hashOf);
-        if (compile is null || tests is null)
+        if (
+            InputClosure
+                .Describe(Roslyn.CompilerInputs.Read(arguments, baseDirectory), hashOf)
+                .IsFailed(out var unverified, out var compile)
+            || InputClosure
+                .TestClosure(testAssemblyPath, run.OwnedDirectory, hashOf)
+                .IsFailed(out unverified, out var tests)
+        )
         {
-            return null;
+            return unverified;
         }
 
         var closure = InputClosure.Sha256Of(
             string.Join('\n', string.Join('\n', invocation.Arguments), compile, tests, run.Digest)
         );
-        return new ReuseIdentity(
-            closure,
-            InputClosure.Sha256Of(
-                string.Join('\n', closure, ChangedRanges(arguments, changes), selection)
-            ),
-            Replay(closure, graph, hashOf),
-            run.Digest
+        return Result.Succeeded(
+            new ReuseIdentity(
+                closure,
+                InputClosure.Sha256Of(
+                    string.Join('\n', closure, ChangedRanges(arguments, changes), selection)
+                ),
+                Replay(closure, graph, hashOf),
+                run.Digest
+            )
         );
     }
 
@@ -94,27 +101,38 @@ public static class CompilationFingerprint
     /// <param name="closure">対象の compile とテストの実行の閉包の同一性</param>
     /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
     /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
-    /// <returns>単体の source での検査の同一性。compile の記録の無い参照先か、読めない入力があれば不在</returns>
-    private static string? Replay(
+    /// <returns>単体の source での検査の同一性か、compile の記録の無い参照先か、確かめられなかった入力</returns>
+    private static Result<string, UnverifiedInput> Replay(
         string closure,
         TargetGraph graph,
-        Func<string, string?> hashOf
-    ) =>
-        graph.UnbuiltProjects.Count == 0
-        && InputClosure.Describe(graph.Inputs.Order(StringComparer.Ordinal), hashOf) is { } inputs
-            ? InputClosure.Sha256Of(
-                string.Join(
-                    '\n',
-                    graph
-                        .Projects.Select(project =>
-                            string.Join('\n', project.Arguments.Prepend(project.ProjectFile))
-                        )
-                        .Order(StringComparer.Ordinal)
-                        .Prepend(inputs)
-                        .Prepend(closure)
-                )
+        Func<string, Result<string, UnverifiedInput>> hashOf
+    )
+    {
+        if (graph.UnbuiltProjects is [var unrecorded, ..])
+        {
+            return Result.Failed(
+                new UnverifiedInput(unrecorded, "build の記録に、この project の compile がない")
+            );
+        }
+
+        if (
+            InputClosure
+                .Describe(graph.Inputs.Order(StringComparer.Ordinal), hashOf)
+                .IsFailed(out var unverified, out var inputs)
+        )
+        {
+            return unverified;
+        }
+
+        var arguments = graph
+            .Projects.Select(project =>
+                string.Join('\n', project.Arguments.Prepend(project.ProjectFile))
             )
-            : null;
+            .Order(StringComparer.Ordinal);
+        return Result.Succeeded(
+            InputClosure.Sha256Of(string.Join('\n', arguments.Prepend(inputs).Prepend(closure)))
+        );
+    }
 
     /// <summary>対象のソースごとの変わった行の範囲の記述。内容が変わっていないソースは含めない</summary>
     private static string ChangedRanges(

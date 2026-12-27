@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Mutation.Application;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
@@ -47,8 +48,8 @@ internal sealed class InputWatch : IInputWatch
     }
 
     /// <summary>捕捉した内容からの、file の内容の hash の求め方</summary>
-    /// <returns>file の絶対 path から内容の hash への対応。見張っていない file は今の内容を読む。読めなければ不在</returns>
-    public Func<string, string?> Hashes()
+    /// <returns>file の絶対 path から内容の hash への対応。見張っていない file は今の内容を読む</returns>
+    public Func<string, Result<string, UnverifiedInput>> Hashes()
     {
         var captured = deployed
             .Concat(built)
@@ -129,8 +130,8 @@ internal sealed class InputWatch : IInputWatch
         /// <remarks>内容の hash より先に求める。後に求めると、二つの間に置き換わった file の状態を、前の内容のものと取り違える</remarks>
         private volatile FileStamp known = FileStamps.Of(path);
 
-        /// <summary>捕捉したときの内容の hash。読めなかったときは不在</summary>
-        public string? Content { get; } = InputClosure.HashOf(path);
+        /// <summary>捕捉したときの内容の hash か、確かめられなかった理由</summary>
+        public Result<string, UnverifiedInput> Content { get; } = InputClosure.HashOf(path);
 
         /// <summary>file の絶対 path</summary>
         public string Path { get; } = path;

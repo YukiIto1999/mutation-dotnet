@@ -198,7 +198,7 @@ public sealed partial class SourceFallbackSwapFacts
 
     /// <summary>生成を使わない準備済みの対象</summary>
     private sealed record Target(TargetProjects Request, string TestAssemblyPath)
-        : PreparedTarget(Request, TestAssemblyPath, "Target", null, null)
+        : PreparedTarget(Request, TestAssemblyPath, "Target", UnverifiedInputs.Identity, null)
     {
         public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(
             string mutatedDirectory,

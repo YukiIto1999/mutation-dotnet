@@ -1,6 +1,7 @@
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 using TUnit.Core;
+using TypeModeling.Domain;
 using static Mutation.Tests.SnapshotDocuments;
 
 namespace Mutation.Tests;
@@ -15,16 +16,18 @@ public sealed class SnapshotReconstructionFullMatchFacts
         var document = Document() with { CompilationFingerprint = SnapshotFixture.Fingerprint };
 
         await Assert
-            .That(SnapshotReconstruction.IsFullMatch(document, SnapshotFixture.Identity))
+            .That(
+                SnapshotReconstruction.IsFullMatch(
+                    document,
+                    Result.Succeeded(SnapshotFixture.Identity)
+                )
+            )
             .IsTrue();
         await Assert
             .That(
                 SnapshotReconstruction.IsFullMatch(
                     document,
-                    SnapshotFixture.Identity with
-                    {
-                        Fingerprint = "other",
-                    }
+                    Result.Succeeded(SnapshotFixture.Identity with { Fingerprint = "other" })
                 )
             )
             .IsFalse();
@@ -35,13 +38,17 @@ public sealed class SnapshotReconstructionFullMatchFacts
                     {
                         CompilationFingerprint = null,
                     },
-                    null
+                    UnverifiedInputs.Identity
                 )
             )
             .IsFalse();
-        await Assert.That(SnapshotReconstruction.IsFullMatch(document, null)).IsFalse();
         await Assert
-            .That(SnapshotReconstruction.IsFullMatch(null, SnapshotFixture.Identity))
+            .That(SnapshotReconstruction.IsFullMatch(document, UnverifiedInputs.Identity))
+            .IsFalse();
+        await Assert
+            .That(
+                SnapshotReconstruction.IsFullMatch(null, Result.Succeeded(SnapshotFixture.Identity))
+            )
             .IsFalse();
     }
 
@@ -75,10 +82,12 @@ public sealed class SnapshotReconstructionFullMatchFacts
             .That(
                 SnapshotReconstruction.IsFullMatch(
                     document,
-                    SnapshotFixture.Identity with
-                    {
-                        Replay = current,
-                    }
+                    Result.Succeeded(
+                        SnapshotFixture.Identity with
+                        {
+                            Replay = UnverifiedInputs.Digest(current),
+                        }
+                    )
                 )
             )
             .IsEqualTo(matches);
@@ -105,13 +114,14 @@ public sealed class SnapshotReconstructionFullMatchFacts
                 (2, new MutantVerdict.TimedOut())
             )
         );
-        var narrowed = SnapshotFixture.Identity with { Fingerprint = "narrower-scope" };
-
-        var rebuilt = snapshots.TryRebuild(
-            fixture.SnapshotPath,
-            narrowed,
-            SnapshotFixture.TargetName
+        Result<ReuseIdentity, UnverifiedInput> narrowed = Result.Succeeded(
+            SnapshotFixture.Identity with
+            {
+                Fingerprint = "narrower-scope",
+            }
         );
+
+        var rebuilt = fixture.Rebuild(snapshots, narrowed);
         var inherited = snapshots.Inherit(fixture.Query(narrowed)).Verdicts;
 
         await Assert.That(rebuilt).IsNull();
@@ -141,12 +151,8 @@ public sealed class SnapshotReconstructionFullMatchFacts
             )
         );
 
-        var rebuilt = snapshots.TryRebuild(
-            fixture.SnapshotPath,
-            identity: null,
-            SnapshotFixture.TargetName
-        );
-        var inherited = snapshots.Inherit(fixture.Query(null)).Verdicts;
+        var rebuilt = fixture.Rebuild(snapshots, UnverifiedInputs.Identity);
+        var inherited = snapshots.Inherit(fixture.Query(UnverifiedInputs.Identity)).Verdicts;
 
         await Assert.That(rebuilt).IsNull();
         await Assert.That(inherited).IsEmpty();

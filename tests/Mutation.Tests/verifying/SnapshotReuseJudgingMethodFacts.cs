@@ -2,6 +2,7 @@ using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 using TUnit.Core;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -53,7 +54,12 @@ public sealed class SnapshotReuseJudgingMethodFacts
             },
             1
         );
-        var query = new InheritanceQuery("snapshot.json", ReuseFixture.Identity, [mutant], baseline)
+        var query = new InheritanceQuery(
+            "snapshot.json",
+            Result.Succeeded(ReuseFixture.Identity),
+            [mutant],
+            baseline
+        )
         {
             SourceReplayed = replayed ? new HashSet<MutantId> { mutant.Id } : [],
         };
@@ -121,7 +127,12 @@ public sealed class SnapshotReuseJudgingMethodFacts
         };
         var query = ReuseFixture.Query([ReuseFixture.Mutant(0), replayed]) with
         {
-            Identity = ReuseFixture.Identity with { Replay = current },
+            Identity = Result.Succeeded(
+                ReuseFixture.Identity with
+                {
+                    Replay = UnverifiedInputs.Digest(current),
+                }
+            ),
             SourceReplayed = new HashSet<MutantId> { replayed.Id },
         };
 

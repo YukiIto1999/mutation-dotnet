@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
@@ -9,16 +10,17 @@ public static class SnapshotReconstruction
     /// <summary>保存が今回の入力と完全一致し、そのまま再利用できるか</summary>
     /// <remarks>単体の source で判定した変異は、テストと参照先の project を build し直した結果なので、それらの入力の一致も求める</remarks>
     /// <param name="document">前回の保存</param>
-    /// <param name="identity">今回の再利用の同一性。不在なら一致を示せない</param>
+    /// <param name="identity">今回の再利用の同一性。確かめられない入力があれば一致を示せない</param>
     /// <returns>全段階を省けるなら真</returns>
     public static bool IsFullMatch(
         [NotNullWhen(true)] SnapshotDocument? document,
-        ReuseIdentity? identity
+        Result<ReuseIdentity, UnverifiedInput> identity
     ) =>
         document?.CompilationFingerprint is { } saved
-        && saved == identity?.Fingerprint
+        && !identity.IsFailed(out _, out var current)
+        && saved == current.Fingerprint
         && (
-            SnapshotReuse.ReplaysMatch(document, identity)
+            SnapshotReuse.ReplayGapOf(document, current) is null
             || !document.Files.Values.Any(mutants => mutants.Any(mutant => mutant.SourceReplayed))
         );
 

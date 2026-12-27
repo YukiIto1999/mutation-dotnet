@@ -1,5 +1,6 @@
 using Mutation.Application;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -31,7 +32,11 @@ internal sealed partial class FakePipeline
     public List<InheritanceQuery> Inherited { get; } = [];
 
     /// <inheritdoc />
-    public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
+    public TargetResult? TryRebuild(
+        string snapshotPath,
+        Result<ReuseIdentity, UnverifiedInput> identity,
+        string targetName
+    )
     {
         Consulted.Add(targetName);
         return OnRebuild(targetName);
@@ -43,7 +48,10 @@ internal sealed partial class FakePipeline
         Inherited.Add(query);
         return OnInherit is { } behavior
             ? new Inheritance(behavior(query.Mutants), null)
-            : new Inheritance(new Dictionary<MutantId, MutantVerdict>(), InheritanceGap.NoSave);
+            : new Inheritance(
+                new Dictionary<MutantId, MutantVerdict>(),
+                new InheritanceGap.NoSave()
+            );
     }
 
     /// <inheritdoc />

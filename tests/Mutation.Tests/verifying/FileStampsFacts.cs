@@ -73,6 +73,34 @@ public sealed class FileStampsFacts
             .IsEqualTo(scene.At(target));
     }
 
+    /// <summary>読み取りで内容の決まらないものだけが種類を持ち、link は指す先で見分けること</summary>
+    /// <param name="created">置くもの。それ以外の名前は、その名前を指す link</param>
+    /// <param name="kind">種類。通常の file か、指す先が無ければ不在</param>
+    [Test]
+    [Arguments("socket", "socket")]
+    [Arguments("fifo", "fifo")]
+    [Arguments("/dev/null", "device")]
+    [Arguments("file.txt", null)]
+    [Arguments("absent.txt", null)]
+    public async Task Only_an_entry_without_fixed_content_has_a_special_kind(
+        string created,
+        string? kind
+    )
+    {
+        if (!StatXStamps.Available)
+        {
+            return;
+        }
+
+        using var scene = new Scene(native: true);
+        scene.Write("file.txt", "content");
+        using var entry = SpecialFiles.Create(created, scene.At("entry"));
+        var link = File.CreateSymbolicLink(scene.At("link"), scene.At("entry"));
+
+        await Assert.That(FileStamps.SpecialKind(scene.At("entry"))).IsEqualTo(kind);
+        await Assert.That(FileStamps.SpecialKind(link.FullName)).IsEqualTo(kind);
+    }
+
     /// <summary>file を置く一時 directory と、状態の求め方</summary>
     /// <param name="native">statx で求めるか</param>
     private sealed class Scene(bool native) : IDisposable

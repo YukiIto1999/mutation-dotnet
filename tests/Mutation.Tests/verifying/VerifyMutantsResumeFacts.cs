@@ -43,15 +43,7 @@ public sealed partial class VerifyMutantsResumeFacts
             .That(result.Verdicts[new MutantId(2)])
             .IsEqualTo(new MutantVerdict.Killed("later"));
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        await Assert
-            .That(
-                new Snapshots().TryRebuild(
-                    fixture.SnapshotPath,
-                    SnapshotFixture.Identity,
-                    SnapshotFixture.TargetName
-                )
-            )
-            .IsNotNull();
+        await Assert.That(fixture.Rebuild(new Snapshots())).IsNotNull();
     }
 
     /// <summary>判定を確定できなかった変異を持つ走行の保存が、続きの実行でその変異だけを実行させること</summary>
@@ -116,8 +108,8 @@ public sealed partial class VerifyMutantsResumeFacts
                 ),
             ]);
             new Snapshots()
-                .Begin(request with { Identity = null })
-                .Commit(request with { Identity = null });
+                .Begin(request with { Identity = UnverifiedInputs.Identity })
+                .Commit(request with { Identity = UnverifiedInputs.Identity });
         }
 
         var second = fixture.Pipeline(
@@ -176,5 +168,5 @@ public sealed partial class VerifyMutantsResumeFacts
 
     /// <summary>この環境と違う入力の、再利用の同一性。閉包が違えば、それを含む他の同一性も違う</summary>
     private static ReuseIdentity WithClosure(string closure) =>
-        new(closure, $"fingerprint of {closure}", $"replay of {closure}");
+        new(closure, $"fingerprint of {closure}", UnverifiedInputs.Digest($"replay of {closure}"));
 }
