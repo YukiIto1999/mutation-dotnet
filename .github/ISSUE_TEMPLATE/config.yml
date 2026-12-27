@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/YukiIto1999/mutation-dotnet/security/advisories/new
+    about: Report vulnerabilities privately. Do not open a public issue.

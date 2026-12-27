@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as documented
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report vulnerabilities here. Use **Report a vulnerability** in the Security tab.
+        日本語で書いても構いません。
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release tag or commit you use
+      placeholder: vX.Y.Z
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and the version of the language, runtime, or SDK
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The smallest code and commands that show the problem
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the full error message or diagnostic
+    validations:
+      required: true
