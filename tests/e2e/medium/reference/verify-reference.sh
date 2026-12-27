@@ -9,10 +9,16 @@ mkdir -p "$output"
 # 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
 child_timeout=1800
 source "$repo/tests/e2e/medium/scratch.sh"
-fixture=$(mktemp -d)
-discard_on_success "$fixture"
+# 別の作業木の中に置いた作業木で走らせる。外側の設定は、作業木の設定で探索が終わるので、元の build からも隔離した build からも読まれない
+outer=$(mktemp -d)
+discard_on_success "$outer"
+git -C "$outer" init -q
+printf '%s\n' '<Project><Import Project="read-by-mistake.props" /></Project>' > "$outer/Directory.Build.props"
+printf '%s\n' 'root = true' > "$outer/.editorconfig"
+fixture="$outer/worktrees/nested"
 mkdir -p "$fixture"/{Inputs,Target,Consumer,Tests,Analyzer}
 git -C "$fixture" init -q
+printf '%s\n' 'root = true' > "$fixture/.editorconfig"
 
 cat > "$fixture/Directory.Build.props" <<'EOF'
 <Project>

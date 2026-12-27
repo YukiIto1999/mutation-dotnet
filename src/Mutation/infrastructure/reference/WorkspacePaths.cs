@@ -1,5 +1,3 @@
-using Mutation.Domain;
-
 namespace Mutation.Infrastructure.Reference;
 
 /// <summary>作業領域の path の安全の検査。symbolic link を辿った複写と、元の root と作業 directory の重なりを拒む</summary>
@@ -7,23 +5,6 @@ internal static class WorkspacePaths
 {
     /// <summary>symbolic link を辿る段数の上限</summary>
     private const int MaxLinkDepth = 32;
-
-    /// <summary>MSBuild、NuGet、SDK の選択、analyzer の設定が、project の祖先 directory から暗黙に読む file の名前</summary>
-    private static readonly HashSet<string> AncestorInputNames = new(
-        StringComparer.OrdinalIgnoreCase
-    )
-    {
-        "Directory.Build.props",
-        "Directory.Build.targets",
-        "Directory.Build.rsp",
-        "Directory.Packages.props",
-        "Directory.Solution.props",
-        "Directory.Solution.targets",
-        "global.json",
-        "nuget.config",
-        ".editorconfig",
-        ".globalconfig",
-    };
 
     /// <summary>symbolic link を全て解いた実在の path。存在しない部分があれば不在</summary>
     /// <param name="path">解く path</param>
@@ -67,71 +48,11 @@ internal static class WorkspacePaths
         return inner == outer || inner.StartsWith(prefix, StringComparison.Ordinal);
     }
 
-    /// <summary>元の root 群の祖先と作業 directory の祖先が暗黙に読む file の食い違い。一致すれば不在</summary>
-    /// <remarks>root の外の祖先の file は複写しないので、作業領域の build が同じ file を読む場合だけ同じ build と言える</remarks>
-    /// <param name="roots">元の root の実在の絶対 path</param>
-    /// <param name="scratch">作業 directory の実在の絶対 path</param>
-    /// <returns>食い違いの失敗か不在</returns>
-    public static ReferenceFailure? AncestorInputMismatch(
-        IReadOnlyList<string> roots,
-        string scratch
-    )
-    {
-        try
-        {
-            var original = roots
-                .SelectMany(root => Ancestors(Path.GetDirectoryName(root)))
-                .Distinct(StringComparer.Ordinal);
-            var copied = Ancestors(scratch);
-            var originalInputs = InputsIn(original);
-            var copiedInputs = InputsIn(copied);
-            if (originalInputs.SetEquals(copiedInputs))
-            {
-                return null;
-            }
-
-            var differing = originalInputs
-                .Except(copiedInputs)
-                .Concat(copiedInputs.Except(originalInputs))
-                .Order(StringComparer.Ordinal);
-            return new ReferenceFailure(
-                "roots",
-                $"root の外の祖先 directory の build 入力が元と作業領域で異なる。root を広げるか作業 directory を移す: {string.Join(", ", differing)}"
-            );
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return new ReferenceFailure(
-                "roots",
-                $"祖先 directory の build 入力を確かめられない: {error.Message}"
-            );
-        }
-    }
-
     /// <summary>末尾の区切りを除いた path</summary>
     /// <param name="path">絶対 path</param>
     /// <returns>root 以外は末尾の区切りを持たない path</returns>
     public static string Trimmed(string path) =>
         path != Path.GetPathRoot(path) ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
-
-    /// <summary>directory とその祖先の列。存在するものだけ</summary>
-    private static IEnumerable<string> Ancestors(string? directory)
-    {
-        for (var current = directory; current is not null; current = Path.GetDirectoryName(current))
-        {
-            if (Directory.Exists(current))
-            {
-                yield return current;
-            }
-        }
-    }
-
-    /// <summary>directory 群の直下にある、暗黙に読まれる build 入力の絶対 path</summary>
-    private static HashSet<string> InputsIn(IEnumerable<string> directories) =>
-        directories
-            .SelectMany(Directory.EnumerateFiles)
-            .Where(file => AncestorInputNames.Contains(Path.GetFileName(file)))
-            .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>構成要素ごとの link の解決</summary>
     private static string? Real(string path, int depth)

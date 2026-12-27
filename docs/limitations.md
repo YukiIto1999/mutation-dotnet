@@ -149,6 +149,11 @@ README の制約事項に加えて、source から確かめられるものを置
   `--omit-ignored` で宣言した glob に自身か祖先が合う無視対象は、理由を問わずに省く。宣言はビルドとテストがそのパスを読まないという利用者の申告であり、engine は確かめない。
   宣言に合わない無視された directory は、glob の wildcard より前の区画がその中を名指すか、wildcard を含む glob の固定の区画がそれを含むときだけ中身を一件ずつ照合する。`**/bin` は全ての directory に届くので、拒否の診断は directory の中の最初のパスを示す。診断は拒む無視対象を 10 件まで並べる。
   所在は `Mutation/infrastructure/reference/IgnoredInputs.cs` である。
+- 作業領域に、root の外の祖先 directory にある build の設定を写さない。
+  `Directory.Build.props`、`Directory.Packages.props`、`global.json`、`nuget.config`、`.editorconfig` などを、元の build と作業領域の build の片方だけが祖先から読む配置では、`roots` の失敗として判定を拒む。`reference` なら `--root` で広げた root の中の設定は写る。走行の root は project を含む Git の作業木の root に決まるので、必要な設定を作業木の中へ移す。
+  root の直下の設定で探索が終わるものは、外側に何があっても比べない。最も近い一つだけを読む設定と、`root = true` を宣言した `.editorconfig` がこれに当たるので、別の作業木の中に置いた作業木や clone もそのまま判定できる。
+  root の直下の MSBuild の設定が上へ探す関数か自分と同じ file 名を含むときは、外側を取り込み得るとみなして比べる。別の名前の file を介した取り込みと、root の外を直接指す import は見つけない。
+  所在は `Mutation/infrastructure/reference/AncestorInputs.cs` である。
 - `--with-baseline` の再利用は、入力の閉包の同一性が前回と一致するときだけ許す。
   全体の再構築は、閉包の同一性に、対象のソースごとの変わった行の範囲と `--since` が選んだ候補の範囲を加えた指紋を照合する。
   変異ごとの継承は、閉包の同一性、変異列、判定の経路、判定を決めるテストの集合を照合する。

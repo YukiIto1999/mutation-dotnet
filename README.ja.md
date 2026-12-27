@@ -119,6 +119,7 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 無視対象は複写しない。
 そのうち、MSBuild が評価した生成先、プロジェクトのディレクトリにある `bin`・`obj`・`TestResults`、`--output` で指定した出力先、`.mutation-output` という名前のディレクトリは、clean と clone で失われる場所なので宣言なしで省く。生成先に手で置いた fixture も複写されない。
 それ以外の無視対象があれば、パスを示して判定を拒む。
+root より上の directory にある `Directory.Build.props`、`nuget.config`、`.editorconfig` などを元のビルドだけが読む配置でも、パスを示して判定を拒む。root の直下の同じファイルで探索が終わるもの (`.editorconfig` は `root = true`) は、外側に何があってもよい。
 `--output` の下の追跡していないファイルは、無視対象でなくても複写しない。
 秘密でない fixture は無視対象から外し、ビルドとテストが読まない無視対象は `--omit-ignored` で宣言し (例 `.devenv,node_modules`)、それ以外の無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
 宣言した glob は利用者の申告として根拠を確かめずに省くので、テストが読むパスを宣言すると判定を誤り得る。

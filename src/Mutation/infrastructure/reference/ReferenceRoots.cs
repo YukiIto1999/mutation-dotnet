@@ -66,7 +66,7 @@ internal static class ReferenceRoots
                 "workspace",
                 $"作業 directory {directory} が root {overlapped} と重なる"
             )
-            : WorkspacePaths.AncestorInputMismatch(roots, directory);
+            : AncestorInputs.Mismatch(roots, directory);
     }
 
     /// <summary>root 群に共通する最も深い祖先 directory。root が一つならその root</summary>
