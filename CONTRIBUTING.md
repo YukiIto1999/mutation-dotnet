@@ -68,6 +68,8 @@ E2E 検証は、変更によらず全て順に走らせる。
 依存の既知の脆弱性は、lock file を OSV と照合する `scan-dependencies` だけで判定し、NuGet の audit は使わない。
 依存を変えたときは、`dotnet restore Mutation.slnx` が書き換えた `packages.lock.json` を同じコミットに含める。
 リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
+公開リポジトリの定時の workflow は、60 日間リポジトリに活動が無いと GitHub が止める。
+止まったかどうかは `gh workflow list --all` で確かめ、`gh workflow enable osv-scheduled.yml` で再開する。
 
 ### 分析
 
