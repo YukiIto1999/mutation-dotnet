@@ -13,7 +13,7 @@ namespace Mutation.ScriptedWorker;
 /// Baselined 以外の baseline 応答は観測の連結を打ち切る失敗
 /// 台本にない指示や識別子は失敗の応答
 /// journal.log の列は pid・指示・実行形・変異の連番・テスト識別子・打ち切り方で区切りは縦棒
-/// 打ち切り方は全失敗の記録を求めた run が all で最初の失敗で打ち切る run が first
+/// 打ち切り方は全失敗の記録を求めた run が all で、後に全体の実行が控える部分の run が partial で、最初の失敗で打ち切るほかの run が first
 /// 検出かつ未到達の応答を返した共有 worker は後続の run も失敗させる汚染状態
 /// delays.json は同じキーの応答の前に待つ ms で、負なら応えない。run と discover と init と batch-baseline だけが読む。応答を待たせる検査のための台本
 /// serial-control のキーは名簿の順の直列の対照の応答で、所要時間の順を求めた要求では、その所要時間を , で繋いで後ろに : を挟んで添えたキーで引く
@@ -230,7 +230,7 @@ internal sealed partial class ScriptedBehavior
     private async Task<WorkerResponse> RunAsync(WorkerRequest.Run run)
     {
         var mode = run.HitLimit is null ? "isolated" : "shared";
-        await JournalAsync("run", mode, $"{run.MutantId}", run.TestIds, run.AllFailures ? "all" : "first");
+        await JournalAsync("run", mode, $"{run.MutantId}", run.TestIds, Stop(run));
         if (polluted)
         {
             return new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, PollutedKillerTest, null, 0, true);
@@ -251,6 +251,15 @@ internal sealed partial class ScriptedBehavior
         pendingOutput = lateOutputs.GetValueOrDefault(key) ?? [];
         return WithRunId(Expanded(answer, run), run);
     }
+
+    /// <summary>run の打ち切り方の目印</summary>
+    private static string Stop(WorkerRequest.Run run) =>
+        run switch
+        {
+            { AllFailures: true } => "all",
+            { Partial: true } => "partial",
+            _ => "first",
+        };
 
     /// <summary>短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開した応答</summary>
     /// <remarks>明示的に指定された不完全・矛盾した配列は変更しない</remarks>

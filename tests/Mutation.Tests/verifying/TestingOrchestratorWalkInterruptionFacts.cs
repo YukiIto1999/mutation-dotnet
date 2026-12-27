@@ -44,6 +44,47 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
+    /// <summary>順をたどれなくしたテストを、単位の先頭でなくても名前で伝えること</summary>
+    [Test]
+    public async Task A_stopped_walk_names_the_failing_member_of_the_unit()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(-1, "W.A,W.B", Stepped(WorkerContract.OutcomeKilled, reached: false, failed: "W.B")),
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)));
+
+        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Units([0, 1], [2]), Certified(1, 2));
+
+        await Assert.That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason).Contains("the unmutated run of W.B failed");
+    }
+
+    /// <summary>新規 process に回した理由を、件数の多い順に、同数なら理由の順にまとめること</summary>
+    [Test]
+    public async Task Reasons_are_listed_from_the_most_common()
+    {
+        var survived = new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true);
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
+            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
+            Step(3, "W.B", Stepped(WorkerContract.OutcomeHitLimit)),
+            Step(4, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false)),
+            ScriptedWorkerRun.IsolatedAnswer(1, survived),
+            ScriptedWorkerRun.IsolatedAnswer(2, survived),
+            ScriptedWorkerRun.IsolatedAnswer(3, survived),
+            ScriptedWorkerRun.IsolatedAnswer(4, survived));
+
+        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0), Certified(2, 0), Certified(3, 1), Certified(4, 1));
+
+        await Assert.That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons).IsEquivalentTo(
+            [
+                ("the mutant left the process state changed", 2),
+                ("the covering unit did not reach the mutant", 1),
+                ("the probe budget was exhausted", 1),
+            ],
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     /// <summary>同じ位置の次の変異の一歩で取り消したら、確定を待つ生存も未判定のままにすること</summary>
     [Test]
     public async Task Cancellation_during_activation_does_not_confirm_a_pending_survivor()

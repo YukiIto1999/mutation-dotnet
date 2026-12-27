@@ -70,21 +70,22 @@ public sealed class TestingOrchestratorWalkFacts
         await Assert.That(walkers.All(walker => walker.Where(call => call.MutantId == -1).DistinctBy(call => string.Join(",", call.TestIds)).Count() == 3)).IsTrue();
     }
 
-    /// <summary>変異の通らない位置でも進みを伝え、終えれば全ての仕事を終えたと伝えること</summary>
+    /// <summary>変異の通らない位置でも、同じ位置の変異の間でも進みを伝え、終えれば全ての仕事を終えたと伝えること</summary>
     [Test]
     public async Task Every_position_and_the_end_of_the_walk_advance_the_reported_progress()
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(1, "W.C", Stepped(WorkerContract.OutcomeSurvived))
+            Step(1, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
+            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived))
         );
 
-        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0, 2));
+        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0, 2), Certified(2, 0));
 
-        // 仕事は 位置 0 と 2 が不活性の実行と変異の実行で 2 ずつ、位置 1 が不活性の実行の 1 で、計 5
+        // 仕事は 不活性の実行と変異の実行で、位置 0 が 3、位置 1 が 1、位置 2 が 2 の計 6
         await Assert.That(progress.OfType<RunProgress.WalkAdvanced>().Select(advanced => advanced.Percent)).IsEquivalentTo(
-            [20, 40, 60, 80, 100], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            [16, 33, 50, 66, 83, 100], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     /// <summary>後の位置で変わりうる扱いが残っていなければ、残りの単位を走らせず、捨てた worker を開き直さずに終えること</summary>
@@ -155,7 +156,7 @@ public sealed class TestingOrchestratorWalkFacts
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
-    /// <summary>不活性で繰り返しても失敗する単位の検出を採らず、その位置の変異だけを新規 process で検査すること</summary>
+    /// <summary>不活性で繰り返しても失敗する単位の検出を採らず、その位置の変異だけを新規 process で検査し、次の位置を新しい worker で続けること</summary>
     [Test]
     public async Task A_kill_by_a_test_that_does_not_repeat_is_checked_in_a_fresh_process()
     {
@@ -174,6 +175,7 @@ public sealed class TestingOrchestratorWalkFacts
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2]);
+        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
     }
 
     /// <summary>不活性のテストが失敗して順をたどれなければ、未決の変異を新規 process で検査すること</summary>

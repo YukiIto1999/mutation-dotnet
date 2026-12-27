@@ -96,6 +96,27 @@ public sealed class TestingOrchestratorWalkLibraryFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
+    /// <summary>変異が続けて library の状態を変えても、後の変異を証明する前に worker を作り直すこと</summary>
+    [Test]
+    public async Task Repeated_library_changes_still_replace_the_worker_before_a_certified_mutant()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
+            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
+            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
+            Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)),
+            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1), Certified(3, 2));
+
+        await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
+        await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1, 2]);
+        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
+    }
+
     /// <summary>変異が library の状態を変えた後の不活性の実行で変わった根を、変異によらず変わる根とみなさず、それを変えた変異の後も証明の前に worker を作り直すこと</summary>
     [Test]
     public async Task An_unmutated_run_after_a_library_change_does_not_excuse_the_changed_state()

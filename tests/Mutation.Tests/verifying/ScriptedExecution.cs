@@ -10,14 +10,14 @@ namespace Mutation.Tests;
 /// <param name="Mode">run の実行形またはそれ以外の指示の目印</param>
 /// <param name="MutantId">run の対象の変異連番またはそれ以外の指示での不在</param>
 /// <param name="TestIds">run と baseline が実行を求めるテスト識別子の列</param>
-/// <param name="AllFailures">最初の失敗で打ち切らない全失敗の記録を run が求めたか</param>
+/// <param name="Stop">run の打ち切り方の目印。run 以外の指示では意味を持たない</param>
 internal sealed record WorkerCall(
     int Pid,
     string Request,
     string Mode,
     int? MutantId,
     IReadOnlyList<string> TestIds,
-    bool AllFailures
+    string Stop
 )
 {
     /// <summary>worker を開く init の指示の種類名</summary>
@@ -41,8 +41,11 @@ internal sealed record WorkerCall(
     /// <summary>環境変数で活性化済みの隔離 process で受けた実行形の名前</summary>
     public const string IsolatedMode = "isolated";
 
-    /// <summary>全失敗の記録を求めた run の打ち切り方の目印</summary>
-    public const string AllFailuresMark = "all";
+    /// <summary>最初の失敗で打ち切らず全失敗の記録を run が求めたか</summary>
+    public bool AllFailures => Stop == "all";
+
+    /// <summary>後に全体の実行が控える部分として run が求められたか</summary>
+    public bool Partial => Stop == "partial";
 
     /// <summary>記録の一行からの復元</summary>
     /// <param name="line">pid・指示・実行形・変異連番・テスト識別子・打ち切り方を縦棒で区切った一行</param>
@@ -56,7 +59,7 @@ internal sealed record WorkerCall(
             fields[2],
             int.TryParse(fields[3], CultureInfo.InvariantCulture, out var mutantId) ? mutantId : null,
             fields[4].Split(',', StringSplitOptions.RemoveEmptyEntries),
-            fields[5] == AllFailuresMark
+            fields[5]
         );
     }
 }
