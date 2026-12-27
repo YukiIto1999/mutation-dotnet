@@ -40,34 +40,9 @@ internal sealed partial class ProbeSession
             );
         }
 
-        var baseDirectory = compile.Directory;
-        var embedded = parsed
-            .EmbeddedFiles.Select(file => file.Path)
-            .ToHashSet(StringComparer.Ordinal);
-        var documents = parsed
-            .SourceFiles.AsParallel()
-            .AsOrdered()
-            .Select(file => Read(file.Path, parsed, embedded.Contains(file.Path)))
-            .ToArray();
+        var documents = Documents(parsed);
         var config = GeneratorOptions.Read(parsed.AnalyzerConfigPaths);
-        var options = parsed
-            .CompilationOptions.WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
-            .WithXmlReferenceResolver(new XmlFileResolver(baseDirectory))
-            .WithSourceReferenceResolver(new SourceFileResolver([], baseDirectory, parsed.PathMap))
-            .WithStrongNameProvider(new DesktopStrongNameProvider(parsed.KeyFileSearchPaths));
-        var references = parsed.MetadataReferences.Select(reference =>
-            (MetadataReference)
-                MetadataReference.CreateFromFile(
-                    Path.GetFullPath(reference.Reference, baseDirectory),
-                    reference.Properties
-                )
-        );
-        var sources = CSharpCompilation.Create(
-            parsed.CompilationName,
-            documents.Select(document => document.Tree),
-            references,
-            options
-        );
+        var sources = Sources(parsed, compile.Directory, documents, config);
         var loaded = TargetAnalyzers.Load(
             parsed,
             config,
@@ -78,34 +53,17 @@ internal sealed partial class ProbeSession
             return (null, new ProbeResponse(loaded.Failure));
         }
 
-        var created = loaded.Generators.IsEmpty
-            ? null
-            : CSharpGeneratorDriver.Create(
-                loaded.Generators,
-                loaded.Options.AdditionalFiles,
-                parsed.ParseOptions,
-                config,
-                DriverOptions(parsed)
-            );
-        var (driver, original, failure) = Generate(created, sources);
+        var (driver, original, failure) = Generate(Driver(parsed, config, loaded), sources);
         if (failure is not null)
         {
             return (null, new ProbeResponse(failure));
         }
 
         var admission = new SourceAdmission(original, loaded);
-        switch (await admission.JudgeWholeAsync(original, cancellation).ConfigureAwait(false))
+        var verdict = await admission.JudgeWholeAsync(original, cancellation).ConfigureAwait(false);
+        if (Refusal(verdict) is { } refusal)
         {
-            case AdmissionVerdict.Undecided undecided:
-                return (null, new ProbeResponse(undecided.Reason));
-            case AdmissionVerdict.Rejected { Diagnostic: var rejection }:
-                var present = Project(rejection);
-                return (
-                    null,
-                    new ProbeResponse(
-                        $"検査器の元の compilation が error を出す: {present.Document}({present.Line},{present.Column}): error {present.Id}: {present.Message}"
-                    )
-                );
+            return (null, new ProbeResponse(refusal));
         }
 
         var (emitter, mismatch) = ProbeEmitter.Open(parsed, original, cancellation);
@@ -119,6 +77,82 @@ internal sealed partial class ProbeSession
             new ProbeSession(sources, driver, original, byPath, admission, emitter, mismatch),
             new ProbeResponse(null, version, loaded.Analyzers.Length, mismatch)
         );
+    }
+
+    /// <summary>csc と同じ符号化と checksum で並列に読んだ source の、引数の順の列</summary>
+    private static ProbeDocument[] Documents(CSharpCommandLineArguments parsed)
+    {
+        var embedded = parsed
+            .EmbeddedFiles.Select(file => file.Path)
+            .ToHashSet(StringComparer.Ordinal);
+        return parsed
+            .SourceFiles.AsParallel()
+            .AsOrdered()
+            .Select(file => Read(file.Path, parsed, embedded.Contains(file.Path)))
+            .ToArray();
+    }
+
+    /// <summary>csc と同じ参照と診断の設定と XML 文書と source の解決と厳密名での、generator を走らせる前の compilation</summary>
+    /// <param name="parsed">記録された csc の引数</param>
+    /// <param name="baseDirectory">csc を起動した directory</param>
+    /// <param name="documents">読み込んだ source</param>
+    /// <param name="config">analyzer config から読んだ設定。無ければ不在</param>
+    private static CSharpCompilation Sources(
+        CSharpCommandLineArguments parsed,
+        string baseDirectory,
+        ProbeDocument[] documents,
+        GeneratorOptions? config
+    )
+    {
+        var options = parsed
+            .CompilationOptions.WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
+            .WithXmlReferenceResolver(new XmlFileResolver(baseDirectory))
+            .WithSourceReferenceResolver(new SourceFileResolver([], baseDirectory, parsed.PathMap))
+            .WithStrongNameProvider(new DesktopStrongNameProvider(parsed.KeyFileSearchPaths));
+        var references = parsed.MetadataReferences.Select(reference =>
+            (MetadataReference)
+                MetadataReference.CreateFromFile(
+                    Path.GetFullPath(reference.Reference, baseDirectory),
+                    reference.Properties
+                )
+        );
+        return CSharpCompilation.Create(
+            parsed.CompilationName,
+            documents.Select(document => document.Tree),
+            references,
+            options
+        );
+    }
+
+    /// <summary>読み込んだ generator を csc と同じ設定で走らせる driver。generator が無ければ不在</summary>
+    private static CSharpGeneratorDriver? Driver(
+        CSharpCommandLineArguments parsed,
+        GeneratorOptions? config,
+        TargetAnalyzers loaded
+    ) =>
+        loaded.Generators.IsEmpty
+            ? null
+            : CSharpGeneratorDriver.Create(
+                loaded.Generators,
+                loaded.Options.AdditionalFiles,
+                parsed.ParseOptions,
+                config,
+                DriverOptions(parsed)
+            );
+
+    /// <summary>検査器が元の compilation を受け入れない理由。判定できないか、build を失敗させる error を出せば存在</summary>
+    private static string? Refusal(AdmissionVerdict verdict)
+    {
+        switch (verdict)
+        {
+            case AdmissionVerdict.Undecided undecided:
+                return undecided.Reason;
+            case AdmissionVerdict.Rejected { Diagnostic: var rejection }:
+                var present = Project(rejection);
+                return $"検査器の元の compilation が error を出す: {present.Document}({present.Line},{present.Column}): error {present.Id}: {present.Message}";
+            default:
+                return null;
+        }
     }
 
     /// <summary>csc と同じ generator の実行の設定</summary>

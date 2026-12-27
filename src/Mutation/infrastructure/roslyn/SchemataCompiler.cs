@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
 using TypeModeling.Domain;
 
@@ -36,7 +35,6 @@ public static class SchemataCompiler
     }
 
     /// <summary>採番済みの候補の織り込みと emit。error を帰した変異を無効化し、emit が成功するか帰せる変異が尽きるまで繰り返す形</summary>
-    /// <remarks>前の error に隠れた error は次の回に現れるので、回数の上限を置かない。無効化した変異は毎回増えるので必ず終わる</remarks>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
     /// <param name="collected">採番済みの候補</param>
@@ -59,27 +57,26 @@ public static class SchemataCompiler
             );
         }
 
+        return EmitWithRollback(target, outputDirectory, collected, mutateMs);
+    }
+
+    /// <summary>全ての変異を織り込んだ emit の、error を帰した変異を無効化しての繰り返し</summary>
+    /// <remarks>前の error に隠れた error は次の回に現れるので、回数の上限を置かない。無効化した変異は毎回増えるので必ず終わる</remarks>
+    private static Result<MutatedArtifact, PipelineFailure> EmitWithRollback(
+        LoadedTarget target,
+        string outputDirectory,
+        CollectedMutations collected,
+        double mutateMs
+    )
+    {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var address = Guid.NewGuid().ToString("N");
-        var switchTree = CSharpSyntaxTree.ParseText(
-            MutantSwitchSource.Render(
-                collected.Mutants.Count,
-                address,
-                target.AggregateCoverageOnly
-            ),
-            target.ParseOptions,
-            path: "MutantSwitch.g.cs"
-        );
+        var switchTree = SchemataWeaving.SwitchTree(target, collected.Mutants.Count, address);
         var disabled = new HashSet<int>();
         while (true)
         {
-            var mutatedTrees = RewriteAll(target, collected, disabled);
-            var compilation = CSharpCompilation.Create(
-                target.Arguments.CompilationName,
-                mutatedTrees.Append(switchTree),
-                target.OriginalCompilation.References,
-                target.OriginalCompilation.Options
-            );
+            var mutatedTrees = SchemataWeaving.RewriteAll(target, collected, disabled);
+            var compilation = SchemataWeaving.Compilation(target, mutatedTrees, switchTree);
             Result<string, IReadOnlyList<Diagnostic>> emitted;
             try
             {
@@ -100,16 +97,13 @@ public static class SchemataCompiler
             if (!emitted.IsFailed(out var emitFailure, out var outputPath))
             {
                 return Result.Succeeded(
-                    new MutatedArtifact(
-                        collected.Mutants,
-                        disabled.Select(id => new MutantId(id)).ToHashSet(),
+                    WovenArtifact(
+                        collected,
+                        disabled,
                         new MutatedAssembly(outputPath, address),
                         mutateMs,
                         stopwatch.Elapsed.TotalMilliseconds
                     )
-                    {
-                        SourceOnly = collected.SourceOnly,
-                    }
                 );
             }
 
@@ -130,6 +124,25 @@ public static class SchemataCompiler
             disabled.UnionWith(culprits);
         }
     }
+
+    /// <summary>emit に成功した変異 assembly の成果。rollback で無効化した変異を除外の印として持つ形</summary>
+    private static MutatedArtifact WovenArtifact(
+        CollectedMutations collected,
+        HashSet<int> disabled,
+        MutatedAssembly assembly,
+        double mutateMs,
+        double compileMs
+    ) =>
+        new(
+            collected.Mutants,
+            disabled.Select(id => new MutantId(id)).ToHashSet(),
+            assembly,
+            mutateMs,
+            compileMs
+        )
+        {
+            SourceOnly = collected.SourceOnly,
+        };
 
     /// <summary>書換後ソースを診断用に残した上でのコンパイル失敗</summary>
     private static Result<MutatedArtifact, PipelineFailure> Fallback(
@@ -159,34 +172,4 @@ public static class SchemataCompiler
             }
         );
     }
-
-    /// <summary>元のコンパイル順を保った計装済み構文木の列。static 初期化は、変異させない文書や生成コードのものも変異へ届くので、全ての文書で包む</summary>
-    /// <param name="target">生成ソースを含む元のコンパイル</param>
-    /// <param name="collected">手書きソースごとの計装対象</param>
-    /// <param name="disabled">rollback で除外する変異番号</param>
-    /// <returns>不変の構文木を共有するコンパイル入力</returns>
-    private static SyntaxTree[] RewriteAll(
-        LoadedTarget target,
-        CollectedMutations collected,
-        IReadOnlySet<int> disabled
-    ) =>
-        target
-            .OriginalCompilation.SyntaxTrees.AsParallel()
-            .AsOrdered()
-            .Select(tree =>
-            {
-                var root = tree.GetRoot();
-                var rewritten = collected.NumberedByTree.TryGetValue(tree, out var candidates)
-                    ? SchemataRewriter.Rewrite(root, candidates, disabled)
-                    : root;
-                if (!target.AggregateCoverageOnly)
-                    rewritten = StaticContextRewriter.Rewrite(
-                        rewritten,
-                        target.OriginalCompilation.GetSemanticModel(tree)
-                    );
-                return ReferenceEquals(root, rewritten)
-                    ? tree
-                    : tree.WithRootAndOptions(rewritten, tree.Options);
-            })
-            .ToArray();
 }

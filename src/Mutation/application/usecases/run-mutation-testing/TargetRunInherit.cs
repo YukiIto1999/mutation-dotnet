@@ -99,4 +99,41 @@ internal sealed partial class TargetRun
             InheritedMutantIds = ids,
         };
     }
+
+    /// <summary>次回の継承元として保存する内容。今回確定しなかった変異は継承した判定、それも無ければ未判定</summary>
+    /// <param name="judging">判定に要る入力一式</param>
+    /// <param name="state">判定を持つ対象結果</param>
+    /// <param name="inherited">前回の保存から継承した判定</param>
+    private static SnapshotSaveRequest Saved(
+        Judging judging,
+        TargetResult state,
+        IReadOnlyDictionary<MutantId, MutantVerdict> inherited
+    )
+    {
+        var verdicts = new Dictionary<MutantId, MutantVerdict>(state.Mutants.Count);
+        foreach (var id in state.Mutants.Select(mutant => mutant.Id))
+        {
+            var known = state.Verdicts.GetValueOrDefault(id);
+            verdicts.Add(
+                id,
+                known is null or MutantVerdict.Unjudged
+                    ? inherited.GetValueOrDefault(id)
+                        ?? known
+                        ?? new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+                    : known
+            );
+        }
+
+        return new SnapshotSaveRequest(
+            state.Mutants,
+            verdicts,
+            ReuseBasis(judging),
+            judging.Target.Identity,
+            judging.Layout.SnapshotPath
+        )
+        {
+            SourceReplayed = state.SourceMutantIds!,
+            AddedTests = [.. state.Tests.Skip(judging.Baseline.Tests.Count)],
+        };
+    }
 }

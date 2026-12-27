@@ -43,26 +43,12 @@ public sealed partial class MutationSource
         var changes = new ChangedLines?[targets.Count];
         for (var index = 0; index < targets.Count; index++)
         {
-            var target = targets[index];
-            if (selection.ChangedLinesOnly)
-            {
-                if (
-                    generateMutants
-                        .ResolveChanges(selection, target.ProjectPath)
-                        .IsFailed(out _, out var resolved) || resolved is null
-                )
-                {
-                    continue;
-                }
-
-                changes[index] = resolved;
-            }
-
-            reasons[index] = BuildScope.Exclusion(
-                target.ProjectPath,
-                compileItems[target.ProjectPath],
-                changes[index],
-                scope
+            reasons[index] = Exclusion(
+                targets[index],
+                selection,
+                compileItems,
+                scope,
+                out changes[index]
             );
         }
 
@@ -91,6 +77,44 @@ public sealed partial class MutationSource
         }
 
         return unbuilt;
+    }
+
+    /// <summary>対象一件を build しない理由。変更行の走行で差分を解決できなければ残す</summary>
+    /// <param name="target">対象とテストの project の指定</param>
+    /// <param name="selection">変異候補を選ぶ指定</param>
+    /// <param name="compileItems">project の path から評価した Compile item への対応</param>
+    /// <param name="scope">`--mutate` の範囲。指定しなければ不在</param>
+    /// <param name="changes">変更行の走行で解決した差分。それ以外の走行か解決できなければ不在</param>
+    /// <returns>変異を一件も作らないと決まるなら、その理由</returns>
+    private UnbuiltReason? Exclusion(
+        TargetProjects target,
+        MutationSelection selection,
+        Dictionary<string, IReadOnlyList<string>?> compileItems,
+        MutationScope? scope,
+        out ChangedLines? changes
+    )
+    {
+        changes = null;
+        if (selection.ChangedLinesOnly)
+        {
+            if (
+                generateMutants
+                    .ResolveChanges(selection, target.ProjectPath)
+                    .IsFailed(out _, out var resolved) || resolved is null
+            )
+            {
+                return null;
+            }
+
+            changes = resolved;
+        }
+
+        return BuildScope.Exclusion(
+            target.ProjectPath,
+            compileItems[target.ProjectPath],
+            changes,
+            scope
+        );
     }
 
     /// <summary>重なりを除いた project の評価の、project の path から Compile item への対応</summary>

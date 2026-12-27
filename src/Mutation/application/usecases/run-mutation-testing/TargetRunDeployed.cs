@@ -44,69 +44,20 @@ internal sealed partial class TargetRun
             target.Request.Configuration
         );
         var started = Stopwatch.GetTimestamp();
-        var discovered = await workerRuns
-            .DiscoverOriginalAsync(discovery, session.Cancellation)
+        var discovered = await DiscoverAsync(reference, session, target, launch, discovery)
             .ConfigureAwait(false);
-        if (session.Cancellation.IsCancellationRequested)
-            return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
-        if (Replaced(target, InputScope.Deployed) is { } replaced)
-            return Result.Failed<PipelineFailure>(replaced);
-        if (discovered.IsFailed(out var notDiscovered, out var roster))
+        if (discovered.IsFailed(out var undiscovered, out var found))
         {
-            return notDiscovered;
+            return undiscovered;
         }
 
+        var (roster, ids) = found;
         var uids = roster.Ids;
-        if (reference.ExpectedTestIds(launch, uids).IsFailed(out var notMapped, out var ids))
-        {
-            return Result.Failed<PipelineFailure>(
-                new PipelineFailure.NativeBaselineFailed(
-                    $"deployed-identity: {notMapped.Failure.Detail}"
-                )
-            );
-        }
-
-        var (output, diagnostics) = SourceFallback.Placement(
-            session,
-            $"source/{Guid.NewGuid():N}",
-            "original"
-        );
-        var run = await reference
-            .RunDeployedAsync(
-                launch,
-                session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
-                diagnostics ?? output,
-                diagnostics is null ? null : output,
-                new RunLimits(SourceFallback.Timeout(session)),
-                session.Cancellation
-            )
-            .ConfigureAwait(false);
+        var run = await RunOriginalAsync(reference, session, launch, uids).ConfigureAwait(false);
         var baselineMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        if (
-            session.Cancellation.IsCancellationRequested
-            || run.Completion is NativeTestCompletion.Cancelled
-        )
+        if (Unusable(session, target, run, ids) is { } unusable)
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
-        }
-
-        if (Replaced(target, InputScope.Deployed) is { } redeployed)
-        {
-            return Result.Failed<PipelineFailure>(redeployed);
-        }
-
-        if (
-            ReferenceJudgement.BaselineProblem(run, ids.Keys.ToHashSet(StringComparer.Ordinal)) is
-            { } problem
-        )
-        {
-            return Result.Failed<PipelineFailure>(
-                new PipelineFailure.NativeBaselineFailed(
-                    $"{problem.Reason}: {problem.Detail} (command: {string.Join(' ', run.Command)}, 終了コード: {run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "なし"})".ReplaceLineEndings(
-                        " "
-                    )
-                )
-            );
+            return Result.Failed<PipelineFailure>(unusable);
         }
 
         var original = NativeRoster(run, uids, ids);
@@ -126,6 +77,122 @@ internal sealed partial class TargetRun
                 .ConfigureAwait(false)
         );
     }
+
+    /// <summary>worker による元の UID の発見と、native 実行の結果が記録する識別子への対応</summary>
+    /// <param name="reference">基準経路</param>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="launch">配備済みのテスト実行体の起動の特定</param>
+    /// <param name="discovery">元の成果物で発見だけを行う起動情報</param>
+    /// <returns>発見した名簿と、記録される識別子から発見順の位置への対応か、取り消し、入力の置き換え、発見や対応の失敗</returns>
+    private async Task<
+        Result<(DiscoveredRoster Roster, Dictionary<string, int> Ids), PipelineFailure>
+    > DiscoverAsync(
+        ReplayReference reference,
+        PipelineSession session,
+        PreparedTarget target,
+        NativeTestLaunch launch,
+        WorkerLaunchPlan discovery
+    )
+    {
+        var discovered = await workerRuns
+            .DiscoverOriginalAsync(discovery, session.Cancellation)
+            .ConfigureAwait(false);
+        if (session.Cancellation.IsCancellationRequested)
+            return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
+        if (Replaced(target, InputScope.Deployed) is { } replaced)
+            return Result.Failed<PipelineFailure>(replaced);
+        if (discovered.IsFailed(out var notDiscovered, out var roster))
+        {
+            return notDiscovered;
+        }
+
+        if (reference.ExpectedTestIds(launch, roster.Ids).IsFailed(out var notMapped, out var ids))
+        {
+            return Result.Failed<PipelineFailure>(
+                new PipelineFailure.NativeBaselineFailed(
+                    $"deployed-identity: {notMapped.Failure.Detail}"
+                )
+            );
+        }
+
+        return Result.Succeeded((roster, ids));
+    }
+
+    /// <summary>配備済みのテスト実行体の、元の名簿を決める新規 process での実行。trait で除いたテストがあれば発見した名簿に絞る</summary>
+    /// <param name="reference">基準経路</param>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="launch">配備済みのテスト実行体の起動の特定</param>
+    /// <param name="uids">発見順の UID</param>
+    /// <returns>実行の観測</returns>
+    private static Task<NativeTestRun> RunOriginalAsync(
+        ReplayReference reference,
+        PipelineSession session,
+        NativeTestLaunch launch,
+        IReadOnlyList<string> uids
+    )
+    {
+        var (output, diagnostics) = SourceFallback.Placement(
+            session,
+            $"source/{Guid.NewGuid():N}",
+            "original"
+        );
+        return reference.RunDeployedAsync(
+            launch,
+            session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
+            diagnostics ?? output,
+            diagnostics is null ? null : output,
+            new RunLimits(SourceFallback.Timeout(session)),
+            session.Cancellation
+        );
+    }
+
+    /// <summary>元の native 実行を判定の基準にできない理由。取り消し、入力の置き換え、全件成功の不成立の順に見て、基準にできれば不在</summary>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="run">元の native 実行</param>
+    /// <param name="ids">記録される識別子から発見順の位置への対応</param>
+    /// <returns>対象の失敗か不在</returns>
+    private static PipelineFailure? Unusable(
+        PipelineSession session,
+        PreparedTarget target,
+        NativeTestRun run,
+        Dictionary<string, int> ids
+    )
+    {
+        if (
+            session.Cancellation.IsCancellationRequested
+            || run.Completion is NativeTestCompletion.Cancelled
+        )
+        {
+            return new PipelineFailure.Interrupted();
+        }
+
+        if (Replaced(target, InputScope.Deployed) is { } redeployed)
+        {
+            return redeployed;
+        }
+
+        return
+            ReferenceJudgement.BaselineProblem(run, ids.Keys.ToHashSet(StringComparer.Ordinal))
+                is { } problem
+            ? NativeBaselineFailure(run, problem)
+            : null;
+    }
+
+    /// <summary>元の native 実行を判定の基準に使えない失敗。理由に実行の command と終了コードを添えて一行にする</summary>
+    /// <param name="run">元の native 実行</param>
+    /// <param name="problem">基準に使えない理由</param>
+    /// <returns>対象の失敗</returns>
+    private static PipelineFailure.NativeBaselineFailed NativeBaselineFailure(
+        NativeTestRun run,
+        ReferenceVerdict.Unjudged problem
+    ) =>
+        new(
+            $"{problem.Reason}: {problem.Detail} (command: {string.Join(' ', run.Command)}, 終了コード: {run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "なし"})".ReplaceLineEndings(
+                " "
+            )
+        );
 
     /// <summary>全件成功した native 実行を、発見した元の UID 順に復元した名簿</summary>
     /// <param name="run">重複のない全件成功の記録を持つ実行。テストごとの所要時間は記録に無いので、実行全体の所要時間だけを引き継ぐ</param>

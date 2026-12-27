@@ -11,7 +11,50 @@ public sealed class InitializerMutator : IMutationOperator
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model)
     {
-        Func<ExpressionSyntax, ExpressionSyntax>? apply = node switch
+        var apply = Emptying(node, model);
+        if (apply is null)
+        {
+            yield break;
+        }
+
+        var expression = (ExpressionSyntax)node;
+        var replacement = apply(expression);
+        var removed = RemovedInitializer(expression);
+        if (removed is not null && !InPlaceBinding.IsValid(model, expression, replacement))
+        {
+            yield break;
+        }
+
+        var sourceOnly = SourceOnlyReason(model, expression, removed, replacement);
+        if (
+            sourceOnly == "collection-expression-context"
+            && !InPlaceBinding.IsValid(model, expression, replacement)
+        )
+        {
+            yield break;
+        }
+
+        yield return new MutationCandidate.ExpressionSwap(
+            expression,
+            apply,
+            nameof(InitializerMutator),
+            replacement.NormalizeWhitespace().ToString(),
+            MutationContexts.IsStaticContext(expression)
+        )
+        {
+            SourceOnlyReason = sourceOnly,
+        };
+    }
+
+    /// <summary>構文の種類ごとに要素や初期化子を空にする置換。空にできる要素がない構文では不在</summary>
+    /// <param name="node">候補を探す構文</param>
+    /// <param name="model">配列宣言の型を確かめる意味解析</param>
+    /// <returns>schemata 適用時の構文へ同じ除去を施す関数</returns>
+    private static Func<ExpressionSyntax, ExpressionSyntax>? Emptying(
+        SyntaxNode node,
+        SemanticModel model
+    ) =>
+        node switch
         {
             ArrayCreationExpressionSyntax
             {
@@ -38,14 +81,12 @@ public sealed class InitializerMutator : IMutationOperator
                 SyntaxFactory.CollectionExpression(),
             _ => null,
         };
-        if (apply is null)
-        {
-            yield break;
-        }
 
-        var expression = (ExpressionSyntax)node;
-        var replacement = apply(expression);
-        var removed = expression switch
+    /// <summary>除去で消える初期化子。除去後の束縛を元の位置で確かめる必要がある構文に限る</summary>
+    /// <param name="expression">候補の式</param>
+    /// <returns>配列の初期化子かオブジェクト初期化子。それ以外は不在</returns>
+    private static InitializerExpressionSyntax? RemovedInitializer(ExpressionSyntax expression) =>
+        expression switch
         {
             InitializerExpressionSyntax declaration => declaration,
             ArrayCreationExpressionSyntax array => array.Initializer,
@@ -55,12 +96,20 @@ public sealed class InitializerMutator : IMutationOperator
             } => initializer,
             _ => null,
         };
-        if (removed is not null && !InPlaceBinding.IsValid(model, expression, replacement))
-        {
-            yield break;
-        }
 
-        var sourceOnly = expression switch
+    /// <summary>schemata に織り込めず source 上でだけ検査する理由。織り込めれば不在</summary>
+    /// <param name="model">元の構文木の意味解析</param>
+    /// <param name="expression">候補の式</param>
+    /// <param name="removed">除去で消える初期化子</param>
+    /// <param name="replacement">要素や初期化子を除いた式</param>
+    /// <returns>source 上でだけ検査する理由の識別子</returns>
+    private static string? SourceOnlyReason(
+        SemanticModel model,
+        ExpressionSyntax expression,
+        InitializerExpressionSyntax? removed,
+        ExpressionSyntax replacement
+    ) =>
+        expression switch
         {
             InitializerExpressionSyntax => "array-declaration-initializer",
             BaseObjectCreationExpressionSyntax creation
@@ -71,25 +120,6 @@ public sealed class InitializerMutator : IMutationOperator
                 "collection-expression-context",
             _ => null,
         };
-        if (
-            sourceOnly == "collection-expression-context"
-            && !InPlaceBinding.IsValid(model, expression, replacement)
-        )
-        {
-            yield break;
-        }
-
-        yield return new MutationCandidate.ExpressionSwap(
-            expression,
-            apply,
-            nameof(InitializerMutator),
-            replacement.NormalizeWhitespace().ToString(),
-            MutationContexts.IsStaticContext(expression)
-        )
-        {
-            SourceOnlyReason = sourceOnly,
-        };
-    }
 
     /// <summary>宣言で型が決まる一次元配列の空でない初期化子の識別</summary>
     private static bool IsDeclaredVector(

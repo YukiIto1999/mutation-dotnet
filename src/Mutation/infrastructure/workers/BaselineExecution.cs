@@ -70,74 +70,6 @@ public static partial class BaselineExecution
             );
     }
 
-    /// <summary>review の実行選択に使うテストごとの被覆の分担観測</summary>
-    /// <param name="launch">基準実行の起動情報</param>
-    /// <param name="firstClient">名簿を発見した worker</param>
-    /// <param name="allIds">観測する名簿</param>
-    /// <param name="concurrency">使える worker 数</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>発見順に戻したテスト観測と被覆</returns>
-    private static async Task<Result<Collected, PipelineFailure>> ObserveShardsAsync(
-        WorkerLaunchPlan launch,
-        WorkerClient firstClient,
-        IReadOnlyList<string> allIds,
-        int concurrency,
-        CancellationToken cancellation
-    )
-    {
-        var lanes = Math.Clamp(concurrency, 1, Math.Max(1, allIds.Count / 8));
-        var shards = Shard(allIds, lanes);
-        var collections = await Task.WhenAll(
-                shards.Select(
-                    (shard, index) =>
-                        CollectAsync(
-                            launch,
-                            index == 0 ? firstClient : null,
-                            new WorkerRequest.Baseline(shard, AttributeCoverage: true)
-                            {
-                                Shard = true,
-                            },
-                            cancellation
-                        )
-                )
-            )
-            .ConfigureAwait(false);
-        var responses = new List<WorkerResponse.Baselined>(collections.Length);
-        long? peakBytes = null;
-        foreach (var collection in collections)
-        {
-            if (collection.IsFailed(out var failure, out var collected))
-            {
-                return failure;
-            }
-
-            responses.Add(collected.Response);
-            peakBytes = MemoryJudgement.Peak(peakBytes, collected.PeakBytes);
-        }
-
-        var observed = new WorkerTestResult[allIds.Count];
-        for (var lane = 0; lane < responses.Count; lane++)
-        {
-            var tests = responses[lane].Tests;
-            var shard = shards[lane];
-            var byId = tests.ToDictionary(test => test.Id, StringComparer.Ordinal);
-            for (var i = 0; i < shard.Count; i++)
-            {
-                observed[lane + i * lanes] = byId[shard[i]];
-            }
-        }
-
-        return Result.Succeeded(
-            new Collected(
-                new WorkerResponse.Baselined(
-                    observed,
-                    responses.SelectMany(r => r.Ambient).ToArray()
-                ),
-                peakBytes
-            )
-        );
-    }
-
     /// <summary>一 shard の被覆収集。既存 worker がなければ起動して閉じる</summary>
     /// <param name="launch">基準実行の起動情報</param>
     /// <param name="existing">起動済みの worker。必要なら新規に起動するため不在</param>
@@ -169,32 +101,9 @@ public static partial class BaselineExecution
             var baseline = await client
                 .SendAsync(request, TimeSpan.FromHours(2), cancellation)
                 .ConfigureAwait(false);
-            if (baseline.Response is not WorkerResponse.Baselined baselined)
+            if (Accepted(request, baseline).IsFailed(out var rejection, out var baselined))
             {
-                return Failure(
-                    baseline.EvidenceFailure
-                        ?? (
-                            baseline.Response is WorkerResponse.Failed(var error)
-                                ? error
-                                : "baseline に応答がない"
-                        )
-                );
-            }
-
-            if (request.AttributeCoverage == baselined.BatchMs is not null)
-            {
-                return Failure(
-                    request.AttributeCoverage
-                        ? "baseline response did not provide the requested per-test coverage attribution"
-                        : "baseline response did not provide the requested batch control"
-                );
-            }
-
-            if (!MatchesRoster(request, baselined.Tests))
-            {
-                return Failure(
-                    "baseline results did not account for each requested test identity exactly once"
-                );
+                return rejection;
             }
 
             var peakBytes = client.MeasurePeak();
@@ -216,6 +125,43 @@ public static partial class BaselineExecution
                 client.Dispose();
             }
         }
+    }
+
+    /// <summary>要求した形の被覆か一括の所要時間を持ち、要求した各テストを一件ずつ含む基準応答</summary>
+    /// <param name="request">要求した列と被覆の帰属方法</param>
+    /// <param name="baseline">worker の応答</param>
+    /// <returns>受け入れた応答。応答が無いか形が要求と違えば理由</returns>
+    private static Result<WorkerResponse.Baselined, PipelineFailure> Accepted(
+        WorkerRequest.Baseline request,
+        WorkerExchange baseline
+    )
+    {
+        if (baseline.Response is not WorkerResponse.Baselined baselined)
+        {
+            return Failure(
+                baseline.EvidenceFailure
+                    ?? (
+                        baseline.Response is WorkerResponse.Failed(var error)
+                            ? error
+                            : "baseline に応答がない"
+                    )
+            );
+        }
+
+        if (request.AttributeCoverage == baselined.BatchMs is not null)
+        {
+            return Failure(
+                request.AttributeCoverage
+                    ? "baseline response did not provide the requested per-test coverage attribution"
+                    : "baseline response did not provide the requested batch control"
+            );
+        }
+
+        return MatchesRoster(request, baselined.Tests)
+            ? Result.Succeeded(baselined)
+            : Failure(
+                "baseline results did not account for each requested test identity exactly once"
+            );
     }
 
     /// <summary>基準応答が要求した各テストを一件ずつ含むことの照合</summary>
@@ -241,13 +187,6 @@ public static partial class BaselineExecution
     /// <summary>worker 失敗の case の構築</summary>
     private static Failed<PipelineFailure> Failure(string reason) =>
         Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason));
-
-    /// <summary>テストの一意識別子の lane 数への輪番分割</summary>
-    private static IReadOnlyList<string>[] Shard(IReadOnlyList<string> ids, int lanes) =>
-        ids.Select((id, index) => (id, index))
-            .GroupBy(pair => pair.index % lanes)
-            .Select(group => (IReadOnlyList<string>)group.Select(pair => pair.id).ToArray())
-            .ToArray();
 
     /// <summary>worker 一つ、または分担した複数の worker での基準観測</summary>
     /// <param name="Response">要求した全テストの結果と被覆</param>

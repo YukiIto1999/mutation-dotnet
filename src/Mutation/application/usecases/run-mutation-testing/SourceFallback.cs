@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using Mutation.Domain;
 
 namespace Mutation.Application;
@@ -54,16 +53,7 @@ internal static partial class SourceFallback
         {
             var probed = await ProbeAsync(engine, session, target, candidates, emit, record)
                 .ConfigureAwait(false);
-            var compiled = candidates
-                .Select(mutant =>
-                    (
-                        Mutant: mutant,
-                        Branch: probed.GetValueOrDefault(mutant.Id) as ProbeOutcome.Emitted
-                    )
-                )
-                .Where(pair => pair.Branch is not null)
-                .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
-                .ToArray();
+            var compiled = Emitted(candidates, probed);
             IReadOnlyDictionary<
                 MutantId,
                 (MutantVerdict Verdict, string Report, DetectionRow? Row)
@@ -106,6 +96,25 @@ internal static partial class SourceFallback
         }
     }
 
+    /// <summary>検査器が変異で変わる全ての assembly を書けた、差し替えで判定できる候補</summary>
+    /// <param name="candidates">この回で判定する候補</param>
+    /// <param name="probed">検査器の結果</param>
+    /// <returns>候補の順の、変異と検査器が書いた assembly</returns>
+    private static (Mutant Mutant, IReadOnlyList<CompiledAssembly> Outputs)[] Emitted(
+        Mutant[] candidates,
+        IReadOnlyDictionary<MutantId, ProbeOutcome> probed
+    ) =>
+        candidates
+            .Select(mutant =>
+                (
+                    Mutant: mutant,
+                    Branch: probed.GetValueOrDefault(mutant.Id) as ProbeOutcome.Emitted
+                )
+            )
+            .Where(pair => pair.Branch is not null)
+            .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
+            .ToArray();
+
     /// <summary>単体検査の一つの段の、終えた件数の進行の間引いた通知</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="total">この段で扱う候補の件数</param>
@@ -138,69 +147,6 @@ internal static partial class SourceFallback
         Path.GetRelativePath(session.Layout.ReportsDirectory, path)
             .Replace(Path.DirectorySeparatorChar, '/');
 
-    /// <summary>対象外でない鍵付きの候補が共有する元の build の遅延の持ち主。該当する候補が無ければ元の build を開かない</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
-    /// <param name="session">実行で共有する文脈</param>
-    /// <param name="target">準備済みの対象</param>
-    /// <param name="candidates">単体の source で判定する候補</param>
-    /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
-    /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>候補群か、基準経路なしで不在</returns>
-    private static SourceCohort? Share(
-        ReplayReference? engine,
-        PipelineSession session,
-        PreparedTarget target,
-        IEnumerable<Mutant> candidates,
-        string batch,
-        IReadOnlyList<TestCaseInfo> observed
-    )
-    {
-        if (engine is null)
-        {
-            return null;
-        }
-
-        var members = new List<CohortMember>();
-        var positions = new Dictionary<MutantId, int>();
-        foreach (var mutant in candidates)
-        {
-            if (Excluded(session, mutant) || mutant.ReferenceKey is not { } key)
-            {
-                continue;
-            }
-            positions.Add(mutant.Id, members.Count);
-            var (report, intermediates) = Placement(
-                session,
-                batch,
-                mutant.Id.Value.ToString(CultureInfo.InvariantCulture)
-            );
-            members.Add(
-                new CohortMember(key, mutant.FilePath, mutant.OperatorName, report, intermediates)
-            );
-        }
-
-        var (output, diagnostics) = Placement(session, batch, "baseline");
-        var request = new ReferenceRequest(
-            target.Request,
-            [],
-            null,
-            output,
-            null,
-            [],
-            Timeout(session),
-            false
-        )
-        {
-            DiagnosticOutput = diagnostics,
-            ObservedTests = observed,
-            ReferencedProjects = target.ReferencedProjects,
-            OutputRoot = session.Request.OutputDirectory,
-            OmittedIgnored = session.Request.Execution.OmittedIgnored,
-            RosterSelection = RosterSelection(session, observed),
-        };
-        return new SourceCohort(engine, request, members, positions);
-    }
-
     /// <summary>単体検査一件、共有の元の build、配備済みの元のテストの対照の、報告の出力先と報告が参照しない中間物の置き場</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
@@ -219,136 +165,12 @@ internal static partial class SourceFallback
         );
     }
 
-    /// <summary>trait で除いたテストがあるときに、単体の実行を元の名簿に絞る識別子。除外が無ければ不在で全件を走らせる</summary>
-    private static string[]? RosterSelection(
-        PipelineSession session,
-        IReadOnlyList<TestCaseInfo> observed
-    ) =>
-        session.Request.Execution.ExcludedTestTraits.IsEmpty
-            ? null
-            : [.. observed.Select(test => test.Id).OfType<string>()];
-
     /// <summary>static 初期化文脈の除外を指定した走行で、判定から外す変異か</summary>
     internal static bool Excluded(PipelineSession session, Mutant mutant) =>
         session.Request.Execution.ExcludeStatic && mutant.InStaticContext;
 
-    /// <summary>単体の source から変異の build を作り、共有した元の build と比べた判定</summary>
-    /// <param name="shared">元の build を共有する候補群。基準経路が無いか、再現できる候補が無ければ不在</param>
-    /// <param name="session">実行で共有する文脈</param>
-    /// <param name="mutant">判定する変異</param>
-    /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>判定と、build とテストまで進んだ場合の観測</returns>
-    private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
-        SourceCohort? shared,
-        PipelineSession session,
-        Mutant mutant,
-        IReadOnlyList<TestCaseInfo> observed
-    )
-    {
-        if (session.Cancellation.IsCancellationRequested)
-        {
-            return (new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()), null);
-        }
-        if (Excluded(session, mutant))
-        {
-            return (new MutantVerdict.Ignored(), null);
-        }
-        if (shared is null || !shared.TryGetPosition(mutant.Id, out var index))
-        {
-            return (Unknown("単体の source でこの変異を再現できない"), null);
-        }
-
-        var result = await shared.JudgeAsync(index, session.Cancellation).ConfigureAwait(false);
-        if (session.Cancellation.IsCancellationRequested)
-        {
-            return (new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), null);
-        }
-
-        return result.IsFailed(out var failed, out var judged)
-            ? (Unknown($"{failed.Failure.Stage}: {failed.Failure.Detail}"), null)
-            : (Convert(judged.Verdict, observed, judged.RosterPositions), judged);
-    }
-
     /// <summary>TRX 識別子の報告用名前空間。配備済みのテストの元の名簿と、元の名簿に対応しない単体結果が使う</summary>
     internal static string ReportId(string id) => $"reference/trx/{id}";
-
-    /// <summary>単体結果の、根拠を保った互換判定への写像。変異で増えたテストは元の名簿に無いので、TRX の識別子のまま記す</summary>
-    private static MutantVerdict Convert(
-        ReferenceVerdict verdict,
-        IReadOnlyList<TestCaseInfo> observed,
-        IReadOnlyDictionary<string, int>? positions
-    ) =>
-        verdict switch
-        {
-            ReferenceVerdict.Killed killed
-                when positions is not null
-                    && positions.TryGetValue(killed.By[0].TestId, out var position) =>
-                new MutantVerdict.Killed(observed[position].Id!),
-            ReferenceVerdict.Killed killed => new MutantVerdict.Killed(
-                ReportId(killed.By[0].TestId)
-            )
-            {
-                KillerName = killed.By[0].Name,
-            },
-            ReferenceVerdict.Survived => new MutantVerdict.Survived(),
-            ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(
-                rejected.Detail
-            ),
-            ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
-        };
-
-    /// <summary>元で実行された名簿に、変異下で観測した全失敗と未完了を対応させる</summary>
-    private static DetectionRow Evidence(
-        ReferenceResult observation,
-        List<TestCaseInfo> tests,
-        Dictionary<string, TestIndex> roster,
-        IReadOnlyDictionary<string, int>? positions
-    )
-    {
-        var planned = new List<TestIndex>();
-        var failed = new List<TestIndex>();
-        var missing = new List<TestIndex>();
-        var after = observation.Mutated?.Results.ToDictionary(
-            test => test.TestId,
-            StringComparer.Ordinal
-        );
-        foreach (
-            var original in observation.Baseline.Results.Where(test =>
-                test.Outcome == NativeTestOutcome.Passed
-            )
-        )
-        {
-            TestIndex index;
-            if (positions is not null)
-            {
-                index = tests[positions[original.TestId]].Index;
-            }
-            else if (!roster.TryGetValue(original.TestId, out index))
-            {
-                index = new TestIndex(tests.Count);
-                roster.Add(original.TestId, index);
-                tests.Add(
-                    new TestCaseInfo(index, original.Name, 0, ReportId(original.TestId))
-                    {
-                        NativeId = original.TestId,
-                    }
-                );
-            }
-            planned.Add(index);
-            switch (after?.GetValueOrDefault(original.TestId)?.Outcome)
-            {
-                case NativeTestOutcome.Failed:
-                    failed.Add(index);
-                    break;
-                case NativeTestOutcome.Passed:
-                    break;
-                default:
-                    missing.Add(index);
-                    break;
-            }
-        }
-        return new DetectionRow(planned, failed, missing);
-    }
 
     /// <summary>基準経路で確認できなかった結果。score の分母から外し、完了とはしない</summary>
     private static MutantVerdict.Unjudged Unknown(string reason) =>

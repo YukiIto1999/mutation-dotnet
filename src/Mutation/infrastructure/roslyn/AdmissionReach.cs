@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Diagnostics.Telemetry;
 
 namespace Mutation.Infrastructure.Roslyn;
 
@@ -63,17 +64,10 @@ internal sealed record AdmissionReach(
             .OfType<DiagnosticSuppressor>()
             .Cast<DiagnosticAnalyzer>()
             .ToImmutableArray();
-        var crashFails = severity.CanFail(
-            "AD0001",
-            DiagnosticSeverity.Warning,
-            enabledByDefault: true
-        );
         var compilerWide = CompilationLevelWarnings.Any(id =>
             severity.CanFail(id, DiagnosticSeverity.Warning, enabledByDefault: true)
         );
-        var reporting = analyzers
-            .Where(a => a is not DiagnosticSuppressor && (crashFails || severity.CanFailAny(a)))
-            .ToImmutableArray();
+        var reporting = Reporting(analyzers, severity);
         if (reporting.IsEmpty || options is null)
         {
             return new AdmissionReach([], [], [], [], suppressors, suppressors, compilerWide);
@@ -89,13 +83,7 @@ internal sealed record AdmissionReach(
             var actions = await telemetry
                 .GetAnalyzerTelemetryInfoAsync(analyzer, cancellation)
                 .ConfigureAwait(false);
-            if (
-                (
-                    actions.CompilationEndActionsCount > 0
-                    || actions.SymbolEndActionsCount > 0
-                    || actions.CompilationActionsCount > 0
-                ) && severity.CanFailAny(analyzer)
-            )
+            if (IsCompilationWide(actions) && severity.CanFailAny(analyzer))
             {
                 whole.Add(analyzer);
             }
@@ -127,6 +115,28 @@ internal sealed record AdmissionReach(
             compilerWide
         );
     }
+
+    /// <summary>Error になり得る診断を報告する analyzer。AD0001 が Error になり得る設定では抑止器以外の全て</summary>
+    private static ImmutableArray<DiagnosticAnalyzer> Reporting(
+        ImmutableArray<DiagnosticAnalyzer> analyzers,
+        EffectiveSeverity severity
+    )
+    {
+        var crashFails = severity.CanFail(
+            "AD0001",
+            DiagnosticSeverity.Warning,
+            enabledByDefault: true
+        );
+        return analyzers
+            .Where(a => a is not DiagnosticSuppressor && (crashFails || severity.CanFailAny(a)))
+            .ToImmutableArray();
+    }
+
+    /// <summary>compilation 全体を見終えてから報告し得る動作を持つか。compilation 全体の検査が要る印</summary>
+    private static bool IsCompilationWide(AnalyzerTelemetryInfo actions) =>
+        actions.CompilationEndActionsCount > 0
+        || actions.SymbolEndActionsCount > 0
+        || actions.CompilationActionsCount > 0;
 
     /// <summary>検査する analyzer があるときだけ抑止器を加えた組</summary>
     private static ImmutableArray<DiagnosticAnalyzer> With(

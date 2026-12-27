@@ -83,19 +83,11 @@ public sealed partial class ReplayReference(
             return failed;
         }
 
-        IReadOnlySet<string> documents;
-        if (request.SelectedDocument is { } document)
+        if (SelectedDocuments(request, layout).IsFailed(out var uncopied, out var documents))
         {
-            if (CopiedDocument(layout, document).IsFailed(out var uncopied, out var path))
-            {
-                return uncopied;
-            }
-            documents = new HashSet<string>(StringComparer.Ordinal) { path };
+            return uncopied;
         }
-        else
-        {
-            documents = layout.WorkspaceFiles;
-        }
+
         var candidates = mutants.Enumerate(baseline.Sut, documents, request.Operators);
         if (request.MutantKey is not { } key)
         {
@@ -138,29 +130,9 @@ public sealed partial class ReplayReference(
     )
     {
         var request = judgement.Request;
-        IReadOnlySet<string>? expected = null;
-        if (request.TestUids.Count > 0)
+        if (ExpectedIds(judgement).IsFailed(out var unselected, out var expected))
         {
-            if (!judgement.Launch.SelectsByUid)
-            {
-                return Result.Failed(
-                    new ReferenceFailure(
-                        "select",
-                        $"{judgement.Launch.Runner} はテスト識別子による選択を受け付けない"
-                    )
-                );
-            }
-
-            if (
-                tests
-                    .ExpectedTestIds(judgement.Launch, request.TestUids)
-                    .IsFailed(out var unmapped, out var ids)
-            )
-            {
-                return unmapped;
-            }
-
-            expected = ids.Keys.ToHashSet(StringComparer.Ordinal);
+            return unselected;
         }
 
         progress("元の build のテストを新規 process で実行");
@@ -197,144 +169,37 @@ public sealed partial class ReplayReference(
         );
     }
 
-    /// <summary>原本を写し直した作業領域への変異の適用、build、テストの実行と判定</summary>
-    /// <remarks>
-    /// 識別子で絞った実行では、変異で消えたテストは黙って実行から外れ、増えたテストは実行されない。
-    /// どちらも結果に現れないので、変異の実行が元と同じ識別子の組を記録したときだけ判定する
-    /// </remarks>
-    private async Task<ReferenceResult> MutateAsync(
-        ReferenceTrial judgement,
-        NativeTestRun baseline,
-        IReadOnlySet<string>? expected,
-        Action<string> progress,
-        bool incremental,
-        CancellationToken cancellation
-    )
-    {
-        progress("変異を当てた source の build");
-        var built = incremental
-            ? await BuildInPlaceAsync(judgement, cancellation).ConfigureAwait(false)
-            : Launched(
-                await MaterializeAndBuildAsync(
-                        judgement.Layout,
-                        judgement.Mutant,
-                        judgement.Projects,
-                        BuildEvidence(judgement.Request, "mutant"),
-                        judgement.Control,
-                        judgement.Request.Timeout,
-                        cancellation
-                    )
-                    .ConfigureAwait(false)
-            );
-        if (built.IsFailed(out var failed, out var launch))
-        {
-            ReferenceVerdict verdict =
-                failed.Failure.Stage == IReferenceBuilds.BuildStage
-                    ? new ReferenceVerdict.CompileError(failed.Failure.Detail)
-                    : new ReferenceVerdict.Unjudged(
-                        $"mutant-{failed.Failure.Stage}",
-                        failed.Failure.Detail
-                    );
-            return judgement.Recorded(baseline, null, failed.Failure, verdict);
-        }
-
-        if (launch != judgement.Launch)
-        {
-            return judgement.Recorded(
-                baseline,
-                null,
-                null,
-                new ReferenceVerdict.Unjudged(
-                    "launch-changed",
-                    "変異の build のテストの起動の特定が元の build と異なる"
-                )
-            );
-        }
-
-        progress("変異の build のテストを新規 process で実行");
-        var memoryLimitBytes = MemoryJudgement.Limit(baseline.PeakBytes);
-        var run = incremental
-            ? await RunSettledAsync(
-                    judgement.Request,
-                    judgement.Layout,
-                    launch,
-                    "mutant",
-                    memoryLimitBytes,
-                    cancellation
-                )
-                .ConfigureAwait(false)
-            : await RunTestsAsync(
-                    judgement.Request,
-                    launch,
-                    "mutant",
-                    memoryLimitBytes,
-                    cancellation
-                )
-                .ConfigureAwait(false);
-        var selected =
-            expected
-            ?? (
-                judgement.Request.RosterSelection is null
-                    ? null
-                    : baseline.Results.Select(test => test.TestId).ToHashSet(StringComparer.Ordinal)
-            );
-        return judgement.Recorded(
-            baseline,
-            run,
-            null,
-            ReferenceJudgement.Judge(baseline, run, selected)
-        );
-    }
-
-    /// <summary>元の build を済ませた作業領域の文書に編集を当てた増分 build と、文書の書き戻し</summary>
-    /// <remarks>
-    /// 写し直さずに同じ作業領域で build し、終わったら原本の内容を書き戻す。書き戻しは更新時刻を進めるので、次の変異の増分 build は戻した文書も compile し直す。
-    /// 書き戻せなければ作業領域を原本から写し直し、次の変異が前の編集を引き継がないようにする
-    /// </remarks>
+    /// <summary>指定したテストの識別子に対して、変異の実行が記録すべき結果の識別子。指定が無ければ不在で全件</summary>
     /// <param name="judgement">一件の変異の判定の文脈</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>元の build のテストの起動か、段階の名前付きの失敗</returns>
-    private async Task<Result<NativeTestLaunch, ReferenceFailure>> BuildInPlaceAsync(
-        ReferenceTrial judgement,
-        CancellationToken cancellation
-    )
+    /// <returns>結果の識別子の集合か不在、または識別子で選べない起動の選択の失敗</returns>
+    private Result<IReadOnlySet<string>?, ReferenceFailure> ExpectedIds(ReferenceTrial judgement)
     {
-        if (workspaces.Apply(judgement.Layout, judgement.Mutant).IsFailed(out var unapplied, out _))
+        var request = judgement.Request;
+        if (request.TestUids.Count == 0)
         {
-            return Result.Failed(unapplied.Failure);
+            return Result.Succeeded<IReadOnlySet<string>?>(null);
         }
 
-        var failure = await builds
-            .RebuildAsync(
-                judgement.Projects,
-                BuildEvidence(judgement.Request, "mutant"),
-                judgement.Control,
-                judgement.Request.Timeout,
-                cancellation
-            )
-            .ConfigureAwait(false);
+        if (!judgement.Launch.SelectsByUid)
+        {
+            return Result.Failed(
+                new ReferenceFailure(
+                    "select",
+                    $"{judgement.Launch.Runner} はテスト識別子による選択を受け付けない"
+                )
+            );
+        }
+
         if (
-            workspaces.Restore(judgement.Layout, judgement.Mutant.DocumentPath) is { } unrestored
-            && workspaces.Materialize(judgement.Layout).IsFailed(out _, out _)
+            tests
+                .ExpectedTestIds(judgement.Launch, request.TestUids)
+                .IsFailed(out var unmapped, out var ids)
         )
         {
-            return Result.Failed(unrestored);
+            return unmapped;
         }
 
-        return failure is null ? Result.Succeeded(judgement.Launch) : Result.Failed(failure);
-    }
-
-    /// <summary>build の成果のテストの起動</summary>
-    private static Result<NativeTestLaunch, ReferenceFailure> Launched(
-        Result<ReferenceBuild, ReferenceFailure> built
-    )
-    {
-        if (built.IsFailed(out var failed, out var build))
-        {
-            return Result.Failed(failed.Failure);
-        }
-
-        return Result.Succeeded(build.Launch);
+        return Result.Succeeded<IReadOnlySet<string>?>(ids.Keys.ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>元の project の作業領域での位置</summary>

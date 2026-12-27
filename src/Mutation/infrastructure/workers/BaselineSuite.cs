@@ -31,7 +31,6 @@ public static partial class BaselineExecution
                     : new NativeTestCompletion.Abnormal(
                         $"worker でテストを発見できない: {failure.Failure}"
                     ),
-                [],
                 watch
             );
         }
@@ -43,39 +42,18 @@ public static partial class BaselineExecution
             .ConfigureAwait(false);
         if (cancellation.IsCancellationRequested)
         {
-            return Ended(new NativeTestCompletion.Cancelled(), [], watch);
+            return Ended(new NativeTestCompletion.Cancelled(), watch);
         }
         if (exchange.Overrun is { } overrun)
         {
-            return Ended(
-                overrun switch
-                {
-                    Overrun.Deadline => new NativeTestCompletion.TimedOut(deadline.TotalSeconds),
-                    Overrun.Memory exceeded => new NativeTestCompletion.MemoryExceeded(
-                        exceeded.LimitBytes
-                    ),
-                },
-                [],
-                watch
-            );
+            return Ended(Overran(overrun, deadline), watch);
         }
         if (
             exchange.Response is not WorkerResponse.Baselined baselined
             || exchange.EvidenceFailure is not null
         )
         {
-            return Ended(
-                new NativeTestCompletion.Abnormal(
-                    exchange.EvidenceFailure
-                        ?? (
-                            exchange.Response is WorkerResponse.Failed(var error)
-                                ? error
-                                : "一括実行に応答がない"
-                        )
-                ),
-                [],
-                watch
-            );
+            return Ended(Unanswered(exchange), watch);
         }
         if (!MatchesRoster(request, baselined.Tests))
         {
@@ -83,7 +61,6 @@ public static partial class BaselineExecution
                 new NativeTestCompletion.Abnormal(
                     "一括実行の結果が要求した各テストを一度ずつ記録していない"
                 ),
-                [],
                 watch
             );
         }
@@ -96,6 +73,35 @@ public static partial class BaselineExecution
                 CancellationToken.None
             )
             .ConfigureAwait(false);
+        return Observed(baselined, peakBytes, watch);
+    }
+
+    /// <summary>応答の期限か常駐メモリの上限を超えて止めた一括実行の終わり方</summary>
+    private static NativeTestCompletion Overran(Overrun overrun, TimeSpan deadline) =>
+        overrun switch
+        {
+            Overrun.Deadline => new NativeTestCompletion.TimedOut(deadline.TotalSeconds),
+            Overrun.Memory exceeded => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
+        };
+
+    /// <summary>テストの結果と言える応答の無い一括実行の終わり方。証跡を保存できなかった理由を優先する</summary>
+    private static NativeTestCompletion.Abnormal Unanswered(WorkerExchange exchange) =>
+        new(
+            exchange.EvidenceFailure
+                ?? (
+                    exchange.Response is WorkerResponse.Failed(var error)
+                        ? error
+                        : "一括実行に応答がない"
+                )
+        );
+
+    /// <summary>発見した各テストを一度ずつ記録した一括実行の観測。一件でも失敗すれば失敗の終わり方</summary>
+    private static NativeTestRun Observed(
+        WorkerResponse.Baselined baselined,
+        long? peakBytes,
+        Stopwatch watch
+    )
+    {
         var results = baselined
             .Tests.Select(test => new NativeTestResult(
                 test.Id,
@@ -134,9 +140,6 @@ public static partial class BaselineExecution
         };
 
     /// <summary>テストの結果を持たない終わり方の観測</summary>
-    private static NativeTestRun Ended(
-        NativeTestCompletion completion,
-        IReadOnlyList<NativeTestResult> results,
-        Stopwatch watch
-    ) => new(completion, results, null, [], null, "", watch.Elapsed.TotalMilliseconds);
+    private static NativeTestRun Ended(NativeTestCompletion completion, Stopwatch watch) =>
+        new(completion, [], null, [], null, "", watch.Elapsed.TotalMilliseconds);
 }

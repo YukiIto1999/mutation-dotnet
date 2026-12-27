@@ -80,6 +80,11 @@ public sealed partial class WorkerClient : IDisposable
             ? new(MountParent.Enqueue(launch, mount, environment))
             : ValueTask.FromResult(Open(launch, null, environment));
 
+    /// <summary>接続を用意して worker を起動し、出力の読み捨てと終了の見張りを始めた往復の口</summary>
+    /// <param name="launch">テスト実行体の起動条件と結果の置き場</param>
+    /// <param name="mount">配備先を見せる mount の場所。使わなければ不在</param>
+    /// <param name="environment">worker へ渡す追加の環境変数</param>
+    /// <returns>起動済みの worker</returns>
     private static WorkerClient Open(
         WorkerLaunchPlan launch,
         string? mount,
@@ -221,48 +226,6 @@ public sealed partial class WorkerClient : IDisposable
 
         return new WorkerExchange(response, overrun);
     }
-
-    /// <summary>接続を閉じた worker の終了を、短い上限まで待つ</summary>
-    /// <remarks>
-    /// 接続の終端は process の消滅と同時に届くが、終了の通知はその後に届くことがあり、すぐに見ると終了前と区別できない。
-    /// 上限を過ぎても終了していなければ、終了の観測が無いまま進む
-    /// </remarks>
-    private async Task AwaitExitNoticeAsync()
-    {
-        try
-        {
-            await exited.Task.WaitAsync(timing.ExitNotice).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            // 終了を観測できなかったことは HasExited が偽のまま伝える
-        }
-    }
-
-    /// <summary>応答を得られなかった worker の停止</summary>
-    /// <param name="error">応答の待機の失敗</param>
-    /// <param name="cancelled">呼び出し側が取り消したか</param>
-    /// <returns>証跡に書く停止の理由と、超えた上限。常駐メモリの上限の見張りが先に止めていれば、期限ではなくその上限</returns>
-    private async Task<(string Reason, Overrun? Overrun)> StopAsync(Exception error, bool cancelled)
-    {
-        if (!cancelled && error is IOException)
-        {
-            await AwaitExitNoticeAsync().ConfigureAwait(false);
-        }
-
-        Kill();
-        return (cancelled, sampling.Exceeded, error) switch
-        {
-            (true, _, _) => ("cancelled", null),
-            (_, { } limit, _) => Exceeded(limit),
-            (_, _, TimeoutException) => ("deadline", new Overrun.Deadline()),
-            _ => ("broken-pipe", null),
-        };
-    }
-
-    /// <summary>常駐メモリの上限の見張りが worker を止めたことの、停止の理由</summary>
-    private static (string Reason, Overrun Overrun) Exceeded(long limitBytes) =>
-        ("memory", new Overrun.Memory(limitBytes));
 
     /// <summary>応答一行の解釈。壊れていれば不在</summary>
     private static WorkerResponse? Parse(string line)

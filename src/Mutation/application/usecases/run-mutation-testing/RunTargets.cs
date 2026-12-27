@@ -2,7 +2,7 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一回の走行に並べた対象の指定の検査と、置き場と報告で対象と suite の組を指す名前の決定</summary>
+/// <summary>一回の走行に並べた対象の指定の検査と、置き場と報告で対象と suite の組を指す名前と、報告の相対 path の基準の決定</summary>
 internal static class RunTargets
 {
     /// <summary>名前の中で対象 project とテスト project と target framework を区切る文字</summary>
@@ -165,4 +165,30 @@ internal static class RunTargets
 
     /// <summary>project file の拡張子を除いた file 名</summary>
     private static string Stem(string projectPath) => Path.GetFileNameWithoutExtension(projectPath);
+
+    /// <summary>報告内の相対 path の基準になる、全対象 project を含む directory</summary>
+    public static string ReportRoot(IReadOnlyList<TargetProjects> targets)
+    {
+        var common = Segments(targets[0]);
+        foreach (var target in targets.Skip(1))
+        {
+            var other = Segments(target);
+            var shared = 0;
+            while (
+                shared < common.Length && shared < other.Length && common[shared] == other[shared]
+            )
+            {
+                shared++;
+            }
+
+            common = common[..shared];
+        }
+
+        var root = string.Join(Path.DirectorySeparatorChar, common);
+        return root.Length == 0 ? Path.DirectorySeparatorChar.ToString() : root;
+    }
+
+    /// <summary>対象 project が居る directory の、区切りで割った要素列</summary>
+    private static string[] Segments(TargetProjects target) =>
+        Path.GetDirectoryName(target.ProjectPath)!.Split(Path.DirectorySeparatorChar);
 }

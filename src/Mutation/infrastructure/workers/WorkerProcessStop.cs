@@ -1,3 +1,5 @@
+using Mutation.Domain;
+
 namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class WorkerClient
@@ -60,6 +62,48 @@ public sealed partial class WorkerClient
             _ = process.WaitForExit(timing.ExitGrace);
         }
     }
+
+    /// <summary>接続を閉じた worker の終了を、短い上限まで待つ</summary>
+    /// <remarks>
+    /// 接続の終端は process の消滅と同時に届くが、終了の通知はその後に届くことがあり、すぐに見ると終了前と区別できない。
+    /// 上限を過ぎても終了していなければ、終了の観測が無いまま進む
+    /// </remarks>
+    private async Task AwaitExitNoticeAsync()
+    {
+        try
+        {
+            await exited.Task.WaitAsync(timing.ExitNotice).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // 終了を観測できなかったことは HasExited が偽のまま伝える
+        }
+    }
+
+    /// <summary>応答を得られなかった worker の停止</summary>
+    /// <param name="error">応答の待機の失敗</param>
+    /// <param name="cancelled">呼び出し側が取り消したか</param>
+    /// <returns>証跡に書く停止の理由と、超えた上限。常駐メモリの上限の見張りが先に止めていれば、期限ではなくその上限</returns>
+    private async Task<(string Reason, Overrun? Overrun)> StopAsync(Exception error, bool cancelled)
+    {
+        if (!cancelled && error is IOException)
+        {
+            await AwaitExitNoticeAsync().ConfigureAwait(false);
+        }
+
+        Kill();
+        return (cancelled, sampling.Exceeded, error) switch
+        {
+            (true, _, _) => ("cancelled", null),
+            (_, { } limit, _) => Exceeded(limit),
+            (_, _, TimeoutException) => ("deadline", new Overrun.Deadline()),
+            _ => ("broken-pipe", null),
+        };
+    }
+
+    /// <summary>常駐メモリの上限の見張りが worker を止めたことの、停止の理由</summary>
+    private static (string Reason, Overrun Overrun) Exceeded(long limitBytes) =>
+        ("memory", new Overrun.Memory(limitBytes));
 
     /// <summary>process が子 process を持つか。/proc で数えられない環境では不在</summary>
     private static bool? HasChildren(int processId)

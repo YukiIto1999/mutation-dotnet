@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -9,12 +8,6 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>一つの単体編集の範囲を絞った検査。編集ごとの検査は並行に呼ばれ得る</summary>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>抑止器で外し得る Error を含む元の文書かの記録</summary>
-    private readonly ConcurrentDictionary<SyntaxTree, bool> suppressibleDocuments = [];
-
-    /// <summary>抑止器が外し得る診断の ID</summary>
-    private HashSet<string>? suppressible;
-
     /// <summary>編集が及ぶ範囲に現れる、ビルドを失敗させる診断</summary>
     /// <param name="original">元の文書</param>
     /// <param name="edited">一か所を置き換えた文書</param>
@@ -95,28 +88,6 @@ internal sealed partial class SourceAdmission
                     .ConfigureAwait(false)
         );
 
-    /// <summary>抑止器で外せない compiler の Error。昇格した警告だけが残る場合は抑止の検査が要ることを伝える</summary>
-    private Diagnostic? CompilerRejection(
-        ImmutableArray<Diagnostic> diagnostics,
-        out bool suppressibleFound
-    )
-    {
-        suppressibleFound = false;
-        foreach (var diagnostic in diagnostics)
-        {
-            if (diagnostic.IsSuppressed || diagnostic.Severity != DiagnosticSeverity.Error)
-                continue;
-            if (
-                diagnostic.DefaultSeverity == DiagnosticSeverity.Error
-                || !CanSuppress(diagnostic.Id)
-            )
-                return diagnostic;
-            suppressibleFound = true;
-        }
-
-        return null;
-    }
-
     /// <summary>member と型と文書の範囲で走らせる analyzer の検査の、ビルドを失敗させる最初の診断</summary>
     private async Task<Diagnostic?> LocalRejectionAsync(
         CSharpCompilation modified,
@@ -179,23 +150,6 @@ internal sealed partial class SourceAdmission
         return Failing(semantic.GetAllDiagnostics());
     }
 
-    /// <summary>警告から昇格した Error に抑止器をかけた文書単位の検査</summary>
-    private Task<Diagnostic?> SuppressionRejectionAsync(
-        CSharpCompilation modified,
-        SyntaxTree edited,
-        AdmissionReach reached,
-        CancellationToken cancellation
-    ) =>
-        CompilerSuppression.Available
-            ? CompilerSuppression.RejectionAsync(
-                modified,
-                edited,
-                reached.Suppressors,
-                options!,
-                cancellation
-            )
-            : RejectionAsync(modified, reached.Checked, cancellation);
-
     /// <summary>compilation 全体の解析でしか出ない未使用の宣言の警告の検査</summary>
     private async Task<Diagnostic?> WideRejectionAsync(
         CSharpCompilation modified,
@@ -218,44 +172,5 @@ internal sealed partial class SourceAdmission
 
         return found.FirstOrDefault(d => !CanSuppress(d.Id))
             ?? await RejectionAsync(modified, reached.Checked, cancellation).ConfigureAwait(false);
-    }
-
-    /// <summary>元の文書に抑止器で外し得る Error があるか。抑止器の判断は文書全体の編集に依存し得る</summary>
-    private bool HasSuppressible(SyntaxTree original, CancellationToken cancellation) =>
-        suppressibleDocuments.GetOrAdd(
-            original,
-            tree =>
-                ordinary
-                    .GetSemanticModel(tree)
-                    .GetDiagnostics(cancellationToken: cancellation)
-                    .Any(d =>
-                        !d.IsSuppressed
-                        && d.Severity == DiagnosticSeverity.Error
-                        && d.DefaultSeverity != DiagnosticSeverity.Error
-                        && CanSuppress(d.Id)
-                    )
-        );
-
-    /// <summary>抑止器が外し得る診断か。ここで決めるのは実行経路だけ</summary>
-    private bool CanSuppress(string id) =>
-        LazyInitializer.EnsureInitialized(ref suppressible, ReadSuppressions).Contains(id);
-
-    /// <summary>抑止対象の読み込み。読み取れない場合は以後の判定を確定に使わない</summary>
-    private HashSet<string> ReadSuppressions()
-    {
-        try
-        {
-            return analyzers
-                .OfType<DiagnosticSuppressor>()
-                .SelectMany(analyzer => analyzer.SupportedSuppressions)
-                .Select(descriptor => descriptor.SuppressedDiagnosticId)
-                .ToHashSet(StringComparer.Ordinal);
-        }
-        catch (Exception failure)
-            when (failure is not (OperationCanceledException or OutOfMemoryException))
-        {
-            Volatile.Write(ref analyzerFailed, 1);
-            return [];
-        }
     }
 }

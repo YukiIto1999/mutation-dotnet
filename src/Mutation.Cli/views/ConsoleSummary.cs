@@ -13,6 +13,22 @@ public static class ConsoleSummary
     public static string Render(MutationRunResult result)
     {
         var builder = new StringBuilder();
+        AppendTargets(builder, result);
+        AppendStatusCounts(builder, result);
+        AppendUnjudgedReasons(builder, result);
+        builder.AppendLine(CultureInfo.InvariantCulture, $"mutation score {Percent(result.Score)}");
+        var t = result.Timings;
+        builder.AppendLine(
+            CultureInfo.InvariantCulture,
+            $"build {t.BuildMs:F0}ms / mutate {t.MutateMs:F0}ms / compile {t.CompileMs:F0}ms"
+                + $" / baseline {t.BaselineMs:F0}ms / testing {t.TestingMs:F0}ms / total {t.TotalMs:F0}ms"
+        );
+        return builder.ToString();
+    }
+
+    /// <summary>対象ごとの帰結の行と、`--since` で選別した対象の選別の行</summary>
+    private static void AppendTargets(StringBuilder builder, MutationRunResult result)
+    {
         foreach (var outcome in result.Outcomes)
         {
             builder.AppendLine(CultureInfo.InvariantCulture, $"{Describe(outcome)}");
@@ -25,7 +41,11 @@ public static class ConsoleSummary
                 $"選別 {target.Name}: {Selection(target.Selection!)}"
             );
         }
+    }
 
+    /// <summary>判定の状態の名前ごとの件数の行。名前の序数順</summary>
+    private static void AppendStatusCounts(StringBuilder builder, MutationRunResult result)
+    {
         var byStatus = result
             .Completed.SelectMany(t => t.Verdicts.Values)
             .GroupBy(VerdictNames.For)
@@ -37,7 +57,11 @@ public static class ConsoleSummary
                 $"{group.Key, -13} {group.Count(), 6}"
             );
         }
+    }
 
+    /// <summary>判定がそろわなかった理由の行。中断、入力の置き換え、判定に至らなかった対象、test runner の失敗</summary>
+    private static void AppendUnjudgedReasons(StringBuilder builder, MutationRunResult result)
+    {
         if (result.IsInterrupted || result.UnjudgedCount > 0)
         {
             builder.AppendLine(
@@ -74,15 +98,6 @@ public static class ConsoleSummary
                 $"test runner の失敗で判定できなかった変異 {result.RunnerFailureCount} 件がある。検出に数えておらず、テストが変異を検出した結果ではない"
             );
         }
-
-        builder.AppendLine(CultureInfo.InvariantCulture, $"mutation score {Percent(result.Score)}");
-        var t = result.Timings;
-        builder.AppendLine(
-            CultureInfo.InvariantCulture,
-            $"build {t.BuildMs:F0}ms / mutate {t.MutateMs:F0}ms / compile {t.CompileMs:F0}ms"
-                + $" / baseline {t.BaselineMs:F0}ms / testing {t.TestingMs:F0}ms / total {t.TotalMs:F0}ms"
-        );
-        return builder.ToString();
     }
 
     /// <summary>対象一件の帰結の一行</summary>

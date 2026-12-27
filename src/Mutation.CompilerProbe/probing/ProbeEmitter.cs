@@ -3,10 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
-using Microsoft.CodeAnalysis.Text;
-using Mutation.Protocol;
 
 namespace Mutation.CompilerProbe;
 
@@ -115,7 +112,8 @@ internal sealed class ProbeEmitter
     private static byte[]? Surface(CSharpCompilation compilation, CancellationToken cancellation)
     {
         using var image = new MemoryStream();
-        return Unescalated(compilation)
+        return EmitDiagnosticOptions
+            .Unescalated(compilation)
             .Emit(
                 image,
                 options: new EmitOptions(metadataOnly: true),
@@ -146,9 +144,10 @@ internal sealed class ProbeEmitter
         using var assembly = new MemoryStream();
         using var reference = new MemoryStream();
         using var symbols = parsed.EmitPdbFile ? new MemoryStream() : null;
-        using var win32 = Win32Resources(parsed, compilation);
+        using var win32 = CscEmitInputs.Win32Resources(parsed, compilation);
         using var sourceLink = parsed.SourceLink is { } link ? File.OpenRead(link) : null;
-        var result = Unescalated(compilation)
+        var result = EmitDiagnosticOptions
+            .Unescalated(compilation)
             .Emit(
                 assembly,
                 symbols,
@@ -158,7 +157,7 @@ internal sealed class ProbeEmitter
                 options,
                 debugEntryPoint: null,
                 sourceLink,
-                EmbeddedTexts(parsed, compilation),
+                CscEmitInputs.EmbeddedTexts(parsed, compilation),
                 reference,
                 cancellation
             );
@@ -180,172 +179,6 @@ internal sealed class ProbeEmitter
     /// <summary>書き終えた stream の byte 列</summary>
     private static ImmutableArray<byte> Written(MemoryStream stream) =>
         ImmutableCollectionsMarshal.AsImmutableArray(stream.ToArray());
-
-    /// <summary>警告を Error に上げる設定を、全体の設定と診断ごとの設定と文書ごとの設定から外した compilation</summary>
-    private static CSharpCompilation Unescalated(CSharpCompilation compilation)
-    {
-        var options = compilation.Options;
-        return compilation.WithOptions(
-            options
-                .WithGeneralDiagnosticOption(
-                    options.GeneralDiagnosticOption == ReportDiagnostic.Error
-                        ? ReportDiagnostic.Default
-                        : options.GeneralDiagnosticOption
-                )
-                .WithSpecificDiagnosticOptions(
-                    options.SpecificDiagnosticOptions.Select(pair =>
-                        KeyValuePair.Create(pair.Key, Unescalated(pair.Value))
-                    )
-                )
-                .WithSyntaxTreeOptionsProvider(
-                    options.SyntaxTreeOptionsProvider is { } provider
-                        ? new UnescalatedTreeOptions(provider)
-                        : null
-                )
-        );
-    }
-
-    /// <summary>Error を Warning に下げた診断の重さ</summary>
-    private static ReportDiagnostic Unescalated(ReportDiagnostic report) =>
-        report == ReportDiagnostic.Error ? ReportDiagnostic.Warn : report;
-
-    /// <summary>文書ごとの診断の設定から Error を Warning に下げた設定。生成された code かの判定はそのまま使う</summary>
-    /// <param name="inner">元の文書ごとの設定</param>
-    private sealed class UnescalatedTreeOptions(SyntaxTreeOptionsProvider inner)
-        : SyntaxTreeOptionsProvider
-    {
-        /// <inheritdoc/>
-        public override GeneratedKind IsGenerated(
-            SyntaxTree tree,
-            CancellationToken cancellationToken
-        ) => inner.IsGenerated(tree, cancellationToken);
-
-        /// <inheritdoc/>
-        public override bool TryGetDiagnosticValue(
-            SyntaxTree tree,
-            string diagnosticId,
-            CancellationToken cancellationToken,
-            out ReportDiagnostic severity
-        )
-        {
-            var found = inner.TryGetDiagnosticValue(
-                tree,
-                diagnosticId,
-                cancellationToken,
-                out severity
-            );
-            severity = Unescalated(severity);
-            return found;
-        }
-
-        /// <inheritdoc/>
-        public override bool TryGetGlobalDiagnosticValue(
-            string diagnosticId,
-            CancellationToken cancellationToken,
-            out ReportDiagnostic severity
-        )
-        {
-            var found = inner.TryGetGlobalDiagnosticValue(
-                diagnosticId,
-                cancellationToken,
-                out severity
-            );
-            severity = Unescalated(severity);
-            return found;
-        }
-    }
-
-    /// <summary>csc と同じ Win32 資源。資源の file が無ければ版の情報と manifest と icon から作る既定の資源</summary>
-    private static Stream? Win32Resources(
-        CSharpCommandLineArguments parsed,
-        CSharpCompilation compilation
-    )
-    {
-        if (parsed.Win32ResourceFile is { } file)
-        {
-            return File.OpenRead(file);
-        }
-
-        using var manifest = parsed.Win32Manifest is { } path ? File.OpenRead(path) : null;
-        using var icon = parsed.Win32Icon is { } iconPath ? File.OpenRead(iconPath) : null;
-        return compilation.CreateDefaultWin32Resources(
-            versionResource: true,
-            parsed.NoWin32Manifest,
-            manifest,
-            icon
-        );
-    }
-
-    /// <summary>csc と同じ順の pdb に埋め込む text</summary>
-    /// <remarks>
-    /// `/embed` の file と、埋め込む source の `#line` が指す file を先に並べ、generator が生成した source をすべて後ろに足す。
-    /// csc は generator の出力を `/embed` の有無に関わらず埋め込む。compilation の source は編集後の木の text を使う
-    /// </remarks>
-    private static ImmutableArray<EmbeddedText> EmbeddedTexts(
-        CSharpCommandLineArguments parsed,
-        CSharpCompilation compilation
-    )
-    {
-        var generated = compilation.SyntaxTrees.Skip(parsed.SourceFiles.Length);
-        if (parsed.EmbeddedFiles.IsDefaultOrEmpty)
-        {
-            return
-            [
-                .. generated.Select(tree => EmbeddedText.FromSource(tree.FilePath, tree.GetText())),
-            ];
-        }
-
-        var ordered = parsed
-            .EmbeddedFiles.Select(file => file.Path)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        var embedded = ordered.ToHashSet(StringComparer.Ordinal);
-        var listed = new HashSet<string>(embedded, StringComparer.Ordinal);
-        var trees = new Dictionary<string, SyntaxTree>(StringComparer.Ordinal);
-        foreach (var tree in compilation.SyntaxTrees.Take(parsed.SourceFiles.Length))
-        {
-            if (!embedded.Contains(tree.FilePath) || !trees.TryAdd(tree.FilePath, tree))
-            {
-                continue;
-            }
-
-            ordered.AddRange(
-                LineTargets(tree, compilation.Options.SourceReferenceResolver).Where(listed.Add)
-            );
-        }
-
-        return
-        [
-            .. ordered.Select(path =>
-                trees.TryGetValue(path, out var tree)
-                    ? EmbeddedText.FromSource(path, tree.GetText())
-                    : FromFile(path, parsed.ChecksumAlgorithm)
-            ),
-            .. generated.Select(tree => EmbeddedText.FromSource(tree.FilePath, tree.GetText())),
-        ];
-    }
-
-    /// <summary>有効な `#line` が指す file の解決した path。csc と同じく `#line (…) - (…)` の形は含めない</summary>
-    private static IEnumerable<string> LineTargets(
-        SyntaxTree tree,
-        SourceReferenceResolver? resolver
-    ) =>
-        tree.GetRoot()
-            .DescendantTrivia()
-            .Where(trivia => trivia.IsKind(SyntaxKind.LineDirectiveTrivia))
-            .Select(trivia => (LineDirectiveTriviaSyntax)trivia.GetStructure()!)
-            .Where(directive => directive.IsActive && !directive.ContainsDiagnostics)
-            .Select(directive => directive.File.Value as string)
-            .OfType<string>()
-            .Select(path => resolver?.ResolveReference(path, tree.FilePath))
-            .OfType<string>();
-
-    /// <summary>compilation の source でない file の、csc と同じ checksum の算法での埋め込む text</summary>
-    private static EmbeddedText FromFile(string path, SourceHashAlgorithm checksum)
-    {
-        using var stream = File.OpenRead(path);
-        return EmbeddedText.FromStream(path, stream, checksum);
-    }
 
     /// <summary>csc と同じ path の置き換え。最初に一致した接頭辞だけを置き換える</summary>
     private static string PathMapped(string path, ImmutableArray<KeyValuePair<string, string>> map)

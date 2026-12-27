@@ -5,6 +5,7 @@
 source を変える変更と同じ変更で、対応する節を直し、対応する source が無くなった節は取り除く。
 利用者向けの option と報告は README、検証入口は CONTRIBUTING、制約は [limitations.md](limitations.md)、測定の手順は [performance.md](performance.md) にある。
 以下の path は、特記がなければ `src/Mutation/` からの相対である。
+一つの型の検査は同じ名前で始まる複数の file に分かれていることがあり (`GraphHashFacts.cs` と `GraphHashLayoutFacts.cs` など)、ここにはその先頭の一つを挙げる。
 
 ## 実行の流れ
 
@@ -38,7 +39,7 @@ build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.
 全対象の build が失敗した場合も、`RunMutationTesting.Record` が前回の報告を失敗した走行の報告で置き換え、元の型付き失敗を返す。
 取り消しが要求済みなら、build の失敗より中断を優先する。
 build そのものの失敗だけは全対象に及ぶ失敗として、実行全体を止める。
-報告は全対象を通して一つ書き、終了コードの決定は `RunCommand.cs` の `ExitCodeAsync` にある。
+報告は全対象を通して一つ書き、終了コードの決定は `RunCommandExit.cs` の `ExitCodeAsync` にある。
 
 `--checkpoint` と `--resume` を指定した走行だけが `IRunCheckpoint` を占有する。`RunMutationTesting` は build 後の対象順の入力指紋を確認してから実行に進み、中断せず報告を書き終えた走行を再開不可にする。`infrastructure/snapshot/RunCheckpoint.cs` はこの状態を token ごとに保持し、試行の directory を分けて中断時の判定記録を上書きしない。入力照合は過去の判定を再利用する根拠にせず、再開した `strict` の基準実行と判定は通常の `strict` と同じ経路で行う。
 
@@ -202,7 +203,7 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 テストごとに、結果、所要時間、被覆した変異、probe の呼び出し回数を集め、`infrastructure/workers/BaselineMapping.cs` が `BaselineProfile` へ写す。
 元のテストと `strict` の基準実行は名簿を分割しない。`review` の不活性な基準実行は、テスト数と `--concurrency` に応じて worker に分担できる。
 `review` で既知の TUnit が複数 UID を分担する場合は、一つの session の中で `TestContext.Current` の UID に probe を帰属させる。実行文脈がない hit や分担外の UID は ambient のままなので、特定のテストだけに絞らない。static 初期化の hit は帰属先があっても隔離の対象に残す。個別時間には MTP の `time.duration-ms` を使い、通知にない場合は session 全体の経過時間を予算の基準にする。未対応の runner は個別 session のまま。共有状態を後続のテストが読む可能性は排除できないため、この帰属は `strict` の独立性の根拠にはしない。
-`BaselineExecution.cs` が分担し、テストが一件も見つからなければ `PipelineFailure.NoTestsFound` で対象を中断する。
+`BaselineShards.cs` が分担し、テストが一件も見つからなければ `PipelineFailure.NoTestsFound` で対象を中断する。
 `--exclude-test-trait` の条件は `WorkerLaunchPlan` から worker の init へ渡り、各ホストが発見した名簿を `observation/TestSelection.cs` の一か所で絞る。MTP は node の `traits`、xUnit v2 は `ITestCase.Traits`、VSTest は `TestCase.Traits` を照合する。除いたテストは対照、被覆、変異の検査、隔離実行のどれにも現れない。選択なしの session は除いたテストも走らせるので、条件のある TUnit のホストは全件 session を使わず (`SupportsUnfilteredRoster` が偽)、明示した UID の session で全名簿を走らせる。単体ソース経路と配備済みの対照の native 実行は、発見した名簿の UID に絞る (`ReferenceRequest.RosterSelection`)。UID で選べない VSTest の native 実行は `Abnormal` になり、その変異は未判定になる。
 元の DLL と不活性な DLL のテスト ID が食い違うか、どちらかの基準実行で一件でもテストが成功しなければ、その対象を `PipelineFailure.WorkerFailed` で失敗とする。
 変異のもとでの失敗を元からの失敗と見分けられないためであり、同じテストを使う単体の source の候補も判定しない。
@@ -220,7 +221,7 @@ xunit v2 と VSTest adapter は一回の実行の中でテストごとの失敗�
 変異は通る単位の最初の失敗で確定するので、並列の不活性対照で測った所要時間の合計が短い単位から走らせる (`walking/WalkOrder.cs`)。基盤が続けて走らせる範囲 (collection、test class、method) は並べ替えても続けて走らせ、範囲ごとに短いほうから並べる。間にほかの範囲のテストを挟むと、基盤のどの順でも起きない途中の状態を見せ、そこでの失敗を検出と取り違える。テストを並列に走らせる TUnit ではどの順も起こるので、単位だけを並べる。単位の中は基盤が自ら決める順で走り、単位の間に宣言した順はない。選んだ順で全テストが成功した対照だけを根拠にするので、並べ替えは証明の根拠を変えない。宣言していない順で前のテストの残した状態に頼るテストがその順で失敗したときは、別の新規 worker で、束ねられる最大の単位 (test class) を名簿の順に流して採り直す。
 単位を走らせた順、テストごとの被覆 (単位の中のテストの外の到達は単位の全テストに帰属させる)、static 初期化中と単位の外の到達、単位の外の fixture や hook を共有するテストを `WalkBasis` に記録する。単位の外を共有するのは、NUnit の SetUpFixture の名前空間の下、MSTest の AssemblyInitialize か AssemblyCleanup、xUnit v3 の AssemblyFixture、TUnit の assembly か test session の範囲の hook か通知の受け手がある全テストと、class をまたいで共有する ClassDataSource か DependsOn を宣言する class のテストである。TUnit の assembly と test session の context とほかのテストの一覧、xUnit v3 の `ITestContext.KeyValueStorage` を得る呼び出しが配置した assembly にあれば、全テストが単位の外を共有する。worker の判別は `walking/SharedLifetimes.cs`、 `xunit/XunitTestHostSteps.cs`、`vstest/VstestUnits.cs`、`platform/PlatformUnits.cs` にある。
 TUnit は test class ごとの発見と data source の列挙を process で一度だけ行い、最初の session で console と trace の listener を差し替える。そこで worker は、直列の対照と順をたどる worker のどちらでも、状態の指紋を採る前にどのテストにも当たらない UID を一つ要求した session を走らせ、基盤を整える (`PlatformUnits.Prime`)。この session がテストを走らせたり通知や異常を出したりすれば、その worker は順をたどらない。
-直列の対照では、TUnit の `TestContext.Current` の UID で hit の持ち主を読む。TUnit は `[Before(Class)]` などの hook の中でも最初のテストの文脈を `TestContext.Current` に置くので、その文脈の `Execution.TestStart` が未設定か `TestEnd` が設定済みなら、テスト本体の外として持ち主を無しにする (`platform/TUnitRoster.cs` の `BindOwner`)。持ち主の無い hit (data source の列挙、テストの前後の hook、実行文脈を引き継がない thread など、テストの実行文脈の外の hit) は単位の外の到達とし、その変異を証明に使わない。持ち主を読めない版の TUnit では記録せず、上の規則に戻る。
+直列の対照では、TUnit の `TestContext.Current` の UID で hit の持ち主を読む。TUnit は `[Before(Class)]` などの hook の中でも最初のテストの文脈を `TestContext.Current` に置くので、その文脈の `Execution.TestStart` が未設定か `TestEnd` が設定済みなら、テスト本体の外として持ち主を無しにする (`platform/TUnitContextOwner.cs`)。持ち主の無い hit (data source の列挙、テストの前後の hook、実行文脈を引き継がない thread など、テストの実行文脈の外の hit) は単位の外の到達とし、その変異を証明に使わない。持ち主を読めない版の TUnit では記録せず、上の規則に戻る。
 data source の列挙を通る変異は、テストの識別子か件数を変える。単体の source の経路は、差し替えでも増分 build でも変異の下で発見した全テストを走らせ、同じ規則で判定する (`domain/services/ReferenceJudgement.cs`)。事前活性化した新規 process の worker は、変異の下で発見した名簿に要求したテストが無い (全名簿の要求では件数が違う) とき、変異後の名簿を全件走らせ、応答に `MutatedRoster` を添える (`hosts/PreactivatedRuns.cs`)。先に試す一部のテスト (`Partial`) の要求では代わりを走らせずに失敗を応え、後に控える全名簿の実行に任せる。`RunEvidence.Judge` は変異後の名簿を要求として判定し直し、失敗を検出とする。検出したテストは、要求にあればそのテスト、なければ変異で消えた元のテストとして記録する。名簿が変わっただけでは検出に数えない。共有の worker が失敗を応えた変異は、未判定にせず新規 process で確かめ直す (`TestingOrchestratorShared`)。振る舞いは `RunEvidenceFacts`、`TestingOrchestratorTimingFacts`、`tests/e2e/medium/data-source/verify-data-source.sh` が固定する。
 VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の指紋が見ない worker 専用の directory (`MUTATION_RUNNER_DIRECTORY`) に向ける。MSTest が最初の実行で作る結果の directory を、テストの残した状態と区別するためである。
 どちらの順でも直列では全テストが成功しない場合は記録せず、上の規則に戻る。
@@ -241,11 +242,11 @@ VSTest adapter の worker は、runsettings の `ResultsDirectory` を状態の�
 対照が失敗した場合と選んだテストが全て成功した場合は何も決めず、全名簿を別の新規 process で走らせる。順をたどる間に変異の下で成功したテストは、選んだ列から外す。順をたどる間に失敗した単位があれば、選んだ列の代わりにその単位だけを試す。
 `--strict-concurrency N` で 2 以上を指定したときだけ、計画を被覆テストの数で均した N 組に分け、組ごとの worker が全ての単位をたどる (`TestingOrchestratorWalk.cs`)。新規 process の検査も N lane になる。
 状態の指紋は worker の `walking/` にある。static field から辿れる object graph、環境変数・作業 directory・culture などの大域設定、テスト assembly の directory と worker 専用の一時 directory (`TMPDIR`) の一覧を hash にする。
-根は、変異 assembly、テスト assembly、テストの `deps.json` が project として載せる assembly と、変異 assembly が参照をたどって使い得る第三者の library の全 static field である (`StateRoots.cs`)。generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型を根にする。テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。
+根は、変異 assembly、テスト assembly、テストの `deps.json` が project として載せる assembly と、変異 assembly が参照をたどって使い得る第三者の library の全 static field である (`StateRoots.cs`、`StaticRootFields.cs`)。generic 型は、変異 assembly とテスト assembly の metadata の TypeSpec に現れる閉じた型を根にする。テスト実行の基盤の assembly、テスト assembly だけが使う第三者の library、compiler の cache は根にしない。
 対象とテストの assembly は最初の採取で全て読み込み、根を持つ型の初期化子は根を見つけた時点で走らせる。後のテストが初めて使った型の初期化を、状態の変化と取り違えないためである。
 object の中身は、型を定義した側の状態とみなす (`GraphHash.cs`)。library の static field から対象の object に辿り着けば、その中身は対象の状態に入る。標準の型と配列と文字列と第三者の値型は、辿り着いた側ごとに一度ずつ読み、その側の状態とみなす。全ての根を一回の走査で辿り、二度目に辿り着いた object は、最初に辿り着いた根とその中の順の番号で表す。library の根が別の library の根と共有する object は、番号の代わりに同一性で表し、cache が伸びただけで無関係な根まで変わったことにしない。根をまたぐ共有と、中身の等しい別の object (文字列も含む) は区別される。番号は側ごとに振るので、library の cache が伸び縮みしても対象とテストの hash は変わらない。library の object から初めて辿り着いた対象の object にはその場で対象の側の番号も振るので、library を通してだけ辿れる対象の object どうしの参照も対象の hash に現れる。番号の対応が library の番号でしか表せない関係は、library の状態の変化として報告する。
 辿る object が 200 万を超えれば残りを読まず、照合のたびに対象とテストの状態が変わったとみなす。
-標準の collection が変更のたびに進める番号 (`_version`) は読まず、標準の collection の列挙子は、作った後に collection が変わって無効になったかだけを読む (`GraphReader.cs`)。
+標準の collection が変更のたびに進める番号 (`_version`) は読まず、標準の collection の列挙子は、作った後に collection が変わって無効になったかだけを読む (`GraphFields.cs`)。
 中身の読み取りは、型ごとに field の番地から直接読む手続きを実行時に生成する (`GraphReader.cs`)。照合は一歩ごとに全ての根を辿り直すので、反映で一つずつ読むと、変異の実行より照合のほうが長くかかる。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`TestingOrchestratorWalkStateFacts.cs`、`TestingOrchestratorWalkLibraryFacts.cs`、`TestingOrchestratorLikelyFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`DeclaredOrderFacts.cs`、`GraphHashFacts.cs`、`GraphHashIdentityFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
@@ -302,7 +303,7 @@ probe を通らないループと、例外を握り潰す包括的な catch は�
 Stryker.NET、StrykerJS、PIT は倍率と定数の固定の期限で超過をそのまま timeout とし、忙しい機への手当ては定数を人が大きくすることだけなので、この確かめ直しは持たない。
 費用は、期限を超えた変異ごとの新規 process 二本(対照と再実行)である。
 予算の基になる全テストの所要時間は `BaselineProfile.SuiteMs` が必ず持つ。切替 DLL を使わない対象の名簿はテストごとの所要時間を持たないので、native 実行全体の所要時間を使う。
-単体ソースの差し替えの期限切れ(`SourceFallbackSwap.cs`)も、元の bytes の対照を同じ長さまで待ち、同じ式の予算で再実行する。worker の異常終了の確かめ(`CrashAdjudication.cs`)が走らせる対照と部分のテスト列も、同じ予算を使う。
+単体ソースの差し替えの期限切れ(`SourceFallbackSwapRun.cs`)も、元の bytes の対照を同じ長さまで待ち、同じ式の予算で再実行する。worker の異常終了の確かめ(`CrashAdjudication.cs`)が走らせる対照と部分のテスト列も、同じ予算を使う。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorTimeoutFacts.cs` と `TimeoutJudgementFacts.cs` が固定する。
 競合で判定できなかった変異の所要時間には、対照の実行に費やした時間が入る。
 
@@ -491,13 +492,14 @@ build が拒否した変異 (`MutantVerdict.CompileError`) の `statusReason` �
 
 ## 構造と依存方向
 
-`src/` は三つの project からなる。
+`src/` は四つの project からなる。
 
 | project | 役割 |
 |---|---|
 | `src/Mutation/` | engine。単一の変異検査 context と組立点 |
 | `src/Mutation.Cli/` | CLI。`composition/BuildCore.cs` が返す application の入口を呼ぶ入力変換と表示 |
 | `src/Mutation.Worker/` | 常駐するテストホスト。基盤ごとのホストと、変異 assembly の切替を持つ |
+| `src/Mutation.CompilerProbe/` | compiler の検査器。対象の build が使った Roslyn を読み込む別の process で、単体のソースの編集を検査して出力する |
 
 engine は、変異の生成から判定・保存までを一つの操作として扱う単一 context である。
 生成と判定は独立した業務ではなく、同じ変異と判定の規則を使う段階なので、別 context や業務型を置く shared kernel に分けない。

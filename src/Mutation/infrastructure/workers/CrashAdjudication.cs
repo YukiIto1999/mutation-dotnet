@@ -74,32 +74,55 @@ internal sealed class CrashAdjudication(
             suspects = crashing;
         }
 
-        if (suspects.Count == order.Count)
+        // 一件のテスト列は絞り込みで再現を確かめていないので、もう一度走らせる
+        if (
+            suspects.Count == order.Count
+            && await ReproduceAsync(plan, suspects, allowance, tally, cancellation)
+                .ConfigureAwait(false)
+                is { } unreproduced
+        )
         {
-            // 一件のテスト列は絞り込みで再現を確かめていないので、もう一度走らせる
-            var rerun = tally.Add(
-                await isolationRuns
-                    .RunSubsetAsync(plan, suspects, allowance, cancellation)
-                    .ConfigureAwait(false)
-            );
-            if (Settled(rerun, order, tally, cancellation) is { } settled)
-            {
-                return settled;
-            }
-
-            if (!rerun.WorkerCrashed)
-            {
-                return tally.Unjudged(
-                    new UnjudgedCause.RunnerFailure(
-                        "the worker exited without a test result under the mutant, but the exit did not reproduce"
-                    ),
-                    Unobserved(order)
-                );
-            }
+            return unreproduced;
         }
 
         var witness = roster.Id(suspects[0]);
         return tally.Judged(new MutantVerdict.Killed(witness), Row(order, witness));
+    }
+
+    /// <summary>最初から一件のテスト列を変異の下でもう一度走らせ、異常終了が再現しなければ確かめを終える結果</summary>
+    /// <param name="plan">異常終了した変異計画</param>
+    /// <param name="suspects">隔離側のテスト列そのものである一件のテスト列</param>
+    /// <param name="allowance">対照の実測から決めた、部分の実行に許す資源</param>
+    /// <param name="tally">所要時間と実行テスト数の合計先</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>再実行が確かめを終えればその確定結果、異常終了が再現しなければ runner の失敗の未判定、再現すれば不在</returns>
+    private async Task<IsolationOutcome?> ReproduceAsync(
+        MutantPlan plan,
+        IReadOnlyList<TestIndex> suspects,
+        RunAllowance allowance,
+        Tally tally,
+        CancellationToken cancellation
+    )
+    {
+        var order = plan.Execution.IsolatedSlice.TestOrder;
+        var rerun = tally.Add(
+            await isolationRuns
+                .RunSubsetAsync(plan, suspects, allowance, cancellation)
+                .ConfigureAwait(false)
+        );
+        if (Settled(rerun, order, tally, cancellation) is { } settled)
+        {
+            return settled;
+        }
+
+        return rerun.WorkerCrashed
+            ? null
+            : tally.Unjudged(
+                new UnjudgedCause.RunnerFailure(
+                    "the worker exited without a test result under the mutant, but the exit did not reproduce"
+                ),
+                Unobserved(order)
+            );
     }
 
     /// <summary>疑わしいテスト列の前半と後半を、変異の下で順に新規 process で走らせる</summary>

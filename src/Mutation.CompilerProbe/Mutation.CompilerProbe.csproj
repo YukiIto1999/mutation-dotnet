@@ -26,6 +26,10 @@
       Include="../Mutation/infrastructure/roslyn/SourceAdmissionChecks.cs"
       LinkBase="roslyn"
     />
+    <Compile
+      Include="../Mutation/infrastructure/roslyn/SourceAdmissionSuppression.cs"
+      LinkBase="roslyn"
+    />
     <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmissionType.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/AdmissionReach.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/EditScope.cs" LinkBase="roslyn" />

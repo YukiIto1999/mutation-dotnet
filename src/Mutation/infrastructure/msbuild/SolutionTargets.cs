@@ -40,22 +40,9 @@ internal static class SolutionTargets
             return Result.Failed(unlisted);
         }
 
-        string[] restore =
-        [
-            "restore",
-            path,
-            $"-p:Configuration={configuration}",
-            "--nologo",
-            "-v:q",
-        ];
         if (
-            Failure(
-                path,
-                "dotnet restore",
-                await ChildProcesses
-                    .RunDotnetAsync(restore, directory, RunLimits.None, cancellation)
-                    .ConfigureAwait(false)
-            ) is
+            await RestoreFailureAsync(path, directory, configuration, cancellation)
+                .ConfigureAwait(false) is
             { } unrestored
         )
         {
@@ -66,6 +53,65 @@ internal static class SolutionTargets
         [
             .. (listed.Kept ?? []).Select(line => Path.GetFullPath(line.Trim(), directory)),
         ];
+        if (
+            (
+                await EvaluateAsync(projects, configuration, cancellation).ConfigureAwait(false)
+            ).IsFailed(out var unevaluated, out var evaluated)
+        )
+        {
+            return unevaluated;
+        }
+
+        var selected = Targets(evaluated, configuration, frameworks);
+        return selected.IsFailed(out _, out var targets) || targets.Count > 0
+            ? selected
+            : Result.Failed<PipelineFailure>(
+                new PipelineFailure.SolutionUnresolved(
+                    path,
+                    "テスト project が参照する solution 内の非テスト project が無い"
+                )
+            );
+    }
+
+    /// <summary>test SDK の package が設定する property を評価で読めるようにする solution の restore</summary>
+    /// <param name="solution">solution の絶対 path</param>
+    /// <param name="directory">solution の directory</param>
+    /// <param name="configuration">build 構成の名前</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>restore が成功しなかった理由。成功していれば不在</returns>
+    private static async Task<PipelineFailure?> RestoreFailureAsync(
+        string solution,
+        string directory,
+        string configuration,
+        CancellationToken cancellation
+    )
+    {
+        string[] restore =
+        [
+            "restore",
+            solution,
+            $"-p:Configuration={configuration}",
+            "--nologo",
+            "-v:q",
+        ];
+        return Failure(
+            solution,
+            "dotnet restore",
+            await ChildProcesses
+                .RunDotnetAsync(restore, directory, RunLimits.None, cancellation)
+                .ConfigureAwait(false)
+        );
+    }
+
+    /// <summary>テスト project の判定と参照先の選択に要る property の、全ての project での評価</summary>
+    /// <param name="projects">solution の C# project の絶対 path</param>
+    /// <param name="configuration">build 構成の名前</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>project の順の評価か、評価できない project があればその理由</returns>
+    private static async Task<
+        Result<IReadOnlyList<EvaluatedProject>, PipelineFailure>
+    > EvaluateAsync(string[] projects, string configuration, CancellationToken cancellation)
+    {
         var answers = await new ProjectQuery(
             configuration,
             "ProjectReference",
@@ -85,15 +131,7 @@ internal static class SolutionTargets
             evaluated.Add(new EvaluatedProject(project, evaluations));
         }
 
-        var selected = Targets(evaluated, configuration, frameworks);
-        return selected.IsFailed(out _, out var targets) || targets.Count > 0
-            ? selected
-            : Result.Failed<PipelineFailure>(
-                new PipelineFailure.SolutionUnresolved(
-                    path,
-                    "テスト project が参照する solution 内の非テスト project が無い"
-                )
-            );
+        return Result.Succeeded<IReadOnlyList<EvaluatedProject>>(evaluated);
     }
 
     /// <summary>評価した project からの対象の選択</summary>
@@ -183,16 +221,4 @@ internal static class SolutionTargets
                 $"{command} が失敗した: {exit.StartFailure ?? exit.OutputTail}"
             ),
         };
-}
-
-/// <summary>solution の project 一件の評価</summary>
-/// <param name="Path">project の絶対 path</param>
-/// <param name="Evaluations">target framework ごとの評価</param>
-internal sealed record EvaluatedProject(string Path, IReadOnlyList<ProjectEvaluation> Evaluations)
-{
-    /// <summary>どれかの target framework の評価がテスト project と示すか</summary>
-    public bool IsTest { get; } =
-        Evaluations.Any(evaluation =>
-            evaluation.IsTrue("IsTestProject") || evaluation.IsTrue("IsTestingPlatformApplication")
-        );
 }
