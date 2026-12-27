@@ -149,7 +149,6 @@ public static class SnapshotStore
                 : request
                     .Baseline.Coverage.ObservedCoveringTests(mutant.Id)
                     ?.Select(t => t.Value)
-                    .Order()
                     .ToArray(),
             mutant.ReferenceKey,
             killed?.KillerName,

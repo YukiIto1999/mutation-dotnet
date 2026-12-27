@@ -59,9 +59,6 @@ internal sealed partial class TargetRun
                 Baseline: { Walk: { } walk } baseline
             }
             ? new BaselineProfile(baseline.Tests, baseline.Roster, walk.Coverage, baseline.SuiteMs)
-            {
-                Walk = walk,
-            }
             : judging.Baseline;
 
     /// <summary>利用者の取り消しか入力の置き換わりで、判定が途中で止まったか</summary>

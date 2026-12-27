@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Mutation.Application;
 using Mutation.Domain;
@@ -99,8 +98,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
         );
         File.Move(pending, journalPath, overwrite: true);
         return new StreamWriter(
-            new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
-            new UTF8Encoding(false)
+            new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)
         )
         {
             AutoFlush = true,
