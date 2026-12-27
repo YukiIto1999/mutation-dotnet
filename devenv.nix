@@ -104,10 +104,11 @@ let
     exit "$status"
   '';
 
-  # analyzer 込みの build と Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
+  # 書式の照合、analyzer 込みの build、Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
   verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
 
+    ${pkgs.lib.getExe pkgs.csharpier} check .
     dotnet build Mutation.slnx
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
   '';
