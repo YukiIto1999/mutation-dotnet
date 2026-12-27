@@ -103,6 +103,22 @@ public sealed class RephrasedTextFacts
             .IsNull();
     }
 
+    /// <summary>取り除くと対応する #if だけが消える else 節は、別の書き方で取り除かないこと</summary>
+    [Test]
+    public async Task An_else_clause_that_would_orphan_a_directive_is_not_removed()
+    {
+        await Assert
+            .That(
+                Rephrased(
+                    "void M(int x)",
+                    "{\nif (true) Log(1);\n#if !FEATURE\nelse if (x > 1) Log(2);\n#endif\nLog(3); }",
+                    "ConditionMutator",
+                    "false"
+                )
+            )
+            .IsNull();
+    }
+
     /// <summary>一つの変異の別の書き方を当てた後の、member の本体</summary>
     /// <param name="signature">member の宣言</param>
     /// <param name="body">元の本体</param>
