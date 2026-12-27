@@ -104,6 +104,7 @@ public sealed class MethodBodyNullifier : IMutationOperator
             return SyntaxFactory.ParseStatement("return \"\";");
         }
 
+        // 後の検査は member を束縛し直すので、collection でない型を先に除く
         if (
             returned.SpecialType != SpecialType.System_Collections_IEnumerable
             && !returned.AllInterfaces.Any(static type =>

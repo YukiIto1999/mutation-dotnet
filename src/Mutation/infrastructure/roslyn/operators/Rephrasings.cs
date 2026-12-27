@@ -107,7 +107,6 @@ internal static class Rephrasings
             return null;
         }
 
-        changes.Sort(static (left, right) => left.Span.Start.CompareTo(right.Span.Start));
         var covered = TextSpan.FromBounds(changes[0].Span.Start, changes[^1].Span.End);
         var changed = text.WithChanges(changes);
         return new TextChange(
@@ -166,7 +165,7 @@ internal static class Rephrasings
     /// 残る文から呼ばれ得る local 関数の宣言は残す
     /// </remarks>
     /// <param name="statement">終わりへ達しなくなった文</param>
-    /// <param name="changes">編集の追加先</param>
+    /// <param name="changes">編集の追加先。文書の順に並ぶ</param>
     /// <param name="model">元の構文木の意味解析</param>
     /// <returns>到達しなくなる文がディレクティブかラベルを含めば偽</returns>
     private static bool DropUnreachable(
