@@ -5,20 +5,21 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>実測したメモリによる新規 host の起動の待たせと、その実測の読み取りの検査</summary>
+/// <summary>実測したメモリによる host の起動の待たせの検査</summary>
 public sealed class WorkerAdmissionFacts
 {
-    /// <summary>動く host が無ければ必ず起動し、使えるメモリを測れない機では止めず、測れる機では必要量が分かり足りるときだけ重ねること</summary>
+    /// <summary>動く host が無ければ必ず起動し、使えるメモリか必要量を測れない機では止めず、測れる機では足りるときだけ重ねること</summary>
     /// <param name="running">動いている host の数</param>
     /// <param name="available">使えるメモリ。測れなければ負</param>
-    /// <param name="peak">host 一つ分の必要量。まだ分からなければ負</param>
+    /// <param name="peak">host 一つ分の必要量。測れなければ負</param>
     /// <param name="admits">起動を認めるか</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(0, 10L, -1L, true)]
     [Arguments(0, 1L, 100L, true)]
     [Arguments(1, -1L, -1L, true)]
-    [Arguments(1, 100L, -1L, false)]
+    [Arguments(1, 100L, -1L, true)]
+    [Arguments(1, 100L, 0L, true)]
     [Arguments(1, 150L, 100L, false)]
     [Arguments(1, 200L, 100L, true)]
     [Arguments(2, 250L, 100L, false)]
@@ -30,11 +31,11 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(verdict).IsEqualTo(admits);
     }
 
-    /// <summary>同時に入場を求めても、必要量が分からない間は一つずつしか入場させず、出た枠を次に渡すこと</summary>
+    /// <summary>一つ分しか空きが無ければ、同時に入場を求めても一つずつしか入場させず、出た枠を次に渡すこと</summary>
     [Test]
-    public async Task Concurrent_entrants_are_admitted_one_at_a_time_until_a_footprint_is_known()
+    public async Task Concurrent_entrants_are_admitted_one_at_a_time_when_memory_holds_one_host()
     {
-        using var admission = new MemoryAdmission(() => 1L << 40);
+        using var admission = new MemoryAdmission(100L, () => 150L);
         using var stop = new CancellationTokenSource();
 
         var entrants = Enumerable.Range(0, 4).Select(_ => admission.EnterAsync(stop.Token)).ToArray();
@@ -57,37 +58,19 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(outcomes.Count(entered => entered)).IsEqualTo(2);
     }
 
-    /// <summary>run を終えた host の実測の後は、空きが必要量に足りる間だけ重ねて入場させること</summary>
+    /// <summary>最初の host が終わる前から、空きが必要量に足りる間だけ重ねて入場させること</summary>
     [Test]
-    public async Task A_finished_host_footprint_lets_hosts_overlap_while_memory_suffices()
+    public async Task Hosts_overlap_from_the_start_while_memory_suffices()
     {
         var free = 250L;
-        using var admission = new MemoryAdmission(() => Volatile.Read(ref free));
+        using var admission = new MemoryAdmission(100L, () => Volatile.Read(ref free));
 
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
-        admission.Ran(100L);
-        await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
         await Assert.That(await admission.EnterAsync(CancellationToken.None)).IsTrue();
 
         Volatile.Write(ref free, 50L);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
         await Assert.That(await admission.EnterAsync(cancellation.Token)).IsFalse();
-    }
-
-    /// <summary>必要量は実測の最大に留まり、応答まで終えなかったか測れなかった host の不在では変わらないこと</summary>
-    [Test]
-    public async Task Only_a_larger_measured_footprint_replaces_the_known_one()
-    {
-        using var admission = new MemoryAdmission(() => 1000L);
-
-        admission.Ran(null);
-        await Assert.That(admission.HostPeakBytes).IsNull();
-        admission.Ran(100L);
-        admission.Ran(null);
-        admission.Ran(60L);
-        await Assert.That(admission.HostPeakBytes).IsEqualTo(100L);
-        admission.Ran(140L);
-        await Assert.That(admission.HostPeakBytes).IsEqualTo(140L);
     }
 
     /// <summary>先に起動した worker が枠を占めていても、今の計画の別の worker を待たせ続けず、止めた計画も順番が来れば検査すること</summary>
@@ -98,7 +81,7 @@ public sealed class WorkerAdmissionFacts
             ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)),
             ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
         using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), detectionMatrix: false, RunDeadlines.Standard, lanes: 1,
-            new MemoryAdmission(() => 1000L));
+            new MemoryAdmission(1000L, () => 1000L));
         using var patience = new CancellationTokenSource(Patience.Limit);
         var ahead = Isolated(2);
 
@@ -118,7 +101,7 @@ public sealed class WorkerAdmissionFacts
     {
         using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1,
             new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
-        var admission = new MemoryAdmission(() => 1000L);
+        var admission = new MemoryAdmission(1000L, () => 1000L);
         using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), false, run.Deadlines, 1, admission);
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
         await Assert.That(admission.TryEnter()).IsTrue();
@@ -145,7 +128,7 @@ public sealed class WorkerAdmissionFacts
             new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
         var timing = new FailedInitialization();
         using var isolations = new IsolationRuns(run.Launch with { Timing = timing }, new TestRoster(["W.A"], [1]), false,
-            run.Deadlines, 1, new MemoryAdmission(() => 1000L));
+            run.Deadlines, 1, new MemoryAdmission(1000L, () => 1000L));
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
 
         isolations.Prepare(plan, CancellationToken.None);
@@ -171,11 +154,11 @@ public sealed class WorkerAdmissionFacts
         }
     }
 
-    /// <summary>使えるメモリを測れない機では、必要量が分からなくても同時に入場させること</summary>
+    /// <summary>使えるメモリを測れない機では、同時に入場させること</summary>
     [Test]
     public async Task Without_a_memory_reading_entrants_are_not_held()
     {
-        using var admission = new MemoryAdmission(() => null);
+        using var admission = new MemoryAdmission(100L, () => null);
 
         var admitted = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => admission.EnterAsync(CancellationToken.None)));
 

@@ -35,7 +35,7 @@ internal sealed partial class ScriptedWorkerRun
     /// <returns>確定結果と検出行列の行</returns>
     public async Task<IsolationOutcome> IsolateMatrixAsync(TestRoster roster, MutantPlan plan)
     {
-        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: true, Deadlines, lanes: 1, new MemoryAdmission());
+        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: true, Deadlines, lanes: 1, Admission());
         return await isolations.RunAsync(plan, CancellationToken.None);
     }
 }

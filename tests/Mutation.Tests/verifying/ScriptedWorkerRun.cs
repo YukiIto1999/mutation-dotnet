@@ -140,7 +140,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         CancellationToken cancellation
     )
     {
-        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: false, Deadlines, lanes: 1, new MemoryAdmission());
+        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: false, Deadlines, lanes: 1, Admission());
         var outcome = await isolations.RunAsync(plan, cancellation);
         return (outcome, await ReadJournalAsync());
     }
@@ -159,7 +159,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     )
     {
         using var cancellation = new CancellationTokenSource();
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1);
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1, Admission());
         var running = orchestrator.ExecuteAsync(plans, new ExecutionControl(settled, cancellation.Token));
         await CancelWhenAsync(cancellation, reached);
         var result = await running;
@@ -175,7 +175,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1);
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1, Admission());
         var result = await orchestrator.ExecuteAsync(plans, new ExecutionControl((_, _) => { }, cancellation.Token));
         var calls = await ReadJournalAsync();
         return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
@@ -228,7 +228,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <returns>判定と操作の記録および終了後の process の状態</returns>
     public async Task<ScriptedExecution> ExecuteWalkAsync(TestRoster roster, WalkBasis walk, int walkers, params MutantPlan[] plans)
     {
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: walkers) { Walk = walk };
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: walkers, Admission()) { Walk = walk };
         var result = await orchestrator.ExecuteAsync(plans, ExecutionControl.None);
         var calls = await ReadJournalAsync();
         return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
@@ -247,20 +247,22 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <inheritdoc />
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    /// <summary>一本の lane での変異実行と記録と process の状態の回収</summary>
+    /// <summary>変異実行と記録と process の状態の回収</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="detectionMatrix">変異ごとに全失敗の記録を求めるか</param>
     /// <param name="control">実行に添える通知先</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
+    /// <param name="lanes">同時に走らせる worker 数</param>
     /// <returns>判定と操作の記録および終了後の process の状態</returns>
     private async Task<ScriptedExecution> RunAsync(
         TestRoster roster,
         bool detectionMatrix,
         ExecutionControl control,
-        MutantPlan[] plans
+        MutantPlan[] plans,
+        int lanes = 1
     )
     {
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix, Deadlines, concurrency: 1);
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix, Deadlines, concurrency: lanes, Admission());
         var result = await orchestrator.ExecuteAsync(plans, control);
         var calls = await ReadJournalAsync();
         return new ScriptedExecution(result, calls, await StillRunningAsync(calls));

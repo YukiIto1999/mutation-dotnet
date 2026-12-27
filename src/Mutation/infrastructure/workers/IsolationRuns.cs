@@ -197,8 +197,7 @@ public sealed partial class IsolationRuns(
         var run = clock.GetTimestamp();
         var exchange = await client.SendAsync(request, deadlines.For(budgetMs), cancellation).ConfigureAwait(false);
         var runMs = clock.GetElapsedTime(run).TotalMilliseconds;
-        var peak = exchange.Response is WorkerResponse.RunCompleted ? client.MeasurePeak() : null;
-        admission.Ran(peak);
+        var peak = client.MeasurePeak();
         return new Attempt(exchange, client.HasExited, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, runMs, null, peak);
     }
 

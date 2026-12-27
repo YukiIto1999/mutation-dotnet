@@ -84,7 +84,8 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         launch = WithPipes(launch, pipes) with { MemoryLimitBytes = MemoryJudgement.Limit(baseline.HostPeakBytes) };
-        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard, concurrency) { Walk = baseline.Walk };
+        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard, concurrency,
+            new MemoryAdmission(baseline.HostPeakBytes)) { Walk = baseline.Walk };
         return await orchestrator.ExecuteAsync(plans, control).ConfigureAwait(false);
     }
 

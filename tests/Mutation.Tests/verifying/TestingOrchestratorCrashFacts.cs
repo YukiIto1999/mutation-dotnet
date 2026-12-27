@@ -110,7 +110,7 @@ public sealed class TestingOrchestratorCrashFacts
     public async Task A_single_test_exit_that_does_not_repeat_remains_unjudged()
     {
         using var run = Crashing(new Dictionary<string, string[]>());
-        using var isolation = new IsolationRuns(run.Launch, Roster, true, run.Deadlines, 1, new MemoryAdmission());
+        using var isolation = new IsolationRuns(run.Launch, Roster, true, run.Deadlines, 1, new MemoryAdmission(null));
         var adjudication = new CrashAdjudication(isolation, Roster, detectionMatrix: true);
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(2)], BudgetMs));
 

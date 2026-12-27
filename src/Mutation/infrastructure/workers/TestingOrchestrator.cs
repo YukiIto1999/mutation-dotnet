@@ -1,7 +1,6 @@
-using Mutation.Domain;
-using Mutation.Application;
 using System.Collections.Concurrent;
-
+using Mutation.Application;
+using Mutation.Domain;
 using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
@@ -17,6 +16,9 @@ public sealed partial class TestingOrchestrator : IDisposable
 
     /// <summary>進行を伝える通知先</summary>
     private readonly Action<RunProgress> progress;
+
+    /// <summary>共有 worker、順をたどる worker、隔離 process に共通の、メモリによる入場の管理</summary>
+    private readonly MemoryAdmission admission;
 
     /// <summary>隔離 process での実行係</summary>
     private readonly IsolationRuns isolationRuns;
@@ -43,13 +45,15 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
     /// <param name="deadlines">run 応答を待つ上限の決め方</param>
     /// <param name="concurrency">同時に走らせる worker 数。1 未満は 1 にする</param>
+    /// <param name="admission">実測したメモリによる起動の待たせ。この分配が破棄する</param>
     public TestingOrchestrator(
         WorkerLaunchPlan launch,
         TestRoster roster,
         Action<RunProgress> progress,
         bool detectionMatrix,
         RunDeadlines deadlines,
-        int concurrency
+        int concurrency,
+        MemoryAdmission admission
     )
     {
         this.launch = launch;
@@ -57,8 +61,9 @@ public sealed partial class TestingOrchestrator : IDisposable
         this.progress = progress;
         this.detectionMatrix = detectionMatrix;
         this.deadlines = deadlines;
+        this.admission = admission;
         lanes = Math.Max(1, concurrency);
-        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines, lanes, new MemoryAdmission());
+        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines, lanes, admission);
         adjudication = new TimeoutAdjudication(isolationRuns, roster, detectionMatrix);
         crashes = new CrashAdjudication(isolationRuns, roster, detectionMatrix);
     }
@@ -81,13 +86,14 @@ public sealed partial class TestingOrchestrator : IDisposable
         var isolated = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is MutantExecution.Isolated));
         var tally = new RunTally(plans.Count, progress, control.Settled);
         progress(new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, lanes));
+        var walkers = Admitted(Math.Min(lanes, certified.Length));
         var staging = lanes == 1;
         if (staging && isolated.TryPeek(out var first))
         {
             isolationRuns.Prepare(first, control.Cancellation);
         }
 
-        await WalkAsync(certified, isolated, tally, lanes, control.Cancellation).ConfigureAwait(false);
+        await WalkAsync(certified, isolated, tally, walkers, control.Cancellation).ConfigureAwait(false);
         var running = Enumerable
             .Range(0, lanes)
             .Select(_ => Task.Run(() => LaneAsync(shared, isolated, staging, tally, control.Cancellation), CancellationToken.None))
@@ -98,7 +104,20 @@ public sealed partial class TestingOrchestrator : IDisposable
         return tally.Result();
     }
 
-    /// <summary>一 lane の実行。共有ホストの計画を出し切ってからの隔離の計画の消化</summary>
+    /// <summary>待たずに入場できた、順をたどる worker の数。計画があれば一つは入場できる</summary>
+    /// <param name="wanted">望む数</param>
+    private int Admitted(int wanted)
+    {
+        var admitted = 0;
+        while (admitted < wanted && admission.TryEnter())
+        {
+            admitted++;
+        }
+
+        return admitted;
+    }
+
+    /// <summary>一 lane の実行。共有実行の計画を出し切ってからの隔離の計画の消化</summary>
     private async Task LaneAsync(
         ConcurrentQueue<MutantPlan> shared,
         ConcurrentQueue<MutantPlan> isolated,
@@ -107,96 +126,11 @@ public sealed partial class TestingOrchestrator : IDisposable
         CancellationToken cancellation
     )
     {
-        WorkerClient? client = null;
-        while (!cancellation.IsCancellationRequested && shared.TryDequeue(out var plan))
-        {
-            UnjudgedCause.RunnerFailure? startFailure = null;
-            if (client is null)
-            {
-                (client, startFailure) = await StartSharedAsync(cancellation).ConfigureAwait(false);
-            }
-
-            if (client is null)
-            {
-                RecordStartFailure(plan, startFailure!, tally, cancellation);
-                continue;
-            }
-
-            client = await RunSharedAsync(client, plan, isolated, tally, cancellation).ConfigureAwait(false);
-        }
-
-        client?.Dispose();
+        await ShareAsync(shared, isolated, tally, cancellation).ConfigureAwait(false);
         while (!cancellation.IsCancellationRequested && isolated.TryDequeue(out var plan))
         {
             await RunIsolatedAsync(plan, staging && isolated.TryPeek(out var next) ? next : null, tally, cancellation).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>共有ホストの初期化と継続利用の可否の判定</summary>
-    /// <returns>初期化済みの worker。初期化に失敗したときは不在と、その失敗の理由</returns>
-    private async Task<(WorkerClient? Client, UnjudgedCause.RunnerFailure? Failure)> StartSharedAsync(
-        CancellationToken cancellation
-    )
-    {
-        var client = await WorkerClient.StartAsync(launch).ConfigureAwait(false);
-        var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
-        if (init.Response is not WorkerResponse.Opened)
-        {
-            client.Dispose();
-            return (null, VerdictInterpretation.InitFailure(init));
-        }
-
-        return (client, null);
-    }
-
-    /// <summary>共有ホストを開けなかった計画の記録。変異は検出に数えず、判定を確かめられなかった未判定にする。取り消しで開けなかったときは結果を採らない</summary>
-    private void RecordStartFailure(
-        MutantPlan plan,
-        UnjudgedCause.RunnerFailure failure,
-        RunTally tally,
-        CancellationToken cancellation
-    )
-    {
-        if (cancellation.IsCancellationRequested)
-        {
-            tally.Abandon(plan, new UnjudgedCause.Interrupted());
-            return;
-        }
-
-        tally.Record(plan, new MutantVerdict.Unjudged(failure), 0, 0, isolated: false, Row(plan.Execution.ResidentSlice.TestOrder, null));
-    }
-
-    /// <summary>応答を得た共有実行の、確定か再判定への回しか、worker の継続可否の決定</summary>
-    /// <remarks>
-    /// 新規 process で確かめ直すのは、テストの観測が判定を裏付けなかった run と、活性の変異の枝へ一度も入らなかった run
-    /// 先行する検査が process 内に残した状態(memo、遅延初期化、static cache)が、観測を欠けさせたか、変異の経路を飛ばした疑いがある
-    /// </remarks>
-    private WorkerClient? SettleCompleted(
-        WorkerClient client,
-        MutantPlan plan,
-        WorkerResponse.RunCompleted completed,
-        MutantVerdict settled,
-        double elapsedMs,
-        ConcurrentQueue<MutantPlan> isolated,
-        RunTally tally
-    )
-    {
-        var order = plan.Execution.ResidentSlice.TestOrder;
-        if (settled is MutantVerdict.Unjudged || completed.Reached == false)
-        {
-            isolated.Enqueue(plan with { Execution = plan.Execution.ToIsolated() });
-            if (settled is MutantVerdict.Survived)
-            {
-                return client;
-            }
-
-            client.Dispose();
-            tally.CountRestart();
-            return null;
-        }
-
-        tally.Record(plan, settled, completed.ExecutedTests ?? order.Count, elapsedMs, isolated: false, Row(order, completed));
-        return client;
     }
 
     /// <summary>検出行列を求める実行での run の応答からの行</summary>

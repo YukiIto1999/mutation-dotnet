@@ -9,26 +9,6 @@ public sealed partial class TestingOrchestrator
     /// <summary>先に試したテストの列から、変異のない同じ列が新規 process で全て成功したかへの対応。同じ列を試す変異の間で一度だけ走らせる</summary>
     private readonly ConcurrentDictionary<string, Lazy<Task<bool>>> controls = new(StringComparer.Ordinal);
 
-    /// <summary>上限の超過か証跡の保存の失敗で応答を得られなかった共有実行の記録。上限の超過は、変異によるものかを確かめてから記録する</summary>
-    private async Task RecordLostRunAsync(
-        MutantPlan plan,
-        WorkerExchange exchange,
-        MutantVerdict settled,
-        double elapsedMs,
-        RunTally tally,
-        CancellationToken cancellation
-    )
-    {
-        if (exchange.Overrun is null)
-        {
-            tally.Record(plan, settled, 0, elapsedMs, isolated: false, Row(plan.Execution.ResidentSlice.TestOrder, exchange.Response));
-            return;
-        }
-
-        var outcome = await adjudication.AdjudicateAsync(plan, cancellation).ConfigureAwait(false);
-        RecordIsolated(plan, outcome, tally, cancellation);
-    }
-
     /// <summary>隔離 process での一計画の実行と記録</summary>
     /// <remarks>
     /// 検出しそうなテストの指定があれば、別の新規 process でそれだけを先に走らせ、検出すれば確定する。検出しなければ、その実行からは何も採らずに全体を走らせる

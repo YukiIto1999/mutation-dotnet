@@ -259,8 +259,11 @@ worker は環境変数を読まず、渡されたはずの指示を `init` で�
 新規 process が走らせるテストは、static 初期化の区間で hit したテスト、被覆テスト、同じファイルの変異を被覆するテスト、全ての passing テストの順で、それぞれ所要時間の昇順に並べる。
 通常の被覆もある場合は、そのテストを隔離側の列に含める。同じテストを共有側でもう一度実行しない。
 実行形は `MutantExecution.Resident`、`Isolated`、`Certified` のいずれかである。
-`IsolationRuns` は lane の上限に加えて `MemoryAdmission` で新規 worker の入場を制御する。Linux では cgroup の空きと、子 process を含む host の常駐メモリの最大 (`infrastructure/processes/HostSampling.cs`) を使う。
-host 一つ分の必要量は run の応答まで終えた host の常駐メモリの最大で決め、期限か常駐メモリの上限を超えた host と異常終了した host の値は入れない。
+同時に動く worker の数は、lane の上限に加えて `MemoryAdmission` がメモリの空きでも抑える。共有 worker、証明付き共有実行の順をたどる worker、変異ごとの新規 worker が、一つの入場の枠を分け合う。
+空きには、cgroup の各段の `memory.max` と `memory.high` までの残りと機の `MemAvailable` の最も小さい値を使う (`HostMemory.cs`)。`memory.high` は強制終了の線ではないが、超えると kernel が確保のたびに回収を待たせ、systemd-oomd が走行ごと止めることもあるので、上限に数える。
+worker 一つ分の必要量は、変異のない全テストの実行で測った常駐メモリの最大 (`BaselineProfile.HostPeakBytes`) にする。どちらかを測れない機では待たせない。動いている worker が無ければ、空きが足りなくても一つは起動する。
+共有 worker が上限を超えた変異の確かめは、その worker の枠を返してから始める (`TestingOrchestratorShared.cs`)。枠を持ったまま新規 worker の入場を待つと、lane どうしが互いの枠を待ち合う。
+振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorAdmissionFacts.cs`、`WorkerAdmissionFacts.cs`、`HostMemoryAvailableFacts.cs` が固定する。
 lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。今の計画が別の worker (対照、全名簿の実行、期限の確かめ) を要し、メモリの枠が足りなければ、先に起動した worker を止めて枠を明け渡す。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
 `--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。`strict` の生存は証明付き共有実行か新規 process で決まるので、CLI は `strict` との組み合わせを受け付けない。

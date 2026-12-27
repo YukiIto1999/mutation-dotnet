@@ -16,7 +16,7 @@ public sealed partial class TestingOrchestrator
     /// <param name="plans">証明付きの実行形を持つ計画</param>
     /// <param name="isolated">新規 process で検査する計画の追加先</param>
     /// <param name="tally">確定した判定と worker 再起動の集計先</param>
-    /// <param name="walkers">同時にたどる worker の数</param>
+    /// <param name="walkers">入場を認められた、同時にたどる worker の数。たどり終えたら枠を返す</param>
     /// <param name="cancellation">取り消しの要求</param>
     private async Task WalkAsync(MutantPlan[] plans, ConcurrentQueue<MutantPlan> isolated, RunTally tally, int walkers, CancellationToken cancellation)
     {
@@ -38,6 +38,7 @@ public sealed partial class TestingOrchestrator
             .ConfigureAwait(false);
         for (var w = 0; w < walks.Length; w++)
         {
+            admission.Exit();
             var (ledger, walker) = walks[w];
             for (var i = 0; i < walker.Restarts; i++)
             {
@@ -70,7 +71,7 @@ public sealed partial class TestingOrchestrator
     /// <summary>被覆テストの数の和が均等に近くなる計画の組。重い計画から最も軽い組へ入れる</summary>
     private static List<MutantPlan>[] Partition(MutantPlan[] plans, int walkers)
     {
-        var groups = Enumerable.Range(0, Math.Clamp(walkers, 1, plans.Length)).Select(_ => new List<MutantPlan>()).ToArray();
+        var groups = Enumerable.Range(0, walkers).Select(_ => new List<MutantPlan>()).ToArray();
         var loads = new int[groups.Length];
         foreach (var plan in plans.OrderByDescending(Load))
         {

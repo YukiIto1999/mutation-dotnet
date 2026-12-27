@@ -13,7 +13,7 @@ internal sealed partial class ScriptedWorkerRun
         TestRoster roster, WalkBasis walk, params MutantPlan[] plans)
     {
         var progress = new ConcurrentQueue<RunProgress>();
-        using var orchestrator = new TestingOrchestrator(launch, roster, progress.Enqueue, detectionMatrix: false, Deadlines, concurrency: 1) { Walk = walk };
+        using var orchestrator = new TestingOrchestrator(launch, roster, progress.Enqueue, detectionMatrix: false, Deadlines, concurrency: 1, Admission()) { Walk = walk };
         var result = await orchestrator.ExecuteAsync(plans, ExecutionControl.None);
         var calls = await ReadJournalAsync();
         return (new ScriptedExecution(result, calls, await StillRunningAsync(calls)), [.. progress]);
@@ -34,7 +34,7 @@ internal sealed partial class ScriptedWorkerRun
     {
         var progress = new ConcurrentQueue<RunProgress>();
         using var cancellation = new CancellationTokenSource();
-        using var orchestrator = new TestingOrchestrator(launch, roster, progress.Enqueue, detectionMatrix: false, Deadlines, concurrency: 1) { Walk = walk };
+        using var orchestrator = new TestingOrchestrator(launch, roster, progress.Enqueue, detectionMatrix: false, Deadlines, concurrency: 1, Admission()) { Walk = walk };
         var running = orchestrator.ExecuteAsync(plans, new ExecutionControl((_, _) => { }, cancellation.Token));
         await CancelWhenAsync(cancellation, reached);
         var result = await running;
