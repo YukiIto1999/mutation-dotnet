@@ -12,11 +12,7 @@ internal static class SourceSyntax
         {
             return true;
         }
-        if (
-            left.RawKind != right.RawKind
-            || left.IsNode != right.IsNode
-            || left.IsMissing != right.IsMissing
-        )
+        if (left.RawKind != right.RawKind)
         {
             return false;
         }
@@ -55,7 +51,6 @@ internal static class SourceSyntax
         {
             if (
                 !NextDirective(ref second)
-                || first.Current.RawKind != second.Current.RawKind
                 || first.Current.ToFullString() != second.Current.ToFullString()
             )
             {

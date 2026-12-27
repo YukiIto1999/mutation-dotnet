@@ -48,7 +48,7 @@ public static class SourceEdits
             var reparsed = tree.WithChangedText(
                 text.WithChanges(new TextChange(form.Span, form.Text))
             );
-            if (Faithful(root, reparsed.GetRoot(), form.Expected()))
+            if (Faithful(reparsed.GetRoot(), form.Expected()))
             {
                 edited = reparsed;
                 return new SourceRendering.Rendered(Minimal(text, form.Span, form.Text));
@@ -61,7 +61,7 @@ public static class SourceEdits
     /// <summary>同じ振る舞いの別の書き方の編集と、それを当てた構文木の取得</summary>
     /// <param name="candidate">正規化前の候補</param>
     /// <param name="edited">編集を当てた構文木</param>
-    /// <returns>候補の属する文書への編集。別の書き方が無いか、構文の誤りを増やせば不在</returns>
+    /// <returns>候補の属する文書への編集。別の書き方が無いか、構文の誤りを生めば不在</returns>
     internal static SourcePatch? Rephrase(MutationCandidate candidate, out SyntaxTree? edited)
     {
         edited = null;
@@ -73,7 +73,7 @@ public static class SourceEdits
         var tree = candidate.Target.SyntaxTree;
         var text = tree.GetText();
         var reparsed = tree.WithChangedText(text.WithChanges(change));
-        if (!KeepsSyntax(tree.GetRoot(), reparsed.GetRoot()))
+        if (!Parses(reparsed.GetRoot()))
         {
             return null;
         }
@@ -82,18 +82,13 @@ public static class SourceEdits
         return Minimal(text, change.Span, insert);
     }
 
-    /// <summary>再解析した構文木が期待する構文木と等価で、構文の誤りを増やしていないかの判定</summary>
-    private static bool Faithful(SyntaxNode original, SyntaxNode reparsed, SyntaxNode expected) =>
-        SourceSyntax.Matches(reparsed, expected) && KeepsSyntax(original, reparsed);
+    /// <summary>再解析した構文木が期待する構文木と等価で、構文の誤りが無いかの判定</summary>
+    private static bool Faithful(SyntaxNode reparsed, SyntaxNode expected) =>
+        SourceSyntax.Matches(reparsed, expected) && Parses(reparsed);
 
-    /// <summary>再解析した構文木が構文の誤りを増やしていないかの判定</summary>
-    private static bool KeepsSyntax(SyntaxNode original, SyntaxNode reparsed) =>
-        !reparsed.ContainsDiagnostics
-        || (
-            original.ContainsDiagnostics
-            && reparsed.GetDiagnostics().Count(d => d.Severity == DiagnosticSeverity.Error)
-                <= original.GetDiagnostics().Count(d => d.Severity == DiagnosticSeverity.Error)
-        );
+    /// <summary>再解析した構文木に構文の誤りが無いかの判定。元の文書はビルドを通っているので、誤りは編集が生んだものになる</summary>
+    private static bool Parses(SyntaxNode reparsed) =>
+        !reparsed.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error);
 
     /// <summary>置換範囲と挿入 text の共通の前後を除いた最小の置換</summary>
     private static SourcePatch Minimal(SourceText text, TextSpan span, string insert)

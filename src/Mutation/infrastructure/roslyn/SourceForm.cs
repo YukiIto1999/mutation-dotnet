@@ -24,11 +24,10 @@ internal sealed record SourceForm(TextSpan Span, string Text, Func<SyntaxNode> E
             [
                 RemoveForm(root, swap.Statement),
             ],
-            MutationCandidate.StatementSwap swap => NodeForms(
-                root,
-                swap.Statement,
-                swap.Apply(swap.Statement)
-            ),
+            MutationCandidate.StatementSwap swap =>
+            [
+                NodeForm(root, swap.Statement, swap.Apply(swap.Statement)),
+            ],
             MutationCandidate.BodyGuard guard => [GuardForm(root, guard)],
             MutationCandidate.VoidArrowSwap swap => ArrowBody(swap.Owner) is { } body
                 ? ExpressionForms(root, body, swap.Apply(body))
@@ -84,30 +83,22 @@ internal sealed record SourceForm(TextSpan Span, string Text, Func<SyntaxNode> E
                 after.WithOperatorToken(after.OperatorToken.WithTriviaFrom(before.OperatorToken)),
             _ => replacement,
         };
-        return NodeForms(root, target, preserved)
-            .Concat(
-                NodeForms(
-                    root,
-                    target,
-                    SyntaxFactory.ParenthesizedExpression(preserved.WithoutTrivia())
-                )
-            );
+        yield return NodeForm(root, target, preserved);
+        yield return NodeForm(
+            root,
+            target,
+            SyntaxFactory.ParenthesizedExpression(preserved.WithoutTrivia())
+        );
     }
 
-    /// <summary>node の置換の、生成したままの空白と正規化した空白の形</summary>
-    private static IEnumerable<SourceForm> NodeForms(
-        SyntaxNode root,
-        SyntaxNode target,
-        SyntaxNode replacement
-    )
+    /// <summary>前後の空白とコメントを残した node の置換の形</summary>
+    private static SourceForm NodeForm(SyntaxNode root, SyntaxNode target, SyntaxNode replacement)
     {
         var bare = replacement.WithoutTrivia();
-        SyntaxNode Expected() => root.ReplaceNode(target, bare.WithTriviaFrom(target));
-        yield return new SourceForm(target.Span, bare.ToFullString(), Expected);
-        yield return new SourceForm(
+        return new SourceForm(
             target.Span,
-            bare.NormalizeWhitespace().ToFullString(),
-            Expected
+            bare.ToFullString(),
+            () => root.ReplaceNode(target, bare.WithTriviaFrom(target))
         );
     }
 
