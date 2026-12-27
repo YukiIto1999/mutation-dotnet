@@ -51,7 +51,7 @@ public static class WalkOrder
             var blocks = range
                 .GroupBy(position => keys.Innermost(ids[position]), StringComparer.Ordinal)
                 .ToLookup(block => Cost(block) <= PackMs);
-            return Bundle(blocks[true])
+            return Bundle(blocks[true], Cost)
                 .Concat(
                     blocks[false]
                         .SelectMany(block =>
@@ -59,37 +59,11 @@ public static class WalkOrder
                                 block.GroupBy(
                                     position => keys.Unit(ids[position]),
                                     StringComparer.Ordinal
-                                )
+                                ),
+                                Cost
                             )
                         )
                 );
-        }
-
-        IEnumerable<int[]> Bundle(IEnumerable<IEnumerable<int>> parts)
-        {
-            List<int> pack = [];
-            var total = 0.0;
-            foreach (
-                var (part, ms) in parts
-                    .Select(part => (part, Ms: Cost(part)))
-                    .OrderBy(part => part.Ms)
-            )
-            {
-                if (pack.Count > 0 && total + ms > PackMs)
-                {
-                    yield return [.. pack.Order()];
-                    pack = [];
-                    total = 0;
-                }
-
-                pack.AddRange(part);
-                total += ms;
-            }
-
-            if (pack.Count > 0)
-            {
-                yield return [.. pack.Order()];
-            }
         }
 
         IEnumerable<int[]> Sort(IEnumerable<int[]> parts, int level) =>
@@ -100,6 +74,38 @@ public static class WalkOrder
                     .OrderBy(block => block.Sum(Cost))
                     .ThenBy(block => block.Min(unit => unit[0]))
                     .SelectMany(block => Sort(block, level + 1));
+    }
+
+    /// <summary>所要時間の短い部分から順に、合計が上限を超えない限り一つに束ねた単位</summary>
+    /// <param name="parts">束ねる部分。各部分は要求での位置の集まり</param>
+    /// <param name="cost">位置の集まりの所要時間の合計</param>
+    /// <returns>束ねた単位。単位の中は要求での位置の順</returns>
+    private static IEnumerable<int[]> Bundle(
+        IEnumerable<IEnumerable<int>> parts,
+        Func<IEnumerable<int>, double> cost
+    )
+    {
+        List<int> pack = [];
+        var total = 0.0;
+        foreach (
+            var (part, ms) in parts.Select(part => (part, Ms: cost(part))).OrderBy(part => part.Ms)
+        )
+        {
+            if (pack.Count > 0 && total + ms > PackMs)
+            {
+                yield return [.. pack.Order()];
+                pack = [];
+                total = 0;
+            }
+
+            pack.AddRange(part);
+            total += ms;
+        }
+
+        if (pack.Count > 0)
+        {
+            yield return [.. pack.Order()];
+        }
     }
 
     /// <summary>順を宣言した範囲を共有する単位の併合</summary>

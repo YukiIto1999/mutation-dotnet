@@ -1,7 +1,5 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
@@ -244,116 +242,20 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
             return [];
         }
 
-        var own = Types(assembly)
+        var own = StaticRootFields
+            .Types(assembly)
             .Where(type => !type.ContainsGenericParameters)
-            .SelectMany(type => Statics(type, name, owner));
+            .SelectMany(type => StaticRootFields.Statics(type, name, owner));
         return owner == StateOwner.Program ? own.Concat(Instantiated(assembly)) : own;
     }
 
     /// <summary>metadata に現れる閉じた generic 型の根。定義が根を採る assembly のものに限る</summary>
     private IEnumerable<StateRoot> Instantiated(Assembly assembly) =>
-        ClosedTypes(assembly.ManifestModule)
+        StaticRootFields
+            .ClosedTypes(assembly.ManifestModule)
             .SelectMany(type =>
                 Owned(type.Assembly) is { } name && Classify(name) is { } owner
-                    ? Statics(type, name, owner)
+                    ? StaticRootFields.Statics(type, name, owner)
                     : []
             );
-
-    /// <summary>一つの閉じた型の根</summary>
-    [SuppressMessage(
-        "Major Vulnerability",
-        "S3011:Reflection should not be used to increase accessibility",
-        Justification = "テストが書き換え得る非公開の static field を読むことが指紋の目的で、値は hash にするだけで書き換えない"
-    )]
-    private static IEnumerable<StateRoot> Statics(Type type, string name, StateOwner owner)
-    {
-        const BindingFlags statics =
-            BindingFlags.Static
-            | BindingFlags.Public
-            | BindingFlags.NonPublic
-            | BindingFlags.DeclaredOnly;
-        return CompilerCache(type)
-            ? []
-            : type.GetFields(statics)
-                .Where(Stateful)
-                .Select(field => new StateRoot(
-                    $"{name}:{type.FullName}.{field.Name}",
-                    field,
-                    owner
-                ));
-    }
-
-    /// <summary>module の metadata が型の指定として持つ、閉じた generic 型</summary>
-    /// <remarks>型引数が generic の文脈の変数である指定は、文脈が無いので解決できない。読み込めない assembly の型を含む指定も飛ばす</remarks>
-    private static IEnumerable<Type> ClosedTypes(Module module)
-    {
-        int count;
-        using (var stream = File.OpenRead(module.FullyQualifiedName))
-        using (var image = new PEReader(stream))
-        {
-            count = image.GetMetadataReader().GetTableRowCount(TableIndex.TypeSpec);
-        }
-
-        for (var row = 1; row <= count; row++)
-        {
-            if (
-                Resolve(
-                    module,
-                    MetadataTokens.GetToken(MetadataTokens.TypeSpecificationHandle(row))
-                ) is
-                { IsConstructedGenericType: true, ContainsGenericParameters: false } type
-            )
-            {
-                yield return type;
-            }
-        }
-    }
-
-    /// <summary>型の指定の解決。閉じていないか読み込めなければ不在</summary>
-    private static Type? Resolve(Module module, int token)
-    {
-        try
-        {
-            return module.ResolveType(token);
-        }
-        catch (Exception failure)
-            when (failure
-                    is BadImageFormatException
-                        or ArgumentException
-                        or TypeLoadException
-                        or IOException
-            )
-        {
-            return null;
-        }
-    }
-
-    /// <summary>読める型の全体。読めない型は飛ばす</summary>
-    private static IEnumerable<Type> Types(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException failure)
-        {
-            return failure.Types.OfType<Type>();
-        }
-    }
-
-    /// <summary>意味を持たず遅延で埋まるだけの compiler の cache、変異の切替そのもの、TUnit がテスト assembly に生成したテストの登録の型か</summary>
-    private static bool CompilerCache(Type type) =>
-        type.FullName == "MutationInjected.MutantSwitch"
-        || type.Namespace?.StartsWith("TUnit.Generated", StringComparison.Ordinal) == true
-        || type.Name == "<>O"
-        || type.Name.Contains(">O__", StringComparison.Ordinal)
-        || type.Name.StartsWith("<>o__", StringComparison.Ordinal)
-        || type.Name.StartsWith("<PrivateImplementationDetails>", StringComparison.Ordinal);
-
-    /// <summary>状態を持ち得る static field か。定数、thread ごとの field、lambda の cache、値を読めない pointer は外す</summary>
-    private static bool Stateful(FieldInfo field) =>
-        !field.IsLiteral
-        && GraphReaders.TypeOf(field) is { IsPointer: false, IsFunctionPointer: false }
-        && !field.IsDefined(typeof(ThreadStaticAttribute))
-        && !field.Name.StartsWith("<>9", StringComparison.Ordinal);
 }

@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using Mutation.Protocol;
+
+namespace Mutation.Worker;
+
+public sealed partial class PlatformTestHost
+{
+    /// <summary>server mode の実行状態から baseline の結果の種別への写像</summary>
+    private static TestResultKind? State(string state) =>
+        state switch
+        {
+            "passed" => TestResultKind.Passed,
+            "failed" or "error" or "timed-out" => TestResultKind.Failed,
+            "skipped" => TestResultKind.Skipped,
+            _ => null,
+        };
+
+    /// <summary>review でテスト単位の帰属を採る個別 session の実行</summary>
+    /// <param name="testIds">要求順の識別子</param>
+    /// <param name="byId">発見したテストの索引</param>
+    /// <param name="ledger">被覆と結果の記録先</param>
+    private void AttributeBaseline(
+        IReadOnlyList<string> testIds,
+        Dictionary<string, DiscoveredTest> byId,
+        BaselineLedger ledger
+    )
+    {
+        foreach (var id in testIds)
+        {
+            ledger.Start(id);
+            var stopwatch = Stopwatch.StartNew();
+            var run = Session([byId[id]], stopAtFirstFailure: false);
+            var elapsed = stopwatch.Elapsed.TotalMilliseconds;
+            var results = run.Events.Where(e => e.State != "in-progress").ToArray();
+            foreach (
+                var other in run
+                    .Events.Where(e => e.Uid != id)
+                    .Select(e => e.Uid)
+                    .Distinct(StringComparer.Ordinal)
+            )
+            {
+                ledger.Fault($"要求していないテスト {other} の結果が届いた");
+            }
+
+            foreach (var fault in run.Faults)
+            {
+                ledger.Fault(fault);
+            }
+
+            var own = results.Where(e => e.Uid == id).ToArray();
+            if (own.Length == 0)
+            {
+                ledger.Settle(id, elapsed, null);
+            }
+
+            foreach (var result in own)
+            {
+                ledger.Settle(id, elapsed, State(result.State), result.Failure);
+                elapsed = 0;
+            }
+
+            if (stuck is not null)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>同じ session で実行した各テストの UID による被覆の帰属</summary>
+    private WorkerResponse ContextBaseline(
+        IReadOnlyList<string> ids,
+        Dictionary<string, DiscoveredTest>? byId,
+        Action<Action<int, bool>?> observe,
+        Func<string?> owner
+    )
+    {
+        var count = accessor.MutantCount;
+        var entries = ids.ToDictionary(
+            id => id,
+            _ => new ContextHits(count),
+            StringComparer.Ordinal
+        );
+        var ambient = new ContextHits(count);
+        var watch = Stopwatch.StartNew();
+        accessor.StartCoverage();
+        PlatformRun run;
+        observe(new ContextAttribution(entries, ambient, owner).Record);
+        try
+        {
+            run = byId is null
+                ? FullSession(ids, false)
+                : Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
+        }
+        finally
+        {
+            observe(null);
+            accessor.Activate(-1, long.MaxValue);
+        }
+        if (run.Stuck || run.Faults.Count != 0 || run.ExitCode is not (null or 0))
+        {
+            return new WorkerResponse.Failed(
+                $"incomplete attributed session: exit {run.ExitCode}: {string.Join(" / ", run.Faults)}"
+            );
+        }
+        return ContextResults(ids, entries, ambient, run, watch.Elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>要求した UID の完了通知と走行中に記録した被覆の対応</summary>
+    private WorkerResponse ContextResults(
+        IReadOnlyList<string> ids,
+        Dictionary<string, ContextHits> entries,
+        ContextHits ambient,
+        PlatformRun run,
+        double batchMs
+    )
+    {
+        var results = new Dictionary<string, WorkerTestResult>(ids.Count, StringComparer.Ordinal);
+        var outside = accessor.DrainHits().Concat(accessor.DrainStaticHits()).ToHashSet();
+        foreach (var update in run.Events)
+        {
+            if (!entries.TryGetValue(update.Uid, out var entry))
+                return new WorkerResponse.Failed(
+                    $"unexpected test UID '{update.Uid}' in attributed session"
+                );
+            if (update.State is "in-progress" or "discovered" or "")
+                continue;
+            var status = State(update.State) switch
+            {
+                TestResultKind.Passed => WorkerContract.StatusPassed,
+                TestResultKind.Failed => WorkerContract.StatusFailed,
+                TestResultKind.Skipped => WorkerContract.StatusSkipped,
+                _ => WorkerContract.StatusNotRun,
+            };
+            var row = entry.Result(update, status, batchMs);
+            outside.UnionWith(row.StaticHits);
+            if (!results.TryAdd(update.Uid, row))
+                return new WorkerResponse.Failed(
+                    $"duplicate terminal result for '{update.Uid}' in attributed session"
+                );
+        }
+        if (results.Count != ids.Count)
+            return new WorkerResponse.Failed("missing terminal result in attributed session");
+        ambient.CopyTo(outside);
+        return new WorkerResponse.Baselined(
+            ids.Select(id => results[id]).ToArray(),
+            outside.ToArray()
+        );
+    }
+}

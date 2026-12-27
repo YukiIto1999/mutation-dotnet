@@ -117,9 +117,9 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
     /// <summary>一つの assembly の宣言の有無</summary>
     private static DeployedLifetimes Read(MetadataReader reader)
     {
-        var receivers = Implemented(
+        var receivers = MetadataDeclarations.Implemented(
             reader,
-            References(
+            MetadataDeclarations.References(
                 reader,
                 "TUnit.Core.Interfaces",
                 name =>
@@ -127,19 +127,23 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
                     || name.StartsWith("ILastTestIn", StringComparison.Ordinal)
             )
         );
-        var assemblyHooks = Applied(
+        var assemblyHooks = MetadataDeclarations.Applied(
             reader,
-            References(
+            MetadataDeclarations.References(
                 reader,
                 "Microsoft.VisualStudio.TestTools.UnitTesting",
                 name => name is "AssemblyInitializeAttribute" or "AssemblyCleanupAttribute"
             )
         );
-        var hooks = Applied(reader, References(reader, "TUnit.Core", TUnitHooks.ContainsKey))
+        var hooks = MetadataDeclarations
+            .Applied(
+                reader,
+                MetadataDeclarations.References(reader, "TUnit.Core", TUnitHooks.ContainsKey)
+            )
             .Select(hook =>
                 (
                     EveryClass: TUnitHooks[hook.Name],
-                    Range: FirstArgument(reader.GetBlobReader(hook.Value))
+                    Range: MetadataDeclarations.FirstArgument(reader.GetBlobReader(hook.Value))
                 )
             )
             .ToArray();
@@ -152,11 +156,13 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
             objects.Contains(true)
                 || Array.Exists(hooks, hook => hook.EveryClass && hook.Range == ClassHook)
                 || receivers.Exists(PerClass),
-            References(
-                reader,
-                "TUnit.Core",
-                name => name.StartsWith("ClassDataSourceAttribute", StringComparison.Ordinal)
-            ).Count > 0
+            MetadataDeclarations
+                .References(
+                    reader,
+                    "TUnit.Core",
+                    name => name.StartsWith("ClassDataSourceAttribute", StringComparison.Ordinal)
+                )
+                .Count > 0
         );
     }
 
@@ -191,82 +197,4 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
     /// <summary>test class ごとの通知の受け手の interface か</summary>
     private static bool PerClass(string receiver) =>
         receiver.Contains("InClass", StringComparison.Ordinal);
-
-    /// <summary>assembly の参照する、名前空間の型の名前</summary>
-    private static Dictionary<EntityHandle, string> References(
-        MetadataReader reader,
-        string space,
-        Func<string, bool> selected
-    ) =>
-        reader
-            .TypeReferences.Select(handle =>
-                (Handle: (EntityHandle)handle, Type: reader.GetTypeReference(handle))
-            )
-            .Where(reference => reader.StringComparer.Equals(reference.Type.Namespace, space))
-            .Select(reference => (reference.Handle, Name: reader.GetString(reference.Type.Name)))
-            .Where(reference => selected(reference.Name))
-            .ToDictionary(reference => reference.Handle, reference => reference.Name);
-
-    /// <summary>assembly が付けた、指定した型の属性の名前と値</summary>
-    private static List<(string Name, BlobHandle Value)> Applied(
-        MetadataReader reader,
-        Dictionary<EntityHandle, string> attributes
-    )
-    {
-        var applied = new List<(string, BlobHandle)>();
-        if (attributes.Count == 0)
-        {
-            return applied;
-        }
-
-        foreach (var handle in reader.CustomAttributes)
-        {
-            var attribute = reader.GetCustomAttribute(handle);
-            if (
-                attribute.Constructor.Kind == HandleKind.MemberReference
-                && attributes.TryGetValue(
-                    reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent,
-                    out var name
-                )
-            )
-            {
-                applied.Add((name, attribute.Value));
-            }
-        }
-
-        return applied;
-    }
-
-    /// <summary>構築子の先頭の引数の enum の値。先頭の 2 byte は属性の値の版を表す</summary>
-    private static int FirstArgument(BlobReader value)
-    {
-        value.ReadUInt16();
-        return value.ReadInt32();
-    }
-
-    /// <summary>assembly の型が実装する、指定した interface の名前</summary>
-    private static List<string> Implemented(
-        MetadataReader reader,
-        Dictionary<EntityHandle, string> interfaces
-    )
-    {
-        if (interfaces.Count == 0)
-        {
-            return [];
-        }
-
-        return
-        [
-            .. reader
-                .TypeDefinitions.SelectMany(type =>
-                    reader.GetTypeDefinition(type).GetInterfaceImplementations()
-                )
-                .Select(implementation =>
-                    interfaces.GetValueOrDefault(
-                        reader.GetInterfaceImplementation(implementation).Interface
-                    )
-                )
-                .OfType<string>(),
-        ];
-    }
 }
