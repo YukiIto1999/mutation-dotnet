@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text;
 using Mutation.Infrastructure.Dotnet;
 using Mutation.Infrastructure.Workers;
 
@@ -37,7 +38,7 @@ public sealed class WorkerChannelFacts
         await Assert.That(channel.Connected).IsFalse();
     }
 
-    /// <summary>socket の directory は、存在して path が上限に収まる最初の置き場に、利用者だけが開ける権限で作られること</summary>
+    /// <summary>socket の directory は、存在して path が上限に収まり作成を断られない最初の置き場に、利用者だけが開ける権限で作られること</summary>
     [Test]
     public async Task The_socket_directory_goes_to_the_first_place_that_fits()
     {
@@ -47,19 +48,28 @@ public sealed class WorkerChannelFacts
             var fits = root.CreateSubdirectory("a").FullName;
             var tooLong = root.CreateSubdirectory(new string('b', 60)).FullName;
             var missing = Path.Combine(root.FullName, "c");
+            var refused = root.CreateSubdirectory("d").FullName;
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(refused, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+            var bytes = Encoding.UTF8.GetByteCount(fits);
 
-            var created = SocketDirectory.Create("s", fits.Length + 20, [null, "relative", missing, tooLong, fits, root.FullName]);
+            var created = SocketDirectory.Create("s", bytes + 20, [null, "relative", missing, tooLong, .. Refusing(refused), fits, root.FullName]);
 
             await Assert.That(Path.GetDirectoryName(created)).IsEqualTo(fits);
             if (!OperatingSystem.IsWindows())
             {
                 await Assert.That(File.GetUnixFileMode(created)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
-            await Assert.That(() => SocketDirectory.Create("s", fits.Length, [tooLong, fits])).Throws<IOException>().WithMessageContaining(tooLong);
+            await Assert.That(() => SocketDirectory.Create("s", bytes, [tooLong, fits])).Throws<IOException>().WithMessageContaining(tooLong);
         }
         finally
         {
             root.Delete(recursive: true);
         }
     }
+
+    /// <summary>書き込めない directory。権限で作成を断れない機と利用者では、候補に入れない</summary>
+    private static string[] Refusing(string directory) => OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess ? [] : [directory];
 }

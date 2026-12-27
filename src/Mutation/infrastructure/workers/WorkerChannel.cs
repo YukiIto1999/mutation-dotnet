@@ -16,11 +16,11 @@ internal sealed class WorkerChannel : IDisposable
     /// <summary>socket の名前を足しても、Linux の 108 byte と macOS の 104 byte の上限に収まる directory の path の長さ</summary>
     private const int MaxDirectoryBytes = 100;
 
+    /// <summary>worker の接続を待つ口。directory より先に作り、作れなかったときに消す人のいない directory を残さない</summary>
+    private readonly Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+
     /// <summary>この接続だけが使う directory</summary>
     private readonly string directory = SocketDirectory.Create("mutation-worker", MaxDirectoryBytes);
-
-    /// <summary>worker の接続を待つ口</summary>
-    private readonly Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
 
     /// <summary>worker の接続の受け入れ。接続の前に口を閉じたら不在</summary>
     private readonly Task<Connection?> accepted;

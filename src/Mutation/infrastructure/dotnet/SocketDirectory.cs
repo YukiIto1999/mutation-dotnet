@@ -24,19 +24,38 @@ internal static class SocketDirectory
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         ]);
 
-    /// <summary>上限に収まる最初の置き場への、名前の重ならない directory の作成</summary>
+    /// <summary>上限に収まり作成できる最初の置き場への、名前の重ならない directory の作成</summary>
     /// <param name="prefix">directory の名前の先頭</param>
     /// <param name="maxBytes">作る directory の path の長さの上限</param>
-    /// <param name="parents">優先する順の置き場。不在、相対 path、存在しない directory は飛ばす</param>
+    /// <param name="parents">優先する順の置き場。不在、相対 path、存在しない directory、作成を断られた directory は飛ばす</param>
     /// <returns>作った directory の絶対 path</returns>
-    /// <exception cref="IOException">上限に収まる置き場が無い</exception>
+    /// <exception cref="IOException">上限に収まり作成できる置き場が無い</exception>
     internal static string Create(string prefix, int maxBytes, IReadOnlyList<string?> parents)
     {
         var name = $"{prefix}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}";
-        var parent = parents.FirstOrDefault(parent =>
-                Path.IsPathFullyQualified(parent ?? "") && Directory.Exists(parent) && Encoding.UTF8.GetByteCount(Path.Combine(parent, name)) <= maxBytes)
-            ?? throw new IOException($"Unix domain socket の path の上限 ({maxBytes} byte) に収まる directory が無い: {string.Join(", ", parents)}");
-        var path = Path.Combine(parent, name);
+        Exception? refusal = null;
+        foreach (var path in parents.OfType<string>()
+            .Where(parent => Path.IsPathFullyQualified(parent) && Directory.Exists(parent))
+            .Select(parent => Path.Combine(parent, name))
+            .Where(path => Encoding.UTF8.GetByteCount(path) <= maxBytes))
+        {
+            try
+            {
+                CreateOwned(path);
+                return path;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                refusal = error;
+            }
+        }
+
+        throw new IOException($"Unix domain socket の path の上限 ({maxBytes} byte) に収まる directory を作れない: {string.Join(", ", parents)}", refusal);
+    }
+
+    /// <summary>利用者だけが開ける directory の作成</summary>
+    private static void CreateOwned(string path)
+    {
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(path);
@@ -45,7 +64,5 @@ internal static class SocketDirectory
         {
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-
-        return path;
     }
 }
