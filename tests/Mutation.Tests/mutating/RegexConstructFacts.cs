@@ -28,6 +28,10 @@ public sealed class RegexConstructFacts
     [Arguments(@"[\W\w]", @"[\w\w] [W\w] [\W\W] [\Ww] [^\W\w] [\w] [\W]")]
     [Arguments("^a{x}", "a{x}")]
     [Arguments("[^[a]", @"[[a] [\w\W] [^a] [^[]")]
+    [Arguments(@"[a\p{L}]", @"[a\P{L}] [^a\p{L}] [\w\W] [\p{L}] [a]")]
+    [Arguments(@"a\p{Lu}+", @"a\P{Lu}+ a\p{Lu} a\p{Lu}+? a\p{Lu}{0,} a\p{Lu}{2,}")]
+    [Arguments("[a-]", @"[^a-] [\w\W] [-] [a]")]
+    [Arguments(@"[\]-z]", @"[^\]-z] [\w\W]")]
     public async Task Each_construct_gets_exactly_its_own_rewrites(string pattern, string expected)
     {
         await Assert
@@ -46,6 +50,9 @@ public sealed class RegexConstructFacts
     [Arguments("^[a-z-[m]]", RegexOptions.None)]
     [Arguments("^[[:x:]]", RegexOptions.None)]
     [Arguments("(?=a)b", RegexOptions.NonBacktracking)]
+    [Arguments(@"^a\0", RegexOptions.None)]
+    [Arguments(@"^(a)\1", RegexOptions.None)]
+    [Arguments(@"^(a)(b)(c)(d)(e)(f)(g)(h)(i)\9", RegexOptions.None)]
     public async Task Unreadable_patterns_yield_nothing(string pattern, RegexOptions options)
     {
         await Assert.That(RegexPatternMutations.Mutate(pattern, options)).IsEmpty();

@@ -53,6 +53,24 @@ public sealed class KeySelectorMutatorSelectionFacts
             .IsEqualTo(source.Replace("x.Value.Length", "x.Key", StringComparison.Ordinal));
     }
 
+    /// <summary>interface が基底の interface から継承した member とキーの取り違え</summary>
+    [Test]
+    public async Task A_member_inherited_from_a_base_interface_can_be_mistaken_for_the_key()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            interface INamed { string Name { get; } }
+            interface IMember : INamed;
+            class C { object Sort(Dictionary<string, IMember> items) => items.OrderBy(x => x.Value.Name); }
+            """;
+        var (tree, model) = Snippet.Parse(source);
+        var candidate = Candidates(tree, model).Single();
+        await Assert
+            .That(CandidatePatch.Source(candidate))
+            .IsEqualTo(source.Replace("x.Value.Name", "x.Key", StringComparison.Ordinal));
+    }
+
     /// <summary>キー選択に似ていても同じ型の Value のメンバーを直接返さない呼び出しの排除</summary>
     /// <param name="call">対象外の呼び出し</param>
     /// <returns>検査の完了</returns>

@@ -40,7 +40,7 @@ public sealed class CopyOmissionMutatorFacts
     {
         var (tree, model) = Snippet.Parse(Projection);
         var copies = Candidates(tree, model);
-        await Assert.That(copies.Length).IsEqualTo(2);
+        await Assert.That(copies.Select(c => c.ReplacementText)).IsEquivalentTo(["", ""]);
         await Assert.That(Inspect(model.Compilation, Observe)).IsEqualTo((true, 7));
         var lines = (await tree.GetTextAsync()).Lines;
         foreach (var copy in copies)
