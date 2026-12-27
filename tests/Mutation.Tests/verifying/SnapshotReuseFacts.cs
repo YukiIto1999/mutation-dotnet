@@ -114,23 +114,29 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited.ContainsKey(new MutantId(1))).IsFalse();
     }
 
-    /// <summary>変異列が食い違うファイルは丸ごと継承されないこと</summary>
+    /// <summary>演算子、位置、置換のどれか一つだけでも前回と違う変異があるファイルは、丸ごと継承されないこと</summary>
+    /// <param name="changed">二件目の変異で前回と変えるもの</param>
     [Test]
-    public async Task Mismatched_mutant_sequence_inherits_nothing_for_that_file()
+    [Arguments("operator")]
+    [Arguments("span")]
+    [Arguments("replacement")]
+    public async Task Mismatched_mutant_sequence_inherits_nothing_for_that_file(string changed)
     {
-        var mutants = new[]
+        var second = ReuseFixture.Mutant(1) with { Replacement = "a * b" };
+        second = changed switch
         {
-            ReuseFixture.Mutant(0),
-            ReuseFixture.Mutant(1) with
-            {
-                Replacement = "違う置換",
-            },
+            "operator" => second with { OperatorName = "another-op" },
+            "span" => second with { Span = new SourceSpan(2, 1, 2, 5) },
+            _ => second with { Replacement = "違う置換" },
         };
         var document = ReuseFixture.Document(
             ReuseFixture.Saved("Killed", "t1"),
             ReuseFixture.Saved("Survived", null, "a * b")
         );
-        var inherited = SnapshotReuse.Inheritable(document, ReuseFixture.Query(mutants));
+        var inherited = SnapshotReuse.Inheritable(
+            document,
+            ReuseFixture.Query([ReuseFixture.Mutant(0), second])
+        );
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 

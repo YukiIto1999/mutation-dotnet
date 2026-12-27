@@ -75,7 +75,10 @@ public sealed class SnapshotReconstructionFullMatchFacts
         {
             CompilationFingerprint = SnapshotFixture.Fingerprint,
             ReplayIdentity = saved,
-            Files = Saved(("a.cs", [mutants[0], mutants[1] with { SourceReplayed = replayed }])),
+            Files = Saved(
+                ("a.cs", [mutants[0], mutants[1] with { SourceReplayed = replayed }]),
+                ("b.cs", [mutants[0]])
+            ),
         };
 
         await Assert

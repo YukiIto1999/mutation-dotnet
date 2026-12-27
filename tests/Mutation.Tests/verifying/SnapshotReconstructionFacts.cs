@@ -11,7 +11,7 @@ namespace Mutation.Tests;
 /// <summary>完全一致短絡の判定と再構築の検査</summary>
 public sealed class SnapshotReconstructionFacts
 {
-    /// <summary>単体の source で判定した変異と、実行で決まった変異が、再構築した結果でも区別され、診断を保つこと</summary>
+    /// <summary>単体の source で判定した変異と、実行で決まった変異が、再構築した結果でも区別され、診断と、再現に使う鍵を保つこと</summary>
     [Test]
     public async Task Rebuild_restores_the_judging_method_and_the_diagnostic()
     {
@@ -24,7 +24,10 @@ public sealed class SnapshotReconstructionFacts
                     (
                         "a.cs",
                         [
-                            saved,
+                            saved with
+                            {
+                                ReferenceKey = "key-0",
+                            },
                             saved with
                             {
                                 Status = "CompileError",
@@ -54,6 +57,7 @@ public sealed class SnapshotReconstructionFacts
         await Assert
             .That(result.Verdicts[new MutantId(1)])
             .IsEqualTo(new MutantVerdict.CompileError("CS0019"));
+        await Assert.That(result.Mutants[0].ReferenceKey).IsEqualTo("key-0");
         await Assert.That(result.SourceMutantIds!.Select(id => id.Value)).IsEquivalentTo([1]);
         await Assert
             .That(result.InheritedMutantIds!.Select(id => id.Value).Order())

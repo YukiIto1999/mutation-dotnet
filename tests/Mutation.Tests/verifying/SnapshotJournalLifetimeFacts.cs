@@ -157,6 +157,25 @@ public sealed class SnapshotJournalLifetimeFacts
         await Assert.That(CanOpenExclusively(fixture.JournalPath)).IsTrue();
     }
 
+    /// <summary>記録を始め直すと、始め直す前の記録の file を他が排他で開けるようになること</summary>
+    [Test]
+    public async Task Restarting_the_journal_releases_the_file_it_replaces()
+    {
+        using var fixture = new SnapshotFixture();
+        var begun = fixture.Request([
+            .. fixture.Mutants.Select(mutant => (mutant.Id.Value, SnapshotFixture.Pending)),
+        ]);
+        using var journal = new Snapshots().Begin(begun);
+        var replaced = fixture.JournalPath + ".replaced";
+        File.Move(fixture.JournalPath, replaced);
+        var openableBefore = CanOpenExclusively(replaced);
+
+        journal.Restart(begun);
+
+        await Assert.That(openableBefore).IsFalse();
+        await Assert.That(CanOpenExclusively(replaced)).IsTrue();
+    }
+
     /// <summary>始め直した記録が、前に追記した判定を捨て、始め直した時点の判定とそれより後の追記だけを持つこと</summary>
     [Test]
     public async Task Restart_drops_the_earlier_entries_and_keeps_appending()
