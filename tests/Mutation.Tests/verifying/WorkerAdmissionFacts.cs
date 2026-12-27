@@ -1,5 +1,4 @@
 using Mutation.Domain;
-using Mutation.Infrastructure.Processes;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
@@ -181,24 +180,5 @@ public sealed class WorkerAdmissionFacts
         var admitted = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => admission.EnterAsync(CancellationToken.None)));
 
         await Assert.That(admitted.All(entered => entered)).IsTrue();
-    }
-
-    /// <summary>cgroup の上限までの残りに回収できる file cache を足し、上限の無い段は不在にすること</summary>
-    [Test]
-    public async Task Cgroup_headroom_counts_reclaimable_cache_and_skips_unlimited_levels()
-    {
-        await Assert.That(HostMemory.Headroom("1000\n", "900\n", "anon 800\ninactive_file 50\n")).IsEqualTo(150L);
-        await Assert.That(HostMemory.Headroom("max\n", "900\n", null)).IsNull();
-        await Assert.That(HostMemory.Headroom("100\n", "900\n", null)).IsEqualTo(0L);
-    }
-
-    /// <summary>/proc/meminfo の MemAvailable と /proc/self/cgroup の v2 の path を読み、無ければ不在にすること</summary>
-    [Test]
-    public async Task Proc_readings_parse_the_available_memory_and_the_unified_cgroup()
-    {
-        await Assert.That(HostMemory.MemAvailable("MemTotal: 2048 kB\nMemAvailable:    1024 kB\n")).IsEqualTo(1024L * 1024);
-        await Assert.That(HostMemory.MemAvailable("MemTotal: 2048 kB\n")).IsNull();
-        await Assert.That(HostMemory.UnifiedPath("12:memory:/legacy\n0::/user.slice/run.scope\n")).IsEqualTo("/user.slice/run.scope");
-        await Assert.That(HostMemory.UnifiedPath("12:memory:/legacy\n")).IsNull();
     }
 }

@@ -10,13 +10,13 @@ namespace Mutation.Infrastructure.Processes;
 /// </remarks>
 public static class HostMemory
 {
-    /// <summary>cgroup v2 の階層の根</summary>
-    private const string CgroupRoot = "/sys/fs/cgroup";
-
     /// <summary>この process から今使える物理メモリ。この process の cgroup とその祖先の残りと、機の MemAvailable の最小</summary>
     /// <returns>使えるメモリの byte 数。どれも読めなければ不在</returns>
-    public static long? AvailableBytes() =>
-        CgroupDirectories().Select(CgroupHeadroom).Append(MemAvailable(Read("/proc/meminfo"))).Min();
+    public static long? AvailableBytes() => AvailableBytes("/proc", "/sys/fs/cgroup");
+
+    /// <summary>指定した procfs と cgroup v2 の階層での、今使える物理メモリ</summary>
+    internal static long? AvailableBytes(string proc, string cgroups) =>
+        CgroupDirectories(proc, cgroups).Select(CgroupHeadroom).Append(KibibyteField(Read(Path.Join(proc, "meminfo")), "MemAvailable")).Min();
 
     /// <summary>process と今ある全ての子孫の、それぞれの起動からここまでの常駐メモリの最大の合計</summary>
     /// <param name="processId">根の process の id</param>
@@ -50,66 +50,26 @@ public static class HostMemory
         return total;
     }
 
-    /// <summary>cgroup 一段の、上限までの残り。上限の無い段と読めない段は不在</summary>
+    /// <summary>この process の cgroup と、階層の根までの祖先の directory。cgroup v2 に入っていなければ空</summary>
+    private static IEnumerable<string> CgroupDirectories(string proc, string cgroups) =>
+        (Read(Path.Join(proc, "self/cgroup")) ?? "")
+            .Split('\n')
+            .Where(line => line.StartsWith("0::/", StringComparison.Ordinal))
+            .Select(line => line[4..].Split('/', StringSplitOptions.RemoveEmptyEntries))
+            .SelectMany(names => Enumerable.Range(0, names.Length + 1).Select(depth => Path.Join([cgroups, .. names[..depth]])));
+
+    /// <summary>cgroup 一段の、上限までの残り。負にはしない。上限の無い段と読めない段は不在</summary>
     /// <remarks>回収できる非活性の file cache は残りに足す。上限に近づけば kernel が先に捨てるため</remarks>
-    /// <param name="max">memory.max の内容</param>
-    /// <param name="current">memory.current の内容</param>
-    /// <param name="stat">memory.stat の内容</param>
-    /// <returns>上限までの残りの byte 数。負にはしない</returns>
-    public static long? Headroom(string? max, string? current, string? stat)
+    private static long? CgroupHeadroom(string directory)
     {
-        if (!TryLong(max, out var limit) || !TryLong(current, out var used))
+        if (!TryLong(Read(Path.Join(directory, "memory.max")), out var limit) || !TryLong(Read(Path.Join(directory, "memory.current")), out var used))
         {
             return null;
         }
 
-        var reclaimable = Field(stat, "inactive_file") ?? 0;
+        var reclaimable = Field(Read(Path.Join(directory, "memory.stat")), "inactive_file") ?? 0;
         return Math.Max(0, limit - used + reclaimable);
     }
-
-    /// <summary>/proc/meminfo の MemAvailable</summary>
-    /// <param name="meminfo">/proc/meminfo の内容</param>
-    /// <returns>byte 数。項目が無ければ不在</returns>
-    public static long? MemAvailable(string? meminfo) => KibibyteField(meminfo, "MemAvailable");
-
-    /// <summary>/proc/self/cgroup の cgroup v2 の行からの、この process の cgroup の階層内の path</summary>
-    /// <param name="selfCgroup">/proc/self/cgroup の内容</param>
-    /// <returns>`/` から始まる階層内の path。v2 の行が無ければ不在</returns>
-    public static string? UnifiedPath(string? selfCgroup) =>
-        selfCgroup?
-            .Split('\n')
-            .Where(line => line.StartsWith("0::", StringComparison.Ordinal))
-            .Select(line => line[3..].Trim())
-            .FirstOrDefault(path => path.StartsWith('/'));
-
-    /// <summary>この process の cgroup から根までの directory</summary>
-    private static IEnumerable<string> CgroupDirectories()
-    {
-        if (UnifiedPath(Read("/proc/self/cgroup")) is not { } path)
-        {
-            yield break;
-        }
-
-        var directory = Path.Join(CgroupRoot, path).TrimEnd('/');
-        while (directory.Length >= CgroupRoot.Length && directory.StartsWith(CgroupRoot, StringComparison.Ordinal))
-        {
-            yield return directory;
-            if (directory == CgroupRoot)
-            {
-                yield break;
-            }
-
-            directory = Path.GetDirectoryName(directory) ?? CgroupRoot;
-        }
-    }
-
-    /// <summary>cgroup の directory 一つの上限までの残り</summary>
-    private static long? CgroupHeadroom(string directory) =>
-        Headroom(
-            Read(Path.Join(directory, "memory.max")),
-            Read(Path.Join(directory, "memory.current")),
-            Read(Path.Join(directory, "memory.stat"))
-        );
 
     /// <summary>process 一つの起動からここまでの常駐メモリの最大。終わった process と読めない process は不在</summary>
     private static long? PeakBytes(int processId, string proc) => KibibyteField(Read($"{proc}/{processId}/status"), "VmHWM");
