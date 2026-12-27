@@ -50,7 +50,7 @@ internal static class SocketDirectory
         {
             try
             {
-                CreateOwned(path);
+                OwnerOnlyDirectory.Create(path);
                 return path;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -63,21 +63,5 @@ internal static class SocketDirectory
             $"Unix domain socket の path の上限 ({maxBytes} byte) に収まる directory を作れない: {string.Join(", ", parents)}",
             refusal
         );
-    }
-
-    /// <summary>利用者だけが開ける directory の作成</summary>
-    private static void CreateOwned(string path)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(path);
-        }
-        else
-        {
-            Directory.CreateDirectory(
-                path,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            );
-        }
     }
 }

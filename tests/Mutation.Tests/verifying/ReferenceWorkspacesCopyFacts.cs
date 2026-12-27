@@ -153,6 +153,39 @@ public sealed partial class ReferenceWorkspacesCopyFacts
             ]);
     }
 
+    /// <summary>作業 directory を指定しなければ、source の写しは一時 directory の中の、利用者だけが開ける directory に置くこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task The_default_scratch_directory_opens_only_to_its_owner()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var repository = await Repository.CreateAsync();
+        var workspaces = new ReferenceWorkspaces();
+
+        var prepared = workspaces.Prepare(
+            [],
+            null,
+            [repository.Project],
+            IgnoredOmissions.None,
+            repository.Output
+        );
+
+        if (prepared.IsFailed(out var failed, out var layout))
+        {
+            Assert.Fail(failed.Failure.Detail);
+        }
+
+        var mode = File.GetUnixFileMode(layout!.Scratch);
+        workspaces.Remove(layout);
+        await Assert
+            .That(mode)
+            .IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     /// <summary>root を渡さず project が Git の作業木の外にあれば、Git が示した理由を添えて root を決められないと失敗すること</summary>
     /// <returns>検査の完了</returns>
     [Test]

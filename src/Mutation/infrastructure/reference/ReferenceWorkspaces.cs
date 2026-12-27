@@ -1,5 +1,6 @@
 using Mutation.Application;
 using Mutation.Domain;
+using Mutation.Infrastructure.Dotnet;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
@@ -43,7 +44,8 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
             return Result.Failed(problem);
         }
 
-        Directory.CreateDirectory(directory);
+        // 共有の一時 directory に置く source の写しを、他の利用者に読ませない
+        OwnerOnlyDirectory.Create(directory);
         var layout = new ReferenceLayout(
             directory,
             Path.Combine(directory, "source"),

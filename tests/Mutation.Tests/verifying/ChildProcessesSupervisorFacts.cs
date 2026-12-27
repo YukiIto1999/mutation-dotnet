@@ -109,10 +109,11 @@ public sealed class ChildProcessesSupervisorFacts
             .IsEqualTo(confirmed);
     }
 
-    /// <summary>監視が終了コードを書いた file は、終了コードを読んだ後に残らないこと</summary>
+    /// <summary>監視が終了コードを書く file は、利用者だけが開ける directory にあり、終了コードを読んだ後に残らないこと</summary>
+    /// <remarks>file の path は監視の引数として他の利用者にも見える</remarks>
     /// <returns>検査の完了</returns>
     [Test]
-    public async Task The_exit_file_is_deleted_after_the_run()
+    public async Task The_exit_file_lies_in_an_owner_only_directory_that_is_deleted_after_the_run()
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -120,7 +121,7 @@ public sealed class ChildProcessesSupervisorFacts
         }
 
         var exit = await ChildProcesses.RunAsync(
-            ["/bin/sh", "-c", FindExitFile],
+            ["/bin/sh", "-c", $"""dirname "$({FindExitFile})" | xargs stat -c '%a %n' """],
             Path.GetTempPath(),
             new RunLimits(Patience.Limit),
             null,
@@ -128,9 +129,13 @@ public sealed class ChildProcessesSupervisorFacts
         );
 
         await Assert.That(exit.ExitCode).IsEqualTo(0);
-        await Assert
-            .That(Path.GetFileName(exit.OutputTail.TrimEnd()))
-            .StartsWith("mutation-child-exit-");
-        await Assert.That(File.Exists(exit.OutputTail.TrimEnd())).IsFalse();
+        var (mode, directory) = exit.OutputTail.TrimEnd().Split(' ', 2) switch
+        {
+            [var first, var second] => (first, second),
+            var other => throw new InvalidOperationException(string.Join(' ', other)),
+        };
+        await Assert.That(mode).IsEqualTo("700");
+        await Assert.That(Path.GetFileName(directory)).StartsWith("mutation-child-exit-");
+        await Assert.That(Directory.Exists(directory)).IsFalse();
     }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Dotnet;
 
@@ -73,39 +74,45 @@ internal static class ChildProcesses
             return new ChildExit(null, null, true, null, "", watch.Elapsed.TotalMilliseconds);
         }
 
-        // Linux では監視が root の終了コードをこの file へ書く。出力の吸い上げが遅れても失われない
-        var exitFile = OperatingSystem.IsLinux()
-            ? Path.Combine(Path.GetTempPath(), $"mutation-child-exit-{Guid.NewGuid():N}")
-            : null;
+        // Linux では監視が root の終了コードを file へ書く。出力の吸い上げが遅れても失われない。
+        // 監視の引数は他の利用者にも見えるので、file を差し替えられないよう利用者だけが開ける directory に置く
+        string? exits = null;
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                exits = Directory.CreateTempSubdirectory("mutation-child-exit-").FullName;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return NotStarted(error.Message, watch);
+            }
+        }
+
         using var process = new Process();
         try
         {
-            if (
-                StartFailure(process, command, workingDirectory, environmentEntry, exitFile) is
-                { } reason
-            )
-            {
-                return new ChildExit(
-                    null,
-                    null,
-                    false,
-                    reason,
-                    "",
-                    watch.Elapsed.TotalMilliseconds
-                );
-            }
-
-            return await ObserveAsync(process, exitFile, limits, waits, keep, watch, cancellation)
-                .ConfigureAwait(false);
+            var exitFile = exits is null ? null : Path.Combine(exits, "code");
+            return
+                StartFailure(process, command, workingDirectory, environmentEntry, exitFile)
+                    is { } reason
+                ? NotStarted(reason, watch)
+                : await ObserveAsync(process, exitFile, limits, waits, keep, watch, cancellation)
+                    .ConfigureAwait(false);
         }
         finally
         {
-            if (exitFile is not null)
+            if (exits is not null)
             {
-                File.Delete(exitFile);
+                // 同じ一時 directory を使うテストが、先に消すことも権限を外すこともある
+                TestLeftovers.TryDiscard(exits);
             }
         }
     }
+
+    /// <summary>起動できなかった子の終わり方</summary>
+    private static ChildExit NotStarted(string reason, Stopwatch watch) =>
+        new(null, null, false, reason, "", watch.Elapsed.TotalMilliseconds);
 
     /// <summary>子 process の起動。起動できない理由だけを失敗として返し、それ以外の例外は通す</summary>
     /// <param name="process">起動する未起動の process</param>

@@ -74,7 +74,10 @@ internal sealed class ProjectQuery(
     }
 
     /// <summary>MSBuild への一回の問い合わせ</summary>
-    /// <remarks>答えは標準出力でなく file で受ける。標準出力には MSBuild の警告も混ざる</remarks>
+    /// <remarks>
+    /// 答えは標準出力でなく file で受ける。標準出力には MSBuild の警告も混ざる。
+    /// 引数は他の利用者にも見えるので、file を差し替えられないよう利用者だけが開ける directory に置く
+    /// </remarks>
     private async Task<Result<ProjectEvaluation, PipelineFailure>> QueryAsync(
         string project,
         string? framework,
@@ -82,10 +85,8 @@ internal sealed class ProjectQuery(
         CancellationToken cancellation
     )
     {
-        var answer = Path.Combine(
-            Path.GetTempPath(),
-            $"mutation-evaluation-{Guid.NewGuid():N}.json"
-        );
+        var scratch = Directory.CreateTempSubdirectory("mutation-evaluation-");
+        var answer = Path.Combine(scratch.FullName, "answer.json");
         string[] arguments =
         [
             "msbuild",
@@ -136,7 +137,7 @@ internal sealed class ProjectQuery(
         finally
         {
             gate.Release();
-            File.Delete(answer);
+            scratch.Delete(recursive: true);
         }
     }
 }

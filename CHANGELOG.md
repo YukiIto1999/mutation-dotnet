@@ -87,6 +87,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Tests that read `TRUSTED_PLATFORM_ASSEMBLIES` from `AppContext`, typically to build Roslyn metadata references, see the assemblies of their own deployment. The worker exposed the list of its own `.deps.json`, so the test dependencies were missing and the original run of such a target failed. `APP_CONTEXT_DEPS_FILES` follows the test in the same way.
 - The tool and its compiler probe run where only a newer .NET SDK than 10 is installed. The probe loaded the Roslyn of the SDK that built the target into a .NET 10 process, which failed for an SDK 11 Roslyn, so every source-only candidate fell back to an incremental build.
 
+### Security
+
+- The copy of the sources that a separate source build and `reference` make in the temporary directory, the file that receives the exit code of a child process and the file that receives an MSBuild answer lie in directories only the user can open. Other users of the machine could read the copied sources, and could see the paths of the two files in the process list and replace them.
+
 ## [0.15.0] - 2026-12-23
 
 ### Changed
