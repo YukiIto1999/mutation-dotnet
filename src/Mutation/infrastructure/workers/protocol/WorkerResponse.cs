@@ -48,7 +48,11 @@ public abstract record WorkerResponse
         IReadOnlyList<WorkerTestResult> Tests,
         IReadOnlyList<int> Ambient,
         double? BatchMs = null
-    ) : WorkerResponse;
+    ) : WorkerResponse
+    {
+        /// <summary>被覆をテストごとに帰属させながら全件を一つの session で走らせた所要時間。分担したときは分担ごとの合計。テストごとに session を分けた収集と一括の対照では不在</summary>
+        public double? SessionMs { get; init; }
+    }
 
     /// <summary>serial-control に応える、全テストの成功を観測した直列の対照</summary>
     /// <param name="Tests">観測した全テストの結果。被覆は単位の全テストに帰属させる</param>

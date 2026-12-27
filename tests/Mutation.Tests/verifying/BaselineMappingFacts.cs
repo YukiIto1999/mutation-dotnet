@@ -50,6 +50,25 @@ public sealed class BaselineMappingFacts
         await Assert.That(outcome.Coverage.UnknownMutants!).IsEquivalentTo([new MutantId(9)]);
     }
 
+    /// <summary>一つの session で採った被覆では、全テストの所要時間に session の実測を使い、帰属のない変異を不明にはしないこと</summary>
+    [Test]
+    public async Task An_attributed_session_keeps_its_own_duration_and_its_attribution()
+    {
+        var outcome = BaselineMapping.Map(
+            [
+                new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [1], 1, []),
+                new WorkerTestResult("t-b", "B", 20, WorkerContract.StatusPassed, [], 0, []),
+            ],
+            [9],
+            sessionMs: 12
+        );
+        await Assert.That(outcome.SuiteMs).IsEqualTo(12);
+        await Assert.That(outcome.Coverage.UnknownMutants).IsNull();
+        await Assert
+            .That(outcome.Coverage.CoveringTests(new MutantId(1)))
+            .IsEquivalentTo([new TestIndex(0)]);
+    }
+
     /// <summary>static hit が引き起こしたテストへ帰属し、ambient にも数えられること</summary>
     [Test]
     public async Task Static_hits_become_triggering_and_ambient()

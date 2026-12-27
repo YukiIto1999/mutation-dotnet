@@ -45,7 +45,7 @@ public sealed record BaselineProfile
     public CoverageMap Coverage { get; }
 
     /// <summary>全テストの所要時間の実測。全テストを走らせる変異一件の実行時間予算の基になる</summary>
-    /// <remarks>一括の実行では、fixture などテスト境界外の時間を含む全体。テストごとに分けて観測したときは、その合計</remarks>
+    /// <remarks>全件を一つの session で走らせたときは、fixture などテスト境界外の時間を含む全体。テストごとに分けて観測したときは、その合計</remarks>
     public double SuiteMs { get; }
 
     /// <summary>基準実行の process 一つが子 process まで含めて使った常駐メモリの最大。測れない機では不在</summary>

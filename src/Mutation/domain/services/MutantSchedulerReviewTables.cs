@@ -11,6 +11,9 @@ public static partial class MutantScheduler
         /// <summary>テストの連番から所要時間への対応</summary>
         private readonly Dictionary<TestIndex, double> durationByIndex;
 
+        /// <summary>全テストの所要時間の実測</summary>
+        private readonly double suiteMs;
+
         /// <summary>全テストの所要時間昇順の連番</summary>
         private readonly TestIndex[] allOrdered;
 
@@ -28,6 +31,7 @@ public static partial class MutantScheduler
         )
         {
             coverage = baseline.Coverage;
+            suiteMs = baseline.SuiteMs;
             var tests = baseline.Tests;
             durationByIndex = tests.ToDictionary(t => t.Index, t => t.BaselineMs);
             allOrdered = durationByIndex.OrderBy(p => p.Value).Select(p => p.Key).ToArray();
@@ -78,8 +82,9 @@ public static partial class MutantScheduler
         }
 
         /// <summary>テスト列に応じた実行時間予算</summary>
+        /// <remarks>テストは並列に走るので、一件ずつの所要時間の合計は、その全件を含む全テストの実測を超えうる。長い方を使うと、終わらない変異を待つ時間が並列の度合いだけ延びる</remarks>
         public double Budget(IReadOnlyList<TestIndex> order) =>
-            TimeBudget(order.Sum(i => durationByIndex[i]));
+            TimeBudget(Math.Min(order.Sum(i => durationByIndex[i]), suiteMs));
 
         /// <summary>static 文脈の変異の実行形。static 初期化を引き起こしたテスト、被覆するテスト、同じファイルの変異を被覆するテストを先に、全テストを走らせる</summary>
         public MutantExecution.Isolated StaticExecution(Mutant mutant, TestIndex[] covering)

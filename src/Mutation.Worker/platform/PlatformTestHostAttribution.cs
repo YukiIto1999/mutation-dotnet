@@ -111,7 +111,7 @@ public sealed partial class PlatformTestHost
         Dictionary<string, ContextHits> entries,
         ContextHits ambient,
         PlatformRun run,
-        double batchMs
+        double sessionMs
     )
     {
         var results = new Dictionary<string, WorkerTestResult>(ids.Count, StringComparer.Ordinal);
@@ -131,7 +131,7 @@ public sealed partial class PlatformTestHost
                 TestResultKind.Skipped => WorkerContract.StatusSkipped,
                 _ => WorkerContract.StatusNotRun,
             };
-            var row = entry.Result(update, status, batchMs);
+            var row = entry.Result(update, status, sessionMs);
             outside.UnionWith(row.StaticHits);
             if (!results.TryAdd(update.Uid, row))
                 return new WorkerResponse.Failed(
@@ -144,6 +144,9 @@ public sealed partial class PlatformTestHost
         return new WorkerResponse.Baselined(
             ids.Select(id => results[id]).ToArray(),
             outside.ToArray()
-        );
+        )
+        {
+            SessionMs = sessionMs,
+        };
     }
 }

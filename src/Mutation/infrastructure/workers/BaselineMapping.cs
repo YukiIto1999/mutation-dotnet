@@ -10,11 +10,13 @@ public static class BaselineMapping
     /// <param name="observed">全 worker のテスト結果を連ねた、全件が成功した列</param>
     /// <param name="ambient">個々のテストには帰属させない観測で得た変異の連番</param>
     /// <param name="batchMs">一括対照の所要時間。分担観測では不在</param>
+    /// <param name="sessionMs">被覆をテストごとに帰属させた、全件で一つの session の所要時間。それ以外の観測では不在</param>
     /// <returns>被覆とテストの素性</returns>
     public static BaselineProfile Map(
         IReadOnlyList<WorkerTestResult> observed,
         IReadOnlyList<int> ambient,
-        double? batchMs = null
+        double? batchMs = null,
+        double? sessionMs = null
     )
     {
         var tests = new List<TestCaseInfo>();
@@ -51,7 +53,7 @@ public static class BaselineMapping
             tests,
             new TestRoster(testIds, probeCounts),
             coverage,
-            batchMs ?? tests.Sum(test => test.BaselineMs)
+            batchMs ?? sessionMs ?? tests.Sum(test => test.BaselineMs)
         );
     }
 

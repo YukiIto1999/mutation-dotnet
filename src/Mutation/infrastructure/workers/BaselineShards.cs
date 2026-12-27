@@ -65,7 +65,12 @@ public static partial class BaselineExecution
                 new WorkerResponse.Baselined(
                     observed,
                     responses.SelectMany(r => r.Ambient).ToArray()
-                ),
+                )
+                {
+                    SessionMs = responses.All(r => r.SessionMs.HasValue)
+                        ? responses.Sum(r => r.SessionMs)
+                        : null,
+                },
                 peakBytes
             )
         );

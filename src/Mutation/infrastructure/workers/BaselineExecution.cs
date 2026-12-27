@@ -62,7 +62,12 @@ public static partial class BaselineExecution
         return BaselineFailure.Describe(response.Tests, launch.Original) is { } reason
             ? Failure(reason)
             : Result.Succeeded(
-                BaselineMapping.Map(response.Tests, response.Ambient, response.BatchMs) with
+                BaselineMapping.Map(
+                    response.Tests,
+                    response.Ambient,
+                    response.BatchMs,
+                    response.SessionMs
+                ) with
                 {
                     ExcludedTests = excluded,
                     HostPeakBytes = observed.PeakBytes,

@@ -253,7 +253,7 @@ object の中身は、型を定義した側の状態とみなす (`GraphHash.cs`
 中身の読み取りは、型ごとに field の番地から直接読む手続きを実行時に生成する (`GraphReader.cs`)。照合は一歩ごとに全ての根を辿り直すので、反映で一つずつ読むと、変異の実行より照合のほうが長くかかる。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorWalkFacts.cs`、`TestingOrchestratorWalkStateFacts.cs`、`TestingOrchestratorWalkLibraryFacts.cs`、`TestingOrchestratorLikelyFacts.cs`、`MutantSchedulerWalkFacts.cs`、`tests/Mutation.Tests/worker/WalkOrderFacts.cs`、`DeclaredOrderFacts.cs`、`GraphHashFacts.cs`、`GraphHashIdentityFacts.cs`、`tests/e2e/medium/verification/verify-walk.sh`、`verify-fixtures.sh`、`tests/e2e/medium/frameworks/verify-frameworks.sh` が固定する。
 
-以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。
+以下の被覆による絞り込みは `review` の動作である。被覆するテストが無い通常の変異は走らせずに `NoCoverage` とする。テストの予算は被覆テストの所要時間の合計の 2 倍に 2000ms を加えた値である。被覆を一つの session で採った対象ではテストが並列に走り、合計は実際に掛かる時間を大きく超えるので、session 全体の実測を合計の上限にする。上限がないと、終わらない変異一件を待つ時間が並列の度合いだけ延びる。
 要求の順序と runner が実際に実行する順序は区別する。`--prior-killers-first` は要求の順序を変えるだけで、判定を継承する指定ではない。
 static 初期化の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異は、隔離を必要とする候補として扱う。
 隔離は、環境変数 `MUTATION_SWITCH` で事前に活性化した新規 process で実行する。値は `<変異の連番>@<変異 assembly の宛先>` で、宛先は変異 assembly を作るたびに新しくし、埋めた切替クラスは自分が宛先のときだけ従う (`InjectionContract.cs`)。環境変数はテストが起動する子 process にも届くので、宛先がないと、別の変異 assembly を自分で作って動かすテストや、中で変異テストを走らせるテストが、変異と無関係に失敗する。assembly の名前は、中で走る変異テストの対象と同じになり得るので宛先に使わない。

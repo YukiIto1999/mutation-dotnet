@@ -24,6 +24,34 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(execution.TestOrder.SequenceEqual(Order(1, 2, 0))).IsTrue();
     }
 
+    /// <summary>並列に走ったテストの所要時間の合計が全テストの実測を超えるとき、予算が実測から決まること</summary>
+    /// <param name="suiteMs">全テストの実測</param>
+    /// <param name="basisMs">予算の基になる所要時間</param>
+    [Test]
+    [Arguments(120, 120)]
+    [Arguments(900, 310)]
+    public async Task A_review_budget_never_exceeds_that_of_the_whole_suite(
+        double suiteMs,
+        double basisMs
+    )
+    {
+        var tests = new[]
+        {
+            new TestCaseInfo(new TestIndex(0), "slow", 300),
+            new TestCaseInfo(new TestIndex(1), "fast", 10),
+        };
+        var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1] });
+        var baseline = new BaselineProfile(
+            tests,
+            new TestRoster(["slow", "fast"], [0, 0]),
+            coverage,
+            suiteMs
+        );
+        var execution = (MutantExecution.Resident)
+            Plan([Mutant(0, inStatic: false)], baseline, Review).Plans[0].Execution;
+        await Assert.That(execution.BudgetMs).IsEqualTo(MutantScheduler.TimeBudget(basisMs));
+    }
+
     /// <summary>review の static 文脈の変異への全テストと分離の割り当て</summary>
     [Test]
     public async Task Static_mutants_get_isolation_and_all_tests_in_review()
