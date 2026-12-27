@@ -125,6 +125,7 @@ internal static class RunStateReport
             PipelineFailure.SinceUnavailable since => since.Reason,
             PipelineFailure.NoTestsFound noTests => noTests.TestAssembly,
             PipelineFailure.InputsChanged changed => Listed(changed.Paths),
+            PipelineFailure.OutputUnavailable output => $"{output.Directory}: {output.Reason}",
             PipelineFailure.ContinuationUnavailable continuation => continuation.Reason,
             PipelineFailure.ReportUnreadable report => $"{report.ReportPath}: {report.Reason}",
             PipelineFailure.ReportOfFailedRun report => report.ReportPath,

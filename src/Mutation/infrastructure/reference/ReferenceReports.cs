@@ -66,6 +66,12 @@ public sealed partial class ReferenceReports : IReferenceReports
         return Write(outputDirectory, "result.json", report);
     }
 
+    /// <summary>基準経路の記録の置き場</summary>
+    /// <param name="outputDirectory">基準経路の出力先</param>
+    /// <returns>出力先の中の、基準経路だけが書く directory</returns>
+    internal static string DirectoryOf(string outputDirectory) =>
+        Path.Combine(outputDirectory, "reference");
+
     /// <summary>判定の記録の状態名</summary>
     /// <param name="verdict">判定</param>
     /// <returns>`Killed`、`Survived`、`CompileError`、`Unjudged` のいずれか</returns>
@@ -199,7 +205,7 @@ public sealed partial class ReferenceReports : IReferenceReports
     /// <summary>出力 directory の `reference/` への書き出し</summary>
     private static string Write(string outputDirectory, string name, object report)
     {
-        var path = Path.Combine(outputDirectory, "reference", name);
+        var path = Path.Combine(DirectoryOf(outputDirectory), name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, JsonSerializer.Serialize(report, Serializer));
         return path;

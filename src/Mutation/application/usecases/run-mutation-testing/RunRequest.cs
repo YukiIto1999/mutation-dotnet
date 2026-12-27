@@ -22,7 +22,7 @@ public sealed record RunRequest(
     /// <summary>呼び出し側が回収する今回専用の中間物の置き場</summary>
     public string? ScratchDirectory { get; init; }
 
-    /// <summary>呼び出し側が占有している明示的な再開記録</summary>
+    /// <summary>呼び出し側が開いた明示的な再開記録</summary>
     public IRunCheckpoint? Checkpoint { get; init; }
 
     /// <summary>前回の保存からの判定の継承を求めた走行か。strict では継承した判定の一部を実行し直して照合する</summary>

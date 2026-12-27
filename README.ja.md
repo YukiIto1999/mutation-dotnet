@@ -74,6 +74,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N + 1 件（lane ごとの一件と、先に起動する一件）。Linux では、テストの process がその数だけ入る空きメモリが無い間は、これより少なく走る |
 | `--strict-concurrency N` | `strict` 専用。同時に検査する変異の数 (既定 1)。テストが固定のファイル・ポート・DB を共有しない場合に限って上げる。engine はこれを確かめない |
 | `--configuration NAME` | build 構成。既定 Debug |
+| `--output DIR` | 報告、判定の保存、中間物を置くディレクトリ。既定は `.mutation-output`。同時に使える `run` は一つで、使用中のディレクトリを指定した `run` はビルドの前に終了コード 1 で止まる。並べて走らせるときは、走行ごとに分ける |
 | `--mutate GLOBS` | 変異対象の glob。project directory 相対、`!` で除外、`,` 区切り |
 | `--since REF` | git の基点から変わったものを候補の選択に使う(作業木と `REF` の差分と、未追跡ファイル、削除、移動)。対象へ届く変更があれば、その対象の production の全範囲を候補にし、何にも届かない変更なら何も選ばない。[変更による選別](#変更による選別)を参照 |
 | `--changed-lines` | `--since REF` とともに指定し、明示した部分集合として、変わった production の変更行に報告範囲が重なる mutant だけを生成し、変更が届くその他の関係は未分析として記録する。影響範囲の分析ではない。差分を取得できなければ失敗し、変更ごとの実行で生成が 0 件なら成功 |
@@ -85,6 +86,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
 | `--with-baseline` | 同じ出力先の前回の走行の確定判定を、入力・実行条件が一致すれば再利用する。前回は、終えた走行でも止まった走行でもよい。単体の source build で判定した変異も含む。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
 | `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
+| `--exclude-test-trait TRAITS` | 条件に合う trait を持つテストを、基準実行、被覆、変異の検査、単体ソースの判定のどれからも除く。`key` は trait の key に(TUnit の `[Category("Medium")]` の key は `Medium`)、`key=value` は key と値の組に合う(TUnit の `[Property("Size","Large")]`、xUnit の `[Trait("Size","Large")]`、VSTest adapter の trait)。大文字と小文字を区別し、`,` で区切る。除いたテストだけが検出する変異は、そのテスト抜きで判定する。条件は `--with-baseline` の同一性に入り、別の条件で保存した判定は継承しない。VSTest の project の単体ソースの判定はテストを選べないので `Pending` で終わる |
 | `--omit-ignored GLOBS` | 単体ソースの判定で、ビルドとテストが読まない Git の無視対象を宣言する。ビルドの生成先と道具の出力先は宣言しなくてよい。現在の directory 相対の glob で、`**` は任意の数の区画、`*` は一つの区画の中に合い、`,` で区切る。無視対象自身か祖先が合えば省く。宣言の真偽は確かめない。`reference` でも指定できる。例 `.devenv,.direnv,node_modules,reports` |
 | `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |

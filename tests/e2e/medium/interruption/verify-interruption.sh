@@ -215,7 +215,8 @@ receipt=$(wait_for_checkpoint "$work/strict.log" "$background") || { tail -20 "$
 token="${receipt#checkpoint token: }"
 token="${token%%;*}"
 attempt="${receipt#*; attempt: }"
-expect_refusal "実行中の走行" "再開記録を占有できません" --resume "$token"
+expect_refusal "実行中の走行の再開" "$strict_output を占有できない" --resume "$token"
+expect_refusal "使用中の出力先での別の走行" "$strict_output を占有できない"
 strict_journal="$attempt/work/Pauses.Target/snapshot.verdicts.jsonl"
 wait_for_three_verdicts "$strict_journal" "$background" || exit 1
 kill -KILL "$background"

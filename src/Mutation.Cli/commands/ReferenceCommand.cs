@@ -101,9 +101,19 @@ public static class ReferenceCommand
             .ConfigureAwait(false);
     }
 
-    /// <summary>基準経路の実行と結果の表示</summary>
+    /// <summary>占有した出力先での基準経路の実行と結果の表示</summary>
     private static async Task<int> ExecuteAsync(ReferenceRequest request)
     {
+        var owning = BuildReference.OwnOutput(request.Output);
+        if (owning.IsFailed(out var refused, out var ownership))
+        {
+            await Console
+                .Error.WriteLineAsync(FailureLines.Describe(refused.Failure))
+                .ConfigureAwait(false);
+            return 1;
+        }
+
+        using var owned = ownership;
         using var termination = new TerminationSignals();
         var outcome = await BuildReference
             .Create()

@@ -75,11 +75,17 @@ public static class BuildCore
         CancellationToken cancellation
     ) => SolutionTargets.ResolveAsync(solution, configuration, frameworks, cancellation);
 
-    /// <summary>同じ出力先にある明示的な走行の再開記録の占有</summary>
+    /// <summary>出力先の占有。同じ出力先を使う二つの走行は、互いの中間物と報告と判定の保存を壊す</summary>
+    /// <param name="outputDirectory">走行の出力先の絶対 path。無ければ作る</param>
+    /// <returns>走行の間だけ持ち、破棄すると手放す占有か、占有できない理由</returns>
+    public static Result<IDisposable, PipelineFailure> OwnOutput(string outputDirectory) =>
+        OutputOwnership.Acquire(outputDirectory);
+
+    /// <summary>占有した出力先での、明示的な走行の再開記録の作成と照合</summary>
     /// <param name="request">再開の指定を除いた実効引数</param>
     /// <param name="scoreThresholdBits">終了判定の閾値のビット列</param>
     /// <param name="resume">再開元の識別子。不在なら新しい走行</param>
-    /// <returns>占有した走行の再開記録または開けなかった理由</returns>
+    /// <returns>走行の再開記録または開けなかった理由</returns>
     public static Result<IRunCheckpoint, PipelineFailure> OpenCheckpoint(
         RunRequest request,
         long scoreThresholdBits,

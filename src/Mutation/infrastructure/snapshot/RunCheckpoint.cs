@@ -9,13 +9,11 @@ namespace Mutation.Infrastructure.Snapshot;
 /// <summary>完了した走行を拒み試行ごとの判定記録を保持する file の再開記録</summary>
 /// <param name="token">出力先の中で走行を識別する鍵</param>
 /// <param name="directory">走行専用の作業 directory</param>
-/// <param name="gate">同じ走行の試行を一つに制限する占有 handle</param>
 /// <param name="invocation">再開の指定を除いた実効引数の指紋</param>
 /// <param name="previous">再開元の記録。初回は不在</param>
 internal sealed class RunCheckpoint(
     string token,
     string directory,
-    FileStream gate,
     string invocation,
     RunCheckpointRecord? previous
 ) : IRunCheckpoint
@@ -53,11 +51,11 @@ internal sealed class RunCheckpoint(
     public string AttemptDirectory { get; } =
         Path.Combine(directory, $"attempt-{Guid.NewGuid():N}");
 
-    /// <summary>走行を占有して再開元の識別子と引数を検証する入口</summary>
+    /// <summary>再開元の識別子と引数を検証する入口。同じ記録を二つの走行が使わないことは、呼び出し側の出力先の占有が保証する</summary>
     /// <param name="request">対象順を含む実効引数。再開記録自体は照合から除外</param>
     /// <param name="scoreThresholdBits">報告の終了判定に使う閾値のビット列</param>
     /// <param name="resume">再開元の識別子。不在なら新しい走行</param>
-    /// <returns>占有した再開記録または開けなかった理由</returns>
+    /// <returns>再開記録または開けなかった理由</returns>
     public static Result<IRunCheckpoint, PipelineFailure> Open(
         RunRequest request,
         long scoreThresholdBits,
@@ -73,38 +71,28 @@ internal sealed class RunCheckpoint(
         var directory = Path.Combine(request.OutputDirectory, "work", "continuations", token);
         var statePath = Path.Combine(directory, StateFile);
         var invocation = InvocationOf(request, scoreThresholdBits);
-        FileStream? gate = null;
         try
         {
             if (resume is null)
             {
                 Directory.CreateDirectory(directory);
+                return Result.Succeeded<IRunCheckpoint>(
+                    new RunCheckpoint(token, directory, invocation, null)
+                );
             }
-            else if (!File.Exists(statePath))
+
+            if (!File.Exists(statePath))
             {
                 return Result.Failed<PipelineFailure>(NoCheckpoint);
             }
 
-            gate = new FileStream(
-                Path.Combine(directory, "run.lock"),
-                FileMode.OpenOrCreate,
-                FileAccess.ReadWrite,
-                FileShare.None
-            );
-            RunCheckpointRecord? previous = null;
-            if (resume is not null)
-            {
-                using var stored = File.OpenRead(statePath);
-                previous = JsonSerializer.Deserialize<RunCheckpointRecord>(stored, Serializer);
-                if (Reject(previous, token, invocation) is { } rejected)
-                {
-                    return Result.Failed<PipelineFailure>(rejected);
-                }
-            }
-
-            var checkpoint = new RunCheckpoint(token, directory, gate, invocation, previous);
-            gate = null;
-            return Result.Succeeded<IRunCheckpoint>(checkpoint);
+            using var stored = File.OpenRead(statePath);
+            var previous = JsonSerializer.Deserialize<RunCheckpointRecord>(stored, Serializer);
+            return Reject(previous, token, invocation) is { } rejected
+                ? Result.Failed<PipelineFailure>(rejected)
+                : Result.Succeeded<IRunCheckpoint>(
+                    new RunCheckpoint(token, directory, invocation, previous)
+                );
         }
         catch (JsonException)
         {
@@ -114,13 +102,9 @@ internal sealed class RunCheckpoint(
         {
             return Result.Failed<PipelineFailure>(
                 new PipelineFailure.ContinuationUnavailable(
-                    $"再開記録を占有できません: {error.Message}"
+                    $"再開記録を開けません: {error.Message}"
                 )
             );
-        }
-        finally
-        {
-            gate?.Dispose();
         }
     }
 
@@ -145,10 +129,7 @@ internal sealed class RunCheckpoint(
     public PipelineFailure? Finish() =>
         state is { } record ? Save(record with { Finished = true }) : null;
 
-    /// <inheritdoc />
-    public void Dispose() => gate.Dispose();
-
-    /// <summary>占有中の記録を置き換える原子的な確定</summary>
+    /// <summary>記録を置き換える原子的な確定</summary>
     /// <param name="record">入力照合と完了の新しい状態</param>
     /// <returns>書き出しに失敗した理由。確定したなら不在</returns>
     private PipelineFailure.ContinuationUnavailable? Save(RunCheckpointRecord record)
@@ -176,7 +157,7 @@ internal sealed class RunCheckpoint(
     }
 
     /// <summary>build の前に再開できない理由の判定</summary>
-    /// <param name="record">占有した走行の永続記録</param>
+    /// <param name="record">走行の永続記録</param>
     /// <param name="token">今回の呼び出しが指定した識別子</param>
     /// <param name="invocation">今回の実効引数の指紋</param>
     /// <returns>記録の拒否理由。入力の照合へ進めるなら不在</returns>

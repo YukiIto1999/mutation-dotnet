@@ -6,7 +6,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>壊れていない再開記録でも、占有、完了、引数、入力のどれかが合わなければ再開を断ることの検査</summary>
+/// <summary>壊れていない再開記録でも、完了、引数、入力のどれかが合わなければ再開を断ることの検査</summary>
 public sealed class RunCheckpointRefusalFacts : IDisposable
 {
     /// <summary>この検査の走行の出力先</summary>
@@ -14,56 +14,29 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         .CreateTempSubdirectory("mutation-checkpoint")
         .FullName;
 
-    /// <summary>占有中の走行は再開できず、手放した後は同じ token で再開できること</summary>
-    [Test]
-    public async Task A_run_is_resumed_only_after_the_other_attempt_released_it()
-    {
-        string token;
-        using (var running = Opened(null))
-        {
-            token = running.Token;
-            await Assert.That(running.AcceptInputs(["sha-a"])).IsNull();
-
-            await Assert.That(Open(token).IsFailed(out _, out _)).IsTrue();
-        }
-
-        using var resumed = Opened(token);
-        await Assert.That(resumed.IsResume).IsTrue();
-        await Assert.That(resumed.Token).IsEqualTo(token);
-    }
-
     /// <summary>中断せずに終わった走行は再開できないこと</summary>
     [Test]
     public async Task A_finished_run_never_resumes()
     {
-        string token;
-        using (var finished = Opened(null))
-        {
-            token = finished.Token;
-            await Assert.That(finished.AcceptInputs(["sha-a"])).IsNull();
-            await Assert.That(finished.Finish()).IsNull();
-        }
+        var finished = Opened(null);
+        await Assert.That(finished.AcceptInputs(["sha-a"])).IsNull();
+        await Assert.That(finished.Finish()).IsNull();
 
-        await Assert.That(Open(token).IsFailed(out _, out _)).IsTrue();
+        await Assert.That(Open(finished.Token).IsFailed(out _, out _)).IsTrue();
     }
 
     /// <summary>完了を書けなければ失敗を伝え、最後に確定した入力で再開できること</summary>
     [Test]
     public async Task A_failed_finish_keeps_the_last_durable_checkpoint_resumable()
     {
-        string token;
-        using (var running = Opened(null))
-        {
-            token = running.Token;
-            await Assert.That(running.AcceptInputs(["sha-a"])).IsNull();
-            Directory.CreateDirectory(Path.Combine(running.WorkDirectory, "state.json.tmp"));
+        var running = Opened(null);
+        await Assert.That(running.AcceptInputs(["sha-a"])).IsNull();
+        Directory.CreateDirectory(Path.Combine(running.WorkDirectory, "state.json.tmp"));
 
-            var failure = running.Finish() as PipelineFailure.ContinuationUnavailable;
+        var failure = running.Finish() as PipelineFailure.ContinuationUnavailable;
 
-            await Assert.That(failure?.Reason).Contains("再開記録を確定");
-        }
-
-        using var resumed = Opened(token);
+        await Assert.That(failure?.Reason).Contains("再開記録を確定");
+        var resumed = Opened(running.Token);
         await Assert.That(resumed.AcceptInputs(["sha-a"])).IsNull();
         await Assert
             .That(resumed.AcceptInputs(["sha-b"]))
@@ -102,8 +75,9 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         await Assert
             .That(Open(token, request, changed == "threshold" ? 1 : 0).IsFailed(out _, out _))
             .IsTrue();
-        using var resumed = Opened(token);
+        var resumed = Opened(token);
         await Assert.That(resumed.IsResume).IsTrue();
+        await Assert.That(resumed.Token).IsEqualTo(token);
     }
 
     /// <summary>再開した試行は、入力の指紋の内容、順、件数のどれが違っても受理しないこと</summary>
@@ -122,7 +96,7 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
     {
         var token = Interrupted(["sha-a", "sha-b"]);
 
-        using var resumed = Opened(token);
+        var resumed = Opened(token);
 
         await Assert.That(resumed.AcceptInputs(inputs.Split(' ')) is null).IsEqualTo(accepted);
     }
@@ -131,20 +105,16 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
     [Test]
     public async Task Attempts_share_the_work_directory_and_never_the_records()
     {
-        string token;
-        string work;
-        string attempt;
-        using (var first = Opened(null))
-        {
-            (token, work, attempt) = (first.Token, first.WorkDirectory, first.AttemptDirectory);
-            await Assert.That(first.AcceptInputs(["sha-a"])).IsNull();
-        }
+        var first = Opened(null);
+        await Assert.That(first.AcceptInputs(["sha-a"])).IsNull();
 
-        using var resumed = Opened(token);
+        var resumed = Opened(first.Token);
 
-        await Assert.That(resumed.WorkDirectory).IsEqualTo(work);
-        await Assert.That(resumed.AttemptDirectory).IsNotEqualTo(attempt);
-        await Assert.That(Path.GetDirectoryName(resumed.AttemptDirectory)).IsEqualTo(work);
+        await Assert.That(resumed.WorkDirectory).IsEqualTo(first.WorkDirectory);
+        await Assert.That(resumed.AttemptDirectory).IsNotEqualTo(first.AttemptDirectory);
+        await Assert
+            .That(Path.GetDirectoryName(resumed.AttemptDirectory))
+            .IsEqualTo(first.WorkDirectory);
     }
 
     /// <inheritdoc />
@@ -155,15 +125,15 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
     /// <returns>再開に使う token</returns>
     private string Interrupted(IReadOnlyList<string> inputs)
     {
-        using var checkpoint = Opened(null);
+        var checkpoint = Opened(null);
         return checkpoint.AcceptInputs(inputs) is { } rejected
             ? throw new InvalidOperationException(rejected.ToString())
             : checkpoint.Token;
     }
 
-    /// <summary>開けるはずの記録の占有</summary>
+    /// <summary>開けるはずの記録の準備</summary>
     /// <param name="token">再開する token。新しい走行なら不在</param>
-    /// <returns>占有した記録</returns>
+    /// <returns>開いた記録</returns>
     private IRunCheckpoint Opened(string? token) =>
         Open(token).IsFailed(out var failure, out var checkpoint)
             ? throw new InvalidOperationException(failure.Failure.ToString())

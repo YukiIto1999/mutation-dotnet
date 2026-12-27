@@ -5,7 +5,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>再開記録を占有した走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
+/// <summary>再開記録を開いた走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
 public sealed class RunMutationTestingCheckpointFacts
 {
     /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せずに走行を拒むこと</summary>
@@ -220,9 +220,6 @@ public sealed class RunMutationTestingCheckpointFacts
             Finished++;
             return FinishFailure;
         }
-
-        /// <inheritdoc/>
-        public void Dispose() { }
     }
 
     /// <summary>決めた準備の結果を返す変異一式の提供</summary>

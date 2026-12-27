@@ -83,6 +83,11 @@ public abstract record PipelineFailure
     /// <summary>取り消しを受けて止まり、この対象は判定に至らなかった</summary>
     public sealed record Interrupted : PipelineFailure;
 
+    /// <summary>出力先を、この走行だけのものにできなかった。別の走行が使っているか、書けない</summary>
+    /// <param name="Directory">占有しようとした出力先の path</param>
+    /// <param name="Reason">占有できなかった理由</param>
+    public sealed record OutputUnavailable(string Directory, string Reason) : PipelineFailure;
+
     /// <summary>指定した走行の再開記録を確定または照合できなかった失敗</summary>
     /// <param name="Reason">利用者が区別できる拒否理由</param>
     public sealed record ContinuationUnavailable(string Reason) : PipelineFailure;

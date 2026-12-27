@@ -7,7 +7,7 @@ namespace Mutation.Application;
 internal static class CheckpointInputs
 {
     /// <summary>検証可能な入力が全対象でそろったときだけ行う再開記録の受理</summary>
-    /// <param name="checkpoint">占有済みの再開記録</param>
+    /// <param name="checkpoint">開いた再開記録</param>
     /// <param name="targets">実行順の準備結果</param>
     /// <param name="progress">入力を照合してから token を提示する通知先</param>
     /// <returns>受理できなかった理由。受理したなら不在</returns>

@@ -86,6 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A target whose mutants all go through the single-source path took its time budget from per-test durations that this path does not have, so every mutant got the minimum budget. The duration of the whole original run is now the basis.
 - Tests that read `TRUSTED_PLATFORM_ASSEMBLIES` from `AppContext`, typically to build Roslyn metadata references, see the assemblies of their own deployment. The worker exposed the list of its own `.deps.json`, so the test dependencies were missing and the original run of such a target failed. `APP_CONTEXT_DEPS_FILES` follows the test in the same way.
 - The tool and its compiler probe run where only a newer .NET SDK than 10 is installed. The probe loaded the Roslyn of the SDK that built the target into a .NET 10 process, which failed for an SDK 11 Roslyn, so every source-only candidate fell back to an incremental build.
+- Two runs with the same `--output` directory no longer overwrite each other's build files, reports and saved verdicts. The second `run` stops with exit code 1 before it builds and names the directory; so does a second `reference`. A `reference` next to a `run` with the same directory still works, and a killed run does not block the next one. Until now only two attempts of one checkpointed run were kept apart.
+- The README lists `--output`.
 
 ### Security
 

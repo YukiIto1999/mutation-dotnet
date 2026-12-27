@@ -5,24 +5,37 @@ namespace Mutation.Cli.Commands;
 
 public static partial class RunCommand
 {
-    /// <summary>作業を残す指定も証拠の保存も checkpoint もなければ回収する作業領域での、どれかがあれば出力先に作業を残す走行</summary>
+    /// <summary>占有した出力先での走行。作業を残す指定も証拠の保存も checkpoint もなければ、回収する作業領域を使う</summary>
     /// <param name="request">出力先を確定した走行の入力</param>
     /// <param name="breakAt">終了判定に使う score の下限</param>
     /// <param name="keepWork">完了した走行の作業も出力先に残す指定</param>
     /// <param name="checkpoint">再開できる走行を始めるか</param>
     /// <param name="resume">再開する走行の token。新しい走行なら不在</param>
     /// <param name="termination">走行を止める信号</param>
-    private static Task<int> StartAsync(
+    private static async Task<int> StartAsync(
         RunRequest request,
         double breakAt,
         bool keepWork,
         bool checkpoint,
         string? resume,
         TerminationSignals termination
-    ) =>
-        !keepWork && !request.RecordEvidence && !checkpoint && resume is null
-            ? RunWithTemporaryWorkAsync(request, breakAt, termination)
-            : ExecuteAsync(request, breakAt, checkpoint, resume, termination);
+    )
+    {
+        var owning = BuildCore.OwnOutput(request.OutputDirectory);
+        if (owning.IsFailed(out var refused, out var ownership))
+        {
+            return await FailAsync(refused.Failure, termination).ConfigureAwait(false);
+        }
+
+        using (ownership)
+        {
+            var run =
+                !keepWork && !request.RecordEvidence && !checkpoint && resume is null
+                    ? RunWithTemporaryWorkAsync(request, breakAt, termination)
+                    : ExecuteAsync(request, breakAt, checkpoint, resume, termination);
+            return await run.ConfigureAwait(false);
+        }
+    }
 
     /// <summary>全件の判定を終えて報告を公開した場合だけ回収する作業領域での走行</summary>
     /// <param name="request">出力先を確定した走行の入力</param>
@@ -87,7 +100,6 @@ public static partial class RunCommand
         TerminationSignals termination
     )
     {
-        IRunCheckpoint? opened = null;
         if (checkpoint || resume is not null)
         {
             var opening = BuildCore.OpenCheckpoint(
@@ -95,7 +107,7 @@ public static partial class RunCommand
                 BitConverter.DoubleToInt64Bits(breakAt),
                 resume
             );
-            if (opening.IsFailed(out var unavailable, out opened))
+            if (opening.IsFailed(out var unavailable, out var opened))
             {
                 return await FailAsync(unavailable.Failure, termination).ConfigureAwait(false);
             }
@@ -103,7 +115,6 @@ public static partial class RunCommand
             request = request with { Checkpoint = opened };
         }
 
-        using var runCheckpoint = opened;
         var outcome = await BuildCore
             .Create()
             .Run.ExecuteAsync(

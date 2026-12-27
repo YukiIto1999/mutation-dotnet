@@ -2,8 +2,8 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一つの走行を占有する再開記録の操作</summary>
-public interface IRunCheckpoint : IDisposable
+/// <summary>一つの走行の再開記録の操作</summary>
+public interface IRunCheckpoint
 {
     /// <summary>再開時にも変わらない走行の識別子</summary>
     string Token { get; }

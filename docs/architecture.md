@@ -41,7 +41,9 @@ build と worker の dotnet host の所在は `infrastructure/dotnet/DotnetHost.
 build そのものの失敗だけは全対象に及ぶ失敗として、実行全体を止める。
 報告は全対象を通して一つ書き、終了コードの決定は `RunCommandExit.cs` の `ExitCodeAsync` にある。
 
-`--checkpoint` と `--resume` を指定した走行だけが `IRunCheckpoint` を占有する。`RunMutationTesting` は build 後の対象順の入力指紋を確認してから実行に進み、中断せず報告を書き終えた走行を再開不可にする。`infrastructure/snapshot/RunCheckpoint.cs` はこの状態を token ごとに保持し、試行の directory を分けて中断時の判定記録を上書きしない。入力照合は過去の判定を再利用する根拠にせず、再開した `strict` の基準実行と判定は通常の `strict` と同じ経路で行う。
+走行は、始める前に出力先の `run.lock` を開いて占有し、終わるまで手放さない(`infrastructure/snapshot/OutputOwnership.cs`)。使用中の出力先を指定した走行は `OutputUnavailable` で終える。二つの走行が同じ出力先へ書くと、build の中間物と報告と判定の保存がどちらのものでもなくなる。
+
+`--checkpoint` と `--resume` を指定した走行だけが `IRunCheckpoint` を開く。`RunMutationTesting` は build 後の対象順の入力指紋を確認してから実行に進み、中断せず報告を書き終えた走行を再開不可にする。`infrastructure/snapshot/RunCheckpoint.cs` はこの状態を token ごとに保持し、試行の directory を分けて中断時の判定記録を上書きしない。入力照合は過去の判定を再利用する根拠にせず、再開した `strict` の基準実行と判定は通常の `strict` と同じ経路で行う。
 
 ## 変異の生成
 
@@ -448,6 +450,8 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 | `since/work/<対象名>/`、`since/mutated/<対象名>/` | `--since` を指定した実行の保存と変異 assembly |
 | `selections/<鍵>/work/<対象名>/`、`selections/<鍵>/mutated/<対象名>/` | `--mutate`、`--operators`、`--ignore-operators`、`--ignore-methods` を指定した実行の保存と変異 assembly。鍵はそれらの指定から求め、`--since` と併せると `since/selections/<鍵>/` に置く |
 | `run-<識別子>/` | `--keep-work`、`--evidence`、`--checkpoint`、`--resume` のどれも指定しない実行の、上の表の中間物。判定の保存だけは入れない |
+| `run.lock` | 出力先を使う走行を一つに限る占有の file。走行が終わっても残るが、process が終われば OS が占有を手放す |
+| `reference/` | `reference` コマンドの候補の一覧と判定の記録と、`reference` コマンドどうしの占有の `run.lock`。`run` とは占有を分ける |
 | `reports/` | 対象をまたいで一つの `mutation-report.json`、`mutation-report.sarif`、`timings.json` |
 
 `run-<識別子>/` は、全件の判定を終えて報告を公開した実行が自分の分だけを消し、判定の保存と報告だけを残す。

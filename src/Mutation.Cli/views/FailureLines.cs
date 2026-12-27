@@ -43,6 +43,8 @@ public static class FailureLines
             PipelineFailure.InputsChanged changed =>
                 $"走行の間に入力の内容が置き換わり、結果がどの版のものか決められない: {Listed(changed.Paths)}。入力の変更を終えてから `run` をやり直す",
             PipelineFailure.Interrupted => "取り消しを受けて止まった",
+            PipelineFailure.OutputUnavailable output =>
+                $"出力先 {output.Directory} を占有できない: {output.Reason} 同じ出力先を使う走行の終わりを待つか、`--output` で別の出力先を指定する",
             PipelineFailure.ContinuationUnavailable unavailable =>
                 $"走行の再開記録を使用できません: {unavailable.Reason}",
             PipelineFailure.UnjudgedOnChangedLines unjudged => Unjudged(unjudged),
