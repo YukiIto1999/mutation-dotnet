@@ -59,10 +59,15 @@ public static class HostMemory
             .SelectMany(names => Enumerable.Range(0, names.Length + 1).Select(depth => Path.Join([cgroups, .. names[..depth]])));
 
     /// <summary>cgroup 一段の、上限までの残り。負にはしない。上限の無い段と読めない段は不在</summary>
-    /// <remarks>回収できる非活性の file cache は残りに足す。上限に近づけば kernel が先に捨てるため</remarks>
+    /// <remarks>
+    /// memory.high も上限に数える。超えると kernel が確保のたびに回収を待たせ、systemd-oomd が回収の待ちの長い走行を止めるため
+    /// 回収できる非活性の file cache は残りに足す。上限に近づけば kernel が先に捨てるため
+    /// </remarks>
     private static long? CgroupHeadroom(string directory)
     {
-        if (!TryLong(Read(Path.Join(directory, "memory.max")), out var limit) || !TryLong(Read(Path.Join(directory, "memory.current")), out var used))
+        long? Bytes(string file) => Number(Read(Path.Join(directory, file)));
+
+        if (new[] { Bytes("memory.max"), Bytes("memory.high") }.Min() is not { } limit || Bytes("memory.current") is not { } used)
         {
             return null;
         }
@@ -82,7 +87,7 @@ public static class HostMemory
             .Split('\n')
             .Select(line => line.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
             .Where(parts => parts.Length > 1 && parts[0] == name)
-            .Select(parts => TryLong(parts[1], out var value) ? value : (long?)null)
+            .Select(parts => Number(parts[1]))
             .FirstOrDefault();
 
     /// <summary>process の全 thread の直接の子 process の id</summary>
@@ -111,9 +116,9 @@ public static class HostMemory
         }
     }
 
-    /// <summary>整数一つの読み取り。`max` などの数でない値は失敗</summary>
-    private static bool TryLong(string? text, out long value) =>
-        long.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+    /// <summary>整数一つの読み取り。`max` などの数でない値は不在</summary>
+    private static long? Number(string? text) =>
+        long.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 
     /// <summary>file 全体の読み取り。無いか読めなければ不在</summary>
     private static string? Read(string path)
