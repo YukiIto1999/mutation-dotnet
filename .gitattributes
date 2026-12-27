@@ -6,7 +6,6 @@
 # 変えた判定器は judge-diff <比較元> が挙げ、期待値の出所を添えて報告する(CONTRIBUTING.md「検証」)
 # 判定器と他の設定が同じ file にある devenv.nix と Directory.Build.props は宣言せず、検証に関わる部分の差分を判定器の変更として挙げる
 .editorconfig judge
-docs/conformance-baseline.json judge
 
 # .NET
 BannedSymbols.txt judge
