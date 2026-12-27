@@ -16,7 +16,7 @@ public static class HostMemory
 
     /// <summary>指定した procfs と cgroup v2 の階層での、今使える物理メモリ</summary>
     internal static long? AvailableBytes(string proc, string cgroups) =>
-        CgroupDirectories(proc, cgroups).Select(CgroupHeadroom).Append(KibibyteField(Read(Path.Join(proc, "meminfo")), "MemAvailable")).Min();
+        CgroupDirectories(proc, cgroups).Select(CgroupHeadroom).Append(Kibibytes(Path.Join(proc, "meminfo"), "MemAvailable")).Min();
 
     /// <summary>process と今ある全ての子孫の、それぞれの起動からここまでの常駐メモリの最大の合計</summary>
     /// <param name="processId">根の process の id</param>
@@ -67,21 +67,22 @@ public static class HostMemory
             return null;
         }
 
-        var reclaimable = Field(Read(Path.Join(directory, "memory.stat")), "inactive_file") ?? 0;
-        return Math.Max(0, limit - used + reclaimable);
+        return Math.Max(0, limit - used + (Field(Path.Join(directory, "memory.stat"), "inactive_file") ?? 0));
     }
 
     /// <summary>process 一つの起動からここまでの常駐メモリの最大。終わった process と読めない process は不在</summary>
-    private static long? PeakBytes(int processId, string proc) => KibibyteField(Read($"{proc}/{processId}/status"), "VmHWM");
+    private static long? PeakBytes(int processId, string proc) => Kibibytes($"{proc}/{processId}/status", "VmHWM");
 
-    /// <summary>`名前: 数 kB` の行が並ぶ /proc の file の一項目の byte 数。項目が無ければ不在</summary>
-    private static long? KibibyteField(string? text, string name) =>
-        text?
+    /// <summary>/proc の file の、kB で書かれた一項目の byte 数。項目が無ければ不在</summary>
+    private static long? Kibibytes(string path, string name) => Field(path, name) * 1024;
+
+    /// <summary>`名前 数` か `名前: 数 単位` の行が並ぶ file の、一項目の数。項目が無ければ不在</summary>
+    private static long? Field(string path, string name) =>
+        (Read(path) ?? "")
             .Split('\n')
-            .Select(line => line.Split(':', 2))
-            .Where(pair => pair.Length == 2 && pair[0] == name)
-            .Select(pair => pair[1].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .Select(parts => parts.Length == 2 && parts[1] == "kB" && TryLong(parts[0], out var kib) ? kib * 1024 : (long?)null)
+            .Select(line => line.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
+            .Where(parts => parts.Length > 1 && parts[0] == name)
+            .Select(parts => TryLong(parts[1], out var value) ? value : (long?)null)
             .FirstOrDefault();
 
     /// <summary>process の全 thread の直接の子 process の id</summary>
@@ -102,22 +103,13 @@ public static class HostMemory
             if (Read(Path.Join(task, "children")) is not { } children) continue;
             foreach (var id in children.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var child) && child > 0)
+                if (int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var child))
                 {
                     yield return child;
                 }
             }
         }
     }
-
-    /// <summary>memory.stat の一項目</summary>
-    private static long? Field(string? stat, string name) =>
-        stat?
-            .Split('\n')
-            .Select(line => line.Split(' ', 2))
-            .Where(pair => pair.Length == 2 && pair[0] == name)
-            .Select(pair => TryLong(pair[1], out var value) ? value : (long?)null)
-            .FirstOrDefault();
 
     /// <summary>整数一つの読み取り。`max` などの数でない値は失敗</summary>
     private static bool TryLong(string? text, out long value) =>
