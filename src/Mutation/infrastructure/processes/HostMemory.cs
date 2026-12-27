@@ -31,7 +31,7 @@ public static class HostMemory
             return null;
         }
 
-        var visited = new HashSet<int> { processId };
+        var visited = new HashSet<int>();
         var pending = new Queue<int>(Children(processId, proc));
         while (pending.TryDequeue(out var child))
         {
