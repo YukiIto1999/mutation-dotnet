@@ -1,5 +1,4 @@
 using Mutation.Application;
-using Mutation.Domain;
 using Mutation.Infrastructure;
 
 namespace Mutation.Tests;
@@ -26,7 +25,7 @@ public sealed class InputWatchFacts
         bool deployed
     )
     {
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         var watch = scene.Capture();
 
         scene.Write(name, "REPLACED");
@@ -41,7 +40,7 @@ public sealed class InputWatchFacts
     [Test]
     public async Task The_content_decides_and_not_the_time_stamp()
     {
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         var watch = scene.Capture();
         var original = await File.ReadAllTextAsync(scene.At("src/Target.cs"));
 
@@ -70,7 +69,7 @@ public sealed class InputWatchFacts
             return;
         }
 
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         var (source, time) = (
             scene.At("src/Target.cs"),
             new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)
@@ -112,7 +111,7 @@ public sealed class InputWatchFacts
     [Test]
     public async Task A_removed_input_and_an_input_that_appears_are_reported()
     {
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         File.Delete(scene.At("src/Upstream.cs"));
         var watch = scene.Capture();
 
@@ -133,7 +132,7 @@ public sealed class InputWatchFacts
     [Arguments("bin/data.json", false)]
     public async Task The_hash_of_a_watched_file_stays_the_captured_one(string name, bool captured)
     {
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         var before = InputClosure.HashOf(scene.At(name));
         var hashes = scene.Capture().Hashes();
 
@@ -150,7 +149,7 @@ public sealed class InputWatchFacts
     [Test]
     public async Task Files_the_tests_write_next_to_the_assembly_are_not_inputs()
     {
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         var watch = scene.Capture();
 
         scene.Write("bin/output.log", "written by a test");
@@ -169,7 +168,7 @@ public sealed class InputWatchFacts
         string? deps
     )
     {
-        using var scene = new Scene();
+        using var scene = new InputWatchScene();
         File.Delete(scene.At("bin/Tests.deps.json"));
         if (deps is not null)
         {
@@ -183,82 +182,5 @@ public sealed class InputWatchFacts
         await Assert
             .That(watch.Changed(InputScope.Deployed))
             .IsEquivalentTo([scene.At("bin/Tests.dll")]);
-    }
-
-    /// <summary>配備済みのテストと、対象と参照先の project を置いた一時 directory</summary>
-    private sealed class Scene : IDisposable
-    {
-        /// <summary>この環境の根</summary>
-        private readonly string root = Directory
-            .CreateTempSubdirectory("mutation-input-watch-facts")
-            .FullName;
-
-        /// <summary>配備と source を書いた環境の作成</summary>
-        public Scene()
-        {
-            foreach (
-                var name in new[]
-                {
-                    "bin/Tests.dll",
-                    "bin/Tests.runtimeconfig.json",
-                    "bin/Target.dll",
-                    "bin/ja/Library.resources.dll",
-                    "bin/runtimes/linux-x64/native/libnative.so",
-                    "bin/data.json",
-                    "src/Target.cs",
-                    "src/Target.csproj",
-                    "src/Tests.csproj",
-                    "src/Upstream.csproj",
-                    "src/Upstream.cs",
-                    "src/Reference.dll",
-                }
-            )
-            {
-                Write(name, $"original of {name}");
-            }
-
-            Write(
-                "bin/Tests.deps.json",
-                """
-                {"targets":{".NETCoreApp,Version=v10.0":{
-                  "Tests/1.0.0":{"dependencies":{"Target":"1.0.0"},"runtime":{"Tests.dll":{}}},
-                  "Target/1.0.0":{"runtime":{"Target.dll":{}}},
-                  "Library/2.0.0":{"resources":{"lib/net10.0/ja/Library.resources.dll":{"locale":"ja"}},
-                    "runtimeTargets":{"runtimes/linux-x64/native/libnative.so":{"rid":"linux-x64","assetType":"native"}}}}}}
-                """
-            );
-        }
-
-        /// <summary>この環境の file の絶対 path</summary>
-        /// <param name="name">根からの相対 path</param>
-        public string At(string name) => Path.Combine(root, name);
-
-        /// <summary>file の書き込み</summary>
-        /// <param name="name">根からの相対 path</param>
-        /// <param name="content">内容</param>
-        public void Write(string name, string content)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(At(name))!);
-            File.WriteAllText(At(name), content);
-        }
-
-        /// <summary>今の内容を基準にした見張り</summary>
-        public InputWatch Capture() =>
-            InputWatch.Capture(
-                new TargetGraph(
-                    new ProjectInputs(
-                        At("src/Target.csproj"),
-                        [At("src/Target.cs")],
-                        [At("src/Reference.dll")]
-                    ),
-                    new ProjectInputs(At("src/Tests.csproj"), [], []),
-                    [new ProjectInputs(At("src/Upstream.csproj"), [At("src/Upstream.cs")], [])],
-                    []
-                ),
-                At("bin/Tests.dll")
-            );
-
-        /// <inheritdoc />
-        public void Dispose() => Directory.Delete(root, recursive: true);
     }
 }

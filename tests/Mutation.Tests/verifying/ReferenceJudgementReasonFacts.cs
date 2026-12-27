@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using TUnit.Core;
+using static Mutation.Tests.JudgedNativeRuns;
 
 namespace Mutation.Tests;
 
@@ -121,74 +122,6 @@ public sealed class ReferenceJudgementReasonFacts
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), cancelled, null), "cancelled");
     }
 
-    /// <summary>失敗したテストの記録がある変異だけを検出にし、元の名簿にあるテストを検出したテストとして優先すること</summary>
-    [Test]
-    public async Task Failures_kill_only_when_a_failed_test_is_recorded()
-    {
-        var baseline = Passed(
-            Result("one", NativeTestOutcome.Passed),
-            Result("two", NativeTestOutcome.Passed)
-        );
-        var failedOne = Result("one", NativeTestOutcome.Failed);
-        var two = Result("two", NativeTestOutcome.Passed);
-
-        var killed = (ReferenceVerdict.Killed)
-            ReferenceJudgement.Judge(baseline, Failing(2, failedOne, two), null);
-        await Assert.That(killed.By.SequenceEqual([failedOne])).IsTrue();
-
-        var aborted = Failing(2, failedOne, Result("two", NativeTestOutcome.Abnormal));
-        await ExpectUnjudged(
-            ReferenceJudgement.Judge(baseline, aborted, null),
-            "mutant-abnormal-outcome"
-        );
-        var stranger = Failing(2, failedOne, two, Result("fresh", NativeTestOutcome.Failed));
-        await Assert
-            .That(
-                (
-                    (ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, stranger, null)
-                ).By.SequenceEqual([failedOne])
-            )
-            .IsTrue();
-        var silent = Failing(2, Result("one", NativeTestOutcome.Passed), two);
-        await ExpectUnjudged(
-            ReferenceJudgement.Judge(baseline, silent, null),
-            "failure-not-attributable"
-        );
-    }
-
-    /// <summary>正常に終わった変異の実行でも、成功しなかったテストがあるかテストが無ければ生存にせず、該当するテストを示すこと</summary>
-    [Test]
-    public async Task Survival_requires_tests_that_all_pass()
-    {
-        var one = Result("one", NativeTestOutcome.Passed);
-        var two = Result("two", NativeTestOutcome.Passed);
-        var baseline = Passed(one, two);
-
-        await Assert
-            .That(ReferenceJudgement.Judge(baseline, Passed(one, two), null))
-            .IsEqualTo(new ReferenceVerdict.Survived(2));
-        await ExpectUnjudged(
-            ReferenceJudgement.Judge(
-                baseline,
-                Passed(one, Result("two", NativeTestOutcome.Failed)),
-                null
-            ),
-            "mutant-inconsistent",
-            "0"
-        );
-        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, Passed(), null), "mutant-no-test");
-        var changed = await ExpectUnjudged(
-            ReferenceJudgement.Judge(
-                baseline,
-                Passed(one, Result("two", NativeTestOutcome.Skipped)),
-                null
-            ),
-            "outcome-changed",
-            "two"
-        );
-        await Assert.That(changed.Detail).DoesNotContain("one");
-    }
-
     /// <summary>該当するテストが多いときは、先頭の十件の名前と識別子を並べ、残りの件数を示すこと</summary>
     [Test]
     public async Task Long_test_lists_show_the_first_ten_and_count_the_rest()
@@ -219,42 +152,4 @@ public sealed class ReferenceJudgementReasonFacts
         );
         await Assert.That(exact.Detail).IsEqualTo(firstTen);
     }
-
-    /// <summary>未判定の分類名と、空でない説明が指定の値を含むことの確認</summary>
-    private static async Task<ReferenceVerdict.Unjudged> ExpectUnjudged(
-        ReferenceVerdict? verdict,
-        string reason,
-        params string[] data
-    )
-    {
-        var unjudged = (ReferenceVerdict.Unjudged)verdict!;
-        await Assert.That(unjudged.Reason).IsEqualTo(reason);
-        await Assert.That(unjudged.Detail).IsNotEmpty();
-        foreach (var value in data)
-        {
-            await Assert.That(unjudged.Detail).Contains(value);
-        }
-
-        return unjudged;
-    }
-
-    private static NativeTestRun Passed(params NativeTestResult[] results) =>
-        Run(new NativeTestCompletion.Passed(), results) with
-        {
-            ExitCode = 0,
-        };
-
-    private static NativeTestRun Failing(int exitCode, params NativeTestResult[] results) =>
-        Run(new NativeTestCompletion.TestsFailed(exitCode), results) with
-        {
-            ExitCode = exitCode,
-        };
-
-    private static NativeTestRun Run(
-        NativeTestCompletion completion,
-        params NativeTestResult[] results
-    ) => new(completion, results, null, [], null, "", 0);
-
-    private static NativeTestResult Result(string id, NativeTestOutcome outcome) =>
-        new(id, id, outcome, outcome.ToString());
 }

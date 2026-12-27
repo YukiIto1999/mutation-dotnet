@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 /// <summary>基準経路の port を一つで演じ、適用中の変異ごとに build とテストの結末を決めて呼び出しを記録する代役</summary>
 /// <remarks>file system には触れない。path は実在しない一時 directory の下の文字列として扱う</remarks>
-internal sealed class ReferenceScene
+internal sealed partial class ReferenceScene
     : IReferenceWorkspaces,
         IReferenceBuilds,
         IReferenceMutants,
@@ -178,28 +178,6 @@ internal sealed class ReferenceScene
             false
         );
 
-    /// <summary>全件成功の実行</summary>
-    /// <param name="ids">記録したテストの識別子</param>
-    /// <returns>終了コード 0 の実行</returns>
-    public static NativeTestRun Passing(params string[] ids) =>
-        Run(
-            new NativeTestCompletion.Passed(),
-            [.. ids.Select(id => Recorded(id, NativeTestOutcome.Passed))]
-        );
-
-    /// <summary>一件が失敗した実行</summary>
-    /// <param name="failed">失敗したテストの識別子</param>
-    /// <param name="passed">成功したテストの識別子</param>
-    /// <returns>終了コード 1 の実行</returns>
-    public static NativeTestRun Failing(string failed, params string[] passed) =>
-        Run(
-            new NativeTestCompletion.TestsFailed(1),
-            [
-                Recorded(failed, NativeTestOutcome.Failed),
-                .. passed.Select(id => Recorded(id, NativeTestOutcome.Passed)),
-            ]
-        );
-
     /// <inheritdoc/>
     public Result<ReferenceLayout, ReferenceFailure> Prepare(
         IReadOnlyList<string> roots,
@@ -255,107 +233,6 @@ internal sealed class ReferenceScene
     public void Remove(ReferenceLayout layout) => Removed++;
 
     /// <inheritdoc/>
-    public Task<ReferenceFailure?> RebuildAsync(
-        TargetProjects projects,
-        string evidenceDirectory,
-        string control,
-        TimeSpan timeout,
-        CancellationToken cancellation
-    ) => Task.FromResult(Build(evidenceDirectory));
-
-    /// <inheritdoc/>
-    public Task<Result<ReferenceBuild, ReferenceFailure>> BuildAsync(
-        TargetProjects projects,
-        string evidenceDirectory,
-        string? control,
-        TimeSpan timeout,
-        CancellationToken cancellation
-    ) =>
-        Task.FromResult<Result<ReferenceBuild, ReferenceFailure>>(
-            Build(evidenceDirectory) is { } failure
-                ? Result.Failed(failure)
-                : Result.Succeeded(
-                    new ReferenceBuild(
-                        new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"),
-                        Launches.GetValueOrDefault(built, Launch),
-                        Path.Combine(evidenceDirectory, "build.binlog")
-                    )
-                )
-        );
-
-    /// <inheritdoc/>
-    public Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-        ProbeSubject subject,
-        IReadOnlyList<Mutant> mutants,
-        string emitDirectory,
-        Action<Mutant, ProbeOutcome> probed,
-        TimeSpan timeout,
-        CancellationToken cancellation
-    )
-    {
-        Probed.AddRange(mutants.Select(mutant => mutant.ReferenceKey));
-        return Task.FromResult<IReadOnlyList<ProbeOutcome>>([
-            .. mutants.Select(mutant =>
-                Probes.GetValueOrDefault(mutant.ReferenceKey ?? "")
-                ?? new ProbeOutcome.Unavailable("検査器を使えない")
-            ),
-        ]);
-    }
-
-    /// <inheritdoc/>
-    public IReadOnlyList<ReferenceMutant> Enumerate(
-        CscInvocation sut,
-        IReadOnlySet<string> documents,
-        IReadOnlyList<string>? operators = null
-    )
-    {
-        Enumerated.Add((documents, operators));
-        return
-        [
-            .. Candidates.Where(c =>
-                documents.Contains(c.DocumentPath)
-                && (
-                    operators is null
-                    || operators.Contains(c.OperatorName, StringComparer.OrdinalIgnoreCase)
-                )
-            ),
-        ];
-    }
-
-    /// <inheritdoc/>
-    public Task<NativeTestRun> RunAsync(
-        NativeTestLaunch launch,
-        IReadOnlyList<string> uids,
-        string resultsDirectory,
-        string? publishedDirectory,
-        RunLimits limits,
-        CancellationToken cancellation
-    )
-    {
-        Runs.Add((built, uids, resultsDirectory, publishedDirectory));
-        OnRun(built);
-        return Task.FromResult(Outcomes.GetValueOrDefault(built) ?? Passing(TestId));
-    }
-
-    /// <inheritdoc/>
-    public Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(
-        NativeTestLaunch launch,
-        IReadOnlyList<string> uids
-    ) =>
-        UnmappedIds is { } failure
-            ? Result.Failed(failure)
-            : Result.Succeeded(
-                uids.Select((uid, index) => (uid, index))
-                    .ToDictionary(pair => pair.uid, pair => pair.index, StringComparer.Ordinal)
-            );
-
-    /// <inheritdoc/>
-    public Result<Dictionary<string, int>, ReferenceFailure>? RosterTestIds(
-        NativeTestLaunch launch,
-        IReadOnlyList<string> uids
-    ) => Roster;
-
-    /// <inheritdoc/>
     public string WriteCandidates(string outputDirectory, ReferenceCatalog catalog) =>
         Path.Combine(outputDirectory, "candidates.json");
 
@@ -378,28 +255,4 @@ internal sealed class ReferenceScene
         NativeTestRun run,
         ReferenceVerdict verdict
     ) => throw new NotSupportedException();
-
-    /// <summary>適用中の変異の build の記録と、その失敗</summary>
-    private ReferenceFailure? Build(string evidenceDirectory)
-    {
-        built = applied ?? Original;
-        Builds.Add((built, evidenceDirectory));
-        return BuildFailures.GetValueOrDefault(built);
-    }
-
-    /// <summary>結末と記録からの実行</summary>
-    private static NativeTestRun Run(NativeTestCompletion completion, NativeTestResult[] results) =>
-        new(
-            completion,
-            results,
-            completion is NativeTestCompletion.TestsFailed failed ? failed.ExitCode : 0,
-            [],
-            null,
-            "",
-            0
-        );
-
-    /// <summary>識別子を表示名にも使う一件の記録</summary>
-    private static NativeTestResult Recorded(string id, NativeTestOutcome outcome) =>
-        new(id, id, outcome, outcome.ToString());
 }

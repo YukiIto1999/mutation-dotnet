@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using Mutation.Application;
 using Mutation.Domain;
@@ -34,12 +33,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
 
     /// <summary>環境変数で活性化済みの隔離 process が init に答える台本のキー</summary>
     public const string IsolatedInitKey = "init:isolated";
-
-    /// <summary>Mutation.ScriptedWorker と共有する受信記録の file 名</summary>
-    private const string JournalFileName = "journal.log";
-
-    /// <summary>process の消滅を見る間隔</summary>
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
 
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
@@ -142,89 +135,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         return (outcome, await ReadJournalAsync());
     }
 
-    /// <summary>worker が指示を受けた時点で取り消す、一本の lane での変異実行と worker の終了の観測</summary>
-    /// <param name="roster">連番順のテストの名簿</param>
-    /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>
-    /// <param name="settled">判定が確定するたびに呼ぶ通知先</param>
-    /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
-    public async Task<ScriptedExecution> ExecuteCancellingAsync(
-        TestRoster roster,
-        Func<IReadOnlyList<WorkerCall>, bool> reached,
-        Action<MutantId, MutantVerdict> settled,
-        params MutantPlan[] plans
-    )
-    {
-        using var cancellation = new CancellationTokenSource();
-        using var orchestrator = new TestingOrchestrator(
-            launch,
-            roster,
-            _ => { },
-            detectionMatrix: false,
-            Deadlines,
-            concurrency: 1,
-            Admission()
-        );
-        var running = orchestrator.ExecuteAsync(
-            plans,
-            new ExecutionControl(settled, cancellation.Token)
-        );
-        await CancelWhenAsync(cancellation, reached);
-        var result = await running;
-        var calls = await ReadJournalAsync();
-        return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
-    }
-
-    /// <summary>実行の前に取り消し済みの token を渡した、変異実行と worker の終了の観測</summary>
-    /// <param name="roster">連番順のテストの名簿</param>
-    /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
-    public async Task<ScriptedExecution> ExecuteAlreadyCancelledAsync(
-        TestRoster roster,
-        params MutantPlan[] plans
-    )
-    {
-        using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
-        using var orchestrator = new TestingOrchestrator(
-            launch,
-            roster,
-            _ => { },
-            detectionMatrix: false,
-            Deadlines,
-            concurrency: 1,
-            Admission()
-        );
-        var result = await orchestrator.ExecuteAsync(
-            plans,
-            new ExecutionControl((_, _) => { }, cancellation.Token)
-        );
-        var calls = await ReadJournalAsync();
-        return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
-    }
-
-    /// <summary>worker が指示を受けた時点で取り消す、基準観測の収集と worker の終了の観測</summary>
-    /// <param name="concurrency">同時に走らせる worker 数</param>
-    /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>
-    /// <returns>基準観測の収集結果と操作の記録および終了後の process の状態</returns>
-    public async Task<ScriptedBaseline> BaselineCancellingAsync(
-        int concurrency,
-        Func<IReadOnlyList<WorkerCall>, bool> reached
-    )
-    {
-        using var cancellation = new CancellationTokenSource();
-        var running = BaselineExecution.RunAsync(
-            launch,
-            concurrency,
-            attributeCoverage: true,
-            cancellation.Token
-        );
-        await CancelWhenAsync(cancellation, reached);
-        var outcome = await running;
-        var calls = await ReadJournalAsync();
-        return new ScriptedBaseline(outcome, calls, await StillRunningAsync(calls));
-    }
-
     /// <summary>一本の lane での変異実行と worker の終了の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
@@ -288,21 +198,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
     }
 
-    /// <summary>基準観測の収集と worker の終了の観測</summary>
-    /// <param name="concurrency">同時に走らせる worker 数</param>
-    /// <returns>基準観測の収集結果と操作の記録および終了後の process の状態</returns>
-    public async Task<ScriptedBaseline> BaselineAsync(int concurrency)
-    {
-        var outcome = await BaselineExecution.RunAsync(
-            launch,
-            concurrency,
-            attributeCoverage: true,
-            CancellationToken.None
-        );
-        var calls = await ReadJournalAsync();
-        return new ScriptedBaseline(outcome, calls, await StillRunningAsync(calls));
-    }
-
     /// <inheritdoc />
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
@@ -333,76 +228,5 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         var result = await orchestrator.ExecuteAsync(plans, control);
         var calls = await ReadJournalAsync();
         return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
-    }
-
-    /// <summary>worker 群が残した記録の読み込み</summary>
-    /// <returns>受信順の worker 指示の記録</returns>
-    private async Task<List<WorkerCall>> ReadJournalAsync()
-    {
-        var path = Path.Combine(directory, JournalFileName);
-        if (!File.Exists(path))
-        {
-            return [];
-        }
-
-        var lines = await File.ReadAllLinesAsync(path);
-        return lines.Select(WorkerCall.Parse).ToList();
-    }
-
-    /// <summary>worker が受けた指示が条件に至るまで待ってからの取り消し</summary>
-    /// <param name="cancellation">取り消しを発する元</param>
-    /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>
-    /// <returns>取り消しを発したことを表す task</returns>
-    /// <exception cref="TimeoutException">条件に至らないまま待ちの上限を過ぎた状態</exception>
-    private async Task CancelWhenAsync(
-        CancellationTokenSource cancellation,
-        Func<IReadOnlyList<WorkerCall>, bool> reached
-    )
-    {
-        var waited = Stopwatch.StartNew();
-        while (!reached(await ReadJournalAsync()))
-        {
-            if (waited.Elapsed > Patience.Limit)
-            {
-                await cancellation.CancelAsync();
-                throw new TimeoutException("worker が条件の指示を受けなかった");
-            }
-
-            await Task.Delay(PollInterval, CancellationToken.None);
-        }
-
-        await cancellation.CancelAsync();
-    }
-
-    /// <summary>待ちの上限を過ぎても存続する worker の特定</summary>
-    /// <param name="calls">終了を確かめる worker が受けた指示の記録</param>
-    /// <returns>待ちの上限を過ぎても存続する process id の列</returns>
-    private static async Task<List<int>> StillRunningAsync(List<WorkerCall> calls)
-    {
-        var running = calls.Select(call => call.Pid).Distinct().Where(IsRunning).ToList();
-        var waited = Stopwatch.StartNew();
-        while (running.Count > 0 && waited.Elapsed < Patience.Limit)
-        {
-            await Task.Delay(PollInterval);
-            running = running.Where(IsRunning).ToList();
-        }
-
-        return running;
-    }
-
-    /// <summary>worker process の残存の判定</summary>
-    /// <param name="pid">状態を確かめる process の id</param>
-    /// <returns>実行中なら真</returns>
-    internal static bool IsRunning(int pid)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
     }
 }

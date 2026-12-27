@@ -1,10 +1,8 @@
-using System.Diagnostics;
-using System.Globalization;
-using System.Text.Json;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
+using static Mutation.Tests.MatrixWorkerScript;
 
 namespace Mutation.Tests;
 
@@ -13,19 +11,6 @@ public sealed class WorkerClientMatrixFacts
 {
     /// <summary>台本の worker に課す常駐メモリの上限</summary>
     private const long MemoryLimit = 100;
-
-    private static readonly WorkerRequest.Run Request = new(1, ["A", "B"], AllFailures: true)
-    {
-        MatrixRunId = Guid.NewGuid(),
-    };
-    private static readonly WorkerResponse.MatrixBatch Cell = new(Guid.Empty, [], ["A"], true);
-    private static readonly WorkerResponse.RunCompleted Killed = new(
-        WorkerContract.OutcomeKilled,
-        "A",
-        2,
-        1,
-        true
-    );
 
     /// <summary>取り消しだけは受理済みの行を捨て、どの停止でも途中通知と停止理由を同じ要求の証跡に残すこと</summary>
     [Test]
@@ -117,180 +102,6 @@ public sealed class WorkerClientMatrixFacts
         await Assert
             .That((await RecordsAsync(launch))[^1].GetProperty("stop").GetString())
             .IsEqualTo("deadline");
-    }
-
-    /// <summary>最終応答が失敗ならその診断を保存し、実行と違う種類の応答なら不正な停止として記録すること</summary>
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task Only_a_protocol_failure_is_kept_as_the_workers_final_answer(
-        bool reportedFailure
-    )
-    {
-        using var run = Script(
-            Cell,
-            reportedFailure ? new WorkerResponse.Failed("host lost") : new WorkerResponse.Done()
-        );
-        var launch = Recording(run);
-        using var client = await WorkerClient.StartAsync(launch);
-
-        var exchange = await client.SendAsync(Request, Patience.Limit);
-
-        await Assert.That(exchange.Interrupted).IsNull();
-        await Assert.That(exchange.Response).IsTypeOf<WorkerResponse.Failed>();
-        var last = (await RecordsAsync(launch))[^1];
-        if (reportedFailure)
-        {
-            await Assert
-                .That(last.GetProperty("response").GetProperty("error").GetString())
-                .IsEqualTo("host lost");
-        }
-        else
-        {
-            await Assert
-                .That(last.GetProperty("stop").GetString())
-                .IsEqualTo("invalid-matrix-response");
-        }
-    }
-
-    /// <summary>途中通知を書けない、または最終応答の証跡を閉じられないときは結果を採らず、最初の保存失敗を伝えて worker を止めること</summary>
-    [Test]
-    [Arguments(true, "write", "disk full")]
-    [Arguments(false, "close", "not saved")]
-    public async Task An_unsaved_matrix_is_unjudged_and_its_worker_is_stopped(
-        bool failProgress,
-        string operation,
-        string cause
-    )
-    {
-        using var run = Script(Cell, Killed);
-        var launch = Recording(run);
-        var marker = Path.Join(launch.ResultsDirectory, "normal-exit");
-        var environment = new Dictionary<string, string>
-        {
-            ["MUTATION_SCRIPTED_EXIT_MARKER"] = marker,
-        };
-        WorkerExchange exchange;
-        using (var client = await WorkerClient.StartAsync(launch, environment))
-        {
-            exchange = await client.ExchangeAndCloseAsync(
-                Request,
-                Patience.Limit,
-                new BrokenEvidence(failProgress),
-                CancellationToken.None
-            );
-        }
-
-        var verdict = RunEvidence.Judge(
-            exchange,
-            true,
-            new RunExpectation(Request.TestIds, true, false)
-        );
-        var detail = verdict
-            is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure }
-            ? failure.Detail
-            : "";
-        await Assert.That(detail).Contains(operation);
-        await Assert.That(detail).Contains(cause);
-        await Assert.That(detail).Contains(launch.ResultsDirectory);
-        await Assert.That(exchange.Interrupted).IsNull();
-        await Assert.That(File.Exists(marker)).IsFalse();
-    }
-
-    private sealed class BrokenEvidence(bool failProgress) : StreamWriter(Stream.Null)
-    {
-        public override Task WriteLineAsync(string? value) =>
-            failProgress && value!.Contains("\"progress\"", StringComparison.Ordinal)
-                ? Task.FromException(new IOException("disk full"))
-                : base.WriteLineAsync(value);
-
-        public override async ValueTask DisposeAsync()
-        {
-            await base.DisposeAsync();
-            throw new IOException("not saved");
-        }
-    }
-
-    /// <summary>応答側の終端を見た worker にさらに要求を書けないときは送信の切断を区別すること</summary>
-    [Test]
-    public async Task A_write_to_a_worker_that_already_exited_is_a_broken_pipe()
-    {
-        using var run = Script(Cell, Killed, crash: true);
-        var launch = Recording(run);
-        using var client = await WorkerClient.StartAsync(launch);
-        await client.SendAsync(Request, Patience.Limit);
-
-        var exchange = await client.SendAsync(new WorkerRequest.Shutdown(), Patience.Limit);
-
-        await Assert.That(exchange.Response).IsNull();
-        await Assert.That(exchange.Overrun).IsNull();
-        var records = await RecordsAsync(launch);
-        await Assert.That(records[2].GetProperty("stop").GetString()).IsEqualTo("end-of-stream");
-        await Assert.That(records[^1].GetProperty("stop").GetString()).IsEqualTo("broken-pipe");
-    }
-
-    /// <summary>テストのコードが起動した process が worker より長く残っても、worker の異常終了が期限を待たずに接続の終わりとして届くこと</summary>
-    [Test]
-    public async Task A_crash_ends_the_exchange_while_a_process_the_worker_started_lives_on()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        using var run = Script(Cell, Killed, crash: true);
-        var launch = Recording(run) with { Timing = WorkerTiming.System };
-        var daemonId = Path.Join(launch.ResultsDirectory, "daemon");
-        using var client = await WorkerClient.StartAsync(
-            launch,
-            new Dictionary<string, string> { ["MUTATION_SCRIPTED_DAEMON"] = daemonId }
-        );
-
-        var exchange = await client.SendAsync(Request, Patience.Limit);
-
-        using var daemon = Process.GetProcessById(
-            int.Parse(await File.ReadAllTextAsync(daemonId), CultureInfo.InvariantCulture)
-        );
-        var outlived = !daemon.HasExited;
-        daemon.Kill();
-        await Assert.That(outlived).IsTrue();
-        await Assert.That(exchange.Overrun).IsNull();
-        await Assert
-            .That((await RecordsAsync(launch))[^1].GetProperty("stop").GetString())
-            .IsEqualTo("end-of-stream");
-    }
-
-    private static ScriptedWorkerRun Script(
-        WorkerResponse.MatrixBatch batch,
-        WorkerResponse final,
-        bool crash = false
-    ) =>
-        ScriptedWorkerRun.WithMatrixBatches(
-            new Dictionary<string, WorkerResponse.MatrixBatch[]>
-            {
-                [ScriptedWorkerRun.IsolatedKey(1)] = [batch],
-            },
-            crash
-                ? new Dictionary<string, string[]> { [ScriptedWorkerRun.IsolatedKey(1)] = [] }
-                : new Dictionary<string, string[]>(),
-            ScriptedWorkerRun.IsolatedAnswer(1, final)
-        );
-
-    private static WorkerLaunchPlan Recording(ScriptedWorkerRun run) =>
-        run.Launch with
-        {
-            Host = run.Launch.Host with { EvidenceDirectory = run.Launch.ResultsDirectory },
-        };
-
-    private static async Task<JsonElement[]> RecordsAsync(WorkerLaunchPlan launch)
-    {
-        var path = Directory.GetFiles(launch.ResultsDirectory, "*.jsonl").Single();
-        return
-        [
-            .. (await File.ReadAllLinesAsync(path)).Select(line =>
-                JsonSerializer.Deserialize<JsonElement>(line)
-            ),
-        ];
     }
 
     /// <summary>途中通知の一行だけを読み終えた時点で予算か常駐メモリの上限を使い切るか、次の読み取りを中断する時計</summary>

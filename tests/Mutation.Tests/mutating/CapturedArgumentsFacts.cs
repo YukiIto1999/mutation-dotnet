@@ -38,36 +38,7 @@ public sealed class CapturedArgumentsFacts
         string? captured
     )
     {
-        var source = $$"""
-            using System.Linq;
-            using System.Runtime.CompilerServices;
-            public static class Known
-            {
-                public static string Must(this bool value, [CallerArgumentExpression("value")] string text = "") => text;
-            }
-            public class Guard
-            {
-                public Guard(bool value, [CallerArgumentExpression("value")] string text = "") { Text = text; }
-                public string Text { get; }
-                public string this[bool key, [CallerArgumentExpression("key")] string text = ""] => text;
-            }
-            public class Derived : Guard
-            {
-                public Derived(int b) : base(b > 5) { }
-            }
-            public class Guards : System.Collections.IEnumerable
-            {
-                public string Text { get; private set; } = "";
-                public void Add(bool value, [CallerArgumentExpression("value")] string text = "") { Text = text; }
-                public System.Collections.IEnumerator GetEnumerator() => throw new System.NotSupportedException();
-            }
-            public static class Sample
-            {
-                public static string Check(bool value, [CallerArgumentExpression("value")] string text = "") => text;
-                public static string Pair(bool value, bool other, [CallerArgumentExpression("value")] string text = "") => text;
-                public static string? Run(int a) => {{call}};
-            }
-            """;
+        var source = SourceCalling(call);
         var (tree, model) = Snippet.Parse(source);
         var separate = new List<MutationCandidate>();
         var woven = CandidateCollector.Collect(
@@ -106,4 +77,39 @@ public sealed class CapturedArgumentsFacts
                 CandidateCollector.SchemataExclusion(candidate, model) == "captured-argument"
             );
     }
+
+    /// <summary>`CallerArgumentExpression` で文字列を受け取る引数を持つ型を揃え、Run の本体を呼び出しの式とした source</summary>
+    /// <param name="call">Run の本体に置く呼び出しの式</param>
+    /// <returns>検査する断片の C# ソース</returns>
+    private static string SourceCalling(string call) =>
+        $$"""
+            using System.Linq;
+            using System.Runtime.CompilerServices;
+            public static class Known
+            {
+                public static string Must(this bool value, [CallerArgumentExpression("value")] string text = "") => text;
+            }
+            public class Guard
+            {
+                public Guard(bool value, [CallerArgumentExpression("value")] string text = "") { Text = text; }
+                public string Text { get; }
+                public string this[bool key, [CallerArgumentExpression("key")] string text = ""] => text;
+            }
+            public class Derived : Guard
+            {
+                public Derived(int b) : base(b > 5) { }
+            }
+            public class Guards : System.Collections.IEnumerable
+            {
+                public string Text { get; private set; } = "";
+                public void Add(bool value, [CallerArgumentExpression("value")] string text = "") { Text = text; }
+                public System.Collections.IEnumerator GetEnumerator() => throw new System.NotSupportedException();
+            }
+            public static class Sample
+            {
+                public static string Check(bool value, [CallerArgumentExpression("value")] string text = "") => text;
+                public static string Pair(bool value, bool other, [CallerArgumentExpression("value")] string text = "") => text;
+                public static string? Run(int a) => {{call}};
+            }
+            """;
 }

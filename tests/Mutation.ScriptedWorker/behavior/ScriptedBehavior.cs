@@ -34,9 +34,6 @@ internal sealed partial class ScriptedBehavior
     /// <summary>応答せずに process を終える run の台本の file 名</summary>
     private const string CrashFileName = "crashes.json";
 
-    /// <summary>stack overflow で落ちた .NET の process と同じ終了コード</summary>
-    private const int CrashExitCode = 134;
-
     /// <summary>init の応答のキーの接頭辞。環境変数で活性化済みかで shared と isolated が続く</summary>
     private const string InitKeyPrefix = "init";
 
@@ -51,9 +48,6 @@ internal sealed partial class ScriptedBehavior
 
     /// <summary>被覆の帰属を求めない一括の baseline に答える台本のキー</summary>
     private const string BatchBaselineKey = "batch-baseline";
-
-    /// <summary>汚れた process が返す検出のテスト名</summary>
-    private const string PollutedKillerTest = "(polluted shared worker)";
 
     /// <summary>run 以外の指示で実行形と変異の連番に書く値</summary>
     private const string NoValue = "-";
@@ -72,9 +66,6 @@ internal sealed partial class ScriptedBehavior
 
     /// <summary>受けた指示の記録の path</summary>
     private readonly string journalPath;
-
-    /// <summary>検出かつ未到達の応答を返して汚れたか</summary>
-    private bool polluted;
 
     /// <summary>独立した実行の台本と記録先の束ね</summary>
     /// <param name="script">指示のキー別の応答</param>
@@ -211,86 +202,6 @@ internal sealed partial class ScriptedBehavior
             observations.SelectMany(observed => observed.Ambient).Distinct().ToArray()
         );
     }
-
-    /// <summary>台本と process の汚染状態に応じた変異実行の応答</summary>
-    /// <param name="run">活性化する変異とテスト列の指示</param>
-    /// <returns>変異の検査結果または台本不足の失敗</returns>
-    private async Task<WorkerResponse> RunAsync(WorkerRequest.Run run)
-    {
-        var mode = run.HitLimit is null ? "isolated" : "shared";
-        await JournalAsync("run", mode, $"{run.MutantId}", run.TestIds, Stop(run));
-        if (polluted)
-        {
-            return new WorkerResponse.RunCompleted(
-                WorkerContract.OutcomeKilled,
-                PollutedKillerTest,
-                null,
-                0,
-                true
-            );
-        }
-
-        var key = $"{mode}:{run.MutantId}";
-        var narrowed = $"{key}:{string.Join(',', run.TestIds)}";
-        key = script.ContainsKey(narrowed) || delaysMs.ContainsKey(narrowed) ? narrowed : key;
-        var crashing =
-            crashes.TryGetValue(key, out var triggers) && triggers.All(run.TestIds.Contains);
-        if (!StageProgress(key, run, crashing) && crashing)
-        {
-            Environment.Exit(CrashExitCode);
-        }
-
-        await DelayAsync(key);
-        var answer = script.TryGetValue(key, out var scripted)
-            ? scripted
-            : new WorkerResponse.Failed($"台本にない run: {key}");
-        polluted =
-            answer
-                is WorkerResponse.RunCompleted
-                {
-                    Outcome: WorkerContract.OutcomeKilled,
-                    Reached: false
-                };
-        return WithRunId(Expanded(answer, run), run);
-    }
-
-    /// <summary>run の打ち切り方の目印</summary>
-    private static string Stop(WorkerRequest.Run run) =>
-        run switch
-        {
-            { AllFailures: true } => "all",
-            { Partial: true } => "partial",
-            _ => "first",
-        };
-
-    /// <summary>短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開した応答</summary>
-    /// <remarks>明示的に指定された不完全・矛盾した配列は変更しない</remarks>
-    private static WorkerResponse Expanded(WorkerResponse answer, WorkerRequest.Run run) =>
-        answer switch
-        {
-            WorkerResponse.RunCompleted
-            {
-                FailedTestIds: null,
-                CompletedTestIds: null,
-                Outcome: WorkerContract.OutcomeSurvived
-            } passed => passed with
-            {
-                FailedTestIds = [],
-                CompletedTestIds = run.TestIds,
-            },
-            WorkerResponse.RunCompleted
-            {
-                FailedTestIds: null,
-                CompletedTestIds: null,
-                Outcome: WorkerContract.OutcomeKilled,
-                KillerTest: { } failed
-            } killed => killed with
-            {
-                FailedTestIds = [failed],
-                CompletedTestIds = run.AllFailures ? run.TestIds : [failed],
-            },
-            _ => answer,
-        };
 
     /// <summary>台本が指す待ち。負なら、殺されるまで応えない</summary>
     /// <param name="key">指示のキー</param>

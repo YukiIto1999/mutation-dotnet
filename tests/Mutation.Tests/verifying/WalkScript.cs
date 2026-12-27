@@ -57,6 +57,18 @@ internal static class WalkScript
             )
         );
 
+    /// <summary>新規 process に回したとき被覆テストを先に試す、名簿の連番で被覆テストを指す証明付きの計画</summary>
+    internal static MutantPlan TryingObserversFirst(int mutantId, params int[] observers)
+    {
+        var plan = Certified(mutantId, observers);
+        var certified = (MutantExecution.Certified)plan.Execution;
+        var likely = new MutantExecution.Isolated(certified.Observers, certified.Fallback.BudgetMs);
+        return plan with
+        {
+            Execution = certified with { Fallback = certified.Fallback with { Likely = likely } },
+        };
+    }
+
     /// <summary>名簿の連番で順を指す、テスト一件ずつの単位の直列の対照の観測</summary>
     internal static WalkBasis Walk(params int[] order) =>
         Units([.. order.Select(i => new[] { i })]);

@@ -75,113 +75,31 @@ public sealed class NativeCompletionFacts
             )
             .IsTypeOf<NativeTestCompletion.Cancelled>();
         await Assert
-            .That(
-                NativeTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        Overrun = new Overrun.Deadline(),
-                    },
-                    passing,
-                    Budget
-                )
-            )
+            .That(NativeTestRuns.Completion(Overran(new Overrun.Deadline()), passing, Budget))
             .IsEqualTo(new NativeTestCompletion.TimedOut(30));
         await Assert
-            .That(
-                NativeTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        Overrun = new Overrun.Memory(7),
-                    },
-                    passing,
-                    Budget
-                )
-            )
+            .That(NativeTestRuns.Completion(Overran(new Overrun.Memory(7)), passing, Budget))
             .IsEqualTo(new NativeTestCompletion.MemoryExceeded(7));
         await Assert
-            .That(
-                NativeTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        StartFailure = "no dotnet",
-                    },
-                    passing,
-                    Budget
-                )
-            )
+            .That(NativeTestRuns.Completion(Unstarted(), passing, Budget))
             .IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert
             .That(NativeTestRuns.Completion(Exit(0), null, Budget))
             .IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert
-            .That(
-                PlatformTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        Overrun = new Overrun.Deadline(),
-                    },
-                    true,
-                    null,
-                    passed,
-                    Budget
-                )
-            )
+            .That(PlatformCompletion(Overran(new Overrun.Deadline()), true, passed))
             .IsTypeOf<NativeTestCompletion.Cancelled>();
         await Assert
-            .That(
-                PlatformTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        Overrun = new Overrun.Deadline(),
-                    },
-                    false,
-                    null,
-                    passed,
-                    Budget
-                )
-            )
+            .That(PlatformCompletion(Overran(new Overrun.Deadline()), false, passed))
             .IsEqualTo(new NativeTestCompletion.TimedOut(30));
         await Assert
-            .That(
-                PlatformTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        Overrun = new Overrun.Memory(7),
-                    },
-                    true,
-                    null,
-                    passed,
-                    Budget
-                )
-            )
+            .That(PlatformCompletion(Overran(new Overrun.Memory(7)), true, passed))
             .IsTypeOf<NativeTestCompletion.Cancelled>();
         await Assert
-            .That(
-                PlatformTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        Overrun = new Overrun.Memory(7),
-                    },
-                    false,
-                    null,
-                    passed,
-                    Budget
-                )
-            )
+            .That(PlatformCompletion(Overran(new Overrun.Memory(7)), false, passed))
             .IsEqualTo(new NativeTestCompletion.MemoryExceeded(7));
         await Assert
-            .That(
-                PlatformTestRuns.Completion(
-                    Exit(null) with
-                    {
-                        StartFailure = "no dotnet",
-                    },
-                    false,
-                    null,
-                    passed,
-                    Budget
-                )
-            )
+            .That(PlatformCompletion(Unstarted(), false, passed))
             .IsTypeOf<NativeTestCompletion.Abnormal>();
         await Assert
             .That(
@@ -277,4 +195,21 @@ public sealed class NativeCompletionFacts
 
     /// <summary>指定の終了コードで終わった子 process</summary>
     private static ChildExit Exit(int? exitCode) => new(exitCode, null, false, null, "", 1);
+
+    /// <summary>期限か常駐メモリの超過で止めた子 process</summary>
+    /// <param name="overrun">止めた理由</param>
+    private static ChildExit Overran(Overrun overrun) => Exit(null) with { Overrun = overrun };
+
+    /// <summary>起動できなかった子 process</summary>
+    private static ChildExit Unstarted() => Exit(null) with { StartFailure = "no dotnet" };
+
+    /// <summary>接続の異常がなく、指定のテストの結果を記録した server mode の走行の分類</summary>
+    /// <param name="exit">子 process の終わり方</param>
+    /// <param name="cancelled">走行の取り消しを受けたか</param>
+    /// <param name="results">最終状態に達したテストの結果</param>
+    private static NativeTestCompletion PlatformCompletion(
+        ChildExit exit,
+        bool cancelled,
+        NativeTestResult[] results
+    ) => PlatformTestRuns.Completion(exit, cancelled, null, results, Budget);
 }

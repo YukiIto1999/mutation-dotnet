@@ -84,35 +84,7 @@ public sealed class ReportBundleFacts
     [Test]
     public async Task Timings_list_the_slowest_mutants_first_and_mark_failed_targets()
     {
-        var failure = new PipelineFailure.NativeBaselineFailed("red");
-        MutantVerdict killed = new MutantVerdict.Killed("add-uid"),
-            survived = new MutantVerdict.Survived();
-        var timed = WrittenReports.Target("Timed", killed, survived, killed) with
-        {
-            MutantTimings =
-            [
-                new(new MutantId(0), 20, 1),
-                new(new MutantId(1), 30, 2),
-                new(new MutantId(2), 10, 1),
-            ],
-        };
-        TargetResult[] targets =
-        [
-            timed,
-            WrittenReports.Target("Even", killed, survived),
-            WrittenReports.Target(
-                "Unjudged",
-                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
-            ),
-        ];
-        var run = WrittenReports.Run(targets);
-
-        var timings = WrittenReports.Of(
-            run with
-            {
-                Outcomes = [.. run.Outcomes, new TargetOutcome.Failed("Broken", failure, 5)],
-            }
-        )["timings.json"];
+        var timings = WrittenReports.Of(TimedRun())["timings.json"];
 
         await Assert
             .That(
@@ -152,6 +124,37 @@ public sealed class ReportBundleFacts
                     )
             )
             .IsEquivalentTo(["0.67", "0.50", "-"]);
+    }
+
+    /// <summary>実測の異なる三つの変異を持つ対象と、二つの変異の対象と、未判定の対象と、判定に至らなかった対象の走行</summary>
+    private static MutationRunResult TimedRun()
+    {
+        var failure = new PipelineFailure.NativeBaselineFailed("red");
+        MutantVerdict killed = new MutantVerdict.Killed("add-uid"),
+            survived = new MutantVerdict.Survived();
+        var timed = WrittenReports.Target("Timed", killed, survived, killed) with
+        {
+            MutantTimings =
+            [
+                new(new MutantId(0), 20, 1),
+                new(new MutantId(1), 30, 2),
+                new(new MutantId(2), 10, 1),
+            ],
+        };
+        TargetResult[] targets =
+        [
+            timed,
+            WrittenReports.Target("Even", killed, survived),
+            WrittenReports.Target(
+                "Unjudged",
+                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+            ),
+        ];
+        var run = WrittenReports.Run(targets);
+        return run with
+        {
+            Outcomes = [.. run.Outcomes, new TargetOutcome.Failed("Broken", failure, 5)],
+        };
     }
 
     /// <summary>単体と結合の二つの suite を束ねた対象の確定結果</summary>

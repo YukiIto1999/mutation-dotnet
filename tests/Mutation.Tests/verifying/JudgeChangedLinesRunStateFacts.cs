@@ -2,6 +2,7 @@ using Mutation.Application;
 using Mutation.Domain;
 using TUnit.Core;
 using TypeModeling.Domain;
+using static Mutation.Tests.ChangedLinesJudgeScene;
 
 namespace Mutation.Tests;
 

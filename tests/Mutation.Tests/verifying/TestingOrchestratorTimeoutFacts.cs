@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using Mutation.Domain;
-using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
+using static Mutation.Tests.TimeoutScript;
 
 namespace Mutation.Tests;
 
@@ -13,26 +13,11 @@ namespace Mutation.Tests;
 [NotInParallel]
 public sealed class TestingOrchestratorTimeoutFacts
 {
-    /// <summary>名簿の先頭のテスト名</summary>
-    private const string AddTest = "Calc.Add";
-
-    /// <summary>変異一件の実行時間予算。台本の応えない実行がこの期限で殺される</summary>
-    private const double BudgetMs = 300;
-
-    /// <summary>変異のない対照の run を指す連番</summary>
-    private const int ControlId = -1;
-
     /// <summary>台本で変異のない対照が費やす、変異の予算を超えるが待つ長さには収まる時間</summary>
     private const int SlowControlMs = 600;
 
     /// <summary>台本で遅い機の変異が費やす、最初の予算は超えるが、測り直した予算には収まる時間</summary>
     private const int SlowMutantMs = 900;
-
-    /// <summary>二件のテストの名簿</summary>
-    private static readonly TestRoster Roster = new([AddTest, "Calc.Sub"], [10, 10]);
-
-    /// <summary>猶予を持たず、予算がそのまま期限になる設定</summary>
-    private static readonly RunDeadlines BudgetOnly = new(TimeSpan.Zero);
 
     /// <summary>期限を超えても、変異のない対照の実行が終わり、測り直した予算での再実行も期限を超えれば、検出に数える timeout になること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -246,39 +231,4 @@ public sealed class TestingOrchestratorTimeoutFacts
 
         await Assert.That(execution.Result.Detections).IsEmpty();
     }
-
-    /// <summary>応えない指示と猶予を決めた台本の実行</summary>
-    private static ScriptedWorkerRun Scripted(
-        Dictionary<string, int> delays,
-        RunDeadlines deadlines,
-        params (string Key, WorkerResponse Answer)[] script
-    ) => ScriptedWorkerRun.WithScriptedTiming(delays, deadlines, script);
-
-    /// <summary>期限を超えた共有の実行と、終わらない変異のない対照の実行を持つ台本の実行</summary>
-    private static ScriptedWorkerRun Contended() =>
-        Scripted(
-            new Dictionary<string, int>
-            {
-                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
-                [ScriptedWorkerRun.IsolatedKey(ControlId)] = ScriptedWorkerRun.NeverAnswers,
-            },
-            BudgetOnly,
-            ScriptedWorkerRun.IsolatedAnswer(1, Killed())
-        );
-
-    /// <summary>共有 worker で実行する計画の組み立て</summary>
-    private static MutantPlan Resident(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));
-
-    /// <summary>名簿の連番からのテスト列の組み立て</summary>
-    private static TestIndex[] Order(params int[] tests) =>
-        tests.Select(test => new TestIndex(test)).ToArray();
-
-    /// <summary>先頭のテストが失敗した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Killed() =>
-        new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
-
-    /// <summary>全テストが成功した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Survived() =>
-        new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

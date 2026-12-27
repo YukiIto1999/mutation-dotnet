@@ -22,36 +22,7 @@ public sealed partial class MutantSchedulerFacts
             Mutant(4, false),
             Mutant(5, false),
         };
-        var batch = new CoverageMap(
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
-            Ids(1, 2, 3, 4, 5),
-            null
-        );
-        var serial = new CoverageMap(
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>>
-            {
-                [new MutantId(1)] = Order(0, 2),
-                [new MutantId(2)] = Order(1),
-                [new MutantId(3)] = Order(1),
-            },
-            Ids(5),
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(5)] = Order(0) }
-        );
-        var profile = Profile(Passing(3), batch);
-        profile = profile with
-        {
-            Walk = new WalkBasis(
-                [
-                    [new(2)],
-                    [new(0)],
-                    [new(1)],
-                ],
-                serial,
-                profile.Roster,
-                profile.Tests,
-                new HashSet<TestIndex> { new(1) }
-            ),
-        };
+        var profile = ReorderedWalk();
 
         var outcome = Plan(mutants, profile, Strict);
 
@@ -167,6 +138,41 @@ public sealed partial class MutantSchedulerFacts
         );
         var outcome = Plan([Mutant(0, false)], Walked(Passing(3), coverage), Strict);
         await Assert.That(outcome.Plans.Single().Execution.ToIsolated().Likely).IsNull();
+    }
+
+    /// <summary>並列の一括対照では連番 1 から 5 が到達し、直列の対照がテストを 2、0、1 の順に走らせ、テスト 1 が fixture を共有する基準観測</summary>
+    private static BaselineProfile ReorderedWalk()
+    {
+        var batch = new CoverageMap(
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
+            Ids(1, 2, 3, 4, 5),
+            null
+        );
+        var serial = new CoverageMap(
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>>
+            {
+                [new MutantId(1)] = Order(0, 2),
+                [new MutantId(2)] = Order(1),
+                [new MutantId(3)] = Order(1),
+            },
+            Ids(5),
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(5)] = Order(0) }
+        );
+        var profile = Profile(Passing(3), batch);
+        return profile with
+        {
+            Walk = new WalkBasis(
+                [
+                    [new(2)],
+                    [new(0)],
+                    [new(1)],
+                ],
+                serial,
+                profile.Roster,
+                profile.Tests,
+                new HashSet<TestIndex> { new(1) }
+            ),
+        };
     }
 
     /// <summary>テスト一件ずつの単位で、二つの対照の被覆が一致する基準観測</summary>

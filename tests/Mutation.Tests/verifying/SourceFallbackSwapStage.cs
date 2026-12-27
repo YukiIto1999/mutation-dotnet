@@ -98,54 +98,10 @@ public sealed partial class SourceFallbackSwapFacts
             [
                 new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, TestId),
             ];
-            var baseline = new BaselineProfile(
-                tests,
-                new TestRoster(
-                    [.. tests.Select(test => test.Id!)],
-                    [.. tests.Select(_ => (long)BatchMs)]
-                ),
-                new CoverageMap(
-                    new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
-                    new HashSet<MutantId>(),
-                    null
-                ),
-                BatchMs
-            )
-            {
-                HostPeakBytes = HostPeakBytes,
-            };
-            var execution = new ExecutionSettings(1, false, false, false, Mode)
-            {
-                StrictConcurrency = Lanes,
-            };
             var projects = new TargetProjects(
                 Path.Combine(root, "Target.csproj"),
                 Path.Combine(root, "Tests.csproj"),
                 "Debug"
-            );
-            var request = new RunRequest(
-                [projects],
-                new MutationSelection([], null, false, [], []),
-                execution,
-                Path.Combine(root, "out"),
-                false
-            );
-            var session = new PipelineSession(
-                request,
-                new RunLayout(Path.Combine(root, "out"), request.Selection),
-                new WorkerHost("dotnet", "worker.dll"),
-                progress =>
-                {
-                    if (progress is RunProgress.SourceRouted routed)
-                    {
-                        Routed = routed;
-                    }
-                    else
-                    {
-                        Progress.Enqueue(progress);
-                    }
-                },
-                Cancellation.Token
             );
             var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
             {
@@ -172,12 +128,64 @@ public sealed partial class SourceFallbackSwapFacts
             return SourceFallback.CompleteAsync(
                 engine,
                 Runs,
-                session,
+                Session(projects),
                 target,
                 state,
                 mutants,
-                baseline,
+                Baseline(tests),
                 (id, verdict) => Settled.Enqueue((id, verdict))
+            );
+        }
+
+        /// <summary>元の一括実行の所要と常駐メモリを測った、元のテストの基準</summary>
+        private BaselineProfile Baseline(TestCaseInfo[] tests) =>
+            new(
+                tests,
+                new TestRoster(
+                    [.. tests.Select(test => test.Id!)],
+                    [.. tests.Select(_ => (long)BatchMs)]
+                ),
+                new CoverageMap(
+                    new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
+                    new HashSet<MutantId>(),
+                    null
+                ),
+                BatchMs
+            )
+            {
+                HostPeakBytes = HostPeakBytes,
+            };
+
+        /// <summary>この対象の厳密さと同時検査数で走り、振り分けの一行を Routed に、残りの進行を Progress に分ける走行</summary>
+        private PipelineSession Session(TargetProjects projects)
+        {
+            var execution = new ExecutionSettings(1, false, false, false, Mode)
+            {
+                StrictConcurrency = Lanes,
+            };
+            var request = new RunRequest(
+                [projects],
+                new MutationSelection([], null, false, [], []),
+                execution,
+                Path.Combine(root, "out"),
+                false
+            );
+            return new PipelineSession(
+                request,
+                new RunLayout(Path.Combine(root, "out"), request.Selection),
+                new WorkerHost("dotnet", "worker.dll"),
+                progress =>
+                {
+                    if (progress is RunProgress.SourceRouted routed)
+                    {
+                        Routed = routed;
+                    }
+                    else
+                    {
+                        Progress.Enqueue(progress);
+                    }
+                },
+                Cancellation.Token
             );
         }
 

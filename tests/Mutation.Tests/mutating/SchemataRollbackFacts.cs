@@ -33,43 +33,7 @@ public sealed class SchemataRollbackFacts
                 directory.FullName
             );
             var tree = target.SourceTrees.Single();
-            var binaries = (await tree.GetRootAsync())
-                .DescendantNodes()
-                .OfType<BinaryExpressionSyntax>()
-                .ToArray();
-            // 型の合わない三項の型が決まらない間は、それを含む和の error が出ない
-            (int, MutationCandidate)[] numbered =
-            [
-                .. binaries[..Depth]
-                    .Select(
-                        (sum, id) =>
-                            (
-                                id,
-                                Swap(
-                                    sum,
-                                    inner => SyntaxFactory.ParseExpression($"({inner}).ToString()")
-                                )
-                            )
-                    ),
-                (Depth, Swap(binaries[Depth], _ => SyntaxFactory.ParseExpression("right - left"))),
-            ];
-            var collected = new CollectedMutations(
-                new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>
-                {
-                    [tree] = numbered,
-                },
-                [
-                    .. numbered.Select(pair => new Mutant(
-                        new MutantId(pair.Item1),
-                        "swap",
-                        tree.FilePath,
-                        new SourceSpan(1, 1, 1, 1),
-                        "",
-                        "",
-                        InStaticContext: false
-                    )),
-                ]
-            );
+            var collected = await HidingMutationsAsync(tree, Depth);
 
             var outcome = SchemataCompiler.Compile(
                 target,
@@ -100,6 +64,51 @@ public sealed class SchemataRollbackFacts
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>深さ分の和をそれぞれ型の合わない式へ包む変異と、最後の差を反転する変異の組。前者の error は外側の和の型が決まるまで隠れる</summary>
+    /// <param name="tree">和と差を持つ対象の構文木</param>
+    /// <param name="depth">和の項の数</param>
+    /// <returns>番号を振った変異と、その変異の記録</returns>
+    private static async Task<CollectedMutations> HidingMutationsAsync(SyntaxTree tree, int depth)
+    {
+        var binaries = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<BinaryExpressionSyntax>()
+            .ToArray();
+        // 型の合わない三項の型が決まらない間は、それを含む和の error が出ない
+        (int, MutationCandidate)[] numbered =
+        [
+            .. binaries[..depth]
+                .Select(
+                    (sum, id) =>
+                        (
+                            id,
+                            Swap(
+                                sum,
+                                inner => SyntaxFactory.ParseExpression($"({inner}).ToString()")
+                            )
+                        )
+                ),
+            (depth, Swap(binaries[depth], _ => SyntaxFactory.ParseExpression("right - left"))),
+        ];
+        return new CollectedMutations(
+            new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>
+            {
+                [tree] = numbered,
+            },
+            [
+                .. numbered.Select(pair => new Mutant(
+                    new MutantId(pair.Item1),
+                    "swap",
+                    tree.FilePath,
+                    new SourceSpan(1, 1, 1, 1),
+                    "",
+                    "",
+                    InStaticContext: false
+                )),
+            ]
+        );
     }
 
     /// <summary>単体での受理を確かめていない式の置き換え</summary>

@@ -1,5 +1,6 @@
 using Mutation.Application;
 using Mutation.Domain;
+using static Mutation.Tests.InheritingTarget;
 
 namespace Mutation.Tests;
 
@@ -151,15 +152,6 @@ public sealed partial class InheritanceFacts
             .IsEquivalentTo([(new MutantId(2), (MutantVerdict)new MutantVerdict.Survived())]);
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
-
-    /// <summary>既定の strict の制御</summary>
-    private static ExecutionSettings Strict { get; } =
-        new(1, ValidateSurvivors: false, ExcludeStatic: false, DetectionMatrix: false);
-
-    /// <summary>全変異に同じ判定を継承させる前回の保存</summary>
-    private static Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>> All(
-        MutantVerdict verdict
-    ) => mutants => mutants.ToDictionary(mutant => mutant.Id, _ => verdict);
 
     /// <summary>不活性対照は被覆を持たず、直列の対照が指定の変異の被覆を持つ観測</summary>
     /// <param name="reached">直列の対照で名簿の先頭のテストが通った変異</param>
