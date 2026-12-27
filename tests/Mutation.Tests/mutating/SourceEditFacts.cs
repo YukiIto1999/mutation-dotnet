@@ -56,6 +56,22 @@ public sealed class SourceEditFacts
             );
     }
 
+    /// <summary>綴りが同じでも、型を調べる pattern が定数と比べる pattern に再解析されれば、同じ構文とはみなさないこと</summary>
+    [Test]
+    public async Task The_same_spelling_with_another_meaning_is_not_the_same_syntax()
+    {
+        var name = SyntaxFactory.IdentifierName("Kind");
+
+        await Assert
+            .That(
+                SourceSyntax.Matches(
+                    SyntaxFactory.ConstantPattern(name),
+                    SyntaxFactory.TypePattern(name)
+                )
+            )
+            .IsFalse();
+    }
+
     /// <summary>再解析で呼び出しの引数が増えた場合や、警告の抑止対象が変わった場合は、元の候補と同じ構文とはみなさないこと</summary>
     [Test]
     [Arguments("F(a)", "F(a, b)")]
@@ -69,6 +85,42 @@ public sealed class SourceEditFacts
         var right = await CSharpSyntaxTree.ParseText(expected + ";").GetRootAsync();
 
         await Assert.That(SourceSyntax.Matches(left, right)).IsFalse();
+    }
+
+    /// <summary>文を取り除く編集は、独立した行なら行ごと消し、同じ行に残るコメントや文があればそれに触れないこと</summary>
+    /// <param name="body">取り除く文 Log(1); を持つ本体</param>
+    /// <param name="expected">取り除いた後の本体</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("{\n    Log(1);\n    Log(2);\n}", "{\n    Log(2);\n}")]
+    [Arguments("{\n    Log(1); // note\n    Log(2);\n}", "{\n     // note\n    Log(2);\n}")]
+    [Arguments("{\n    /* note */ Log(1);\n}", "{\n    /* note */ \n}")]
+    public async Task Removing_a_statement_keeps_whatever_shares_its_line(
+        string body,
+        string expected
+    )
+    {
+        const string prefix = "class C { static void Log(int n) { } void M() ";
+        var tree = CSharpSyntaxTree.ParseText($"{prefix}{body} }}");
+        var statement = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<ExpressionStatementSyntax>()
+            .First();
+        var swap = new MutationCandidate.StatementSwap(
+            statement,
+            _ => SyntaxFactory.Block(),
+            "Swap",
+            "",
+            false
+        )
+        {
+            OmitFromSourceList = true,
+        };
+
+        await Assert
+            .That(SourceEdits.Render(swap, out var edited))
+            .IsTypeOf<SourceRendering.Rendered>();
+        await Assert.That(edited!.ToString()).IsEqualTo($"{prefix}{expected} }}");
     }
 
     /// <summary>置換の前後の共通部分を除くとき、代理対の片方だけを残す位置で切らないこと</summary>

@@ -37,6 +37,9 @@ public sealed class StaticContextTrackingFacts
     [Arguments("static readonly Wrapped Field = 1;")]
     [Arguments("static readonly runtime::System.Version Field = new(Read(1), 0);")]
     [Arguments(
+        "static readonly runtime::System.Text.RegularExpressions.Regex[] Field = { new(Read(1).ToString()) };"
+    )]
+    [Arguments(
         "static readonly System.Func<int, int> Field = Read(1) == 1 ? Read : throw new System.InvalidOperationException();"
     )]
     [Arguments("static event System.Func<int, int> Field = Bind(Read(1));")]
@@ -79,8 +82,8 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(observed.After).IsEqualTo((1, 0));
     }
 
-    /// <summary>実行を伴わない定数の初期化子には、元に無い型初期化子を足さないこと</summary>
-    /// <param name="declaration">定数で初期化する宣言</param>
+    /// <summary>実行を伴わない定数の初期化子には元に無い型初期化子を足さず、static 初期化の外で走る本体も包まないこと</summary>
+    /// <param name="declaration">定数で初期化する宣言か、static 初期化の間に走らない宣言</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("static int Field = 1;")]
@@ -88,7 +91,12 @@ public sealed class StaticContextTrackingFacts
     [Arguments("static bool Field { get; } = true;")]
     [Arguments("const int Field = 1 + 2;")]
     [Arguments("int Field = int.Parse(\"1\");")]
-    public async Task Constant_and_instance_initializers_are_left_alone(string declaration)
+    [Arguments("Sample() { }")]
+    [Arguments("static void Reset() { }")]
+    [Arguments("[System.Obsolete] static void Reset() { }")]
+    public async Task Constants_and_code_outside_static_initialization_are_left_alone(
+        string declaration
+    )
     {
         var (tree, model) = Snippet.Parse($"class Sample {{ {declaration} }}");
         var root = await tree.GetRootAsync();
@@ -108,7 +116,13 @@ public sealed class StaticContextTrackingFacts
         var original = CSharpCompilation.Create(
             $"Tracked{Guid.NewGuid():N}",
             [tree, switches],
-            Snippet.References.Select(reference => reference.WithAliases(["global", "runtime"])),
+            Snippet.References.Select(reference =>
+                reference.WithAliases(
+                    reference.Display!.EndsWith("RegularExpressions.dll", StringComparison.Ordinal)
+                        ? ["runtime"]
+                        : ["global", "runtime"]
+                )
+            ),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true)
         );
         var compilation = original.ReplaceSyntaxTree(
