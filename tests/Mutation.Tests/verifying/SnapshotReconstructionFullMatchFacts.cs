@@ -112,7 +112,7 @@ public sealed class SnapshotReconstructionFullMatchFacts
             narrowed,
             SnapshotFixture.TargetName
         );
-        var inherited = snapshots.Inherit(fixture.Query(narrowed));
+        var inherited = snapshots.Inherit(fixture.Query(narrowed)).Verdicts;
 
         await Assert.That(rebuilt).IsNull();
         await Assert
@@ -146,7 +146,7 @@ public sealed class SnapshotReconstructionFullMatchFacts
             identity: null,
             SnapshotFixture.TargetName
         );
-        var inherited = snapshots.Inherit(fixture.Query(null));
+        var inherited = snapshots.Inherit(fixture.Query(null)).Verdicts;
 
         await Assert.That(rebuilt).IsNull();
         await Assert.That(inherited).IsEmpty();

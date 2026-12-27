@@ -97,7 +97,7 @@ internal sealed class SnapshotFixture : IDisposable
     /// <param name="snapshots">保存の読み書き</param>
     /// <returns>継承できる判定</returns>
     public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(Snapshots snapshots) =>
-        snapshots.Inherit(Query(Identity));
+        snapshots.Inherit(Query(Identity)).Verdicts;
 
     /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
     /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>

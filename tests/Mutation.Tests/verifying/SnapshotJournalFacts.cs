@@ -147,12 +147,9 @@ public sealed class SnapshotJournalFacts
             }
         }
 
-        var inherited = snapshots.Inherit(
-            fixture.Query(SnapshotFixture.Identity) with
-            {
-                SourceReplayed = replayed,
-            }
-        );
+        var inherited = snapshots
+            .Inherit(fixture.Query(SnapshotFixture.Identity) with { SourceReplayed = replayed })
+            .Verdicts;
 
         await Assert
             .That(inherited)

@@ -63,7 +63,7 @@ internal sealed class CompilerProbeClient : IDisposable
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment.TryAdd("DOTNET_gcServer", "0");
-        RuntimeFiles.Suppress(start);
+        ChildEnvironment.Prepare(start);
         try
         {
             return Process.Start(start) is { } process ? new CompilerProbeClient(process) : null;

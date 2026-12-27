@@ -21,10 +21,7 @@ public static class SnapshotReuse
     )
     {
         var inherited = new Dictionary<MutantId, MutantVerdict>();
-        if (
-            document?.ClosureIdentity is null
-            || document.ClosureIdentity != query.Identity?.Closure
-        )
+        if (document is null || GapOf(document, query.Identity) is not null)
         {
             return inherited;
         }
@@ -61,6 +58,31 @@ public static class SnapshotReuse
         }
 
         return inherited;
+    }
+
+    /// <summary>入力の閉包の同一性が保存時と一致しない理由。一致していれば不在</summary>
+    /// <param name="document">前回の保存。なければ不在</param>
+    /// <param name="identity">今回の再利用の同一性</param>
+    internal static InheritanceGap? GapOf(SnapshotDocument? document, ReuseIdentity? identity)
+    {
+        if (document is null)
+        {
+            return InheritanceGap.NoSave;
+        }
+
+        if (document.ClosureIdentity is null || identity is null)
+        {
+            return InheritanceGap.Unverifiable;
+        }
+
+        if (document.ClosureIdentity == identity.Closure)
+        {
+            return null;
+        }
+
+        return document.RunIdentity == identity.Run
+            ? InheritanceGap.TargetInputs
+            : InheritanceGap.RunInputs;
     }
 
     /// <summary>単体の source での検査が build し直す全 project の入力が、保存時と一致するか。どちらかが確かめられていなければ偽</summary>

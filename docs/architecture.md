@@ -395,6 +395,8 @@ SIGKILL は受け取れないので、止まった走行の判定は追記の記
 設定には `--exclude-test-trait` の正規化した条件を含める。条件の違う保存は、除いたテストが出した判定を含みうるので、全体の再構築にも変異ごとの継承にも中断からの再開にも使わない。
 設定の列は JSON の配列で記述し、一要素内の区切り文字と複数要素を混同しない。
 環境変数は hash にだけ使い、値を平文で保存しない。
+起動した session、端末、shell の一回分だけを名指す環境変数(`INVOCATION_ID`、`SSH_CONNECTION`、`SHLVL` など)は、同じ command でも起動のたびに変わる。`ChildEnvironment` はこれらを、build、検査器、worker のどの子 process にも渡さず、同一性にも含めない。渡さずに除くので、同一性が同じ二つの走行でテストの見る環境は同じである。
+何も継承できなかった走行は、保存がない、読めない入力がある、走行の共通入力が違う、対象の入力が違う、のどれかを `InheritanceGap` で伝える。共通入力の hash は、この区別のためだけに `SnapshotDocument.RunIdentity` に保存する。
 読めない入力が一つでもあれば同一性は不在になり、その走行は何も継承せず、保存も継承の根拠を持たない。
 同一性は `PreparedTarget` から `VerificationRequest` と `SnapshotSaveRequest` を通り、`SnapshotDocument` に保存される。
 閉包がテスト assembly と全ソースの内容を含むので、保存は file ごとの内容の hash を別に持たない。

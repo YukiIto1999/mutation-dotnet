@@ -66,7 +66,8 @@ public static class SnapshotStore
             request.Identity?.Closure,
             request.Identity?.Replay,
             SchemaVersion,
-            request.Baseline.Tests.Count
+            request.Baseline.Tests.Count,
+            request.Identity?.Run
         );
     }
 

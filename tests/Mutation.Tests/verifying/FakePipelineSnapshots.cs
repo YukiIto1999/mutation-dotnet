@@ -38,12 +38,12 @@ internal sealed partial class FakePipeline
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(InheritanceQuery query)
+    public Inheritance Inherit(InheritanceQuery query)
     {
         Inherited.Add(query);
         return OnInherit is { } behavior
-            ? behavior(query.Mutants)
-            : new Dictionary<MutantId, MutantVerdict>();
+            ? new Inheritance(behavior(query.Mutants), null)
+            : new Inheritance(new Dictionary<MutantId, MutantVerdict>(), InheritanceGap.NoSave);
     }
 
     /// <inheritdoc />

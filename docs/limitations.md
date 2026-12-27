@@ -155,6 +155,8 @@ README の制約事項に加えて、source から確かめられるものを置
   単体の source で得た判定には、テストと参照先の project の project file、ソース、compile の入力と引数も加えた同一性の一致を求める。
   閉包は、csc 引数、ソース、additional file、embed する file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵、test 出力の file、dotnet host と worker の配備 directory、engine・compiler の assembly、runtime と OS の版、環境変数、作業 directory、構造化した設定である。
   file は内容、環境変数は名前と値を hash に含める。
+  `INVOCATION_ID`、`SSH_CONNECTION`、`TMUX_PANE`、`SHLVL` など、起動した session、端末、shell の一回分だけを名指す環境変数は、テストにも build にも渡さず、同一性にも含めない。全ての名前は `Mutation/infrastructure/dotnet/ChildEnvironment.cs` にある。
+  それ以外の環境変数が起動ごとに変わる環境では、毎回継承できない。`env -u <名前>` で除いて起動する。
   読めない入力が一つでもあれば同一性を示せないので、何も継承せず、全体の再構築もしない。
   同一性を持たない前の版の保存は、継承の根拠にしない。
   所在は `Mutation/infrastructure/fingerprint/CompilationFingerprint.cs`、`InputClosure.cs` と `Mutation/infrastructure/snapshot/SnapshotReuse.cs` である。

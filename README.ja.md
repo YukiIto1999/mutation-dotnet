@@ -95,6 +95,8 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 再利用は、installed runtime を固定し、捕捉した compilation、テスト出力、実行環境だけで判定が決まるテストに限って使う。
 実行時に読む fixture は test 出力へ含め、それ以外の file、network、時刻に依存するテストでは `--with-baseline` を付けず毎回判定する。
 環境変数と作業 directory は hash として同一性に含め、平文では保存しない。
+`INVOCATION_ID`、`SSH_CONNECTION`、`SHLVL` のように起動した session だけを名指す変数は、テストに渡さず、同一性にも含めない。
+一件も継承できなかった走行は、保存がないのか、環境や設定が違うのか、ソースやテストが違うのかを表示する。
 worker の配備物と、`TestResults` 配下を含むテストの実行時 file は同一性に含め、engine が所有する作業 directory だけを除外する。
 その除外でテスト assembly まで隠れる場合は再利用しない。
 

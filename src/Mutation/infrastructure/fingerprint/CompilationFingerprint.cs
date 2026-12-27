@@ -84,7 +84,8 @@ public static class CompilationFingerprint
             InputClosure.Sha256Of(
                 string.Join('\n', closure, ChangedRanges(arguments, changes), selection)
             ),
-            Replay(closure, graph, hashOf)
+            Replay(closure, graph, hashOf),
+            run.Digest
         );
     }
 

@@ -50,13 +50,11 @@ internal sealed partial class TargetRun
         var started = Stopwatch.GetTimestamp();
         var schedule = Schedule(judging);
         var start = Start(judging, schedule);
-        var audit = new InheritanceAudit(
-            session.Request.Execution.Mode,
-            Inherited(judging, schedule)
-        );
+        var saved = Inherited(judging, schedule);
+        var audit = new InheritanceAudit(session.Request.Execution.Mode, saved.Verdicts);
         if (session.Request.InheritanceRequested)
         {
-            session.Progress(new RunProgress.VerdictsInherited(audit.KeptCount));
+            session.Progress(new RunProgress.VerdictsInherited(audit.KeptCount, saved.Gap));
         }
         if (judging.Launch is not null)
         {

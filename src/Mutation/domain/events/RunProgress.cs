@@ -68,7 +68,8 @@ public abstract record RunProgress
 
     /// <summary>前回の保存から判定を継承した</summary>
     /// <param name="Count">継承した判定の件数</param>
-    public sealed record VerdictsInherited(int Count) : RunProgress;
+    /// <param name="Gap">入力の同一性が一致せず、一件も継承できなかった理由。一致していれば不在</param>
+    public sealed record VerdictsInherited(int Count, InheritanceGap? Gap) : RunProgress;
 
     /// <summary>継承した判定の一部を実行し直して照合した</summary>
     /// <param name="Audited">実行し直した変異の件数</param>

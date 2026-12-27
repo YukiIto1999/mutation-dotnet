@@ -5,19 +5,16 @@ namespace Mutation.Application;
 
 internal sealed partial class TargetRun
 {
-    /// <summary>前回の保存から継承する判定。継承を求めない走行では空</summary>
+    /// <summary>前回の保存から継承する判定と、入力の同一性が一致しない理由。継承を求めない走行では空</summary>
     /// <remarks>
     /// 今回の計画が実行を求めた変異と、単体の source の変異だけが継承する。
     /// 未被覆は、今回の観測でも到達を見ていない変異だけが継承する
     /// </remarks>
-    private IReadOnlyDictionary<MutantId, MutantVerdict> Inherited(
-        Judging judging,
-        SchedulingOutcome schedule
-    )
+    private Inheritance Inherited(Judging judging, SchedulingOutcome schedule)
     {
         if (!judging.Session.Request.InheritanceRequested)
         {
-            return ImmutableDictionary<MutantId, MutantVerdict>.Empty;
+            return new Inheritance(ImmutableDictionary<MutantId, MutantVerdict>.Empty, null);
         }
 
         var replayed = judging
@@ -28,26 +25,29 @@ internal sealed partial class TargetRun
             plan => plan.MutantId,
             plan => plan.NoCoverageIfUnreached
         );
-        return snapshots
-            .Inherit(
-                new InheritanceQuery(
-                    judging.Layout.SnapshotPath,
-                    judging.Target.Identity,
-                    [.. judging.Artifact.Mutants, .. judging.Artifact.SourceOnly],
-                    ReuseBasis(judging)
-                )
-                {
-                    SourceReplayed = replayed,
-                }
+        var saved = snapshots.Inherit(
+            new InheritanceQuery(
+                judging.Layout.SnapshotPath,
+                judging.Target.Identity,
+                [.. judging.Artifact.Mutants, .. judging.Artifact.SourceOnly],
+                ReuseBasis(judging)
             )
-            .Where(pair =>
-                replayed.Contains(pair.Key)
-                || (
-                    unreached.TryGetValue(pair.Key, out var unobserved)
-                    && (unobserved || pair.Value is not MutantVerdict.NoCoverage)
+            {
+                SourceReplayed = replayed,
+            }
+        );
+        return saved with
+        {
+            Verdicts = saved
+                .Verdicts.Where(pair =>
+                    replayed.Contains(pair.Key)
+                    || (
+                        unreached.TryGetValue(pair.Key, out var unobserved)
+                        && (unobserved || pair.Value is not MutantVerdict.NoCoverage)
+                    )
                 )
-            )
-            .ToDictionary();
+                .ToDictionary(),
+        };
     }
 
     /// <summary>保存と継承で変異ごとの被覆テストを照らし合わせる基準実行</summary>

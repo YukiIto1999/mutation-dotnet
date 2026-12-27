@@ -45,7 +45,7 @@ internal static class ChildLaunch
             startInfo.Environment[name] = value;
         }
 
-        RuntimeFiles.Suppress(startInfo);
+        ChildEnvironment.Prepare(startInfo);
 
         if (environmentEntry is { } entry)
         {

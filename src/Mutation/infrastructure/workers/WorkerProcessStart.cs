@@ -16,7 +16,7 @@ public sealed partial class WorkerClient
     )
     {
         var start = StartInfo(launch, mount, channel, File.Exists);
-        RuntimeFiles.Suppress(start);
+        ChildEnvironment.Prepare(start);
         if (launch.Host.PipeEnvironment is { } pipe)
         {
             start.Environment[pipe.Key] = pipe.Value;

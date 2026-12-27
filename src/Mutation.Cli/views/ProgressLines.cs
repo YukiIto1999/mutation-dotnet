@@ -21,9 +21,7 @@ public static class ProgressLines
             RunProgress.MutantsGenerated generated => Generated(generated),
             RunProgress.BaselineCompleted baseline => Baseline(baseline),
             RunProgress.ExecutionPlanned planned => Planned(planned),
-            RunProgress.VerdictsInherited inherited => inherited.Count > 0
-                ? $"前回の保存から {inherited.Count} 件の判定を継承"
-                : "前回の保存から継承できる判定はない",
+            RunProgress.VerdictsInherited inherited => Inherited(inherited),
             RunProgress.InheritanceAudited audited => audited.Mismatched == 0
                 ? $"継承した判定のうち {audited.Audited} 件を実行し直して一致を確認"
                 : $"継承した判定のうち {audited.Audited} 件を実行し直し {audited.Mismatched} 件が食い違ったので、継承をやめて全件を実行",
@@ -76,6 +74,27 @@ public static class ProgressLines
         $"実行対象 {planned.Planned} 件 (被覆なし {planned.NoCoverage} 件は即確定"
         + (planned.ExcludedStatic > 0 ? $"、static 除外 {planned.ExcludedStatic} 件" : "")
         + ")";
+
+    /// <summary>前回の保存から継承した判定の件数か、一件も継承できない理由</summary>
+    private static string Inherited(RunProgress.VerdictsInherited inherited) =>
+        inherited.Count > 0
+            ? $"前回の保存から {inherited.Count} 件の判定を継承"
+            : "前回の保存から継承できる判定はない: " + Reason(inherited.Gap);
+
+    /// <summary>判定を一件も継承できない理由の、利用者が直せる言葉</summary>
+    private static string Reason(InheritanceGap? gap) =>
+        gap switch
+        {
+            null => "入力は前回と同じだが、今回実行する変異に、前回確定した判定がない",
+            InheritanceGap.NoSave => "この出力先に、この版の engine が読める保存がない",
+            InheritanceGap.Unverifiable =>
+                "読めない入力があり、入力が前回と同じことを確かめられない",
+            InheritanceGap.RunInputs =>
+                "engine、.NET、環境変数、作業 directory、実行の設定のどれかが前回と違う",
+            InheritanceGap.TargetInputs =>
+                "対象かテストのソース、参照、build の出力のどれかが前回と違う",
+            _ => throw new InvalidOperationException($"未知の理由: {gap}"),
+        };
 
     /// <summary>新規 process へ回した変異の件数と理由ごとの内訳</summary>
     private static string Isolated(RunProgress.WalkIsolated walk) =>

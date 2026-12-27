@@ -16,8 +16,14 @@ public sealed class Snapshots : ISnapshots
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(InheritanceQuery query) =>
-        SnapshotReuse.Inheritable(SnapshotStore.Load(query.SnapshotPath), query);
+    public Inheritance Inherit(InheritanceQuery query)
+    {
+        var document = SnapshotStore.Load(query.SnapshotPath);
+        return new Inheritance(
+            SnapshotReuse.Inheritable(document, query),
+            SnapshotReuse.GapOf(document, query.Identity)
+        );
+    }
 
     /// <inheritdoc />
     public IReadOnlyDictionary<MutantId, string> PriorKillers(

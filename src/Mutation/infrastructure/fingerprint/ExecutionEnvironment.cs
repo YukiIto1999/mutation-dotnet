@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections;
 using System.Security.Cryptography;
 using System.Text;
+using Mutation.Infrastructure.Dotnet;
 
 namespace Mutation.Infrastructure;
 
@@ -14,12 +15,17 @@ internal static class ExecutionEnvironment
         Identity(Environment.GetEnvironmentVariables(), Environment.CurrentDirectory);
 
     /// <summary>環境変数と作業 directory の同一性の計算</summary>
+    /// <remarks>子 process へ渡さない環境変数は、テストから見えず判定を変えないので含めない</remarks>
     /// <param name="environment">環境変数の名前から値への対応。列挙の順は同一性に影響しない</param>
     /// <param name="directory">作業 directory の path</param>
     /// <returns>値そのものを保存しない実行環境の SHA-256</returns>
     internal static string Identity(IDictionary environment, string directory)
     {
-        var names = environment.Keys.Cast<string>().Order(StringComparer.Ordinal).ToArray();
+        var names = environment
+            .Keys.Cast<string>()
+            .Where(name => !ChildEnvironment.Withholds(name))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
         var capacity = Encoding.UTF8.GetMaxByteCount(directory.Length);
         foreach (var name in names)
         {

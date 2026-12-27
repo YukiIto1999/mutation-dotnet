@@ -15,8 +15,8 @@ public interface ISnapshots
 
     /// <summary>前回の保存から継承できる判定の取得。入力の閉包の同一性が前回と一致するときだけ継承する</summary>
     /// <param name="query">今回の入力と観測</param>
-    /// <returns>変異の連番から継承する判定への対応</returns>
-    IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(InheritanceQuery query);
+    /// <returns>継承する判定と、入力の同一性が一致しない理由</returns>
+    Inheritance Inherit(InheritanceQuery query);
 
     /// <summary>前回の保存が記す、今回の変異と同じファイル、演算子、範囲、置換の変異を検出したテストの記録の取得。記録は検出したテストの識別子か表示名</summary>
     /// <remarks>
@@ -52,6 +52,14 @@ public sealed record InheritanceQuery(
     /// <summary>今回、単体の source で判定する変異。前回も同じ方法で判定した変異だけが継承する</summary>
     public IReadOnlySet<MutantId> SourceReplayed { get; init; } = ReadOnlySet<MutantId>.Empty;
 }
+
+/// <summary>前回の保存との照合の結果</summary>
+/// <param name="Verdicts">変異の連番から継承する判定への対応</param>
+/// <param name="Gap">入力の同一性が一致せず、何も継承できない理由。一致していれば不在</param>
+public sealed record Inheritance(
+    IReadOnlyDictionary<MutantId, MutantVerdict> Verdicts,
+    InheritanceGap? Gap
+);
 
 /// <summary>保存する内容一式</summary>
 /// <param name="Mutants">全変異</param>
