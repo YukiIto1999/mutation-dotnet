@@ -17,7 +17,9 @@ public sealed partial class CompilerProbeCascadeFacts
     private sealed class RecordedFixture : IDisposable
     {
         /// <summary>全 compile の source と出力の root</summary>
-        private readonly string root = Directory.CreateTempSubdirectory("mutation-probe-cascade-").FullName;
+        private readonly string root = Directory
+            .CreateTempSubdirectory("mutation-probe-cascade-")
+            .FullName;
 
         /// <summary>csc を起動する順の compile の名前と、csc の引数</summary>
         private readonly List<(string Name, List<string> Arguments)> compiles = [];
@@ -94,14 +96,19 @@ public sealed partial class CompilerProbeCascadeFacts
         public void LinkImplementation(string name)
         {
             var arguments = Arguments(name);
-            arguments[arguments.IndexOf($"/reference:{Reference("Subject")}")] = $"/reference:{Output("Subject")}";
+            arguments[arguments.IndexOf($"/reference:{Reference("Subject")}")] =
+                $"/reference:{Output("Subject")}";
             Build([]);
         }
 
         /// <summary>対象を参照するのに csc の記録が無い assembly の、テスト出力への配備</summary>
         public void DeployUnrecorded(string name)
         {
-            Add(name, $"public static class {name} {{ public static int Price() => Rates.Price(1, 1); }}", "Subject");
+            Add(
+                name,
+                $"public static class {name} {{ public static int Price() => Rates.Price(1, 1); }}",
+                "Subject"
+            );
             Compile(Path.Combine(root, name), compiles[^1].Arguments);
             compiles.RemoveAt(compiles.Count - 1);
             File.Copy(Output(name), Deployed(name));
@@ -111,22 +118,75 @@ public sealed partial class CompilerProbeCascadeFacts
         /// <param name="find">置き換える text。最初の出現を置き換える</param>
         /// <param name="replacement">挿入する text</param>
         /// <param name="document">編集する文書の、root からの相対 path。省略時は対象の source</param>
-        public async Task<ProbeResponse> ProbeAsync(string find, string replacement, string? document = null)
+        public async Task<ProbeResponse> ProbeAsync(
+            string find,
+            string replacement,
+            string? document = null
+        )
         {
             var path = document is null ? SubjectSource : Path.Combine(root, document);
-            var start = (await File.ReadAllTextAsync(path).ConfigureAwait(false)).IndexOf(find, StringComparison.Ordinal);
-            var edit = new ProbeEdit(path, Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(path).ConfigureAwait(false))), start, find.Length, replacement);
-            var open = new ProbeRequest(Open: new ProbeSetup(
-                [.. compiles.Select(compile => new ProbeCompilation(ProjectFile(compile.Name), compile.Arguments, compile.Name == "Consumer" ? DependentObstacle : null, Required.Contains(compile.Name)))],
-                compiles.FindIndex(compile => compile.Name == Target), TestOutput,
-                Unrecorded is { } project ? [new ProbeUnrecorded(Path.Combine(root, project), [ProjectFile("Subject")])] : []));
-            var check = new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(root, "emitted", Guid.NewGuid().ToString("N"))));
-            using var input = new StringReader(string.Join('\n', new[] { open, check }.Select(request => JsonSerializer.Serialize(request, CompilerProbeContract.Json))));
+            var start = (await File.ReadAllTextAsync(path).ConfigureAwait(false)).IndexOf(
+                find,
+                StringComparison.Ordinal
+            );
+            var edit = new ProbeEdit(
+                path,
+                Convert.ToHexStringLower(
+                    SHA256.HashData(await File.ReadAllBytesAsync(path).ConfigureAwait(false))
+                ),
+                start,
+                find.Length,
+                replacement
+            );
+            var open = new ProbeRequest(
+                Open: new ProbeSetup(
+                    [
+                        .. compiles.Select(compile => new ProbeCompilation(
+                            ProjectFile(compile.Name),
+                            compile.Arguments,
+                            compile.Name == "Consumer" ? DependentObstacle : null,
+                            Required.Contains(compile.Name)
+                        )),
+                    ],
+                    compiles.FindIndex(compile => compile.Name == Target),
+                    TestOutput,
+                    Unrecorded is { } project
+                        ?
+                        [
+                            new ProbeUnrecorded(
+                                Path.Combine(root, project),
+                                [ProjectFile("Subject")]
+                            ),
+                        ]
+                        : []
+                )
+            );
+            var check = new ProbeRequest(
+                Check: new ProbeCheck(
+                    edit,
+                    Path.Combine(root, "emitted", Guid.NewGuid().ToString("N"))
+                )
+            );
+            using var input = new StringReader(
+                string.Join(
+                    '\n',
+                    new[] { open, check }.Select(request =>
+                        JsonSerializer.Serialize(request, CompilerProbeContract.Json)
+                    )
+                )
+            );
             await using var output = new StringWriter();
             await ProbeLoop.RunAsync(input, output, CancellationToken.None).ConfigureAwait(false);
-            var responses = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!).ToArray();
-            return (responses[0].Failure ?? responses[0].Fidelity) is { } broken ? throw new InvalidOperationException(broken) : responses[1];
+            var responses = output
+                .ToString()
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line =>
+                    JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!
+                )
+                .ToArray();
+            return (responses[0].Failure ?? responses[0].Fidelity) is { } broken
+                ? throw new InvalidOperationException(broken)
+                : responses[1];
         }
 
         /// <summary>source を編集した、全ての compile のやり直し。テスト出力は変えない</summary>
@@ -134,16 +194,28 @@ public sealed partial class CompilerProbeCascadeFacts
         /// <param name="replacement">挿入する text</param>
         /// <param name="document">編集する文書の、root からの相対 path。省略時は対象の source</param>
         /// <returns>compile の名前と、書いた assembly の内容</returns>
-        public IReadOnlyList<(string Name, byte[] Assembly)> Rebuild(string find, string replacement, string? document = null)
+        public IReadOnlyList<(string Name, byte[] Assembly)> Rebuild(
+            string find,
+            string replacement,
+            string? document = null
+        )
         {
             var path = document is null ? SubjectSource : Path.Combine(root, document);
-            File.WriteAllText(path, File.ReadAllText(path).Replace(find, replacement, StringComparison.Ordinal));
+            File.WriteAllText(
+                path,
+                File.ReadAllText(path).Replace(find, replacement, StringComparison.Ordinal)
+            );
             foreach (var (name, arguments) in compiles)
             {
                 Compile(Path.Combine(root, name), arguments);
             }
 
-            return [.. compiles.Select(compile => (compile.Name, File.ReadAllBytes(Output(compile.Name))))];
+            return
+            [
+                .. compiles.Select(compile =>
+                    (compile.Name, File.ReadAllBytes(Output(compile.Name)))
+                ),
+            ];
         }
 
         public void Dispose() => Directory.Delete(root, recursive: true);
@@ -154,12 +226,22 @@ public sealed partial class CompilerProbeCascadeFacts
             var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
             Directory.CreateDirectory(Path.Combine(directory, "obj", "ref"));
             File.WriteAllText(Path.Combine(directory, name + ".cs"), source);
-            compiles.Add((name,
-            [
-                "/target:library", "/deterministic+", "/nostdlib+", $"/out:{Output(name)}", $"/refout:{Reference(name)}",
-                .. Platform().Concat(references.Select(Reference)).Select(path => $"/reference:{path}"),
-                name + ".cs",
-            ]));
+            compiles.Add(
+                (
+                    name,
+                    [
+                        "/target:library",
+                        "/deterministic+",
+                        "/nostdlib+",
+                        $"/out:{Output(name)}",
+                        $"/refout:{Reference(name)}",
+                        .. Platform()
+                            .Concat(references.Select(Reference))
+                            .Select(path => $"/reference:{path}"),
+                        name + ".cs",
+                    ]
+                )
+            );
         }
 
         /// <summary>全ての compile と、指定しない compile の出力のテスト出力への配備</summary>
@@ -177,7 +259,8 @@ public sealed partial class CompilerProbeCascadeFacts
         }
 
         /// <summary>compile の csc の引数</summary>
-        private List<string> Arguments(string name) => compiles.Single(compile => compile.Name == name).Arguments;
+        private List<string> Arguments(string name) =>
+            compiles.Single(compile => compile.Name == name).Arguments;
 
         /// <summary>compile の project の path</summary>
         private string ProjectFile(string name) => Path.Combine(root, name, name + ".csproj");
@@ -186,29 +269,72 @@ public sealed partial class CompilerProbeCascadeFacts
         public string Output(string name) => Path.Combine(root, name, "obj", name + ".dll");
 
         /// <summary>csc が書く参照 assembly の path</summary>
-        private string Reference(string name) => Path.Combine(root, name, "obj", "ref", name + ".dll");
+        private string Reference(string name) =>
+            Path.Combine(root, name, "obj", "ref", name + ".dll");
 
         /// <summary>この process が読み込める、object を持つ assembly</summary>
         private static IEnumerable<string> Platform() =>
-            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-                .Where(path => Path.GetFileName(path) is "System.Runtime.dll" or "System.Private.CoreLib.dll");
+            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+                .Split(Path.PathSeparator)
+                .Where(path =>
+                    Path.GetFileName(path) is "System.Runtime.dll" or "System.Private.CoreLib.dll"
+                );
 
         /// <summary>csc の引数一つ分の compile と出力</summary>
         private static void Compile(string directory, IReadOnlyList<string> arguments)
         {
-            var parsed = CSharpCommandLineParser.Default.Parse(arguments, directory, sdkDirectory: null);
+            var parsed = CSharpCommandLineParser.Default.Parse(
+                arguments,
+                directory,
+                sdkDirectory: null
+            );
             var trees = parsed.SourceFiles.Select(file =>
-                CSharpSyntaxTree.ParseText(SourceText.From(File.ReadAllText(file.Path), parsed.Encoding, parsed.ChecksumAlgorithm), parsed.ParseOptions, file.Path));
-            var references = parsed.MetadataReferences.Select(reference => MetadataReference.CreateFromFile(reference.Reference, reference.Properties));
-            var compilation = CSharpCompilation.Create(parsed.CompilationName, trees, references, parsed.CompilationOptions);
-            using var assembly = File.Create(Path.Combine(parsed.OutputDirectory, parsed.OutputFileName!));
+                CSharpSyntaxTree.ParseText(
+                    SourceText.From(
+                        File.ReadAllText(file.Path),
+                        parsed.Encoding,
+                        parsed.ChecksumAlgorithm
+                    ),
+                    parsed.ParseOptions,
+                    file.Path
+                )
+            );
+            var references = parsed.MetadataReferences.Select(reference =>
+                MetadataReference.CreateFromFile(reference.Reference, reference.Properties)
+            );
+            var compilation = CSharpCompilation.Create(
+                parsed.CompilationName,
+                trees,
+                references,
+                parsed.CompilationOptions
+            );
+            using var assembly = File.Create(
+                Path.Combine(parsed.OutputDirectory, parsed.OutputFileName!)
+            );
             using var reference = File.Create(parsed.OutputRefFilePath!);
-            using var win32 = compilation.CreateDefaultWin32Resources(versionResource: true, parsed.NoWin32Manifest, manifestContents: null, iconInIcoFormat: null);
-            var result = compilation.Emit(assembly, win32Resources: win32, manifestResources: parsed.ManifestResources,
-                options: parsed.EmitOptions.WithOutputNameOverride(parsed.OutputFileName!).WithIncludePrivateMembers(false), metadataPEStream: reference);
+            using var win32 = compilation.CreateDefaultWin32Resources(
+                versionResource: true,
+                parsed.NoWin32Manifest,
+                manifestContents: null,
+                iconInIcoFormat: null
+            );
+            var result = compilation.Emit(
+                assembly,
+                win32Resources: win32,
+                manifestResources: parsed.ManifestResources,
+                options: parsed
+                    .EmitOptions.WithOutputNameOverride(parsed.OutputFileName!)
+                    .WithIncludePrivateMembers(false),
+                metadataPEStream: reference
+            );
             if (!result.Success)
             {
-                throw new InvalidOperationException(string.Join(Environment.NewLine, result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+                throw new InvalidOperationException(
+                    string.Join(
+                        Environment.NewLine,
+                        result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                    )
+                );
             }
         }
     }

@@ -10,7 +10,9 @@ public sealed class OperatorSelectionFacts
     public async Task Registered_names_are_accepted()
     {
         await Assert.That(BuildCore.OperatorSelectionError(null)).IsNull();
-        await Assert.That(BuildCore.OperatorSelectionError(["LiteralMutator", "copyomissionmutator"])).IsNull();
+        await Assert
+            .That(BuildCore.OperatorSelectionError(["LiteralMutator", "copyomissionmutator"]))
+            .IsNull();
     }
 
     /// <summary>空の指定と、登録されていない名前を含む指定は、登録されていない名前と、指定できる名前の一覧を伝えること</summary>
@@ -19,12 +21,20 @@ public sealed class OperatorSelectionFacts
     [Test]
     [Arguments("", "--operators に演算子名がありません。")]
     [Arguments("typo", "--operators の typo は登録されていない演算子名です。")]
-    [Arguments("LiteralMutator,typo,Other", "--operators の typo, Other は登録されていない演算子名です。")]
+    [Arguments(
+        "LiteralMutator,typo,Other",
+        "--operators の typo, Other は登録されていない演算子名です。"
+    )]
     public async Task Unknown_names_are_named_with_the_available_ones(string names, string problem)
     {
-        var error = BuildCore.OperatorSelectionError(names.Split(',', StringSplitOptions.RemoveEmptyEntries));
+        var error = BuildCore.OperatorSelectionError(
+            names.Split(',', StringSplitOptions.RemoveEmptyEntries)
+        );
 
         await Assert.That(error).StartsWith($"{problem}指定できる演算子名: ");
-        await Assert.That(error!.Split(": ")[^1].Split(", ")).Contains("LiteralMutator").And.Contains("CopyOmissionMutator");
+        await Assert
+            .That(error!.Split(": ")[^1].Split(", "))
+            .Contains("LiteralMutator")
+            .And.Contains("CopyOmissionMutator");
     }
 }

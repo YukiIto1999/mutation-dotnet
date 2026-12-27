@@ -61,11 +61,15 @@ public sealed class ChildProcessesFacts
             var exit = await run;
             await Assert.That(exit.StartFailure).IsNull();
             await Assert.That(exit.ExitCode).IsEqualTo(expectedExitCode);
-            await Assert.That(exit.Overrun).IsEqualTo(mode == "timeout" ? new Overrun.Deadline() : null);
+            await Assert
+                .That(exit.Overrun)
+                .IsEqualTo(mode == "timeout" ? new Overrun.Deadline() : null);
             await Assert.That(exit.Cancelled).IsEqualTo(mode == "cancel");
             await Assert.That(exit.OutputTail).Contains("host stdout");
             await Assert.That(exit.OutputTail).Contains("host stderr");
-            await Assert.That(await ChildStat.StillRunningAsync(await File.ReadAllTextAsync(marker))).IsFalse();
+            await Assert
+                .That(await ChildStat.StillRunningAsync(await File.ReadAllTextAsync(marker)))
+                .IsFalse();
         }
         finally
         {
@@ -87,17 +91,22 @@ public sealed class ChildProcessesFacts
         using var cancellation = new CancellationTokenSource();
         try
         {
-            var temporary = Directory.CreateDirectory(Path.Combine(directory.FullName, "tmp")).FullName;
+            var temporary = Directory
+                .CreateDirectory(Path.Combine(directory.FullName, "tmp"))
+                .FullName;
             var marker = Path.Combine(directory.FullName, "started");
             var project = Path.Combine(directory.FullName, "hang.proj");
-            await File.WriteAllTextAsync(project, $"""
+            await File.WriteAllTextAsync(
+                project,
+                $"""
                 <Project>
                   <Target Name="Hang">
                     <WriteLinesToFile File="{marker}" Lines="started" Overwrite="true" />
                     <Exec Command="sleep 600" />
                   </Target>
                 </Project>
-                """);
+                """
+            );
             var run = ChildProcesses.RunDotnetAsync(
                 ["msbuild", project, "-nologo"],
                 directory.FullName,
@@ -112,9 +121,17 @@ public sealed class ChildProcessesFacts
 
             var exit = await run;
             await Assert.That(exit.Cancelled).IsTrue();
-            await Assert.That(Directory.EnumerateFileSystemEntries(temporary).Select(Path.GetFileName)
-                .Where(name => name!.StartsWith("dotnet-diagnostic-", StringComparison.Ordinal)
-                    || name.StartsWith("clr-debug-pipe-", StringComparison.Ordinal))).IsEmpty();
+            await Assert
+                .That(
+                    Directory
+                        .EnumerateFileSystemEntries(temporary)
+                        .Select(Path.GetFileName)
+                        .Where(name =>
+                            name!.StartsWith("dotnet-diagnostic-", StringComparison.Ordinal)
+                            || name.StartsWith("clr-debug-pipe-", StringComparison.Ordinal)
+                        )
+                )
+                .IsEmpty();
         }
         finally
         {
@@ -145,8 +162,14 @@ public sealed class ChildProcessesFacts
         try
         {
             var clock = new ManualClock();
-            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host, "escaping-host", marker], directory.FullName, new RunLimits(Patience.Limit), null,
-                CancellationToken.None, clock: clock);
+            var run = ChildProcesses.RunAsync(
+                ["/bin/sh", "-c", host, "escaping-host", marker],
+                directory.FullName,
+                new RunLimits(Patience.Limit),
+                null,
+                CancellationToken.None,
+                clock: clock
+            );
             await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
 
             var exit = await run;
@@ -156,7 +179,10 @@ public sealed class ChildProcessesFacts
         }
         finally
         {
-            if (File.Exists(marker) && int.TryParse(await File.ReadAllTextAsync(marker), out var holder))
+            if (
+                File.Exists(marker)
+                && int.TryParse(await File.ReadAllTextAsync(marker), out var holder)
+            )
             {
                 try
                 {

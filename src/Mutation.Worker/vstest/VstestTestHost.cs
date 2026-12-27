@@ -81,16 +81,39 @@ public sealed partial class VstestTestHost : ITestHost
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
-        var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
+        var mutatedAssembly = HostEnvironment.Prepare(
+            testAssembly,
+            mutatedDirectory,
+            targetAssemblyName
+        );
         var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
-        var adapter = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(adapterPath);
+        var adapter = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(
+            adapterPath
+        );
         var discoverer = Instantiate<ITestDiscoverer>(adapter);
         var sink = new VstestSession.CaseSink();
-        discoverer.DiscoverTests([testAssembly], VstestSession.Context(), VstestSession.Logger, sink);
+        discoverer.DiscoverTests(
+            [testAssembly],
+            VstestSession.Context(),
+            VstestSession.Logger,
+            sink
+        );
         var (order, byId, excluded) = TestSelection.Index(
-            sink.Cases, Id, testCase => testCase.Traits.Select(trait => KeyValuePair.Create(trait.Name, trait.Value)), exclusion);
+            sink.Cases,
+            Id,
+            testCase =>
+                testCase.Traits.Select(trait => KeyValuePair.Create(trait.Name, trait.Value)),
+            exclusion
+        );
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk)
+        return new VstestTestHost(
+            accessor,
+            () => Instantiate<ITestExecutor>(adapter),
+            order,
+            byId,
+            testAssembly,
+            walk
+        )
         {
             Excluded = excluded,
         };
@@ -112,7 +135,12 @@ public sealed partial class VstestTestHost : ITestHost
         }
 
         accessor.StartCoverage();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage);
+        var ledger = new BaselineLedger(
+            accessor,
+            testIds,
+            id => byId[id].DisplayName,
+            request.AttributeCoverage
+        );
         var recorder = new VstestCoverageRecorder(ledger);
         if (request.AttributeCoverage)
         {
@@ -151,9 +179,7 @@ public sealed partial class VstestTestHost : ITestHost
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-    }
+    public void Dispose() { }
 
     /// <summary>一つの executor による選択テストの一括実行</summary>
     /// <param name="cases">一つの fixture 境界で実行するテストの列</param>
@@ -171,8 +197,12 @@ public sealed partial class VstestTestHost : ITestHost
         where TContract : class
     {
         var type =
-            adapter.GetTypes().FirstOrDefault(t => !t.IsAbstract && typeof(TContract).IsAssignableFrom(t))
-            ?? throw new InvalidOperationException($"{adapter.FullName} に {typeof(TContract).Name} の実装がない");
+            adapter
+                .GetTypes()
+                .FirstOrDefault(t => !t.IsAbstract && typeof(TContract).IsAssignableFrom(t))
+            ?? throw new InvalidOperationException(
+                $"{adapter.FullName} に {typeof(TContract).Name} の実装がない"
+            );
         return (TContract)Activator.CreateInstance(type)!;
     }
 }

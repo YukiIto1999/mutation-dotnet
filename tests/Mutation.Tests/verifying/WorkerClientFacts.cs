@@ -19,7 +19,10 @@ public sealed class WorkerClientFacts
         using var client = await fixture.StartAsync();
         await Fixture.OpenAsync(client);
 
-        var exchange = await client.SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMilliseconds(200));
+        var exchange = await client.SendAsync(
+            new WorkerRequest.Discover(),
+            TimeSpan.FromMilliseconds(200)
+        );
 
         await Assert.That(exchange.Overrun).IsEqualTo(new Overrun.Deadline());
         await Assert.That(fixture.RuntimeLeftovers()).IsEmpty();
@@ -60,8 +63,16 @@ public sealed class WorkerClientFacts
             await fifo.WaitForExitAsync();
         }
         var timing = new ExitWatch();
-        var client = await fixture.StartAsync(fixture.ExitMarker,
-            configure: launch => launch with { Timing = timing, MemoryLimitBytes = limit, Footprint = _ => timing.Waits > 0 ? limit + 1 : 1 });
+        var client = await fixture.StartAsync(
+            fixture.ExitMarker,
+            configure: launch =>
+                launch with
+                {
+                    Timing = timing,
+                    MemoryLimitBytes = limit,
+                    Footprint = _ => timing.Waits > 0 ? limit + 1 : 1,
+                }
+        );
         await Fixture.OpenAsync(client);
 
         client.Dispose();
@@ -77,8 +88,14 @@ public sealed class WorkerClientFacts
         const long limit = 100;
         using var fixture = new Fixture();
         var timing = new OutgrownAfterAnswer();
-        using var client = await fixture.StartAsync(
-            configure: launch => launch with { Timing = timing, MemoryLimitBytes = limit, Footprint = _ => timing.Answered ? limit + 1 : 1 });
+        using var client = await fixture.StartAsync(configure: launch =>
+            launch with
+            {
+                Timing = timing,
+                MemoryLimitBytes = limit,
+                Footprint = _ => timing.Answered ? limit + 1 : 1,
+            }
+        );
 
         var exchange = await client.SendAsync(Fixture.Init, Patience.Limit);
 
@@ -164,7 +181,12 @@ public sealed class WorkerClientFacts
 
         /// <inheritdoc />
         public override async Task<string?> WaitAsync(
-            Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
+            Task<string?> response,
+            int processId,
+            int sequence,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
         {
             var line = await response.WaitAsync(timeout, cancellation);
             using var worker = Process.GetProcessById(processId);
@@ -187,10 +209,17 @@ public sealed class WorkerClientFacts
         private const string NoiseVariable = "MUTATION_SCRIPTED_NOISE";
 
         /// <summary>.NET の runtime が TMPDIR に作る file の名前の接頭辞</summary>
-        private static readonly string[] RuntimePrefixes = ["dotnet-diagnostic-", "clr-debug-pipe-"];
+        private static readonly string[] RuntimePrefixes =
+        [
+            "dotnet-diagnostic-",
+            "clr-debug-pipe-",
+        ];
 
         /// <summary>この検査の台本と記録の専用 directory</summary>
-        private readonly string directory = Path.Combine(Path.GetTempPath(), $"mutation-tests-{Guid.NewGuid():N}");
+        private readonly string directory = Path.Combine(
+            Path.GetTempPath(),
+            $"mutation-tests-{Guid.NewGuid():N}"
+        );
 
         /// <summary>worker の TMPDIR</summary>
         private readonly string temporary;
@@ -205,7 +234,13 @@ public sealed class WorkerClientFacts
         }
 
         /// <summary>開設済みと答えさせる最初の要求</summary>
-        public static WorkerRequest Init { get; } = new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null);
+        public static WorkerRequest Init { get; } =
+            new WorkerRequest.Init(
+                "Scripted.Tests.dll",
+                "mutated",
+                "Scripted.Target",
+                Instruction: null
+            );
 
         /// <summary>worker が正常に終わったときだけ書かれる印の path</summary>
         public string ExitMarker => Path.Combine(directory, "exited");
@@ -217,8 +252,11 @@ public sealed class WorkerClientFacts
         /// <param name="noise">応える前に stdout と stderr へ書かせる文字数。不在なら書かせない</param>
         /// <returns>起動済みの worker</returns>
         public async Task<WorkerClient> StartAsync(
-            string? exitMarker = null, string assembly = WorkerAssembly, Func<WorkerLaunchPlan, WorkerLaunchPlan>? configure = null,
-            int? noise = null)
+            string? exitMarker = null,
+            string assembly = WorkerAssembly,
+            Func<WorkerLaunchPlan, WorkerLaunchPlan>? configure = null,
+            int? noise = null
+        )
         {
             var environment = new Dictionary<string, string> { ["TMPDIR"] = temporary };
             if (exitMarker is not null)
@@ -232,7 +270,10 @@ public sealed class WorkerClientFacts
             }
 
             var launch = new WorkerLaunchPlan(
-                DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, assembly) },
+                DefaultWorkerHost.Resolve() with
+                {
+                    DllPath = Path.Combine(AppContext.BaseDirectory, assembly),
+                },
                 Path.Combine(directory, "Scripted.Tests.dll"),
                 directory,
                 "Scripted.Target",
@@ -257,9 +298,12 @@ public sealed class WorkerClientFacts
         /// <summary>worker の TMPDIR に残った .NET の runtime の file の名前</summary>
         /// <returns>診断の socket と debugger の pipe の名前の列</returns>
         public List<string> RuntimeLeftovers() =>
-            Directory.EnumerateFileSystemEntries(temporary)
+            Directory
+                .EnumerateFileSystemEntries(temporary)
                 .Select(path => Path.GetFileName(path))
-                .Where(name => RuntimePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
+                .Where(name =>
+                    RuntimePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal))
+                )
                 .ToList();
 
         /// <inheritdoc />

@@ -29,7 +29,10 @@ internal static class FileContents
             while (true)
             {
                 var read = a.ReadAtLeast(x, x.Length, throwOnEndOfStream: false);
-                if (read != b.ReadAtLeast(y, y.Length, throwOnEndOfStream: false) || !x[..read].SequenceEqual(y[..read]))
+                if (
+                    read != b.ReadAtLeast(y, y.Length, throwOnEndOfStream: false)
+                    || !x[..read].SequenceEqual(y[..read])
+                )
                 {
                     return false;
                 }
@@ -52,5 +55,12 @@ internal static class FileContents
 
     /// <summary>読む長さを自分で決めるので、FileStream の buffer を持たない読み取り</summary>
     private static FileStream Open(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.SequentialScan);
+        new(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 0,
+            FileOptions.SequentialScan
+        );
 }

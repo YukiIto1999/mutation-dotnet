@@ -21,7 +21,11 @@ public sealed partial class CompilerSitesFacts
     [Arguments("other-csc", "Other", "Csc task")]
     [Arguments("hash", "Hash", "")]
     [Arguments("cache", "_GenerateCompileDependencyCache", "")]
-    public async Task Only_nodes_outside_the_compiler_and_name_only_tasks_read_the_source(string kind, string target, string reader)
+    public async Task Only_nodes_outside_the_compiler_and_name_only_tasks_read_the_source(
+        string kind,
+        string target,
+        string reader
+    )
     {
         using var log = new SiteLog();
         log.Compile("CoreCompile", "obj/Target.dll");
@@ -95,7 +99,12 @@ public sealed partial class CompilerSitesFacts
     [Arguments(1, "csc", "other.dll", false)]
     [Arguments(0, "csc", "csc.dll", false)]
     [Arguments(2, "csc", "csc.dll", false)]
-    public async Task The_site_needs_exactly_one_matching_compiler_with_its_dll(int compilers, string recorded, string present, bool located)
+    public async Task The_site_needs_exactly_one_matching_compiler_with_its_dll(
+        int compilers,
+        string recorded,
+        string present,
+        bool located
+    )
     {
         using var log = new SiteLog(present);
         log.Compile("CoreCompile", compilers == 0 ? "obj/Other.dll" : "obj/Target.dll", recorded);
@@ -114,12 +123,16 @@ public sealed partial class CompilerSitesFacts
 
         await Assert.That(located).IsTrue();
         await Assert.That(site.Compiler).IsEqualTo(log.PathOf(present));
-        await Assert.That(site.Sources).IsEquivalentTo([log.PathOf("Other.cs"), log.PathOf("domain/Result.cs")]);
+        await Assert
+            .That(site.Sources)
+            .IsEquivalentTo([log.PathOf("Other.cs"), log.PathOf("domain/Result.cs")]);
     }
 
     /// <summary>特定できるはずの対象の csc の場所</summary>
     private static CompilerSite Located(SiteLog log) =>
-        CompilerSites.Locate(log.Build, log.Sut).IsFailed(out var missing, out var site) ? throw new InvalidOperationException(missing.Failure) : site;
+        CompilerSites.Locate(log.Build, log.Sut).IsFailed(out var missing, out var site)
+            ? throw new InvalidOperationException(missing.Failure)
+            : site;
 
     /// <summary>種類ごとの、`domain/Result.cs` に触れる節点</summary>
     /// <param name="kind">節点の種類</param>
@@ -127,11 +140,22 @@ public sealed partial class CompilerSitesFacts
     private static BaseNode Node(string kind) =>
         kind switch
         {
-            "exec" => Chain(new LoggedTask { Name = "Exec" }, new Parameter { Name = "Command" }, new Item { Text = "dotnet format domain/Result.cs" }),
+            "exec" => Chain(
+                new LoggedTask { Name = "Exec" },
+                new Parameter { Name = "Command" },
+                new Item { Text = "dotnet format domain/Result.cs" }
+            ),
             "message" => new Message { Text = "Linting domain/Result.cs" },
             "property" => new Property { Name = "PackFile", Value = "domain/Result.cs" },
-            "hash" => Chain(new LoggedTask { Name = "Hash" }, new Parameter { Name = "ItemsToHash" }, new Item { Text = "domain/Result.cs" }),
-            _ => Chain(new AddItem { Name = "CoreCompileCache" }, new Item { Text = "domain/Result.cs" }),
+            "hash" => Chain(
+                new LoggedTask { Name = "Hash" },
+                new Parameter { Name = "ItemsToHash" },
+                new Item { Text = "domain/Result.cs" }
+            ),
+            _ => Chain(
+                new AddItem { Name = "CoreCompileCache" },
+                new Item { Text = "domain/Result.cs" }
+            ),
         };
 
     /// <summary>節点を親から子への一本の鎖につないだ、先頭の節点</summary>
@@ -166,7 +190,8 @@ public sealed partial class CompilerSitesFacts
         }
 
         /// <summary>project の directory</summary>
-        public string Root { get; } = System.IO.Directory.CreateTempSubdirectory("compiler-sites-facts").FullName;
+        public string Root { get; } =
+            System.IO.Directory.CreateTempSubdirectory("compiler-sites-facts").FullName;
 
         /// <summary>build の記録</summary>
         public Build Build { get; } = new();
@@ -182,10 +207,27 @@ public sealed partial class CompilerSitesFacts
         /// <param name="output">csc の出力の project 相対 path</param>
         /// <param name="compiler">引数の前に記録する実行 file の名前</param>
         /// <param name="name">task の名前</param>
-        public void Compile(string target, string output, string compiler = "csc", string name = "Csc")
+        public void Compile(
+            string target,
+            string output,
+            string compiler = "csc",
+            string name = "Csc"
+        )
         {
-            var task = new LoggedTask { Name = name, CommandLineArguments = $"{PathOf(compiler)} /noconfig /out:{output} domain/Result.cs Other.cs" };
-            Add(target, Chain(task, new Parameter { Name = "Sources" }, new Item { Text = "domain/Result.cs" }));
+            var task = new LoggedTask
+            {
+                Name = name,
+                CommandLineArguments =
+                    $"{PathOf(compiler)} /noconfig /out:{output} domain/Result.cs Other.cs",
+            };
+            Add(
+                target,
+                Chain(
+                    task,
+                    new Parameter { Name = "Sources" },
+                    new Item { Text = "domain/Result.cs" }
+                )
+            );
         }
 
         /// <summary>節点一つを持つ target の追加</summary>

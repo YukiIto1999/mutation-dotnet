@@ -25,7 +25,10 @@ public sealed class BinaryOperatorMutatorFacts
     public async Task Dynamic_addition_has_no_statically_bound_swap()
     {
         var (tree, model) = Snippet.Parse("class C { dynamic Sum(int a, dynamic b) => a + b; }");
-        var sum = (await tree.GetRootAsync()).DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
+        var sum = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<BinaryExpressionSyntax>()
+            .Single();
         await Assert.That(new BinaryOperatorMutator().Candidates(sum, model)).IsEmpty();
     }
 
@@ -34,7 +37,9 @@ public sealed class BinaryOperatorMutatorFacts
     public async Task String_concatenation_yields_no_arithmetic_swap()
     {
         var candidates = Snippet.Collect("class C { string M(string a, string b) => a + b; }");
-        await Assert.That(candidates.Count(c => c.OperatorName == "BinaryOperatorMutator")).IsEqualTo(0);
+        await Assert
+            .That(candidates.Count(c => c.OperatorName == "BinaryOperatorMutator"))
+            .IsEqualTo(0);
     }
 
     /// <summary>厳密比較の境界と逆方向の置換候補の集合</summary>
@@ -70,7 +75,9 @@ public sealed class BinaryOperatorMutatorFacts
             class C { TimeSpan M(DateTime a, DateTime b) => a - b; }
             """;
         var candidates = Snippet.Collect(source);
-        await Assert.That(candidates.Count(c => c.OperatorName == "BinaryOperatorMutator")).IsEqualTo(0);
+        await Assert
+            .That(candidates.Count(c => c.OperatorName == "BinaryOperatorMutator"))
+            .IsEqualTo(0);
     }
 
     /// <summary>null 許容整数の比較に対する交換の生成</summary>
@@ -78,7 +85,9 @@ public sealed class BinaryOperatorMutatorFacts
     public async Task Lifted_nullable_comparison_still_yields_swaps()
     {
         var candidates = Snippet.Collect("class C { bool M(int? a, int? b) => a == b; }");
-        await Assert.That(candidates.Count(c => c.OperatorName == "BinaryOperatorMutator")).IsEqualTo(1);
+        await Assert
+            .That(candidates.Count(c => c.OperatorName == "BinaryOperatorMutator"))
+            .IsEqualTo(1);
     }
 
     /// <summary>比較結果が呼び出し側の型に収まる候補だけの生成</summary>
@@ -106,12 +115,27 @@ public sealed class BinaryOperatorMutatorFacts
         var patch = rendered.Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
 
-        await Assert.That(mutated).IsEqualTo(source.Replace("=> a < b;", "=> a > b;", StringComparison.Ordinal));
+        await Assert
+            .That(mutated)
+            .IsEqualTo(source.Replace("=> a < b;", "=> a > b;", StringComparison.Ordinal));
         var rebound = CSharpSyntaxTree.ParseText(mutated);
-        var replacement = (await rebound.GetRootAsync()).DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
-        var reboundModel = model.Compilation.ReplaceSyntaxTree(tree, rebound).GetSemanticModel(rebound);
-        await Assert.That(reboundModel.GetSymbolInfo(replacement).Symbol?.MetadataName).IsEqualTo("op_GreaterThan");
-        await Assert.That(reboundModel.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray())
+        var replacement = (await rebound.GetRootAsync())
+            .DescendantNodes()
+            .OfType<BinaryExpressionSyntax>()
+            .Single();
+        var reboundModel = model
+            .Compilation.ReplaceSyntaxTree(tree, rebound)
+            .GetSemanticModel(rebound);
+        await Assert
+            .That(reboundModel.GetSymbolInfo(replacement).Symbol?.MetadataName)
+            .IsEqualTo("op_GreaterThan");
+        await Assert
+            .That(
+                reboundModel
+                    .GetDiagnostics()
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .ToArray()
+            )
             .IsEmpty();
     }
 
@@ -123,13 +147,20 @@ public sealed class BinaryOperatorMutatorFacts
     [Arguments("<<", ">>", ">>>")]
     [Arguments(">>", "<<", ">>>")]
     [Arguments(">>>", "<<", ">>")]
-    public async Task Signed_shifts_generate_both_other_directions(string original, string first, string second)
+    public async Task Signed_shifts_generate_both_other_directions(
+        string original,
+        string first,
+        string second
+    )
     {
-        var candidates = Snippet.Collect($"class C {{ int Shift(int a, int b) => a {original} b; }}")
-            .Where(c => c.OperatorName == nameof(BinaryOperatorMutator)).ToArray();
+        var candidates = Snippet
+            .Collect($"class C {{ int Shift(int a, int b) => a {original} b; }}")
+            .Where(c => c.OperatorName == nameof(BinaryOperatorMutator))
+            .ToArray();
 
         await Assert.That(candidates.Length).IsEqualTo(2);
-        await Assert.That(candidates.Select(c => c.ReplacementText).ToArray())
+        await Assert
+            .That(candidates.Select(c => c.ReplacementText).ToArray())
             .IsEquivalentTo([$"a {first} b", $"a {second} b"]);
         await Assert.That(candidates.All(CandidatePatch.ReparsesIdentically)).IsTrue();
     }
@@ -142,11 +173,15 @@ public sealed class BinaryOperatorMutatorFacts
     public async Task Unsigned_inputs_do_not_duplicate_right_shift_behavior(string type)
     {
         var candidates = Snippet
-            .Collect($"class C {{ uint Left(uint a, int b) => a << b; int Right({type} a, int b) => (int)(a >> b); }}")
+            .Collect(
+                $"class C {{ uint Left(uint a, int b) => a << b; int Right({type} a, int b) => (int)(a >> b); }}"
+            )
             .Where(c => c.OperatorName == nameof(BinaryOperatorMutator))
             .ToArray();
 
-        await Assert.That(candidates.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo(["a >> b", "a << b"]);
+        await Assert
+            .That(candidates.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo(["a >> b", "a << b"]);
     }
 
     /// <summary>符号なし右シフトを導入できない言語版の継承</summary>
@@ -155,11 +190,18 @@ public sealed class BinaryOperatorMutatorFacts
     {
         const string source = "class C { int Shift(int a, int b) => a >> b; }";
         var (tree, model) = Snippet.Parse(source);
-        var oldTree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp10));
+        var oldTree = CSharpSyntaxTree.ParseText(
+            source,
+            new CSharpParseOptions(LanguageVersion.CSharp10)
+        );
         var oldModel = model.Compilation.ReplaceSyntaxTree(tree, oldTree).GetSemanticModel(oldTree);
-        var shift = (await oldTree.GetRootAsync()).DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
+        var shift = (await oldTree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<BinaryExpressionSyntax>()
+            .Single();
 
-        await Assert.That(new BinaryOperatorMutator().Candidates(shift, oldModel).Single().ReplacementText)
+        await Assert
+            .That(new BinaryOperatorMutator().Candidates(shift, oldModel).Single().ReplacementText)
             .IsEqualTo("a << b");
     }
 
@@ -170,13 +212,21 @@ public sealed class BinaryOperatorMutatorFacts
     [Arguments("bool", "a() == b()")]
     [Arguments("int", "~(a() ^ b())")]
     [Arguments("int?", "~(a() ^ b())")]
-    public async Task Xor_inverts_once_per_operand_and_retains_the_and_swap(string type, string inversion)
+    public async Task Xor_inverts_once_per_operand_and_retains_the_and_swap(
+        string type,
+        string inversion
+    )
     {
-        var candidates = Snippet.Collect(
-            $"class C {{ {type} Combine(System.Func<{type}> a, System.Func<{type}> b) => a() ^ b(); }}"
-        ).Where(c => c.OperatorName == nameof(BinaryOperatorMutator)).ToArray();
+        var candidates = Snippet
+            .Collect(
+                $"class C {{ {type} Combine(System.Func<{type}> a, System.Func<{type}> b) => a() ^ b(); }}"
+            )
+            .Where(c => c.OperatorName == nameof(BinaryOperatorMutator))
+            .ToArray();
 
-        await Assert.That(candidates.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo(["a() & b()", inversion]);
+        await Assert
+            .That(candidates.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo(["a() & b()", inversion]);
         await Assert.That(candidates.All(CandidatePatch.ReparsesIdentically)).IsTrue();
     }
 
@@ -184,17 +234,24 @@ public sealed class BinaryOperatorMutatorFacts
     [Test]
     public async Task Boolean_xor_equality_preserves_both_operand_groups()
     {
-        const string source = "class C { bool Combine(bool a, bool b, bool c, bool d) => a & b ^ c == d; }";
+        const string source =
+            "class C { bool Combine(bool a, bool b, bool c, bool d) => a & b ^ c == d; }";
         var (tree, model) = Snippet.Parse(source);
-        var xor = (await tree.GetRootAsync()).DescendantNodes().OfType<BinaryExpressionSyntax>()
+        var xor = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<BinaryExpressionSyntax>()
             .Single(node => node.IsKind(SyntaxKind.ExclusiveOrExpression));
-        var candidate = new BinaryOperatorMutator().Candidates(xor, model)
+        var candidate = new BinaryOperatorMutator()
+            .Candidates(xor, model)
             .Single(c => c.ReplacementText == "(a & b) == (c == d)");
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var mutated = source[..patch.Start] + patch.Text + source[patch.End..];
 
-        await Assert.That(mutated)
-            .IsEqualTo("class C { bool Combine(bool a, bool b, bool c, bool d) => (a & b) == (c == d); }");
+        await Assert
+            .That(mutated)
+            .IsEqualTo(
+                "class C { bool Combine(bool a, bool b, bool c, bool d) => (a & b) == (c == d); }"
+            );
     }
 
     /// <summary>強い演算子への交換での被演算子の結合の維持と単体編集の導出</summary>
@@ -203,18 +260,25 @@ public sealed class BinaryOperatorMutatorFacts
     [Test]
     [Arguments("a || b || c", "(a || b) && c")]
     [Arguments("a | b & c", "a & (b & c)")]
-    public async Task Stronger_swaps_keep_operand_groups_and_render_a_single_edit(string body, string replacement)
+    public async Task Stronger_swaps_keep_operand_groups_and_render_a_single_edit(
+        string body,
+        string replacement
+    )
     {
         var source = $"class C {{ bool M(bool a, bool b, bool c) => {body}; }}";
         var (tree, model) = Snippet.Parse(source);
-        var outer = (await tree.GetRootAsync()).DescendantNodes().OfType<MethodDeclarationSyntax>().Single()
+        var outer = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single()
             .ExpressionBody!.Expression;
         var candidate = new BinaryOperatorMutator().Candidates(outer, model).Single();
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
         await Assert.That(candidate.ReplacementText).IsEqualTo(replacement);
         await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
-        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..])
+        await Assert
+            .That(source[..patch.Start] + patch.Text + source[patch.End..])
             .IsEqualTo(source.Replace(body, replacement, StringComparison.Ordinal));
     }
 }

@@ -21,7 +21,15 @@ public sealed class WorkerEvidenceFacts
     public async Task An_invalid_evidence_directory_returns_a_baseline_failure_without_poisoning_the_next_target()
     {
         using var first = new ScriptedWorkerRun();
-        var passed = new WorkerTestResult(TestId, TestId, 1, WorkerContract.StatusPassed, [], 0, []);
+        var passed = new WorkerTestResult(
+            TestId,
+            TestId,
+            1,
+            WorkerContract.StatusPassed,
+            [],
+            0,
+            []
+        );
         using var next = new ScriptedWorkerRun(
             ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered([TestId])),
             ("batch-baseline", new WorkerResponse.Baselined([passed], [], 1)),
@@ -31,7 +39,13 @@ public sealed class WorkerEvidenceFacts
         await File.WriteAllTextAsync(blocked, "not a directory");
         var workers = new WorkerRuns(first.Launch.Host);
 
-        var failed = await workers.ObserveAsync(WithEvidence(first.Launch, blocked), 1, VerificationMode.Review, false, CancellationToken.None);
+        var failed = await workers.ObserveAsync(
+            WithEvidence(first.Launch, blocked),
+            1,
+            VerificationMode.Review,
+            false,
+            CancellationToken.None
+        );
 
         await Assert.That(failed.IsFailed(out var failure, out _)).IsTrue();
         var reason = (failure.Failure as PipelineFailure.WorkerFailed)?.Reason ?? "";
@@ -39,7 +53,13 @@ public sealed class WorkerEvidenceFacts
         await Assert.That(reason).Contains(blocked);
 
         var evidence = Path.Combine(next.Launch.ResultsDirectory, "evidence");
-        var observed = await workers.ObserveAsync(WithEvidence(next.Launch, evidence), 1, VerificationMode.Review, false, CancellationToken.None);
+        var observed = await workers.ObserveAsync(
+            WithEvidence(next.Launch, evidence),
+            1,
+            VerificationMode.Review,
+            false,
+            CancellationToken.None
+        );
         await Assert.That(observed.IsFailed(out _, out _)).IsFalse();
         await Assert.That(Directory.GetFiles(evidence, "*.jsonl").Length).IsEqualTo(2);
     }
@@ -50,12 +70,23 @@ public sealed class WorkerEvidenceFacts
     public async Task Evidence_failure_leaves_affected_matrix_plans_unjudged()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true))
+            ScriptedWorkerRun.SharedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            )
         );
         var evidence = Path.Combine(run.Launch.ResultsDirectory, "evidence");
         var roster = new TestRoster([TestId], [10]);
-        var baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestId, 1, TestId)], roster,
-            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), 1);
+        var baseline = new BaselineProfile(
+            [new TestCaseInfo(new TestIndex(0), TestId, 1, TestId)],
+            roster,
+            new CoverageMap(
+                new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
+                new HashSet<MutantId>(),
+                null
+            ),
+            1
+        );
         TestIndex[] order = [new(0)];
         MutantPlan[] plans =
         [
@@ -90,7 +121,10 @@ public sealed class WorkerEvidenceFacts
         foreach (var id in new[] { 1, 3, 4 })
         {
             var verdict = result.Verdicts[new MutantId(id)];
-            var detail = verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+            var detail = verdict
+                is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure }
+                ? failure.Detail
+                : "";
             await Assert.That(detail).Contains("worker evidence");
             await Assert.That(detail).Contains(evidence);
         }
@@ -101,5 +135,8 @@ public sealed class WorkerEvidenceFacts
     /// <param name="directory">証跡の保存先</param>
     /// <returns>証跡付きの起動情報</returns>
     private static WorkerLaunchPlan WithEvidence(WorkerLaunchPlan launch, string directory) =>
-        launch with { Host = launch.Host with { EvidenceDirectory = directory } };
+        launch with
+        {
+            Host = launch.Host with { EvidenceDirectory = directory },
+        };
 }

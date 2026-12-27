@@ -15,22 +15,36 @@ public sealed class PlatformChannelFacts
     public async Task Initialize_answers_host_requests_and_skips_foreign_replies_until_its_own()
     {
         using var host = new PlatformHostDouble();
-        host.Send("""{"jsonrpc":"2.0","id":"host-7","method":"client/attachDebugger","params":{}}""");
-        host.Send("""{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"starting"}}""");
-        host.Send("""{"jsonrpc":"2.0","id":2,"result":{"capabilities":{"testing":{"supportsDiscovery":false}}}}""");
-        host.Send("""{"jsonrpc":"2.0","id":"1","result":{"capabilities":{"testing":{"supportsDiscovery":false}}}}""");
-        host.Send("""{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"testing":{"supportsDiscovery":true,"multipleConnectionProvider":false}}}}""");
+        host.Send(
+            """{"jsonrpc":"2.0","id":"host-7","method":"client/attachDebugger","params":{}}"""
+        );
+        host.Send(
+            """{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"starting"}}"""
+        );
+        host.Send(
+            """{"jsonrpc":"2.0","id":2,"result":{"capabilities":{"testing":{"supportsDiscovery":false}}}}"""
+        );
+        host.Send(
+            """{"jsonrpc":"2.0","id":"1","result":{"capabilities":{"testing":{"supportsDiscovery":false}}}}"""
+        );
+        host.Send(
+            """{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"testing":{"supportsDiscovery":true,"multipleConnectionProvider":false}}}}"""
+        );
 
         var testing = host.Channel.Initialize();
 
         await Assert.That(PlatformChannel.IsTrue(testing, "supportsDiscovery")).IsTrue();
         using var request = host.Receive();
-        await Assert.That(request.RootElement.GetProperty("method").GetString()).IsEqualTo("initialize");
+        await Assert
+            .That(request.RootElement.GetProperty("method").GetString())
+            .IsEqualTo("initialize");
         await Assert.That(request.RootElement.GetProperty("id").GetInt32()).IsEqualTo(1);
         await Assert.That(request.RootElement.GetProperty("jsonrpc").GetString()).IsEqualTo("2.0");
         using var declined = host.Receive();
         await Assert.That(declined.RootElement.GetProperty("id").GetString()).IsEqualTo("host-7");
-        await Assert.That(declined.RootElement.GetProperty("error").GetProperty("code").GetInt32()).IsEqualTo(-32601);
+        await Assert
+            .That(declined.RootElement.GetProperty("error").GetProperty("code").GetInt32())
+            .IsEqualTo(-32601);
     }
 
     /// <summary>初期化の失敗応答、testing の能力のない応答、受け身の controller の接続は、テストを走らせられない接続として失敗すること</summary>
@@ -39,13 +53,17 @@ public sealed class PlatformChannelFacts
     [Arguments("""{"jsonrpc":"2.0","id":1}""")]
     [Arguments("""{"jsonrpc":"2.0","id":1,"result":{}}""")]
     [Arguments("""{"jsonrpc":"2.0","id":1,"result":{"capabilities":{}}}""")]
-    [Arguments("""{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"testing":{"multipleConnectionProvider":true}}}}""")]
+    [Arguments(
+        """{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"testing":{"multipleConnectionProvider":true}}}}"""
+    )]
     public async Task Initialize_fails_without_a_usable_testing_capability(string reply)
     {
         using var host = new PlatformHostDouble();
         host.Send(reply);
 
-        await Assert.That(Capture(() => host.Channel.Initialize()) is InvalidOperationException).IsTrue();
+        await Assert
+            .That(Capture(() => host.Channel.Initialize()) is InvalidOperationException)
+            .IsTrue();
     }
 
     /// <summary>要求は順に増える id で送り、待つ id の応答までの通知を順に渡し、古い要求の応答を読み飛ばすこと</summary>
@@ -53,23 +71,35 @@ public sealed class PlatformChannelFacts
     public async Task Await_hands_over_notifications_in_order_and_returns_the_reply_of_the_awaited_request()
     {
         using var host = new PlatformHostDouble();
-        var first = host.Channel.Request("testing/discoverTests", new JsonObject { ["runId"] = "a" });
+        var first = host.Channel.Request(
+            "testing/discoverTests",
+            new JsonObject { ["runId"] = "a" }
+        );
         var second = host.Channel.Request("testing/runTests", new JsonObject { ["runId"] = "b" });
-        host.Send("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"b","changes":[]}}""");
+        host.Send(
+            """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"b","changes":[]}}"""
+        );
         host.Send("""{"jsonrpc":"2.0","id":1,"result":{"from":"first"}}""");
         host.Send("""{"jsonrpc":"2.0","method":"client/log","params":{"message":"x"}}""");
         host.Send("""{"jsonrpc":"2.0","id":2,"result":{"from":"second"}}""");
         var methods = new List<string>();
 
-        var reply = host.Channel.Await(second, notification => methods.Add(notification.GetProperty("method").GetString()!));
+        var reply = host.Channel.Await(
+            second,
+            notification => methods.Add(notification.GetProperty("method").GetString()!)
+        );
 
         await Assert.That(second).IsEqualTo(first + 1);
         await Assert.That(reply.Error).IsNull();
         await Assert.That(reply.Result?.GetProperty("from").GetString()).IsEqualTo("second");
-        await Assert.That(string.Join(',', methods)).IsEqualTo("testing/testUpdates/tests,client/log");
+        await Assert
+            .That(string.Join(',', methods))
+            .IsEqualTo("testing/testUpdates/tests,client/log");
         using var sent = host.Receive();
         await Assert.That(sent.RootElement.GetProperty("id").GetInt32()).IsEqualTo(first);
-        await Assert.That(sent.RootElement.GetProperty("params").GetProperty("runId").GetString()).IsEqualTo("a");
+        await Assert
+            .That(sent.RootElement.GetProperty("params").GetProperty("runId").GetString())
+            .IsEqualTo("a");
     }
 
     /// <summary>error の応答は result を持たない失敗として返し、result のない成功は両方を不在で返すこと</summary>
@@ -104,12 +134,17 @@ public sealed class PlatformChannelFacts
         using var cancel = host.Receive();
         await Assert.That(exit.RootElement.GetProperty("method").GetString()).IsEqualTo("exit");
         await Assert.That(exit.RootElement.TryGetProperty("params", out _)).IsFalse();
-        await Assert.That(cancel.RootElement.GetProperty("params").GetProperty("id").GetInt32()).IsEqualTo(4);
+        await Assert
+            .That(cancel.RootElement.GetProperty("params").GetProperty("id").GetInt32())
+            .IsEqualTo(4);
     }
 
     /// <summary>header の他の行や小文字の Content-Length を受け入れ、header が閉じる前に切れた接続と Content-Length のない header を失敗にすること</summary>
     [Test]
-    [Arguments("Content-Type: application/jsonrpc; charset=utf-8\r\ncontent-length: 24\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1}", false)]
+    [Arguments(
+        "Content-Type: application/jsonrpc; charset=utf-8\r\ncontent-length: 24\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1}",
+        false
+    )]
     [Arguments("Content-Type: application/jsonrpc\r\n\r\n{}", true)]
     [Arguments("Content-Len", true)]
     public async Task Frames_are_read_by_their_content_length_header(string frame, bool fails)
@@ -134,7 +169,9 @@ public sealed class PlatformChannelFacts
         var reply = host.Channel.Await(1, _ => { });
         var missing = Capture(() => host.Channel.Await(2, _ => { }));
 
-        await Assert.That(reply.Result is { } result && PlatformChannel.IsTrue(result, "ok")).IsTrue();
+        await Assert
+            .That(reply.Result is { } result && PlatformChannel.IsTrue(result, "ok"))
+            .IsTrue();
         await Assert.That(missing?.Message).Contains("exit code 3");
     }
 
@@ -165,7 +202,8 @@ public sealed class PlatformChannelFacts
             (action() as IDisposable)?.Dispose();
             return null;
         }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException or JsonException)
+        catch (Exception exception)
+            when (exception is InvalidOperationException or IOException or JsonException)
         {
             return exception;
         }

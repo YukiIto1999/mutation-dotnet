@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record TargetOutcome
 {
     /// <summary>列挙した派生以外の帰結を塞ぐ基底の構築</summary>
-    private TargetOutcome()
-    {
-    }
+    private TargetOutcome() { }
 
     /// <summary>対象 project の名前</summary>
     public abstract string Name { get; }
@@ -25,7 +23,8 @@ public abstract record TargetOutcome
     /// <param name="Target">対象 project の名前</param>
     /// <param name="Failure">中断の理由</param>
     /// <param name="ElapsedMs">対象の検査を始めてから中断までに費やした時間</param>
-    public sealed record Failed(string Target, PipelineFailure Failure, double ElapsedMs) : TargetOutcome
+    public sealed record Failed(string Target, PipelineFailure Failure, double ElapsedMs)
+        : TargetOutcome
     {
         /// <inheritdoc />
         public override string Name => Target;

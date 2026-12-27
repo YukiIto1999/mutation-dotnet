@@ -14,7 +14,12 @@ public sealed class InputGateFacts
     public async Task A_verdict_withdrawn_before_the_replacement_does_not_stand()
     {
         var inputs = new ReplaceableInputs();
-        await using var gate = new InputGate(inputs, InputScope.Deployed, (_, _) => { }, CancellationToken.None);
+        await using var gate = new InputGate(
+            inputs,
+            InputScope.Deployed,
+            (_, _) => { },
+            CancellationToken.None
+        );
         gate.Record(Id, new MutantVerdict.Survived());
         gate.Record(Id, new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
         inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
@@ -29,7 +34,12 @@ public sealed class InputGateFacts
         var inputs = new ReplaceableInputs();
         inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
 
-        await using var gate = new InputGate(inputs, InputScope.Deployed, (_, _) => { }, CancellationToken.None);
+        await using var gate = new InputGate(
+            inputs,
+            InputScope.Deployed,
+            (_, _) => { },
+            CancellationToken.None
+        );
 
         await Assert.That(gate.Cancellation.IsCancellationRequested).IsTrue();
     }
@@ -41,7 +51,12 @@ public sealed class InputGateFacts
         var recorded = new List<MutantVerdict>();
         var inputs = new ReplaceableInputs();
         inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
-        await using var gate = new InputGate(inputs, InputScope.Deployed, (_, verdict) => recorded.Add(verdict), CancellationToken.None);
+        await using var gate = new InputGate(
+            inputs,
+            InputScope.Deployed,
+            (_, verdict) => recorded.Add(verdict),
+            CancellationToken.None
+        );
         inputs.PutBack();
 
         gate.Record(Id, new MutantVerdict.Survived());
@@ -54,6 +69,9 @@ public sealed class InputGateFacts
     private static IReadOnlyList<string> Replaced(InputGate gate)
     {
         var judged = FakePipeline.RebuiltResult("Target", [FakePipeline.MutantOf(Id.Value)]);
-        return ((UnjudgedCause.InputsChanged)((MutantVerdict.Unjudged)gate.Settle(judged, [Id]).Verdicts[Id]).Cause).Paths;
+        return (
+            (UnjudgedCause.InputsChanged)
+                ((MutantVerdict.Unjudged)gate.Settle(judged, [Id]).Verdicts[Id]).Cause
+        ).Paths;
     }
 }

@@ -31,21 +31,30 @@ public sealed partial class WorkerClient
         catch (Exception error) when (IsEvidenceFileFailure(error))
         {
             Kill();
-            return new WorkerExchange(null) { EvidenceFailure = DescribeEvidenceFailure("open", error) };
+            return new WorkerExchange(null)
+            {
+                EvidenceFailure = DescribeEvidenceFailure("open", error),
+            };
         }
 
-        return await ExchangeAndCloseAsync(request, timeout, writer, cancellation).ConfigureAwait(false);
+        return await ExchangeAndCloseAsync(request, timeout, writer, cancellation)
+            .ConfigureAwait(false);
     }
 
     /// <summary>判定の前にこの交換専用の証跡を閉じる。書き込みと終了の両方が失敗したら先の失敗を伝える</summary>
     internal async Task<WorkerExchange> ExchangeAndCloseAsync(
-        WorkerRequest request, TimeSpan timeout, StreamWriter writer, CancellationToken cancellation)
+        WorkerRequest request,
+        TimeSpan timeout,
+        StreamWriter writer,
+        CancellationToken cancellation
+    )
     {
         WorkerExchange exchange;
         string? closeFailure = null;
         try
         {
-            exchange = await ExchangeAsync(request, timeout, writer, cancellation).ConfigureAwait(false);
+            exchange = await ExchangeAsync(request, timeout, writer, cancellation)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -76,7 +85,13 @@ public sealed partial class WorkerClient
     /// <param name="line">worker から読んだ応答行</param>
     /// <param name="stop">応答が無い場合の既知の停止理由</param>
     /// <returns>記録できなかった理由または成功なら不在</returns>
-    private Task<string?> WriteOutcomeAsync(StreamWriter writer, int seq, bool accepted, string? line, string? stop)
+    private Task<string?> WriteOutcomeAsync(
+        StreamWriter writer,
+        int seq,
+        bool accepted,
+        string? line,
+        string? stop
+    )
     {
         var reason = stop ?? (line is null ? "end-of-stream" : "invalid-response");
         var record = accepted
@@ -112,7 +127,12 @@ public sealed partial class WorkerClient
     /// <param name="error">証跡 file 操作の例外</param>
     /// <returns>保存先の指定か file 操作に起因する失敗なら真</returns>
     private static bool IsEvidenceFileFailure(Exception error) =>
-        error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException;
+        error
+            is IOException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or NotSupportedException
+                or System.Security.SecurityException;
 
     /// <summary>保存できなかった証跡の診断</summary>
     /// <param name="operation">失敗した file 操作</param>

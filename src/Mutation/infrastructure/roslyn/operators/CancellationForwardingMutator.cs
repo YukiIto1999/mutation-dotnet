@@ -15,20 +15,45 @@ public sealed class CancellationForwardingMutator : IMutationOperator
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model)
     {
-        if (node is not ArgumentSyntax { Expression: IdentifierNameSyntax name, Parent.Parent: InvocationExpressionSyntax } argument ||
-            model.GetOperation(argument) is not IArgumentOperation
-            {
-                ArgumentKind: ArgumentKind.Explicit, Parent: IInvocationOperation,
-                Parameter: { RefKind: RefKind.None } destination,
-                Value: IParameterReferenceOperation { Parameter: { RefKind: RefKind.None } source },
-            } || source.Type.Name != nameof(CancellationToken) ||
-            !SymbolEqualityComparer.Default.Equals(source.Type, destination.Type) ||
-            !source.Type.Locations.All(location => location.IsInMetadata) ||
-            !SymbolEqualityComparer.Default.Equals(source.Type, model.Compilation.GetTypeByMetadataName(TokenType)))
+        if (
+            node
+                is not ArgumentSyntax
+                {
+                    Expression: IdentifierNameSyntax name,
+                    Parent.Parent: InvocationExpressionSyntax
+                } argument
+            || model.GetOperation(argument)
+                is not IArgumentOperation
+                {
+                    ArgumentKind: ArgumentKind.Explicit,
+                    Parent: IInvocationOperation,
+                    Parameter: { RefKind: RefKind.None } destination,
+                    Value: IParameterReferenceOperation
+                    {
+                        Parameter: { RefKind: RefKind.None } source
+                    },
+                }
+            || source.Type.Name != nameof(CancellationToken)
+            || !SymbolEqualityComparer.Default.Equals(source.Type, destination.Type)
+            || !source.Type.Locations.All(location => location.IsInMetadata)
+            || !SymbolEqualityComparer.Default.Equals(
+                source.Type,
+                model.Compilation.GetTypeByMetadataName(TokenType)
+            )
+        )
         {
             return [];
         }
 
-        return [new MutationCandidate.ExpressionSwap(name, _ => None, nameof(CancellationForwardingMutator), Lost, MutationContexts.IsStaticContext(name))];
+        return
+        [
+            new MutationCandidate.ExpressionSwap(
+                name,
+                _ => None,
+                nameof(CancellationForwardingMutator),
+                Lost,
+                MutationContexts.IsStaticContext(name)
+            ),
+        ];
     }
 }

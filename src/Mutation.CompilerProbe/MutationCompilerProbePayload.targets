@@ -10,48 +10,67 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="$(MSBuildThisFileDirectory)Mutation.CompilerProbe.csproj"
-                      ReferenceOutputAssembly="false"
-                      Private="false"
-                      Targets="Build;GetMutationCompilerProbePayload"
-                      OutputItemType="MutationCompilerProbePayload" />
+    <ProjectReference
+      Include="$(MSBuildThisFileDirectory)Mutation.CompilerProbe.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      Targets="Build;GetMutationCompilerProbePayload"
+      OutputItemType="MutationCompilerProbePayload"
+    />
   </ItemGroup>
 
   <!-- 検査器の起動に要る file の組。欠けた配置は起動できないので build を止める -->
-  <Target Name="ResolveMutationCompilerProbePayload"
-          DependsOnTargets="ResolveProjectReferences"
-          Returns="@(MutationCompilerProbePayload)">
+  <Target
+    Name="ResolveMutationCompilerProbePayload"
+    DependsOnTargets="ResolveProjectReferences"
+    Returns="@(MutationCompilerProbePayload)"
+  >
     <ItemGroup>
-      <MutationCompilerProbePayload Remove="@(MutationCompilerProbePayload)"
-                                    Condition="'%(MutationCompilerProbePayload.MutationCompilerProbeFile)' != 'true'" />
+      <MutationCompilerProbePayload
+        Remove="@(MutationCompilerProbePayload)"
+        Condition="'%(MutationCompilerProbePayload.MutationCompilerProbeFile)' != 'true'"
+      />
       <_MutationCompilerProbeRequired Include="Mutation.CompilerProbe.dll;Mutation.CompilerProbe.deps.json;Mutation.CompilerProbe.runtimeconfig.json" />
       <_MutationCompilerProbeProvided Include="@(MutationCompilerProbePayload->'%(RelativePath)')" />
-      <_MutationCompilerProbeMissing Include="@(_MutationCompilerProbeRequired)" Exclude="@(_MutationCompilerProbeProvided)" />
+      <_MutationCompilerProbeMissing
+        Include="@(_MutationCompilerProbeRequired)"
+        Exclude="@(_MutationCompilerProbeProvided)"
+      />
     </ItemGroup>
-    <Error Condition="'@(_MutationCompilerProbeMissing)' != ''"
-           Text="compiler の検査器の配置に必要な file が無い: @(_MutationCompilerProbeMissing)" />
-    <Error Condition="!Exists('%(MutationCompilerProbePayload.FullPath)')"
-           Text="compiler の検査器の file が build されていない: %(MutationCompilerProbePayload.FullPath)" />
+    <Error
+      Condition="'@(_MutationCompilerProbeMissing)' != ''"
+      Text="compiler の検査器の配置に必要な file が無い: @(_MutationCompilerProbeMissing)"
+    />
+    <Error
+      Condition="!Exists('%(MutationCompilerProbePayload.FullPath)')"
+      Text="compiler の検査器の file が build されていない: %(MutationCompilerProbePayload.FullPath)"
+    />
   </Target>
 
   <!-- build の出力への配置 -->
-  <Target Name="CopyMutationCompilerProbeToOutputDirectory"
-          AfterTargets="CopyFilesToOutputDirectory"
-          DependsOnTargets="ResolveMutationCompilerProbePayload">
-    <Copy SourceFiles="@(MutationCompilerProbePayload)"
-          DestinationFiles="@(MutationCompilerProbePayload->'$(OutDir)$(MutationCompilerProbeDirectoryName)/%(RelativePath)')"
-          SkipUnchangedFiles="$(SkipCopyUnchangedFiles)"
-          OverwriteReadOnlyFiles="$(OverwriteReadOnlyFiles)"
-          Retries="$(CopyRetryCount)"
-          RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)">
+  <Target
+    Name="CopyMutationCompilerProbeToOutputDirectory"
+    AfterTargets="CopyFilesToOutputDirectory"
+    DependsOnTargets="ResolveMutationCompilerProbePayload"
+  >
+    <Copy
+      SourceFiles="@(MutationCompilerProbePayload)"
+      DestinationFiles="@(MutationCompilerProbePayload->'$(OutDir)$(MutationCompilerProbeDirectoryName)/%(RelativePath)')"
+      SkipUnchangedFiles="$(SkipCopyUnchangedFiles)"
+      OverwriteReadOnlyFiles="$(OverwriteReadOnlyFiles)"
+      Retries="$(CopyRetryCount)"
+      RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
+    >
       <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
     </Copy>
   </Target>
 
   <!-- publish の出力への配置。tool package にも同じ compiler/ が入る -->
-  <Target Name="AddMutationCompilerProbeToPublish"
-          AfterTargets="ComputeResolvedFilesToPublishList"
-          DependsOnTargets="ResolveMutationCompilerProbePayload">
+  <Target
+    Name="AddMutationCompilerProbeToPublish"
+    AfterTargets="ComputeResolvedFilesToPublishList"
+    DependsOnTargets="ResolveMutationCompilerProbePayload"
+  >
     <ItemGroup>
       <ResolvedFileToPublish Include="@(MutationCompilerProbePayload)">
         <RelativePath>$(MutationCompilerProbeDirectoryName)/%(MutationCompilerProbePayload.RelativePath)</RelativePath>

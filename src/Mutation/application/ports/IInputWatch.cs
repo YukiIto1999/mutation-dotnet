@@ -27,9 +27,7 @@ public sealed class UnwatchedInputs : IInputWatch
     public static UnwatchedInputs Instance { get; } = new();
 
     /// <summary>外からの構築を塞ぐ構築</summary>
-    private UnwatchedInputs()
-    {
-    }
+    private UnwatchedInputs() { }
 
     /// <inheritdoc />
     public IReadOnlyList<string> Changed(InputScope scope) => [];

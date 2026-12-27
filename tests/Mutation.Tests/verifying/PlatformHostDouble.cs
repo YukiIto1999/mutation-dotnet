@@ -46,7 +46,9 @@ internal sealed class PlatformHostDouble : IDisposable
     public void Send(string json)
     {
         var payload = Encoding.UTF8.GetBytes(json);
-        WriteRaw($"Content-Length: {payload.Length.ToString(CultureInfo.InvariantCulture)}\r\n\r\n");
+        WriteRaw(
+            $"Content-Length: {payload.Length.ToString(CultureInfo.InvariantCulture)}\r\n\r\n"
+        );
         stream.Write(payload);
     }
 
@@ -67,7 +69,10 @@ internal sealed class PlatformHostDouble : IDisposable
             header.Append((char)stream.ReadByte());
         }
 
-        var length = int.Parse(header.ToString().Split(':')[1].Trim(), CultureInfo.InvariantCulture);
+        var length = int.Parse(
+            header.ToString().Split(':')[1].Trim(),
+            CultureInfo.InvariantCulture
+        );
         var body = new byte[length];
         stream.ReadExactly(body);
         return JsonDocument.Parse(body);

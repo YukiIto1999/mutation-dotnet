@@ -43,7 +43,10 @@ internal sealed partial class TargetRun(
                     0,
                     new Dictionary<MutantId, DetectionRow>(),
                     target.Selection
-                ) { Unbuilt = unbuilt }
+                )
+                {
+                    Unbuilt = unbuilt,
+                }
             );
         }
 
@@ -52,14 +55,23 @@ internal sealed partial class TargetRun(
             // 報告は source を読み直して書くので、保存と照らした内容が今も同じことを確かめる
             return Replaced(target, InputScope.Everything) is { } replaced
                 ? Result.Failed<PipelineFailure>(replaced)
-                : Result.Succeeded(reused with { Selection = target.Selection, Subject = target.Subject });
+                : Result.Succeeded(
+                    reused with
+                    {
+                        Selection = target.Selection,
+                        Subject = target.Subject,
+                    }
+                );
         }
 
         try
         {
             return await MutateAndTestAsync(session, layout, target).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && Replaced(target, InputScope.Everything) is not null)
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException
+                && Replaced(target, InputScope.Everything) is not null
+            )
         {
             // 走行の間に消えた入力の失敗で走行の全体を落とさず、この対象の失敗として残りの対象へ進む
             return Result.Failed<PipelineFailure>(Replaced(target, InputScope.Everything)!);
@@ -70,11 +82,20 @@ internal sealed partial class TargetRun(
     /// <remarks>判定が始まる前の段は、部分的に残せる結果を持たないので、対象の失敗にする</remarks>
     /// <param name="target">準備済みの対象</param>
     /// <param name="scope">確かめる入力の範囲</param>
-    private static PipelineFailure.InputsChanged? Replaced(PreparedTarget target, InputScope scope) =>
-        target.Inputs.Changed(scope) is { Count: > 0 } paths ? new PipelineFailure.InputsChanged(paths) : null;
+    private static PipelineFailure.InputsChanged? Replaced(
+        PreparedTarget target,
+        InputScope scope
+    ) =>
+        target.Inputs.Changed(scope) is { Count: > 0 } paths
+            ? new PipelineFailure.InputsChanged(paths)
+            : null;
 
     /// <summary>保存と生成入力が完全一致したときの、前回結果の再利用。一致しなければ不在</summary>
-    private TargetResult? TryRebuild(PipelineSession session, TargetLayout layout, PreparedTarget target)
+    private TargetResult? TryRebuild(
+        PipelineSession session,
+        TargetLayout layout,
+        PreparedTarget target
+    )
     {
         var rebuilt = snapshots.TryRebuild(layout.SnapshotPath, target.Identity, layout.TargetName);
         if (rebuilt is not null)
@@ -97,8 +118,13 @@ internal sealed partial class TargetRun(
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
         }
 
-        var compiled = await target.GenerateAsync(layout.MutatedDirectory, session.Cancellation).ConfigureAwait(false);
-        if (!session.Cancellation.IsCancellationRequested && Replaced(target, InputScope.Everything) is { } regenerated)
+        var compiled = await target
+            .GenerateAsync(layout.MutatedDirectory, session.Cancellation)
+            .ConfigureAwait(false);
+        if (
+            !session.Cancellation.IsCancellationRequested
+            && Replaced(target, InputScope.Everything) is { } regenerated
+        )
         {
             return Result.Failed<PipelineFailure>(regenerated);
         }
@@ -120,12 +146,31 @@ internal sealed partial class TargetRun(
         // 判定する変異が一件もない対象では、基準実行の観測を使う判定がないので test を流さない
         if (artifact.Mutants.Count == 0 && artifact.SourceOnly.Count == 0)
         {
-            return Result.Succeeded(await JudgeAsync(new Judging(session, layout, target, artifact, BaselineProfile.None, Launch: null)).ConfigureAwait(false));
+            return Result.Succeeded(
+                await JudgeAsync(
+                        new Judging(
+                            session,
+                            layout,
+                            target,
+                            artifact,
+                            BaselineProfile.None,
+                            Launch: null
+                        )
+                    )
+                    .ConfigureAwait(false)
+            );
         }
 
         var launch = new WorkerLaunchPlan(
             session.Layout.EvidencePath is { } path
-                ? session.Host with { EvidenceDirectory = Path.Combine(session.Layout.ReportsDirectory, path, layout.TargetName) }
+                ? session.Host with
+                {
+                    EvidenceDirectory = Path.Combine(
+                        session.Layout.ReportsDirectory,
+                        path,
+                        layout.TargetName
+                    ),
+                }
                 : session.Host,
             target.TestAssemblyPath,
             layout.MutatedDirectory,
@@ -138,8 +183,11 @@ internal sealed partial class TargetRun(
             Strict = session.Request.Execution.Mode == VerificationMode.Strict,
             ExcludedTraits = session.Request.Execution.ExcludedTestTraits,
         };
-        var deployed = await DeployedOriginalAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
-        return deployed.HasValue ? deployed.Value : await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
+        var deployed = await DeployedOriginalAsync(session, layout, target, artifact, launch)
+            .ConfigureAwait(false);
+        return deployed.HasValue
+            ? deployed.Value
+            : await TestAsync(session, layout, target, artifact, launch).ConfigureAwait(false);
     }
 
     /// <summary>baseline 観測から判定確定までの遂行</summary>
@@ -162,19 +210,47 @@ internal sealed partial class TargetRun(
                 session.Cancellation
             )
             .ConfigureAwait(false);
-        if (!session.Cancellation.IsCancellationRequested && Replaced(target, InputScope.Deployed) is { } redeployed)
+        if (
+            !session.Cancellation.IsCancellationRequested
+            && Replaced(target, InputScope.Deployed) is { } redeployed
+        )
         {
             return Result.Failed<PipelineFailure>(redeployed);
         }
 
         if (observed.IsFailed(out var baselineFailure, out var baseline))
         {
-            return session.Cancellation.IsCancellationRequested ? Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted()) : baselineFailure;
+            return session.Cancellation.IsCancellationRequested
+                ? Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted())
+                : baselineFailure;
         }
 
         var baselineMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        session.Progress(new RunProgress.BaselineCompleted(baselineMs, baseline.Tests.Count, baseline.WalkAbsence) { ExcludedByTrait = baseline.ExcludedTests });
-        return Result.Succeeded(await JudgeAsync(
-            new Judging(session, layout, target, artifact, baseline, artifact.Assembly is null ? null : launch) { BaselineMs = baselineMs }).ConfigureAwait(false));
+        session.Progress(
+            new RunProgress.BaselineCompleted(
+                baselineMs,
+                baseline.Tests.Count,
+                baseline.WalkAbsence
+            )
+            {
+                ExcludedByTrait = baseline.ExcludedTests,
+            }
+        );
+        return Result.Succeeded(
+            await JudgeAsync(
+                    new Judging(
+                        session,
+                        layout,
+                        target,
+                        artifact,
+                        baseline,
+                        artifact.Assembly is null ? null : launch
+                    )
+                    {
+                        BaselineMs = baselineMs,
+                    }
+                )
+                .ConfigureAwait(false)
+        );
     }
 }

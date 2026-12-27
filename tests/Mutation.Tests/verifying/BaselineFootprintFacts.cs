@@ -15,25 +15,42 @@ public sealed class BaselineFootprintFacts
     [Test]
     [Arguments(300, 500)]
     [Arguments(500, 300)]
-    public async Task The_baseline_keeps_the_largest_footprint_of_a_single_worker(long first, long second)
+    public async Task The_baseline_keeps_the_largest_footprint_of_a_single_worker(
+        long first,
+        long second
+    )
     {
         var tests = Enumerable.Range(0, TestCount).Select(test => $"test-{test:D2}").ToArray();
         using var run = ScriptedWorkerRun.WithScriptedMemory(
             null,
-            call => call.TestIds switch
-            {
-                [var test, ..] => test == tests[0] ? first : second,
-                [] => 1,
-            },
+            call =>
+                call.TestIds switch
+                {
+                    [var test, ..] => test == tests[0] ? first : second,
+                    [] => 1,
+                },
             [],
             [
                 ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(tests)),
-                .. tests.Select(test => ScriptedWorkerRun.BaselineAnswer(new WorkerTestResult(test, test, 1, WorkerContract.StatusPassed, [], 0, []))),
-            ]);
+                .. tests.Select(test =>
+                    ScriptedWorkerRun.BaselineAnswer(
+                        new WorkerTestResult(test, test, 1, WorkerContract.StatusPassed, [], 0, [])
+                    )
+                ),
+            ]
+        );
 
         var execution = await run.BaselineAsync(concurrency: 2);
 
-        await Assert.That(execution.Calls.Where(call => call.Request == WorkerCall.BaselineRequest).Select(call => call.Pid).Distinct().Count()).IsEqualTo(2);
+        await Assert
+            .That(
+                execution
+                    .Calls.Where(call => call.Request == WorkerCall.BaselineRequest)
+                    .Select(call => call.Pid)
+                    .Distinct()
+                    .Count()
+            )
+            .IsEqualTo(2);
         await Assert.That(execution.Outcome.IsFailed(out _, out var profile)).IsFalse();
         await Assert.That(profile?.HostPeakBytes).IsEqualTo(500L);
     }

@@ -39,7 +39,8 @@ internal static class XunitVstestTestIds
     /// <remarks>net462 の build が NETFRAMEWORK、netcoreapp3.1 の build が NETCOREAPP の URI を使う。どちらの URI も Uri.ToString() で表記が変わらない</remarks>
     private static readonly Dictionary<string, string> ExecutorUris = new(StringComparer.Ordinal)
     {
-        ["xunit.runner.visualstudio.dotnetcore.testadapter.dll"] = "executor://xunit/VsTestRunner2/netcoreapp",
+        ["xunit.runner.visualstudio.dotnetcore.testadapter.dll"] =
+            "executor://xunit/VsTestRunner2/netcoreapp",
         ["xunit.runner.visualstudio.testadapter.dll"] = "executor://xunit/VsTestRunner2/net",
     };
 
@@ -47,7 +48,10 @@ internal static class XunitVstestTestIds
     /// <param name="testAssembly">テスト assembly の path</param>
     /// <param name="uids">worker が観測した xunit v2 の UID</param>
     /// <returns>TRX の識別子に対応する入力 UID の位置か対応を証明できない失敗。導出を確認していない出力では不在</returns>
-    public static Result<Dictionary<string, int>, ReferenceFailure>? Map(string testAssembly, IReadOnlyList<string> uids)
+    public static Result<Dictionary<string, int>, ReferenceFailure>? Map(
+        string testAssembly,
+        IReadOnlyList<string> uids
+    )
     {
         if (ExecutorUri(Path.GetDirectoryName(testAssembly)!) is not { } executor)
         {
@@ -59,7 +63,12 @@ internal static class XunitVstestTestIds
         {
             if (!ids.TryAdd(TestId(executor, uids[position]), position))
             {
-                return Result.Failed(new ReferenceFailure("uid-evidence", "TRX の testId が相互に異なるテスト UID だけを厳密に照合できる"));
+                return Result.Failed(
+                    new ReferenceFailure(
+                        "uid-evidence",
+                        "TRX の testId が相互に異なるテスト UID だけを厳密に照合できる"
+                    )
+                );
             }
         }
 
@@ -76,12 +85,17 @@ internal static class XunitVstestTestIds
             return null;
         }
 
-        var adapters = Directory.GetFiles(directory, AdapterPattern, new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive });
-        return adapters.Length == 1
+        var adapters = Directory.GetFiles(
+            directory,
+            AdapterPattern,
+            new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }
+        );
+        return
+            adapters.Length == 1
             && ExecutorUris.TryGetValue(Path.GetFileName(adapters[0]), out var executor)
             && FileVersionInfo.GetVersionInfo(adapters[0]).ProductVersion == KnownVersion
-                ? executor
-                : null;
+            ? executor
+            : null;
     }
 
     /// <summary>確認済みの adapter が UID のテストに付け、TRX logger が testId に記録する識別子</summary>
@@ -104,7 +118,8 @@ internal static class XunitVstestTestIds
     )]
     internal static string TestId(string executorUri, string uid)
     {
-        var length = Encoding.Unicode.GetByteCount(executorUri) + Encoding.Unicode.GetByteCount(uid);
+        var length =
+            Encoding.Unicode.GetByteCount(executorUri) + Encoding.Unicode.GetByteCount(uid);
         Span<byte> data = length <= StackBytes ? stackalloc byte[StackBytes] : new byte[length];
         var written = Encoding.Unicode.GetBytes(executorUri.AsSpan(), data);
         written += Encoding.Unicode.GetBytes(uid.AsSpan(), data[written..]);

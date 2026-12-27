@@ -11,5 +11,9 @@ public interface IBinlogBuilds
     /// <param name="workDirectory">今回の binlog の置き場</param>
     /// <param name="cancellation">build を中断する要求</param>
     /// <returns>成功なら、全 project の csc の起動を記録した binlog の path、失敗なら build 出力付きの失敗</returns>
-    Task<Result<string, PipelineFailure>> BuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation);
+    Task<Result<string, PipelineFailure>> BuildAsync(
+        IReadOnlyList<TargetProjects> projects,
+        string workDirectory,
+        CancellationToken cancellation
+    );
 }

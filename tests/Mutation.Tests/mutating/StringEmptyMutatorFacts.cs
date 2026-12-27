@@ -52,15 +52,30 @@ public sealed class StringEmptyMutatorFacts
         );
         var (id, candidate) = candidates
             .Select((candidate, id) => (id, candidate))
-            .Single(pair => pair.candidate.OperatorName == nameof(StringEmptyMutator) && pair.candidate.ReplacementText == replacement);
+            .Single(pair =>
+                pair.candidate.OperatorName == nameof(StringEmptyMutator)
+                && pair.candidate.ReplacementText == replacement
+            );
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var edited = Source[..patch.Start] + patch.Text + Source[patch.End..];
-        await Assert.That(Snippet.Inspect(model.Compilation, item => Run(item, witness, input))).IsEqualTo(baseline);
-        await Assert.That(Snippet.Inspect(Snippet.Parse(edited).Model.Compilation, item => Run(item, witness, input))).IsEqualTo(mutated);
+        await Assert
+            .That(Snippet.Inspect(model.Compilation, item => Run(item, witness, input)))
+            .IsEqualTo(baseline);
+        await Assert
+            .That(
+                Snippet.Inspect(
+                    Snippet.Parse(edited).Model.Compilation,
+                    item => Run(item, witness, input)
+                )
+            )
+            .IsEqualTo(mutated);
 
         var (assembly, _) = Snippet.EmitWithSchemata(Source);
         await Assert.That(Run(assembly, witness, input)).IsEqualTo(baseline);
-        assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
+        assembly
+            .GetType("MutationInjected.MutantSwitch")!
+            .GetMethod("Activate")!
+            .Invoke(null, [id, long.MaxValue]);
         await Assert.That(Run(assembly, witness, input)).IsEqualTo(mutated);
     }
 
@@ -111,9 +126,13 @@ public sealed class StringEmptyMutatorFacts
         var replaced = candidates
             .Concat(sourceOnly)
             .Where(c => c.OperatorName == nameof(StringEmptyMutator))
-            .Select(c => $"{c.Target.Ancestors().OfType<MethodDeclarationSyntax>().First().Identifier.ValueText}:{c.ReplacementText}")
+            .Select(c =>
+                $"{c.Target.Ancestors().OfType<MethodDeclarationSyntax>().First().Identifier.ValueText}:{c.ReplacementText}"
+            )
             .ToArray();
-        await Assert.That(replaced).IsEquivalentTo(["F:\"MUTATED\"", "G:(s != null)", "G:(s != \"\")", "K:\"MUTATED\""]);
+        await Assert
+            .That(replaced)
+            .IsEquivalentTo(["F:\"MUTATED\"", "G:(s != null)", "G:(s != \"\")", "K:\"MUTATED\""]);
     }
 
     /// <summary>対象メソッドを実行した結果の観測</summary>

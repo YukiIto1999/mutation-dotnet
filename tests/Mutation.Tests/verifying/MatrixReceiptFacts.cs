@@ -19,11 +19,31 @@ public sealed class MatrixReceiptFacts
         await Assert.That(row.NotRun.Count).IsEqualTo(0);
         await Assert.That(row.IsComplete).IsFalse();
         await Assert.That(row.InterruptedRuns.Single().Failed.Single()).IsEqualTo(new TestIndex(1));
-        var final = new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "one", 2, 0, true, ["one"], ["one", "two"])
-            { MatrixRunId = id };
+        var final = new WorkerResponse.RunCompleted(
+            WorkerContract.OutcomeKilled,
+            "one",
+            2,
+            0,
+            true,
+            ["one"],
+            ["one", "two"]
+        )
+        {
+            MatrixRunId = id,
+        };
         await Assert.That(receipts.Agrees(final)).IsFalse();
         await Assert.That(receipts.Agrees(final with { FailedTestIds = ["two"] })).IsTrue();
-        await Assert.That(receipts.Agrees(final with { FailedTestIds = ["two"], MatrixRunId = Guid.NewGuid() })).IsFalse();
+        await Assert
+            .That(
+                receipts.Agrees(
+                    final with
+                    {
+                        FailedTestIds = ["two"],
+                        MatrixRunId = Guid.NewGuid(),
+                    }
+                )
+            )
+            .IsFalse();
     }
 
     /// <summary>変異に触れる前と触れた後の成功だけの通知は受け取り、触れた後に触れていないと伝える通知は矛盾とすること</summary>
@@ -54,14 +74,16 @@ public sealed class MatrixReceiptFacts
         receipts.Receive(new WorkerResponse.MatrixBatch(id, ["one"], [], false));
         await Assert.That(receipts.Defect).IsNull();
         var batch = new WorkerResponse.MatrixBatch(id, [], ["two"], true);
-        receipts.Receive(kind switch
-        {
-            "run" => batch with { RunId = Guid.NewGuid() },
-            "duplicate" => batch with { FailedIds = ["one"] },
-            "unexpected" => batch with { FailedIds = ["other"] },
-            "roster-fault" => batch with { Fault = "mismatched roster" },
-            _ => batch with { Reached = false },
-        });
+        receipts.Receive(
+            kind switch
+            {
+                "run" => batch with { RunId = Guid.NewGuid() },
+                "duplicate" => batch with { FailedIds = ["one"] },
+                "unexpected" => batch with { FailedIds = ["other"] },
+                "roster-fault" => batch with { Fault = "mismatched roster" },
+                _ => batch with { Reached = false },
+            }
+        );
         receipts.Receive(batch);
         await Assert.That(receipts.Defect).IsNotNull();
     }

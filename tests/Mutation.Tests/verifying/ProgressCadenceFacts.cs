@@ -31,7 +31,9 @@ public sealed class ProgressCadenceFacts
         Reach(53);
         Reach(102);
 
-        await Assert.That(told).IsEquivalentTo([50, 52, 102], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(told)
+            .IsEquivalentTo([50, 52, 102], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     /// <summary>時間が経っても、進みが無いか前に伝えた値より減っていれば伝えないこと</summary>

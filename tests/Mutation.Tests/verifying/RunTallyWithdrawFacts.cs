@@ -14,7 +14,11 @@ public sealed class RunTallyWithdrawFacts
     {
         List<(MutantId, MutantVerdict)> settled = [];
         List<int> reported = [];
-        var tally = new RunTally(2, Into(reported), (mutant, verdict) => settled.Add((mutant, verdict)));
+        var tally = new RunTally(
+            2,
+            Into(reported),
+            (mutant, verdict) => settled.Add((mutant, verdict))
+        );
         tally.Record(Plan(1), new MutantVerdict.Survived(), 1, 10, isolated: false, null);
 
         tally.Withdraw(Plan(1), elapsedMs: 10, executedTests: 1);
@@ -27,14 +31,20 @@ public sealed class RunTallyWithdrawFacts
 
         tally.Record(Plan(1), new MutantVerdict.Killed("W.A"), 3, 30, isolated: true, null);
         await Assert.That(reported).IsEquivalentTo([1, 2], CollectionOrdering.Matching);
-        await Assert.That(settled).IsEquivalentTo(
-            [
-                (new MutantId(1), new MutantVerdict.Survived()),
-                (new MutantId(1), new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())),
-                (new MutantId(2), new MutantVerdict.Survived()),
-                (new MutantId(1), (MutantVerdict)new MutantVerdict.Killed("W.A")),
-            ], CollectionOrdering.Matching);
-        await Assert.That(tally.Result().Timings.Single(timing => timing.MutantId == new MutantId(1))).IsEqualTo(new MutantTiming(new MutantId(1), 40, 4, true));
+        await Assert
+            .That(settled)
+            .IsEquivalentTo(
+                [
+                    (new MutantId(1), new MutantVerdict.Survived()),
+                    (new MutantId(1), new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())),
+                    (new MutantId(2), new MutantVerdict.Survived()),
+                    (new MutantId(1), (MutantVerdict)new MutantVerdict.Killed("W.A")),
+                ],
+                CollectionOrdering.Matching
+            );
+        await Assert
+            .That(tally.Result().Timings.Single(timing => timing.MutantId == new MutantId(1)))
+            .IsEqualTo(new MutantTiming(new MutantId(1), 40, 4, true));
     }
 
     /// <summary>確定していない変異の引き継ぎでは、取り下げを伝えず、件数も変えないこと</summary>
@@ -53,8 +63,10 @@ public sealed class RunTallyWithdrawFacts
     }
 
     /// <summary>伝えられた確定の件数を書き足す通知先</summary>
-    private static Action<RunProgress> Into(List<int> reported) => progress => reported.Add(((RunProgress.VerdictProgress)progress).Done);
+    private static Action<RunProgress> Into(List<int> reported) =>
+        progress => reported.Add(((RunProgress.VerdictProgress)progress).Done);
 
     /// <summary>一件のテストの隔離の計画</summary>
-    private static MutantPlan Plan(int mutantId) => new(new MutantId(mutantId), new MutantExecution.Isolated([new(0)], 1_000));
+    private static MutantPlan Plan(int mutantId) =>
+        new(new MutantId(mutantId), new MutantExecution.Isolated([new(0)], 1_000));
 }

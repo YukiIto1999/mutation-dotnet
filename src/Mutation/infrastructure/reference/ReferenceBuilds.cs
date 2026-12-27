@@ -20,7 +20,11 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
     )
     {
         var binlog = Path.Combine(evidenceDirectory, "build.binlog");
-        if (await CompileAsync(projects, evidenceDirectory, binlog, control, timeout, cancellation).ConfigureAwait(false) is { } failed)
+        if (
+            await CompileAsync(projects, evidenceDirectory, binlog, control, timeout, cancellation)
+                .ConfigureAwait(false) is
+            { } failed
+        )
         {
             return Result.Failed(failed);
         }
@@ -29,20 +33,39 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         {
             return Result.Failed(new ReferenceFailure("locate", unreadable.Failure.ToString()));
         }
-        if (TargetSelection.Select(build.Compilations, build.Frameworks, projects).IsFailed(out var failure, out var pair))
+        if (
+            TargetSelection
+                .Select(build.Compilations, build.Frameworks, projects)
+                .IsFailed(out var failure, out var pair)
+        )
         {
             return Result.Failed(new ReferenceFailure("locate", failure.Failure.ToString()));
         }
         if (pair.Test.TestRunner is not { } runner)
         {
-            return Result.Failed(new ReferenceFailure("locate", $"{projects.TestProjectPath} は MSBuild の評価でテスト project ではない"));
+            return Result.Failed(
+                new ReferenceFailure(
+                    "locate",
+                    $"{projects.TestProjectPath} は MSBuild の評価でテスト project ではない"
+                )
+            );
         }
         if (!File.Exists(pair.TestAssembly))
         {
-            return Result.Failed(new ReferenceFailure("locate", $"テスト assembly '{pair.TestAssembly}' が build の後に無い"));
+            return Result.Failed(
+                new ReferenceFailure(
+                    "locate",
+                    $"テスト assembly '{pair.TestAssembly}' が build の後に無い"
+                )
+            );
         }
 
-        var launch = new NativeTestLaunch(runner, projects.TestProjectPath, pair.TestAssembly, projects.Configuration)
+        var launch = new NativeTestLaunch(
+            runner,
+            projects.TestProjectPath,
+            pair.TestAssembly,
+            projects.Configuration
+        )
         {
             TargetFramework = projects.TargetFramework is null ? null : pair.Test.TargetFramework,
         };
@@ -57,7 +80,14 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         TimeSpan timeout,
         CancellationToken cancellation
     ) =>
-        CompileAsync(projects, evidenceDirectory, Path.Combine(evidenceDirectory, "build.binlog"), control, timeout, cancellation);
+        CompileAsync(
+            projects,
+            evidenceDirectory,
+            Path.Combine(evidenceDirectory, "build.binlog"),
+            control,
+            timeout,
+            cancellation
+        );
 
     /// <summary>テスト project の build と、失敗の段階の分類</summary>
     private static async Task<ReferenceFailure?> CompileAsync(
@@ -76,11 +106,19 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             ? projects.TestProjectPath
             : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);
         var exit = await ChildProcesses
-            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, new RunLimits(timeout), cancellation)
+            .RunDotnetAsync(
+                BuildArguments(entry, projects.Configuration, binlog),
+                directory,
+                new RunLimits(timeout),
+                cancellation
+            )
             .ConfigureAwait(false);
         var rejected = exit is { ExitCode: 1, Overrun: null, Cancelled: false };
-        var unattributed = rejected ? ReferenceCompilerErrors.Unattributable(binlog, control) : null;
-        var stage = rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
+        var unattributed = rejected
+            ? ReferenceCompilerErrors.Unattributable(binlog, control)
+            : null;
+        var stage =
+            rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
         return Failure(exit, stage, unattributed);
     }
 
@@ -110,11 +148,16 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         exit switch
         {
             { Cancelled: true } => new ReferenceFailure("cancelled", "取り消しを受けて止めた"),
-            { Overrun: not null } => new ReferenceFailure($"{stage}-timeout", $"期限を超えて止めた: {exit.OutputTail}"),
+            { Overrun: not null } => new ReferenceFailure(
+                $"{stage}-timeout",
+                $"期限を超えて止めた: {exit.OutputTail}"
+            ),
             { StartFailure: { } reason } => new ReferenceFailure($"{stage}-start", reason),
             { ExitCode: 0 } => null,
-            _ when unattributed is not null =>
-                new ReferenceFailure(stage, $"{unattributed}。終了コード {exit.ExitCode}: {exit.OutputTail}"),
+            _ when unattributed is not null => new ReferenceFailure(
+                stage,
+                $"{unattributed}。終了コード {exit.ExitCode}: {exit.OutputTail}"
+            ),
             _ => new ReferenceFailure(stage, $"終了コード {exit.ExitCode}: {exit.OutputTail}"),
         };
 }

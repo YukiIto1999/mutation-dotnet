@@ -16,17 +16,31 @@ internal static class CompoundBlockRemoval
     /// <param name="model">元の構文木の意味解析</param>
     /// <param name="operatorName">候補に載せる演算子の名前</param>
     /// <returns>除去が成立すれば一件、未到達、iterator の yield、ディレクティブ、戻り値や確定代入の喪失を含めば空</returns>
-    internal static IEnumerable<MutationCandidate> Candidates(BlockSyntax block, SemanticModel model, string operatorName)
+    internal static IEnumerable<MutationCandidate> Candidates(
+        BlockSyntax block,
+        SemanticModel model,
+        string operatorName
+    )
     {
-        if (!HasCompoundBody(block) || block.ContainsDirectives
+        if (
+            !HasCompoundBody(block)
+            || block.ContainsDirectives
             || block.DescendantNodes().Any(n => n is YieldStatementSyntax)
-            || model.AnalyzeControlFlow(block) is not { Succeeded: true, StartPointIsReachable: true }
-            || !InPlaceBinding.IsValid(model, block, Empty))
+            || model.AnalyzeControlFlow(block)
+                is not { Succeeded: true, StartPointIsReachable: true }
+            || !InPlaceBinding.IsValid(model, block, Empty)
+        )
         {
             yield break;
         }
 
-        yield return new MutationCandidate.StatementSwap(block, static _ => Empty, operatorName, "{}", MutationContexts.IsStaticContext(block))
+        yield return new MutationCandidate.StatementSwap(
+            block,
+            static _ => Empty,
+            operatorName,
+            "{}",
+            MutationContexts.IsStaticContext(block)
+        )
         {
             Rephrase = () => Rephrasings.Emptying(block),
         };
@@ -38,7 +52,11 @@ internal static class CompoundBlockRemoval
         var executable = 0;
         for (var i = 0; i < block.Statements.Count; i++)
         {
-            if (block.Statements[i] is not (EmptyStatementSyntax or LocalFunctionStatementSyntax) && ++executable == 2) return true;
+            if (
+                block.Statements[i] is not (EmptyStatementSyntax or LocalFunctionStatementSyntax)
+                && ++executable == 2
+            )
+                return true;
         }
         return false;
     }

@@ -14,11 +14,15 @@ public static class ChangedLinesCommand
         var outcome = BuildCore.Create().ChangedLines.Execute(Path.GetFullPath(report), since);
         if (outcome.IsFailed(out var failed, out var verdicts))
         {
-            await Console.Error.WriteLineAsync(FailureLines.Describe(failed.Failure)).ConfigureAwait(false);
+            await Console
+                .Error.WriteLineAsync(FailureLines.Describe(failed.Failure))
+                .ConfigureAwait(false);
             return 1;
         }
 
-        await Console.Out.WriteAsync(ChangedLineSummary.Render(verdicts, Environment.CurrentDirectory)).ConfigureAwait(false);
+        await Console
+            .Out.WriteAsync(ChangedLineSummary.Render(verdicts, Environment.CurrentDirectory))
+            .ConfigureAwait(false);
         return verdicts.Undetected.Count == 0 ? 0 : 2;
     }
 }

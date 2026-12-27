@@ -1,10 +1,9 @@
-using Mutation.Domain;
-using Mutation.Infrastructure.Roslyn;
 using System.Reflection;
 using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-
+using Mutation.Domain;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Tests;
 
@@ -12,13 +11,12 @@ namespace Mutation.Tests;
 public static class Snippet
 {
     /// <summary>テスト process が読める全 assembly のメタデータ参照</summary>
-    public static IReadOnlyList<MetadataReference> References { get; } = (
-        (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!
-    )
-        .Split(Path.PathSeparator)
-        .Where(path => path.EndsWith(".dll", StringComparison.Ordinal))
-        .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
-        .ToArray();
+    public static IReadOnlyList<MetadataReference> References { get; } =
+        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Where(path => path.EndsWith(".dll", StringComparison.Ordinal))
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .ToArray();
 
     /// <summary>断片ソースの構文木と意味解析の組み立て</summary>
     /// <param name="source">解析する C# ソース</param>
@@ -34,7 +32,10 @@ public static class Snippet
     /// <param name="source">解析する C# ソース</param>
     /// <param name="policy">選別方針。無指定なら全て対象</param>
     /// <returns>既定演算子で許容された候補の列</returns>
-    public static IReadOnlyList<MutationCandidate> Collect(string source, MutationPolicy? policy = null)
+    public static IReadOnlyList<MutationCandidate> Collect(
+        string source,
+        MutationPolicy? policy = null
+    )
     {
         var (tree, model) = Parse(source);
         return CandidateCollector.Collect(
@@ -63,17 +64,23 @@ public static class Snippet
         );
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
         var rewritten = SchemataRewriter.Rewrite(tree.GetRoot(), numbered, new HashSet<int>());
-        if (trackStatic) rewritten = StaticContextRewriter.Rewrite(rewritten, model);
+        if (trackStatic)
+            rewritten = StaticContextRewriter.Rewrite(rewritten, model);
 
         var mutatedTree = tree.WithRootAndOptions(rewritten, tree.Options);
         var name = NewName();
-        var switchTree = CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, name));
+        var switchTree = CSharpSyntaxTree.ParseText(
+            MutantSwitchSource.Render(candidates.Count, name)
+        );
         var compilation = Compile([mutatedTree, switchTree], name);
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
         if (!emitted.Success)
         {
-            var errors = string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+            var errors = string.Join(
+                "\n",
+                emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            );
             throw new InvalidOperationException($"schemata コンパイルが失敗した:\n{errors}");
         }
 
@@ -109,7 +116,10 @@ public static class Snippet
 
     private static string NewName() => $"Snippet{Guid.NewGuid():N}";
 
-    private static CSharpCompilation Compile(IReadOnlyList<SyntaxTree> trees, string? name = null) =>
+    private static CSharpCompilation Compile(
+        IReadOnlyList<SyntaxTree> trees,
+        string? name = null
+    ) =>
         CSharpCompilation.Create(
             name ?? NewName(),
             trees,

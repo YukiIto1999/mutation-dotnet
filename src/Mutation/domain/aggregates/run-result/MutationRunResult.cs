@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>実行全体の確定結果。対象一件ごとの帰結の束</summary>
@@ -47,10 +46,13 @@ public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, Ph
 
     /// <summary>要求した検出行列の証拠が欠けた対象。単独の suite も含む</summary>
     public IEnumerable<TargetResult> IncompleteSuiteMatrices =>
-        DetectionMatrixRequested ? Completed.Where(target => !SuiteTestEvidence.Complete(target)) : [];
+        DetectionMatrixRequested
+            ? Completed.Where(target => !SuiteTestEvidence.Complete(target))
+            : [];
 
     /// <summary>未判定か suite の証拠の欠落がある走行</summary>
-    public bool HasIncompleteResults => UnjudgedCount > 0 || IncompleteSuites.Any() || IncompleteSuiteMatrices.Any();
+    public bool HasIncompleteResults =>
+        UnjudgedCount > 0 || IncompleteSuites.Any() || IncompleteSuiteMatrices.Any();
 
     /// <summary>test runner の失敗で判定を確かめられなかった変異の数。検出にも未検出にも数えない</summary>
     public int RunnerFailureCount => Completed.Sum(t => t.RunnerFailureCount);
@@ -79,9 +81,16 @@ public sealed record MutationRunResult(IReadOnlyList<TargetOutcome> Outcomes, Ph
     /// <param name="buildMs">対象間で共有する build の所要時間</param>
     /// <param name="totalMs">全体の所要時間</param>
     /// <returns>段階ごとに合算した所要時間</returns>
-    public static PhaseTimings Aggregate(IReadOnlyList<TargetOutcome> outcomes, double buildMs, double totalMs)
+    public static PhaseTimings Aggregate(
+        IReadOnlyList<TargetOutcome> outcomes,
+        double buildMs,
+        double totalMs
+    )
     {
-        var completed = outcomes.OfType<TargetOutcome.Completed>().Select(outcome => outcome.Result).ToArray();
+        var completed = outcomes
+            .OfType<TargetOutcome.Completed>()
+            .Select(outcome => outcome.Result)
+            .ToArray();
         return new PhaseTimings(
             buildMs,
             completed.Sum(t => t.Timings.MutateMs),

@@ -22,15 +22,55 @@ public sealed class GraphHashFacts
             ("decimal field", holder, () => holder.Price = 0.1m, () => holder.Price = 0),
             ("nullable field", holder, () => holder.Limit = 0, () => holder.Limit = null),
             ("boxed value", holder, () => holder.Item = 2, () => holder.Item = null),
-            ("string in a struct", holder, () => holder.Pair.Text = "b", () => holder.Pair.Text = null),
-            ("inline array", holder, () => holder.Slots[2] = 7, () => holder.Slots = new InlineArray3<int>()),
+            (
+                "string in a struct",
+                holder,
+                () => holder.Pair.Text = "b",
+                () => holder.Pair.Text = null
+            ),
+            (
+                "inline array",
+                holder,
+                () => holder.Slots[2] = 7,
+                () => holder.Slots = new InlineArray3<int>()
+            ),
             ("private field of a base type", holder, () => holder.Seal += 3, () => holder.Seal = 0),
-            ("enum array", holder.Days, () => holder.Days[1] = DayOfWeek.Friday, () => holder.Days[1] = DayOfWeek.Sunday),
-            ("struct array", holder.Pairs, () => holder.Pairs[1].Weight = 1.5f, () => holder.Pairs[1].Weight = 0),
-            ("two-dimensional array", holder.Grid, () => holder.Grid[1, 2] = "x", () => holder.Grid[1, 2] = null),
-            ("array dimensions", holder, () => holder.Table = new int[3, 2], () => holder.Table = new int[2, 3]),
-            ("list with spare capacity", holder.Names, () => holder.Names.Add("b"), () => holder.Names.RemoveRange(1, holder.Names.Count - 1)),
-            ("runtime method", holder, () => holder.Compute = holder.Methods[1], () => holder.Compute = holder.Methods[0]),
+            (
+                "enum array",
+                holder.Days,
+                () => holder.Days[1] = DayOfWeek.Friday,
+                () => holder.Days[1] = DayOfWeek.Sunday
+            ),
+            (
+                "struct array",
+                holder.Pairs,
+                () => holder.Pairs[1].Weight = 1.5f,
+                () => holder.Pairs[1].Weight = 0
+            ),
+            (
+                "two-dimensional array",
+                holder.Grid,
+                () => holder.Grid[1, 2] = "x",
+                () => holder.Grid[1, 2] = null
+            ),
+            (
+                "array dimensions",
+                holder,
+                () => holder.Table = new int[3, 2],
+                () => holder.Table = new int[2, 3]
+            ),
+            (
+                "list with spare capacity",
+                holder.Names,
+                () => holder.Names.Add("b"),
+                () => holder.Names.RemoveRange(1, holder.Names.Count - 1)
+            ),
+            (
+                "runtime method",
+                holder,
+                () => holder.Compute = holder.Methods[1],
+                () => holder.Compute = holder.Methods[0]
+            ),
             ("long chain", chain[0], () => chain[^1].Value = 1, () => chain[^1].Value = 0),
         ];
         var hash = new GraphHash(_ => null);
@@ -58,12 +98,66 @@ public sealed class GraphHashFacts
     {
         (string Kind, object Collection, object Enumerator, Action Refill)[] cursors =
         [
-            Cursor("list", new List<int>(), list => list.GetEnumerator(), list => { list.Clear(); list.Add(1); }),
-            Cursor("struct field", new List<int>(), list => new EnumeratorSlot { Walking = list.GetEnumerator(), Idle = default }, list => { list.Clear(); list.Add(1); }),
-            Cursor("hash set", new HashSet<int>(), set => set.GetEnumerator(), set => { set.Clear(); set.Add(1); }),
-            Cursor("queue", new Queue<int>(), queue => queue.GetEnumerator(), queue => { queue.Clear(); queue.Enqueue(1); }),
-            Cursor("stack", new Stack<int>(), stack => stack.GetEnumerator(), stack => { stack.Clear(); stack.Push(1); }),
-            Cursor("dictionary keys", new Dictionary<int, int>(), map => map.Keys.GetEnumerator(), map => { map.Clear(); map.Add(1, 1); }),
+            Cursor(
+                "list",
+                new List<int>(),
+                list => list.GetEnumerator(),
+                list =>
+                {
+                    list.Clear();
+                    list.Add(1);
+                }
+            ),
+            Cursor(
+                "struct field",
+                new List<int>(),
+                list => new EnumeratorSlot { Walking = list.GetEnumerator(), Idle = default },
+                list =>
+                {
+                    list.Clear();
+                    list.Add(1);
+                }
+            ),
+            Cursor(
+                "hash set",
+                new HashSet<int>(),
+                set => set.GetEnumerator(),
+                set =>
+                {
+                    set.Clear();
+                    set.Add(1);
+                }
+            ),
+            Cursor(
+                "queue",
+                new Queue<int>(),
+                queue => queue.GetEnumerator(),
+                queue =>
+                {
+                    queue.Clear();
+                    queue.Enqueue(1);
+                }
+            ),
+            Cursor(
+                "stack",
+                new Stack<int>(),
+                stack => stack.GetEnumerator(),
+                stack =>
+                {
+                    stack.Clear();
+                    stack.Push(1);
+                }
+            ),
+            Cursor(
+                "dictionary keys",
+                new Dictionary<int, int>(),
+                map => map.Keys.GetEnumerator(),
+                map =>
+                {
+                    map.Clear();
+                    map.Add(1, 1);
+                }
+            ),
         ];
         var hash = new GraphHash(_ => null);
 
@@ -89,10 +183,20 @@ public sealed class GraphHashFacts
         var library = new LibraryNode { Held = { inner } };
         var entries = new List<object> { library, new ProgramNode() };
         var program = new ProgramNode { Held = entries };
-        var owners = new Dictionary<Type, StateOwner?> { [typeof(ProgramNode)] = StateOwner.Program, [typeof(LibraryNode)] = StateOwner.Library };
+        var owners = new Dictionary<Type, StateOwner?>
+        {
+            [typeof(ProgramNode)] = StateOwner.Program,
+            [typeof(LibraryNode)] = StateOwner.Library,
+        };
         var hash = new GraphHash(type => owners.GetValueOrDefault(type));
 
-        foreach (var (root, owner) in new[] { ((object)program, StateOwner.Program), (library, StateOwner.Library) })
+        foreach (
+            var (root, owner) in new[]
+            {
+                ((object)program, StateOwner.Program),
+                (library, StateOwner.Library),
+            }
+        )
         {
             var before = Of(hash, root, owner);
             library.Held.Insert(0, new object());
@@ -112,7 +216,9 @@ public sealed class GraphHashFacts
         entries.Remove(library);
 
         await Assert.That(Of(hash, program).Program).IsNotEqualTo(complete.Program);
-        await Assert.That(Of(hash, new LibraryNode(), StateOwner.Library).Program).IsEqualTo(GraphHash.Nothing);
+        await Assert
+            .That(Of(hash, new LibraryNode(), StateOwner.Library).Program)
+            .IsEqualTo(GraphHash.Nothing);
     }
 
     /// <summary>一つの根だけの採取</summary>
@@ -120,10 +226,19 @@ public sealed class GraphHashFacts
     /// <param name="root">根の値</param>
     /// <param name="owner">根を持つ側</param>
     /// <returns>その根の hash</returns>
-    internal static RootHash Of(GraphHash hash, object root, StateOwner owner = StateOwner.Program) => hash.Take([new GraphRoot(root, owner)])[0];
+    internal static RootHash Of(
+        GraphHash hash,
+        object root,
+        StateOwner owner = StateOwner.Program
+    ) => hash.Take([new GraphRoot(root, owner)])[0];
 
     /// <summary>中身を一度入れた collection と、その列挙子と、同じ中身に入れ直す操作</summary>
-    private static (string Kind, object Collection, object Enumerator, Action Refill) Cursor<T>(string kind, T collection, Func<T, object> enumerate, Action<T> refill)
+    private static (string Kind, object Collection, object Enumerator, Action Refill) Cursor<T>(
+        string kind,
+        T collection,
+        Func<T, object> enumerate,
+        Action<T> refill
+    )
         where T : notnull
     {
         refill(collection);

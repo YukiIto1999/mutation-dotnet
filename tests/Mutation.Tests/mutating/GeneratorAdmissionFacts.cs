@@ -42,7 +42,8 @@ public sealed partial class GeneratorExecutionFacts
     /// <summary>単体編集で生成文書が一つ増えるとき、その編集だけを SDK で検査すること</summary>
     [Test]
     public Task Adding_a_generated_document_requires_the_ordinary_edit() =>
-        CheckPolicyAsync("""
+        CheckPolicyAsync(
+            """
             using System.Linq;
             using Microsoft.CodeAnalysis;
             [Generator] public sealed class Gen : IIncrementalGenerator
@@ -53,7 +54,10 @@ public sealed partial class GeneratorExecutionFacts
                         if (c.SyntaxTrees.First().ToString().Contains(" - ")) outcome.AddSource("Extra.cs", "class Extra { }");
                     });
             }
-            """, "/skipanalyzers+", "");
+            """,
+            "/skipanalyzers+",
+            ""
+        );
 
     /// <summary>同じ位置のコンパイラ診断を単体編集の意味に従って抑止する場合の振り分け</summary>
     [Test]
@@ -68,11 +72,40 @@ public sealed partial class GeneratorExecutionFacts
             var root = directory.FullName;
             var dll = Emit(root, "Plugin", plugin, GeneratorReferences);
             var file = Path.Combine(root, "Number.cs");
-            await File.WriteAllTextAsync(file, prefix + "public class Number { public int One(int n) => n + 1; public int Two(int n) => n * 2; }");
-            var args = new List<string> { "/target:library", "/out:Number.dll", option, $"/analyzer:{dll}", file };
-            args.AddRange(Snippet.References.OfType<PortableExecutableReference>().Select(r => $"/reference:{r.FilePath}"));
-            var target = TargetCompilationLoader.Load(new CscInvocation(Path.Combine(root, "Number.csproj"), args, Path.Combine(root, "Number.dll")));
-            var policy = new MutationPolicy(MutationScope.FromPatterns([]), null, new HashSet<string>(), new HashSet<string>()) { Operators = ["BinaryOperatorMutator"] };
+            await File.WriteAllTextAsync(
+                file,
+                prefix
+                    + "public class Number { public int One(int n) => n + 1; public int Two(int n) => n * 2; }"
+            );
+            var args = new List<string>
+            {
+                "/target:library",
+                "/out:Number.dll",
+                option,
+                $"/analyzer:{dll}",
+                file,
+            };
+            args.AddRange(
+                Snippet
+                    .References.OfType<PortableExecutableReference>()
+                    .Select(r => $"/reference:{r.FilePath}")
+            );
+            var target = TargetCompilationLoader.Load(
+                new CscInvocation(
+                    Path.Combine(root, "Number.csproj"),
+                    args,
+                    Path.Combine(root, "Number.dll")
+                )
+            );
+            var policy = new MutationPolicy(
+                MutationScope.FromPatterns([]),
+                null,
+                new HashSet<string>(),
+                new HashSet<string>()
+            )
+            {
+                Operators = ["BinaryOperatorMutator"],
+            };
             var result = await MutationNumbering.CollectAsync(target, policy);
             await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["n + 1"]);
             await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["n * 2"]);

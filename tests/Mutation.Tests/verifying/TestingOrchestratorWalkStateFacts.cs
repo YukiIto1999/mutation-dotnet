@@ -14,8 +14,19 @@ public sealed class TestingOrchestratorWalkStateFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, changes: "Target:Cache.Entries")),
-            ScriptedWorkerRun.IsolatedAnswer(3, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true))
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    changes: "Target:Cache.Entries"
+                )
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                3,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            )
         );
 
         var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(3, 1));
@@ -31,25 +42,65 @@ public sealed class TestingOrchestratorWalkStateFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, changes: "Target:Cache.Entries")),
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    changes: "Target:Cache.Entries"
+                )
+            ),
             Step(1, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.SubsetAnswer(1, "W.C", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.C", 1, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(-1, "W.C", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)),
-            ScriptedWorkerRun.SubsetAnswer(2, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
+            ScriptedWorkerRun.SubsetAnswer(
+                1,
+                "W.C",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.C", 1, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                -1,
+                "W.C",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                2,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                -1,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)
+            )
         );
         var plan = Certified(2, 1, 2);
         var certified = (MutantExecution.Certified)plan.Execution;
         var likely = new MutantExecution.Isolated(certified.Observers, certified.Fallback.BudgetMs);
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1,
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
             Certified(1, 1, 2),
-            plan with { Execution = certified with { Fallback = certified.Fallback with { Likely = likely } } });
+            plan with
+            {
+                Execution = certified with
+                {
+                    Fallback = certified.Fallback with { Likely = likely },
+                },
+            }
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.B"));
-        await Assert.That(execution.IsolatedRuns().Select(call => $"{call.MutantId}:{string.Join(",", call.TestIds)}").ToArray())
+        await Assert
+            .That(
+                execution
+                    .IsolatedRuns()
+                    .Select(call => $"{call.MutantId}:{string.Join(",", call.TestIds)}")
+                    .ToArray()
+            )
             .IsEquivalentTo(["1:W.C", "-1:W.C", "2:W.B", "-1:W.B"]);
         await Assert.That(Steps(execution)).DoesNotContain("observe:1:W.B");
         await Assert.That(Steps(execution)).DoesNotContain("observe:2:W.B");
@@ -61,18 +112,35 @@ public sealed class TestingOrchestratorWalkStateFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(4, "W.A", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
+            Step(
+                4,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")
+            ),
             Step(5, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
             Step(5, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(4, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 2, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                4,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 2, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(5, 0, 1), Certified(4, 0));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(5, 0, 1),
+            Certified(4, 0)
+        );
 
         await Assert.That(execution.Verdict(4)).IsEqualTo(new MutantVerdict.Killed("W.B"));
         await Assert.That(execution.Verdict(5)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
-        var walkers = execution.Calls.Where(call => call.Request == "step").Select(call => call.Pid).Distinct().ToArray();
+        var walkers = execution
+            .Calls.Where(call => call.Request == "step")
+            .Select(call => call.Pid)
+            .Distinct()
+            .ToArray();
         await Assert.That(walkers.Length).IsEqualTo(2);
         await Assert.That(Steps(execution).Count(step => step == "observe:5:W.A")).IsEqualTo(1);
         await Assert.That(Steps(execution)).Contains("observe:5:W.B");
@@ -85,23 +153,53 @@ public sealed class TestingOrchestratorWalkStateFacts
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
-            Step(-1, "W.C|without:W.A", Stepped(WorkerContract.OutcomeKilled, reached: false, failed: "W.C")),
+            Step(
+                2,
+                "W.B",
+                Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")
+            ),
+            Step(
+                -1,
+                "W.C|without:W.A",
+                Stepped(WorkerContract.OutcomeKilled, reached: false, failed: "W.C")
+            ),
             Step(3, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1), Certified(3, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1),
+            Certified(3, 2)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(2);
-        await Assert.That(Steps(execution)).IsEquivalentTo(
-            ["observe:-1:W.A", "observe:1:W.A", "observe:-1:W.B", "observe:2:W.B",
-                "plain:-1:W.B", "observe:-1:W.C",
-                "plain:-1:W.A", "plain:-1:W.B", "observe:-1:W.C", "observe:3:W.C"],
-            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(Steps(execution))
+            .IsEquivalentTo(
+                [
+                    "observe:-1:W.A",
+                    "observe:1:W.A",
+                    "observe:-1:W.B",
+                    "observe:2:W.B",
+                    "plain:-1:W.B",
+                    "observe:-1:W.C",
+                    "plain:-1:W.A",
+                    "plain:-1:W.B",
+                    "observe:-1:W.C",
+                    "observe:3:W.C",
+                ],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
     }
 
     /// <summary>作り直した worker で、状態を変える位置を省かずにたどり直すこと</summary>
@@ -110,15 +208,46 @@ public sealed class TestingOrchestratorWalkStateFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.A", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
+            Step(
+                -1,
+                "W.A",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Pool.Items"
+                )
+            ),
             Step(1, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
-            Step(2, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B", changes: "Target:Registry.Items")),
+            Step(
+                2,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeKilled,
+                    failed: "W.B",
+                    changes: "Target:Registry.Items"
+                )
+            ),
             Step(3, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B")),
-            ScriptedWorkerRun.SubsetAnswer(1, "W.A", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(-1, "W.A", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
+            ScriptedWorkerRun.SubsetAnswer(
+                1,
+                "W.A",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                -1,
+                "W.A",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1), Certified(3, 1));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1),
+            Certified(3, 1)
+        );
 
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1, -1]);
         await Assert.That(Steps(execution).Count(step => step == "observe:-1:W.A")).IsEqualTo(2);
@@ -130,15 +259,37 @@ public sealed class TestingOrchestratorWalkStateFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(2, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B", changes: "Target:Registry.Items")),
+            Step(
+                2,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeKilled,
+                    failed: "W.B",
+                    changes: "Target:Registry.Items"
+                )
+            ),
             Step(3, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B"))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(2, 1), Certified(3, 1));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(2, 1),
+            Certified(3, 1)
+        );
 
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
-        await Assert.That(Steps(execution).Where(step => step.EndsWith("W.A", StringComparison.Ordinal)).ToArray())
-            .IsEquivalentTo(["plain:-1:W.A", "observe:-1:W.A"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(
+                Steps(execution)
+                    .Where(step => step.EndsWith("W.A", StringComparison.Ordinal))
+                    .ToArray()
+            )
+            .IsEquivalentTo(
+                ["plain:-1:W.A", "observe:-1:W.A"],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
     }
 
     /// <summary>単位の結果が変異の判定を証明しない一歩では、その場で判定せず、変異を新規 process で検査し、後の変異は順をたどって判定すること</summary>
@@ -151,16 +302,29 @@ public sealed class TestingOrchestratorWalkStateFacts
     [Arguments(WorkerContract.OutcomeKilled, true, "W.C")]
     [Arguments(WorkerContract.OutcomeKilled, true, null)]
     [Arguments("strange", true, null)]
-    public async Task A_step_that_proves_nothing_sends_its_mutant_to_a_fresh_process(string outcome, bool reached, string? failed)
+    public async Task A_step_that_proves_nothing_sends_its_mutant_to_a_fresh_process(
+        string outcome,
+        bool reached,
+        string? failed
+    )
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(1, "W.A", Stepped(outcome, reached, failed)),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
@@ -174,18 +338,52 @@ public sealed class TestingOrchestratorWalkStateFacts
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, changes: "Target:Cache.Entries")),
-            ScriptedWorkerRun.SubsetAnswer(1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    changes: "Target:Cache.Entries"
+                )
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                1,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                -1,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)
+            )
         );
         var plan = Certified(1, 0, 1);
         var certified = (MutantExecution.Certified)plan.Execution;
         var likely = new MutantExecution.Isolated(certified.Observers, certified.Fallback.BudgetMs);
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1,
-            plan with { Execution = certified with { Fallback = certified.Fallback with { Likely = likely } } });
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            plan with
+            {
+                Execution = certified with
+                {
+                    Fallback = certified.Fallback with { Likely = likely },
+                },
+            }
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
-        await Assert.That(execution.IsolatedRuns().Select(call => string.Join(",", call.TestIds)).Distinct().ToArray()).IsEquivalentTo(["W.B"]);
+        await Assert
+            .That(
+                execution
+                    .IsolatedRuns()
+                    .Select(call => string.Join(",", call.TestIds))
+                    .Distinct()
+                    .ToArray()
+            )
+            .IsEquivalentTo(["W.B"]);
     }
 }

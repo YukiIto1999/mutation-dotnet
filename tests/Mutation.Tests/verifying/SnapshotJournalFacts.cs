@@ -26,8 +26,12 @@ public sealed class SnapshotJournalFacts
         journal.Dispose();
 
         var inherited = fixture.Inherit(snapshots);
-        await Assert.That(inherited.Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1]);
-        await Assert.That(inherited[new MutantId(0)]).IsEqualTo(new MutantVerdict.Killed(SnapshotFixture.TestName));
+        await Assert
+            .That(inherited.Keys.Select(id => id.Value).Order().ToArray())
+            .IsEquivalentTo([0, 1]);
+        await Assert
+            .That(inherited[new MutantId(0)])
+            .IsEqualTo(new MutantVerdict.Killed(SnapshotFixture.TestName));
         await Assert.That(inherited[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
     }
 
@@ -37,7 +41,15 @@ public sealed class SnapshotJournalFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        using (var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))))
+        using (
+            var journal = snapshots.Begin(
+                fixture.Request(
+                    (0, SnapshotFixture.Pending),
+                    (1, SnapshotFixture.Pending),
+                    (2, SnapshotFixture.Pending)
+                )
+            )
+        )
         {
             journal.Append(new MutantId(0), new MutantVerdict.Survived());
             journal.Append(new MutantId(3), new MutantVerdict.Killed("outside"));
@@ -47,7 +59,9 @@ public sealed class SnapshotJournalFacts
         var inherited = fixture.Inherit(snapshots);
         await Assert.That(inherited[new MutantId(0)]).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(inherited[new MutantId(1)]).IsEqualTo(new MutantVerdict.TimedOut());
-        await Assert.That(await File.ReadAllTextAsync(fixture.JournalPath)).DoesNotContain("outside");
+        await Assert
+            .That(await File.ReadAllTextAsync(fixture.JournalPath))
+            .DoesNotContain("outside");
     }
 
     /// <summary>変異で増えたテストによる検出が、追記からも保存からも、そのテストの表示名を保って戻ること</summary>
@@ -61,12 +75,26 @@ public sealed class SnapshotJournalFacts
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
         var added = new MutantVerdict.Killed("added-id") { KillerName = "Calc.Add(row: 3)" };
-        using (var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))))
+        using (
+            var journal = snapshots.Begin(
+                fixture.Request(
+                    (0, SnapshotFixture.Pending),
+                    (1, SnapshotFixture.Pending),
+                    (2, SnapshotFixture.Pending)
+                )
+            )
+        )
         {
             journal.Append(new MutantId(1), added);
             if (committed)
             {
-                journal.Commit(fixture.Request((0, SnapshotFixture.Pending), (1, added), (2, SnapshotFixture.Pending)));
+                journal.Commit(
+                    fixture.Request(
+                        (0, SnapshotFixture.Pending),
+                        (1, added),
+                        (2, SnapshotFixture.Pending)
+                    )
+                );
             }
         }
 
@@ -86,21 +114,51 @@ public sealed class SnapshotJournalFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        MutantVerdict rejected = bloated ? new MutantVerdict.TimedOut("used more than 2048 MiB") : new MutantVerdict.CompileError("CS0019");
+        MutantVerdict rejected = bloated
+            ? new MutantVerdict.TimedOut("used more than 2048 MiB")
+            : new MutantVerdict.CompileError("CS0019");
         var replayed = new HashSet<MutantId> { new(1) };
-        using (var journal = snapshots.Begin(
-            fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)) with { SourceReplayed = replayed }))
+        using (
+            var journal = snapshots.Begin(
+                fixture.Request(
+                    (0, SnapshotFixture.Pending),
+                    (1, SnapshotFixture.Pending),
+                    (2, SnapshotFixture.Pending)
+                ) with
+                {
+                    SourceReplayed = replayed,
+                }
+            )
+        )
         {
             journal.Append(new MutantId(1), rejected);
             if (committed)
             {
-                journal.Commit(fixture.Request((0, SnapshotFixture.Pending), (1, rejected), (2, SnapshotFixture.Pending)) with { SourceReplayed = replayed });
+                journal.Commit(
+                    fixture.Request(
+                        (0, SnapshotFixture.Pending),
+                        (1, rejected),
+                        (2, SnapshotFixture.Pending)
+                    ) with
+                    {
+                        SourceReplayed = replayed,
+                    }
+                );
             }
         }
 
-        var inherited = snapshots.Inherit(fixture.Query(SnapshotFixture.Identity) with { SourceReplayed = replayed });
+        var inherited = snapshots.Inherit(
+            fixture.Query(SnapshotFixture.Identity) with
+            {
+                SourceReplayed = replayed,
+            }
+        );
 
-        await Assert.That(inherited).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict> { [new MutantId(1)] = rejected });
+        await Assert
+            .That(inherited)
+            .IsEquivalentTo(
+                new Dictionary<MutantId, MutantVerdict> { [new MutantId(1)] = rejected }
+            );
     }
 
     /// <summary>書き終える前に殺された最後の行を、捨てて残りを使うこと</summary>
@@ -109,10 +167,19 @@ public sealed class SnapshotJournalFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        var journal = snapshots.Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
         journal.Append(new MutantId(0), new MutantVerdict.Survived());
         journal.Dispose();
-        await File.AppendAllTextAsync(fixture.JournalPath, "{\"file\":\"" + fixture.SourcePath + "\",\"index\":1,\"sta");
+        await File.AppendAllTextAsync(
+            fixture.JournalPath,
+            "{\"file\":\"" + fixture.SourcePath + "\",\"index\":1,\"sta"
+        );
 
         var inherited = fixture.Inherit(snapshots);
 
@@ -125,12 +192,22 @@ public sealed class SnapshotJournalFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        var journal = snapshots.Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
         journal.Append(new MutantId(0), new MutantVerdict.Survived());
         journal.Dispose();
         await File.AppendAllTextAsync(
             fixture.JournalPath,
-            "{\"file\":\"" + fixture.SourcePath + "\",\"index\":" + fixture.Mutants.Count + ",\"status\":\"Killed\",\"killedBy\":\"x\"}\n"
+            "{\"file\":\""
+                + fixture.SourcePath
+                + "\",\"index\":"
+                + fixture.Mutants.Count
+                + ",\"status\":\"Killed\",\"killedBy\":\"x\"}\n"
         );
 
         var inherited = fixture.Inherit(snapshots);

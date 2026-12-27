@@ -15,9 +15,16 @@ public sealed partial class IgnoredInputsFacts
     [Arguments(10, "")]
     public async Task Only_the_first_ten_unexplained_entries_are_listed(int count, string rest)
     {
-        var layout = Layout([.. Enumerable.Range(0, count).Select(index => Path.Combine(Workspace, "..", "repo", $"d{index:D2}"))]);
+        var layout = Layout([
+            .. Enumerable
+                .Range(0, count)
+                .Select(index => Path.Combine(Workspace, "..", "repo", $"d{index:D2}")),
+        ]);
 
-        var failure = Read(Evaluated(1, Target, ("OutputPath", "bin/")), binlog => IgnoredInputs.Check(layout, binlog));
+        var failure = Read(
+            Evaluated(1, Target, ("OutputPath", "bin/")),
+            binlog => IgnoredInputs.Check(layout, binlog)
+        );
 
         await Assert.That(failure!.Stage).IsEqualTo("inputs");
         await Assert.That(failure.Detail).Contains($"'d09'{rest} は");
@@ -33,7 +40,10 @@ public sealed partial class IgnoredInputsFacts
         var data = Path.Combine(Workspace, "..", "repo", "data");
         var layout = Layout([data, Path.Combine(data, "inner")]);
 
-        var failure = Read(Evaluated(1, Target, ("OutputPath", "bin/")), binlog => IgnoredInputs.Check(layout, binlog));
+        var failure = Read(
+            Evaluated(1, Target, ("OutputPath", "bin/")),
+            binlog => IgnoredInputs.Check(layout, binlog)
+        );
 
         await Assert.That(IgnoredInputs.Check(Layout([]), missing)).IsNull();
         await Assert.That(failure!.Detail).Contains("'data'");
@@ -62,7 +72,15 @@ public sealed partial class IgnoredInputsFacts
     private static ReferenceLayout Layout(string[] ignored)
     {
         var root = Path.GetFullPath(Path.Combine(Workspace, "..", "repo"));
-        return new ReferenceLayout(Path.GetDirectoryName(Workspace)!, Workspace, Workspace, root, [root], [], [])
+        return new ReferenceLayout(
+            Path.GetDirectoryName(Workspace)!,
+            Workspace,
+            Workspace,
+            root,
+            [root],
+            [],
+            []
+        )
         {
             IgnoredPaths = [.. ignored.Select(Path.GetFullPath)],
         };

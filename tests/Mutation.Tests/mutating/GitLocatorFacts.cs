@@ -1,5 +1,5 @@
-using Mutation.Infrastructure.Git;
 using System.Diagnostics;
+using Mutation.Infrastructure.Git;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -23,11 +23,15 @@ public sealed class GitLocatorFacts
         GitLocator.WithoutRepositoryLocation(startInfo);
 
         await Assert.That(locationVariables).Contains("GIT_DIR");
-        await Assert.That(locationVariables.Where(startInfo.Environment.ContainsKey).ToArray()).IsEmpty();
+        await Assert
+            .That(locationVariables.Where(startInfo.Environment.ContainsKey).ToArray())
+            .IsEmpty();
         await Assert.That(startInfo.Environment["GIT_AUTHOR_NAME"]).IsEqualTo("fixture");
     }
 
     /// <summary>`git rev-parse --local-env-vars` が並べる、repository の位置を決める環境変数の名前</summary>
     private static string[] LocalEnvironmentVariables() =>
-        FixtureGit.Run(Path.GetTempPath(), "rev-parse", "--local-env-vars").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        FixtureGit
+            .Run(Path.GetTempPath(), "rev-parse", "--local-env-vars")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }

@@ -24,12 +24,24 @@ internal static class Rephrasings
     /// <param name="value">条件に置く定数</param>
     /// <param name="model">元の構文木の意味解析</param>
     /// <returns>元の文書への編集。別の書き方が無ければ不在</returns>
-    internal static TextChange? ConstantCondition(SyntaxNode owner, bool value, SemanticModel model) =>
+    internal static TextChange? ConstantCondition(
+        SyntaxNode owner,
+        bool value,
+        SemanticModel model
+    ) =>
         owner switch
         {
-            IfStatementSyntax conditional => Keep(conditional, value ? conditional.Statement : conditional.Else?.Statement, model),
+            IfStatementSyntax conditional => Keep(
+                conditional,
+                value ? conditional.Statement : conditional.Else?.Statement,
+                model
+            ),
             WhileStatementSyntax loop when !value => Keep(loop, null, model),
-            ForStatementSyntax loop when !value && StartsWithoutEffect(loop, model) => Keep(loop, null, model),
+            ForStatementSyntax loop when !value && StartsWithoutEffect(loop, model) => Keep(
+                loop,
+                null,
+                model
+            ),
             _ => null,
         };
 
@@ -73,7 +85,11 @@ internal static class Rephrasings
     /// <param name="kept">残す文。何も実行しなければ不在</param>
     /// <param name="model">元の構文木の意味解析</param>
     /// <returns>変える範囲の全体を覆う一つの編集。範囲にディレクティブかラベルがあれば不在</returns>
-    private static TextChange? Keep(StatementSyntax statement, StatementSyntax? kept, SemanticModel model)
+    private static TextChange? Keep(
+        StatementSyntax statement,
+        StatementSyntax? kept,
+        SemanticModel model
+    )
     {
         if (HasDirective(statement))
         {
@@ -82,7 +98,11 @@ internal static class Rephrasings
 
         var text = statement.SyntaxTree.GetText();
         var changes = new List<TextChange> { Place(statement, kept, text) };
-        if (kept is not null && !Completes(kept, model) && !DropUnreachable(statement, changes, model))
+        if (
+            kept is not null
+            && !Completes(kept, model)
+            && !DropUnreachable(statement, changes, model)
+        )
         {
             return null;
         }
@@ -90,29 +110,55 @@ internal static class Rephrasings
         changes.Sort(static (left, right) => left.Span.Start.CompareTo(right.Span.Start));
         var covered = TextSpan.FromBounds(changes[0].Span.Start, changes[^1].Span.End);
         var changed = text.WithChanges(changes);
-        return new TextChange(covered, changed.ToString(TextSpan.FromBounds(covered.Start, changed.Length - (text.Length - covered.End))));
+        return new TextChange(
+            covered,
+            changed.ToString(
+                TextSpan.FromBounds(covered.Start, changed.Length - (text.Length - covered.End))
+            )
+        );
     }
 
     /// <summary>文の位置に、残す文か取り除いた跡を置く編集</summary>
     /// <remarks>文の列では残す block の中身を並べ、入れ子の block を増やさない。if の枝では block で囲み、後に続く else の相手を変えない</remarks>
-    private static TextChange Place(StatementSyntax statement, StatementSyntax? kept, SourceText text) =>
+    private static TextChange Place(
+        StatementSyntax statement,
+        StatementSyntax? kept,
+        SourceText text
+    ) =>
         (statement.Parent, kept) switch
         {
             (BlockSyntax or SwitchSectionSyntax, null) => new TextChange(statement.Span, Removed),
             (BlockSyntax or SwitchSectionSyntax, BlockSyntax block) when !Declares(block) =>
-                new TextChange(statement.Span, block.Statements.Count == 0
-                    ? Removed
-                    : text.ToString(TextSpan.FromBounds(block.Statements[0].SpanStart, block.Statements[^1].Span.End))),
-            (ElseClauseSyntax { Parent: IfStatementSyntax outer } clause, null) => new TextChange(TextSpan.FromBounds(outer.Statement.Span.End, clause.Span.End), ""),
+                new TextChange(
+                    statement.Span,
+                    block.Statements.Count == 0
+                        ? Removed
+                        : text.ToString(
+                            TextSpan.FromBounds(
+                                block.Statements[0].SpanStart,
+                                block.Statements[^1].Span.End
+                            )
+                        )
+                ),
+            (ElseClauseSyntax { Parent: IfStatementSyntax outer } clause, null) => new TextChange(
+                TextSpan.FromBounds(outer.Statement.Span.End, clause.Span.End),
+                ""
+            ),
             (_, null) => new TextChange(statement.Span, Emptied),
-            (BlockSyntax or SwitchSectionSyntax or ElseClauseSyntax, _) or (_, BlockSyntax) => new TextChange(statement.Span, text.ToString(kept.Span)),
+            (BlockSyntax or SwitchSectionSyntax or ElseClauseSyntax, _) or (_, BlockSyntax) =>
+                new TextChange(statement.Span, text.ToString(kept.Span)),
             _ => new TextChange(statement.Span, $"{{ {text.ToString(kept.Span)} }}"),
         };
 
     /// <summary>block が、外へ出すと外側の名前の意味を変え得る名前を宣言するかの判定。式の中の変数の宣言も含む</summary>
     private static bool Declares(BlockSyntax block) =>
-        block.Statements.Any(static inner => inner is LocalDeclarationStatementSyntax or LocalFunctionStatementSyntax or LabeledStatementSyntax
-            || inner.DescendantNodes().Any(static node => node is SingleVariableDesignationSyntax));
+        block.Statements.Any(static inner =>
+            inner
+                is LocalDeclarationStatementSyntax
+                    or LocalFunctionStatementSyntax
+                    or LabeledStatementSyntax
+            || inner.DescendantNodes().Any(static node => node is SingleVariableDesignationSyntax)
+        );
 
     /// <summary>終わりへ達しなくなった文の後続のうち、到達しなくなる文を取り除く編集の追加</summary>
     /// <remarks>
@@ -123,7 +169,11 @@ internal static class Rephrasings
     /// <param name="changes">編集の追加先</param>
     /// <param name="model">元の構文木の意味解析</param>
     /// <returns>到達しなくなる文がディレクティブかラベルを含めば偽</returns>
-    private static bool DropUnreachable(StatementSyntax statement, List<TextChange> changes, SemanticModel model)
+    private static bool DropUnreachable(
+        StatementSyntax statement,
+        List<TextChange> changes,
+        SemanticModel model
+    )
     {
         SyntaxNode node = statement;
         while (true)
@@ -131,12 +181,15 @@ internal static class Rephrasings
             switch (node.Parent)
             {
                 case BlockSyntax block when !Drop(block.Statements, (StatementSyntax)node, changes):
-                case SwitchSectionSyntax section when !Drop(section.Statements, (StatementSyntax)node, changes):
+                case SwitchSectionSyntax section
+                    when !Drop(section.Statements, (StatementSyntax)node, changes):
                     return false;
                 case BlockSyntax or ElseClauseSyntax:
                     break;
                 case IfStatementSyntax outer
-                    when (node is ElseClauseSyntax ? outer.Statement : outer.Else?.Statement) is { } other && !Completes(other, model):
+                    when (node is ElseClauseSyntax ? outer.Statement : outer.Else?.Statement)
+                        is { } other
+                        && !Completes(other, model):
                     break;
                 default:
                     return true;
@@ -148,7 +201,11 @@ internal static class Rephrasings
 
     /// <summary>文の列の、終わりへ達しない文より後の文を取り除く編集の追加</summary>
     /// <returns>取り除く文がディレクティブかラベルを含めば偽</returns>
-    private static bool Drop(SyntaxList<StatementSyntax> statements, StatementSyntax last, List<TextChange> changes)
+    private static bool Drop(
+        SyntaxList<StatementSyntax> statements,
+        StatementSyntax last,
+        List<TextChange> changes
+    )
     {
         var end = last.Span.End;
         for (var i = statements.IndexOf(last) + 1; i < statements.Count; i++)
@@ -160,7 +217,10 @@ internal static class Rephrasings
                 continue;
             }
 
-            if (next.ContainsDirectives || next.DescendantNodesAndSelf().Any(static node => node is LabeledStatementSyntax))
+            if (
+                next.ContainsDirectives
+                || next.DescendantNodesAndSelf().Any(static node => node is LabeledStatementSyntax)
+            )
             {
                 return false;
             }
@@ -173,7 +233,11 @@ internal static class Rephrasings
     }
 
     /// <summary>文の列の先頭から指定した文までが local 関数の名前を使うかの判定</summary>
-    private static bool Calls(SyntaxList<StatementSyntax> statements, StatementSyntax last, LocalFunctionStatementSyntax local) =>
+    private static bool Calls(
+        SyntaxList<StatementSyntax> statements,
+        StatementSyntax last,
+        LocalFunctionStatementSyntax local
+    ) =>
         statements
             .TakeWhile(statement => statement.SpanStart <= last.SpanStart)
             .SelectMany(static statement => statement.DescendantNodes().OfType<SimpleNameSyntax>())
@@ -186,11 +250,20 @@ internal static class Rephrasings
     /// <summary>一度も回らない for の見出しに、残すべき作用がないかの判定</summary>
     private static bool StartsWithoutEffect(ForStatementSyntax loop, SemanticModel model) =>
         loop.Initializers.Count == 0
-        && (loop.Declaration?.Variables.All(variable => variable.Initializer is null
-            || model.GetConstantValue(variable.Initializer.Value).HasValue
-            || model.GetSymbolInfo(variable.Initializer.Value).Symbol is ILocalSymbol or IParameterSymbol or IFieldSymbol { IsStatic: false }) ?? true);
+        && (
+            loop.Declaration?.Variables.All(variable =>
+                variable.Initializer is null
+                || model.GetConstantValue(variable.Initializer.Value).HasValue
+                || model.GetSymbolInfo(variable.Initializer.Value).Symbol
+                    is ILocalSymbol
+                        or IParameterSymbol
+                        or IFieldSymbol { IsStatic: false }
+            )
+            ?? true
+        );
 
     /// <summary>node の範囲の内側にディレクティブがあるかの判定</summary>
     private static bool HasDirective(SyntaxNode node) =>
-        node.ContainsDirectives && node.DescendantTrivia(node.Span).Any(static trivia => trivia.IsDirective);
+        node.ContainsDirectives
+        && node.DescendantTrivia(node.Span).Any(static trivia => trivia.IsDirective);
 }

@@ -1,5 +1,5 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -16,11 +16,12 @@ public sealed class MathMethodMutator : IMutationOperator
             ["Ceiling"] = ["Floor"],
         },
         method =>
-            method.ContainingType is
-            {
-                Name: "Math" or "MathF",
-                ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
-            },
+            method.ContainingType
+                is {
+                    Name: "Math" or "MathF",
+                    ContainingNamespace:
+                    { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                },
         nameof(MathMethodMutator)
     );
 

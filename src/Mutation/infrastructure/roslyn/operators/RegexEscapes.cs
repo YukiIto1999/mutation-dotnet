@@ -21,5 +21,6 @@ internal static class RegexEscapes
     /// <summary>文字種の略記の文字かの判定</summary>
     /// <param name="letter">\ の次の文字</param>
     /// <returns>d、w、s とその大文字なら真</returns>
-    internal static bool IsShorthand(char letter) => letter is 'd' or 'D' or 'w' or 'W' or 's' or 'S';
+    internal static bool IsShorthand(char letter) =>
+        letter is 'd' or 'D' or 'w' or 'W' or 's' or 'S';
 }

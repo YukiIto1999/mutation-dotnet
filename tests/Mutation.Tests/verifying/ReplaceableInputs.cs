@@ -17,5 +17,6 @@ internal sealed class ReplaceableInputs : IInputWatch
     public void PutBack() => replaced = null;
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Changed(InputScope scope) => replaced is { } file && file.Scope <= scope ? [file.Path] : [];
+    public IReadOnlyList<string> Changed(InputScope scope) =>
+        replaced is { } file && file.Scope <= scope ? [file.Path] : [];
 }

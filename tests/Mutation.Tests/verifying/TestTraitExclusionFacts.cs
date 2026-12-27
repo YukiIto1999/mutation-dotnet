@@ -36,6 +36,13 @@ public sealed class TestTraitExclusionFacts
         var exclusion = TestTraitExclusion.From(["Size=a=b", "Medium", "Size=a=b", "Size="]);
 
         await Assert.That(string.Join('|', exclusion.Patterns)).IsEqualTo("Medium|Size=|Size=a=b");
-        await Assert.That(string.Join('|', exclusion.Conditions.Select(pair => $"{pair.Key}:{pair.Value ?? "*"}"))).IsEqualTo("Medium:*|Size:|Size:a=b");
+        await Assert
+            .That(
+                string.Join(
+                    '|',
+                    exclusion.Conditions.Select(pair => $"{pair.Key}:{pair.Value ?? "*"}")
+                )
+            )
+            .IsEqualTo("Medium:*|Size:|Size:a=b");
     }
 }

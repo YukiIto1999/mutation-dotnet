@@ -23,4 +23,9 @@ public sealed record IsolationOutcome(
 /// <param name="ElapsedMs">起動から終わりまでの所要時間</param>
 /// <param name="Failure">worker を開けなかったか、失敗を返したか、要求した全テストを成功させなかった理由。競合による遅れではなく runner の失敗なら存在</param>
 /// <param name="PeakBytes">run を終えた worker の常駐メモリの最大。測れなければ不在</param>
-public sealed record ControlRun(double? CompletedMs, double ElapsedMs, UnjudgedCause.RunnerFailure? Failure = null, long? PeakBytes = null);
+public sealed record ControlRun(
+    double? CompletedMs,
+    double ElapsedMs,
+    UnjudgedCause.RunnerFailure? Failure = null,
+    long? PeakBytes = null
+);

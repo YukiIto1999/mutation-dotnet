@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using TUnit.Core;
 using TypeModeling.Domain;
 
@@ -12,8 +12,22 @@ public sealed partial class JudgeChangedLinesFacts
     private static readonly RecordedReport Report = new(
         "/repo",
         [
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Survived()),
-            new RecordedMutant("T:2", Path.GetFullPath("/repo/A.cs"), new SourceSpan(20, 1, 20, 2), "M", "r", new MutantVerdict.Survived()),
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Survived()
+            ),
+            new RecordedMutant(
+                "T:2",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(20, 1, 20, 2),
+                "M",
+                "r",
+                new MutantVerdict.Survived()
+            ),
         ]
     );
 
@@ -45,12 +59,19 @@ public sealed partial class JudgeChangedLinesFacts
     public async Task Unreadable_report_fails_without_consulting_the_diff()
     {
         var unreadable = new PipelineFailure.ReportUnreadable("report.json", "missing");
-        var changes = new FakeChangedLines(Result.Failed<PipelineFailure>(new PipelineFailure.SinceUnavailable("unused")));
-        var judge = new JudgeChangedLines(new FakeReports(Result.Failed<PipelineFailure>(unreadable)), changes);
+        var changes = new FakeChangedLines(
+            Result.Failed<PipelineFailure>(new PipelineFailure.SinceUnavailable("unused"))
+        );
+        var judge = new JudgeChangedLines(
+            new FakeReports(Result.Failed<PipelineFailure>(unreadable)),
+            changes
+        );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure == unreadable).IsTrue();
+        await Assert
+            .That(outcome.IsFailed(out var failed, out _) && failed.Failure == unreadable)
+            .IsTrue();
         await Assert.That(changes.Requests).IsEmpty();
     }
 
@@ -66,7 +87,9 @@ public sealed partial class JudgeChangedLinesFacts
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure == unavailable).IsTrue();
+        await Assert
+            .That(outcome.IsFailed(out var failed, out _) && failed.Failure == unavailable)
+            .IsTrue();
     }
 
     /// <summary>変わった行に未判定の変異があり未検出がなければ、合格と言えず判定できない失敗になること</summary>
@@ -74,12 +97,23 @@ public sealed partial class JudgeChangedLinesFacts
     public async Task Unjudged_mutant_on_a_changed_line_makes_the_gate_indeterminate()
     {
         var judge = JudgeWith(
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()))
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.UnjudgedOnChangedLines { Count: 1 })
+        await Assert
+            .That(
+                outcome.IsFailed(out var failed, out _)
+                    && failed.Failure is PipelineFailure.UnjudgedOnChangedLines { Count: 1 }
+            )
             .IsTrue();
     }
 
@@ -89,12 +123,28 @@ public sealed partial class JudgeChangedLinesFacts
     {
         var judge = JudgeWithUnanalysed(
             ["Target: test-changed 1 件"],
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()))
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.UnjudgedOnChangedLines { Count: 1, Unanalysed: ["Target: test-changed 1 件"] })
+        await Assert
+            .That(
+                outcome.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.UnjudgedOnChangedLines
+                        {
+                            Count: 1,
+                            Unanalysed: ["Target: test-changed 1 件"]
+                        }
+            )
             .IsTrue();
     }
 
@@ -103,8 +153,22 @@ public sealed partial class JudgeChangedLinesFacts
     public async Task Undetected_mutant_decides_the_gate_even_when_others_are_unjudged()
     {
         var judge = JudgeWith(
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Survived()),
-            new RecordedMutant("T:2", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()))
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Survived()
+            ),
+            new RecordedMutant(
+                "T:2",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
@@ -119,13 +183,22 @@ public sealed partial class JudgeChangedLinesFacts
     public async Task Detected_mutants_on_the_changed_lines_let_the_gate_pass()
     {
         var judge = JudgeWith(
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Killed("Calc.Add"))
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Killed("Calc.Add")
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
         await Assert.That(outcome.IsFailed(out _, out var verdicts)).IsFalse();
-        await Assert.That(verdicts!.OnChangedLines.Select(m => m.Id).ToArray()).IsEquivalentTo(["T:1"]);
+        await Assert
+            .That(verdicts!.OnChangedLines.Select(m => m.Id).ToArray())
+            .IsEquivalentTo(["T:1"]);
     }
 
     /// <summary>報告が未分析として残した影響の関係が、合格の判定にも添えられ、判定が影響する範囲を含まないことを示せること</summary>
@@ -137,7 +210,16 @@ public sealed partial class JudgeChangedLinesFacts
                 Result.Succeeded(
                     new RecordedReport(
                         "/repo",
-                        [new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Killed("Calc.Add"))],
+                        [
+                            new RecordedMutant(
+                                "T:1",
+                                Path.GetFullPath("/repo/A.cs"),
+                                new SourceSpan(10, 1, 10, 2),
+                                "M",
+                                "r",
+                                new MutantVerdict.Killed("Calc.Add")
+                            ),
+                        ],
                         ["Target: test-changed 1 件"]
                     )
                 )
@@ -157,19 +239,26 @@ public sealed partial class JudgeChangedLinesFacts
         var outcome = judge.Execute("report.json", "base-ref");
 
         await Assert.That(outcome.IsFailed(out _, out var verdicts)).IsFalse();
-        await Assert.That(verdicts!.Unanalysed.ToArray()).IsEquivalentTo(["Target: test-changed 1 件"]);
+        await Assert
+            .That(verdicts!.Unanalysed.ToArray())
+            .IsEquivalentTo(["Target: test-changed 1 件"]);
     }
 
     /// <summary>10 行目だけが変わった差分と、指定の変異を持つ報告からの判定の組み立て</summary>
-    private static JudgeChangedLines JudgeWith(params RecordedMutant[] mutants) => JudgeReport(new RecordedReport("/repo", mutants));
+    private static JudgeChangedLines JudgeWith(params RecordedMutant[] mutants) =>
+        JudgeReport(new RecordedReport("/repo", mutants));
 
     /// <summary>10 行目だけが変わった差分と、指定の変異と未分析の影響の関係を持つ報告からの判定の組み立て</summary>
-    private static JudgeChangedLines JudgeWithUnanalysed(IReadOnlyList<string>? unanalysed, params RecordedMutant[] mutants) =>
-        JudgeReport(new RecordedReport("/repo", mutants, unanalysed));
+    private static JudgeChangedLines JudgeWithUnanalysed(
+        IReadOnlyList<string>? unanalysed,
+        params RecordedMutant[] mutants
+    ) => JudgeReport(new RecordedReport("/repo", mutants, unanalysed));
 
     /// <summary>10 行目だけが変わった差分と、指定の変異と走行の記録を持つ報告からの判定の組み立て</summary>
-    private static JudgeChangedLines JudgeWithRun(RecordedRun? run, params RecordedMutant[] mutants) =>
-        JudgeReport(new RecordedReport("/repo", mutants, null, run));
+    private static JudgeChangedLines JudgeWithRun(
+        RecordedRun? run,
+        params RecordedMutant[] mutants
+    ) => JudgeReport(new RecordedReport("/repo", mutants, null, run));
 
     /// <summary>10 行目だけが変わった差分と、指定の報告からの判定の組み立て</summary>
     private static JudgeChangedLines JudgeReport(RecordedReport report) =>
@@ -188,14 +277,16 @@ public sealed partial class JudgeChangedLinesFacts
         );
 
     /// <summary>決めた読み込み結果を返す報告の port</summary>
-    private sealed class FakeReports(Result<RecordedReport, PipelineFailure> result) : IRecordedReports
+    private sealed class FakeReports(Result<RecordedReport, PipelineFailure> result)
+        : IRecordedReports
     {
         /// <inheritdoc />
         public Result<RecordedReport, PipelineFailure> Read(string reportPath) => result;
     }
 
     /// <summary>決めた解決結果を返し、受けた要求を記録する差分の port</summary>
-    private sealed class FakeChangedLines(Result<ChangedLines, PipelineFailure> result) : IChangedLines
+    private sealed class FakeChangedLines(Result<ChangedLines, PipelineFailure> result)
+        : IChangedLines
     {
         /// <summary>受けた directory と基点の列</summary>
         public List<(string Directory, string SinceRef)> Requests { get; } = [];

@@ -13,7 +13,11 @@ namespace Mutation.Tests;
 public sealed partial class IgnoredInputsFacts
 {
     /// <summary>隔離した build の作業領域の基点</summary>
-    private static readonly string Workspace = Path.Combine(Path.GetTempPath(), "ignored-inputs-facts", "workspace");
+    private static readonly string Workspace = Path.Combine(
+        Path.GetTempPath(),
+        "ignored-inputs-facts",
+        "workspace"
+    );
 
     /// <summary>作業領域の中で生成先を評価した project</summary>
     private static readonly string Target = Path.Combine(Workspace, "Target", "Target.csproj");
@@ -23,7 +27,12 @@ public sealed partial class IgnoredInputsFacts
     [Test]
     public async Task Outputs_come_from_every_workspace_evaluation_inside_the_workspace()
     {
-        var external = Path.Combine(Path.GetDirectoryName(Workspace)!, "outside", "External", "External.csproj");
+        var external = Path.Combine(
+            Path.GetDirectoryName(Workspace)!,
+            "outside",
+            "External",
+            "External.csproj"
+        );
         var escaping = Path.Combine(Workspace, "Escaping", "Escaping.csproj");
         var outputs = Read(
             [
@@ -34,14 +43,32 @@ public sealed partial class IgnoredInputsFacts
                     ("BaseIntermediateOutputPath", @"obj\"),
                     ("OutputPath", @"bin\Release\net8.0\"),
                     ("intermediateoutputpath", "obj/Release/net8.0/"),
-                    ("MSBuildProjectExtensionsPath", Path.Combine(Workspace, "Target", "obj") + Path.DirectorySeparatorChar),
+                    (
+                        "MSBuildProjectExtensionsPath",
+                        Path.Combine(Workspace, "Target", "obj") + Path.DirectorySeparatorChar
+                    ),
                     ("TargetPath", "bin/Release/net8.0/Target.dll")
                 ),
-                .. Evaluated(2, Target, ("OutputPath", @"bin\Release\net10.0\"), ("IntermediateOutputPath", @"obj\Release\net10.0\")),
+                .. Evaluated(
+                    2,
+                    Target,
+                    ("OutputPath", @"bin\Release\net10.0\"),
+                    ("IntermediateOutputPath", @"obj\Release\net10.0\")
+                ),
                 .. Evaluated(3, external, ("OutputPath", "../../workspace/Target/leak/")),
-                .. Evaluated(4, escaping, ("OutputPath", "../../escaped/"), ("BaseOutputPath", "  "), ("ArtifactsPath", "./")),
+                .. Evaluated(
+                    4,
+                    escaping,
+                    ("OutputPath", "../../escaped/"),
+                    ("BaseOutputPath", "  "),
+                    ("ArtifactsPath", "./")
+                ),
                 Started(5, Path.Combine(Workspace, "Unfinished", "Unfinished.csproj")),
-                Finished(6, Path.Combine(Workspace, "Unstarted", "Unstarted.csproj"), ("OutputPath", "bin/")),
+                Finished(
+                    6,
+                    Path.Combine(Workspace, "Unstarted", "Unstarted.csproj"),
+                    ("OutputPath", "bin/")
+                ),
             ],
             binlog => IgnoredInputs.EvaluatedOutputs(Workspace, binlog)
         );
@@ -67,7 +94,10 @@ public sealed partial class IgnoredInputsFacts
     public async Task A_binlog_cut_before_its_end_record_is_refused(int dropped)
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
-            Read(Evaluated(1, Target, ("OutputPath", "bin/")), binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Truncated(binlog, dropped)))
+            Read(
+                Evaluated(1, Target, ("OutputPath", "bin/")),
+                binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Truncated(binlog, dropped))
+            )
         );
 
         await Assert.That(error.Message).IsNotEmpty();
@@ -80,8 +110,12 @@ public sealed partial class IgnoredInputsFacts
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
             Read(
-                [.. Evaluated(1, Target, ("OutputPath", "fixture/")), .. Evaluated(2, Target, ("OutputPath", "bin/"))],
-                binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Damaged(binlog)))
+                [
+                    .. Evaluated(1, Target, ("OutputPath", "fixture/")),
+                    .. Evaluated(2, Target, ("OutputPath", "bin/")),
+                ],
+                binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Damaged(binlog))
+            )
         );
 
         await Assert.That(error.Message).IsNotEmpty();
@@ -94,7 +128,10 @@ public sealed partial class IgnoredInputsFacts
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
             Read(
-                [.. Evaluated(1, Target, ("OutputPath", "bin/"), ("OUTPUTPATH", "fixture/")), .. Evaluated(2, Target, ("OutputPath", "bin/"))],
+                [
+                    .. Evaluated(1, Target, ("OutputPath", "bin/"), ("OUTPUTPATH", "fixture/")),
+                    .. Evaluated(2, Target, ("OutputPath", "bin/")),
+                ],
                 binlog => IgnoredInputs.EvaluatedOutputs(Workspace, binlog)
             )
         );
@@ -109,7 +146,10 @@ public sealed partial class IgnoredInputsFacts
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
             Read(
-                [.. Evaluated(1, Target, ("OutputPath", "bin/")), Finished(1, Target, ("OutputPath", "fixture/"))],
+                [
+                    .. Evaluated(1, Target, ("OutputPath", "bin/")),
+                    Finished(1, Target, ("OutputPath", "fixture/")),
+                ],
                 binlog => IgnoredInputs.EvaluatedOutputs(Workspace, binlog)
             )
         );
@@ -124,7 +164,10 @@ public sealed partial class IgnoredInputsFacts
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
             Read(
-                [.. Evaluated(1, Target, ("OutputPath", "bin/")), Finished(1, Target, ("OutputPath", "fixture/"))],
+                [
+                    .. Evaluated(1, Target, ("OutputPath", "bin/")),
+                    Finished(1, Target, ("OutputPath", "fixture/")),
+                ],
                 binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Truncated(binlog, 1))
             )
         );
@@ -144,7 +187,10 @@ public sealed partial class IgnoredInputsFacts
         {
             var binlog = Path.Combine(directory, "build.binlog");
             var source = new EventArgsDispatcher();
-            var logger = new BinaryLogger { Parameters = $"{binlog};ProjectImports=None;OmitInitialInfo" };
+            var logger = new BinaryLogger
+            {
+                Parameters = $"{binlog};ProjectImports=None;OmitInitialInfo",
+            };
             logger.Initialize(source);
             foreach (var recorded in events)
             {
@@ -164,31 +210,35 @@ public sealed partial class IgnoredInputsFacts
     /// <param name="binlog">完全な binlog</param>
     /// <param name="dropped">展開した記録の末尾から除く byte 数</param>
     /// <returns>同じ directory に置いた切れた binlog の path</returns>
-    private static string Truncated(string binlog, int dropped) => Rewritten(binlog, records => records[..^dropped]);
+    private static string Truncated(string binlog, int dropped) =>
+        Rewritten(binlog, records => records[..^dropped]);
 
     /// <summary>最初の評価の終わりの記録の、長さを保って中身だけを壊した binlog の写し</summary>
     /// <param name="binlog">完全な binlog</param>
     /// <returns>同じ directory に置いた壊れた binlog の path</returns>
     private static string Damaged(string binlog) =>
-        Rewritten(binlog, records =>
-        {
-            // 記録の列は、形式の版と読める最も古い版の後に、種類、長さ、中身の順で並ぶ
-            const int evaluationFinished = 15;
-            using var reader = new BinaryReader(new MemoryStream(records));
-            reader.BaseStream.Position = 2 * sizeof(int);
-            while (true)
+        Rewritten(
+            binlog,
+            records =>
             {
-                var kind = reader.Read7BitEncodedInt();
-                var length = reader.Read7BitEncodedInt();
-                if (kind == evaluationFinished)
+                // 記録の列は、形式の版と読める最も古い版の後に、種類、長さ、中身の順で並ぶ
+                const int evaluationFinished = 15;
+                using var reader = new BinaryReader(new MemoryStream(records));
+                reader.BaseStream.Position = 2 * sizeof(int);
+                while (true)
                 {
-                    records.AsSpan((int)reader.BaseStream.Position, length).Fill(byte.MaxValue);
-                    return records;
-                }
+                    var kind = reader.Read7BitEncodedInt();
+                    var length = reader.Read7BitEncodedInt();
+                    if (kind == evaluationFinished)
+                    {
+                        records.AsSpan((int)reader.BaseStream.Position, length).Fill(byte.MaxValue);
+                        return records;
+                    }
 
-                reader.BaseStream.Position += length;
+                    reader.BaseStream.Position += length;
+                }
             }
-        });
+        );
 
     /// <summary>展開した記録の列を書き換えた binlog の写し</summary>
     /// <param name="binlog">完全な binlog</param>
@@ -213,27 +263,40 @@ public sealed partial class IgnoredInputsFacts
     /// <param name="project">評価した project の絶対 path</param>
     /// <param name="properties">評価の終わりに記録する property</param>
     /// <returns>開始と終了の event の組</returns>
-    private static BuildEventArgs[] Evaluated(int evaluation, string project, params (string Name, string Value)[] properties) =>
-        [Started(evaluation, project), Finished(evaluation, project, properties)];
+    private static BuildEventArgs[] Evaluated(
+        int evaluation,
+        string project,
+        params (string Name, string Value)[] properties
+    ) => [Started(evaluation, project), Finished(evaluation, project, properties)];
 
     /// <summary>評価の開始の event</summary>
     /// <param name="evaluation">評価の識別子</param>
     /// <param name="project">評価する project の絶対 path</param>
     /// <returns>MSBuild が評価の初めに記録する event</returns>
     private static ProjectEvaluationStartedEventArgs Started(int evaluation, string project) =>
-        new("Evaluation started") { ProjectFile = project, BuildEventContext = Context(evaluation) };
+        new("Evaluation started")
+        {
+            ProjectFile = project,
+            BuildEventContext = Context(evaluation),
+        };
 
     /// <summary>property を持つ評価の終了の event</summary>
     /// <param name="evaluation">評価の識別子</param>
     /// <param name="project">評価した project の絶対 path</param>
     /// <param name="properties">記録する property の名前と値の列</param>
     /// <returns>MSBuild が評価の終わりに記録する event</returns>
-    private static ProjectEvaluationFinishedEventArgs Finished(int evaluation, string project, params (string Name, string Value)[] properties) =>
+    private static ProjectEvaluationFinishedEventArgs Finished(
+        int evaluation,
+        string project,
+        params (string Name, string Value)[] properties
+    ) =>
         new("Evaluation finished")
         {
             ProjectFile = project,
             BuildEventContext = Context(evaluation),
-            Properties = properties.Select(property => new KeyValuePair<string, string>(property.Name, property.Value)).ToArray(),
+            Properties = properties
+                .Select(property => new KeyValuePair<string, string>(property.Name, property.Value))
+                .ToArray(),
         };
 
     /// <summary>評価だけを識別する build の文脈</summary>

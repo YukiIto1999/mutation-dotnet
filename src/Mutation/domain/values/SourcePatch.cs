@@ -14,6 +14,12 @@ public sealed record SourcePatch(int Start, int Length, string Text)
     public int End => Start + Length;
 
     /// <summary>置換の位置と挿入 text の SHA-256 の 16 進小文字</summary>
-    public string Sha256 => Convert.ToHexStringLower(SHA256.HashData(
-        Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{Start}:{Length}\n{Text}"))));
+    public string Sha256 =>
+        Convert.ToHexStringLower(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(
+                    string.Create(CultureInfo.InvariantCulture, $"{Start}:{Length}\n{Text}")
+                )
+            )
+        );
 }

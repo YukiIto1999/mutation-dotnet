@@ -1,7 +1,7 @@
-using Mutation.Application;
-using Mutation.Domain;
 using System.Globalization;
 using System.Text.Json;
+using Mutation.Application;
+using Mutation.Domain;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reports;
@@ -22,16 +22,29 @@ public static partial class StrykerReport
             var projectRoot = RequiredString(root, "projectRoot");
             var mutants = root.GetProperty("files")
                 .EnumerateObject()
-                .SelectMany(file => file.Value.GetProperty("mutants")
-                    .EnumerateArray()
-                    .Select(mutant => Recorded(Path.GetFullPath(Path.Combine(projectRoot, file.Name)), mutant)))
+                .SelectMany(file =>
+                    file.Value.GetProperty("mutants")
+                        .EnumerateArray()
+                        .Select(mutant =>
+                            Recorded(Path.GetFullPath(Path.Combine(projectRoot, file.Name)), mutant)
+                        )
+                )
                 .ToArray();
-            return Result.Succeeded(new RecordedReport(projectRoot, mutants, Unanalysed(root), Run(root)));
+            return Result.Succeeded(
+                new RecordedReport(projectRoot, mutants, Unanalysed(root), Run(root))
+            );
         }
         catch (Exception exception)
-            when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            when (exception
+                    is JsonException
+                        or KeyNotFoundException
+                        or InvalidOperationException
+                        or FormatException
+            )
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.ReportUnreadable(reportPath, exception.Message));
+            return Result.Failed<PipelineFailure>(
+                new PipelineFailure.ReportUnreadable(reportPath, exception.Message)
+            );
         }
     }
 
@@ -60,11 +73,14 @@ public static partial class StrykerReport
     private static MutantVerdict Verdict(JsonElement mutant)
     {
         var status = RequiredString(mutant, "status");
-        var killer = mutant.TryGetProperty("killedBy", out var killedBy) && killedBy.GetArrayLength() > 0
-            ? killedBy[0].GetString()
-            : null;
+        var killer =
+            mutant.TryGetProperty("killedBy", out var killedBy) && killedBy.GetArrayLength() > 0
+                ? killedBy[0].GetString()
+                : null;
         var verdict = VerdictNames.Restore(status, killer);
-        return VerdictNames.For(verdict) == status ? verdict : throw new FormatException($"未知の status {status}");
+        return VerdictNames.For(verdict) == status
+            ? verdict
+            : throw new FormatException($"未知の status {status}");
     }
 
     /// <summary>報告の run が残した、`--since` の選別で未分析にした関係の記述。差分運用でない報告や前の版の報告では空</summary>
@@ -106,7 +122,14 @@ public static partial class StrykerReport
     /// <summary>報告の run の欄にある対象の名前の列。欄がなければ空</summary>
     private static string[] TargetNames(JsonElement run, string field) =>
         run.TryGetProperty(field, out var targets)
-            ? [.. targets.EnumerateArray().Select(target => target.GetString() ?? throw new FormatException($"{field} に null がある"))]
+            ?
+            [
+                .. targets
+                    .EnumerateArray()
+                    .Select(target =>
+                        target.GetString() ?? throw new FormatException($"{field} に null がある")
+                    ),
+            ]
             : [];
 
     /// <summary>必須の文字列の欄の値。null なら読めない報告として失敗させる</summary>

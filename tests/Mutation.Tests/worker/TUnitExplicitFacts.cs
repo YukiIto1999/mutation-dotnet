@@ -22,8 +22,24 @@ public sealed class TUnitExplicitFacts
         var name = fixture.FullName!;
         var explicitTests = Bound();
 
-        await Assert.That(explicitTests.Marks(new DiscoveredTest("u", method) { Type = name, Method = method })).IsEqualTo(marked);
-        await Assert.That(explicitTests.Marks(new DiscoveredTest("u", method) { Type = name + "(System.Int32)", Method = method })).IsEqualTo(marked);
+        await Assert
+            .That(
+                explicitTests.Marks(
+                    new DiscoveredTest("u", method) { Type = name, Method = method }
+                )
+            )
+            .IsEqualTo(marked);
+        await Assert
+            .That(
+                explicitTests.Marks(
+                    new DiscoveredTest("u", method)
+                    {
+                        Type = name + "(System.Int32)",
+                        Method = method,
+                    }
+                )
+            )
+            .IsEqualTo(marked);
     }
 
     /// <summary>位置を引けないテストは通常のテストとみなすこと</summary>
@@ -32,12 +48,29 @@ public sealed class TUnitExplicitFacts
     {
         var explicitTests = Bound();
         await Assert.That(explicitTests.Marks(new DiscoveredTest("u", "Run"))).IsFalse();
-        await Assert.That(explicitTests.Marks(new DiscoveredTest("u", "Run") { Type = "Mutation.Tests.Absent", Method = "Run" })).IsFalse();
-        await Assert.That(explicitTests.Marks(new DiscoveredTest("u", "Marked") { Type = typeof(OrdinaryFixture).FullName })).IsFalse();
+        await Assert
+            .That(
+                explicitTests.Marks(
+                    new DiscoveredTest("u", "Run")
+                    {
+                        Type = "Mutation.Tests.Absent",
+                        Method = "Run",
+                    }
+                )
+            )
+            .IsFalse();
+        await Assert
+            .That(
+                explicitTests.Marks(
+                    new DiscoveredTest("u", "Marked") { Type = typeof(OrdinaryFixture).FullName }
+                )
+            )
+            .IsFalse();
     }
 
     /// <summary>このテスト assembly への束縛。型の解決を蓄えるので、並列のテストで共有しない</summary>
-    private static TUnitExplicit Bound() => TUnitExplicit.Bind(typeof(TUnitExplicitFacts).Assembly)!;
+    private static TUnitExplicit Bound() =>
+        TUnitExplicit.Bind(typeof(TUnitExplicitFacts).Assembly)!;
 
     /// <summary>TUnit を参照しない assembly には束縛しないこと</summary>
     [Test]

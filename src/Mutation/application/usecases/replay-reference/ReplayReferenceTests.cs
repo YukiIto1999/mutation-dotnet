@@ -1,13 +1,15 @@
-using TypeModeling.Domain;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
     /// <summary>発見済みの各 UID について native 実行の結果が記録する識別子と、その UID の位置</summary>
-    internal Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
-        tests.ExpectedTestIds(launch, uids);
+    internal Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(
+        NativeTestLaunch launch,
+        IReadOnlyList<string> uids
+    ) => tests.ExpectedTestIds(launch, uids);
 
     /// <summary>配備済みのテスト実行体の、元の名簿を決める新規 process での全件実行</summary>
     /// <remarks>切替 DLL を使わない対象で worker の代わりに使う独立な対照。作業領域を作らず、元の build の出力をそのまま起動する</remarks>
@@ -26,7 +28,14 @@ public sealed partial class ReplayReference
         RunLimits limits,
         CancellationToken cancellation
     ) =>
-        tests.RunAsync(launch, selection, resultsDirectory, publishedDirectory, limits, cancellation);
+        tests.RunAsync(
+            launch,
+            selection,
+            resultsDirectory,
+            publishedDirectory,
+            limits,
+            cancellation
+        );
 
     /// <summary>単体ソースの基準実行を同じ対象のテスト結果として使えない理由</summary>
     /// <remarks>
@@ -63,25 +72,44 @@ public sealed partial class ReplayReference
 
         if (observed.Count != baseline.Results.Count)
         {
-            return new ReferenceVerdict.Unjudged(mismatch,
-                $"元の名簿 {observed.Count} 件と単体ビルドの成功 {baseline.Results.Count} 件が一致しない");
+            return new ReferenceVerdict.Unjudged(
+                mismatch,
+                $"元の名簿 {observed.Count} 件と単体ビルドの成功 {baseline.Results.Count} 件が一致しない"
+            );
         }
 
-        var uids = observed.TakeWhile(test => test.Id is not null).Select(test => test.Id!).ToArray();
+        var uids = observed
+            .TakeWhile(test => test.Id is not null)
+            .Select(test => test.Id!)
+            .ToArray();
         var derived = runs.RosterTestIds(launch, uids);
         if (!derived.HasValue)
         {
-            return deployed ? new ReferenceVerdict.Unjudged("deployed-baseline-identity", "単体ビルドの起動条件で元の UID を検証できない") : null;
+            return deployed
+                ? new ReferenceVerdict.Unjudged(
+                    "deployed-baseline-identity",
+                    "単体ビルドの起動条件で元の UID を検証できない"
+                )
+                : null;
         }
         if (uids.Length < observed.Count)
         {
-            return new ReferenceVerdict.Unjudged("worker-baseline-identity", "worker のテスト識別子の欠落");
+            return new ReferenceVerdict.Unjudged(
+                "worker-baseline-identity",
+                "worker のテスト識別子の欠落"
+            );
         }
         if (derived.Value.IsFailed(out var unmapped, out var ids))
         {
-            return new ReferenceVerdict.Unjudged("worker-baseline-identity", unmapped.Failure.Detail);
+            return new ReferenceVerdict.Unjudged(
+                "worker-baseline-identity",
+                unmapped.Failure.Detail
+            );
         }
-        if (Divergence(ids, baseline.Results, observed, deployed || !launch.SelectsByUid) is { } divergence)
+        if (
+            Divergence(ids, baseline.Results, observed, deployed || !launch.SelectsByUid) is
+            { } divergence
+        )
         {
             return new ReferenceVerdict.Unjudged(mismatch, divergence);
         }
@@ -99,7 +127,12 @@ public sealed partial class ReplayReference
     /// <param name="observed">元の名簿</param>
     /// <param name="names">対応した組の表示名も一致を求めるか。配備済みの native の名簿と、VSTest の adapter から導出した対応で真</param>
     /// <returns>相違の説明か、一致すれば不在</returns>
-    private static string? Divergence(Dictionary<string, int> ids, IReadOnlyList<NativeTestResult> results, IReadOnlyList<TestCaseInfo> observed, bool names)
+    private static string? Divergence(
+        Dictionary<string, int> ids,
+        IReadOnlyList<NativeTestResult> results,
+        IReadOnlyList<TestCaseInfo> observed,
+        bool names
+    )
     {
         const string Identifiers = "元の名簿と単体ビルドのテスト識別子が異なる";
         if (ids.Count != results.Count)
@@ -122,7 +155,6 @@ public sealed partial class ReplayReference
         return null;
     }
 
-
     /// <summary>次の変異と共有する作業領域でのテストの実行と、実行が残した状態の除去</summary>
     /// <remarks>
     /// 実行が足した file と directory は消す。既存の file を書き換えたか消していれば、作業領域を原本から写し直す。
@@ -140,7 +172,8 @@ public sealed partial class ReplayReference
         var mark = workspaces.Mark(layout);
         try
         {
-            return await RunTestsAsync(request, launch, phase, memoryLimitBytes, cancellation).ConfigureAwait(false);
+            return await RunTestsAsync(request, launch, phase, memoryLimitBytes, cancellation)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -165,9 +198,10 @@ public sealed partial class ReplayReference
             launch,
             request.TestUids.Count > 0 ? request.TestUids : request.RosterSelection ?? [],
             Path.Combine(BuildEvidence(request, phase), "results"),
-            request.DiagnosticOutput is null ? null : Path.Combine(request.Output, "reference", "evidence", phase, "results"),
+            request.DiagnosticOutput is null
+                ? null
+                : Path.Combine(request.Output, "reference", "evidence", phase, "results"),
             new RunLimits(request.Timeout, memoryLimitBytes),
             cancellation
         );
-
 }

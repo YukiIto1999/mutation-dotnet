@@ -46,13 +46,28 @@ internal static class IgnoredInputs
             var roots = layout.IgnoredPaths.ToHashSet(StringComparer.Ordinal);
             string[] unexplained =
             [
-                .. roots.Where(path => !Ancestors(path).Any(roots.Contains)).Select(path => Unexplained(layout, path, outputs)).OfType<string>(),
+                .. roots
+                    .Where(path => !Ancestors(path).Any(roots.Contains))
+                    .Select(path => Unexplained(layout, path, outputs))
+                    .OfType<string>(),
             ];
             return unexplained.Length == 0 ? null : Refuse(layout.Base, unexplained);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException or FormatException or InvalidOperationException)
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or InvalidDataException
+                        or NotSupportedException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or FormatException
+                        or InvalidOperationException
+            )
         {
-            return new ReferenceFailure("inputs", $"Git の無視対象が build の生成先かを確かめられない: {error.Message}");
+            return new ReferenceFailure(
+                "inputs",
+                $"Git の無視対象が build の生成先かを確かめられない: {error.Message}"
+            );
         }
     }
 
@@ -62,7 +77,10 @@ internal static class IgnoredInputs
     /// <returns>対象と対処を含む入力の失敗</returns>
     private static ReferenceFailure Refuse(string root, string[] paths)
     {
-        var listed = string.Join("、", paths.Take(Shown).Select(path => $"'{Path.GetRelativePath(root, path)}'"));
+        var listed = string.Join(
+            "、",
+            paths.Take(Shown).Select(path => $"'{Path.GetRelativePath(root, path)}'")
+        );
         var rest = paths.Length > Shown ? $" ほか {paths.Length - Shown} 件" : "";
         return new(
             "inputs",
@@ -79,16 +97,23 @@ internal static class IgnoredInputs
     private static string? Unexplained(ReferenceLayout layout, string path, HashSet<string> outputs)
     {
         var copy = layout.ToWorkspace(path);
-        if (outputs.Any(output => WorkspacePaths.Contains(output, copy)) || IsProjectOutput(path) || IsToolOutput(layout, path))
+        if (
+            outputs.Any(output => WorkspacePaths.Contains(output, copy))
+            || IsProjectOutput(path)
+            || IsToolOutput(layout, path)
+        )
         {
             return null;
         }
 
-        var opened = new DirectoryInfo(path) is { Exists: true, LinkTarget: null }
-            && (layout.Omissions.Reaches(path)
+        var opened =
+            new DirectoryInfo(path) is { Exists: true, LinkTarget: null }
+            && (
+                layout.Omissions.Reaches(path)
                 || outputs.Any(output => WorkspacePaths.Contains(copy, output))
                 || (layout.OutputRoot is { } root && WorkspacePaths.Contains(path, root))
-                || IsProjectDirectory(path));
+                || IsProjectDirectory(path)
+            );
         return opened
             ? Directory
                 .EnumerateFileSystemEntries(path)
@@ -101,7 +126,11 @@ internal static class IgnoredInputs
     /// <summary>path を含む directory の列。path 自身は含まない</summary>
     private static IEnumerable<string> Ancestors(string path)
     {
-        for (var directory = Path.GetDirectoryName(path); directory is not null; directory = Path.GetDirectoryName(directory))
+        for (
+            var directory = Path.GetDirectoryName(path);
+            directory is not null;
+            directory = Path.GetDirectoryName(directory)
+        )
         {
             yield return directory;
         }
@@ -109,15 +138,19 @@ internal static class IgnoredInputs
 
     /// <summary>この走行の報告の出力先か、既定の名前の出力先か</summary>
     private static bool IsToolOutput(ReferenceLayout layout, string path) =>
-        (layout.OutputRoot is { } root && WorkspacePaths.Contains(root, path)) || Path.GetFileName(path) == RunLayout.DefaultDirectory;
+        (layout.OutputRoot is { } root && WorkspacePaths.Contains(root, path))
+        || Path.GetFileName(path) == RunLayout.DefaultDirectory;
 
     /// <summary>SDK が project の directory に作る既定の名前の生成先か。この build が評価していない project と構成のものも含む</summary>
     private static bool IsProjectOutput(string path) =>
-        Path.GetFileName(path) is "bin" or "obj" or "TestResults" && Path.GetDirectoryName(path) is { } parent && IsProjectDirectory(parent);
+        Path.GetFileName(path) is "bin" or "obj" or "TestResults"
+        && Path.GetDirectoryName(path) is { } parent
+        && IsProjectDirectory(parent);
 
     /// <summary>project の file か、消した project の restore の記録を持つ directory か</summary>
     private static bool IsProjectDirectory(string directory) =>
-        Directory.EnumerateFiles(directory, "*.*proj").Any() || File.Exists(Path.Combine(directory, "obj", "project.assets.json"));
+        Directory.EnumerateFiles(directory, "*.*proj").Any()
+        || File.Exists(Path.Combine(directory, "obj", "project.assets.json"));
 
     /// <summary>隔離した build が評価した領域内の生成先</summary>
     /// <remarks>評価した project を含む directory は生成物だけの置き場でないので、生成先に数えない</remarks>
@@ -133,7 +166,10 @@ internal static class IgnoredInputs
         string? ambiguous = null;
         var unreadable = BinlogEvents.Replay(
             binlog,
-            static record => record.RecordKind is BinaryLogRecordKind.ProjectEvaluationStarted or BinaryLogRecordKind.ProjectEvaluationFinished,
+            static record =>
+                record.RecordKind
+                    is BinaryLogRecordKind.ProjectEvaluationStarted
+                        or BinaryLogRecordKind.ProjectEvaluationFinished,
             Observe
         );
         if ((unreadable ?? ambiguous) is { } reason)
@@ -141,7 +177,11 @@ internal static class IgnoredInputs
             throw new InvalidOperationException(reason);
         }
 
-        outputs.RemoveWhere(output => projects.Values.Any(project => !string.IsNullOrEmpty(project) && WorkspacePaths.Contains(output, project)));
+        outputs.RemoveWhere(output =>
+            projects.Values.Any(project =>
+                !string.IsNullOrEmpty(project) && WorkspacePaths.Contains(output, project)
+            )
+        );
         return outputs;
 
         void Observe(BuildEventArgs args)
@@ -154,7 +194,10 @@ internal static class IgnoredInputs
                         ambiguous ??= $"評価 {context.EvaluationId} の開始が重複";
                     }
                     break;
-                case ProjectEvaluationFinishedEventArgs { BuildEventContext: { } context } evaluation:
+                case ProjectEvaluationFinishedEventArgs
+                {
+                    BuildEventContext: { } context
+                } evaluation:
                     if (!finished.Add(context.EvaluationId))
                     {
                         ambiguous ??= $"評価 {context.EvaluationId} の終了が重複";
@@ -181,7 +224,12 @@ internal static class IgnoredInputs
     /// <param name="properties">評価の終わりに記録した property</param>
     /// <param name="outputs">作業領域内の生成先を追加する集合</param>
     /// <returns>生成先を一意に読めない理由か不在</returns>
-    private static string? AddOutputs(string workspace, string project, IEnumerable properties, HashSet<string> outputs)
+    private static string? AddOutputs(
+        string workspace,
+        string project,
+        IEnumerable properties,
+        HashSet<string> outputs
+    )
     {
         if (properties is not IEnumerable<KeyValuePair<string, string>> pairs)
         {
@@ -204,7 +252,9 @@ internal static class IgnoredInputs
 
             if (!string.IsNullOrWhiteSpace(value))
             {
-                var path = WorkspacePaths.Trimmed(Path.GetFullPath(value.Replace('\\', Path.DirectorySeparatorChar), directory));
+                var path = WorkspacePaths.Trimmed(
+                    Path.GetFullPath(value.Replace('\\', Path.DirectorySeparatorChar), directory)
+                );
                 if (WorkspacePaths.Contains(workspace, path))
                 {
                     outputs.Add(path);

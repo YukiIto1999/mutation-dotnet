@@ -29,5 +29,16 @@ internal sealed record ReferenceTrial(
         NativeTestRun? mutated,
         ReferenceFailure? buildFailure,
         ReferenceVerdict verdict
-    ) => new(Request.Projects, Layout, Mutant, Launch, Request.TestUids, baseline, mutated, buildFailure, verdict);
+    ) =>
+        new(
+            Request.Projects,
+            Layout,
+            Mutant,
+            Launch,
+            Request.TestUids,
+            baseline,
+            mutated,
+            buildFailure,
+            verdict
+        );
 }

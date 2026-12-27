@@ -12,7 +12,11 @@ public sealed class BlockBodyRemover : IMutationOperator
 {
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model) =>
-        node is BlockSyntax { Parent: CommonForEachStatementSyntax or CatchClauseSyntax or ForStatementSyntax } block
+        node
+            is BlockSyntax
+            {
+                Parent: CommonForEachStatementSyntax or CatchClauseSyntax or ForStatementSyntax
+            } block
         && (block.Parent is not ForStatementSyntax loop || Terminates(loop, model))
             ? CompoundBlockRemoval.Candidates(block, model, nameof(BlockBodyRemover))
             : [];

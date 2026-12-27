@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>基準実行の観測と検査の方式から変異ごとの実行計画を導く純粋な計算</summary>
@@ -28,7 +27,9 @@ public static partial class MutantScheduler
             return Strict(mutants, baseline, execution);
         }
 
-        var history = execution.PriorKillersFirst ? priorKillers : System.Collections.Immutable.ImmutableDictionary<MutantId, string>.Empty;
+        var history = execution.PriorKillersFirst
+            ? priorKillers
+            : System.Collections.Immutable.ImmutableDictionary<MutantId, string>.Empty;
         return Review(mutants, baseline, execution.ExcludeStatic, history);
     }
 
@@ -37,10 +38,17 @@ public static partial class MutantScheduler
     /// 直列の対照で観測した被覆だけが、実行するテストを選ぶ根拠
     /// static 除外は source 上の static 初期化文脈にある変異にだけ効かせ、被覆の観測では対象外にしない。利用者が source から範囲を確かめられるようにするため
     /// </remarks>
-    private static SchedulingOutcome Strict(IReadOnlyList<Mutant> mutants, BaselineProfile baseline, ExecutionSettings settings)
+    private static SchedulingOutcome Strict(
+        IReadOnlyList<Mutant> mutants,
+        BaselineProfile baseline,
+        ExecutionSettings settings
+    )
     {
         var excludeStatic = settings.ExcludeStatic;
-        var excluded = mutants.Where(m => excludeStatic && m.InStaticContext).Select(m => m.Id).ToArray();
+        var excluded = mutants
+            .Where(m => excludeStatic && m.InStaticContext)
+            .Select(m => m.Id)
+            .ToArray();
         var candidates = mutants.Where(m => !(excludeStatic && m.InStaticContext)).ToArray();
         var isolation = FullSuite(baseline);
         if (baseline.Walk is { } walk && !settings.DetectionMatrix)
@@ -48,7 +56,13 @@ public static partial class MutantScheduler
             return Walked(candidates, baseline, walk, isolation, excluded);
         }
 
-        return new SchedulingOutcome(candidates.Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id))).ToArray(), [], excluded);
+        return new SchedulingOutcome(
+            candidates
+                .Select(m => new MutantPlan(m.Id, isolation, Unobserved(baseline.Coverage, m.Id)))
+                .ToArray(),
+            [],
+            excluded
+        );
     }
 
     /// <summary>被覆に依存しない隔離検証のテスト列</summary>
@@ -64,7 +78,9 @@ public static partial class MutantScheduler
 
     /// <summary>基準実行のどの観測もこの変異を通らなかったか</summary>
     private static bool Unobserved(CoverageMap coverage, MutantId id) =>
-        coverage.CoveringTests(id).Count == 0 && coverage.TriggeringTests(id).Count == 0 && !coverage.IsAmbient(id);
+        coverage.CoveringTests(id).Count == 0
+        && coverage.TriggeringTests(id).Count == 0
+        && !coverage.IsAmbient(id);
 
     /// <summary>review の計画。基準実行の被覆で実行するテストを選び、常駐 host で検査する</summary>
     private static SchedulingOutcome Review(
@@ -90,7 +106,12 @@ public static partial class MutantScheduler
                     continue;
                 }
 
-                plans.Add(new MutantPlan(mutant.Id, new MutantExecution.Resident(covering, tables.Budget(covering))));
+                plans.Add(
+                    new MutantPlan(
+                        mutant.Id,
+                        new MutantExecution.Resident(covering, tables.Budget(covering))
+                    )
+                );
                 continue;
             }
 

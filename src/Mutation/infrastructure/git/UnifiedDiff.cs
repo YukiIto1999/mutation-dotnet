@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using System.Globalization;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Git;
 
@@ -17,7 +17,10 @@ public static class UnifiedDiff
     /// <param name="root">差分の path の基準になる repository の root</param>
     /// <param name="lines">`git diff -U0 --dst-prefix=b/` の出力の行</param>
     /// <returns>ファイルの絶対 path から、変わった行の範囲の列への対応</returns>
-    public static IReadOnlyDictionary<string, IReadOnlyList<LineRange>> Parse(string root, IEnumerable<string> lines)
+    public static IReadOnlyDictionary<string, IReadOnlyList<LineRange>> Parse(
+        string root,
+        IEnumerable<string> lines
+    )
     {
         var ranges = new Dictionary<string, List<LineRange>>(StringComparer.Ordinal);
         List<LineRange>? current = null;
@@ -47,7 +50,11 @@ public static class UnifiedDiff
     }
 
     /// <summary>見出しが指す新しい側のファイルの、空の範囲の列の登録。削除されたファイルなら不在</summary>
-    private static List<LineRange>? NewSide(string root, string headerPath, Dictionary<string, List<LineRange>> ranges)
+    private static List<LineRange>? NewSide(
+        string root,
+        string headerPath,
+        Dictionary<string, List<LineRange>> ranges
+    )
     {
         if (headerPath == "/dev/null")
         {
@@ -55,7 +62,11 @@ public static class UnifiedDiff
         }
 
         var list = new List<LineRange>();
-        ranges[Path.GetFullPath(Path.Combine(root, GitPathQuoting.Unquote(headerPath)[NewSidePrefix.Length..]))] = list;
+        ranges[
+            Path.GetFullPath(
+                Path.Combine(root, GitPathQuoting.Unquote(headerPath)[NewSidePrefix.Length..])
+            )
+        ] = list;
         return list;
     }
 

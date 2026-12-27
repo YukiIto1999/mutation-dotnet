@@ -13,7 +13,14 @@ public sealed partial class MutantSchedulerFacts
     [Test]
     public async Task Each_single_obstacle_to_certification_forces_a_fresh_process()
     {
-        var mutants = new[] { Mutant(0, false), Mutant(1, true), Mutant(2, false), Mutant(3, false), Mutant(4, false) };
+        var mutants = new[]
+        {
+            Mutant(0, false),
+            Mutant(1, true),
+            Mutant(2, false),
+            Mutant(3, false),
+            Mutant(4, false),
+        };
         var coverage = new CoverageMap(
             new Dictionary<MutantId, IReadOnlyList<TestIndex>>
             {
@@ -27,21 +34,43 @@ public sealed partial class MutantSchedulerFacts
             new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(4)] = Order(0) }
         );
         var profile = Walked(Passing(2), coverage);
-        profile = profile with { Walk = profile.Walk! with { SharedFixture = new HashSet<TestIndex> { new(1) } } };
+        profile = profile with
+        {
+            Walk = profile.Walk! with { SharedFixture = new HashSet<TestIndex> { new(1) } },
+        };
 
         var outcome = Plan(mutants, profile, Strict);
 
-        await Assert.That(outcome.Plans.Select(plan => plan.Execution is MutantExecution.Certified).SequenceEqual([true, false, false, false, false])).IsTrue();
+        await Assert
+            .That(
+                outcome
+                    .Plans.Select(plan => plan.Execution is MutantExecution.Certified)
+                    .SequenceEqual([true, false, false, false, false])
+            )
+            .IsTrue();
     }
 
     /// <summary>同じ単位の被覆テストを、観測の順によらず連番の順に走らせること</summary>
     [Test]
     public async Task Certified_observers_within_a_unit_follow_the_roster_order()
     {
-        var profile = Walked(Passing(2), Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [1, 0] }));
-        profile = profile with { Walk = profile.Walk! with { Units = [[new(0), new(1)]] } };
+        var profile = Walked(
+            Passing(2),
+            Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [1, 0] })
+        );
+        profile = profile with
+        {
+            Walk = profile.Walk! with
+            {
+                Units =
+                [
+                    [new(0), new(1)],
+                ],
+            },
+        };
 
-        var execution = (MutantExecution.Certified)Plan([Mutant(0, false)], profile, Strict).Plans.Single().Execution;
+        var execution = (MutantExecution.Certified)
+            Plan([Mutant(0, false)], profile, Strict).Plans.Single().Execution;
 
         await Assert.That(execution.Observers.SequenceEqual(Order(0, 1))).IsTrue();
     }
@@ -50,9 +79,15 @@ public sealed partial class MutantSchedulerFacts
     [Test]
     public async Task Likely_tests_are_tried_at_the_exact_duration_limits()
     {
-        var profile = Walked(Lasting(2500, 2500), Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0] }));
+        var profile = Walked(
+            Lasting(2500, 2500),
+            Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0] })
+        );
 
-        var likely = Plan([Mutant(0, false)], profile, Strict).Plans.Single().Execution.ToIsolated().Likely;
+        var likely = Plan([Mutant(0, false)], profile, Strict)
+            .Plans.Single()
+            .Execution.ToIsolated()
+            .Likely;
 
         await Assert.That(likely!.TestOrder.SequenceEqual(Order(0))).IsTrue();
         await Assert.That(likely.Partial).IsTrue();
@@ -62,10 +97,31 @@ public sealed partial class MutantSchedulerFacts
     [Test]
     public async Task A_unit_whose_tests_together_exceed_the_limit_is_not_tried_first()
     {
-        var profile = Walked(Lasting(3000, 3000, 2000, 2000), Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0] }));
-        profile = profile with { Walk = profile.Walk! with { Units = [[new(0), new(1)], [new(2)], [new(3)]] } };
+        var profile = Walked(
+            Lasting(3000, 3000, 2000, 2000),
+            Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0] })
+        );
+        profile = profile with
+        {
+            Walk = profile.Walk! with
+            {
+                Units =
+                [
+                    [new(0), new(1)],
+                    [new(2)],
+                    [new(3)],
+                ],
+            },
+        };
 
-        await Assert.That(Plan([Mutant(0, false)], profile, Strict).Plans.Single().Execution.ToIsolated().Likely).IsNull();
+        await Assert
+            .That(
+                Plan([Mutant(0, false)], profile, Strict)
+                    .Plans.Single()
+                    .Execution.ToIsolated()
+                    .Likely
+            )
+            .IsNull();
     }
 
     /// <summary>source 上の static 文脈とテストの外での到達のどちらか一方だけでも、同じ file の変異を通るテストを先に試すこと</summary>
@@ -74,9 +130,20 @@ public sealed partial class MutantSchedulerFacts
     public async Task Static_context_or_ambient_reach_alone_adds_the_tests_of_the_same_file()
     {
         var coverage = new CoverageMap(
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = Order(0), [new MutantId(1)] = Order(1) }, Ids(2), null);
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>>
+            {
+                [new MutantId(0)] = Order(0),
+                [new MutantId(1)] = Order(1),
+            },
+            Ids(2),
+            null
+        );
 
-        var outcome = Plan([Mutant(0, false), Mutant(1, true), Mutant(2, false)], Walked(Lasting(2500, 2500, 2500, 2500), coverage), Strict);
+        var outcome = Plan(
+            [Mutant(0, false), Mutant(1, true), Mutant(2, false)],
+            Walked(Lasting(2500, 2500, 2500, 2500), coverage),
+            Strict
+        );
 
         var likely = outcome.Plans.Select(plan => plan.Execution.ToIsolated().Likely).ToArray();
         await Assert.That(likely[0]!.TestOrder.SequenceEqual(Order(0))).IsTrue();
@@ -88,9 +155,15 @@ public sealed partial class MutantSchedulerFacts
     [Test]
     public async Task Equally_long_likely_units_keep_the_walk_order()
     {
-        var profile = Walked(Lasting(2500, 2500, 2500, 2500), Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [1, 0] }));
+        var profile = Walked(
+            Lasting(2500, 2500, 2500, 2500),
+            Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [1, 0] })
+        );
 
-        var likely = Plan([Mutant(0, false)], profile, Strict).Plans.Single().Execution.ToIsolated().Likely;
+        var likely = Plan([Mutant(0, false)], profile, Strict)
+            .Plans.Single()
+            .Execution.ToIsolated()
+            .Likely;
 
         await Assert.That(likely!.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
     }
@@ -100,17 +173,31 @@ public sealed partial class MutantSchedulerFacts
     public async Task Static_mutants_run_the_closest_tests_first_in_review()
     {
         var coverage = new CoverageMap(
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = Order(1), [new MutantId(1)] = Order(2) },
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>>
+            {
+                [new MutantId(0)] = Order(1),
+                [new MutantId(1)] = Order(2),
+            },
             Ids(0),
             new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = Order(0) }
         );
 
-        var outcome = Plan([Mutant(0, true), Mutant(1, false)], Profile(Lasting(400, 300, 200, 100), coverage), Review);
+        var outcome = Plan(
+            [Mutant(0, true), Mutant(1, false)],
+            Profile(Lasting(400, 300, 200, 100), coverage),
+            Review
+        );
 
-        await Assert.That(outcome.Plans[0].Execution.IsolatedSlice.TestOrder.SequenceEqual(Order(0, 1, 2, 3))).IsTrue();
+        await Assert
+            .That(
+                outcome.Plans[0].Execution.IsolatedSlice.TestOrder.SequenceEqual(Order(0, 1, 2, 3))
+            )
+            .IsTrue();
     }
 
     /// <summary>指定の所要時間の連番順のテスト</summary>
     private static TestCaseInfo[] Lasting(params double[] durations) =>
-        Passing(durations.Length).Zip(durations, (test, ms) => test with { BaselineMs = ms }).ToArray();
+        Passing(durations.Length)
+            .Zip(durations, (test, ms) => test with { BaselineMs = ms })
+            .ToArray();
 }

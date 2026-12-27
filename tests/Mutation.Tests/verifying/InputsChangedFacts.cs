@@ -23,8 +23,19 @@ public sealed class InputsChangedFacts
                 inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
                 control.Settled(plans[1].MutantId, new MutantVerdict.Killed(FakePipeline.TestName));
                 stopped = control.Cancellation.IsCancellationRequested;
-                return FakePipeline.Verdicts(plans, plan => plan.MutantId.Value == 0 ? new MutantVerdict.Survived() : new MutantVerdict.Killed(FakePipeline.TestName))
-                    with { Detections = plans.ToDictionary(plan => plan.MutantId, _ => new DetectionRow([new TestIndex(0)], [], [])) };
+                return FakePipeline.Verdicts(
+                    plans,
+                    plan =>
+                        plan.MutantId.Value == 0
+                            ? new MutantVerdict.Survived()
+                            : new MutantVerdict.Killed(FakePipeline.TestName)
+                ) with
+                {
+                    Detections = plans.ToDictionary(
+                        plan => plan.MutantId,
+                        _ => new DetectionRow([new TestIndex(0)], [], [])
+                    ),
+                };
             },
         };
 
@@ -32,9 +43,13 @@ public sealed class InputsChangedFacts
 
         await Assert.That(stopped).IsTrue();
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Survived());
-        await Assert.That(Replaced(result)).IsEquivalentTo([(1, "/deployed/Library.dll"), (2, "/deployed/Library.dll")]);
+        await Assert
+            .That(Replaced(result))
+            .IsEquivalentTo([(1, "/deployed/Library.dll"), (2, "/deployed/Library.dll")]);
         await Assert.That(result.Detections.Keys).IsEquivalentTo([new MutantId(0)]);
-        await Assert.That(pipeline.Appended).IsEquivalentTo([(new MutantId(0), (MutantVerdict)new MutantVerdict.Survived())]);
+        await Assert
+            .That(pipeline.Appended)
+            .IsEquivalentTo([(new MutantId(0), (MutantVerdict)new MutantVerdict.Survived())]);
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
 
@@ -45,15 +60,21 @@ public sealed class InputsChangedFacts
         var inputs = new ReplaceableInputs();
         var scene = new ReferenceScene();
         scene.Candidates = [scene.Candidate("k1")];
-        var pipeline = Replaying(scene, inputs, _ =>
-        {
-            inputs.Replace(InputScope.Everything, "/work/Target.cs");
-            return Result.Succeeded(FakePipeline.ProfileOf([FakePipeline.MutantOf(0)]));
-        });
+        var pipeline = Replaying(
+            scene,
+            inputs,
+            _ =>
+            {
+                inputs.Replace(InputScope.Everything, "/work/Target.cs");
+                return Result.Succeeded(FakePipeline.ProfileOf([FakePipeline.MutantOf(0)]));
+            }
+        );
 
         var result = await pipeline.JudgeAsync(FakePipeline.Review);
 
-        await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Killed(FakePipeline.TestName));
+        await Assert
+            .That(result.Verdicts[new MutantId(0)])
+            .IsEqualTo(new MutantVerdict.Killed(FakePipeline.TestName));
         await Assert.That(Replaced(result)).IsEquivalentTo([(1, "/work/Target.cs")]);
     }
 
@@ -80,11 +101,18 @@ public sealed class InputsChangedFacts
 
         if (replaced)
         {
-            await Assert.That(Replaced(await pipeline.JudgeAsync(FakePipeline.Review))).IsEquivalentTo([(1, "/work/Target.cs")]);
+            await Assert
+                .That(Replaced(await pipeline.JudgeAsync(FakePipeline.Review)))
+                .IsEquivalentTo([(1, "/work/Target.cs")]);
         }
         else
         {
-            await Assert.That(async () => { await pipeline.JudgeAsync(FakePipeline.Review); }).Throws<FileNotFoundException>();
+            await Assert
+                .That(async () =>
+                {
+                    await pipeline.JudgeAsync(FakePipeline.Review);
+                })
+                .Throws<FileNotFoundException>();
         }
     }
 
@@ -93,7 +121,9 @@ public sealed class InputsChangedFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task A_verdict_revised_after_the_replacement_is_withdrawn_from_the_journal(bool withdrawn)
+    public async Task A_verdict_revised_after_the_replacement_is_withdrawn_from_the_journal(
+        bool withdrawn
+    )
     {
         var inputs = new ReplaceableInputs();
         var notRun = new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());
@@ -112,8 +142,12 @@ public sealed class InputsChangedFacts
 
         var result = await pipeline.JudgeAsync(FakePipeline.Review);
 
-        await Assert.That(pipeline.Appended.Select(entry => entry.Verdict).ToArray()).IsEquivalentTo(
-            new MutantVerdict[] { new MutantVerdict.Killed(FakePipeline.TestName), notRun }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(pipeline.Appended.Select(entry => entry.Verdict).ToArray())
+            .IsEquivalentTo(
+                new MutantVerdict[] { new MutantVerdict.Killed(FakePipeline.TestName), notRun },
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
         await Assert.That(Replaced(result)).IsEquivalentTo([(0, "/deployed/Library.dll")]);
     }
 
@@ -129,7 +163,11 @@ public sealed class InputsChangedFacts
         {
             Inputs = inputs,
             Mutants = [.. Enumerable.Range(0, 20).Select(FakePipeline.MutantOf)],
-            OnInherit = mutants => mutants.ToDictionary(mutant => mutant.Id, _ => (MutantVerdict)new MutantVerdict.Survived()),
+            OnInherit = mutants =>
+                mutants.ToDictionary(
+                    mutant => mutant.Id,
+                    _ => (MutantVerdict)new MutantVerdict.Survived()
+                ),
             OnControlled = (plans, control) =>
             {
                 foreach (var plan in plans.Take(settled))
@@ -142,12 +180,23 @@ public sealed class InputsChangedFacts
             },
         };
 
-        var result = await pipeline.JudgeAsync(new ExecutionSettings(1, false, false, false), withBaseline: true);
+        var result = await pipeline.JudgeAsync(
+            new ExecutionSettings(1, false, false, false),
+            withBaseline: true
+        );
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(1);
         await Assert.That(Replaced(result).Length).IsEqualTo(2 - settled);
-        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Survived)).IsEqualTo(18 + settled);
-        await Assert.That(pipeline.Saved.Single().Verdicts.Values.All(verdict => verdict is MutantVerdict.Survived)).IsTrue();
+        await Assert
+            .That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.Survived))
+            .IsEqualTo(18 + settled);
+        await Assert
+            .That(
+                pipeline
+                    .Saved.Single()
+                    .Verdicts.Values.All(verdict => verdict is MutantVerdict.Survived)
+            )
+            .IsTrue();
     }
 
     /// <summary>利用者の取り消しで止まった変異は、その後に入力が置き換わっても取り消しを理由に残すこと</summary>
@@ -163,30 +212,58 @@ public sealed class InputsChangedFacts
             {
                 cancellation.Cancel();
                 inputs.Replace(InputScope.Deployed, "/deployed/Library.dll");
-                return FakePipeline.Verdicts(plans, _ => new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+                return FakePipeline.Verdicts(
+                    plans,
+                    _ => new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted())
+                );
             },
         };
 
-        var result = await pipeline.JudgeAsync(FakePipeline.Review, cancellation: cancellation.Token);
+        var result = await pipeline.JudgeAsync(
+            FakePipeline.Review,
+            cancellation: cancellation.Token
+        );
 
-        await Assert.That(result.Verdicts.Values.Single()).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        await Assert
+            .That(result.Verdicts.Values.Single())
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
     }
 
     /// <summary>織り込んだ変異 0 と、単体の source で判定する変異 1 を持つ一対象</summary>
     /// <param name="scene">基準経路の代役</param>
     /// <param name="inputs">入力の見張り</param>
     /// <param name="observe">基準実行の結果。不在なら成功</param>
-    private static FakePipeline Replaying(ReferenceScene scene, IInputWatch inputs, Func<string, Result<BaselineProfile, PipelineFailure>>? observe) =>
+    private static FakePipeline Replaying(
+        ReferenceScene scene,
+        IInputWatch inputs,
+        Func<string, Result<BaselineProfile, PipelineFailure>>? observe
+    ) =>
         new("Target")
         {
-            Inputs = inputs, SourceOnly = [SourceFallbackHarness.Member(1, "k1")], Engine = new ReplayReference(scene, scene, scene, scene, scene), OnObserve = observe,
+            Inputs = inputs,
+            SourceOnly = [SourceFallbackHarness.Member(1, "k1")],
+            Engine = new ReplayReference(scene, scene, scene, scene, scene),
+            OnObserve = observe,
         };
 
     /// <summary>入力の置き換わりを理由に未判定となった変異の連番と、置き換わった file</summary>
     private static (int Id, string Paths)[] Replaced(TargetResult result) =>
-    [
-        .. result.Verdicts
-            .Where(pair => pair.Value is MutantVerdict.Unjudged { Cause: UnjudgedCause.InputsChanged })
-            .Select(pair => (pair.Key.Value, string.Join(",", ((UnjudgedCause.InputsChanged)((MutantVerdict.Unjudged)pair.Value).Cause).Paths))),
-    ];
+        [
+            .. result
+                .Verdicts.Where(pair =>
+                    pair.Value is MutantVerdict.Unjudged { Cause: UnjudgedCause.InputsChanged }
+                )
+                .Select(pair =>
+                    (
+                        pair.Key.Value,
+                        string.Join(
+                            ",",
+                            (
+                                (UnjudgedCause.InputsChanged)
+                                    ((MutantVerdict.Unjudged)pair.Value).Cause
+                            ).Paths
+                        )
+                    )
+                ),
+        ];
 }

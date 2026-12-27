@@ -14,24 +14,40 @@ internal sealed class ProjectEvaluation(JsonElement root, string itemType)
     public IReadOnlyList<string> Inner =>
         TargetFramework.Length > 0
             ? []
-            : [.. Property("TargetFrameworks").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
+            :
+            [
+                .. Property("TargetFrameworks")
+                    .Split(
+                        ';',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                    .Distinct(StringComparer.OrdinalIgnoreCase),
+            ];
 
     /// <summary>問い合わせた item の列</summary>
     public IEnumerable<ProjectItem> Items =>
-        root.GetProperty(nameof(Items)).GetProperty(itemType).EnumerateArray().Select(item => new ProjectItem(item));
+        root.GetProperty(nameof(Items))
+            .GetProperty(itemType)
+            .EnumerateArray()
+            .Select(item => new ProjectItem(item));
 
     /// <summary>property が大文字小文字を問わず true か</summary>
     /// <param name="name">問い合わせた property の名前</param>
     /// <returns>true なら真</returns>
-    public bool IsTrue(string name) => string.Equals(Property(name), "true", StringComparison.OrdinalIgnoreCase);
+    public bool IsTrue(string name) =>
+        string.Equals(Property(name), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>テストの対象になる assembly を持つ project への参照の絶対 path。`ReferenceOutputAssembly` が false の参照は数えない</summary>
     /// <remarks>`ProjectReference` を問い合わせた評価でだけ使う</remarks>
     public IEnumerable<string> ReferencedProjects =>
-        Items.Where(item => !item.IsFalse("ReferenceOutputAssembly")).Select(item => item.FullPath).Distinct(StringComparer.Ordinal);
+        Items
+            .Where(item => !item.IsFalse("ReferenceOutputAssembly"))
+            .Select(item => item.FullPath)
+            .Distinct(StringComparer.Ordinal);
 
     /// <summary>property の値</summary>
-    private string Property(string name) => root.GetProperty("Properties").GetProperty(name).GetString() ?? "";
+    private string Property(string name) =>
+        root.GetProperty("Properties").GetProperty(name).GetString() ?? "";
 }
 
 /// <summary>評価が返した item 一件</summary>
@@ -45,5 +61,6 @@ internal readonly struct ProjectItem(JsonElement metadata)
     /// <param name="name">metadata の名前</param>
     /// <returns>false と書かれていれば真。書かれていなければ偽</returns>
     public bool IsFalse(string name) =>
-        metadata.TryGetProperty(name, out var value) && string.Equals(value.GetString(), "false", StringComparison.OrdinalIgnoreCase);
+        metadata.TryGetProperty(name, out var value)
+        && string.Equals(value.GetString(), "false", StringComparison.OrdinalIgnoreCase);
 }

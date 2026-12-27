@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using TUnit.Core;
 using TypeModeling.Domain;
 
@@ -15,7 +15,16 @@ public sealed partial class JudgeChangedLinesFacts
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.ReportOfFailedRun { ReportPath: "report.json", Targets: ["T"] })
+        await Assert
+            .That(
+                outcome.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.ReportOfFailedRun
+                        {
+                            ReportPath: "report.json",
+                            Targets: ["T"]
+                        }
+            )
             .IsTrue();
     }
 
@@ -25,12 +34,28 @@ public sealed partial class JudgeChangedLinesFacts
     {
         var judge = JudgeWithRun(
             new RecordedRun.Interrupted(["Later"]),
-            new RecordedMutant("T:2", Path.GetFullPath("/repo/A.cs"), new SourceSpan(20, 1, 20, 2), "M", "r", new MutantVerdict.Killed("Calc.Add"))
+            new RecordedMutant(
+                "T:2",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(20, 1, 20, 2),
+                "M",
+                "r",
+                new MutantVerdict.Killed("Calc.Add")
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.ReportOfInterruptedRun { ReportPath: "report.json", Targets: ["Later"] })
+        await Assert
+            .That(
+                outcome.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.ReportOfInterruptedRun
+                        {
+                            ReportPath: "report.json",
+                            Targets: ["Later"]
+                        }
+            )
             .IsTrue();
     }
 
@@ -40,12 +65,23 @@ public sealed partial class JudgeChangedLinesFacts
     {
         var judge = JudgeWithRun(
             new RecordedRun.Failed(["T"]),
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Survived())
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Survived()
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(!outcome.IsFailed(out _, out var verdicts) && verdicts.Undetected.Select(m => m.Id).SequenceEqual(["T:1"]))
+        await Assert
+            .That(
+                !outcome.IsFailed(out _, out var verdicts)
+                    && verdicts.Undetected.Select(m => m.Id).SequenceEqual(["T:1"])
+            )
             .IsTrue();
     }
 
@@ -55,12 +91,23 @@ public sealed partial class JudgeChangedLinesFacts
     {
         var judge = JudgeWithRun(
             new RecordedRun.Interrupted([]),
-            new RecordedMutant("T:1", Path.GetFullPath("/repo/A.cs"), new SourceSpan(10, 1, 10, 2), "M", "r", new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()))
+            new RecordedMutant(
+                "T:1",
+                Path.GetFullPath("/repo/A.cs"),
+                new SourceSpan(10, 1, 10, 2),
+                "M",
+                "r",
+                new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted())
+            )
         );
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.UnjudgedOnChangedLines { Count: 1 })
+        await Assert
+            .That(
+                outcome.IsFailed(out var failed, out _)
+                    && failed.Failure is PipelineFailure.UnjudgedOnChangedLines { Count: 1 }
+            )
             .IsTrue();
     }
 
@@ -72,7 +119,9 @@ public sealed partial class JudgeChangedLinesFacts
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(!outcome.IsFailed(out _, out var verdicts) && verdicts.OnChangedLines.Count == 0).IsTrue();
+        await Assert
+            .That(!outcome.IsFailed(out _, out var verdicts) && verdicts.OnChangedLines.Count == 0)
+            .IsTrue();
     }
 
     /// <summary>この道具が走行の状態を書かなかった報告が、止まった走行と取り違えられず、変異がなければ従来どおり合格になること</summary>
@@ -83,7 +132,8 @@ public sealed partial class JudgeChangedLinesFacts
 
         var outcome = judge.Execute("report.json", "base-ref");
 
-        await Assert.That(!outcome.IsFailed(out _, out var verdicts) && verdicts.OnChangedLines.Count == 0).IsTrue();
+        await Assert
+            .That(!outcome.IsFailed(out _, out var verdicts) && verdicts.OnChangedLines.Count == 0)
+            .IsTrue();
     }
-
 }

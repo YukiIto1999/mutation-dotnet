@@ -17,7 +17,12 @@ public static class ReferenceKeys
     /// <param name="operatorName">候補を生成した演算子の名前</param>
     /// <param name="patch">元の文書への最小の置換</param>
     /// <returns>単体変異の鍵</returns>
-    public static string Of(string relativePath, string documentSha256, string operatorName, SourcePatch patch) =>
+    public static string Of(
+        string relativePath,
+        string documentSha256,
+        string operatorName,
+        SourcePatch patch
+    ) =>
         string.Create(
             CultureInfo.InvariantCulture,
             $"{relativePath}@{documentSha256}:{patch.Start}-{patch.End}:{operatorName}:{patch.Sha256}"

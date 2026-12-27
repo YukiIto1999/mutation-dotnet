@@ -1,4 +1,3 @@
-
 using Mutation.Domain;
 using TUnit.Core;
 
@@ -21,7 +20,11 @@ public sealed class MutationScopeFacts
     [Test]
     public async Task Include_and_exclude_patterns_follow_last_match_wins()
     {
-        var scope = MutationScope.FromPatterns(["domain/**/*.cs", "application/**/*.cs", "!domain/legacy/**"]);
+        var scope = MutationScope.FromPatterns([
+            "domain/**/*.cs",
+            "application/**/*.cs",
+            "!domain/legacy/**",
+        ]);
         await Assert.That(scope.Includes("domain/values/Money.cs")).IsTrue();
         await Assert.That(scope.Includes("application/UseCase.cs")).IsTrue();
         await Assert.That(scope.Includes("domain/legacy/Old.cs")).IsFalse();
@@ -33,7 +36,9 @@ public sealed class MutationScopeFacts
     public async Task Repeated_wildcards_match_without_a_backtracking_deadline()
     {
         var prefix = new string('a', 180);
-        var scope = MutationScope.FromPatterns([string.Concat(Enumerable.Repeat("*a", 12)) + "*z.cs"]);
+        var scope = MutationScope.FromPatterns([
+            string.Concat(Enumerable.Repeat("*a", 12)) + "*z.cs",
+        ]);
         await Assert.That(scope.Includes(prefix + "x.cs")).IsFalse();
         await Assert.That(scope.Includes(prefix + "z.cs")).IsTrue();
     }

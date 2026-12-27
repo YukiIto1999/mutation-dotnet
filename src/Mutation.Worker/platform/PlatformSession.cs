@@ -34,13 +34,26 @@ public static class PlatformSession
         bool stopAtFirstFailure
     ) => Run(entryPoint, arguments, tests, stopAtFirstFailure, null);
 
-    internal static PlatformRun Run(MethodInfo entryPoint, IReadOnlyList<string> arguments,
-        IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream)
+    internal static PlatformRun Run(
+        MethodInfo entryPoint,
+        IReadOnlyList<string> arguments,
+        IReadOnlyList<DiscoveredTest>? tests,
+        bool stopAtFirstFailure,
+        PlatformMatrixStream? stream
+    )
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        var server = new ServerThread(entryPoint, ["--server", "--client-port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), .. arguments]);
+        var server = new ServerThread(
+            entryPoint,
+            [
+                "--server",
+                "--client-port",
+                port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                .. arguments,
+            ]
+        );
         var events = new List<PlatformEvent>();
         var faults = new List<string>();
         try
@@ -51,7 +64,13 @@ public static class PlatformSession
 
             channel.Notify("exit", null);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException or SocketException or JsonException)
+        catch (Exception exception)
+            when (exception
+                    is InvalidOperationException
+                        or IOException
+                        or SocketException
+                        or JsonException
+            )
         {
             faults.Add(exception.Message);
             stream?.Fault(exception.Message);
@@ -68,7 +87,9 @@ public static class PlatformSession
         }
         else if (server.Fault is { } fault)
         {
-            faults.Add($"テスト実行体が例外で終わった: {fault.GetType().FullName}: {fault.Message}");
+            faults.Add(
+                $"テスト実行体が例外で終わった: {fault.GetType().FullName}: {fault.Message}"
+            );
         }
         else if (tests is null && server.ExitCode is not (null or 0))
         {
@@ -85,8 +106,14 @@ public static class PlatformSession
     /// <param name="events">実行時のテスト通知の記録先</param>
     /// <param name="faults">判定に使えない応答の記録先</param>
     /// <param name="stream">全件行列を要求した隔離実行の途中報告先</param>
-    private static void Execute(PlatformChannel channel, IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure,
-        List<PlatformEvent> events, List<string> faults, PlatformMatrixStream? stream)
+    private static void Execute(
+        PlatformChannel channel,
+        IReadOnlyList<DiscoveredTest>? tests,
+        bool stopAtFirstFailure,
+        List<PlatformEvent> events,
+        List<string> faults,
+        PlatformMatrixStream? stream
+    )
     {
         var runId = Guid.NewGuid().ToString();
         var parameters = new JsonObject { ["runId"] = runId };
@@ -95,7 +122,9 @@ public static class PlatformSession
             var selection = new JsonArray();
             foreach (var test in tests)
             {
-                selection.Add(new JsonObject { ["uid"] = test.Uid, ["display-name"] = test.DisplayName });
+                selection.Add(
+                    new JsonObject { ["uid"] = test.Uid, ["display-name"] = test.DisplayName }
+                );
             }
             parameters["tests"] = selection;
         }
@@ -117,7 +146,9 @@ public static class PlatformSession
                 return;
             }
             var start = events.Count;
-            foreach (var update in PlatformNodes.ReadEvents(notification, includeRoster: tests is null))
+            foreach (
+                var update in PlatformNodes.ReadEvents(notification, includeRoster: tests is null)
+            )
             {
                 events.Add(update);
                 if (stopAtFirstFailure && !canceled && update.IsFailure)
@@ -138,7 +169,9 @@ public static class PlatformSession
         using var document = JsonDocument.Parse(error);
         return document.RootElement.ValueKind == JsonValueKind.Object
             && document.RootElement.TryGetProperty("code", out var code)
-            && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var value) && value == -32800;
+            && code.ValueKind == JsonValueKind.Number
+            && code.TryGetInt32(out var value)
+            && value == -32800;
     }
 
     /// <summary>entry point を走らせる専用 thread</summary>
@@ -183,7 +216,9 @@ public static class PlatformSession
                 return null;
             }
 
-            return Fault is { } fault ? $"{fault.GetType().FullName}: {fault.Message}" : $"exit code {ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"}";
+            return Fault is { } fault
+                ? $"{fault.GetType().FullName}: {fault.Message}"
+                : $"exit code {ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"}";
         }
 
         /// <summary>entry point が戻るまでの待機</summary>
@@ -196,7 +231,11 @@ public static class PlatformSession
 /// <param name="Events">観測順の node ごとの実行状態</param>
 /// <param name="Faults">テスト結果の外の異常</param>
 /// <param name="Stuck">実行体の entry point が戻らず、自 process に残っているか</param>
-public sealed record PlatformRun(IReadOnlyList<PlatformEvent> Events, IReadOnlyList<string> Faults, bool Stuck)
+public sealed record PlatformRun(
+    IReadOnlyList<PlatformEvent> Events,
+    IReadOnlyList<string> Faults,
+    bool Stuck
+)
 {
     /// <summary>テスト通知とは別に得た server の終了コード</summary>
     internal int? ExitCode { get; init; }

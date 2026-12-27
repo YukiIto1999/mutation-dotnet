@@ -1,6 +1,6 @@
-using Mutation.Protocol;
-using Mutation.Domain;
 using System.Collections.Concurrent;
+using Mutation.Domain;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -25,7 +25,10 @@ public sealed class TestingOrchestratorCancellationFacts
     public async Task Cancelling_mid_run_keeps_settled_verdicts_and_leaves_the_rest_unjudged()
     {
         using var run = new ScriptedWorkerRun(
-            new Dictionary<string, int> { [ScriptedWorkerRun.SharedKey(2)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.SharedKey(2)] = ScriptedWorkerRun.NeverAnswers,
+            },
             ScriptedWorkerRun.SharedAnswer(1, Killed()),
             ScriptedWorkerRun.SharedAnswer(2, Survived()),
             ScriptedWorkerRun.SharedAnswer(3, Survived())
@@ -42,11 +45,17 @@ public sealed class TestingOrchestratorCancellationFacts
         );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
-        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
-        await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(2))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        await Assert
+            .That(execution.Verdict(3))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
         await Assert.That(settled.ToArray()).IsEquivalentTo([1]);
         await Assert.That(execution.Calls.Any(call => call.MutantId == 3)).IsFalse();
-        await Assert.That(execution.Result.Timings.Select(timing => timing.MutantId.Value).ToArray()).IsEquivalentTo([1]);
+        await Assert
+            .That(execution.Result.Timings.Select(timing => timing.MutantId.Value).ToArray())
+            .IsEquivalentTo([1]);
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
@@ -55,20 +64,31 @@ public sealed class TestingOrchestratorCancellationFacts
     [Test]
     public async Task Cancelling_an_isolated_run_marks_it_interrupted_and_stops_its_process()
     {
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0, 1), BudgetMs));
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated(Order(0, 1), BudgetMs)
+        );
         using var run = new ScriptedWorkerRun(
-            new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+            },
             ScriptedWorkerRun.IsolatedAnswer(1, Survived())
         );
 
         var execution = await run.ExecuteCancellingAsync(
             Roster,
-            calls => calls.Any(call => call is { Request: WorkerCall.RunRequest, Mode: WorkerCall.IsolatedMode }),
+            calls =>
+                calls.Any(call =>
+                    call is { Request: WorkerCall.RunRequest, Mode: WorkerCall.IsolatedMode }
+                ),
             (_, _) => { },
             plan
         );
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
@@ -81,12 +101,19 @@ public sealed class TestingOrchestratorCancellationFacts
             ScriptedWorkerRun.SharedAnswer(1, Killed()),
             ScriptedWorkerRun.IsolatedAnswer(2, Killed())
         );
-        var isolated = new MutantPlan(new MutantId(2), new MutantExecution.Isolated(Order(0), BudgetMs));
+        var isolated = new MutantPlan(
+            new MutantId(2),
+            new MutantExecution.Isolated(Order(0), BudgetMs)
+        );
 
         var execution = await run.ExecuteAlreadyCancelledAsync(Roster, Resident(1, 0), isolated);
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
-        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(2))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
         await Assert.That(execution.Calls).IsEmpty();
     }
 
@@ -95,11 +122,14 @@ public sealed class TestingOrchestratorCancellationFacts
         new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
-    private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
+    private static TestIndex[] Order(params int[] tests) =>
+        tests.Select(test => new TestIndex(test)).ToArray();
 
     /// <summary>先頭のテストが失敗した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Killed() => new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
+    private static WorkerResponse.RunCompleted Killed() =>
+        new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
 
     /// <summary>全テストが成功した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Survived() => new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
+    private static WorkerResponse.RunCompleted Survived() =>
+        new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

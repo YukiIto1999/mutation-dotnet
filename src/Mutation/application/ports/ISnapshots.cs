@@ -26,7 +26,10 @@ public interface ISnapshots
     /// <param name="snapshotPath">保存 file の絶対 path</param>
     /// <param name="mutants">今回の全変異</param>
     /// <returns>変異の連番から前回の検出テストの記録への対応</returns>
-    IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants);
+    IReadOnlyDictionary<MutantId, string> PriorKillers(
+        string snapshotPath,
+        IReadOnlyList<Mutant> mutants
+    );
 
     /// <summary>判定の確定ごとの追記の開始。実行全体の判定は、返した記録の Commit で次回の継承元として保存する</summary>
     /// <param name="checkpoint">実行の前に分かっている判定を持つ、保存する内容。判定を確定していない変異は未判定で渡す</param>
@@ -40,7 +43,11 @@ public interface ISnapshots
 /// <param name="Mutants">今回の全変異</param>
 /// <param name="Baseline">今回の、全件が成功した元のテストの観測</param>
 public sealed record InheritanceQuery(
-    string SnapshotPath, ReuseIdentity? Identity, IReadOnlyList<Mutant> Mutants, BaselineProfile Baseline)
+    string SnapshotPath,
+    ReuseIdentity? Identity,
+    IReadOnlyList<Mutant> Mutants,
+    BaselineProfile Baseline
+)
 {
     /// <summary>今回、単体の source で判定する変異。前回も同じ方法で判定した変異だけが継承する</summary>
     public IReadOnlySet<MutantId> SourceReplayed { get; init; } = ReadOnlySet<MutantId>.Empty;

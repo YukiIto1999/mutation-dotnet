@@ -11,5 +11,6 @@ internal sealed record RecordedBuild(
 )
 {
     /// <summary>project や compiler の出力の絶対 path を照合する比較器</summary>
-    internal static StringComparer Paths { get; } = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static StringComparer Paths { get; } =
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }

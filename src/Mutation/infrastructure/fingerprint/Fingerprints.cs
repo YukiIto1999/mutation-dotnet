@@ -22,7 +22,18 @@ public sealed class Fingerprints : IFingerprints
     {
         var watch = InputWatch.Capture(graph, testAssemblyPath);
         return new TargetInputs(
-            run is null ? null : CompilationFingerprint.Compute(run, invocation, graph, testAssemblyPath, changes, selection, watch.Hashes()),
-            watch);
+            run is null
+                ? null
+                : CompilationFingerprint.Compute(
+                    run,
+                    invocation,
+                    graph,
+                    testAssemblyPath,
+                    changes,
+                    selection,
+                    watch.Hashes()
+                ),
+            watch
+        );
     }
 }

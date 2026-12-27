@@ -42,7 +42,12 @@ internal sealed class InputGate : IAsyncDisposable
     /// <param name="scope">この段の判定が前提にする入力の範囲</param>
     /// <param name="record">確定した判定の追記先。複数の lane から呼ぶ</param>
     /// <param name="requested">利用者の取り消しの要求</param>
-    public InputGate(IInputWatch inputs, InputScope scope, Action<MutantId, MutantVerdict> record, CancellationToken requested)
+    public InputGate(
+        IInputWatch inputs,
+        InputScope scope,
+        Action<MutantId, MutantVerdict> record,
+        CancellationToken requested
+    )
     {
         this.inputs = inputs;
         this.scope = scope;
@@ -83,7 +88,8 @@ internal sealed class InputGate : IAsyncDisposable
     /// <summary>段が投げた file の例外が、入力の置き換わりによるものか</summary>
     /// <param name="exception">段が投げた例外</param>
     /// <returns>file を読み書きできなかった例外で、入力が置き換わっていれば真</returns>
-    public bool Explains(Exception exception) => exception is IOException or UnauthorizedAccessException && IsReplaced();
+    public bool Explains(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException && IsReplaced();
 
     /// <summary>段の結果の、入力が置き換わる前に確定した判定だけを残す仕上げ</summary>
     /// <param name="state">段の判定を足した対象結果。段が例外で終わったなら、段の前の対象結果</param>
@@ -108,7 +114,11 @@ internal sealed class InputGate : IAsyncDisposable
             }
         }
 
-        return state with { Verdicts = verdicts, Detections = detections };
+        return state with
+        {
+            Verdicts = verdicts,
+            Detections = detections,
+        };
     }
 
     /// <inheritdoc />
@@ -127,9 +137,19 @@ internal sealed class InputGate : IAsyncDisposable
             return before;
         }
 
-        var stands = verdict is MutantVerdict.Ignored
-            || (requested.IsCancellationRequested && verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted });
-        return stands ? verdict! : new MutantVerdict.Unjudged(new UnjudgedCause.InputsChanged(replaced));
+        var stands =
+            verdict is MutantVerdict.Ignored
+            || (
+                requested.IsCancellationRequested
+                && verdict
+                    is MutantVerdict.Unjudged
+                    {
+                        Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted
+                    }
+            );
+        return stands
+            ? verdict!
+            : new MutantVerdict.Unjudged(new UnjudgedCause.InputsChanged(replaced));
     }
 
     /// <summary>入力の照合と、初めて置き換わりを見つけたときの段の停止</summary>

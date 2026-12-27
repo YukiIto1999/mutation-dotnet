@@ -33,22 +33,38 @@ internal static class IgnoredCalls
             AwaitExpressionSyntax awaited => Chain(awaited.Expression) is { Length: > 0 } calls
                 && calls.All(call => IsIgnored(call, policy)),
             InvocationExpressionSyntax call => IsIgnored(call, policy),
-            SimpleNameSyntax { Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } access } name when access.Name == name =>
-                IsCall(call, policy),
-            SimpleNameSyntax { Parent: MemberBindingExpressionSyntax { Parent: InvocationExpressionSyntax call } } => IsCall(call, policy),
+            SimpleNameSyntax
+            {
+                Parent: MemberAccessExpressionSyntax
+                {
+                    Parent: InvocationExpressionSyntax call
+                } access
+            } name when access.Name == name => IsCall(call, policy),
+            SimpleNameSyntax
+            {
+                Parent: MemberBindingExpressionSyntax { Parent: InvocationExpressionSyntax call }
+            } => IsCall(call, policy),
             _ => false,
         };
 
     /// <summary>引数の中を除く、式が行う呼び出しの列挙</summary>
     private static InvocationExpressionSyntax[] Chain(ExpressionSyntax expression) =>
-        [.. expression.DescendantNodesAndSelf(node => node is not ArgumentListSyntax).OfType<InvocationExpressionSyntax>()];
+        [
+            .. expression
+                .DescendantNodesAndSelf(node => node is not ArgumentListSyntax)
+                .OfType<InvocationExpressionSyntax>(),
+        ];
 
     /// <summary>呼び出し先が単純名を持ち、その名前が無視対象かの判定</summary>
     private static bool IsIgnored(InvocationExpressionSyntax invocation, MutationPolicy policy) =>
         invocation.Expression switch
         {
-            MemberAccessExpressionSyntax member => policy.IgnoresMethod(member.Name.Identifier.ValueText),
-            MemberBindingExpressionSyntax binding => policy.IgnoresMethod(binding.Name.Identifier.ValueText),
+            MemberAccessExpressionSyntax member => policy.IgnoresMethod(
+                member.Name.Identifier.ValueText
+            ),
+            MemberBindingExpressionSyntax binding => policy.IgnoresMethod(
+                binding.Name.Identifier.ValueText
+            ),
             SimpleNameSyntax name => policy.IgnoresMethod(name.Identifier.ValueText),
             _ => false,
         };

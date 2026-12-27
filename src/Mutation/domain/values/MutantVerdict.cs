@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record MutantVerdict
 {
     /// <summary>列挙した派生以外の結果を塞ぐ基底の構築</summary>
-    private MutantVerdict()
-    {
-    }
+    private MutantVerdict() { }
 
     /// <summary>テストが検出しなかった結果か。生存と被覆なしだけが真</summary>
     public virtual bool IsUndetected => false;

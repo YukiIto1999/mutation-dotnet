@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record UnbuiltReason
 {
     /// <summary>列挙した派生以外の理由を塞ぐ基底の構築</summary>
-    private UnbuiltReason()
-    {
-    }
+    private UnbuiltReason() { }
 
     /// <summary>報告に書く理由の名前</summary>
     public abstract string Name { get; }

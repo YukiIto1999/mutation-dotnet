@@ -20,10 +20,17 @@ public sealed class SharedLifetimes
 
     /// <summary>test class に一度だけ走る MSTest の hook の属性の完全名</summary>
     private static readonly string[] MstestClassHooks =
-        ["Microsoft.VisualStudio.TestTools.UnitTesting.ClassInitializeAttribute", "Microsoft.VisualStudio.TestTools.UnitTesting.ClassCleanupAttribute"];
+    [
+        "Microsoft.VisualStudio.TestTools.UnitTesting.ClassInitializeAttribute",
+        "Microsoft.VisualStudio.TestTools.UnitTesting.ClassCleanupAttribute",
+    ];
 
     /// <summary>TUnit の hook を宣言する属性の完全名</summary>
-    private static readonly string[] TUnitHooks = ["TUnit.Core.BeforeAttribute", "TUnit.Core.AfterAttribute"];
+    private static readonly string[] TUnitHooks =
+    [
+        "TUnit.Core.BeforeAttribute",
+        "TUnit.Core.AfterAttribute",
+    ];
 
     /// <summary>ほかのテストの後に走らせ、その結果を読みうる TUnit の属性の完全名</summary>
     private const string TUnitDependsOn = "TUnit.Core.DependsOnAttribute";
@@ -59,9 +66,17 @@ public sealed class SharedLifetimes
     private const string XunitAssemblyFixture = "Xunit.v3.IAssemblyFixtureAttribute";
 
     /// <summary>型の宣言を調べる範囲</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "非公開の hook や data source の宣言の属性を読むだけで、member を呼ばない")]
-    private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+    [SuppressMessage(
+        "Major Vulnerability",
+        "S3011:Reflection should not be used to increase accessibility",
+        Justification = "非公開の hook や data source の宣言の属性を読むだけで、member を呼ばない"
+    )]
+    private const BindingFlags Declared =
+        BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.Static
+        | BindingFlags.Instance
+        | BindingFlags.DeclaredOnly;
 
     /// <summary>配置した assembly のどこかに宣言すれば全ての test class に及ぶもの</summary>
     private readonly DeployedLifetimes deployed;
@@ -88,18 +103,51 @@ public sealed class SharedLifetimes
     /// <param name="types">テスト assembly の型</param>
     /// <param name="assembly">テスト assembly の属性</param>
     /// <param name="deployed">配置した assembly の宣言</param>
-    public SharedLifetimes(IReadOnlyCollection<Type> types, IEnumerable<CustomAttributeData> assembly, DeployedLifetimes deployed)
+    public SharedLifetimes(
+        IReadOnlyCollection<Type> types,
+        IEnumerable<CustomAttributeData> assembly,
+        DeployedLifetimes deployed
+    )
     {
         this.deployed = deployed;
-        setUpSpaces = [.. types.Where(type => type.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, SetUpFixture)))
-            .Select(type => type.Namespace ?? "").Distinct(StringComparer.Ordinal)];
-        assemblyFixtures = assembly.Any(attribute => Implements(attribute.AttributeType, XunitAssemblyFixture));
-        customCollections = types.SelectMany(type => type.CustomAttributes).Any(attribute => Implements(attribute.AttributeType, XunitCollection) && !Standard(attribute));
+        setUpSpaces =
+        [
+            .. types
+                .Where(type =>
+                    type.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, SetUpFixture))
+                )
+                .Select(type => type.Namespace ?? "")
+                .Distinct(StringComparer.Ordinal),
+        ];
+        assemblyFixtures = assembly.Any(attribute =>
+            Implements(attribute.AttributeType, XunitAssemblyFixture)
+        );
+        customCollections = types
+            .SelectMany(type => type.CustomAttributes)
+            .Any(attribute =>
+                Implements(attribute.AttributeType, XunitCollection) && !Standard(attribute)
+            );
         var definitions = Definitions(types);
-        collectionFixtures = customCollections || types.Concat(definitions).Any(type => Implements(type, XunitCollectionFixture));
-        classFixtureDefinitions = customCollections || definitions.Any(type => Implements(type, XunitClassFixture));
-        var suites = types.Where(type => type.GetMethods().Any(method => method.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, TUnitTest)))).SelectMany(Chain).ToHashSet();
-        injected = [.. types.Where(type => !suites.Contains(type)).SelectMany(type => Sharings(Declarations(type)))];
+        collectionFixtures =
+            customCollections
+            || types.Concat(definitions).Any(type => Implements(type, XunitCollectionFixture));
+        classFixtureDefinitions =
+            customCollections || definitions.Any(type => Implements(type, XunitClassFixture));
+        var suites = types
+            .Where(type =>
+                type.GetMethods()
+                    .Any(method =>
+                        method.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, TUnitTest))
+                    )
+            )
+            .SelectMany(Chain)
+            .ToHashSet();
+        injected =
+        [
+            .. types
+                .Where(type => !suites.Contains(type))
+                .SelectMany(type => Sharings(Declarations(type))),
+        ];
         if (deployed.SharedData)
         {
             injected.Add(nameof(deployed.SharedData));
@@ -112,8 +160,18 @@ public sealed class SharedLifetimes
     /// <returns>定義の属性を持つ class と、collection の属性が指す class</returns>
     internal static IReadOnlyList<Type> Definitions(IReadOnlyCollection<Type> types) =>
         [
-            .. types.Where(type => WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, CollectionDefinition)))
-                .Union(types.SelectMany(type => type.CustomAttributes).Where(attribute => Implements(attribute.AttributeType, XunitCollection)).SelectMany(Pointed)),
+            .. types
+                .Where(type =>
+                    WalkOrder
+                        .Attributes(type)
+                        .Any(attribute => WalkOrder.Is(attribute, CollectionDefinition))
+                )
+                .Union(
+                    types
+                        .SelectMany(type => type.CustomAttributes)
+                        .Where(attribute => Implements(attribute.AttributeType, XunitCollection))
+                        .SelectMany(Pointed)
+                ),
         ];
 
     /// <summary>test class に宣言した xUnit v3 の collection</summary>
@@ -121,12 +179,21 @@ public sealed class SharedLifetimes
     /// <returns>collection の名前。宣言が無ければ不在で、test class だけの collection になる</returns>
     public string? Collection(Type type)
     {
-        if (Chain(type).SelectMany(declaring => declaring.CustomAttributes).FirstOrDefault(attribute => Implements(attribute.AttributeType, XunitCollection)) is not { } collection)
+        if (
+            Chain(type)
+                .SelectMany(declaring => declaring.CustomAttributes)
+                .FirstOrDefault(attribute => Implements(attribute.AttributeType, XunitCollection))
+            is not { } collection
+        )
         {
             return null;
         }
 
-        var names = Pointed(collection).Select(definition => $"{definition}").Concat(collection.ConstructorArguments.Select(argument => argument.Value).OfType<string>());
+        var names = Pointed(collection)
+            .Select(definition => $"{definition}")
+            .Concat(
+                collection.ConstructorArguments.Select(argument => argument.Value).OfType<string>()
+            );
         return customCollections ? "collection *" : $"collection {string.Join(' ', names)}";
     }
 
@@ -143,8 +210,13 @@ public sealed class SharedLifetimes
         }
 
         var collection = Collection(type);
-        if (deployed.EveryClass || Implements(type, XunitClassFixture) || classFixtureDefinitions && collection is not null
-            || Sharings(type).Contains(PerClass, StringComparer.Ordinal) || Chain(type).SelectMany(declaring => declaring.GetMethods(Declared)).Any(ClassHook))
+        if (
+            deployed.EveryClass
+            || Implements(type, XunitClassFixture)
+            || classFixtureDefinitions && collection is not null
+            || Sharings(type).Contains(PerClass, StringComparer.Ordinal)
+            || Chain(type).SelectMany(declaring => declaring.GetMethods(Declared)).Any(ClassHook)
+        )
         {
             yield return $"lifetime {name}";
         }
@@ -162,22 +234,38 @@ public sealed class SharedLifetimes
     public bool Outlive(Type? type, string name) =>
         deployed.BeyondClasses
         || assemblyFixtures
-        || setUpSpaces.Any(space => space.Length == 0 || name.StartsWith(space + ".", StringComparison.Ordinal))
+        || setUpSpaces.Any(space =>
+            space.Length == 0 || name.StartsWith(space + ".", StringComparison.Ordinal)
+        )
         || type is not null
-            && (Chain(type).SelectMany(Declarations).Any(attribute => WalkOrder.Is(attribute, TUnitDependsOn)) || Sharings(type).Any(sharing => sharing is not (Unshared or PerClass)));
+            && (
+                Chain(type)
+                    .SelectMany(Declarations)
+                    .Any(attribute => WalkOrder.Is(attribute, TUnitDependsOn))
+                || Sharings(type).Any(sharing => sharing is not (Unshared or PerClass))
+            );
 
     /// <summary>test class に一度だけ走る hook か</summary>
     private static bool ClassHook(MethodInfo method) =>
-        method.CustomAttributes.Any(attribute => MstestClassHooks.Contains(attribute.AttributeType.FullName, StringComparer.Ordinal)
+        method.CustomAttributes.Any(attribute =>
+            MstestClassHooks.Contains(attribute.AttributeType.FullName, StringComparer.Ordinal)
             || TUnitHooks.Contains(attribute.AttributeType.FullName, StringComparer.Ordinal)
-                && attribute.ConstructorArguments.Any(argument => Names(argument).Contains("Class", StringComparer.Ordinal)));
+                && attribute.ConstructorArguments.Any(argument =>
+                    Names(argument).Contains("Class", StringComparer.Ordinal)
+                )
+        );
 
     /// <summary>xUnit v3 が用意した属性か。collection の名前は、構築子か型の引数の型か文字列で決まる</summary>
-    private static bool Standard(CustomAttributeData collection) => collection.AttributeType.Namespace == "Xunit";
+    private static bool Standard(CustomAttributeData collection) =>
+        collection.AttributeType.Namespace == "Xunit";
 
     /// <summary>collection の属性が構築子か型の引数で指す、定義の class</summary>
     private static IEnumerable<Type> Pointed(CustomAttributeData collection) =>
-        collection.AttributeType.GetGenericArguments().Concat(collection.ConstructorArguments.Select(argument => argument.Value).OfType<Type>());
+        collection
+            .AttributeType.GetGenericArguments()
+            .Concat(
+                collection.ConstructorArguments.Select(argument => argument.Value).OfType<Type>()
+            );
 
     /// <summary>テストの class と、その data source が作る object の、TUnit の data source の共有の名前</summary>
     /// <remarks>
@@ -187,29 +275,52 @@ public sealed class SharedLifetimes
     private IEnumerable<string> Sharings(Type type)
     {
         CustomAttributeData[] declarations = [.. Chain(type).SelectMany(Declarations)];
-        var builds = declarations.Any(attribute => Implements(attribute.AttributeType, TUnitDataSource)
-            && attribute.AttributeType.FullName?.StartsWith(TUnitArguments, StringComparison.Ordinal) != true);
+        var builds = declarations.Any(attribute =>
+            Implements(attribute.AttributeType, TUnitDataSource)
+            && attribute.AttributeType.FullName?.StartsWith(
+                TUnitArguments,
+                StringComparison.Ordinal
+            ) != true
+        );
         return builds ? Sharings(declarations).Concat(injected) : [];
     }
 
     /// <summary>TUnit の ClassDataSource が指定した共有の名前</summary>
     private static IEnumerable<string> Sharings(IEnumerable<CustomAttributeData> declarations) =>
-        declarations.Where(attribute => attribute.AttributeType.FullName?.StartsWith(TUnitClassDataSource, StringComparison.Ordinal) == true)
+        declarations
+            .Where(attribute =>
+                attribute.AttributeType.FullName?.StartsWith(
+                    TUnitClassDataSource,
+                    StringComparison.Ordinal
+                ) == true
+            )
             .SelectMany(attribute => attribute.NamedArguments)
             .Where(argument => argument.MemberName == "Shared")
             .SelectMany(argument => Names(argument.TypedValue));
 
     /// <summary>型の宣言する、型、member、method と constructor の引数の属性</summary>
     private static IEnumerable<CustomAttributeData> Declarations(Type declaring) =>
-        declaring.CustomAttributes
-            .Concat(declaring.GetMembers(Declared).SelectMany(member => member.CustomAttributes))
-            .Concat(declaring.GetConstructors(Declared).Cast<MethodBase>().Concat(declaring.GetMethods(Declared))
-                .SelectMany(method => method.GetParameters()).SelectMany(parameter => parameter.CustomAttributes));
+        declaring
+            .CustomAttributes.Concat(
+                declaring.GetMembers(Declared).SelectMany(member => member.CustomAttributes)
+            )
+            .Concat(
+                declaring
+                    .GetConstructors(Declared)
+                    .Cast<MethodBase>()
+                    .Concat(declaring.GetMethods(Declared))
+                    .SelectMany(method => method.GetParameters())
+                    .SelectMany(parameter => parameter.CustomAttributes)
+            );
 
     /// <summary>object を除く、型とその基底の型</summary>
     private static IEnumerable<Type> Chain(Type type)
     {
-        for (Type? current = type; current is not null && current != typeof(object); current = current.BaseType)
+        for (
+            Type? current = type;
+            current is not null && current != typeof(object);
+            current = current.BaseType
+        )
         {
             yield return current;
         }
@@ -217,14 +328,22 @@ public sealed class SharedLifetimes
 
     /// <summary>型が指定の完全名の interface を実装するか</summary>
     private static bool Implements(Type type, string interfaceName) =>
-        type.GetInterfaces().Any(candidate => (candidate.IsGenericType ? candidate.GetGenericTypeDefinition() : candidate).FullName == interfaceName);
+        type.GetInterfaces()
+            .Any(candidate =>
+                (
+                    candidate.IsGenericType ? candidate.GetGenericTypeDefinition() : candidate
+                ).FullName == interfaceName
+            );
 
     /// <summary>enum の値か enum の配列の値の名前</summary>
     private static IEnumerable<string> Names(CustomAttributeTypedArgument argument) =>
         argument.Value switch
         {
             ReadOnlyCollection<CustomAttributeTypedArgument> items => items.SelectMany(Names),
-            { } value when argument.ArgumentType.IsEnum => [Enum.GetName(argument.ArgumentType, value) ?? value.ToString() ?? ""],
+            { } value when argument.ArgumentType.IsEnum =>
+            [
+                Enum.GetName(argument.ArgumentType, value) ?? value.ToString() ?? "",
+            ],
             _ => [],
         };
 }

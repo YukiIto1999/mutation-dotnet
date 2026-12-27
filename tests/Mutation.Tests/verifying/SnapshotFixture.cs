@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using Mutation.Infrastructure.Snapshot;
 
 namespace Mutation.Tests;
@@ -9,7 +9,9 @@ namespace Mutation.Tests;
 internal sealed class SnapshotFixture : IDisposable
 {
     /// <summary>この環境の一時 directory</summary>
-    private readonly string directory = Directory.CreateTempSubdirectory("mutation-snapshot-facts").FullName;
+    private readonly string directory = Directory
+        .CreateTempSubdirectory("mutation-snapshot-facts")
+        .FullName;
 
     /// <summary>保存を持つ対象の名前</summary>
     public const string TargetName = "T";
@@ -27,24 +29,25 @@ internal sealed class SnapshotFixture : IDisposable
     public const string ReplayIdentity = "replay";
 
     /// <summary>保存に添える再利用の同一性</summary>
-    public static ReuseIdentity Identity { get; } = new(ClosureIdentity, Fingerprint, ReplayIdentity);
+    public static ReuseIdentity Identity { get; } =
+        new(ClosureIdentity, Fingerprint, ReplayIdentity);
 
     /// <summary>変異三件を持つ環境の作成</summary>
     public SnapshotFixture()
     {
-        Mutants =
-        [
-            Mutant(0, "a - b"),
-            Mutant(1, "a * b"),
-            Mutant(2, "a / b"),
-        ];
+        Mutants = [Mutant(0, "a - b"), Mutant(1, "a * b"), Mutant(2, "a / b")];
         Roster = new TestRoster(["test-0"], [10]);
         Coverage = new CoverageMap(
             Mutants.ToDictionary(m => m.Id, _ => (IReadOnlyList<TestIndex>)[new TestIndex(0)]),
             new HashSet<MutantId>(),
             null
         );
-        Baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestName, 1)], Roster, Coverage, 1);
+        Baseline = new BaselineProfile(
+            [new TestCaseInfo(new TestIndex(0), TestName, 1)],
+            Roster,
+            Coverage,
+            1
+        );
     }
 
     /// <summary>変異を置いたソースの絶対 path</summary>
@@ -57,7 +60,8 @@ internal sealed class SnapshotFixture : IDisposable
     public string SnapshotPath => Path.Combine(directory, "work", TargetName, "snapshot.json");
 
     /// <summary>追記の記録の絶対 path</summary>
-    public string JournalPath => Path.Combine(directory, "work", TargetName, "snapshot.verdicts.jsonl");
+    public string JournalPath =>
+        Path.Combine(directory, "work", TargetName, "snapshot.verdicts.jsonl");
 
     /// <summary>連番 0 から 2 の変異</summary>
     public IReadOnlyList<Mutant> Mutants { get; }
@@ -86,21 +90,30 @@ internal sealed class SnapshotFixture : IDisposable
     /// <summary>この環境の変異と観測で、保存から継承できる判定を求める入力</summary>
     /// <param name="identity">今回の再利用の同一性</param>
     /// <returns>この環境の対象の継承の入力</returns>
-    public InheritanceQuery Query(ReuseIdentity? identity) => new(SnapshotPath, identity, Mutants, Baseline);
+    public InheritanceQuery Query(ReuseIdentity? identity) =>
+        new(SnapshotPath, identity, Mutants, Baseline);
 
     /// <summary>この環境の保存と追記の記録から、この環境の再利用の同一性で継承できる判定</summary>
     /// <param name="snapshots">保存の読み書き</param>
     /// <returns>継承できる判定</returns>
-    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(Snapshots snapshots) => snapshots.Inherit(Query(Identity));
+    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(Snapshots snapshots) =>
+        snapshots.Inherit(Query(Identity));
 
     /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
     /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>
     /// <param name="identity">対象の再利用の同一性。不在ならこの環境の同一性</param>
     /// <returns>この環境を出力先とする代役</returns>
-    public FakePipeline Pipeline(Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult> behavior, ReuseIdentity? identity = null) =>
+    public FakePipeline Pipeline(
+        Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult> behavior,
+        ReuseIdentity? identity = null
+    ) =>
         new(TargetName)
         {
-            Mutants = Mutants, Baseline = Baseline, OnControlled = behavior, Snapshots = new Snapshots(), OutputDirectory = directory,
+            Mutants = Mutants,
+            Baseline = Baseline,
+            OnControlled = behavior,
+            Snapshots = new Snapshots(),
+            OutputDirectory = directory,
             Identity = identity ?? Identity,
         };
 
@@ -112,5 +125,13 @@ internal sealed class SnapshotFixture : IDisposable
 
     /// <summary>連番と置換だけが違う、同じ範囲の変異</summary>
     private Mutant Mutant(int id, string replacement) =>
-        new(new MutantId(id), "BinaryOperatorMutator", SourcePath, new SourceSpan(1, 30, 1, 35), "a + b", replacement, false);
+        new(
+            new MutantId(id),
+            "BinaryOperatorMutator",
+            SourcePath,
+            new SourceSpan(1, 30, 1, 35),
+            "a + b",
+            replacement,
+            false
+        );
 }

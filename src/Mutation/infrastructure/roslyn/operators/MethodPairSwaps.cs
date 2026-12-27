@@ -1,7 +1,7 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -25,7 +25,11 @@ public static class MethodPairSwaps
     /// <param name="model">対象ファイルの意味解析</param>
     /// <param name="spec">入れ替え仕様</param>
     /// <returns>入れ替え先ごとの候補。条件を満たさなければ空</returns>
-    public static IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model, MethodPairSpec spec)
+    public static IEnumerable<MutationCandidate> Candidates(
+        SyntaxNode node,
+        SemanticModel model,
+        MethodPairSpec spec
+    )
     {
         if (node is not InvocationExpressionSyntax invocation)
         {
@@ -38,12 +42,18 @@ public static class MethodPairSwaps
             MemberBindingExpressionSyntax binding => binding.Name,
             _ => null,
         };
-        if (name is null || !spec.Pairs.TryGetValue(name.Identifier.ValueText, out var replacementNames))
+        if (
+            name is null
+            || !spec.Pairs.TryGetValue(name.Identifier.ValueText, out var replacementNames)
+        )
         {
             yield break;
         }
 
-        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method || !spec.Belongs(method))
+        if (
+            model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method
+            || !spec.Belongs(method)
+        )
         {
             yield break;
         }
@@ -53,7 +63,9 @@ public static class MethodPairSwaps
         var inStatic = MutationContexts.IsStaticContext(invocation);
         foreach (var replacementName in replacementNames)
         {
-            var identifier = SyntaxFactory.Identifier(replacementName).WithTriviaFrom(name.Identifier);
+            var identifier = SyntaxFactory
+                .Identifier(replacementName)
+                .WithTriviaFrom(name.Identifier);
             var renamedName = name.WithIdentifier(identifier);
             var renamed = invocation.ReplaceNode(name, renamedName);
             var (replacement, counterpart) = Bind(model, target, invocation, renamed);
@@ -66,9 +78,14 @@ public static class MethodPairSwaps
                 target,
                 _ => replacement,
                 spec.OperatorName,
-                target == invocation ? renamed.NormalizeWhitespace().ToString() : renamedName.ToString(),
+                target == invocation
+                    ? renamed.NormalizeWhitespace().ToString()
+                    : renamedName.ToString(),
                 inStatic
-            ) { ReportTarget = reportTarget };
+            )
+            {
+                ReportTarget = reportTarget,
+            };
         }
     }
 
@@ -76,7 +93,11 @@ public static class MethodPairSwaps
     private static ExpressionSyntax ConditionalChain(InvocationExpressionSyntax invocation)
     {
         ExpressionSyntax target = invocation;
-        for (ExpressionSyntax child = invocation; child.Parent is ExpressionSyntax parent; child = parent)
+        for (
+            ExpressionSyntax child = invocation;
+            child.Parent is ExpressionSyntax parent;
+            child = parent
+        )
         {
             if (parent is ConditionalAccessExpressionSyntax conditional)
             {
@@ -85,8 +106,15 @@ public static class MethodPairSwaps
                     target = conditional;
                 }
             }
-            else if (parent is not (MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax)
-                && !parent.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+            else if (
+                parent
+                    is not (
+                        MemberAccessExpressionSyntax
+                        or InvocationExpressionSyntax
+                        or ElementAccessExpressionSyntax
+                    )
+                && !parent.IsKind(SyntaxKind.SuppressNullableWarningExpression)
+            )
             {
                 break;
             }
@@ -102,19 +130,35 @@ public static class MethodPairSwaps
 
     /// <summary>元の受信側の文脈を保った置換式とその呼び出し先</summary>
     private static (ExpressionSyntax Replacement, ISymbol? Counterpart) Bind(
-        SemanticModel model, ExpressionSyntax target, InvocationExpressionSyntax invocation, InvocationExpressionSyntax renamed)
+        SemanticModel model,
+        ExpressionSyntax target,
+        InvocationExpressionSyntax invocation,
+        InvocationExpressionSyntax renamed
+    )
     {
         var position = target.SpanStart;
         if (target == invocation)
         {
-            return (renamed, model.GetSpeculativeSymbolInfo(position, renamed, SpeculativeBindingOption.BindAsExpression).Symbol);
+            return (
+                renamed,
+                model
+                    .GetSpeculativeSymbolInfo(
+                        position,
+                        renamed,
+                        SpeculativeBindingOption.BindAsExpression
+                    )
+                    .Symbol
+            );
         }
 
         var chain = target.ReplaceNode(invocation, renamed.WithAdditionalAnnotations(Counterpart));
         var statement = SyntaxFactory.ExpressionStatement(chain);
         if (model.TryGetSpeculativeSemanticModel(position, statement, out var bound))
         {
-            return (chain, bound.GetSymbolInfo(statement.GetAnnotatedNodes(Counterpart).Single()).Symbol);
+            return (
+                chain,
+                bound.GetSymbolInfo(statement.GetAnnotatedNodes(Counterpart).Single()).Symbol
+            );
         }
 
         var initializer = SyntaxFactory.EqualsValueClause(chain);

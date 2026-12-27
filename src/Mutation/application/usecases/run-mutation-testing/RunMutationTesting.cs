@@ -46,8 +46,11 @@ public sealed class RunMutationTesting(
         };
         if (RunTargets.Conflict(request.Targets) is { } conflict)
         {
-            if (request.Checkpoint?.IsResume != true
-                && Record(request, layout, AbandonAll(request.Targets, conflict), 0, started).IsFailed(out var recordFailure, out _))
+            if (
+                request.Checkpoint?.IsResume != true
+                && Record(request, layout, AbandonAll(request.Targets, conflict), 0, started)
+                    .IsFailed(out var recordFailure, out _)
+            )
             {
                 return recordFailure;
             }
@@ -64,13 +67,21 @@ public sealed class RunMutationTesting(
         if (located.IsFailed(out var preparationFailure, out var targets))
         {
             var cancelled = cancellation.IsCancellationRequested;
-            PipelineFailure cause = cancelled ? new PipelineFailure.Interrupted() : preparationFailure.Failure;
+            PipelineFailure cause = cancelled
+                ? new PipelineFailure.Interrupted()
+                : preparationFailure.Failure;
             if (request.Checkpoint?.IsResume == true)
             {
                 return Result.Failed<PipelineFailure>(cause);
             }
 
-            var abandoned = Record(request, layout, AbandonAll(request.Targets, cause), buildMs, started);
+            var abandoned = Record(
+                request,
+                layout,
+                AbandonAll(request.Targets, cause),
+                buildMs,
+                started
+            );
             return cancelled ? abandoned : preparationFailure;
         }
 
@@ -79,8 +90,12 @@ public sealed class RunMutationTesting(
             return Result.Failed<PipelineFailure>(rejected);
         }
 
-        var session = new PipelineSession(request, layout, host, progress, cancellation) { BuildElapsed = TimeSpan.FromMilliseconds(buildMs) };
-        var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets)).ConfigureAwait(false);
+        var session = new PipelineSession(request, layout, host, progress, cancellation)
+        {
+            BuildElapsed = TimeSpan.FromMilliseconds(buildMs),
+        };
+        var outcomes = await RunEachAsync(session, targets, RunTargets.Names(request.Targets))
+            .ConfigureAwait(false);
         return Record(request, layout, outcomes, buildMs, started);
     }
 
@@ -111,7 +126,9 @@ public sealed class RunMutationTesting(
             // 再開した走行は、止まるまでに確定した判定を継承の照合なしに合わせて読むので、build し直す全 project の入力の一致も求める
             if (prepared.Identity is not { Replay: { } replay } identity)
             {
-                return new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
+                return new PipelineFailure.ContinuationUnavailable(
+                    "対象の入力の指紋を取得できません"
+                );
             }
 
             inputs[index] = $"{identity.Fingerprint}\n{replay}";
@@ -120,7 +137,13 @@ public sealed class RunMutationTesting(
         var failure = checkpoint.AcceptInputs(inputs);
         if (failure is null)
         {
-            progress(new RunProgress.CheckpointReady(checkpoint.Token, checkpoint.IsResume, checkpoint.AttemptDirectory));
+            progress(
+                new RunProgress.CheckpointReady(
+                    checkpoint.Token,
+                    checkpoint.IsResume,
+                    checkpoint.AttemptDirectory
+                )
+            );
         }
         return failure;
     }
@@ -134,7 +157,14 @@ public sealed class RunMutationTesting(
         long started
     )
     {
-        var result = new MutationRunResult(outcomes, MutationRunResult.Aggregate(outcomes, buildMs, Stopwatch.GetElapsedTime(started).TotalMilliseconds))
+        var result = new MutationRunResult(
+            outcomes,
+            MutationRunResult.Aggregate(
+                outcomes,
+                buildMs,
+                Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            )
+        )
         {
             EvidencePath = layout.EvidencePath,
             ExecutionPolicy = request.Execution.Policy,
@@ -142,7 +172,11 @@ public sealed class RunMutationTesting(
         };
         result = SuiteAggregation.Merge(result, RunTargets.Groups(request.Targets));
         reports.Write(result, ReportRoot(request.Targets), layout.ReportsDirectory);
-        if (request.Checkpoint is { } checkpoint && !result.IsInterrupted && checkpoint.Finish() is { } failure)
+        if (
+            request.Checkpoint is { } checkpoint
+            && !result.IsInterrupted
+            && checkpoint.Finish() is { } failure
+        )
         {
             return Result.Failed<PipelineFailure>(failure);
         }
@@ -151,8 +185,10 @@ public sealed class RunMutationTesting(
     }
 
     /// <summary>全対象に及ぶ準備の失敗の、全対象が判定に至らなかった帰結の列への展開。理由は全対象で同じ</summary>
-    private static IReadOnlyList<TargetOutcome> AbandonAll(IReadOnlyList<TargetProjects> targets, PipelineFailure cause) =>
-        [.. RunTargets.Names(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
+    private static IReadOnlyList<TargetOutcome> AbandonAll(
+        IReadOnlyList<TargetProjects> targets,
+        PipelineFailure cause
+    ) => [.. RunTargets.Names(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
 
     /// <summary>対象を順に検査しての帰結の収集。一件の中断は残りの検査を妨げない形</summary>
     private async Task<IReadOnlyList<TargetOutcome>> RunEachAsync(
@@ -165,7 +201,9 @@ public sealed class RunMutationTesting(
         for (var index = 0; index < targets.Count; index++)
         {
             session.Progress(new RunProgress.TargetStarted(names[index], index + 1, targets.Count));
-            outcomes.Add(await OutcomeAsync(session, targets[index], names[index]).ConfigureAwait(false));
+            outcomes.Add(
+                await OutcomeAsync(session, targets[index], names[index]).ConfigureAwait(false)
+            );
         }
 
         return outcomes;
@@ -192,7 +230,12 @@ public sealed class RunMutationTesting(
         var outcome = await targetRun.ExecuteAsync(session, prepared, name).ConfigureAwait(false);
         if (outcome.IsFailed(out var runFailure, out var completed))
         {
-            return Abandon(session, name, runFailure.Failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            return Abandon(
+                session,
+                name,
+                runFailure.Failure,
+                Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            );
         }
 
         return new TargetOutcome.Completed(completed);
@@ -218,7 +261,9 @@ public sealed class RunMutationTesting(
         {
             var other = Segments(target);
             var shared = 0;
-            while (shared < common.Length && shared < other.Length && common[shared] == other[shared])
+            while (
+                shared < common.Length && shared < other.Length && common[shared] == other[shared]
+            )
             {
                 shared++;
             }

@@ -27,11 +27,26 @@ public sealed class TestingOrchestratorAdmissionFacts
             new Dictionary<string, int> { [ScriptedWorkerRun.SharedKey(1)] = LongRunMs },
             ScriptedWorkerRun.SharedAnswer(1, Survived()),
             ScriptedWorkerRun.SharedAnswer(2, Survived()),
-            ScriptedWorkerRun.SharedAnswer(3, Survived())) { HostPeakBytes = PeakBytes, FreeBytes = RoomForOne };
+            ScriptedWorkerRun.SharedAnswer(3, Survived())
+        )
+        {
+            HostPeakBytes = PeakBytes,
+            FreeBytes = RoomForOne,
+        };
 
-        var execution = await run.ExecuteLanesAsync(Roster, 2, Resident(1), Resident(2), Resident(3));
+        var execution = await run.ExecuteLanesAsync(
+            Roster,
+            2,
+            Resident(1),
+            Resident(2),
+            Resident(3)
+        );
 
-        await Assert.That(execution.Result.Verdicts.Values.All(verdict => verdict is MutantVerdict.Survived)).IsTrue();
+        await Assert
+            .That(
+                execution.Result.Verdicts.Values.All(verdict => verdict is MutantVerdict.Survived)
+            )
+            .IsTrue();
         await Assert.That(execution.Calls.Select(call => call.Pid).Distinct().Count()).IsEqualTo(1);
     }
 
@@ -47,11 +62,13 @@ public sealed class TestingOrchestratorAdmissionFacts
             },
             new RunDeadlines(TimeSpan.Zero),
             ScriptedWorkerRun.IsolatedAnswer(-1, Survived()),
-            ScriptedWorkerRun.SharedAnswer(2, Survived()));
+            ScriptedWorkerRun.SharedAnswer(2, Survived())
+        );
         run.HostPeakBytes = PeakBytes;
         run.FreeBytes = RoomForOne;
 
-        var execution = await run.ExecuteAsync(Roster, Resident(1), Resident(2)).WaitAsync(Patience.Limit);
+        var execution = await run.ExecuteAsync(Roster, Resident(1), Resident(2))
+            .WaitAsync(Patience.Limit);
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.TimedOut());
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
@@ -63,10 +80,19 @@ public sealed class TestingOrchestratorAdmissionFacts
     {
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.SharedAnswer(1, Survived()),
-            ScriptedWorkerRun.IsolatedAnswer(2, Survived())) { HostPeakBytes = PeakBytes, FreeBytes = RoomForOne };
+            ScriptedWorkerRun.IsolatedAnswer(2, Survived())
+        )
+        {
+            HostPeakBytes = PeakBytes,
+            FreeBytes = RoomForOne,
+        };
 
-        var execution = await run
-            .ExecuteLanesAsync(Roster, 1, Resident(1), new MutantPlan(new(2), new MutantExecution.Isolated([new(0)], 30_000)))
+        var execution = await run.ExecuteLanesAsync(
+                Roster,
+                1,
+                Resident(1),
+                new MutantPlan(new(2), new MutantExecution.Isolated([new(0)], 30_000))
+            )
             .WaitAsync(Patience.Limit);
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
@@ -80,9 +106,20 @@ public sealed class TestingOrchestratorAdmissionFacts
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(7, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(8, "W.C", Stepped(WorkerContract.OutcomeSurvived))) { HostPeakBytes = PeakBytes, FreeBytes = RoomForOne };
+            Step(8, "W.C", Stepped(WorkerContract.OutcomeSurvived))
+        )
+        {
+            HostPeakBytes = PeakBytes,
+            FreeBytes = RoomForOne,
+        };
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 2, Certified(7, 0), Certified(8, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            2,
+            Certified(7, 0),
+            Certified(8, 2)
+        );
 
         await Assert.That(execution.Verdict(7)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(8)).IsEqualTo(new MutantVerdict.Survived());
@@ -96,19 +133,34 @@ public sealed class TestingOrchestratorAdmissionFacts
         using var run = new ScriptedWorkerRun(
             Steppable,
             Step(7, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(1, Survived())) { HostPeakBytes = PeakBytes, FreeBytes = RoomForOne };
+            ScriptedWorkerRun.IsolatedAnswer(1, Survived())
+        )
+        {
+            HostPeakBytes = PeakBytes,
+            FreeBytes = RoomForOne,
+        };
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(7, 2), new MutantPlan(new(1), new MutantExecution.Isolated([new(0)], 30_000)));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(7, 2),
+            new MutantPlan(new(1), new MutantExecution.Isolated([new(0)], 30_000))
+        );
 
         var walker = execution.Calls.First(call => call.Request == "step").Pid;
         var calls = execution.Calls.ToList();
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
-        await Assert.That(calls.FindIndex(call => call.Pid != walker)).IsGreaterThan(calls.FindLastIndex(call => call.Request == "step"));
+        await Assert
+            .That(calls.FindIndex(call => call.Pid != walker))
+            .IsGreaterThan(calls.FindLastIndex(call => call.Request == "step"));
     }
 
     /// <summary>先頭のテストだけを共有 worker で走らせる計画</summary>
-    private static MutantPlan Resident(int mutantId) => new(new MutantId(mutantId), new MutantExecution.Resident([new TestIndex(0)], 300));
+    private static MutantPlan Resident(int mutantId) =>
+        new(new MutantId(mutantId), new MutantExecution.Resident([new TestIndex(0)], 300));
 
     /// <summary>一件のテストが成功した応答</summary>
-    private static WorkerResponse.RunCompleted Survived() => new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
+    private static WorkerResponse.RunCompleted Survived() =>
+        new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

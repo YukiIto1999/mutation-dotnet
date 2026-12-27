@@ -18,7 +18,9 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
     {
         using var run = new ScriptedWorkerRun(Steppable);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.ExecuteAsync(Roster, Certified(1, 0)));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            run.ExecuteAsync(Roster, Certified(1, 0))
+        );
 
         await Assert.That(error?.Message).Contains("直列の対照");
     }
@@ -27,18 +29,36 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
     [Test]
     [Arguments(true, "could not open a worker")]
     [Arguments(false, "exceeded its time budget")]
-    public async Task A_lost_walk_reports_why_it_needs_an_independent_verdict(bool refuse, string reason)
+    public async Task A_lost_walk_reports_why_it_needs_an_independent_verdict(
+        bool refuse,
+        string reason
+    )
     {
         var delays = new Dictionary<string, int>();
-        if (!refuse) delays.Add("step:1:W.A", ScriptedWorkerRun.NeverAnswers);
-        using var run = ScriptedWorkerRun.WithScriptedTiming(delays, RunDeadlines.Standard,
-            refuse ? ScriptedWorkerRun.InitAnswer(ScriptedWorkerRun.SharedInitKey, new WorkerResponse.Done()) : Steppable,
+        if (!refuse)
+            delays.Add("step:1:W.A", ScriptedWorkerRun.NeverAnswers);
+        using var run = ScriptedWorkerRun.WithScriptedTiming(
+            delays,
+            RunDeadlines.Standard,
+            refuse
+                ? ScriptedWorkerRun.InitAnswer(
+                    ScriptedWorkerRun.SharedInitKey,
+                    new WorkerResponse.Done()
+                )
+                : Steppable,
             Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.Failed("no host")));
+            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.Failed("no host"))
+        );
 
-        var (execution, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0));
+        var (execution, progress) = await run.ExecuteWalkReportingAsync(
+            Roster,
+            Walk(0, 1, 2),
+            Certified(1, 0)
+        );
 
-        await Assert.That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason).Contains(reason);
+        await Assert
+            .That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason)
+            .Contains(reason);
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
         await Assert.That(execution.Verdict(1)).IsTypeOf<MutantVerdict.Unjudged>();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
@@ -50,39 +70,78 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.A,W.B", Stepped(WorkerContract.OutcomeKilled, reached: false, failed: "W.B")),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)));
+            Step(
+                -1,
+                "W.A,W.B",
+                Stepped(WorkerContract.OutcomeKilled, reached: false, failed: "W.B")
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
+        );
 
-        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Units([0, 1], [2]), Certified(1, 2));
+        var (_, progress) = await run.ExecuteWalkReportingAsync(
+            Roster,
+            Units([0, 1], [2]),
+            Certified(1, 2)
+        );
 
-        await Assert.That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason).Contains("the unmutated run of W.B failed");
+        await Assert
+            .That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason)
+            .Contains("the unmutated run of W.B failed");
     }
 
     /// <summary>新規 process に回した理由を、件数の多い順に、同数なら理由の順にまとめること</summary>
     [Test]
     public async Task Reasons_are_listed_from_the_most_common()
     {
-        var survived = new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true);
+        var survived = new WorkerResponse.RunCompleted(
+            WorkerContract.OutcomeSurvived,
+            null,
+            3,
+            1,
+            true
+        );
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
-            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")),
+            Step(
+                1,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")
+            ),
+            Step(
+                2,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items")
+            ),
             Step(3, "W.B", Stepped(WorkerContract.OutcomeHitLimit)),
             Step(4, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false)),
             ScriptedWorkerRun.IsolatedAnswer(1, survived),
             ScriptedWorkerRun.IsolatedAnswer(2, survived),
             ScriptedWorkerRun.IsolatedAnswer(3, survived),
-            ScriptedWorkerRun.IsolatedAnswer(4, survived));
+            ScriptedWorkerRun.IsolatedAnswer(4, survived)
+        );
 
-        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0), Certified(2, 0), Certified(3, 1), Certified(4, 1));
+        var (_, progress) = await run.ExecuteWalkReportingAsync(
+            Roster,
+            Walk(0, 1, 2),
+            Certified(1, 0),
+            Certified(2, 0),
+            Certified(3, 1),
+            Certified(4, 1)
+        );
 
-        await Assert.That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons).IsEquivalentTo(
-            [
-                ("the mutant left the process state changed", 2),
-                ("the covering unit did not reach the mutant", 1),
-                ("the probe budget was exhausted", 1),
-            ],
-            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons)
+            .IsEquivalentTo(
+                [
+                    ("the mutant left the process state changed", 2),
+                    ("the covering unit did not reach the mutant", 1),
+                    ("the probe budget was exhausted", 1),
+                ],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
     }
 
     /// <summary>同じ位置の次の変異の一歩で取り消したら、確定を待つ生存も未判定のままにすること</summary>
@@ -93,13 +152,23 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
             new Dictionary<string, int> { ["step:2:W.A"] = ScriptedWorkerRun.NeverAnswers },
             Steppable,
             Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived)));
+            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived))
+        );
 
-        var (execution, progress) = await run.ExecuteWalkCancellingAsync(Roster, Walk(0, 1, 2),
-            calls => calls.Any(call => call is { Request: "step", MutantId: 2 }), Certified(1, 0), Certified(2, 0));
+        var (execution, progress) = await run.ExecuteWalkCancellingAsync(
+            Roster,
+            Walk(0, 1, 2),
+            calls => calls.Any(call => call is { Request: "step", MutantId: 2 }),
+            Certified(1, 0),
+            Certified(2, 0)
+        );
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
-        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(2))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
         await Assert.That(progress.OfType<RunProgress.WalkIsolated>()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -125,8 +194,12 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
             Certified(2, 2)
         );
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
-        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(2))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
         await Assert.That(progress.OfType<RunProgress.WalkIsolated>()).IsEmpty();
         await Assert.That(execution.IsolatedRuns()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
@@ -142,10 +215,20 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
             Steppable,
             Step(3, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(3, 0), Certified(2, 1));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(3, 0),
+            Certified(2, 1)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.A"));
@@ -153,7 +236,13 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
         var failedIn = execution.Calls.Single(call => call is { Request: "step", MutantId: 1 }).Pid;
-        await Assert.That(execution.Calls.Where(call => call is { Request: "step", MutantId: 3 or 2 }).All(call => call.Pid != failedIn)).IsTrue();
+        await Assert
+            .That(
+                execution
+                    .Calls.Where(call => call is { Request: "step", MutantId: 3 or 2 })
+                    .All(call => call.Pid != failedIn)
+            )
+            .IsTrue();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 }

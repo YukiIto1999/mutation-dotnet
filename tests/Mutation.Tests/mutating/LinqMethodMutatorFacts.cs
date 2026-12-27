@@ -36,14 +36,35 @@ public sealed class LinqMethodMutatorFacts
                 int R(IQueryable<int> r) => Queryable.Single<int>(r);
             }
             """;
-        var candidates = Snippet.Collect(source).Where(c => c.OperatorName == "LinqMethodMutator").ToArray();
+        var candidates = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "LinqMethodMutator")
+            .ToArray();
 
-        await Assert.That(candidates.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo([
-            "a.Last()", "a.FirstOrDefault()", "b.LastOrDefault()", "b.First()", "c.SingleOrDefault()", "d.Single()",
-            "e.Max()", "f.Sum()", "g.Min()", "h.AsEnumerable()", "i.Reverse()", "j.MaxBy(x => x)", "k.MinBy(x => x)",
-            "l.OrderDescending()", "m.Order()", "n.IntersectBy(xs, x => x)", "o.UnionBy(xs, x => x)",
-            "p.Prepend(0)", "q.Append(0)", "Queryable.SingleOrDefault<int>(r)",
-        ]);
+        await Assert
+            .That(candidates.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo([
+                "a.Last()",
+                "a.FirstOrDefault()",
+                "b.LastOrDefault()",
+                "b.First()",
+                "c.SingleOrDefault()",
+                "d.Single()",
+                "e.Max()",
+                "f.Sum()",
+                "g.Min()",
+                "h.AsEnumerable()",
+                "i.Reverse()",
+                "j.MaxBy(x => x)",
+                "k.MinBy(x => x)",
+                "l.OrderDescending()",
+                "m.Order()",
+                "n.IntersectBy(xs, x => x)",
+                "o.UnionBy(xs, x => x)",
+                "p.Prepend(0)",
+                "q.Append(0)",
+                "Queryable.SingleOrDefault<int>(r)",
+            ]);
         await Assert.That(candidates.All(CandidatePatch.ReparsesIdentically)).IsTrue();
     }
 
@@ -80,7 +101,8 @@ public sealed class LinqMethodMutatorFacts
                 public int SingleOrDefault() => 0;
             }
             """;
-        var replacements = Snippet.Collect(source)
+        var replacements = Snippet
+            .Collect(source)
             .Where(c => c.OperatorName == "LinqMethodMutator")
             .Select(c => c.ReplacementText)
             .ToArray();
@@ -102,21 +124,34 @@ public sealed class LinqMethodMutatorFacts
                 static readonly int? Item = items?.Single();
             }
             """;
-        var swaps = Snippet.Collect(source).Where(c => c.OperatorName == "LinqMethodMutator").ToArray();
-        await Assert.That(swaps.Select(c => c.ReplacementText).ToArray())
+        var swaps = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "LinqMethodMutator")
+            .ToArray();
+        await Assert
+            .That(swaps.Select(c => c.ReplacementText).ToArray())
             .IsEquivalentTo(["Take", "Last<T>", "FirstOrDefault<T>", "SingleOrDefault"]);
         foreach (var swap in swaps)
         {
             var edit = ((SourceRendering.Rendered)SourceEdits.Render(swap)).Patch;
             var site = swap.ReportTarget.Span;
-            await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
+            await Assert
+                .That(source[..edit.Start] + edit.Text + source[edit.End..])
                 .IsEqualTo(source[..site.Start] + swap.ReplacementText + source[site.End..]);
         }
 
-        var policy = new MutationPolicy(MutationScope.FromPatterns([]), null,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.Ordinal) { "First" });
-        var allowed = Snippet.Collect(source, policy).Where(c => c.OperatorName == "LinqMethodMutator");
-        await Assert.That(allowed.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo(["Take", "SingleOrDefault"]);
+        var policy = new MutationPolicy(
+            MutationScope.FromPatterns([]),
+            null,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.Ordinal) { "First" }
+        );
+        var allowed = Snippet
+            .Collect(source, policy)
+            .Where(c => c.OperatorName == "LinqMethodMutator");
+        await Assert
+            .That(allowed.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo(["Take", "SingleOrDefault"]);
     }
 
     /// <summary>活性化した変異でも受信側を一度だけ評価する条件付きアクセスの短絡</summary>
@@ -134,27 +169,69 @@ public sealed class LinqMethodMutatorFacts
             """;
         var candidates = Snippet.Collect(source);
         var (assembly, _) = Snippet.EmitWithSchemata(source);
-        var read = assembly.GetType("Query")!.GetMethod("Read")!
+        var read = assembly
+            .GetType("Query")!
+            .GetMethod("Read")!
             .CreateDelegate<Func<Func<int[]?[]?>, Func<Func<int, bool>>, int?>>();
-        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!
+        var activate = assembly
+            .GetType("MutationInjected.MutantSwitch")!
+            .GetMethod("Activate")!
             .CreateDelegate<Action<int, long>>();
-        foreach (var (name, nonempty, throws) in new[] { ("", 2, true), ("Last<int>", 9, true), ("FirstOrDefault<int>", 2, false) })
+        foreach (
+            var (name, nonempty, throws) in new[]
+            {
+                ("", 2, true),
+                ("Last<int>", 9, true),
+                ("FirstOrDefault<int>", 2, false),
+            }
+        )
         {
-            var id = name.Length == 0 ? -1 : candidates.Select((c, i) => (c, i)).Single(p =>
-                p.c.OperatorName == "LinqMethodMutator" && p.c.ReplacementText == name).i;
+            var id =
+                name.Length == 0
+                    ? -1
+                    : candidates
+                        .Select((c, i) => (c, i))
+                        .Single(p =>
+                            p.c.OperatorName == "LinqMethodMutator" && p.c.ReplacementText == name
+                        )
+                        .i;
             activate(id, long.MaxValue);
             await Assert.That(Observe(null)).IsEqualTo(((int?)null, false, 1, 0));
             await Assert.That(Observe([null])).IsEqualTo(((int?)null, false, 1, 0));
-            await Assert.That(Observe([[2, 9]])).IsEqualTo(((int?)nonempty, false, 1, 1));
-            await Assert.That(Observe([[]])).IsEqualTo((throws ? (int?)null : 0, throws, 1, 1));
+            await Assert
+                .That(
+                    Observe([
+                        [2, 9],
+                    ])
+                )
+                .IsEqualTo(((int?)nonempty, false, 1, 1));
+            await Assert
+                .That(
+                    Observe([
+                        [],
+                    ])
+                )
+                .IsEqualTo((throws ? (int?)null : 0, throws, 1, 1));
         }
 
         (int? Value, bool Threw, int Receivers, int Arguments) Observe(int[]?[]? items)
         {
-            int receivers = 0, arguments = 0;
+            int receivers = 0,
+                arguments = 0;
             try
             {
-                var value = read(() => { receivers++; return items; }, () => { arguments++; return _ => true; });
+                var value = read(
+                    () =>
+                    {
+                        receivers++;
+                        return items;
+                    },
+                    () =>
+                    {
+                        arguments++;
+                        return _ => true;
+                    }
+                );
                 return (value, false, receivers, arguments);
             }
             catch (InvalidOperationException)

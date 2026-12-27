@@ -1,4 +1,3 @@
-
 using Mutation.Domain;
 using Mutation.Protocol;
 using TypeModeling.Domain;
@@ -31,7 +30,10 @@ public static partial class BaselineExecution
 
         var (first, allIds, nativeRoster, excluded) = openedWorker;
         using var firstClient = first;
-        if (originalOrder is not null && !allIds.SequenceEqual(originalOrder, StringComparer.Ordinal))
+        if (
+            originalOrder is not null
+            && !allIds.SequenceEqual(originalOrder, StringComparer.Ordinal)
+        )
         {
             if (!new HashSet<string>(allIds, StringComparer.Ordinal).SetEquals(originalOrder))
             {
@@ -41,9 +43,16 @@ public static partial class BaselineExecution
         }
 
         // 被覆は、元の成果物と同じ名簿を runner 自身の順で走らせられなければ、分担した worker で採る
-        var collected = await (attributeCoverage && !nativeRoster
-            ? ObserveShardsAsync(launch, firstClient, allIds, concurrency, cancellation)
-            : CollectAsync(launch, firstClient, new WorkerRequest.Baseline(allIds, attributeCoverage), cancellation)).ConfigureAwait(false);
+        var collected = await (
+            attributeCoverage && !nativeRoster
+                ? ObserveShardsAsync(launch, firstClient, allIds, concurrency, cancellation)
+                : CollectAsync(
+                    launch,
+                    firstClient,
+                    new WorkerRequest.Baseline(allIds, attributeCoverage),
+                    cancellation
+                )
+        ).ConfigureAwait(false);
         if (collected.IsFailed(out var failure, out var observed))
         {
             return failure;
@@ -52,10 +61,13 @@ public static partial class BaselineExecution
         var response = observed.Response;
         return BaselineFailure.Describe(response.Tests, launch.Original) is { } reason
             ? Failure(reason)
-            : Result.Succeeded(BaselineMapping.Map(response.Tests, response.Ambient, response.BatchMs) with
-            {
-                ExcludedTests = excluded, HostPeakBytes = observed.PeakBytes,
-            });
+            : Result.Succeeded(
+                BaselineMapping.Map(response.Tests, response.Ambient, response.BatchMs) with
+                {
+                    ExcludedTests = excluded,
+                    HostPeakBytes = observed.PeakBytes,
+                }
+            );
     }
 
     /// <summary>review の実行選択に使うテストごとの被覆の分担観測</summary>
@@ -66,13 +78,28 @@ public static partial class BaselineExecution
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>発見順に戻したテスト観測と被覆</returns>
     private static async Task<Result<Collected, PipelineFailure>> ObserveShardsAsync(
-        WorkerLaunchPlan launch, WorkerClient firstClient, IReadOnlyList<string> allIds, int concurrency, CancellationToken cancellation)
+        WorkerLaunchPlan launch,
+        WorkerClient firstClient,
+        IReadOnlyList<string> allIds,
+        int concurrency,
+        CancellationToken cancellation
+    )
     {
         var lanes = Math.Clamp(concurrency, 1, Math.Max(1, allIds.Count / 8));
         var shards = Shard(allIds, lanes);
         var collections = await Task.WhenAll(
-                shards.Select((shard, index) => CollectAsync(
-                    launch, index == 0 ? firstClient : null, new WorkerRequest.Baseline(shard, AttributeCoverage: true) { Shard = true }, cancellation))
+                shards.Select(
+                    (shard, index) =>
+                        CollectAsync(
+                            launch,
+                            index == 0 ? firstClient : null,
+                            new WorkerRequest.Baseline(shard, AttributeCoverage: true)
+                            {
+                                Shard = true,
+                            },
+                            cancellation
+                        )
+                )
             )
             .ConfigureAwait(false);
         var responses = new List<WorkerResponse.Baselined>(collections.Length);
@@ -100,7 +127,15 @@ public static partial class BaselineExecution
             }
         }
 
-        return Result.Succeeded(new Collected(new WorkerResponse.Baselined(observed, responses.SelectMany(r => r.Ambient).ToArray()), peakBytes));
+        return Result.Succeeded(
+            new Collected(
+                new WorkerResponse.Baselined(
+                    observed,
+                    responses.SelectMany(r => r.Ambient).ToArray()
+                ),
+                peakBytes
+            )
+        );
     }
 
     /// <summary>一 shard の被覆収集。既存 worker がなければ起動して閉じる</summary>
@@ -120,7 +155,13 @@ public static partial class BaselineExecution
 
         try
         {
-            if (existing is null && (await InitAsync(client, launch, cancellation).ConfigureAwait(false)).IsFailed(out var initFailure, out _))
+            if (
+                existing is null
+                && (await InitAsync(client, launch, cancellation).ConfigureAwait(false)).IsFailed(
+                    out var initFailure,
+                    out _
+                )
+            )
             {
                 return initFailure;
             }
@@ -130,25 +171,43 @@ public static partial class BaselineExecution
                 .ConfigureAwait(false);
             if (baseline.Response is not WorkerResponse.Baselined baselined)
             {
-                return Failure(baseline.EvidenceFailure
-                    ?? (baseline.Response is WorkerResponse.Failed(var error) ? error : "baseline に応答がない"));
+                return Failure(
+                    baseline.EvidenceFailure
+                        ?? (
+                            baseline.Response is WorkerResponse.Failed(var error)
+                                ? error
+                                : "baseline に応答がない"
+                        )
+                );
             }
 
             if (request.AttributeCoverage == baselined.BatchMs is not null)
             {
-                return Failure(request.AttributeCoverage
-                    ? "baseline response did not provide the requested per-test coverage attribution"
-                    : "baseline response did not provide the requested batch control");
+                return Failure(
+                    request.AttributeCoverage
+                        ? "baseline response did not provide the requested per-test coverage attribution"
+                        : "baseline response did not provide the requested batch control"
+                );
             }
 
             if (!MatchesRoster(request, baselined.Tests))
             {
-                return Failure("baseline results did not account for each requested test identity exactly once");
+                return Failure(
+                    "baseline results did not account for each requested test identity exactly once"
+                );
             }
 
             var peakBytes = client.MeasurePeak();
-            var shutdown = await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-            return shutdown.EvidenceFailure is { } evidenceFailure ? Failure(evidenceFailure) : Result.Succeeded(new Collected(baselined, peakBytes));
+            var shutdown = await client
+                .SendAsync(
+                    new WorkerRequest.Shutdown(),
+                    TimeSpan.FromSeconds(10),
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+            return shutdown.EvidenceFailure is { } evidenceFailure
+                ? Failure(evidenceFailure)
+                : Result.Succeeded(new Collected(baselined, peakBytes));
         }
         finally
         {
@@ -163,11 +222,16 @@ public static partial class BaselineExecution
     /// <param name="request">要求した列</param>
     /// <param name="tests">観測した結果の列</param>
     /// <returns>対象の過不足がなく、名簿の全件を求めたのなら要求と同じ順なら真</returns>
-    private static bool MatchesRoster(WorkerRequest.Baseline request, IReadOnlyList<WorkerTestResult> tests)
+    private static bool MatchesRoster(
+        WorkerRequest.Baseline request,
+        IReadOnlyList<WorkerTestResult> tests
+    )
     {
         if (!request.Shard)
         {
-            return tests.Select(test => test.Id).SequenceEqual(request.TestIds, StringComparer.Ordinal);
+            return tests
+                .Select(test => test.Id)
+                .SequenceEqual(request.TestIds, StringComparer.Ordinal);
         }
 
         var expected = new HashSet<string>(request.TestIds, StringComparer.Ordinal);

@@ -12,11 +12,23 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Unchanged_inputs_inherit_verdicts()
     {
-        var mutants = new[] { ReuseFixture.Mutant(0), ReuseFixture.Mutant(1) with { Replacement = "a * b" } };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1"), ReuseFixture.Saved("Survived", null, "a * b"));
+        var mutants = new[]
+        {
+            ReuseFixture.Mutant(0),
+            ReuseFixture.Mutant(1) with
+            {
+                Replacement = "a * b",
+            },
+        };
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved("Killed", "t1"),
+            ReuseFixture.Saved("Survived", null, "a * b")
+        );
         var inherited = SnapshotReuse.Inheritable(document, ReuseFixture.Query(mutants));
         await Assert.That(inherited.Count).IsEqualTo(2);
-        await Assert.That(inherited[new MutantId(0)] is MutantVerdict.Killed { KillerTest: "t1" }).IsTrue();
+        await Assert
+            .That(inherited[new MutantId(0)] is MutantVerdict.Killed { KillerTest: "t1" })
+            .IsTrue();
         await Assert.That(inherited[new MutantId(1)] is MutantVerdict.Survived).IsTrue();
     }
 
@@ -27,7 +39,13 @@ public sealed class SnapshotReuseFacts
     {
         var mutants = new[] { ReuseFixture.Mutant(0) };
         var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1"));
-        var inherited = SnapshotReuse.Inheritable(document, ReuseFixture.Query(mutants) with { Identity = ReuseFixture.Identity with { Closure = "another-closure" } });
+        var inherited = SnapshotReuse.Inheritable(
+            document,
+            ReuseFixture.Query(mutants) with
+            {
+                Identity = ReuseFixture.Identity with { Closure = "another-closure" },
+            }
+        );
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 
@@ -39,12 +57,28 @@ public sealed class SnapshotReuseFacts
     [Arguments(null, "closure")]
     [Arguments("closure", null)]
     [Arguments(null, null)]
-    public async Task An_unknown_closure_identity_on_either_side_inherits_nothing(string? saved, string? current)
+    public async Task An_unknown_closure_identity_on_either_side_inherits_nothing(
+        string? saved,
+        string? current
+    )
     {
         var mutants = new[] { ReuseFixture.Mutant(0) };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1")) with { ClosureIdentity = saved };
+        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1")) with
+        {
+            ClosureIdentity = saved,
+        };
         var inherited = SnapshotReuse.Inheritable(
-            document, ReuseFixture.Query(mutants) with { Identity = current is null ? null : ReuseFixture.Identity with { Closure = current } });
+            document,
+            ReuseFixture.Query(mutants) with
+            {
+                Identity = current is null
+                    ? null
+                    : ReuseFixture.Identity with
+                    {
+                        Closure = current,
+                    },
+            }
+        );
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 
@@ -52,8 +86,18 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Changed_covering_test_set_inherits_nothing_for_that_mutant()
     {
-        var mutants = new[] { ReuseFixture.Mutant(0), ReuseFixture.Mutant(1) with { Replacement = "a * b" } };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1"), ReuseFixture.Saved("Survived", null, "a * b"));
+        var mutants = new[]
+        {
+            ReuseFixture.Mutant(0),
+            ReuseFixture.Mutant(1) with
+            {
+                Replacement = "a * b",
+            },
+        };
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved("Killed", "t1"),
+            ReuseFixture.Saved("Survived", null, "a * b")
+        );
         var coverage = new CoverageMap(
             new Dictionary<MutantId, IReadOnlyList<TestIndex>>
             {
@@ -72,8 +116,18 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task Mismatched_mutant_sequence_inherits_nothing_for_that_file()
     {
-        var mutants = new[] { ReuseFixture.Mutant(0), ReuseFixture.Mutant(1) with { Replacement = "違う置換" } };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1"), ReuseFixture.Saved("Survived", null, "a * b"));
+        var mutants = new[]
+        {
+            ReuseFixture.Mutant(0),
+            ReuseFixture.Mutant(1) with
+            {
+                Replacement = "違う置換",
+            },
+        };
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved("Killed", "t1"),
+            ReuseFixture.Saved("Survived", null, "a * b")
+        );
         var inherited = SnapshotReuse.Inheritable(document, ReuseFixture.Query(mutants));
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
@@ -83,20 +137,48 @@ public sealed class SnapshotReuseFacts
     [Test]
     public async Task What_the_saved_run_cannot_vouch_for_inherits_nothing()
     {
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "t1"), ReuseFixture.Saved("Survived", null, "a * b"));
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved("Killed", "t1"),
+            ReuseFixture.Saved("Survived", null, "a * b")
+        );
         var second = ReuseFixture.Mutant(1) with { Replacement = "a * b" };
         var unknown = document with
         {
             Files = new Dictionary<string, IReadOnlyList<SnapshotMutant>>(StringComparer.Ordinal)
             {
-                [ReuseFixture.SourcePath] = [ReuseFixture.Saved("Killed", "t1") with { CoveringTests = null }, ReuseFixture.Saved("Survived", null, "a * b")],
+                [ReuseFixture.SourcePath] =
+                [
+                    ReuseFixture.Saved("Killed", "t1") with
+                    {
+                        CoveringTests = null,
+                    },
+                    ReuseFixture.Saved("Survived", null, "a * b"),
+                ],
             },
         };
 
         int[] Inherited(SnapshotDocument saved, params Mutant[] mutants) =>
-            [.. SnapshotReuse.Inheritable(saved, ReuseFixture.Query(mutants)).Keys.Select(id => id.Value)];
+            [
+                .. SnapshotReuse
+                    .Inheritable(saved, ReuseFixture.Query(mutants))
+                    .Keys.Select(id => id.Value),
+            ];
 
-        await Assert.That(Inherited(document, ReuseFixture.Mutant(0) with { FilePath = ReuseFixture.SourcePath + ".other" }, ReuseFixture.Mutant(1) with { Id = new MutantId(1) })).IsEmpty();
+        await Assert
+            .That(
+                Inherited(
+                    document,
+                    ReuseFixture.Mutant(0) with
+                    {
+                        FilePath = ReuseFixture.SourcePath + ".other",
+                    },
+                    ReuseFixture.Mutant(1) with
+                    {
+                        Id = new MutantId(1),
+                    }
+                )
+            )
+            .IsEmpty();
         await Assert.That(Inherited(document, ReuseFixture.Mutant(0))).IsEmpty();
         await Assert.That(Inherited(unknown, ReuseFixture.Mutant(0), second)).IsEquivalentTo([1]);
     }
@@ -117,10 +199,21 @@ public sealed class SnapshotReuseFacts
     [Arguments("CompileError", true, "", true)]
     [Arguments("Killed", false, "test-1,test-0", true)]
     [Arguments("Killed", false, "test-0", false)]
-    public async Task A_verdict_decided_by_the_whole_suite_needs_the_same_roster(string status, bool replayed, string roster, bool inherits)
+    public async Task A_verdict_decided_by_the_whole_suite_needs_the_same_roster(
+        string status,
+        bool replayed,
+        string roster,
+        bool inherits
+    )
     {
         var mutant = ReuseFixture.Mutant(0);
-        var document = ReuseFixture.Document(ReuseFixture.Saved(status, status == "Killed" ? "test-1" : null) with { CoveringTests = null, SourceReplayed = replayed }) with
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved(status, status == "Killed" ? "test-1" : null) with
+            {
+                CoveringTests = null,
+                SourceReplayed = replayed,
+            }
+        ) with
         {
             Tests = [new("test-0", "t0", 1), new("test-1", "t1", 1), new("added", "added", 1)],
             BaselineTests = 2,
@@ -129,14 +222,20 @@ public sealed class SnapshotReuseFacts
         var baseline = new BaselineProfile(
             [.. ids.Select((id, index) => new TestCaseInfo(new TestIndex(index), id, 1, id))],
             new TestRoster(ids, [.. ids.Select(_ => 0L)]),
-            ReuseFixture.Coverage() with { UnknownMutants = new HashSet<MutantId> { mutant.Id } },
-            1);
+            ReuseFixture.Coverage() with
+            {
+                UnknownMutants = new HashSet<MutantId> { mutant.Id },
+            },
+            1
+        );
         var query = new InheritanceQuery("snapshot.json", ReuseFixture.Identity, [mutant], baseline)
         {
             SourceReplayed = replayed ? new HashSet<MutantId> { mutant.Id } : [],
         };
 
-        await Assert.That(SnapshotReuse.Inheritable(document, query).ContainsKey(mutant.Id)).IsEqualTo(inherits);
+        await Assert
+            .That(SnapshotReuse.Inheritable(document, query).ContainsKey(mutant.Id))
+            .IsEqualTo(inherits);
     }
 
     /// <summary>判定の方法が前回と違う変異と、被覆の観測の有無が前回と違う変異は、継承されないこと</summary>
@@ -147,11 +246,22 @@ public sealed class SnapshotReuseFacts
     [Arguments(true, false, false)]
     [Arguments(false, true, true)]
     [Arguments(false, false, false)]
-    public async Task A_verdict_from_another_method_or_without_observed_coverage_is_not_inherited(bool savedReplayed, bool savedCoverage, bool replayed)
+    public async Task A_verdict_from_another_method_or_without_observed_coverage_is_not_inherited(
+        bool savedReplayed,
+        bool savedCoverage,
+        bool replayed
+    )
     {
         var mutant = ReuseFixture.Mutant(0);
-        var saved = ReuseFixture.Saved("Survived", null) with { SourceReplayed = savedReplayed, CoveringTests = savedCoverage ? [0] : null };
-        var query = ReuseFixture.Query([mutant]) with { SourceReplayed = replayed ? new HashSet<MutantId> { mutant.Id } : [] };
+        var saved = ReuseFixture.Saved("Survived", null) with
+        {
+            SourceReplayed = savedReplayed,
+            CoveringTests = savedCoverage ? [0] : null,
+        };
+        var query = ReuseFixture.Query([mutant]) with
+        {
+            SourceReplayed = replayed ? new HashSet<MutantId> { mutant.Id } : [],
+        };
 
         await Assert.That(SnapshotReuse.Inheritable(ReuseFixture.Document(saved), query)).IsEmpty();
     }
@@ -166,20 +276,35 @@ public sealed class SnapshotReuseFacts
     [Arguments(null, "replay", false)]
     [Arguments("replay", null, false)]
     [Arguments(null, null, false)]
-    public async Task A_replayed_verdict_needs_the_same_inputs_of_every_rebuilt_project(string? saved, string? current, bool replayInherits)
+    public async Task A_replayed_verdict_needs_the_same_inputs_of_every_rebuilt_project(
+        string? saved,
+        string? current,
+        bool replayInherits
+    )
     {
         var replayed = ReuseFixture.Mutant(1) with { Replacement = "a * b" };
         var document = ReuseFixture.Document(
             ReuseFixture.Saved("Killed", "t1"),
-            ReuseFixture.Saved("CompileError", null, "a * b") with { CoveringTests = null, SourceReplayed = true }) with { ReplayIdentity = saved };
+            ReuseFixture.Saved("CompileError", null, "a * b") with
+            {
+                CoveringTests = null,
+                SourceReplayed = true,
+            }
+        ) with
+        {
+            ReplayIdentity = saved,
+        };
         var query = ReuseFixture.Query([ReuseFixture.Mutant(0), replayed]) with
         {
-            Identity = ReuseFixture.Identity with { Replay = current }, SourceReplayed = new HashSet<MutantId> { replayed.Id },
+            Identity = ReuseFixture.Identity with { Replay = current },
+            SourceReplayed = new HashSet<MutantId> { replayed.Id },
         };
 
         var inherited = SnapshotReuse.Inheritable(document, query);
 
-        await Assert.That(inherited.Keys.Select(id => id.Value)).IsEquivalentTo(replayInherits ? [0, 1] : (int[])[0]);
+        await Assert
+            .That(inherited.Keys.Select(id => id.Value))
+            .IsEquivalentTo(replayInherits ? [0, 1] : (int[])[0]);
     }
 
     /// <summary>前回の検出テストの手がかりが、入力の閉包が変わっても同じ演算子、範囲、置換の検出だけから得られること</summary>
@@ -189,12 +314,27 @@ public sealed class SnapshotReuseFacts
         var mutants = new[]
         {
             ReuseFixture.Mutant(0),
-            ReuseFixture.Mutant(1) with { Replacement = "a * b" },
-            ReuseFixture.Mutant(2) with { Replacement = "a / b" },
+            ReuseFixture.Mutant(1) with
+            {
+                Replacement = "a * b",
+            },
+            ReuseFixture.Mutant(2) with
+            {
+                Replacement = "a / b",
+            },
         };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "test-1"), ReuseFixture.Saved("Survived", null, "a * b"));
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved("Killed", "test-1"),
+            ReuseFixture.Saved("Survived", null, "a * b")
+        );
 
-        var killers = SnapshotReuse.PriorKillers(document with { ClosureIdentity = "another-closure" }, mutants);
+        var killers = SnapshotReuse.PriorKillers(
+            document with
+            {
+                ClosureIdentity = "another-closure",
+            },
+            mutants
+        );
 
         await Assert.That(killers.Keys.Select(id => id.Value).ToArray()).IsEquivalentTo([0]);
         await Assert.That(killers[new MutantId(0)]).IsEqualTo("test-1");
@@ -205,7 +345,10 @@ public sealed class SnapshotReuseFacts
     public async Task Ambiguous_or_missing_prior_detections_give_no_hint()
     {
         var mutants = new[] { ReuseFixture.Mutant(0) };
-        var document = ReuseFixture.Document(ReuseFixture.Saved("Killed", "test-0"), ReuseFixture.Saved("Killed", "test-1"));
+        var document = ReuseFixture.Document(
+            ReuseFixture.Saved("Killed", "test-0"),
+            ReuseFixture.Saved("Killed", "test-1")
+        );
 
         await Assert.That(SnapshotReuse.PriorKillers(document, mutants)).IsEmpty();
         await Assert.That(SnapshotReuse.PriorKillers(null, mutants)).IsEmpty();

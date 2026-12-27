@@ -10,7 +10,10 @@ namespace Mutation.Application;
 /// </remarks>
 /// <param name="mode">検査の方式</param>
 /// <param name="inherited">前回の保存から継承した判定</param>
-internal sealed class InheritanceAudit(VerificationMode mode, IReadOnlyDictionary<MutantId, MutantVerdict> inherited)
+internal sealed class InheritanceAudit(
+    VerificationMode mode,
+    IReadOnlyDictionary<MutantId, MutantVerdict> inherited
+)
 {
     /// <summary>継承した判定のうち実行し直して照合する割合</summary>
     private const double Fraction = 0.1;
@@ -32,7 +35,8 @@ internal sealed class InheritanceAudit(VerificationMode mode, IReadOnlyDictionar
     }
 
     /// <summary>実行し直す変異</summary>
-    private readonly HashSet<MutantId> sample = mode == VerificationMode.Strict ? SampleOf(inherited) : [];
+    private readonly HashSet<MutantId> sample =
+        mode == VerificationMode.Strict ? SampleOf(inherited) : [];
 
     /// <summary>前回の保存から継承した判定。標本も含む</summary>
     public IReadOnlyDictionary<MutantId, MutantVerdict> Inherited => inherited;
@@ -54,7 +58,9 @@ internal sealed class InheritanceAudit(VerificationMode mode, IReadOnlyDictionar
     /// <param name="withoutInherited">実行で確かめた判定から、継承した判定を持たない保存する内容への写像</param>
     /// <returns>確定した判定の追記先。複数の lane から呼べる</returns>
     public Action<MutantId, MutantVerdict> Recording(
-        IVerdictJournal journal, Func<IReadOnlyDictionary<MutantId, MutantVerdict>, SnapshotSaveRequest> withoutInherited)
+        IVerdictJournal journal,
+        Func<IReadOnlyDictionary<MutantId, MutantVerdict>, SnapshotSaveRequest> withoutInherited
+    )
     {
         var gate = new object();
         var observed = new Dictionary<MutantId, MutantVerdict>();
@@ -90,14 +96,21 @@ internal sealed class InheritanceAudit(VerificationMode mode, IReadOnlyDictionar
     /// <param name="judged">標本を含む実行の判定</param>
     /// <param name="stopped">判定が途中で止まったか</param>
     /// <param name="progress">照合の結果を伝える通知先</param>
-    public bool Accepts(IReadOnlyDictionary<MutantId, MutantVerdict> judged, bool stopped, Action<RunProgress> progress)
+    public bool Accepts(
+        IReadOnlyDictionary<MutantId, MutantVerdict> judged,
+        bool stopped,
+        Action<RunProgress> progress
+    )
     {
         if (sample.Count == 0)
         {
             return true;
         }
 
-        bool[] agreements = [.. sample.Select(id => Agrees(inherited[id], judged[id])).OfType<bool>()];
+        bool[] agreements =
+        [
+            .. sample.Select(id => Agrees(inherited[id], judged[id])).OfType<bool>(),
+        ];
         var mismatched = agreements.Count(agreed => !agreed);
         if (agreements.Length > 0 || !stopped)
         {
@@ -108,7 +121,9 @@ internal sealed class InheritanceAudit(VerificationMode mode, IReadOnlyDictionar
     }
 
     /// <summary>照合のために実行し直す変異の無作為な標本</summary>
-    private static HashSet<MutantId> SampleOf(IReadOnlyDictionary<MutantId, MutantVerdict> inherited)
+    private static HashSet<MutantId> SampleOf(
+        IReadOnlyDictionary<MutantId, MutantVerdict> inherited
+    )
     {
         MutantId[] ids = [.. inherited.Keys];
         Random.Shared.Shuffle(ids);
@@ -120,15 +135,19 @@ internal sealed class InheritanceAudit(VerificationMode mode, IReadOnlyDictionar
         ClassOf(observed) is { } settled ? settled == ClassOf(previous) : null;
 
     /// <summary>照合に使う判定の粒度。実行に至らないか、機の負荷で測れなかった判定は比べられないので不在</summary>
-    private static VerdictClass? ClassOf(MutantVerdict verdict) => verdict switch
-    {
-        MutantVerdict.Killed or MutantVerdict.TimedOut => VerdictClass.Detected,
-        MutantVerdict.Survived or MutantVerdict.NoCoverage => VerdictClass.Undetected,
-        MutantVerdict.CompileError => VerdictClass.Rejected,
-        MutantVerdict.Unjudged
+    private static VerdictClass? ClassOf(MutantVerdict verdict) =>
+        verdict switch
         {
-            Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted or UnjudgedCause.ContendedTimeout or UnjudgedCause.InputsChanged
-        } => null,
-        _ => VerdictClass.Unsettled,
-    };
+            MutantVerdict.Killed or MutantVerdict.TimedOut => VerdictClass.Detected,
+            MutantVerdict.Survived or MutantVerdict.NoCoverage => VerdictClass.Undetected,
+            MutantVerdict.CompileError => VerdictClass.Rejected,
+            MutantVerdict.Unjudged
+            {
+                Cause: UnjudgedCause.NotRun
+                    or UnjudgedCause.Interrupted
+                    or UnjudgedCause.ContendedTimeout
+                    or UnjudgedCause.InputsChanged
+            } => null,
+            _ => VerdictClass.Unsettled,
+        };
 }

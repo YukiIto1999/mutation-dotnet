@@ -45,12 +45,21 @@ internal static class ChildProcesses
         CancellationToken cancellation,
         KeyValuePair<string, string>? environmentEntry = null,
         Func<string, bool>? keep = null
-    ) => RunAsync(Command(arguments), workingDirectory, limits, environmentEntry, cancellation, keep);
+    ) =>
+        RunAsync(
+            Command(arguments),
+            workingDirectory,
+            limits,
+            environmentEntry,
+            cancellation,
+            keep
+        );
 
     /// <summary>dotnet host と引数を並べた起動の記述</summary>
     /// <param name="arguments">dotnet へ渡す引数</param>
     /// <returns>実行 file と引数</returns>
-    public static IReadOnlyList<string> Command(IReadOnlyList<string> arguments) => [DotnetHost.Resolve(), .. arguments];
+    public static IReadOnlyList<string> Command(IReadOnlyList<string> arguments) =>
+        [DotnetHost.Resolve(), .. arguments];
 
     /// <summary>子 process の実行と終わり方の観測</summary>
     /// <param name="command">実行 file と引数</param>
@@ -79,31 +88,63 @@ internal static class ChildProcesses
         }
 
         // Linux では監視が root の終了コードをこの file へ書く。出力の吸い上げが遅れても失われない
-        var exitFile = OperatingSystem.IsLinux() ? Path.Combine(Path.GetTempPath(), $"mutation-child-exit-{Guid.NewGuid():N}") : null;
+        var exitFile = OperatingSystem.IsLinux()
+            ? Path.Combine(Path.GetTempPath(), $"mutation-child-exit-{Guid.NewGuid():N}")
+            : null;
         var linux = exitFile is not null;
         using var process = new Process();
         try
         {
             try
             {
-                process.StartInfo = StartInfo(command, workingDirectory, environmentEntry, exitFile);
+                process.StartInfo = StartInfo(
+                    command,
+                    workingDirectory,
+                    environmentEntry,
+                    exitFile
+                );
                 process.Start();
             }
-            catch (Exception error) when (error is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+            catch (Exception error)
+                when (error
+                        is System.ComponentModel.Win32Exception
+                            or FileNotFoundException
+                            or InvalidOperationException
+                )
             {
-                var reason = linux ? $"Linux process containment could not start via setsid: {error.Message}" : error.Message;
-                return new ChildExit(null, null, false, reason, "", watch.Elapsed.TotalMilliseconds);
+                var reason = linux
+                    ? $"Linux process containment could not start via setsid: {error.Message}"
+                    : error.Message;
+                return new ChildExit(
+                    null,
+                    null,
+                    false,
+                    reason,
+                    "",
+                    watch.Elapsed.TotalMilliseconds
+                );
             }
 
             using var control = linux ? process.StandardInput : null;
             var output = new OutputTail(TailLength);
             var kept = keep is null ? null : new ChildOutputLines(keep);
-            var drains = Task.WhenAll(Drain(process.StandardOutput, output, kept), Drain(process.StandardError, output, kept));
-            var (overrun, cancelled, stopUnconfirmed, peakBytes) = await WaitAsync(process, control, limits, waits, cancellation).ConfigureAwait(false);
+            var drains = Task.WhenAll(
+                Drain(process.StandardOutput, output, kept),
+                Drain(process.StandardError, output, kept)
+            );
+            var (overrun, cancelled, stopUnconfirmed, peakBytes) = await WaitAsync(
+                    process,
+                    control,
+                    limits,
+                    waits,
+                    cancellation
+                )
+                .ConfigureAwait(false);
             // 隔離範囲の外へ移った子孫が出力を保持し得るため無期限の吸い上げは不可
             if (!stopUnconfirmed && !drains.IsCompleted)
             {
-                await Task.WhenAny(drains, Task.Delay(DrainGrace, waits, CancellationToken.None)).ConfigureAwait(false);
+                await Task.WhenAny(drains, Task.Delay(DrainGrace, waits, CancellationToken.None))
+                    .ConfigureAwait(false);
             }
 
             var (exitCode, failure) = (stopUnconfirmed, overrun is not null || cancelled) switch
@@ -112,7 +153,18 @@ internal static class ChildProcesses
                 (_, true) => (null, null),
                 _ => ReadExit(process.ExitCode, exitFile),
             };
-            return new ChildExit(exitCode, overrun, cancelled, failure, output.Read(), watch.Elapsed.TotalMilliseconds, kept?.Complete()) { PeakBytes = peakBytes };
+            return new ChildExit(
+                exitCode,
+                overrun,
+                cancelled,
+                failure,
+                output.Read(),
+                watch.Elapsed.TotalMilliseconds,
+                kept?.Complete()
+            )
+            {
+                PeakBytes = peakBytes,
+            };
         }
         finally
         {
@@ -136,7 +188,9 @@ internal static class ChildProcesses
         string? exitFile
     )
     {
-        var startInfo = exitFile is not null ? LinuxChildProcess.StartInfo(exitFile) : new ProcessStartInfo(command[0]);
+        var startInfo = exitFile is not null
+            ? LinuxChildProcess.StartInfo(exitFile)
+            : new ProcessStartInfo(command[0]);
         startInfo.WorkingDirectory = workingDirectory;
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
@@ -167,7 +221,12 @@ internal static class ChildProcesses
     /// <param name="waits">期限を計る時計</param>
     /// <param name="cancellation">走行の取り消し要求</param>
     /// <returns>超えた上限か、取り消しか、停止確認の失敗と、常駐メモリの最大</returns>
-    private static async Task<(Overrun? Overrun, bool Cancelled, bool StopUnconfirmed, long? PeakBytes)> WaitAsync(
+    private static async Task<(
+        Overrun? Overrun,
+        bool Cancelled,
+        bool StopUnconfirmed,
+        long? PeakBytes
+    )> WaitAsync(
         Process process,
         StreamWriter? control,
         RunLimits limits,
@@ -177,9 +236,16 @@ internal static class ChildProcesses
     {
         using var deadline = new CancellationTokenSource(limits.Timeout, waits);
         using var excess = new CancellationTokenSource();
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, excess.Token, cancellation);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(
+            deadline.Token,
+            excess.Token,
+            cancellation
+        );
         using var sampling = new HostSampling(
-            () => process.HasExited ? null : HostMemory.TreePeakBytes(process.Id), limits.MemoryBytes, () => _ = excess.CancelAsync());
+            () => process.HasExited ? null : HostMemory.TreePeakBytes(process.Id),
+            limits.MemoryBytes,
+            () => _ = excess.CancelAsync()
+        );
         try
         {
             await process.WaitForExitAsync(stop.Token).ConfigureAwait(false);
@@ -199,7 +265,11 @@ internal static class ChildProcesses
                 Kill(process);
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            else if (!await LinuxChildProcess.StopAsync(process, control, StopGrace).ConfigureAwait(false))
+            else if (
+                !await LinuxChildProcess
+                    .StopAsync(process, control, StopGrace)
+                    .ConfigureAwait(false)
+            )
             {
                 return (null, false, true, peakBytes);
             }
@@ -221,7 +291,10 @@ internal static class ChildProcesses
 
         if (processExitCode != LinuxChildProcess.KilledExitCode)
         {
-            return (null, "Could not confirm Linux process-group cleanup (requires setsid, /bin/sh, and /proc/self/stat).");
+            return (
+                null,
+                "Could not confirm Linux process-group cleanup (requires setsid, /bin/sh, and /proc/self/stat)."
+            );
         }
 
         return LinuxChildProcess.ReadExitCode(exitFile) is { } observedCode

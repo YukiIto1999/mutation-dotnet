@@ -33,7 +33,9 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
         );
         if (directory is null)
         {
-            return Result.Failed(new ReferenceFailure("workspace", "作業 directory の祖先を解決できない"));
+            return Result.Failed(
+                new ReferenceFailure("workspace", "作業 directory の祖先を解決できない")
+            );
         }
 
         if (ScratchProblem(directory, plainRoots) is { } problem)
@@ -53,7 +55,11 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
         )
         {
             Omissions = omissions,
-            OutputRoot = WorkspacePaths.RealPending(output) is { } root && !projects.Any(project => WorkspacePaths.Contains(root, project)) ? root : null,
+            OutputRoot =
+                WorkspacePaths.RealPending(output) is { } root
+                && !projects.Any(project => WorkspacePaths.Contains(root, project))
+                    ? root
+                    : null,
         };
         var copied = SourceSnapshot.Copy(layout);
         if (copied.IsFailed(out _, out _))
@@ -81,7 +87,10 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
             {
                 var destination = Path.Combine(layout.Workspace, link);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.CreateSymbolicLink(destination, new FileInfo(Path.Combine(layout.Source, link)).LinkTarget!);
+                File.CreateSymbolicLink(
+                    destination,
+                    new FileInfo(Path.Combine(layout.Source, link)).LinkTarget!
+                );
             }
 
             return Result.Succeeded(layout);
@@ -93,25 +102,37 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     }
 
     /// <inheritdoc />
-    public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog) => IgnoredInputs.Check(layout, binlog);
+    public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog) =>
+        IgnoredInputs.Check(layout, binlog);
 
     /// <inheritdoc />
-    public Result<ReferenceLayout, ReferenceFailure> Apply(ReferenceLayout layout, ReferenceMutant mutant)
+    public Result<ReferenceLayout, ReferenceFailure> Apply(
+        ReferenceLayout layout,
+        ReferenceMutant mutant
+    )
     {
         if (mutant.Edit.Patch is not { } patch || mutant.DocumentSha256 is not { } sha256)
         {
-            return Result.Failed(new ReferenceFailure("apply", mutant.Edit.Unrepresentable ?? "文書の識別が無い"));
+            return Result.Failed(
+                new ReferenceFailure("apply", mutant.Edit.Unrepresentable ?? "文書の識別が無い")
+            );
         }
 
         var path = Path.GetFullPath(mutant.DocumentPath);
         if (!layout.WorkspaceFiles.Contains(path))
         {
-            return Result.Failed(new ReferenceFailure("apply", $"{path} は作業領域へ写した通常の file ではない"));
+            return Result.Failed(
+                new ReferenceFailure("apply", $"{path} は作業領域へ写した通常の file ではない")
+            );
         }
 
         try
         {
-            if (SourcePatches.Apply(File.ReadAllBytes(path), sha256, patch).IsFailed(out var failed, out var mutated))
+            if (
+                SourcePatches
+                    .Apply(File.ReadAllBytes(path), sha256, patch)
+                    .IsFailed(out var failed, out var mutated)
+            )
             {
                 return failed;
             }
@@ -131,7 +152,12 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
         try
         {
             // 写し直しでなく内容を書き戻して更新時刻を進め、次の増分 build に戻した文書の再 compile を気づかせる
-            File.WriteAllBytes(document, File.ReadAllBytes(Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document))));
+            File.WriteAllBytes(
+                document,
+                File.ReadAllBytes(
+                    Path.Combine(layout.Source, Path.GetRelativePath(layout.Workspace, document))
+                )
+            );
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -151,7 +177,10 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
 
     /// <summary>root の既定値の解決と、root と project の path の検査</summary>
     /// <remarks>既定の root は各 project を含む git の作業木の root で、別の root の中にある作業木は外側の root に含める</remarks>
-    private static Result<string[], ReferenceFailure> ResolveRoots(IReadOnlyList<string> roots, IReadOnlyList<string> projects)
+    private static Result<string[], ReferenceFailure> ResolveRoots(
+        IReadOnlyList<string> roots,
+        IReadOnlyList<string> projects
+    )
     {
         string[] requested = [.. roots.Select(Path.GetFullPath)];
         if (requested.Length == 0)
@@ -168,10 +197,20 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
                 worktrees.Add(WorkspacePaths.Trimmed(worktree));
             }
 
-            requested = [.. worktrees.Where(worktree => !worktrees.Any(other => other != worktree && WorkspacePaths.Contains(other, worktree)))];
+            requested =
+            [
+                .. worktrees.Where(worktree =>
+                    !worktrees.Any(other =>
+                        other != worktree && WorkspacePaths.Contains(other, worktree)
+                    )
+                ),
+            ];
         }
 
-        var plain = requested.Select(WorkspacePaths.Trimmed).Distinct(StringComparer.Ordinal).ToArray();
+        var plain = requested
+            .Select(WorkspacePaths.Trimmed)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         return RootProblem(plain, projects) is { } problem
             ? Result.Failed(new ReferenceFailure("roots", problem))
             : Result.Succeeded(plain);
@@ -180,20 +219,33 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     /// <summary>root と project の path が使えない理由。使えれば不在</summary>
     private static string? RootProblem(IReadOnlyList<string> roots, IReadOnlyList<string> projects)
     {
-        if (roots.FirstOrDefault(root => !Directory.Exists(root) || !WorkspacePaths.IsPlain(root)) is { } bad)
+        if (
+            roots.FirstOrDefault(root =>
+                !Directory.Exists(root) || !WorkspacePaths.IsPlain(root)
+            ) is
+            { } bad
+        )
         {
             return $"root {bad} が存在しないか symbolic link を含む。link を解いた path を渡す";
         }
 
-        if (roots.FirstOrDefault(root => roots.Any(other => other != root && WorkspacePaths.Contains(other, root))) is { } nested)
+        if (
+            roots.FirstOrDefault(root =>
+                roots.Any(other => other != root && WorkspacePaths.Contains(other, root))
+            ) is
+            { } nested
+        )
         {
             return $"root {nested} が別の root の中にある";
         }
 
         var outside = projects.FirstOrDefault(project =>
-            !WorkspacePaths.IsPlain(project) || !roots.Any(root => WorkspacePaths.Contains(root, Path.GetFullPath(project)))
+            !WorkspacePaths.IsPlain(project)
+            || !roots.Any(root => WorkspacePaths.Contains(root, Path.GetFullPath(project)))
         );
-        return outside is null ? null : $"project {outside} が存在しないか、symbolic link を含むか、どの root の中にも無い";
+        return outside is null
+            ? null
+            : $"project {outside} が存在しないか、symbolic link を含むか、どの root の中にも無い";
     }
 
     /// <summary>作業 directory が使えない理由。使えれば不在</summary>
@@ -201,14 +253,20 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     {
         if (Directory.Exists(directory) || File.Exists(directory))
         {
-            return new ReferenceFailure("workspace", $"作業 directory {directory} が既にある。基準経路は自分で作った directory だけを使い、消す");
+            return new ReferenceFailure(
+                "workspace",
+                $"作業 directory {directory} が既にある。基準経路は自分で作った directory だけを使い、消す"
+            );
         }
 
         var overlapped = roots.FirstOrDefault(root =>
             WorkspacePaths.Contains(root, directory) || WorkspacePaths.Contains(directory, root)
         );
         return overlapped is not null
-            ? new ReferenceFailure("workspace", $"作業 directory {directory} が root {overlapped} と重なる")
+            ? new ReferenceFailure(
+                "workspace",
+                $"作業 directory {directory} が root {overlapped} と重なる"
+            )
             : WorkspacePaths.AncestorInputMismatch(roots, directory);
     }
 
@@ -216,7 +274,10 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     private static string CommonAncestor(string[] roots)
     {
         var common = roots[0];
-        while (!roots.All(root => WorkspacePaths.Contains(common, root)) && Path.GetDirectoryName(common) is { } parent)
+        while (
+            !roots.All(root => WorkspacePaths.Contains(common, root))
+            && Path.GetDirectoryName(common) is { } parent
+        )
         {
             common = parent;
         }

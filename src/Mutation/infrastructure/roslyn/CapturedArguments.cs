@@ -19,12 +19,18 @@ internal static class CapturedArguments
     public static bool Contain(SyntaxNode node, SemanticModel model)
     {
         // operation は member の全体を組み立てるので、文字列を受け取る parameter を持つ呼び出しの中だけで求める
-        if (!node.Ancestors().TakeWhile(ancestor => ancestor is not BaseTypeDeclarationSyntax).Any(ancestor => CallsIn(ancestor, model).Any(Captures)))
+        if (
+            !node.Ancestors()
+                .TakeWhile(ancestor => ancestor is not BaseTypeDeclarationSyntax)
+                .Any(ancestor => CallsIn(ancestor, model).Any(Captures))
+        )
         {
             return false;
         }
 
-        var start = node.AncestorsAndSelf().Select(ancestor => model.GetOperation(ancestor)).FirstOrDefault(operation => operation is not null);
+        var start = node.AncestorsAndSelf()
+            .Select(ancestor => model.GetOperation(ancestor))
+            .FirstOrDefault(operation => operation is not null);
         for (var current = start; current is not null; current = current.Parent)
         {
             if (IsCaptured(current))
@@ -40,11 +46,21 @@ internal static class CapturedArguments
     private static IEnumerable<ISymbol?> CallsIn(SyntaxNode node, SemanticModel model) =>
         node switch
         {
-            ConditionalAccessExpressionSyntax access => access.WhenNotNull.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Select(call => model.GetSymbolInfo(call).Symbol),
-            InitializerExpressionSyntax { RawKind: (int)SyntaxKind.CollectionInitializerExpression } elements =>
-                elements.Expressions.Select(element => model.GetCollectionInitializerSymbolInfo(element).Symbol),
-            InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax =>
-                [model.GetSymbolInfo(node).Symbol],
+            ConditionalAccessExpressionSyntax access => access
+                .WhenNotNull.DescendantNodesAndSelf()
+                .OfType<InvocationExpressionSyntax>()
+                .Select(call => model.GetSymbolInfo(call).Symbol),
+            InitializerExpressionSyntax
+            {
+                RawKind: (int)SyntaxKind.CollectionInitializerExpression
+            } elements => elements.Expressions.Select(element =>
+                model.GetCollectionInitializerSymbolInfo(element).Symbol
+            ),
+            InvocationExpressionSyntax
+            or BaseObjectCreationExpressionSyntax
+            or ElementAccessExpressionSyntax
+            or ConstructorInitializerSyntax
+            or PrimaryConstructorBaseTypeSyntax => [model.GetSymbolInfo(node).Symbol],
             _ => [],
         };
 
@@ -52,8 +68,12 @@ internal static class CapturedArguments
     private static bool Captures(ISymbol? callee) =>
         callee switch
         {
-            IMethodSymbol method => method.Parameters.Any(parameter => CapturedBy(parameter) is not null),
-            IPropertySymbol indexer => indexer.Parameters.Any(parameter => CapturedBy(parameter) is not null),
+            IMethodSymbol method => method.Parameters.Any(parameter =>
+                CapturedBy(parameter) is not null
+            ),
+            IPropertySymbol indexer => indexer.Parameters.Any(parameter =>
+                CapturedBy(parameter) is not null
+            ),
             _ => false,
         };
 
@@ -62,24 +82,47 @@ internal static class CapturedArguments
         operation.Parent switch
         {
             _ when operation is IArgumentOperation argument => IsReadBy(argument),
-            IConditionalAccessOperation access when access.Operation == operation =>
-                access.WhenNotNull.DescendantsAndSelf().OfType<IArgumentOperation>().Any(argument => argument.Value is IConditionalAccessInstanceOperation && IsReadBy(argument)),
+            IConditionalAccessOperation access when access.Operation == operation => access
+                .WhenNotNull.DescendantsAndSelf()
+                .OfType<IArgumentOperation>()
+                .Any(argument =>
+                    argument.Value is IConditionalAccessInstanceOperation && IsReadBy(argument)
+                ),
             _ => false,
         };
 
     /// <summary>引数の書かれ方を、同じ呼び出しの省かれた引数が受け取るか</summary>
     private static bool IsReadBy(IArgumentOperation argument) =>
-        argument.Parent!.ChildOperations.OfType<IArgumentOperation>()
-            .Any(other => other.ArgumentKind is ArgumentKind.DefaultValue && other.Parameter is { } parameter && CapturedBy(parameter) == argument.Parameter?.Name);
+        argument
+            .Parent!.ChildOperations.OfType<IArgumentOperation>()
+            .Any(other =>
+                other.ArgumentKind is ArgumentKind.DefaultValue
+                && other.Parameter is { } parameter
+                && CapturedBy(parameter) == argument.Parameter?.Name
+            );
 
     /// <summary>parameter が文字列を受け取る相手の parameter の名前。受け取らなければ不在</summary>
     private static string? CapturedBy(IParameterSymbol parameter) =>
-        parameter.GetAttributes()
-            .Where(attribute => attribute.AttributeClass is
-            {
-                Name: "CallerArgumentExpressionAttribute",
-                ContainingNamespace: { Name: "CompilerServices", ContainingNamespace: { Name: "Runtime", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } }
-            })
-            .Select(attribute => attribute.ConstructorArguments is [{ Value: string name }] ? name : null)
+        parameter
+            .GetAttributes()
+            .Where(attribute =>
+                attribute.AttributeClass
+                    is {
+                        Name: "CallerArgumentExpressionAttribute",
+                        ContainingNamespace:
+                        {
+                            Name: "CompilerServices",
+                            ContainingNamespace:
+                            {
+                                Name: "Runtime",
+                                ContainingNamespace:
+                                { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                            }
+                        }
+                    }
+            )
+            .Select(attribute =>
+                attribute.ConstructorArguments is [{ Value: string name }] ? name : null
+            )
             .FirstOrDefault();
 }

@@ -15,10 +15,35 @@ internal sealed class AssemblyRewrites
     /// <summary>assembly を読むだけか写すだけで、書き換えない task の名前</summary>
     private static readonly HashSet<string> ReadingTasks = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Copy", "CopyRefAssembly", "CreateAppHost", "Touch", "Message", "WriteLinesToFile", "ReadLinesFromFile", "FindUnderPath", "AssignTargetPath",
-        "ConvertToAbsolutePath", "RemoveDuplicates", "CombinePath", "CreateItem", "CreateProperty", "MSBuild", "CallTarget",
-        "GetFileHash", "Hash", "Delete", "MakeDir", "GenerateDepsFile", "GenerateRuntimeConfigurationFiles", "GetAssemblyIdentity",
-        "ResolvePackageFileConflicts", "GetReferenceAssemblyPaths", "FindAppConfigFile", "AssignCulture", "Warning", "Error",
+        "Copy",
+        "CopyRefAssembly",
+        "CreateAppHost",
+        "Touch",
+        "Message",
+        "WriteLinesToFile",
+        "ReadLinesFromFile",
+        "FindUnderPath",
+        "AssignTargetPath",
+        "ConvertToAbsolutePath",
+        "RemoveDuplicates",
+        "CombinePath",
+        "CreateItem",
+        "CreateProperty",
+        "MSBuild",
+        "CallTarget",
+        "GetFileHash",
+        "Hash",
+        "Delete",
+        "MakeDir",
+        "GenerateDepsFile",
+        "GenerateRuntimeConfigurationFiles",
+        "GetAssemblyIdentity",
+        "ResolvePackageFileConflicts",
+        "GetReferenceAssemblyPaths",
+        "FindAppConfigFile",
+        "AssignCulture",
+        "Warning",
+        "Error",
     };
 
     /// <summary>project の絶対 path ごとの、書き換えないと知られた task のほかの全ての task</summary>
@@ -31,7 +56,10 @@ internal sealed class AssemblyRewrites
         var found = new List<(string Project, CompilerTask Task)>();
         build.VisitAllChildren<CompilerTask>(task =>
         {
-            if (!ReadingTasks.Contains(task.Name) && task.GetNearestParent<Project>() is { ProjectFile: { } project })
+            if (
+                !ReadingTasks.Contains(task.Name)
+                && task.GetNearestParent<Project>() is { ProjectFile: { } project }
+            )
             {
                 found.Add((Path.GetFullPath(project), task));
             }
@@ -45,15 +73,26 @@ internal sealed class AssemblyRewrites
     internal string? Suspect(CscInvocation invocation)
     {
         var project = tasks[invocation.ProjectFile];
-        if (project.LastOrDefault(task => CscCommandLine.Parse(task) is { } found && RecordedBuild.Paths.Equals(found.Invocation.OutputPath, invocation.OutputPath))
-            is not { } compile)
+        if (
+            project.LastOrDefault(task =>
+                CscCommandLine.Parse(task) is { } found
+                && RecordedBuild.Paths.Equals(found.Invocation.OutputPath, invocation.OutputPath)
+            )
+            is not { } compile
+        )
         {
             return "binlog に csc の記録が無い";
         }
 
         var output = invocation.OutputPath;
         var relative = Path.GetRelativePath(Path.GetDirectoryName(invocation.ProjectFile)!, output);
-        return project.FirstOrDefault(task => task != compile && task.StartTime >= compile.EndTime && Receives(task, output, relative)) is { } suspect
+        return
+            project.FirstOrDefault(task =>
+                task != compile
+                && task.StartTime >= compile.EndTime
+                && Receives(task, output, relative)
+            )
+                is { } suspect
             ? $"csc の後の task {suspect.Name} ({suspect.GetNearestParent<Target>()?.Name}) が中間の assembly を受け取る"
             : null;
     }
@@ -71,7 +110,12 @@ internal sealed class AssemblyRewrites
                 TextNode message => message.Text,
                 _ => null,
             };
-            found |= text is not null && (text.Contains(output, StringComparison.Ordinal) || text.Contains(relative, StringComparison.Ordinal));
+            found |=
+                text is not null
+                && (
+                    text.Contains(output, StringComparison.Ordinal)
+                    || text.Contains(relative, StringComparison.Ordinal)
+                );
         });
         return found;
     }

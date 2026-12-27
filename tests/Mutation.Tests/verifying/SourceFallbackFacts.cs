@@ -12,16 +12,37 @@ public sealed class SourceFallbackFacts
     [Test]
     [Arguments(0, 600)]
     [Arguments(300, 900)]
-    public async Task A_child_process_gets_the_longer_of_ten_minutes_and_three_builds(int buildSeconds, int timeoutSeconds)
+    public async Task A_child_process_gets_the_longer_of_ten_minutes_and_three_builds(
+        int buildSeconds,
+        int timeoutSeconds
+    )
     {
         var output = Path.Combine(Path.GetTempPath(), "source-fallback-timeout");
-        var projects = new TargetProjects(Path.Combine(output, "Target.csproj"), Path.Combine(output, "Tests.csproj"), "Debug");
-        var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), new ExecutionSettings(1, false, false, false), output, false);
-        var session = new PipelineSession(request, new RunLayout(output, request.Selection), new WorkerHost("dotnet", "worker.dll"), _ => { }, CancellationToken.None)
+        var projects = new TargetProjects(
+            Path.Combine(output, "Target.csproj"),
+            Path.Combine(output, "Tests.csproj"),
+            "Debug"
+        );
+        var request = new RunRequest(
+            [projects],
+            new MutationSelection([], null, false, [], []),
+            new ExecutionSettings(1, false, false, false),
+            output,
+            false
+        );
+        var session = new PipelineSession(
+            request,
+            new RunLayout(output, request.Selection),
+            new WorkerHost("dotnet", "worker.dll"),
+            _ => { },
+            CancellationToken.None
+        )
         {
             BuildElapsed = TimeSpan.FromSeconds(buildSeconds),
         };
 
-        await Assert.That(SourceFallback.Timeout(session)).IsEqualTo(TimeSpan.FromSeconds(timeoutSeconds));
+        await Assert
+            .That(SourceFallback.Timeout(session))
+            .IsEqualTo(TimeSpan.FromSeconds(timeoutSeconds));
     }
 }

@@ -58,12 +58,25 @@ public sealed partial class XunitTestHost : ITestHost
     /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
-    public static XunitTestHost Open(string testAssembly, string mutatedDirectory, string targetAssemblyName, string? instruction,
-        IReadOnlyList<ExcludedTrait> exclusion)
+    public static XunitTestHost Open(
+        string testAssembly,
+        string mutatedDirectory,
+        string targetAssemblyName,
+        string? instruction,
+        IReadOnlyList<ExcludedTrait> exclusion
+    )
     {
-        var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
+        var mutatedAssembly = HostEnvironment.Prepare(
+            testAssembly,
+            mutatedDirectory,
+            targetAssemblyName
+        );
         var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
-        var controller = new XunitFrontController(AppDomainSupport.Denied, testAssembly, shadowCopy: false);
+        var controller = new XunitFrontController(
+            AppDomainSupport.Denied,
+            testAssembly,
+            shadowCopy: false
+        );
         var configuration = ConfigReader.Load(testAssembly, null);
         var discoveryOptions = TestFrameworkOptions.ForDiscovery(configuration);
         discoveryOptions.SetValue("xunit.discovery.PreEnumerateTheories", true);
@@ -72,12 +85,22 @@ public sealed partial class XunitTestHost : ITestHost
         discovery.Finished.Wait();
         if (discovery.Faults.Count > 0)
         {
-            throw new InvalidOperationException($"xunit がテストの発見中に異常を報告し、テストの欠落を否定できない: {string.Join(" / ", discovery.Faults)}");
+            throw new InvalidOperationException(
+                $"xunit がテストの発見中に異常を報告し、テストの欠落を否定できない: {string.Join(" / ", discovery.Faults)}"
+            );
         }
 
-        var (order, byId, excluded) = TestSelection.Index(discovery.TestCases, c => c.UniqueID, Traits, exclusion);
+        var (order, byId, excluded) = TestSelection.Index(
+            discovery.TestCases,
+            c => c.UniqueID,
+            Traits,
+            exclusion
+        );
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new XunitTestHost(controller, accessor, order, byId, configuration, walk) { Excluded = excluded };
+        return new XunitTestHost(controller, accessor, order, byId, configuration, walk)
+        {
+            Excluded = excluded,
+        };
     }
 
     /// <inheritdoc />
@@ -88,7 +111,10 @@ public sealed partial class XunitTestHost : ITestHost
 
     /// <summary>test case の trait の key と value の組。一つの key の複数の value は別の組にする</summary>
     private static IEnumerable<KeyValuePair<string, string>> Traits(ITestCase testCase) =>
-        testCase.Traits?.SelectMany(trait => trait.Value.Select(value => KeyValuePair.Create(trait.Key, value))) ?? [];
+        testCase.Traits?.SelectMany(trait =>
+            trait.Value.Select(value => KeyValuePair.Create(trait.Key, value))
+        )
+        ?? [];
 
     /// <inheritdoc />
     public WorkerResponse Baseline(WorkerRequest.Baseline request)
@@ -103,7 +129,11 @@ public sealed partial class XunitTestHost : ITestHost
         var attribute = request.AttributeCoverage;
         var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, attribute);
         var sink = new CoverageSink(ledger);
-        controller.RunTests(testIds.Select(id => byId[id]).ToList(), attribute ? sink : new SerializedSink(sink), attribute ? serialOptions : fullOptions);
+        controller.RunTests(
+            testIds.Select(id => byId[id]).ToList(),
+            attribute ? sink : new SerializedSink(sink),
+            attribute ? serialOptions : fullOptions
+        );
         sink.Finished.Wait();
         accessor.Activate(-1, long.MaxValue);
         return ledger.Response();
@@ -123,7 +153,11 @@ public sealed partial class XunitTestHost : ITestHost
         var observation = new RunObservation(request.TestIds);
         var sink = new MutantRunSink(accessor, observation, failFast: !request.AllFailures);
         var native = request.RequireFullRoster && request.HitLimit is null;
-        controller.RunTests(cases, native ? new SerializedSink(sink) : sink, native ? fullOptions : serialOptions);
+        controller.RunTests(
+            cases,
+            native ? new SerializedSink(sink) : sink,
+            native ? fullOptions : serialOptions
+        );
         sink.Finished.Wait();
         var reached = accessor.TakeReached();
         accessor.EndRun();
@@ -140,7 +174,8 @@ public sealed partial class XunitTestHost : ITestHost
 
         public bool OnMessage(IMessageSinkMessage message)
         {
-            lock (gate) return target.OnMessage(message);
+            lock (gate)
+                return target.OnMessage(message);
         }
     }
 }

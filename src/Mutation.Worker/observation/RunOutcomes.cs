@@ -30,7 +30,9 @@ public static class RunOutcomes
     {
         if (observation.Faults.Count > 0)
         {
-            return new WorkerResponse.Failed($"テスト結果の外で異常を観測し、判定を裏付けられない: {string.Join(" / ", observation.Faults)}");
+            return new WorkerResponse.Failed(
+                $"テスト結果の外で異常を観測し、判定を裏付けられない: {string.Join(" / ", observation.Faults)}"
+            );
         }
 
         if (observation.KillerTest is null && Unverified(observation) is { } reason)

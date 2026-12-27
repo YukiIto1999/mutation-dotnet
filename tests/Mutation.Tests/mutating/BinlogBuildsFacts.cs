@@ -16,12 +16,17 @@ public sealed class BinlogBuildsFacts
         var root = Directory.CreateTempSubdirectory("binlog-builds-facts");
         try
         {
-            await File.WriteAllTextAsync(Path.Combine(root.FullName, "global.json"), """{ "sdk": { "version": "99.8.700", "rollForward": "disable" } }""");
+            await File.WriteAllTextAsync(
+                Path.Combine(root.FullName, "global.json"),
+                """{ "sdk": { "version": "99.8.700", "rollForward": "disable" } }"""
+            );
 
             var built = await BuildAsync(root.FullName, CancellationToken.None);
 
             await Assert.That(built.IsFailed(out var failed, out _)).IsTrue();
-            await Assert.That((failed.Failure as PipelineFailure.BuildFailed)?.Detail).Contains("99.8.700");
+            await Assert
+                .That((failed.Failure as PipelineFailure.BuildFailed)?.Detail)
+                .Contains("99.8.700");
         }
         finally
         {
@@ -39,7 +44,12 @@ public sealed class BinlogBuildsFacts
         {
             var built = await BuildAsync(root.FullName, new CancellationToken(canceled: true));
 
-            await Assert.That(built.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.Interrupted).IsTrue();
+            await Assert
+                .That(
+                    built.IsFailed(out var failed, out _)
+                        && failed.Failure is PipelineFailure.Interrupted
+                )
+                .IsTrue();
         }
         finally
         {
@@ -48,9 +58,18 @@ public sealed class BinlogBuildsFacts
     }
 
     /// <summary>root に置いた project の build</summary>
-    private static Task<Result<string, PipelineFailure>> BuildAsync(string root, CancellationToken cancellation) =>
+    private static Task<Result<string, PipelineFailure>> BuildAsync(
+        string root,
+        CancellationToken cancellation
+    ) =>
         new BinlogBuilds().BuildAsync(
-            [new TargetProjects(Path.Combine(root, "Target.csproj"), Path.Combine(root, "Tests.csproj"), "Debug")],
+            [
+                new TargetProjects(
+                    Path.Combine(root, "Target.csproj"),
+                    Path.Combine(root, "Tests.csproj"),
+                    "Debug"
+                ),
+            ],
             Path.Combine(root, "work"),
             cancellation
         );

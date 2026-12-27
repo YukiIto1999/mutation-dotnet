@@ -12,9 +12,14 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
     public const string AnnotationKind = "mutation.id";
 
     /// <summary>変異元 node から、そこへ織り込む採番済み候補への対応</summary>
-    private readonly IReadOnlyDictionary<SyntaxNode, List<(int Id, MutationCandidate Candidate)>> byTarget;
+    private readonly IReadOnlyDictionary<
+        SyntaxNode,
+        List<(int Id, MutationCandidate Candidate)>
+    > byTarget;
 
-    private SchemataRewriter(IReadOnlyDictionary<SyntaxNode, List<(int, MutationCandidate)>> byTarget)
+    private SchemataRewriter(
+        IReadOnlyDictionary<SyntaxNode, List<(int, MutationCandidate)>> byTarget
+    )
     {
         this.byTarget = byTarget;
     }
@@ -56,7 +61,10 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
     }
 
     /// <summary>void 式本体の block 化と if 分岐の織り込み</summary>
-    private static SyntaxNode WeaveVoidArrow(SyntaxNode visited, List<(int Id, MutationCandidate Candidate)> pairs)
+    private static SyntaxNode WeaveVoidArrow(
+        SyntaxNode visited,
+        List<(int Id, MutationCandidate Candidate)> pairs
+    )
     {
         var arrow = ArrowOf(visited);
         if (arrow is null)
@@ -71,7 +79,9 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
             woven = SyntaxFactory
                 .IfStatement(
                     IsActiveCall(id),
-                    SyntaxFactory.Block(SyntaxFactory.ExpressionStatement(swap.Apply(arrow.Expression))),
+                    SyntaxFactory.Block(
+                        SyntaxFactory.ExpressionStatement(swap.Apply(arrow.Expression))
+                    ),
                     SyntaxFactory.ElseClause(AsBlock(woven))
                 )
                 .WithAdditionalAnnotations(Annotation(id));
@@ -99,13 +109,27 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
         var none = SyntaxFactory.Token(SyntaxKind.None);
         return owner switch
         {
-            MethodDeclarationSyntax m => m.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
-            ConstructorDeclarationSyntax c => c.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
-            DestructorDeclarationSyntax d => d.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
-            OperatorDeclarationSyntax o => o.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
-            ConversionOperatorDeclarationSyntax o => o.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
-            LocalFunctionStatementSyntax l => l.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
-            AccessorDeclarationSyntax a => a.WithExpressionBody(null).WithSemicolonToken(none).WithBody(block),
+            MethodDeclarationSyntax m => m.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
+            ConstructorDeclarationSyntax c => c.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
+            DestructorDeclarationSyntax d => d.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
+            OperatorDeclarationSyntax o => o.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
+            ConversionOperatorDeclarationSyntax o => o.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
+            LocalFunctionStatementSyntax l => l.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
+            AccessorDeclarationSyntax a => a.WithExpressionBody(null)
+                .WithSemicolonToken(none)
+                .WithBody(block),
             ParenthesizedLambdaExpressionSyntax p => p.WithExpressionBody(null).WithBlock(block),
             SimpleLambdaExpressionSyntax l => l.WithExpressionBody(null).WithBlock(block),
             _ => owner,
@@ -140,7 +164,8 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
                 .ConditionalExpression(
                     IsActiveCall(id),
                     Parenthesize(swap.Apply(swap.Expression)),
-                    woven)
+                    woven
+                )
                 .WithAdditionalAnnotations(Annotation(id));
             woven = Parenthesize(conditional);
         }
@@ -149,7 +174,10 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
     }
 
     /// <summary>文候補の if 分岐の連鎖への織り込み</summary>
-    private static BlockSyntax WeaveStatement(StatementSyntax visited, List<(int Id, MutationCandidate Candidate)> pairs)
+    private static BlockSyntax WeaveStatement(
+        StatementSyntax visited,
+        List<(int Id, MutationCandidate Candidate)> pairs
+    )
     {
         var woven = visited;
         foreach (var (id, candidate) in pairs)
@@ -168,13 +196,19 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
     }
 
     /// <summary>本体先頭への guard 分岐の織り込み</summary>
-    private static BlockSyntax WeaveGuards(BlockSyntax visited, List<(int Id, MutationCandidate Candidate)> pairs)
+    private static BlockSyntax WeaveGuards(
+        BlockSyntax visited,
+        List<(int Id, MutationCandidate Candidate)> pairs
+    )
     {
         var guards = pairs
             .Select(pair =>
                 (StatementSyntax)
                     SyntaxFactory
-                        .IfStatement(IsActiveCall(pair.Id), AsBlock(((MutationCandidate.BodyGuard)pair.Candidate).Guard))
+                        .IfStatement(
+                            IsActiveCall(pair.Id),
+                            AsBlock(((MutationCandidate.BodyGuard)pair.Candidate).Guard)
+                        )
                         .WithAdditionalAnnotations(Annotation(pair.Id))
             )
             .ToArray();

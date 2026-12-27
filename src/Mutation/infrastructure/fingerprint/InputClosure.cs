@@ -1,8 +1,8 @@
-using Mutation.Domain;
-using Microsoft.CodeAnalysis.CSharp;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure;
 
@@ -22,15 +22,26 @@ internal static class InputClosure
     /// <param name="ownedDirectory">engine 自身が成果物を書く directory の絶対 path</param>
     /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
     /// <returns>path と内容 hash の列の記述。directory か file を読めなければ不在</returns>
-    public static string? TestClosure(string testAssemblyPath, string ownedDirectory, Func<string, string?> hashOf)
+    public static string? TestClosure(
+        string testAssemblyPath,
+        string ownedDirectory,
+        Func<string, string?> hashOf
+    )
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(testAssemblyPath));
-        if (directory is null || IsUnder(ownedDirectory, testAssemblyPath) || FilesUnder(directory) is not { } files)
+        if (
+            directory is null
+            || IsUnder(ownedDirectory, testAssemblyPath)
+            || FilesUnder(directory) is not { } files
+        )
         {
             return null;
         }
 
-        return Describe(files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal), hashOf);
+        return Describe(
+            files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal),
+            hashOf
+        );
     }
 
     /// <summary>engine と compiler と binlog の解釈の assembly、worker の実体、runtime の版の記述</summary>
@@ -98,7 +109,8 @@ internal static class InputClosure
     /// <summary>文字列の SHA-256 の 16 進表記</summary>
     /// <param name="text">hash する文字列</param>
     /// <returns>16 進の hash</returns>
-    public static string Sha256Of(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    public static string Sha256Of(string text) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     /// <summary>directory の下の全 file の絶対 path</summary>
     /// <param name="directory">列挙する directory の絶対 path</param>

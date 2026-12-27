@@ -1,5 +1,5 @@
-using Mutation.Infrastructure.Git;
 using Mutation.Domain;
+using Mutation.Infrastructure.Git;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -37,7 +37,9 @@ public sealed class UnifiedDiffFacts
         ];
         var changes = new ChangedLines(UnifiedDiff.Parse("/repo", diff));
 
-        await Assert.That(changes.Files.Order().ToArray()).IsEquivalentTo([Path.GetFullPath("/repo/src/A.cs")]);
+        await Assert
+            .That(changes.Files.Order().ToArray())
+            .IsEquivalentTo([Path.GetFullPath("/repo/src/A.cs")]);
         await Assert.That(changes.Overlaps("/repo/src/A.cs", 3, 3)).IsTrue();
         await Assert.That(changes.Overlaps("/repo/src/A.cs", 4, 10)).IsFalse();
         await Assert.That(changes.Overlaps("/repo/src/A.cs", 12, 12)).IsTrue();

@@ -21,7 +21,10 @@ public static class TestFailureText
             return text;
         }
 
-        var frames = stackTrace.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var frames = stackTrace.Split(
+            '\n',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+        );
         return string.Join("\n", frames.Take(StackLines).Prepend(text));
     }
 }

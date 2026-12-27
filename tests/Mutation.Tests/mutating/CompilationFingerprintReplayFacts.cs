@@ -17,7 +17,10 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("upstream-project", false)]
     [Arguments("upstream-source", false)]
     [Arguments("upstream-config", false)]
-    public async Task A_change_to_any_rebuilt_project_changes_the_replay_identity(string input, bool closureChanges)
+    public async Task A_change_to_any_rebuilt_project_changes_the_replay_identity(
+        string input,
+        bool closureChanges
+    )
     {
         using var project = new ClosureProject();
         var before = project.Compute()!;
@@ -34,14 +37,22 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task Another_compiler_argument_of_a_rebuilt_project_changes_only_the_replay_identity(bool upstream)
+    public async Task Another_compiler_argument_of_a_rebuilt_project_changes_only_the_replay_identity(
+        bool upstream
+    )
     {
         using var project = new ClosureProject();
         var graph = project.Graph();
         string[] defined = ["/define:OTHER"];
         var changed = upstream
-            ? graph with { Upstream = [graph.Upstream[0] with { Arguments = defined }] }
-            : graph with { Test = graph.Test with { Arguments = defined } };
+            ? graph with
+            {
+                Upstream = [graph.Upstream[0] with { Arguments = defined }],
+            }
+            : graph with
+            {
+                Test = graph.Test with { Arguments = defined },
+            };
 
         var before = project.Compute(graph: graph)!;
         var after = project.Compute(graph: changed)!;
@@ -56,10 +67,23 @@ public sealed partial class CompilationFingerprintFacts
     {
         using var project = new ClosureProject();
         var graph = project.Graph();
-        var second = new ProjectInputs(project.PathOf("test-support-file"), [], []) { Arguments = ["/define:SECOND"] };
+        var second = new ProjectInputs(project.PathOf("test-support-file"), [], [])
+        {
+            Arguments = ["/define:SECOND"],
+        };
 
-        var recorded = project.Compute(graph: graph with { Upstream = [graph.Upstream[0], second] });
-        var reversed = project.Compute(graph: graph with { Upstream = [second, graph.Upstream[0]] });
+        var recorded = project.Compute(
+            graph: graph with
+            {
+                Upstream = [graph.Upstream[0], second],
+            }
+        );
+        var reversed = project.Compute(
+            graph: graph with
+            {
+                Upstream = [second, graph.Upstream[0]],
+            }
+        );
 
         await Assert.That(reversed).IsEqualTo(recorded);
     }
@@ -70,7 +94,9 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task A_rebuilt_project_that_cannot_be_checked_leaves_only_the_replay_identity_absent(bool unbuilt)
+    public async Task A_rebuilt_project_that_cannot_be_checked_leaves_only_the_replay_identity_absent(
+        bool unbuilt
+    )
     {
         using var project = new ClosureProject();
         var before = project.Compute()!;

@@ -23,14 +23,22 @@ public sealed partial class MutationSource
     )
     {
         var unbuilt = new Result<PreparedTarget, PipelineFailure>?[targets.Count];
-        var scope = selection.MutatePatterns.Count > 0 ? MutationScope.FromPatterns(selection.MutatePatterns) : null;
+        var scope =
+            selection.MutatePatterns.Count > 0
+                ? MutationScope.FromPatterns(selection.MutatePatterns)
+                : null;
         if (!selection.ChangedLinesOnly && scope is null)
         {
             return unbuilt;
         }
 
         var configuration = targets[0].Configuration;
-        var compileItems = await EvaluateAsync(targets.Select(target => target.ProjectPath), configuration, cancellation).ConfigureAwait(false);
+        var compileItems = await EvaluateAsync(
+                targets.Select(target => target.ProjectPath),
+                configuration,
+                cancellation
+            )
+            .ConfigureAwait(false);
         var reasons = new UnbuiltReason?[targets.Count];
         var changes = new ChangedLines?[targets.Count];
         for (var index = 0; index < targets.Count; index++)
@@ -38,7 +46,11 @@ public sealed partial class MutationSource
             var target = targets[index];
             if (selection.ChangedLinesOnly)
             {
-                if (generateMutants.ResolveChanges(selection, target.ProjectPath).IsFailed(out _, out var resolved) || resolved is null)
+                if (
+                    generateMutants
+                        .ResolveChanges(selection, target.ProjectPath)
+                        .IsFailed(out _, out var resolved) || resolved is null
+                )
                 {
                     continue;
                 }
@@ -46,16 +58,36 @@ public sealed partial class MutationSource
                 changes[index] = resolved;
             }
 
-            reasons[index] = BuildScope.Exclusion(target.ProjectPath, compileItems[target.ProjectPath], changes[index], scope);
+            reasons[index] = BuildScope.Exclusion(
+                target.ProjectPath,
+                compileItems[target.ProjectPath],
+                changes[index],
+                scope
+            );
         }
 
-        var excluded = Enumerable.Range(0, targets.Count).Where(index => reasons[index] is not null).ToArray();
+        var excluded = Enumerable
+            .Range(0, targets.Count)
+            .Where(index => reasons[index] is not null)
+            .ToArray();
         var testItems = selection.SinceRef is { Length: > 0 }
-            ? await EvaluateAsync(excluded.Select(index => targets[index].TestProjectPath), configuration, cancellation).ConfigureAwait(false)
+            ? await EvaluateAsync(
+                    excluded.Select(index => targets[index].TestProjectPath),
+                    configuration,
+                    cancellation
+                )
+                .ConfigureAwait(false)
             : null;
         foreach (var index in excluded)
         {
-            unbuilt[index] = Unbuilt(targets[index], reasons[index]!, compileItems[targets[index].ProjectPath]!, testItems, changes[index], selection);
+            unbuilt[index] = Unbuilt(
+                targets[index],
+                reasons[index]!,
+                compileItems[targets[index].ProjectPath]!,
+                testItems,
+                changes[index],
+                selection
+            );
         }
 
         return unbuilt;
@@ -69,8 +101,12 @@ public sealed partial class MutationSource
     )
     {
         string[] distinct = [.. projects.Distinct(StringComparer.Ordinal)];
-        var items = await evaluations.CompileItemsAsync(distinct, configuration, cancellation).ConfigureAwait(false);
-        return distinct.Zip(items).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
+        var items = await evaluations
+            .CompileItemsAsync(distinct, configuration, cancellation)
+            .ConfigureAwait(false);
+        return distinct
+            .Zip(items)
+            .ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
     }
 
     /// <summary>build しない対象一件の、候補の範囲の記録と同一性を持つ準備結果</summary>
@@ -107,7 +143,16 @@ public sealed partial class MutationSource
         );
         var impact = GenerateMutants.Assess(changes, graph, selection);
         return Result.Succeeded<PreparedTarget>(
-            new UnbuiltTarget(target, "", Path.GetFileNameWithoutExtension(target.ProjectPath), UnbuiltIdentity(reason, changes), impact?.Selection) { Unbuilt = reason }
+            new UnbuiltTarget(
+                target,
+                "",
+                Path.GetFileNameWithoutExtension(target.ProjectPath),
+                UnbuiltIdentity(reason, changes),
+                impact?.Selection
+            )
+            {
+                Unbuilt = reason,
+            }
         );
     }
 
@@ -116,8 +161,18 @@ public sealed partial class MutationSource
     {
         var described = changes is null
             ? reason.Name
-            : string.Join('\n', [reason.Name, .. changes.Files.Order(StringComparer.Ordinal).Select(path => changes.Deleted.Contains(path) ? "-" + path : path)]);
-        var digest = "unbuilt:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
+            : string.Join(
+                '\n',
+                [
+                    reason.Name,
+                    .. changes
+                        .Files.Order(StringComparer.Ordinal)
+                        .Select(path => changes.Deleted.Contains(path) ? "-" + path : path),
+                ]
+            );
+        var digest =
+            "unbuilt:"
+            + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
         return new ReuseIdentity(digest, digest, digest);
     }
 
@@ -136,7 +191,9 @@ public sealed partial class MutationSource
     ) : PreparedTarget(Request, TestAssemblyPath, TargetAssemblyName, Identity, Selection)
     {
         /// <inheritdoc />
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
-            throw new InvalidOperationException("build しなかった対象からは変異を生成しない");
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(
+            string mutatedDirectory,
+            CancellationToken cancellation
+        ) => throw new InvalidOperationException("build しなかった対象からは変異を生成しない");
     }
 }

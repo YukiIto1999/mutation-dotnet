@@ -14,23 +14,55 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Pool.Items"
+                )
+            ),
             Step(1, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B")),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
             Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
-            ScriptedWorkerRun.SubsetAnswer(1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)),
-            ScriptedWorkerRun.SubsetAnswer(2, "W.C", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+            ScriptedWorkerRun.SubsetAnswer(
+                1,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                -1,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                2,
+                "W.C",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 1), Certified(2, 1, 2), Certified(3, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 1),
+            Certified(2, 1, 2),
+            Certified(3, 2)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
-        await Assert.That(execution.IsolatedMutants().Where(mutant => mutant >= 0).Distinct()).IsEquivalentTo([1, 2]);
+        await Assert
+            .That(execution.IsolatedMutants().Where(mutant => mutant >= 0).Distinct())
+            .IsEquivalentTo([1, 2]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
@@ -40,14 +72,35 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
-            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Pool.Items")),
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Pool.Items"
+                )
+            ),
+            Step(
+                2,
+                "W.B",
+                Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Pool.Items")
+            ),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
             Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(2, 1, 2), Certified(3, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(2, 1, 2),
+            Certified(3, 2)
+        );
 
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
@@ -61,12 +114,25 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
+            Step(
+                1,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")
+            ),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
@@ -80,19 +146,50 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
+            Step(
+                1,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")
+            ),
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Pool.Items"
+                )
+            ),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B")),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(2, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)),
-            ScriptedWorkerRun.SubsetAnswer(-1, "W.B", new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                2,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.B", 1, 1, true)
+            ),
+            ScriptedWorkerRun.SubsetAnswer(
+                -1,
+                "W.B",
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, false)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.B"));
-        await Assert.That(execution.IsolatedMutants().Where(mutant => mutant >= 0).Distinct()).IsEquivalentTo([1, 2]);
+        await Assert
+            .That(execution.IsolatedMutants().Where(mutant => mutant >= 0).Distinct())
+            .IsEquivalentTo([1, 2]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
@@ -102,15 +199,44 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
-            Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
-            Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
+            Step(
+                1,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")
+            ),
+            Step(
+                -1,
+                "W.B",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Pool.Items"
+                )
+            ),
+            Step(
+                2,
+                "W.B",
+                Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")
+            ),
             Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1), Certified(3, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1),
+            Certified(3, 2)
+        );
 
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1, 2]);
@@ -123,15 +249,50 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(1, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A", libraryChanges: "Library:Settings.Strict")),
-            Step(-1, "W.B|after:1", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Settings.Strict")),
+            Step(
+                1,
+                "W.A",
+                Stepped(
+                    WorkerContract.OutcomeKilled,
+                    failed: "W.A",
+                    libraryChanges: "Library:Settings.Strict"
+                )
+            ),
+            Step(
+                -1,
+                "W.B|after:1",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Settings.Strict"
+                )
+            ),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
-            Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C", libraryChanges: "Library:Settings.Strict")),
+            Step(
+                3,
+                "W.C",
+                Stepped(
+                    WorkerContract.OutcomeKilled,
+                    failed: "W.C",
+                    libraryChanges: "Library:Settings.Strict"
+                )
+            ),
             Step(4, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0), Certified(2, 1), Certified(3, 2), Certified(4, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 1),
+            Certified(3, 2),
+            Certified(4, 2)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
@@ -146,14 +307,35 @@ public sealed class TestingOrchestratorWalkLibraryFacts
     {
         using var run = new ScriptedWorkerRun(
             Steppable,
-            Step(-1, "W.A", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
-            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")),
+            Step(
+                -1,
+                "W.A",
+                Stepped(
+                    WorkerContract.OutcomeSurvived,
+                    reached: false,
+                    libraryChanges: "Library:Pool.Items"
+                )
+            ),
+            Step(
+                1,
+                "W.A",
+                Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Settings.Strict")
+            ),
             Step(1, "W.B", Stepped(WorkerContract.OutcomeSurvived)),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 3, 1, true)
+            )
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(1, 0, 1), Certified(2, 2));
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0, 1),
+            Certified(2, 2)
+        );
 
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);

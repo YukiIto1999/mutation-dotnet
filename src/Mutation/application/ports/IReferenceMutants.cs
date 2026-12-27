@@ -10,5 +10,9 @@ public interface IReferenceMutants
     /// <param name="documents">変異させてよい文書の絶対 path の集合</param>
     /// <param name="operators">候補を列挙する演算子の名前の列</param>
     /// <returns>文書順と演算子順の候補</returns>
-    IReadOnlyList<ReferenceMutant> Enumerate(CscInvocation sut, IReadOnlySet<string> documents, IReadOnlyList<string>? operators = null);
+    IReadOnlyList<ReferenceMutant> Enumerate(
+        CscInvocation sut,
+        IReadOnlySet<string> documents,
+        IReadOnlyList<string>? operators = null
+    );
 }

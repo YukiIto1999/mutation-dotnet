@@ -31,10 +31,18 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
     {
         var walker = done.Count;
         done.Add(0);
-        var position = basis.Units.SelectMany((unit, index) => unit.Select(test => (test, index))).ToDictionary(pair => pair.test, pair => pair.index);
+        var position = basis
+            .Units.SelectMany((unit, index) => unit.Select(test => (test, index)))
+            .ToDictionary(pair => pair.test, pair => pair.index);
         var runs = new int[basis.Units.Count];
         Array.Fill(runs, 1);
-        foreach (var at in plans.SelectMany(plan => ((MutantExecution.Certified)plan.Execution).Observers.Select(observer => position[observer]).Distinct()))
+        foreach (
+            var at in plans.SelectMany(plan =>
+                ((MutantExecution.Certified)plan.Execution)
+                    .Observers.Select(observer => position[observer])
+                    .Distinct()
+            )
+        )
         {
             runs[at]++;
         }
@@ -47,7 +55,13 @@ internal sealed class WalkMeter(WalkBasis basis, Action<RunProgress> progress)
         }
 
         total += before[^1];
-        return (at, ran) => Advance(walker, at == cost.Length ? before[at] : Math.Min(before[at] + (cost[at] * ran), before[at + 1]));
+        return (at, ran) =>
+            Advance(
+                walker,
+                at == cost.Length
+                    ? before[at]
+                    : Math.Min(before[at] + (cost[at] * ran), before[at + 1])
+            );
     }
 
     /// <summary>一つの worker の進みの更新と、間引いた通知</summary>

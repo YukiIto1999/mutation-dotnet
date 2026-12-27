@@ -24,14 +24,23 @@ public sealed partial class IsolationRuns
     {
         lock (staging)
         {
-            if (cancellation.IsCancellationRequested || staged is not null || plan.Execution is not MutantExecution.Isolated || !gate.Wait(0, CancellationToken.None)) return;
+            if (
+                cancellation.IsCancellationRequested
+                || staged is not null
+                || plan.Execution is not MutantExecution.Isolated
+                || !gate.Wait(0, CancellationToken.None)
+            )
+                return;
             if (!admission.TryEnterAhead(DiscardStagedAsync))
             {
                 gate.Release();
                 return;
             }
 
-            staged = (plan.MutantId.Value, StartAsync(plan.MutantId.Value, launch.MemoryLimitBytes, cancellation));
+            staged = (
+                plan.MutantId.Value,
+                StartAsync(plan.MutantId.Value, launch.MemoryLimitBytes, cancellation)
+            );
         }
     }
 
@@ -44,7 +53,8 @@ public sealed partial class IsolationRuns
         lock (staging)
         {
             ready = staged is { } taken && taken.MutantId == mutantId ? taken.Ready : null;
-            if (ready is not null) staged = null;
+            if (ready is not null)
+                staged = null;
             return ready is not null;
         }
     }
@@ -54,7 +64,8 @@ public sealed partial class IsolationRuns
     /// <returns>停止の完了</returns>
     internal async Task DiscardStagedAsync()
     {
-        if (!TryUnstage(out var ready)) return;
+        if (!TryUnstage(out var ready))
+            return;
         await StopAsync(ready).ConfigureAwait(false);
         admission.Exit();
         gate.Release();
@@ -63,7 +74,8 @@ public sealed partial class IsolationRuns
     /// <summary>引き取られなかった worker の、待たずに済ませる停止。枠は返さない</summary>
     private void AbandonStaged()
     {
-        if (TryUnstage(out var ready)) _ = StopAsync(ready);
+        if (TryUnstage(out var ready))
+            _ = StopAsync(ready);
     }
 
     /// <summary>先に起動した worker の取り外し</summary>
@@ -95,14 +107,32 @@ public sealed partial class IsolationRuns
     /// <param name="memoryBytes">worker に課す常駐メモリの上限。課さなければ不在</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>初期化の応答を得た worker</returns>
-    private async Task<Started> StartAsync(int mutantId, long? memoryBytes, CancellationToken cancellation)
+    private async Task<Started> StartAsync(
+        int mutantId,
+        long? memoryBytes,
+        CancellationToken cancellation
+    )
     {
         var total = launch.Timing.Clock.GetTimestamp();
         var instruction = InjectionContract.Activation(mutantId);
-        var client = await WorkerClient.StartAsync(launch with { MemoryLimitBytes = memoryBytes }, WorkerRequests.Environment(launch, instruction)).ConfigureAwait(false);
+        var client = await WorkerClient
+            .StartAsync(
+                launch with
+                {
+                    MemoryLimitBytes = memoryBytes,
+                },
+                WorkerRequests.Environment(launch, instruction)
+            )
+            .ConfigureAwait(false);
         try
         {
-            var init = await client.SendAsync(WorkerRequests.Init(launch, instruction), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+            var init = await client
+                .SendAsync(
+                    WorkerRequests.Init(launch, instruction),
+                    TimeSpan.FromMinutes(2),
+                    cancellation
+                )
+                .ConfigureAwait(false);
             return new Started(client, init, total);
         }
         catch
@@ -116,7 +146,8 @@ public sealed partial class IsolationRuns
     /// <param name="Client">worker との接続</param>
     /// <param name="Init">初期化の応答</param>
     /// <param name="Total">起動からの経過</param>
-    private sealed record Started(WorkerClient Client, WorkerExchange Init, long Total) : IDisposable
+    private sealed record Started(WorkerClient Client, WorkerExchange Init, long Total)
+        : IDisposable
     {
         /// <inheritdoc />
         public void Dispose() => Client.Dispose();

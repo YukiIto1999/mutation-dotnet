@@ -1,6 +1,6 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Infrastructure.Roslyn;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -14,16 +14,28 @@ public sealed class RegexMutatorFacts
     {
         var candidates = Patterns(@"^a\d+$");
 
-        await Assert.That(candidates).IsEquivalentTo([
-            @"a\d+$", @"^a\D+$", "^ad+$", @"^a[\d\D]+$", @"^a\d$", @"^a\d+?$", @"^a\d{0,}$", @"^a\d{2,}$", @"^a\d+",
-        ]);
+        await Assert
+            .That(candidates)
+            .IsEquivalentTo([
+                @"a\d+$",
+                @"^a\D+$",
+                "^ad+$",
+                @"^a[\d\D]+$",
+                @"^a\d$",
+                @"^a\d+?$",
+                @"^a\d{0,}$",
+                @"^a\d{2,}$",
+                @"^a\d+",
+            ]);
     }
 
     /// <summary>文字クラスの反転と要素の除去と範囲の端の書き換え</summary>
     [Test]
     public async Task Class_edits_do_not_treat_literals_as_special_tokens()
     {
-        await Assert.That(Patterns("[a-c]x")).IsEquivalentTo(["[^a-c]x", @"[\w\W]x", "[b-c]x", "[a-b]x", "[a-d]x"]);
+        await Assert
+            .That(Patterns("[a-c]x"))
+            .IsEquivalentTo(["[^a-c]x", @"[\w\W]x", "[b-c]x", "[a-b]x", "[a-d]x"]);
         await Assert.That(Patterns("[ab]")).IsEquivalentTo(["[^ab]", @"[\w\W]", "[b]", "[a]"]);
         await Assert.That(Patterns("[a^]")).IsEquivalentTo(["[^a^]", @"[\w\W]", "[a]"]);
         await Assert.That(Patterns("[^^a]")).IsEquivalentTo([@"[\^a]", @"[\w\W]", "[^a]", "[^^]"]);
@@ -36,10 +48,17 @@ public sealed class RegexMutatorFacts
     [Test]
     public async Task Groups_lookarounds_and_bounded_quantifiers_keep_their_boundaries()
     {
-        await Assert.That(Patterns("(a)(?=b)c{2,3}?")).IsEquivalentTo([
-            "(?:a)(?=b)c{2,3}?", "(a)(?!b)c{2,3}?", "(a)(?=b)c", "(a)(?=b)c{1,3}?",
-            "(a)(?=b)c{3,3}?", "(a)(?=b)c{2,2}?", "(a)(?=b)c{2,4}?",
-        ]);
+        await Assert
+            .That(Patterns("(a)(?=b)c{2,3}?"))
+            .IsEquivalentTo([
+                "(?:a)(?=b)c{2,3}?",
+                "(a)(?!b)c{2,3}?",
+                "(a)(?=b)c",
+                "(a)(?=b)c{1,3}?",
+                "(a)(?=b)c{3,3}?",
+                "(a)(?=b)c{2,2}?",
+                "(a)(?=b)c{2,4}?",
+            ]);
         await Assert.That(Patterns(@"\p{Lu}")).IsEquivalentTo([@"\P{Lu}"]);
     }
 
@@ -76,11 +95,14 @@ public sealed class RegexMutatorFacts
             }
             namespace Fake { class Regex { public Regex(string pattern) { } } }
             """";
-        var candidates = Snippet.Collect(source).Where(c => c.OperatorName == "RegexMutator").ToArray();
+        var candidates = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "RegexMutator")
+            .ToArray();
 
-        await Assert.That(candidates.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo([
-            "\"a\"", "\"b\"", "\"d\"", "\"e\"",
-        ]);
+        await Assert
+            .That(candidates.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo(["\"a\"", "\"b\"", "\"d\"", "\"e\""]);
         await Assert.That(candidates.All(CandidatePatch.ReparsesIdentically)).IsTrue();
     }
 
@@ -92,10 +114,20 @@ public sealed class RegexMutatorFacts
             using System.Text.RegularExpressions;
             public static class C { public static bool M(string s) => Regex.IsMatch(s, "^a+$"); }
             """;
-        var (candidate, id) = Snippet.Collect(source)
+        var (candidate, id) = Snippet
+            .Collect(source)
             .Select((mutation, index) => (mutation, index))
-            .Single(pair => pair.mutation.OperatorName == "RegexMutator" && pair.mutation.ReplacementText == "\"a+$\"");
-        await Assert.That(CandidatePatch.Source(candidate).Contains("Regex.IsMatch(s, \"a+$\")", StringComparison.Ordinal)).IsTrue();
+            .Single(pair =>
+                pair.mutation.OperatorName == "RegexMutator"
+                && pair.mutation.ReplacementText == "\"a+$\""
+            );
+        await Assert
+            .That(
+                CandidatePatch
+                    .Source(candidate)
+                    .Contains("Regex.IsMatch(s, \"a+$\")", StringComparison.Ordinal)
+            )
+            .IsTrue();
 
         var (assembly, _) = Snippet.EmitWithSchemata(source);
         var control = assembly.GetType("MutationInjected.MutantSwitch")!;
@@ -108,8 +140,10 @@ public sealed class RegexMutatorFacts
 
     private static string[] Patterns(string pattern)
     {
-        var source = $"using System.Text.RegularExpressions; class C {{ Regex M() => new Regex({SymbolDisplay.FormatLiteral(pattern, true)}); }}";
-        return Snippet.Collect(source)
+        var source =
+            $"using System.Text.RegularExpressions; class C {{ Regex M() => new Regex({SymbolDisplay.FormatLiteral(pattern, true)}); }}";
+        return Snippet
+            .Collect(source)
             .Where(c => c.OperatorName == "RegexMutator")
             .Cast<MutationCandidate.ExpressionSwap>()
             .Select(swap => ((LiteralExpressionSyntax)swap.Apply(swap.Expression)).Token.ValueText)

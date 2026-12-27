@@ -23,8 +23,17 @@ internal sealed partial class ScriptedWorkerRun
         params (string Key, WorkerResponse Answer)[] script
     )
     {
-        var run = WithCrashes(crashes, [(IsolatedInitKey, new WorkerResponse.Opened { SupportsUnfilteredRoster = true }), .. script]);
-        File.WriteAllText(Path.Combine(run.directory, MatrixFileName), JsonSerializer.Serialize(batches, Serializer));
+        var run = WithCrashes(
+            crashes,
+            [
+                (IsolatedInitKey, new WorkerResponse.Opened { SupportsUnfilteredRoster = true }),
+                .. script,
+            ]
+        );
+        File.WriteAllText(
+            Path.Combine(run.directory, MatrixFileName),
+            JsonSerializer.Serialize(batches, Serializer)
+        );
         run.launch = run.launch with { Strict = true };
         return run;
     }
@@ -35,7 +44,14 @@ internal sealed partial class ScriptedWorkerRun
     /// <returns>確定結果と検出行列の行</returns>
     public async Task<IsolationOutcome> IsolateMatrixAsync(TestRoster roster, MutantPlan plan)
     {
-        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: true, Deadlines, lanes: 1, Admission());
+        using var isolations = new IsolationRuns(
+            launch,
+            roster,
+            detectionMatrix: true,
+            Deadlines,
+            lanes: 1,
+            Admission()
+        );
         return await isolations.RunAsync(plan, CancellationToken.None);
     }
 }

@@ -23,7 +23,10 @@ internal sealed class WalkReplay
     /// <returns>走らせる位置</returns>
     internal IReadOnlyList<int> Before(int position)
     {
-        int[] kept = [.. Enumerable.Range(0, position).Where(i => !Abridges || !steady.Contains(i))];
+        int[] kept =
+        [
+            .. Enumerable.Range(0, position).Where(i => !Abridges || !steady.Contains(i)),
+        ];
         abridged = kept.Length < position;
         return kept;
     }

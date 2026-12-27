@@ -12,17 +12,29 @@ public sealed class CompilerProbesFacts
     private const string Document = "/repo/domain/Result.cs";
 
     /// <summary>既定の重大度が Error の型の不一致</summary>
-    private static readonly ProbeDiagnostic Mismatch = new("CS0029", Document, 14, 16, "Cannot implicitly convert type 'string' to 'int'");
+    private static readonly ProbeDiagnostic Mismatch = new(
+        "CS0029",
+        Document,
+        14,
+        16,
+        "Cannot implicitly convert type 'string' to 'int'"
+    );
 
     /// <summary>検査器が返した error は拒否とし、csc と同じ形の行を証拠に残す</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Reported_errors_reject_the_edit()
     {
-        var branch = CompilerProbes.Judge(new ProbeResponse(null, Errors: [Mismatch], Scope: "edit"));
+        var branch = CompilerProbes.Judge(
+            new ProbeResponse(null, Errors: [Mismatch], Scope: "edit")
+        );
 
         await Assert.That(branch).IsTypeOf<ProbeOutcome.Rejected>();
-        await Assert.That(((ProbeOutcome.Rejected)branch).Detail).IsEqualTo($"{Document}(14,16): error CS0029: Cannot implicitly convert type 'string' to 'int'");
+        await Assert
+            .That(((ProbeOutcome.Rejected)branch).Detail)
+            .IsEqualTo(
+                $"{Document}(14,16): error CS0029: Cannot implicitly convert type 'string' to 'int'"
+            );
     }
 
     /// <summary>位置の無い error も、csc が project の診断に使う形で証拠に残す</summary>
@@ -30,11 +42,21 @@ public sealed class CompilerProbesFacts
     [Test]
     public async Task Errors_without_a_document_are_reported_in_the_csc_project_form()
     {
-        var missing = new ProbeDiagnostic("CS0006", null, 0, 0, "Metadata file '/repo/obj/Lib.dll' could not be found");
+        var missing = new ProbeDiagnostic(
+            "CS0006",
+            null,
+            0,
+            0,
+            "Metadata file '/repo/obj/Lib.dll' could not be found"
+        );
 
-        var branch = CompilerProbes.Judge(new ProbeResponse(null, Errors: [missing], Scope: "compilation"));
+        var branch = CompilerProbes.Judge(
+            new ProbeResponse(null, Errors: [missing], Scope: "compilation")
+        );
 
-        await Assert.That(((ProbeOutcome.Rejected)branch).Detail).IsEqualTo("CSC : error CS0006: Metadata file '/repo/obj/Lib.dll' could not be found");
+        await Assert
+            .That(((ProbeOutcome.Rejected)branch).Detail)
+            .IsEqualTo("CSC : error CS0006: Metadata file '/repo/obj/Lib.dll' could not be found");
     }
 
     /// <summary>受け入れた編集の assembly を書けなかったとき、検査器の理由を source build へ回す理由に残し、理由が無ければ書かなかったことを理由にする</summary>
@@ -44,9 +66,14 @@ public sealed class CompilerProbesFacts
     [Test]
     [Arguments("PE の書き込みが拒否された", "PE の書き込みが拒否された")]
     [Arguments(null, "検査器が変異の assembly を書いていない")]
-    public async Task Accepted_edits_without_outputs_keep_the_reason_they_go_to_the_build(string? emitFailure, string incomplete)
+    public async Task Accepted_edits_without_outputs_keep_the_reason_they_go_to_the_build(
+        string? emitFailure,
+        string incomplete
+    )
     {
-        var branch = CompilerProbes.Judge(new ProbeResponse(null, Errors: [], Scope: "edit", EmitFailure: emitFailure));
+        var branch = CompilerProbes.Judge(
+            new ProbeResponse(null, Errors: [], Scope: "edit", EmitFailure: emitFailure)
+        );
 
         await Assert.That(branch).IsEqualTo(new ProbeOutcome.Accepted(incomplete));
     }

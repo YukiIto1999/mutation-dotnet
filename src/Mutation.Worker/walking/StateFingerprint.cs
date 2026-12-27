@@ -37,7 +37,9 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
         return
         [
             .. probes.Select(probe => new RootHash(probe.Read(), 0)),
-            .. graph.Take([.. roots.Current().Select(root => new GraphRoot(Read(root.Field), root.Owner))]),
+            .. graph.Take([
+                .. roots.Current().Select(root => new GraphRoot(Read(root.Field), root.Owner)),
+            ]),
         ];
     }
 
@@ -54,7 +56,11 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
         {
             var known = i < before.Length;
             var owned = !IsLibrary(i);
-            if (known ? before[i].Program != after[i].Program : owned || after[i].Program != GraphHash.Nothing)
+            if (
+                known
+                    ? before[i].Program != after[i].Program
+                    : owned || after[i].Program != GraphHash.Nothing
+            )
             {
                 program.Add(Name(i));
             }
@@ -68,10 +74,12 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     }
 
     /// <summary>指紋のこの位置が第三者の library の根か</summary>
-    private bool IsLibrary(int index) => index >= probes.Count && roots.Current()[index - probes.Count].Owner == StateOwner.Library;
+    private bool IsLibrary(int index) =>
+        index >= probes.Count && roots.Current()[index - probes.Count].Owner == StateOwner.Library;
 
     /// <summary>指紋のこの位置の根の名前</summary>
-    private string Name(int index) => index < probes.Count ? probes[index].Name : roots.Current()[index - probes.Count].Name;
+    private string Name(int index) =>
+        index < probes.Count ? probes[index].Name : roots.Current()[index - probes.Count].Name;
 
     /// <summary>static field の値。型の初期化が失敗した field は失敗の型で表す</summary>
     private static object? Read(FieldInfo field)
@@ -80,7 +88,13 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
         {
             return field.GetValue(null);
         }
-        catch (Exception failure) when (failure is TypeInitializationException or TargetInvocationException or FieldAccessException or NotSupportedException)
+        catch (Exception failure)
+            when (failure
+                    is TypeInitializationException
+                        or TargetInvocationException
+                        or FieldAccessException
+                        or NotSupportedException
+            )
         {
             return failure.GetType();
         }

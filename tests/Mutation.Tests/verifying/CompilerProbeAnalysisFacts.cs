@@ -173,7 +173,12 @@ public sealed partial class CompilerProbeAnalysisFacts
     [Test]
     public async Task A_build_that_embeds_sources_in_the_pdb_is_probed()
     {
-        var (opened, edited) = await ProbeAsync("return 1;", "return 42;", "/debug:portable", "/embed");
+        var (opened, edited) = await ProbeAsync(
+            "return 1;",
+            "return 42;",
+            "/debug:portable",
+            "/embed"
+        );
 
         await Assert.That(opened.Failure).IsNull();
         await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0001"]);
@@ -184,7 +189,11 @@ public sealed partial class CompilerProbeAnalysisFacts
     /// <param name="replacement">挿入する text</param>
     /// <param name="extra">csc に足す引数</param>
     /// <returns>開く要求と調べる要求の応答</returns>
-    private static async Task<(ProbeResponse Opened, ProbeResponse Edited)> ProbeAsync(string find, string replacement, params string[] extra)
+    private static async Task<(ProbeResponse Opened, ProbeResponse Edited)> ProbeAsync(
+        string find,
+        string replacement,
+        params string[] extra
+    )
     {
         var directory = Directory.CreateTempSubdirectory("mutation-probe-analysis-");
         try
@@ -196,24 +205,60 @@ public sealed partial class CompilerProbeAnalysisFacts
             EmitAnalyzers(analyzer);
             string[] arguments =
             [
-                "/target:library", "/warnaserror+", "/deterministic+",
+                "/target:library",
+                "/warnaserror+",
+                "/deterministic+",
                 $"/out:{Path.Combine(directory.FullName, "obj", "Sample.dll")}",
                 $"/analyzer:{analyzer}",
                 .. extra,
-                .. Platform("System.Runtime.dll", "System.Private.CoreLib.dll").Select(reference => $"/reference:{reference}"),
+                .. Platform("System.Runtime.dll", "System.Private.CoreLib.dll")
+                    .Select(reference => $"/reference:{reference}"),
                 source,
             ];
             var start = Subject.IndexOf(find, StringComparison.Ordinal);
-            var edit = new ProbeEdit(source, Convert.ToHexStringLower(SHA256.HashData(bytes)), start, find.Length, replacement);
-            var requests = string.Join('\n',
-                JsonSerializer.Serialize(new ProbeRequest(Open: new ProbeSetup(
-                    [new ProbeCompilation(Path.Combine(directory.FullName, "Sample.csproj"), arguments, null, Required: true)], 0, directory.FullName, [])), CompilerProbeContract.Json),
-                JsonSerializer.Serialize(new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(directory.FullName, "emitted"))), CompilerProbeContract.Json));
+            var edit = new ProbeEdit(
+                source,
+                Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                start,
+                find.Length,
+                replacement
+            );
+            var requests = string.Join(
+                '\n',
+                JsonSerializer.Serialize(
+                    new ProbeRequest(
+                        Open: new ProbeSetup(
+                            [
+                                new ProbeCompilation(
+                                    Path.Combine(directory.FullName, "Sample.csproj"),
+                                    arguments,
+                                    null,
+                                    Required: true
+                                ),
+                            ],
+                            0,
+                            directory.FullName,
+                            []
+                        )
+                    ),
+                    CompilerProbeContract.Json
+                ),
+                JsonSerializer.Serialize(
+                    new ProbeRequest(
+                        Check: new ProbeCheck(edit, Path.Combine(directory.FullName, "emitted"))
+                    ),
+                    CompilerProbeContract.Json
+                )
+            );
             using var input = new StringReader(requests);
             await using var output = new StringWriter();
             await ProbeLoop.RunAsync(input, output, CancellationToken.None).ConfigureAwait(false);
-            var responses = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!)
+            var responses = output
+                .ToString()
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line =>
+                    JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!
+                )
                 .ToArray();
             return (responses[0], responses[1]);
         }

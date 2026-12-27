@@ -66,7 +66,8 @@ public sealed partial class WorkerClient
     {
         try
         {
-            return Directory.EnumerateDirectories($"/proc/{processId}/task")
+            return Directory
+                .EnumerateDirectories($"/proc/{processId}/task")
                 .Any(task => File.ReadAllText(Path.Join(task, "children")).Length > 0);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

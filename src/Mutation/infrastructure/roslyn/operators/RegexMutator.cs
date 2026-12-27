@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -20,7 +20,8 @@ public sealed class RegexMutator : IMutationOperator
         if (
             node is not LiteralExpressionSyntax literal
             || !literal.IsKind(SyntaxKind.StringLiteralExpression)
-            || literal.Parent is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: { } call } } argument
+            || literal.Parent
+                is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: { } call } } argument
             || call is not (BaseObjectCreationExpressionSyntax or InvocationExpressionSyntax)
             || PatternOptions(call, argument, model) is not { } options
         )
@@ -34,32 +35,43 @@ public sealed class RegexMutator : IMutationOperator
             .Select(pattern =>
             {
                 var replacement = SyntaxFactory
-                    .LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(pattern))
+                    .LiteralExpression(
+                        SyntaxKind.StringLiteralExpression,
+                        SyntaxFactory.Literal(pattern)
+                    )
                     .WithTriviaFrom(literal);
-                return (MutationCandidate)new MutationCandidate.ExpressionSwap(
-                    literal,
-                    _ => replacement,
-                    nameof(RegexMutator),
-                    replacement.ToString(),
-                    inStatic
-                );
+                return (MutationCandidate)
+                    new MutationCandidate.ExpressionSwap(
+                        literal,
+                        _ => replacement,
+                        nameof(RegexMutator),
+                        replacement.ToString(),
+                        inStatic
+                    );
             });
     }
 
     /// <summary>引数が Regex の pattern 引数のときの、同じ呼び出しの RegexOptions</summary>
     /// <returns>pattern 引数でないか、option が定数でないか空白を無視する指定なら不在</returns>
-    private static RegexOptions? PatternOptions(SyntaxNode call, ArgumentSyntax argument, SemanticModel model)
+    private static RegexOptions? PatternOptions(
+        SyntaxNode call,
+        ArgumentSyntax argument,
+        SemanticModel model
+    )
     {
         var arguments = model.GetOperation(call) switch
         {
-            IObjectCreationOperation creation when IsRegex(creation.Constructor?.ContainingType) => creation.Arguments,
-            IInvocationOperation invocation when invocation.TargetMethod.IsStatic && IsRegex(invocation.TargetMethod.ContainingType) =>
-                invocation.Arguments,
+            IObjectCreationOperation creation when IsRegex(creation.Constructor?.ContainingType) =>
+                creation.Arguments,
+            IInvocationOperation invocation
+                when invocation.TargetMethod.IsStatic
+                    && IsRegex(invocation.TargetMethod.ContainingType) => invocation.Arguments,
             _ => [],
         };
         var isPattern = arguments.Any(candidate =>
             candidate.Syntax == argument
-            && candidate.Parameter is { Name: "pattern", Type.SpecialType: SpecialType.System_String }
+            && candidate.Parameter
+                is { Name: "pattern", Type.SpecialType: SpecialType.System_String }
         );
         if (!isPattern)
         {
@@ -72,27 +84,30 @@ public sealed class RegexMutator : IMutationOperator
             return RegexOptions.None;
         }
 
-        return options.Value.ConstantValue is { HasValue: true, Value: int value }
+        return
+            options.Value.ConstantValue is { HasValue: true, Value: int value }
             && ((RegexOptions)value & RegexOptions.IgnorePatternWhitespace) == 0
-                ? (RegexOptions)value
-                : null;
+            ? (RegexOptions)value
+            : null;
     }
 
     /// <summary>System.Text.RegularExpressions.Regex かの判定</summary>
     private static bool IsRegex(INamedTypeSymbol? type) =>
-        type is
-        {
-            Name: "Regex",
-            ContainingNamespace:
-            {
-                Name: "RegularExpressions",
+        type
+            is {
+                Name: "Regex",
                 ContainingNamespace:
                 {
-                    Name: "Text",
-                    ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                    Name: "RegularExpressions",
+                    ContainingNamespace:
+                    {
+                        Name: "Text",
+                        ContainingNamespace:
+                        { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                    }
                 }
             }
-        } && type.Locations.Any(location => location.IsInMetadata);
+        && type.Locations.Any(location => location.IsInMetadata);
 }
 
 /// <summary>正規表現の pattern の変異の列挙と、Regex の構築による検査</summary>
@@ -107,7 +122,8 @@ internal static class RegexPatternMutations
         if (
             (options & (RegexOptions.IgnorePatternWhitespace | RegexOptions.ECMAScript)) != 0
             || !Constructs(pattern, options)
-            || RegexPatternScanner.Variants(pattern, (options & RegexOptions.ExplicitCapture) == 0) is not { } variants
+            || RegexPatternScanner.Variants(pattern, (options & RegexOptions.ExplicitCapture) == 0)
+                is not { } variants
         )
         {
             return [];

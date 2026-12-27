@@ -15,14 +15,19 @@ public static partial class StrykerReport
     private sealed class Proofs(MutationRunResult result)
     {
         /// <summary>strict の走行か</summary>
-        private readonly bool strict = result.ExecutionPolicy?.StartsWith("strict", StringComparison.Ordinal) == true;
+        private readonly bool strict =
+            result.ExecutionPolicy?.StartsWith("strict", StringComparison.Ordinal) == true;
 
         /// <summary>対象ごとの、変異を最初に判定した実行の記録</summary>
-        private readonly Dictionary<TargetResult, Dictionary<MutantId, MutantTiming>> first = result.Completed.ToDictionary(
-            target => target,
-            target => target.MutantTimings.GroupBy(entry => entry.MutantId).ToDictionary(group => group.Key, group => group.First()),
-            (IEqualityComparer<TargetResult>)ReferenceEqualityComparer.Instance
-        );
+        private readonly Dictionary<TargetResult, Dictionary<MutantId, MutantTiming>> first =
+            result.Completed.ToDictionary(
+                target => target,
+                target =>
+                    target
+                        .MutantTimings.GroupBy(entry => entry.MutantId)
+                        .ToDictionary(group => group.Key, group => group.First()),
+                (IEqualityComparer<TargetResult>)ReferenceEqualityComparer.Instance
+            );
 
         /// <summary>判定を確かめた方法の名前。判定に実行が要らなかったか、確かめていなければ不在</summary>
         /// <param name="target">対象の確定結果</param>

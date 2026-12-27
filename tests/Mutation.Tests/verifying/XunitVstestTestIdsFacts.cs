@@ -27,13 +27,16 @@ public sealed class XunitVstestTestIdsFacts
     private const string ThirdTrx = "aad410bd-e438-e6dd-98e2-3334e777f569";
 
     /// <summary>FirstUid の worker と native TRX が記録した表示名</summary>
-    private const string FirstName = "FluentResults.Test.CheckReasonsTests.HasException_WithRootError";
+    private const string FirstName =
+        "FluentResults.Test.CheckReasonsTests.HasException_WithRootError";
 
     /// <summary>SecondUid の worker と native TRX が記録した表示名</summary>
-    private const string SecondName = "FluentResults.Test.CheckReasonsTests.HasExceptionWithPredicate_WithRootError";
+    private const string SecondName =
+        "FluentResults.Test.CheckReasonsTests.HasExceptionWithPredicate_WithRootError";
 
     /// <summary>Tec の独立した native 実行で発見した MTP の UID</summary>
-    private const string MtpUid = "Tec.Core.Assigning.Tests.OrderAssigning.1.1.Handing_an_order_to_a_member_stacks_who_holds_it_and_the_day_it_was_handed.1.1.0";
+    private const string MtpUid =
+        "Tec.Core.Assigning.Tests.OrderAssigning.1.1.Handing_an_order_to_a_member_stacks_who_holds_it_and_the_day_it_was_handed.1.1.0";
 
     /// <summary>source で確認した adapter の版</summary>
     private const string Known = "2.4.5+1caef2f33e";
@@ -48,7 +51,14 @@ public sealed class XunitVstestTestIdsFacts
         using var deployment = Deployment.With(("xunit.core.dll", null), (CoreAdapter, Known));
         var result = XunitVstestTestIds.Map(deployment.TestAssembly, [FirstUid, SecondUid]);
         await Assert.That(result.HasValue).IsTrue();
-        await Assert.That(result!.Value.Match(ids => ids[FirstTrx] == 0 && ids[SecondTrx] == 1 && ids.Count == 2, _ => false)).IsTrue();
+        await Assert
+            .That(
+                result!.Value.Match(
+                    ids => ids[FirstTrx] == 0 && ids[SecondTrx] == 1 && ids.Count == 2,
+                    _ => false
+                )
+            )
+            .IsTrue();
     }
 
     /// <summary>xunit v2 の UID と確認済みの adapter が一つだけ揃わない出力は導出せず、従来の別記録に残すこと</summary>
@@ -60,14 +70,23 @@ public sealed class XunitVstestTestIdsFacts
             [(CoreAdapter, Known)],
             [("xunit.core.dll", null)],
             [("xunit.core.dll", null), (CoreAdapter, "2.4.3+1b45f5407b")],
-            [("xunit.core.dll", null), ("xunit.runner.visualstudio.testadapter.dll", "2.5.8+bd6d97b49a")],
+            [
+                ("xunit.core.dll", null),
+                ("xunit.runner.visualstudio.testadapter.dll", "2.5.8+bd6d97b49a"),
+            ],
             [("xunit.core.dll", null), ("xunit.runner.visualstudio.uwp.testadapter.dll", Known)],
-            [("xunit.core.dll", null), (CoreAdapter, Known), ("xunit.runner.visualstudio.testadapter.dll", Known)],
+            [
+                ("xunit.core.dll", null),
+                (CoreAdapter, Known),
+                ("xunit.runner.visualstudio.testadapter.dll", Known),
+            ],
         ];
         foreach (var files in deployments)
         {
             using var deployment = Deployment.With(files);
-            await Assert.That(XunitVstestTestIds.Map(deployment.TestAssembly, [FirstUid]).HasValue).IsFalse();
+            await Assert
+                .That(XunitVstestTestIds.Map(deployment.TestAssembly, [FirstUid]).HasValue)
+                .IsFalse();
         }
     }
 
@@ -76,8 +95,13 @@ public sealed class XunitVstestTestIdsFacts
     public async Task Repeated_uid_has_no_proved_correspondence()
     {
         using var deployment = Deployment.With(("xunit.core.dll", null), (CoreAdapter, Known));
-        var result = XunitVstestTestIds.Map(deployment.TestAssembly, [FirstUid, SecondUid, FirstUid]);
-        await Assert.That(result!.Value.Match(_ => "accepted", failure => failure.Stage)).IsEqualTo("uid-evidence");
+        var result = XunitVstestTestIds.Map(
+            deployment.TestAssembly,
+            [FirstUid, SecondUid, FirstUid]
+        );
+        await Assert
+            .That(result!.Value.Match(_ => "accepted", failure => failure.Stage))
+            .IsEqualTo("uid-evidence");
     }
 
     /// <summary>表示名が同じ別の UID を、記録順に関係なくそれぞれの worker のテストへ対応させること</summary>
@@ -116,7 +140,10 @@ public sealed class XunitVstestTestIdsFacts
     [Test]
     public async Task Unverified_adapter_keeps_the_separate_roster()
     {
-        using var deployment = Deployment.With(("xunit.core.dll", null), (CoreAdapter, "2.4.3+1b45f5407b"));
+        using var deployment = Deployment.With(
+            ("xunit.core.dll", null),
+            (CoreAdapter, "2.4.3+1b45f5407b")
+        );
         var problem = Correlate(deployment, [SecondTrx, FirstTrx], out var positions);
         await Assert.That(problem).IsNull();
         await Assert.That(positions).IsNull();
@@ -130,7 +157,13 @@ public sealed class XunitVstestTestIdsFacts
         var problem = Correlate(
             Vstest(deployment),
             [(FirstUid, FirstName), (SecondUid, SecondName)],
-            [(SecondTrx, "FluentResults.Test.CheckReasonsTests.HasExceptionWithPredicate_WithoutRootError"), (FirstTrx, FirstName)],
+            [
+                (
+                    SecondTrx,
+                    "FluentResults.Test.CheckReasonsTests.HasExceptionWithPredicate_WithoutRootError"
+                ),
+                (FirstTrx, FirstName),
+            ],
             out var positions
         );
         await Assert.That(problem?.Reason).IsEqualTo("worker-baseline-mismatch");
@@ -144,14 +177,27 @@ public sealed class XunitVstestTestIdsFacts
     public async Task Mtp_worker_roster_keeps_matching_by_identifier()
     {
         var launch = new NativeTestLaunch(
-            NativeRunner.TestingPlatformApplication, "Tests.csproj", typeof(XunitVstestTestIdsFacts).Assembly.Location, "Release");
-        var problem = Correlate(launch, [(MtpUid, "worker の表示名")], [(MtpUid, "実行体の表示名")], out var positions);
+            NativeRunner.TestingPlatformApplication,
+            "Tests.csproj",
+            typeof(XunitVstestTestIdsFacts).Assembly.Location,
+            "Release"
+        );
+        var problem = Correlate(
+            launch,
+            [(MtpUid, "worker の表示名")],
+            [(MtpUid, "実行体の表示名")],
+            out var positions
+        );
         await Assert.That(problem).IsNull();
         await Assert.That(positions![MtpUid]).IsEqualTo(0);
     }
 
     /// <summary>同じ表示名の二件の worker の名簿と、同じ表示名を記録して全件成功した単体ビルドの TRX の照合</summary>
-    private static ReferenceVerdict.Unjudged? Correlate(Deployment deployment, string[] recorded, out IReadOnlyDictionary<string, int>? positions) =>
+    private static ReferenceVerdict.Unjudged? Correlate(
+        Deployment deployment,
+        string[] recorded,
+        out IReadOnlyDictionary<string, int>? positions
+    ) =>
         Correlate(
             Vstest(deployment),
             [(FirstUid, "SameName"), (SecondUid, "SameName")],
@@ -172,13 +218,33 @@ public sealed class XunitVstestTestIdsFacts
         out IReadOnlyDictionary<string, int>? positions
     )
     {
-        var roster = observed.Select((test, index) => new TestCaseInfo(new TestIndex(index), test.Name, 1, test.Uid)).ToArray();
+        var roster = observed
+            .Select((test, index) => new TestCaseInfo(new TestIndex(index), test.Name, 1, test.Uid))
+            .ToArray();
         var baseline = new NativeTestRun(
             new NativeTestCompletion.Passed(),
-            [.. recorded.Select(test => new NativeTestResult(test.Id, test.Name, NativeTestOutcome.Passed, "Passed"))],
-            0, [], null, "", 0
+            [
+                .. recorded.Select(test => new NativeTestResult(
+                    test.Id,
+                    test.Name,
+                    NativeTestOutcome.Passed,
+                    "Passed"
+                )),
+            ],
+            0,
+            [],
+            null,
+            "",
+            0
         );
-        return ReplayReference.BaselineProblem(new NativeTestRuns(), roster, launch, baseline, null, out positions);
+        return ReplayReference.BaselineProblem(
+            new NativeTestRuns(),
+            roster,
+            launch,
+            baseline,
+            null,
+            out positions
+        );
     }
 
     /// <summary>出力 directory のテスト assembly を VSTest で起動する特定</summary>
@@ -188,7 +254,9 @@ public sealed class XunitVstestTestIdsFacts
     /// <summary>テスト assembly の隣に置いた file だけを持つ一時的な出力 directory</summary>
     private sealed class Deployment : IDisposable
     {
-        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("xunit-vstest-ids-");
+        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory(
+            "xunit-vstest-ids-"
+        );
 
         /// <summary>出力 directory の中のテスト assembly の path。file 自体は作らない</summary>
         public string TestAssembly => Path.Combine(directory.FullName, "Tests.dll");
@@ -208,9 +276,14 @@ public sealed class XunitVstestTestIdsFacts
                     continue;
                 }
 
-                var emitted = CSharpCompilation.Create(
+                var emitted = CSharpCompilation
+                    .Create(
                         Path.GetFileNameWithoutExtension(name),
-                        [CSharpSyntaxTree.ParseText($"[assembly: System.Reflection.AssemblyInformationalVersion(\"{version}\")]")],
+                        [
+                            CSharpSyntaxTree.ParseText(
+                                $"[assembly: System.Reflection.AssemblyInformationalVersion(\"{version}\")]"
+                            ),
+                        ],
                         [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
                         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
                     )

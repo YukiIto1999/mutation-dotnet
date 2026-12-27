@@ -1,7 +1,7 @@
-using Mutation.Domain;
-using Mutation.Application;
 using System.Text;
 using System.Text.Json;
+using Mutation.Application;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
@@ -45,8 +45,14 @@ internal sealed class SnapshotJournal : IVerdictJournal
         }
 
         var killed = verdict as MutantVerdict.Killed;
-        var entry = new JournalEntry(place.File, place.Index, VerdictNames.For(verdict), killed?.KillerTest, killed?.KillerName,
-            VerdictNames.Detail(verdict));
+        var entry = new JournalEntry(
+            place.File,
+            place.Index,
+            VerdictNames.For(verdict),
+            killed?.KillerTest,
+            killed?.KillerName,
+            VerdictNames.Detail(verdict)
+        );
         lock (gate)
         {
             writer.WriteLine(JsonSerializer.Serialize(entry, Serializer));
@@ -87,19 +93,30 @@ internal sealed class SnapshotJournal : IVerdictJournal
         var journalPath = SnapshotStore.JournalPathOf(snapshotPath);
         Directory.CreateDirectory(Path.GetDirectoryName(journalPath)!);
         var pending = journalPath + ".tmp";
-        File.WriteAllText(pending, JsonSerializer.Serialize(new JournalBegin(document), Serializer) + "\n");
+        File.WriteAllText(
+            pending,
+            JsonSerializer.Serialize(new JournalBegin(document), Serializer) + "\n"
+        );
         File.Move(pending, journalPath, overwrite: true);
         return new StreamWriter(
             new FileStream(journalPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
             new UTF8Encoding(false)
-        ) { AutoFlush = true, NewLine = "\n" };
+        )
+        {
+            AutoFlush = true,
+            NewLine = "\n",
+        };
     }
 
     /// <summary>保存形が file ごとに連番順で並べる変異の、file と順番の控え</summary>
-    private static Dictionary<MutantId, (string File, int Index)> Places(IReadOnlyList<Mutant> mutants) =>
+    private static Dictionary<MutantId, (string File, int Index)> Places(
+        IReadOnlyList<Mutant> mutants
+    ) =>
         mutants
             .GroupBy(m => m.FilePath, StringComparer.Ordinal)
-            .SelectMany(group => group.OrderBy(m => m.Id.Value).Select((m, index) => (m.Id, (group.Key, index))))
+            .SelectMany(group =>
+                group.OrderBy(m => m.Id.Value).Select((m, index) => (m.Id, (group.Key, index)))
+            )
             .ToDictionary(pair => pair.Id, pair => pair.Item2);
 }
 
@@ -114,4 +131,11 @@ internal sealed record JournalBegin(SnapshotDocument Begin);
 /// <param name="KilledBy">検出したテストの識別子。検出以外は不在</param>
 /// <param name="KillerName">変異で増えた検出テストの表示名。元の名簿にあるテストと検出以外は不在</param>
 /// <param name="Detail">compile の失敗の診断。それ以外の判定は不在</param>
-internal sealed record JournalEntry(string File, int Index, string Status, string? KilledBy, string? KillerName = null, string? Detail = null);
+internal sealed record JournalEntry(
+    string File,
+    int Index,
+    string Status,
+    string? KilledBy,
+    string? KillerName = null,
+    string? Detail = null
+);

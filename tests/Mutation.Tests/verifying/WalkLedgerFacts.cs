@@ -47,7 +47,11 @@ public sealed class WalkLedgerFacts
     [Test]
     [Arguments(WorkerContract.OutcomeKilled, "W.B", null)]
     [Arguments(WorkerContract.OutcomeSurvived, null, "Target:Registry.Items")]
-    public async Task A_mutant_settled_at_a_later_unit_no_longer_rests_on_its_earlier_success(string outcome, string? failed, string? changes)
+    public async Task A_mutant_settled_at_a_later_unit_no_longer_rests_on_its_earlier_success(
+        string outcome,
+        string? failed,
+        string? changes
+    )
     {
         var plan = Certified(1, 0, 1);
         var ledger = new WalkLedger([plan], Walk(0, 1, 2));
@@ -81,7 +85,15 @@ public sealed class WalkLedgerFacts
         var plan = Certified(1, 0);
         var ledger = new WalkLedger([plan], Walk(0, 1, 2));
 
-        var decision = ledger.Observe(plan, 0, ["W.A"], Stepped(WorkerContract.OutcomeKilled) with { FailedTestIds = ["W.A", "W.C"] });
+        var decision = ledger.Observe(
+            plan,
+            0,
+            ["W.A"],
+            Stepped(WorkerContract.OutcomeKilled) with
+            {
+                FailedTestIds = ["W.A", "W.C"],
+            }
+        );
 
         await Assert.That(decision).IsTypeOf<WalkDecision.Isolate>();
     }
@@ -95,7 +107,9 @@ public sealed class WalkLedgerFacts
         ledger.Observe(plan, 0, ["W.A"], Stepped(WorkerContract.OutcomeSurvived));
         ledger.Bar([plan], 1, "changed");
 
-        await Assert.That(ledger.Fallback(plan).Likely!.TestOrder).IsEquivalentTo([new TestIndex(1), new TestIndex(2)], CollectionOrdering.Matching);
+        await Assert
+            .That(ledger.Fallback(plan).Likely!.TestOrder)
+            .IsEquivalentTo([new TestIndex(1), new TestIndex(2)], CollectionOrdering.Matching);
     }
 
     /// <summary>先に試すテストが全て成功済みなら、空の列を先に試さずに全件を検査すること</summary>
@@ -113,7 +127,9 @@ public sealed class WalkLedgerFacts
     [Test]
     public async Task A_suspected_unit_is_tried_first_unless_it_is_the_whole_roster()
     {
-        await Assert.That(Suspected(Units([0], [1, 2]), ["W.A"]).Likely!.TestOrder).IsEquivalentTo([new TestIndex(0)]);
+        await Assert
+            .That(Suspected(Units([0], [1, 2]), ["W.A"]).Likely!.TestOrder)
+            .IsEquivalentTo([new TestIndex(0)]);
         await Assert.That(Suspected(Units([0, 1, 2]), ["W.A", "W.B", "W.C"]).Likely).IsNull();
 
         static MutantExecution.Isolated Suspected(WalkBasis basis, string[] unit)
@@ -133,7 +149,15 @@ public sealed class WalkLedgerFacts
         var plan = Certified(1, 0, 1);
         var ledger = new WalkLedger([plan], Units([0], [1, 2]));
         ledger.Observe(plan, 0, ["W.A"], Stepped(WorkerContract.OutcomeSurvived) with { Ms = 5 });
-        ledger.Observe(plan, 1, ["W.B", "W.C"], Stepped(WorkerContract.OutcomeSurvived, executed: 2) with { Ms = 7 });
+        ledger.Observe(
+            plan,
+            1,
+            ["W.B", "W.C"],
+            Stepped(WorkerContract.OutcomeSurvived, executed: 2) with
+            {
+                Ms = 7,
+            }
+        );
 
         await Assert.That(ledger.Effort(new MutantId(1))).IsEqualTo((12d, 3));
     }
@@ -142,9 +166,18 @@ public sealed class WalkLedgerFacts
     private static MutantPlan LikelyFirst(int mutantId, int[] likely)
     {
         var execution = (MutantExecution.Certified)Certified(mutantId, 0, 1, 2).Execution;
-        return new MutantPlan(new MutantId(mutantId), execution with
-        {
-            Fallback = execution.Fallback with { Likely = MutantScheduler.Trial([.. likely.Select(test => new TestIndex(test))], 1) },
-        });
+        return new MutantPlan(
+            new MutantId(mutantId),
+            execution with
+            {
+                Fallback = execution.Fallback with
+                {
+                    Likely = MutantScheduler.Trial(
+                        [.. likely.Select(test => new TestIndex(test))],
+                        1
+                    ),
+                },
+            }
+        );
     }
 }

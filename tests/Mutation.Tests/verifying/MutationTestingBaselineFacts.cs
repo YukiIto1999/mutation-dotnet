@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using TUnit.Core;
 using TypeModeling.Domain;
 
@@ -37,12 +37,23 @@ public sealed class MutationTestingBaselineFacts
     {
         var pipeline = new FakePipeline("Only");
 
-        var run = await RunAsync(pipeline, withBaseline, new ExecutionSettings(1, false, false, detectionMatrix, mode));
+        var run = await RunAsync(
+            pipeline,
+            withBaseline,
+            new ExecutionSettings(1, false, false, detectionMatrix, mode)
+        );
 
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         await Assert.That(pipeline.Consulted.Count > 0).IsEqualTo(rebuilds);
         await Assert.That(pipeline.Inherited.Count > 0).IsEqualTo(inherits);
-        await Assert.That(pipeline.Inherited.All(query => query.Identity == new ReuseIdentity("closure:Only", "fingerprint:Only", "replay:Only"))).IsTrue();
+        await Assert
+            .That(
+                pipeline.Inherited.All(query =>
+                    query.Identity
+                    == new ReuseIdentity("closure:Only", "fingerprint:Only", "replay:Only")
+                )
+            )
+            .IsTrue();
     }
 
     /// <summary>
@@ -57,15 +68,25 @@ public sealed class MutationTestingBaselineFacts
     [Arguments(VerificationMode.Strict, false, 1)]
     [Arguments(VerificationMode.Review, false, 4)]
     [Arguments(VerificationMode.Review, true, 4)]
-    public async Task The_strict_baseline_runs_in_one_worker_and_review_uses_the_requested_lanes(VerificationMode mode, bool detectionMatrix, int expected)
+    public async Task The_strict_baseline_runs_in_one_worker_and_review_uses_the_requested_lanes(
+        VerificationMode mode,
+        bool detectionMatrix,
+        int expected
+    )
     {
         var pipeline = new FakePipeline("Only");
 
-        var run = await RunAsync(pipeline, withBaseline: false, new ExecutionSettings(4, false, false, detectionMatrix, mode));
+        var run = await RunAsync(
+            pipeline,
+            withBaseline: false,
+            new ExecutionSettings(4, false, false, detectionMatrix, mode)
+        );
 
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         await Assert.That(pipeline.Observations.Single()).IsEqualTo((expected, !detectionMatrix));
-        await Assert.That(pipeline.Launches.Select(launch => launch.Strict).Distinct()).IsEquivalentTo([mode == VerificationMode.Strict]);
+        await Assert
+            .That(pipeline.Launches.Select(launch => launch.Strict).Distinct())
+            .IsEquivalentTo([mode == VerificationMode.Strict]);
     }
 
     /// <summary>変異を一件も生成しなかった対象では、判定に使う観測が無いので基準実行を求めず、対象は完了として残ること</summary>
@@ -84,7 +105,9 @@ public sealed class MutationTestingBaselineFacts
 
         await Assert.That(pipeline.Generated).IsEquivalentTo(["Empty", "Only"]);
         await Assert.That(pipeline.Observed).IsEmpty();
-        await Assert.That(result.Completed.Select(target => target.Name)).IsEquivalentTo(["Empty", "Only"]);
+        await Assert
+            .That(result.Completed.Select(target => target.Name))
+            .IsEquivalentTo(["Empty", "Only"]);
     }
 
     /// <summary>一対象の一回の変異検査</summary>

@@ -20,7 +20,11 @@ public static class PlatformDiscovery
     /// <param name="targetPath">実行する worker が読み込んだ対象 DLL の絶対 path</param>
     /// <param name="arguments">発見にも適用する実行体の引数。結果は走行専用の出力先に置く</param>
     /// <returns>発見したテストの uid と表示名の発見順の列。group の node は含まない</returns>
-    public static IReadOnlyList<DiscoveredTest> List(string testAssembly, string targetPath, params string[] arguments)
+    public static IReadOnlyList<DiscoveredTest> List(
+        string testAssembly,
+        string targetPath,
+        params string[] arguments
+    )
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -78,7 +82,10 @@ public static class PlatformDiscovery
 
     private static ProcessStartInfo Server(string testAssembly, string targetPath, int port)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException("dotnet host の path が分からない"))
+        var start = new ProcessStartInfo(
+            Environment.ProcessPath
+                ?? throw new InvalidOperationException("dotnet host の path が分からない")
+        )
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -112,7 +119,13 @@ public static class PlatformDiscovery
     /// <param name="port">親 worker の接続先</param>
     /// <param name="arguments">テストの実行と同じ出力先と基盤固有の引数</param>
     /// <returns>テスト実行体の終了コード</returns>
-    internal static int Serve(string assemblyPath, string directory, string name, string port, string[] arguments)
+    internal static int Serve(
+        string assemblyPath,
+        string directory,
+        string name,
+        string port,
+        string[] arguments
+    )
     {
         HostEnvironment.Prepare(assemblyPath, directory, name);
         var entry = HostEnvironment.OpenPlatformEntry(assemblyPath);
@@ -126,11 +139,16 @@ public static class PlatformDiscovery
         var testing = channel.Initialize();
         if (!PlatformChannel.IsTrue(testing, "supportsDiscovery"))
         {
-            throw new InvalidOperationException("テスト実行体が server mode でのテストの発見に対応しない");
+            throw new InvalidOperationException(
+                "テスト実行体が server mode でのテストの発見に対応しない"
+            );
         }
 
         var tests = new List<DiscoveredTest>();
-        var id = channel.Request("testing/discoverTests", new JsonObject { ["runId"] = Guid.NewGuid().ToString() });
+        var id = channel.Request(
+            "testing/discoverTests",
+            new JsonObject { ["runId"] = Guid.NewGuid().ToString() }
+        );
         var reply = channel.Await(id, notification => Collect(notification, tests));
         if (reply.Error is { } error)
         {
@@ -151,21 +169,39 @@ public static class PlatformDiscovery
                 continue;
             }
 
-            var uid = node.TryGetProperty("uid", out var uidElement) ? uidElement.GetString() ?? "" : "";
-            var name = node.TryGetProperty("display-name", out var displayName) ? displayName.GetString() ?? "" : "";
-            tests.Add(new DiscoveredTest(uid, name) { Type = TypeOf(node), Method = MethodOf(node), Traits = TraitsOf(node) });
+            var uid = node.TryGetProperty("uid", out var uidElement)
+                ? uidElement.GetString() ?? ""
+                : "";
+            var name = node.TryGetProperty("display-name", out var displayName)
+                ? displayName.GetString() ?? ""
+                : "";
+            tests.Add(
+                new DiscoveredTest(uid, name)
+                {
+                    Type = TypeOf(node),
+                    Method = MethodOf(node),
+                    Traits = TraitsOf(node),
+                }
+            );
         }
     }
 
     /// <summary>node の test class の完全名。実行体が位置を報告しなければ不在</summary>
     private static string? TypeOf(JsonElement node)
     {
-        if (!node.TryGetProperty("location.type", out var type) || type.ValueKind != JsonValueKind.String || type.GetString() is not { Length: > 0 } name)
+        if (
+            !node.TryGetProperty("location.type", out var type)
+            || type.ValueKind != JsonValueKind.String
+            || type.GetString() is not { Length: > 0 } name
+        )
         {
             return null;
         }
 
-        return node.TryGetProperty("location.namespace", out var space) && space.ValueKind == JsonValueKind.String && space.GetString() is { Length: > 0 } prefix
+        return
+            node.TryGetProperty("location.namespace", out var space)
+            && space.ValueKind == JsonValueKind.String
+            && space.GetString() is { Length: > 0 } prefix
             ? $"{prefix}.{name}"
             : name;
     }
@@ -173,22 +209,37 @@ public static class PlatformDiscovery
     /// <summary>node の trait の key と value の組。実行体は `traits` を key 一つの object の配列で報告し、value のない trait の value は空文字列になる</summary>
     private static KeyValuePair<string, string>[] TraitsOf(JsonElement node)
     {
-        if (!node.TryGetProperty("traits", out var traits) || traits.ValueKind != JsonValueKind.Array)
+        if (
+            !node.TryGetProperty("traits", out var traits)
+            || traits.ValueKind != JsonValueKind.Array
+        )
         {
             return [];
         }
 
-        return traits.EnumerateArray()
+        return traits
+            .EnumerateArray()
             .Where(trait => trait.ValueKind == JsonValueKind.Object)
             .SelectMany(trait => trait.EnumerateObject())
-            .Select(pair => KeyValuePair.Create(pair.Name, pair.Value.ValueKind == JsonValueKind.String ? pair.Value.GetString() ?? "" : pair.Value.GetRawText()))
+            .Select(pair =>
+                KeyValuePair.Create(
+                    pair.Name,
+                    pair.Value.ValueKind == JsonValueKind.String
+                        ? pair.Value.GetString() ?? ""
+                        : pair.Value.GetRawText()
+                )
+            )
             .ToArray();
     }
 
     /// <summary>node の test method の名前。引数の型の並びは除く。実行体が位置を報告しなければ不在</summary>
     private static string? MethodOf(JsonElement node)
     {
-        if (!node.TryGetProperty("location.method", out var method) || method.ValueKind != JsonValueKind.String || method.GetString() is not { Length: > 0 } name)
+        if (
+            !node.TryGetProperty("location.method", out var method)
+            || method.ValueKind != JsonValueKind.String
+            || method.GetString() is not { Length: > 0 } name
+        )
         {
             return null;
         }

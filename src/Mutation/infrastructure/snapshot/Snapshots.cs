@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
@@ -10,7 +10,9 @@ public sealed class Snapshots : ISnapshots
     public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
     {
         var document = SnapshotStore.Load(snapshotPath);
-        return SnapshotReconstruction.IsFullMatch(document, identity) ? SnapshotReconstruction.Rebuild(document, targetName) : null;
+        return SnapshotReconstruction.IsFullMatch(document, identity)
+            ? SnapshotReconstruction.Rebuild(document, targetName)
+            : null;
     }
 
     /// <inheritdoc />
@@ -18,8 +20,10 @@ public sealed class Snapshots : ISnapshots
         SnapshotReuse.Inheritable(SnapshotStore.Load(query.SnapshotPath), query);
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants) =>
-        SnapshotReuse.PriorKillers(SnapshotStore.Load(snapshotPath), mutants);
+    public IReadOnlyDictionary<MutantId, string> PriorKillers(
+        string snapshotPath,
+        IReadOnlyList<Mutant> mutants
+    ) => SnapshotReuse.PriorKillers(SnapshotStore.Load(snapshotPath), mutants);
 
     /// <inheritdoc />
     public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SnapshotJournal(checkpoint);

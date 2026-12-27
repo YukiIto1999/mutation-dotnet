@@ -11,7 +11,9 @@ public sealed class WorkspacePathsFacts
     [Test]
     public async Task Links_resolve_to_their_targets_and_cycles_do_not_resolve()
     {
-        var root = WorkspacePaths.Real(Directory.CreateTempSubdirectory("workspace-paths").FullName)!;
+        var root = WorkspacePaths.Real(
+            Directory.CreateTempSubdirectory("workspace-paths").FullName
+        )!;
         try
         {
             Directory.CreateDirectory(Path.Combine(root, "real"));
@@ -20,12 +22,22 @@ public sealed class WorkspacePathsFacts
             File.CreateSymbolicLink(Path.Combine(root, "x"), "y");
             File.CreateSymbolicLink(Path.Combine(root, "y"), "x");
 
-            await Assert.That(WorkspacePaths.Real(Path.Combine(root, "alias", "File.cs"))).IsEqualTo(Path.Combine(root, "real", "File.cs"));
-            await Assert.That(WorkspacePaths.RealPending(Path.Combine(root, "alias", "new"))).IsEqualTo(Path.Combine(root, "real", "new"));
-            await Assert.That(WorkspacePaths.IsPlain(Path.Combine(root, "real", "File.cs"))).IsTrue();
-            await Assert.That(WorkspacePaths.IsPlain(Path.Combine(root, "alias", "File.cs"))).IsFalse();
+            await Assert
+                .That(WorkspacePaths.Real(Path.Combine(root, "alias", "File.cs")))
+                .IsEqualTo(Path.Combine(root, "real", "File.cs"));
+            await Assert
+                .That(WorkspacePaths.RealPending(Path.Combine(root, "alias", "new")))
+                .IsEqualTo(Path.Combine(root, "real", "new"));
+            await Assert
+                .That(WorkspacePaths.IsPlain(Path.Combine(root, "real", "File.cs")))
+                .IsTrue();
+            await Assert
+                .That(WorkspacePaths.IsPlain(Path.Combine(root, "alias", "File.cs")))
+                .IsFalse();
             await Assert.That(WorkspacePaths.Real(Path.Combine(root, "x"))).IsNull();
-            await Assert.That(WorkspacePaths.Real(Path.Combine(root, "real", "Missing.cs"))).IsNull();
+            await Assert
+                .That(WorkspacePaths.Real(Path.Combine(root, "real", "Missing.cs")))
+                .IsNull();
         }
         finally
         {
@@ -42,7 +54,9 @@ public sealed class WorkspacePathsFacts
         var root = Path.GetPathRoot(directory)!;
 
         await Assert.That(WorkspacePaths.Trimmed(root)).IsEqualTo(root);
-        await Assert.That(WorkspacePaths.Trimmed(directory)).IsEqualTo(directory.TrimEnd(Path.DirectorySeparatorChar));
+        await Assert
+            .That(WorkspacePaths.Trimmed(directory))
+            .IsEqualTo(directory.TrimEnd(Path.DirectorySeparatorChar));
         await Assert.That(WorkspacePaths.Contains(root, directory)).IsTrue();
     }
 
@@ -53,18 +67,30 @@ public sealed class WorkspacePathsFacts
     [Test]
     [Arguments("a", "")]
     [Arguments("b", "a/Directory.Build.props, b/global.json")]
-    public async Task Differing_ancestor_build_inputs_are_listed(string scratchParent, string differing)
+    public async Task Differing_ancestor_build_inputs_are_listed(
+        string scratchParent,
+        string differing
+    )
     {
         var root = Directory.CreateTempSubdirectory("workspace-ancestors").FullName;
         try
         {
             Directory.CreateDirectory(Path.Combine(root, "a", "root"));
             Directory.CreateDirectory(Path.Combine(root, "b"));
-            await File.WriteAllTextAsync(Path.Combine(root, "Directory.Packages.props"), "<Project />");
-            await File.WriteAllTextAsync(Path.Combine(root, "a", "Directory.Build.props"), "<Project />");
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "Directory.Packages.props"),
+                "<Project />"
+            );
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "a", "Directory.Build.props"),
+                "<Project />"
+            );
             await File.WriteAllTextAsync(Path.Combine(root, "b", "global.json"), "{}");
 
-            var mismatch = WorkspacePaths.AncestorInputMismatch([Path.Combine(root, "a", "root")], Path.Combine(root, scratchParent, "scratch"));
+            var mismatch = WorkspacePaths.AncestorInputMismatch(
+                [Path.Combine(root, "a", "root")],
+                Path.Combine(root, scratchParent, "scratch")
+            );
 
             if (differing.Length == 0)
             {
@@ -73,7 +99,14 @@ public sealed class WorkspacePathsFacts
             else
             {
                 await Assert.That(mismatch!.Stage).IsEqualTo("roots");
-                await Assert.That(mismatch.Detail).EndsWith(string.Join(", ", differing.Split(", ").Select(file => Path.Combine(root, file))));
+                await Assert
+                    .That(mismatch.Detail)
+                    .EndsWith(
+                        string.Join(
+                            ", ",
+                            differing.Split(", ").Select(file => Path.Combine(root, file))
+                        )
+                    );
             }
         }
         finally

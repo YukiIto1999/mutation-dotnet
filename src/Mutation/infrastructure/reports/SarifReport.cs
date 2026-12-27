@@ -31,8 +31,10 @@ public static class SarifReport
     /// <param name="outputPath">書き出す file の path</param>
     public static void Write(MutationRunResult result, string projectRoot, string outputPath)
     {
-        var findings = result.Completed
-            .SelectMany(target => target.Mutants.Select(mutant => Finding(target, mutant, projectRoot)))
+        var findings = result
+            .Completed.SelectMany(target =>
+                target.Mutants.Select(mutant => Finding(target, mutant, projectRoot))
+            )
             .OfType<object>()
             .ToArray();
         var report = new Dictionary<string, object>
@@ -48,7 +50,9 @@ public static class SarifReport
                         driver = new
                         {
                             name = "mutation-dotnet",
-                            semanticVersion = typeof(SarifReport).Assembly.GetName().Version?.ToString(3),
+                            semanticVersion = typeof(SarifReport)
+                                .Assembly.GetName()
+                                .Version?.ToString(3),
                             rules = Rules.Select(rule => new
                             {
                                 id = rule.Id,
@@ -59,7 +63,13 @@ public static class SarifReport
                     },
                     originalUriBaseIds = new Dictionary<string, object>
                     {
-                        ["PROJECTROOT"] = new { uri = new Uri(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot)) + Path.DirectorySeparatorChar).AbsoluteUri },
+                        ["PROJECTROOT"] = new
+                        {
+                            uri = new Uri(
+                                Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot))
+                                    + Path.DirectorySeparatorChar
+                            ).AbsoluteUri,
+                        },
                     },
                     results = findings,
                 },
@@ -73,9 +83,18 @@ public static class SarifReport
     {
         var (rule, message) = target.Verdicts[mutant.Id] switch
         {
-            MutantVerdict.Survived => (Rules[0], $"Survived: `{mutant.Original}` → `{mutant.Replacement}` ({mutant.OperatorName}) passed every test that reached it."),
-            MutantVerdict.NoCoverage => (Rules[1], $"NoCoverage: no test reached `{mutant.Original}` → `{mutant.Replacement}` ({mutant.OperatorName})."),
-            MutantVerdict.Unjudged unjudged => (Rules[2], $"Pending: `{mutant.Original}` → `{mutant.Replacement}` ({mutant.OperatorName}). {RunStateReport.Reason(unjudged.Cause)}"),
+            MutantVerdict.Survived => (
+                Rules[0],
+                $"Survived: `{mutant.Original}` → `{mutant.Replacement}` ({mutant.OperatorName}) passed every test that reached it."
+            ),
+            MutantVerdict.NoCoverage => (
+                Rules[1],
+                $"NoCoverage: no test reached `{mutant.Original}` → `{mutant.Replacement}` ({mutant.OperatorName})."
+            ),
+            MutantVerdict.Unjudged unjudged => (
+                Rules[2],
+                $"Pending: `{mutant.Original}` → `{mutant.Replacement}` ({mutant.OperatorName}). {RunStateReport.Reason(unjudged.Cause)}"
+            ),
             _ => default,
         };
         if (rule.Id is null)
@@ -94,7 +113,11 @@ public static class SarifReport
                 {
                     physicalLocation = new
                     {
-                        artifactLocation = new { uri = RelativeUri(projectRoot, mutant.FilePath), uriBaseId = "PROJECTROOT" },
+                        artifactLocation = new
+                        {
+                            uri = RelativeUri(projectRoot, mutant.FilePath),
+                            uriBaseId = "PROJECTROOT",
+                        },
                         region = new
                         {
                             startLine = mutant.Span.Line,
@@ -117,5 +140,11 @@ public static class SarifReport
 
     /// <summary>project root からの、区切りを `/` にして各部分を URI の規則で符号化した相対 path</summary>
     private static string RelativeUri(string projectRoot, string path) =>
-        string.Join('/', Path.GetRelativePath(projectRoot, path).Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
+        string.Join(
+            '/',
+            Path.GetRelativePath(projectRoot, path)
+                .Replace('\\', '/')
+                .Split('/')
+                .Select(Uri.EscapeDataString)
+        );
 }

@@ -17,7 +17,10 @@ public sealed class MatrixReceiptGapFacts
         var receipts = new MatrixReceipts(id, ["one", "two", "three"]);
         receipts.Receive(new WorkerResponse.MatrixBatch(id, ["one"], ["three"], true));
 
-        var row = receipts.Row([new(0), new(1), new(2)], new TestRoster(["one", "two", "three"], [0, 0, 0]));
+        var row = receipts.Row(
+            [new(0), new(1), new(2)],
+            new TestRoster(["one", "two", "three"], [0, 0, 0])
+        );
 
         await Assert.That(row.NotRun).IsEquivalentTo([new TestIndex(1)]);
         await Assert.That(row.Failed).IsEquivalentTo([new TestIndex(2)]);

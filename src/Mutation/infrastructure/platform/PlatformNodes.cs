@@ -19,7 +19,8 @@ public sealed record PlatformEvent(string Uid, string DisplayName, string State,
     internal string? ErrorStackTrace { get; init; }
 
     /// <summary>失敗の種別と message と stack trace の先頭の記述。失敗でなければ不在</summary>
-    public string? Failure => IsFailure ? TestFailureText.Of(State, null, ErrorMessage, ErrorStackTrace) : null;
+    public string? Failure =>
+        IsFailure ? TestFailureText.Of(State, null, ErrorMessage, ErrorStackTrace) : null;
 
     /// <summary>テストの失敗を表す状態か。error はテスト内の例外、timed-out はテスト単位の時間切れ</summary>
     public bool IsFailure => State is "failed" or "error" or "timed-out";
@@ -34,21 +35,25 @@ public static class PlatformNodes
     /// <returns>テスト通知でない場合または同一要求のテスト通知である場合に真</returns>
     internal static bool MatchesRequest(JsonElement notification, string runId) =>
         Text(notification, "method") != "testing/testUpdates/tests"
-        || (notification.TryGetProperty("params", out var parameters)
+        || (
+            notification.TryGetProperty("params", out var parameters)
             && Text(parameters, "runId") == runId
             && parameters.TryGetProperty("changes", out var changes)
-            && changes.ValueKind is JsonValueKind.Array or JsonValueKind.Null);
+            && changes.ValueKind is JsonValueKind.Array or JsonValueKind.Null
+        );
 
     /// <summary>testUpdates 通知一件の node の列。他の通知なら空</summary>
     /// <param name="notification">通知の message 全体</param>
     /// <returns>変化を伝えた node</returns>
     public static IEnumerable<JsonElement> Of(JsonElement notification)
     {
-        if (!notification.TryGetProperty("method", out var method)
+        if (
+            !notification.TryGetProperty("method", out var method)
             || method.GetString() != "testing/testUpdates/tests"
             || !notification.TryGetProperty("params", out var parameters)
             || !parameters.TryGetProperty("changes", out var changes)
-            || changes.ValueKind != JsonValueKind.Array)
+            || changes.ValueKind != JsonValueKind.Array
+        )
         {
             yield break;
         }
@@ -66,20 +71,26 @@ public static class PlatformNodes
     /// <remarks>group の node、発見だけの状態、後の再試行に置き換えられた結果は除く</remarks>
     /// <param name="notification">通知の message 全体</param>
     /// <returns>テストの実行状態の観測順の列</returns>
-    public static IReadOnlyList<PlatformEvent> Events(JsonElement notification) => ReadEvents(notification, false).ToArray();
+    public static IReadOnlyList<PlatformEvent> Events(JsonElement notification) =>
+        ReadEvents(notification, false).ToArray();
 
     /// <summary>受信フレームの寿命内で読むテストの状態通知</summary>
     /// <param name="notification">現在の通知</param>
     /// <param name="includeRoster">結果に至らない追加テストの識別も必要な全件走査の指定</param>
     /// <returns>再試行で取り消されていないテストの状態</returns>
-    internal static IEnumerable<PlatformEvent> ReadEvents(JsonElement notification, bool includeRoster)
+    internal static IEnumerable<PlatformEvent> ReadEvents(
+        JsonElement notification,
+        bool includeRoster
+    )
     {
         foreach (var node in Of(notification))
         {
             var state = Text(node, "execution-state");
-            if (Text(node, "node-type") == "group"
+            if (
+                Text(node, "node-type") == "group"
                 || (!includeRoster && state is null or "discovered")
-                || PlatformChannel.IsTrue(node, "retry.is-superseded"))
+                || PlatformChannel.IsTrue(node, "retry.is-superseded")
+            )
             {
                 continue;
             }
@@ -94,17 +105,29 @@ public static class PlatformNodes
         var failed = state is "failed" or "error" or "timed-out";
         var message = failed ? Text(node, "error.message") : null;
         var stackTrace = failed ? Text(node, "error.stacktrace") : null;
-        return new PlatformEvent(Text(node, "uid") ?? "", Text(node, "display-name") ?? "", state,
-            failed ? string.Concat(message, "\n", stackTrace) : "")
+        return new PlatformEvent(
+            Text(node, "uid") ?? "",
+            Text(node, "display-name") ?? "",
+            state,
+            failed ? string.Concat(message, "\n", stackTrace) : ""
+        )
         {
             ErrorMessage = message,
             ErrorStackTrace = stackTrace,
-            DurationMs = node.TryGetProperty("time.duration-ms", out var value) && value.ValueKind == JsonValueKind.Number
-                && value.TryGetDouble(out var ms) && double.IsFinite(ms) && ms >= 0 ? ms : null,
+            DurationMs =
+                node.TryGetProperty("time.duration-ms", out var value)
+                && value.ValueKind == JsonValueKind.Number
+                && value.TryGetDouble(out var ms)
+                && double.IsFinite(ms)
+                && ms >= 0
+                    ? ms
+                    : null,
         };
     }
 
     /// <summary>node の文字列 property。なければ不在</summary>
     private static string? Text(JsonElement node, string name) =>
-        node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }

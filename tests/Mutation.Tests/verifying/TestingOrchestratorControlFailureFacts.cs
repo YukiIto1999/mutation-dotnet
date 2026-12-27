@@ -1,6 +1,6 @@
-using Mutation.Protocol;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -31,15 +31,30 @@ public sealed class TestingOrchestratorControlFailureFacts
     public async Task A_timeout_while_the_control_run_answers_a_failure_is_a_runner_failure_not_contention()
     {
         using var run = Scripted(
-            new Dictionary<string, int> { [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+            },
             BudgetOnly,
-            ScriptedWorkerRun.IsolatedAnswer(ControlId, new WorkerResponse.Failed("the control host broke")),
+            ScriptedWorkerRun.IsolatedAnswer(
+                ControlId,
+                new WorkerResponse.Failed("the control host broke")
+            ),
             ScriptedWorkerRun.IsolatedAnswer(1, Killed())
         );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
 
-        await Assert.That(execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure { Detail: var detail } } && detail.Contains("the control host broke", StringComparison.Ordinal)).IsTrue();
+        await Assert
+            .That(
+                execution.Verdict(1)
+                    is MutantVerdict.Unjudged
+                    {
+                        Cause: UnjudgedCause.RunnerFailure { Detail: var detail }
+                    }
+                    && detail.Contains("the control host broke", StringComparison.Ordinal)
+            )
+            .IsTrue();
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1");
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -50,14 +65,25 @@ public sealed class TestingOrchestratorControlFailureFacts
     public async Task A_timeout_while_the_control_host_cannot_open_is_a_runner_failure_not_contention()
     {
         using var run = Scripted(
-            new Dictionary<string, int> { [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+            },
             BudgetOnly,
-            ScriptedWorkerRun.InitAnswer(ScriptedWorkerRun.IsolatedInitKey, new WorkerResponse.Failed("no host"))
+            ScriptedWorkerRun.InitAnswer(
+                ScriptedWorkerRun.IsolatedInitKey,
+                new WorkerResponse.Failed("no host")
+            )
         );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
 
-        await Assert.That(execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
+        await Assert
+            .That(
+                execution.Verdict(1)
+                    is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }
+            )
+            .IsTrue();
         await Assert.That(execution.IsolatedMutants()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -71,8 +97,15 @@ public sealed class TestingOrchestratorControlFailureFacts
 
     /// <summary>共有 worker で実行する計画の組み立て</summary>
     private static MutantPlan Resident(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.Resident(tests.Select(test => new TestIndex(test)).ToArray(), BudgetMs));
+        new(
+            new MutantId(mutantId),
+            new MutantExecution.Resident(
+                tests.Select(test => new TestIndex(test)).ToArray(),
+                BudgetMs
+            )
+        );
 
     /// <summary>先頭のテストが失敗した到達済みの応答</summary>
-    private static WorkerResponse.RunCompleted Killed() => new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
+    private static WorkerResponse.RunCompleted Killed() =>
+        new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
 }

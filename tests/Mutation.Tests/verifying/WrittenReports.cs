@@ -21,7 +21,12 @@ internal static class WrittenReports
                 ReportBundle.Write(result, "/repo", reports);
             }
 
-            return Directory.EnumerateFiles(reports).ToDictionary(file => Path.GetFileName(file), file => JsonElement.Parse(File.ReadAllText(file)));
+            return Directory
+                .EnumerateFiles(reports)
+                .ToDictionary(
+                    file => Path.GetFileName(file),
+                    file => JsonElement.Parse(File.ReadAllText(file))
+                );
         }
         finally
         {
@@ -34,13 +39,22 @@ internal static class WrittenReports
     /// <param name="policy">走行の判定方針</param>
     /// <returns>報告に書かれた順の変異</returns>
     public static JsonElement[] Mutants(TargetResult target, string? policy = null) =>
-        [.. Of(Run(target) with { ExecutionPolicy = policy })["mutation-report.json"].GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants").EnumerateArray()];
+        [
+            .. Of(Run(target) with { ExecutionPolicy = policy })["mutation-report.json"]
+                .GetProperty("files")
+                .GetProperty("src/A.cs")
+                .GetProperty("mutants")
+                .EnumerateArray(),
+        ];
 
     /// <summary>判定まで到達した対象だけの走行の結果</summary>
     /// <param name="targets">対象の確定結果</param>
     /// <returns>実測が零の走行の結果</returns>
     public static MutationRunResult Run(params TargetResult[] targets) =>
-        new([.. targets.Select(target => new TargetOutcome.Completed(target))], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        new(
+            [.. targets.Select(target => new TargetOutcome.Completed(target))],
+            new PhaseTimings(0, 0, 0, 0, 0, 0)
+        );
 
     /// <summary>`/repo/src/A.cs` の変異が、連番順に指定の判定を持つ対象の確定結果</summary>
     /// <param name="name">対象の名前</param>
@@ -49,13 +63,27 @@ internal static class WrittenReports
     public static TargetResult Target(string name, params MutantVerdict[] verdicts)
     {
         var mutants = verdicts
-            .Select((_, index) => new Mutant(new MutantId(index), "BinaryOperatorMutator", "/repo/src/A.cs", new SourceSpan(1, 1, 1, 5), "a + b", "a - b", false))
+            .Select(
+                (_, index) =>
+                    new Mutant(
+                        new MutantId(index),
+                        "BinaryOperatorMutator",
+                        "/repo/src/A.cs",
+                        new SourceSpan(1, 1, 1, 5),
+                        "a + b",
+                        "a - b",
+                        false
+                    )
+            )
             .ToArray();
         return new TargetResult(
             name,
             mutants,
             mutants.ToDictionary(mutant => mutant.Id, mutant => verdicts[mutant.Id.Value]),
-            [new(new TestIndex(0), "Calc.Add", 1, "add-uid"), new(new TestIndex(1), "Calc.Sub", 1, "sub-uid")],
+            [
+                new(new TestIndex(0), "Calc.Add", 1, "add-uid"),
+                new(new TestIndex(1), "Calc.Sub", 1, "sub-uid"),
+            ],
             TargetTimings.None,
             [],
             0,

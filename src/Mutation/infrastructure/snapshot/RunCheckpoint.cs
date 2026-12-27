@@ -1,7 +1,7 @@
-using Mutation.Application;
-using Mutation.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Mutation.Application;
+using Mutation.Domain;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
@@ -33,7 +33,9 @@ internal sealed class RunCheckpoint(
     };
 
     /// <summary>未知の識別子と壊れた記録に対する共通の失敗</summary>
-    private static readonly PipelineFailure.ContinuationUnavailable NoCheckpoint = new("対応する再開記録がないか、記録が壊れています");
+    private static readonly PipelineFailure.ContinuationUnavailable NoCheckpoint = new(
+        "対応する再開記録がないか、記録が壊れています"
+    );
 
     /// <summary>入力を確認した走行の状態。入力を確認するまでは完了の確定に使用不可</summary>
     private RunCheckpointRecord? state = previous;
@@ -48,14 +50,19 @@ internal sealed class RunCheckpoint(
     public string WorkDirectory => directory;
 
     /// <inheritdoc />
-    public string AttemptDirectory { get; } = Path.Combine(directory, $"attempt-{Guid.NewGuid():N}");
+    public string AttemptDirectory { get; } =
+        Path.Combine(directory, $"attempt-{Guid.NewGuid():N}");
 
     /// <summary>走行を占有して再開元の識別子と引数を検証する入口</summary>
     /// <param name="request">対象順を含む実効引数。再開記録自体は照合から除外</param>
     /// <param name="scoreThresholdBits">報告の終了判定に使う閾値のビット列</param>
     /// <param name="resume">再開元の識別子。不在なら新しい走行</param>
     /// <returns>占有した再開記録または開けなかった理由</returns>
-    public static Result<IRunCheckpoint, PipelineFailure> Open(RunRequest request, long scoreThresholdBits, string? resume)
+    public static Result<IRunCheckpoint, PipelineFailure> Open(
+        RunRequest request,
+        long scoreThresholdBits,
+        string? resume
+    )
     {
         if (resume is not null && !Guid.TryParseExact(resume, "N", out _))
         {
@@ -78,7 +85,12 @@ internal sealed class RunCheckpoint(
                 return Result.Failed<PipelineFailure>(NoCheckpoint);
             }
 
-            gate = new FileStream(Path.Combine(directory, "run.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            gate = new FileStream(
+                Path.Combine(directory, "run.lock"),
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None
+            );
             RunCheckpointRecord? previous = null;
             if (resume is not null)
             {
@@ -100,7 +112,11 @@ internal sealed class RunCheckpoint(
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.ContinuationUnavailable($"再開記録を占有できません: {error.Message}"));
+            return Result.Failed<PipelineFailure>(
+                new PipelineFailure.ContinuationUnavailable(
+                    $"再開記録を占有できません: {error.Message}"
+                )
+            );
         }
         finally
         {
@@ -113,16 +129,21 @@ internal sealed class RunCheckpoint(
     {
         if (state is null)
         {
-            return Save(new RunCheckpointRecord(Version, token, invocation, inputs, Finished: false));
+            return Save(
+                new RunCheckpointRecord(Version, token, invocation, inputs, Finished: false)
+            );
         }
 
         return state.Inputs.SequenceEqual(inputs, StringComparer.Ordinal)
             ? null
-            : new PipelineFailure.ContinuationUnavailable("検証可能な入力の指紋が前の試行と一致しません");
+            : new PipelineFailure.ContinuationUnavailable(
+                "検証可能な入力の指紋が前の試行と一致しません"
+            );
     }
 
     /// <inheritdoc />
-    public PipelineFailure? Finish() => state is { } record ? Save(record with { Finished = true }) : null;
+    public PipelineFailure? Finish() =>
+        state is { } record ? Save(record with { Finished = true }) : null;
 
     /// <inheritdoc />
     public void Dispose() => gate.Dispose();
@@ -148,7 +169,9 @@ internal sealed class RunCheckpoint(
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return new PipelineFailure.ContinuationUnavailable($"再開記録を確定できません: {error.Message}");
+            return new PipelineFailure.ContinuationUnavailable(
+                $"再開記録を確定できません: {error.Message}"
+            );
         }
     }
 
@@ -157,7 +180,11 @@ internal sealed class RunCheckpoint(
     /// <param name="token">今回の呼び出しが指定した識別子</param>
     /// <param name="invocation">今回の実効引数の指紋</param>
     /// <returns>記録の拒否理由。入力の照合へ進めるなら不在</returns>
-    private static PipelineFailure.ContinuationUnavailable? Reject(RunCheckpointRecord? record, string token, string invocation)
+    private static PipelineFailure.ContinuationUnavailable? Reject(
+        RunCheckpointRecord? record,
+        string token,
+        string invocation
+    )
     {
         if (record is not { Version: Version, Inputs.Count: > 0 } || record.Token != token)
         {
@@ -171,7 +198,9 @@ internal sealed class RunCheckpoint(
 
         return record.Invocation == invocation
             ? null
-            : new PipelineFailure.ContinuationUnavailable("実行の指定が前の試行と一致しません。同じ引数を指定してください");
+            : new PipelineFailure.ContinuationUnavailable(
+                "実行の指定が前の試行と一致しません。同じ引数を指定してください"
+            );
     }
 
     /// <summary>実効引数の内容を平文で残さない走行の識別</summary>
@@ -179,16 +208,22 @@ internal sealed class RunCheckpoint(
     /// <param name="scoreThresholdBits">報告の終了判定に使う閾値のビット列</param>
     /// <returns>再開の指定を除いた実効引数の SHA-256</returns>
     private static string InvocationOf(RunRequest request, long scoreThresholdBits) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            request.Targets,
-            request.Selection,
-            request.Execution,
-            request.OutputDirectory,
-            request.WithBaseline,
-            request.RecordEvidence,
-            ScoreThresholdBits = scoreThresholdBits,
-        })));
+        Convert.ToHexString(
+            SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(
+                    new
+                    {
+                        request.Targets,
+                        request.Selection,
+                        request.Execution,
+                        request.OutputDirectory,
+                        request.WithBaseline,
+                        request.RecordEvidence,
+                        ScoreThresholdBits = scoreThresholdBits,
+                    }
+                )
+            )
+        );
 }
 
 /// <summary>同じ走行の再開を許す条件の永続記録</summary>
@@ -197,4 +232,10 @@ internal sealed class RunCheckpoint(
 /// <param name="Invocation">再開の指定を除いた実効引数の指紋</param>
 /// <param name="Inputs">対象の指定の順に並ぶ検証可能な入力指紋</param>
 /// <param name="Finished">中断せず終わり再開を受け付けないか</param>
-internal sealed record RunCheckpointRecord(int Version, string Token, string Invocation, IReadOnlyList<string> Inputs, bool Finished);
+internal sealed record RunCheckpointRecord(
+    int Version,
+    string Token,
+    string Invocation,
+    IReadOnlyList<string> Inputs,
+    bool Finished
+);

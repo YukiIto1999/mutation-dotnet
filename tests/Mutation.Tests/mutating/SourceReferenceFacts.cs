@@ -19,16 +19,29 @@ public sealed class SourceReferenceFacts
         var (tree, model) = Snippet.Parse(source);
         var root = await tree.GetRootAsync();
         var candidate = root.DescendantNodes()
-            .SelectMany(node => CandidateCollector.DefaultOperators.SelectMany(op => op.Candidates(node, model)))
-            .Single(c => c is MutationCandidate.ExpressionSwap swap && swap.ReplacementText == "9 - 1");
+            .SelectMany(node =>
+                CandidateCollector.DefaultOperators.SelectMany(op => op.Candidates(node, model))
+            )
+            .Single(c =>
+                c is MutationCandidate.ExpressionSwap swap && swap.ReplacementText == "9 - 1"
+            );
         var rendering = (SourceRendering.Rendered)SourceEdits.Render(candidate);
         var patch = rendering.Patch;
         var replaced = source[..patch.Start] + patch.Text + source[patch.End..];
-        var compiled = model.Compilation.ReplaceSyntaxTree(tree, CSharpSyntaxTree.ParseText(replaced));
-        var field = compiled.GetTypeByMetadataName("C")!.GetMembers("Limit").Single() as Microsoft.CodeAnalysis.IFieldSymbol;
+        var compiled = model.Compilation.ReplaceSyntaxTree(
+            tree,
+            CSharpSyntaxTree.ParseText(replaced)
+        );
+        var field =
+            compiled.GetTypeByMetadataName("C")!.GetMembers("Limit").Single()
+            as Microsoft.CodeAnalysis.IFieldSymbol;
 
-        await Assert.That(CandidateCollector.SchemataExclusion(candidate, model)).IsEqualTo("forbidden-context");
-        await Assert.That(replaced).IsEqualTo("public static class C { public const int Limit = 9 - 1; }");
+        await Assert
+            .That(CandidateCollector.SchemataExclusion(candidate, model))
+            .IsEqualTo("forbidden-context");
+        await Assert
+            .That(replaced)
+            .IsEqualTo("public static class C { public const int Limit = 9 - 1; }");
         await Assert.That((int)field!.ConstantValue!).IsEqualTo(8);
     }
 
@@ -36,7 +49,8 @@ public sealed class SourceReferenceFacts
     [Test]
     public async Task Negated_lookup_keeps_the_lock_and_out_variable()
     {
-        const string source = "class C { bool F(out int n) { n = 1; return true; } int G() { lock(this) { if (!F(out var n)) { n = 0; } return n; } } }";
+        const string source =
+            "class C { bool F(out int n) { n = 1; return true; } int G() { lock(this) { if (!F(out var n)) { n = 0; } return n; } } }";
         var (tree, model) = Snippet.Parse(source);
         var root = await tree.GetRootAsync();
         var unary = new Mutation.Infrastructure.Roslyn.Operators.UnaryMutator();
@@ -45,21 +59,28 @@ public sealed class SourceReferenceFacts
             .Single();
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
-        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("!F", "F", StringComparison.Ordinal));
+        await Assert
+            .That(source[..patch.Start] + patch.Text + source[patch.End..])
+            .IsEqualTo(source.Replace("!F", "F", StringComparison.Ordinal));
     }
 
     /// <summary>条件付きコンパイルの内側にとどまる呼び出し文の除去</summary>
     [Test]
     public async Task Removing_a_conditional_call_preserves_both_directives()
     {
-        const string source = "#define FEATURE\nclass C { void M() {\n#if FEATURE\nM();\n#endif\n} }";
+        const string source =
+            "#define FEATURE\nclass C { void M() {\n#if FEATURE\nM();\n#endif\n} }";
         var (tree, model) = Snippet.Parse(source);
         var root = await tree.GetRootAsync();
         var remover = new Mutation.Infrastructure.Roslyn.Operators.StatementRemover();
-        var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model)).Single();
+        var candidate = root.DescendantNodes()
+            .SelectMany(node => remover.Candidates(node, model))
+            .Single();
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
-        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("M();\n", "", StringComparison.Ordinal));
+        await Assert
+            .That(source[..patch.Start] + patch.Text + source[patch.End..])
+            .IsEqualTo(source.Replace("M();\n", "", StringComparison.Ordinal));
     }
 
     /// <summary>if の一文だけを取り除いても else の呼び出しは残ること</summary>
@@ -70,11 +91,13 @@ public sealed class SourceReferenceFacts
         var (tree, model) = Snippet.Parse(source);
         var root = await tree.GetRootAsync();
         var remover = new Mutation.Infrastructure.Roslyn.Operators.StatementRemover();
-        var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model))
+        var candidate = root.DescendantNodes()
+            .SelectMany(node => remover.Candidates(node, model))
             .Single(c => c.Target.ToString() == "G(false);");
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
-        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..])
+        await Assert
+            .That(source[..patch.Start] + patch.Text + source[patch.End..])
             .IsEqualTo(source.Replace("G(false);", "{}", StringComparison.Ordinal));
     }
 
@@ -85,19 +108,45 @@ public sealed class SourceReferenceFacts
         const string source = "class C { int G(int a,int b,int c) => a * c; }";
         var (tree, _) = Snippet.Parse(source);
         var root = await tree.GetRootAsync();
-        var operand = root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BinaryExpressionSyntax>().Single().Left;
-        var candidate = new MutationCandidate.ExpressionSwap(operand, _ => SyntaxFactory.ParseExpression("a + b"), "Sum", "a + b", false);
+        var operand = root.DescendantNodes()
+            .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BinaryExpressionSyntax>()
+            .Single()
+            .Left;
+        var candidate = new MutationCandidate.ExpressionSwap(
+            operand,
+            _ => SyntaxFactory.ParseExpression("a + b"),
+            "Sum",
+            "a + b",
+            false
+        );
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
-        await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("a * c", "(a + b) * c", StringComparison.Ordinal));
+        await Assert
+            .That(source[..patch.Start] + patch.Text + source[patch.End..])
+            .IsEqualTo(source.Replace("a * c", "(a + b) * c", StringComparison.Ordinal));
     }
 
     /// <summary>報告の同じ表示断片でも source patch が違えば同じ変異にならないこと</summary>
     [Test]
     public async Task Stable_identity_includes_the_exact_patch_bytes_and_document_hash()
     {
-        var first = ReferenceKeys.Of("A.cs", "document-hash", "Operator", new SourcePatch(10, 2, "p q"));
-        var otherPatch = ReferenceKeys.Of("A.cs", "document-hash", "Operator", new SourcePatch(10, 2, "pq"));
-        var otherDocument = ReferenceKeys.Of("A.cs", "other-hash", "Operator", new SourcePatch(10, 2, "p q"));
+        var first = ReferenceKeys.Of(
+            "A.cs",
+            "document-hash",
+            "Operator",
+            new SourcePatch(10, 2, "p q")
+        );
+        var otherPatch = ReferenceKeys.Of(
+            "A.cs",
+            "document-hash",
+            "Operator",
+            new SourcePatch(10, 2, "pq")
+        );
+        var otherDocument = ReferenceKeys.Of(
+            "A.cs",
+            "other-hash",
+            "Operator",
+            new SourcePatch(10, 2, "p q")
+        );
         await Assert.That(first != otherPatch && first != otherDocument).IsTrue();
     }
 
@@ -114,7 +163,11 @@ public sealed class SourceReferenceFacts
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var applied = SourcePatches.Apply(bytes, hash, patch);
         var changed = SourcePatches.Apply(bytes, "wrong hash", patch);
-        byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(before.Replace('+', '-'))];
+        byte[] expected =
+        [
+            .. encoding.GetPreamble(),
+            .. encoding.GetBytes(before.Replace('+', '-')),
+        ];
         await Assert.That(applied.IsFailed(out _, out var mutated)).IsFalse();
         await Assert.That(mutated.AsSpan().SequenceEqual(expected)).IsTrue();
         await Assert.That(changed.IsFailed(out _, out _)).IsTrue();

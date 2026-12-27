@@ -75,10 +75,15 @@ internal sealed class CertifiedWalk(
     private async Task<string?> FollowAsync(CancellationToken cancellation)
     {
         var position = 0;
-        while (position < basis.Units.Count && !ledger.Finished && !cancellation.IsCancellationRequested)
+        while (
+            position < basis.Units.Count
+            && !ledger.Finished
+            && !cancellation.IsCancellationRequested
+        )
         {
             advanced(position, 0);
-            var obstacle = await ReadyAsync(position, cancellation).ConfigureAwait(false)
+            var obstacle =
+                await ReadyAsync(position, cancellation).ConfigureAwait(false)
                 ?? await AdvanceAsync(position, cancellation).ConfigureAwait(false);
             if (obstacle is not null)
             {
@@ -91,7 +96,10 @@ internal sealed class CertifiedWalk(
                 continue;
             }
 
-            if (await MutantsAsync(position, cancellation).ConfigureAwait(false) && !cancellation.IsCancellationRequested)
+            if (
+                await MutantsAsync(position, cancellation).ConfigureAwait(false)
+                && !cancellation.IsCancellationRequested
+            )
             {
                 await ConfirmAsync(position, cancellation).ConfigureAwait(false);
                 position++;
@@ -121,7 +129,9 @@ internal sealed class CertifiedWalk(
             return null;
         }
 
-        worker = await WalkWorker.OpenAsync(launch, basis, deadlines, cancellation).ConfigureAwait(false);
+        worker = await WalkWorker
+            .OpenAsync(launch, basis, deadlines, cancellation)
+            .ConfigureAwait(false);
         if (worker is null)
         {
             return "the walk could not open a worker";
@@ -130,7 +140,9 @@ internal sealed class CertifiedWalk(
         opened++;
         foreach (var i in replay.Before(position))
         {
-            var replayed = await worker.InertAsync(i, observe: replay.Abridges, cancellation).ConfigureAwait(false);
+            var replayed = await worker
+                .InertAsync(i, observe: replay.Abridges, cancellation)
+                .ConfigureAwait(false);
             if (replayed.IsFailed(out var obstacle, out var stepped))
             {
                 return obstacle.Failure;
@@ -149,7 +161,9 @@ internal sealed class CertifiedWalk(
     private async Task<string?> AdvanceAsync(int position, CancellationToken cancellation)
     {
         var pending = ledger.Pending(position);
-        var inert = await Active.InertAsync(position, observe: pending.Count > 0, cancellation).ConfigureAwait(false);
+        var inert = await Active
+            .InertAsync(position, observe: pending.Count > 0, cancellation)
+            .ConfigureAwait(false);
         if (inert.IsFailed(out var obstacle, out var stepped))
         {
             return obstacle.Failure;
@@ -167,12 +181,16 @@ internal sealed class CertifiedWalk(
 
         if (stepped.Changes.Count > 0)
         {
-            var reason = $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}";
+            var reason =
+                $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}";
             Isolate(ledger.Bar(pending, position, reason), reason);
         }
         else if (stepped.LibraryChanges.Count > 0)
         {
-            ledger.Doubt(pending, $"the covering test changed the state of a third-party library reached from {string.Join(", ", stepped.LibraryChanges.Take(3))}");
+            ledger.Doubt(
+                pending,
+                $"the covering test changed the state of a third-party library reached from {string.Join(", ", stepped.LibraryChanges.Take(3))}"
+            );
         }
 
         return null;
@@ -199,7 +217,9 @@ internal sealed class CertifiedWalk(
             }
 
             advanced(position, i + 1);
-            var activated = await Active.ActivatedAsync(position, plan.MutantId, cancellation).ConfigureAwait(false);
+            var activated = await Active
+                .ActivatedAsync(position, plan.MutantId, cancellation)
+                .ConfigureAwait(false);
             if (cancellation.IsCancellationRequested)
             {
                 break;
@@ -213,7 +233,10 @@ internal sealed class CertifiedWalk(
                 return false;
             }
 
-            if (ledger.Observe(plan, position, basis.Ids(position), stepped) is WalkDecision.Isolate unproven)
+            if (
+                ledger.Observe(plan, position, basis.Ids(position), stepped)
+                is WalkDecision.Isolate unproven
+            )
             {
                 settle(plan, unproven);
             }
@@ -233,15 +256,24 @@ internal sealed class CertifiedWalk(
     /// <summary>この位置で得た扱いの確定。検出があれば単位を不活性でもう一度走らせ、失敗すれば全て取り下げる</summary>
     private async Task ConfirmAsync(int position, CancellationToken cancellation)
     {
-        if (ledger.NeedsControl
-            && (await Active.InertAsync(position, observe: false, cancellation).ConfigureAwait(false)).IsFailed(out var refutation, out _))
+        if (
+            ledger.NeedsControl
+            && (
+                await Active
+                    .InertAsync(position, observe: false, cancellation)
+                    .ConfigureAwait(false)
+            ).IsFailed(out var refutation, out _)
+        )
         {
             if (cancellation.IsCancellationRequested)
             {
                 return;
             }
 
-            Isolate(ledger.RefutePosition(), $"when its covering tests were repeated, {refutation.Failure}");
+            Isolate(
+                ledger.RefutePosition(),
+                $"when its covering tests were repeated, {refutation.Failure}"
+            );
             Restart();
             return;
         }
@@ -271,5 +303,6 @@ internal sealed class CertifiedWalk(
     }
 
     /// <summary>開いている worker。開く前に使えば状態の誤り</summary>
-    private WalkWorker Active => worker ?? throw new InvalidOperationException("the walk has no open worker");
+    private WalkWorker Active =>
+        worker ?? throw new InvalidOperationException("the walk has no open worker");
 }

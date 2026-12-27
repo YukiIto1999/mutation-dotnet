@@ -1,6 +1,6 @@
-using Mutation.Domain;
-using Microsoft.CodeAnalysis.CSharp;
 using System.Text.Json;
+using Microsoft.CodeAnalysis.CSharp;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure;
 
@@ -17,7 +17,11 @@ public static class CompilationFingerprint
     /// <param name="outputDirectory">engine 自身が成果物を書く directory。test の directory の中にあっても、test の閉包に入れない</param>
     /// <param name="worker">test を動かす worker の実体</param>
     /// <returns>走行の間共通の入力の閉包の部分。入力を読めなければ不在</returns>
-    public static RunClosure? Capture(ReuseSettings settings, string outputDirectory, WorkerHost worker)
+    public static RunClosure? Capture(
+        ReuseSettings settings,
+        string outputDirectory,
+        WorkerHost worker
+    )
     {
         if (InputClosure.DescribeToolchain(worker) is not { } toolchain)
         {
@@ -25,7 +29,10 @@ public static class CompilationFingerprint
         }
 
         var inputs = new RunInputs(toolchain, ExecutionEnvironment.Identity(), settings);
-        return new RunClosure(InputClosure.Sha256Of(JsonSerializer.Serialize(inputs)), Path.GetFullPath(outputDirectory));
+        return new RunClosure(
+            InputClosure.Sha256Of(JsonSerializer.Serialize(inputs)),
+            Path.GetFullPath(outputDirectory)
+        );
     }
 
     /// <summary>対象の compile とテストの実行の閉包、全体、単体の source での検査の、三つの同一性の計算</summary>
@@ -54,18 +61,29 @@ public static class CompilationFingerprint
     )
     {
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
-        var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
-        var compile = InputClosure.Describe(Roslyn.CompilerInputs.Read(arguments, baseDirectory), hashOf);
+        var arguments = CSharpCommandLineParser.Default.Parse(
+            invocation.Arguments,
+            baseDirectory,
+            sdkDirectory: null
+        );
+        var compile = InputClosure.Describe(
+            Roslyn.CompilerInputs.Read(arguments, baseDirectory),
+            hashOf
+        );
         var tests = InputClosure.TestClosure(testAssemblyPath, run.OwnedDirectory, hashOf);
         if (compile is null || tests is null)
         {
             return null;
         }
 
-        var closure = InputClosure.Sha256Of(string.Join('\n', string.Join('\n', invocation.Arguments), compile, tests, run.Digest));
+        var closure = InputClosure.Sha256Of(
+            string.Join('\n', string.Join('\n', invocation.Arguments), compile, tests, run.Digest)
+        );
         return new ReuseIdentity(
             closure,
-            InputClosure.Sha256Of(string.Join('\n', closure, ChangedRanges(arguments, changes), selection)),
+            InputClosure.Sha256Of(
+                string.Join('\n', closure, ChangedRanges(arguments, changes), selection)
+            ),
             Replay(closure, graph, hashOf)
         );
     }
@@ -76,24 +94,43 @@ public static class CompilationFingerprint
     /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
     /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
     /// <returns>単体の source での検査の同一性。compile の記録の無い参照先か、読めない入力があれば不在</returns>
-    private static string? Replay(string closure, TargetGraph graph, Func<string, string?> hashOf) =>
-        graph.UnbuiltProjects.Count == 0 && InputClosure.Describe(graph.Inputs.Order(StringComparer.Ordinal), hashOf) is { } inputs
-            ? InputClosure.Sha256Of(string.Join('\n', graph.Projects
-                .Select(project => string.Join('\n', project.Arguments.Prepend(project.ProjectFile)))
-                .Order(StringComparer.Ordinal)
-                .Prepend(inputs)
-                .Prepend(closure)))
+    private static string? Replay(
+        string closure,
+        TargetGraph graph,
+        Func<string, string?> hashOf
+    ) =>
+        graph.UnbuiltProjects.Count == 0
+        && InputClosure.Describe(graph.Inputs.Order(StringComparer.Ordinal), hashOf) is { } inputs
+            ? InputClosure.Sha256Of(
+                string.Join(
+                    '\n',
+                    graph
+                        .Projects.Select(project =>
+                            string.Join('\n', project.Arguments.Prepend(project.ProjectFile))
+                        )
+                        .Order(StringComparer.Ordinal)
+                        .Prepend(inputs)
+                        .Prepend(closure)
+                )
+            )
             : null;
 
     /// <summary>対象のソースごとの変わった行の範囲の記述。内容が変わっていないソースは含めない</summary>
-    private static string ChangedRanges(CSharpCommandLineArguments arguments, ChangedLines? changes) =>
+    private static string ChangedRanges(
+        CSharpCommandLineArguments arguments,
+        ChangedLines? changes
+    ) =>
         changes is null
             ? ""
             : string.Join(
                 '\n',
                 arguments
                     .SourceFiles.Select(file => file.Path)
-                    .Select(path => changes.RangesOf(path) is { } ranges ? $"{path}:{string.Join(',', ranges)}" : null)
+                    .Select(path =>
+                        changes.RangesOf(path) is { } ranges
+                            ? $"{path}:{string.Join(',', ranges)}"
+                            : null
+                    )
                     .OfType<string>()
             );
 }
@@ -102,4 +139,8 @@ public static class CompilationFingerprint
 /// <param name="Toolchain">engine と compiler と worker の実体と runtime の版の記述</param>
 /// <param name="EnvironmentIdentity">実行環境の同一性</param>
 /// <param name="Settings">変異の集合と判定を左右する設定</param>
-internal sealed record RunInputs(string Toolchain, string EnvironmentIdentity, ReuseSettings Settings);
+internal sealed record RunInputs(
+    string Toolchain,
+    string EnvironmentIdentity,
+    ReuseSettings Settings
+);

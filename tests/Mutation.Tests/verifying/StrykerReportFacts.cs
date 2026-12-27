@@ -40,7 +40,9 @@ public sealed class StrykerReportFacts
         );
 
         await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("Calc.Sub,Calc.Mul");
-        await Assert.That(Strings(mutants[0], "plannedTestIds")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
+        await Assert
+            .That(Strings(mutants[0], "plannedTestIds"))
+            .IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
         await Assert.That(mutants[0].TryGetProperty("coveredBy", out _)).IsFalse();
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(3);
         await Assert.That(Strings(mutants[1], "killedBy")).IsEqualTo("Calc.Add");
@@ -55,14 +57,23 @@ public sealed class StrykerReportFacts
     public async Task Incomplete_rows_name_the_tests_that_did_not_run()
     {
         var mutants = await WriteAsync(
-            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.TimedOut() },
-            new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [0, 1, 2], failed: [], notRun: [1, 2]) }
+            new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(0)] = new MutantVerdict.TimedOut(),
+            },
+            new Dictionary<MutantId, DetectionRow>
+            {
+                [new MutantId(0)] = Row(planned: [0, 1, 2], failed: [], notRun: [1, 2]),
+            }
         );
 
-        await Assert.That(Strings(mutants[0], "plannedTestIds")).IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
+        await Assert
+            .That(Strings(mutants[0], "plannedTestIds"))
+            .IsEqualTo("Calc.Add,Calc.Sub,Calc.Mul");
         await Assert.That(Strings(mutants[0], "notRunTestIds")).IsEqualTo("Calc.Sub,Calc.Mul");
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(1);
-        await Assert.That(mutants[0].GetProperty("statusReason").GetString())
+        await Assert
+            .That(mutants[0].GetProperty("statusReason").GetString())
             .IsEqualTo("Detection matrix incomplete; not run: Calc.Sub, Calc.Mul");
     }
 
@@ -71,8 +82,16 @@ public sealed class StrykerReportFacts
     public async Task A_worker_exit_does_not_identify_a_killing_test()
     {
         var mutants = await WriteAsync(
-            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("worker exited")) },
-            new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [0], failed: [], notRun: [0]) }
+            new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(0)] = new MutantVerdict.Unjudged(
+                    new UnjudgedCause.RunnerFailure("worker exited")
+                ),
+            },
+            new Dictionary<MutantId, DetectionRow>
+            {
+                [new MutantId(0)] = Row(planned: [0], failed: [], notRun: [0]),
+            }
         );
 
         await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("");
@@ -85,8 +104,17 @@ public sealed class StrykerReportFacts
     public async Task Failures_seen_by_a_matrix_run_without_a_final_response_are_not_killers()
     {
         var mutants = await WriteAsync(
-            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Killed("Calc.Sub") },
-            new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [1, 2], failed: [2], notRun: []) with { MissingFinal = true } }
+            new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(0)] = new MutantVerdict.Killed("Calc.Sub"),
+            },
+            new Dictionary<MutantId, DetectionRow>
+            {
+                [new MutantId(0)] = Row(planned: [1, 2], failed: [2], notRun: []) with
+                {
+                    MissingFinal = true,
+                },
+            }
         );
 
         await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("Calc.Sub");
@@ -100,11 +128,21 @@ public sealed class StrykerReportFacts
     [Test]
     [Arguments(false, "Calc.Sub", "schemata")]
     [Arguments(true, "Calc.Sub,Calc.Add", "per-suite")]
-    public async Task Only_a_merged_target_keeps_the_witness_beside_the_failing_tests(bool merged, string killers, string engine)
+    public async Task Only_a_merged_target_keeps_the_witness_beside_the_failing_tests(
+        bool merged,
+        string killers,
+        string engine
+    )
     {
         var mutants = await WriteAsync(
-            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Killed("Calc.Add") },
-            new Dictionary<MutantId, DetectionRow> { [new MutantId(0)] = Row(planned: [1], failed: [1], notRun: []) },
+            new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(0)] = new MutantVerdict.Killed("Calc.Add"),
+            },
+            new Dictionary<MutantId, DetectionRow>
+            {
+                [new MutantId(0)] = Row(planned: [1], failed: [1], notRun: []),
+            },
             shape: merged ? target => target with { Suites = [target] } : null
         );
 
@@ -127,7 +165,8 @@ public sealed class StrykerReportFacts
 
         await Assert.That(Strings(mutants[0], "killedBy")).IsEqualTo("Calc.Sub");
         await Assert.That(Strings(mutants[1], "killedBy")).IsEqualTo("");
-        await Assert.That(
+        await Assert
+            .That(
                 mutants
                     .SelectMany(m => m.EnumerateObject().Select(p => p.Name))
                     .Intersect(["coveredBy", "testsCompleted", "statusReason"])
@@ -141,13 +180,30 @@ public sealed class StrykerReportFacts
     {
         var added = new MutantVerdict.Killed("added-id") { KillerName = "Calc.Add(row: 3)" };
         var tests = await WriteAsync(
-            new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = added, [new MutantId(1)] = added, [new MutantId(2)] = new MutantVerdict.Killed("Calc.Sub") },
+            new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(0)] = added,
+                [new MutantId(1)] = added,
+                [new MutantId(2)] = new MutantVerdict.Killed("Calc.Sub"),
+            },
             new Dictionary<MutantId, DetectionRow>(),
             report => report.GetProperty("testFiles").GetProperty("T").GetProperty("tests")
         );
 
-        await Assert.That(tests.Select(test => $"{test.GetProperty("id").GetString()}={test.GetProperty("name").GetString()}").ToArray())
-            .IsEquivalentTo(["Calc.Add=Calc.Add", "Calc.Sub=Calc.Sub", "Calc.Mul=Calc.Mul", "added-id=Calc.Add(row: 3)"]);
+        await Assert
+            .That(
+                tests
+                    .Select(test =>
+                        $"{test.GetProperty("id").GetString()}={test.GetProperty("name").GetString()}"
+                    )
+                    .ToArray()
+            )
+            .IsEquivalentTo([
+                "Calc.Add=Calc.Add",
+                "Calc.Sub=Calc.Sub",
+                "Calc.Mul=Calc.Mul",
+                "added-id=Calc.Add(row: 3)",
+            ]);
     }
 
     /// <summary>`--since` の選別が未分析にした関係が、報告の run.selection に残り、読み戻した報告から取り出せること</summary>
@@ -157,7 +213,12 @@ public sealed class StrykerReportFacts
         var selection = new CandidateSelection(
             new SelectionScope.ExplicitSubset(),
             [new ImpactReason(new ImpactRelation.ProductionChanged(), ["/repo/src/A.cs"])],
-            [new ImpactReason(new ImpactRelation.TestChanged(), ["/repo/tests/ATests.cs", "/repo/tests/BTests.cs"])]
+            [
+                new ImpactReason(
+                    new ImpactRelation.TestChanged(),
+                    ["/repo/tests/ATests.cs", "/repo/tests/BTests.cs"]
+                ),
+            ]
         );
         var target = new TargetResult(
             "T",
@@ -170,7 +231,10 @@ public sealed class StrykerReportFacts
             new Dictionary<MutantId, DetectionRow>(),
             selection
         );
-        var result = new MutationRunResult([new TargetOutcome.Completed(target)], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        var result = new MutationRunResult(
+            [new TargetOutcome.Completed(target)],
+            new PhaseTimings(0, 0, 0, 0, 0, 0)
+        );
         var path = Path.Combine(Path.GetTempPath(), $"mutation-report-{Guid.NewGuid():N}.json");
         try
         {
@@ -181,9 +245,13 @@ public sealed class StrykerReportFacts
             var written = document.RootElement.GetProperty("run").GetProperty("selection")[0];
 
             await Assert.That(written.GetProperty("scope").GetString()).IsEqualTo("changed-lines");
-            await Assert.That(written.GetProperty("unanalysed")[0].GetProperty("relation").GetString()).IsEqualTo("test-changed");
+            await Assert
+                .That(written.GetProperty("unanalysed")[0].GetProperty("relation").GetString())
+                .IsEqualTo("test-changed");
             await Assert.That(recorded.IsFailed(out _, out var report)).IsFalse();
-            await Assert.That(report!.Unanalysed!.ToArray()).IsEquivalentTo(["T: test-changed 2 件"]);
+            await Assert
+                .That(report!.Unanalysed!.ToArray())
+                .IsEquivalentTo(["T: test-changed 2 件"]);
         }
         finally
         {
@@ -205,20 +273,38 @@ public sealed class StrykerReportFacts
     )
     {
         var mutants = verdicts
-            .Keys.Select(id => new Mutant(id, "BinaryOperatorMutator", "/repo/src/A.cs", new SourceSpan(1, 1, 1, 5), "a + b", "a - b", false))
+            .Keys.Select(id => new Mutant(
+                id,
+                "BinaryOperatorMutator",
+                "/repo/src/A.cs",
+                new SourceSpan(1, 1, 1, 5),
+                "a + b",
+                "a - b",
+                false
+            ))
             .ToArray();
-        var target = new TargetResult("T", mutants, verdicts, Tests, TargetTimings.None, [], 0, detections);
-        var result = new MutationRunResult([new TargetOutcome.Completed(shape?.Invoke(target) ?? target)], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        var target = new TargetResult(
+            "T",
+            mutants,
+            verdicts,
+            Tests,
+            TargetTimings.None,
+            [],
+            0,
+            detections
+        );
+        var result = new MutationRunResult(
+            [new TargetOutcome.Completed(shape?.Invoke(target) ?? target)],
+            new PhaseTimings(0, 0, 0, 0, 0, 0)
+        );
         var path = Path.Combine(Path.GetTempPath(), $"mutation-report-{Guid.NewGuid():N}.json");
         try
         {
             StrykerReport.Write(result, ProjectRoot, path);
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-            read ??= report => report.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants");
-            return read(document.RootElement)
-                .EnumerateArray()
-                .Select(m => m.Clone())
-                .ToArray();
+            read ??= report =>
+                report.GetProperty("files").GetProperty("src/A.cs").GetProperty("mutants");
+            return read(document.RootElement).EnumerateArray().Select(m => m.Clone()).ToArray();
         }
         finally
         {
@@ -237,7 +323,8 @@ public sealed class StrykerReportFacts
     /// <summary>整数からのテスト連番の列</summary>
     /// <param name="values">連番の値</param>
     /// <returns>指定順のテスト連番の列</returns>
-    private static TestIndex[] Indexes(int[] values) => values.Select(v => new TestIndex(v)).ToArray();
+    private static TestIndex[] Indexes(int[] values) =>
+        values.Select(v => new TestIndex(v)).ToArray();
 
     /// <summary>文字列の配列の欄の順序を保つ連結</summary>
     /// <param name="mutant">報告の変異一件</param>

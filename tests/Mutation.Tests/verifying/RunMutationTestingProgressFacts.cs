@@ -34,11 +34,28 @@ public sealed class RunMutationTestingProgressFacts
         };
         var progress = new List<RunProgress>();
 
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline: true, FakePipeline.Review), progress.Add, CancellationToken.None);
+        var run = await pipeline.Workflow.ExecuteAsync(
+            pipeline.Request(withBaseline: true, FakePipeline.Review),
+            progress.Add,
+            CancellationToken.None
+        );
 
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
-        await Assert.That(progress.Select(Describe).OfType<string>())
-            .IsEquivalentTo(["build", "start A 1/2", "matched", "start B 2/2", "generated 3", "baseline 2", "inherited 0", "planned 2"], CollectionOrdering.Matching);
+        await Assert
+            .That(progress.Select(Describe).OfType<string>())
+            .IsEquivalentTo(
+                [
+                    "build",
+                    "start A 1/2",
+                    "matched",
+                    "start B 2/2",
+                    "generated 3",
+                    "baseline 2",
+                    "inherited 0",
+                    "planned 2",
+                ],
+                CollectionOrdering.Matching
+            );
     }
 
     /// <summary>この検査が見る段階の通知の一行の要約。他の通知は不在</summary>
@@ -48,7 +65,8 @@ public sealed class RunMutationTestingProgressFacts
         progress switch
         {
             RunProgress.BuildCompleted => "build",
-            RunProgress.TargetStarted started => $"start {started.Name} {started.Index}/{started.Total}",
+            RunProgress.TargetStarted started =>
+                $"start {started.Name} {started.Index}/{started.Total}",
             RunProgress.SnapshotMatched => "matched",
             RunProgress.MutantsGenerated generated => $"generated {generated.Mutants}",
             RunProgress.BaselineCompleted baseline => $"baseline {baseline.Tests}",

@@ -10,19 +10,33 @@ public static partial class MutationNumbering
     /// <param name="Rows">候補の識別。schemata に注入可能な候補の後に、構文の制約から単体ビルドする候補が並ぶ</param>
     /// <param name="Edited">検査する候補ごとの、単体編集を適用した構文木。元のバイト列を照合できないか検査しなければ不在</param>
     /// <param name="Fast">候補ごとの schemata で実行してよいか</param>
-    private sealed record IdentifiedDocument(SourceDocument? Document, Identified[] Rows, SyntaxTree?[] Edited, bool[] Fast);
+    private sealed record IdentifiedDocument(
+        SourceDocument? Document,
+        Identified[] Rows,
+        SyntaxTree?[] Edited,
+        bool[] Fast
+    );
 
     /// <summary>検査する単体編集</summary>
     /// <param name="Document">候補の属する文書</param>
     /// <param name="Row">文書の中の候補の位置</param>
     /// <param name="Identified">この編集による候補の識別</param>
     /// <param name="Edited">編集を適用した構文木</param>
-    private readonly record struct CheckedEdit(IdentifiedDocument Document, int Row, Identified Identified, SyntaxTree Edited)
+    private readonly record struct CheckedEdit(
+        IdentifiedDocument Document,
+        int Row,
+        Identified Identified,
+        SyntaxTree Edited
+    )
     {
         /// <summary>同じ振る舞いの別の書き方の編集。無ければ不在</summary>
         public CheckedEdit? Rephrased() =>
             SourceEdits.Rephrase(Identified.Candidate, out var edited) is { } patch
-                ? this with { Identified = Identify(Identified.Candidate, Document.Document!, patch), Edited = edited! }
+                ? this with
+                {
+                    Identified = Identify(Identified.Candidate, Document.Document!, patch),
+                    Edited = edited!,
+                }
                 : null;
     }
 
@@ -37,17 +51,37 @@ public static partial class MutationNumbering
     /// <param name="baseDirectory">文書を識別する相対パスの基点</param>
     /// <param name="cancellation">診断を中断する要求</param>
     /// <returns>文書ごとの実行経路別の候補と単体編集の鍵</returns>
-    private static async Task<List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)>> PartitionAsync(
-        List<(SyntaxTree Tree, IReadOnlyList<MutationCandidate> Candidates, List<MutationCandidate> Source)> gathered,
+    private static async Task<
+        List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)>
+    > PartitionAsync(
+        List<(
+            SyntaxTree Tree,
+            IReadOnlyList<MutationCandidate> Candidates,
+            List<MutationCandidate> Source
+        )> gathered,
         Func<SourceAdmission> admission,
         string baseDirectory,
-        CancellationToken cancellation)
+        CancellationToken cancellation
+    )
     {
-        var documents = gathered.Select(entry => IdentifyDocument(entry.Candidates, entry.Source, entry.Tree, baseDirectory)).ToArray();
+        var documents = gathered
+            .Select(entry =>
+                IdentifyDocument(entry.Candidates, entry.Source, entry.Tree, baseDirectory)
+            )
+            .ToArray();
         var edits = documents
-            .SelectMany(document => document.Edited.Select((edited, row) => (Document: document, Row: row, Edited: edited)))
+            .SelectMany(document =>
+                document.Edited.Select(
+                    (edited, row) => (Document: document, Row: row, Edited: edited)
+                )
+            )
             .Where(edit => edit.Edited is not null)
-            .Select(edit => new CheckedEdit(edit.Document, edit.Row, edit.Document.Rows[edit.Row], edit.Edited!))
+            .Select(edit => new CheckedEdit(
+                edit.Document,
+                edit.Row,
+                edit.Document.Rows[edit.Row],
+                edit.Edited!
+            ))
             .ToArray();
         if (edits.Length > 0)
         {
@@ -66,14 +100,25 @@ public static partial class MutationNumbering
             }
         }
 
-        return gathered.Select((entry, d) => Route(entry.Tree, entry.Candidates, documents[d])).ToList();
+        return gathered
+            .Select((entry, d) => Route(entry.Tree, entry.Candidates, documents[d]))
+            .ToList();
     }
 
     /// <summary>単体編集の検査と、build が拒否しない編集の候補の実行経路の記録</summary>
     /// <returns>build が拒否する編集の列</returns>
-    private static async Task<List<CheckedEdit>> SettleAsync(SourceAdmission admission, CheckedEdit[] edits, CancellationToken cancellation)
+    private static async Task<List<CheckedEdit>> SettleAsync(
+        SourceAdmission admission,
+        CheckedEdit[] edits,
+        CancellationToken cancellation
+    )
     {
-        var routes = await admission.RouteAsync(edits.Select(edit => (edit.Document.Document!.Tree, edit.Edited)).ToArray(), cancellation).ConfigureAwait(false);
+        var routes = await admission
+            .RouteAsync(
+                edits.Select(edit => (edit.Document.Document!.Tree, edit.Edited)).ToArray(),
+                cancellation
+            )
+            .ConfigureAwait(false);
         var rejected = new List<CheckedEdit>();
         for (var i = 0; i < edits.Length; i++)
         {
@@ -96,16 +141,36 @@ public static partial class MutationNumbering
     /// <param name="tree">元の文書</param>
     /// <param name="baseDirectory">文書を識別する相対パスの基点</param>
     /// <returns>候補の順の識別と単体編集</returns>
-    private static IdentifiedDocument IdentifyDocument(IReadOnlyList<MutationCandidate> candidates, List<MutationCandidate> source, SyntaxTree tree, string baseDirectory)
+    private static IdentifiedDocument IdentifyDocument(
+        IReadOnlyList<MutationCandidate> candidates,
+        List<MutationCandidate> source,
+        SyntaxTree tree,
+        string baseDirectory
+    )
     {
         var count = candidates.Count + source.Count;
-        var identified = new IdentifiedDocument(count == 0 ? null : SourceDocument.Read(tree, baseDirectory), new Identified[count], new SyntaxTree?[count], new bool[count]);
+        var identified = new IdentifiedDocument(
+            count == 0 ? null : SourceDocument.Read(tree, baseDirectory),
+            new Identified[count],
+            new SyntaxTree?[count],
+            new bool[count]
+        );
         for (var row = 0; row < count; row++)
         {
-            var candidate = row < candidates.Count ? candidates[row].Origin ?? candidates[row] : source[row - candidates.Count];
-            var patch = SourceEdits.Render(candidate, out var edited) is SourceRendering.Rendered rendered ? rendered.Patch : null;
+            var candidate =
+                row < candidates.Count
+                    ? candidates[row].Origin ?? candidates[row]
+                    : source[row - candidates.Count];
+            var patch = SourceEdits.Render(candidate, out var edited)
+                is SourceRendering.Rendered rendered
+                ? rendered.Patch
+                : null;
             identified.Rows[row] = Identify(candidate, identified.Document!, patch);
-            identified.Edited[row] = row < candidates.Count || (candidate.Rephrase is not null && identified.Rows[row].Key is not null) ? edited : null;
+            identified.Edited[row] =
+                row < candidates.Count
+                || (candidate.Rephrase is not null && identified.Rows[row].Key is not null)
+                    ? edited
+                    : null;
         }
 
         return identified;
@@ -117,14 +182,19 @@ public static partial class MutationNumbering
     /// <param name="document">候補の識別と検査の結果</param>
     /// <returns>実行経路ごとの候補と単体編集の鍵</returns>
     private static (SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source) Route(
-        SyntaxTree tree, IReadOnlyList<MutationCandidate> candidates, IdentifiedDocument document)
+        SyntaxTree tree,
+        IReadOnlyList<MutationCandidate> candidates,
+        IdentifiedDocument document
+    )
     {
         var fastRows = new List<Identified>(candidates.Count);
         var sourceRows = new List<Identified>(document.Rows[candidates.Count..]);
         for (var row = 0; row < candidates.Count; row++)
         {
-            if (document.Fast[row]) fastRows.Add(document.Rows[row] with { Candidate = candidates[row] });
-            else sourceRows.Add(document.Rows[row]);
+            if (document.Fast[row])
+                fastRows.Add(document.Rows[row] with { Candidate = candidates[row] });
+            else
+                sourceRows.Add(document.Rows[row]);
         }
 
         return (tree, fastRows, sourceRows);

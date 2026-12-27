@@ -24,16 +24,28 @@ public sealed class BuildEntriesFacts
             var framed = Path.Combine(directory, "x;y", "Framed.Tests.csproj");
             var project = Path.Combine(directory, "Target.csproj");
 
-            var entry = await BuildEntries.WriteAsync([new TargetProjects(project, whole, "Debug"), new TargetProjects(project, framed, "Debug", "net10.0")], directory);
+            var entry = await BuildEntries.WriteAsync(
+                [
+                    new TargetProjects(project, whole, "Debug"),
+                    new TargetProjects(project, framed, "Debug", "net10.0"),
+                ],
+                directory
+            );
 
             string[] included =
             [
-                .. XDocument.Load(entry).Descendants()
+                .. XDocument
+                    .Load(entry)
+                    .Descendants()
                     .Where(element => element.Name.LocalName is "RestoreProject" or "BuildProject")
                     .Select(element => element.Attribute("Include")!.Value),
             ];
-            await Assert.That(included.Select(Uri.UnescapeDataString).ToArray()).IsEquivalentTo([whole, framed, whole, framed]);
-            await Assert.That(included.Any(include => include.AsSpan().ContainsAny(Special))).IsFalse();
+            await Assert
+                .That(included.Select(Uri.UnescapeDataString).ToArray())
+                .IsEquivalentTo([whole, framed, whole, framed]);
+            await Assert
+                .That(included.Any(include => include.AsSpan().ContainsAny(Special)))
+                .IsFalse();
         }
         finally
         {

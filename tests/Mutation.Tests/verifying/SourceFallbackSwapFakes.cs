@@ -15,23 +15,36 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>作業領域を求められた回数</summary>
         public int Prepared { get; private set; }
 
-        public Result<ReferenceLayout, ReferenceFailure> Prepare(IReadOnlyList<string> roots, string? scratch, IReadOnlyList<string> projects, IgnoredOmissions omissions, string output)
+        public Result<ReferenceLayout, ReferenceFailure> Prepare(
+            IReadOnlyList<string> roots,
+            string? scratch,
+            IReadOnlyList<string> projects,
+            IgnoredOmissions omissions,
+            string output
+        )
         {
             Prepared++;
             return Result.Failed(new ReferenceFailure(Stage, Detail));
         }
 
-        public Result<ReferenceLayout, ReferenceFailure> Materialize(ReferenceLayout layout) => throw new NotSupportedException();
+        public Result<ReferenceLayout, ReferenceFailure> Materialize(ReferenceLayout layout) =>
+            throw new NotSupportedException();
 
-        public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog) => throw new NotSupportedException();
+        public ReferenceFailure? CheckIgnoredInputs(ReferenceLayout layout, string binlog) =>
+            throw new NotSupportedException();
 
-        public Result<ReferenceLayout, ReferenceFailure> Apply(ReferenceLayout layout, ReferenceMutant mutant) => throw new NotSupportedException();
+        public Result<ReferenceLayout, ReferenceFailure> Apply(
+            ReferenceLayout layout,
+            ReferenceMutant mutant
+        ) => throw new NotSupportedException();
 
-        public ReferenceFailure? Restore(ReferenceLayout layout, string document) => throw new NotSupportedException();
+        public ReferenceFailure? Restore(ReferenceLayout layout, string document) =>
+            throw new NotSupportedException();
 
         public WorkspaceMark Mark(ReferenceLayout layout) => throw new NotSupportedException();
 
-        public ReferenceFailure? Settle(ReferenceLayout layout, WorkspaceMark mark) => throw new NotSupportedException();
+        public ReferenceFailure? Settle(ReferenceLayout layout, WorkspaceMark mark) =>
+            throw new NotSupportedException();
 
         public void Remove(ReferenceLayout layout) => throw new NotSupportedException();
     }
@@ -64,7 +77,10 @@ public sealed partial class SourceFallbackSwapFacts
         public const string AddedName = "Calc.Add(row: 3)";
 
         /// <summary>元の bytes の実行で見える対象 assembly と pdb の中身</summary>
-        public static readonly (string Assembly, string Symbols) Original = ("original", "original-pdb");
+        public static readonly (string Assembly, string Symbols) Original = (
+            "original",
+            "original-pdb"
+        );
 
         /// <summary>期限切れの後に測る、元の bytes の対照の結末</summary>
         public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
@@ -94,13 +110,21 @@ public sealed partial class SourceFallbackSwapFacts
 
         public WorkerHost Host { get; } = new("dotnet", "worker.dll");
 
-        public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation)
+        public Task<NativeTestRun> RunSuiteAsync(
+            WorkerLaunchPlan launch,
+            double budgetMs,
+            CancellationToken cancellation
+        )
         {
             var lane = Path.GetDirectoryName(launch.TestAssemblyPath)!;
             var assembly = File.ReadAllText(Path.Combine(lane, "Target.dll"));
             var pdb = Path.Combine(lane, "Target.pdb");
-            var files = Directory.GetFiles(lane, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
-                .Select(file => $"{Path.GetRelativePath(lane, file).Replace('\\', '/')}={File.ReadAllText(file)}");
+            var files = Directory
+                .GetFiles(lane, "*", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal)
+                .Select(file =>
+                    $"{Path.GetRelativePath(lane, file).Replace('\\', '/')}={File.ReadAllText(file)}"
+                );
             string control;
             lock (Seen)
             {
@@ -122,79 +146,211 @@ public sealed partial class SourceFallbackSwapFacts
                 File.WriteAllText(Path.Combine(lane, "run.log"), "ran");
             }
 
-            static NativeTestRun Ran(NativeTestCompletion completion, NativeTestOutcome outcome, double elapsed) =>
-                new(completion, [new NativeTestResult(TestId, "Calc.Add", outcome, outcome.ToString())], null, [], null, "", elapsed);
-            static NativeTestRun Unfinished(NativeTestCompletion completion, double elapsed) => new(completion, [], null, [], null, "", elapsed);
+            static NativeTestRun Ran(
+                NativeTestCompletion completion,
+                NativeTestOutcome outcome,
+                double elapsed
+            ) =>
+                new(
+                    completion,
+                    [new NativeTestResult(TestId, "Calc.Add", outcome, outcome.ToString())],
+                    null,
+                    [],
+                    null,
+                    "",
+                    elapsed
+                );
+            static NativeTestRun Unfinished(NativeTestCompletion completion, double elapsed) =>
+                new(completion, [], null, [], null, "", elapsed);
             var timedOut = Unfinished(new NativeTestCompletion.TimedOut(budgetMs / 1000), budgetMs);
-            var bloated = Unfinished(new NativeTestCompletion.MemoryExceeded(launch.MemoryLimitBytes ?? 0), Stage.BatchMs);
-            return Task.FromResult((assembly, control) switch
-            {
-                ("kill", _) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
-                ("added", _) => new NativeTestRun(new NativeTestCompletion.TestsFailed(1),
-                [
-                    new NativeTestResult(TestId, "Calc.Add", NativeTestOutcome.Passed, "Passed"),
-                    new NativeTestResult(AddedId, AddedName, NativeTestOutcome.Failed, "Failed"),
-                ], null, [], null, "", Stage.BatchMs),
-                ("vanish", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs) with
+            var bloated = Unfinished(
+                new NativeTestCompletion.MemoryExceeded(launch.MemoryLimitBytes ?? 0),
+                Stage.BatchMs
+            );
+            return Task.FromResult(
+                (assembly, control) switch
                 {
-                    Results = [new NativeTestResult(AddedId, AddedName, NativeTestOutcome.Passed, "Passed")],
-                },
-                ("cancel", _) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
-                ("survive", _) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs),
-                ("slow", _) when budgetMs >= SlowMs => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, SlowMs),
-                ("tight", _) when launch.MemoryLimitBytes >= TightBytes => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
-                ("bloat" or "tight", _) => bloated,
-                ("hang" or "slow", _) or (_, nameof(NativeTestCompletion.TimedOut)) => timedOut,
-                (_, nameof(NativeTestCompletion.Cancelled)) => Unfinished(new NativeTestCompletion.Cancelled(), Stage.BatchMs),
-                (_, nameof(NativeTestCompletion.Abnormal)) => Unfinished(new NativeTestCompletion.Abnormal("host が落ちた"), Stage.BatchMs),
-                (_, nameof(NativeTestCompletion.TestsFailed)) => Ran(new NativeTestCompletion.TestsFailed(1), NativeTestOutcome.Failed, Stage.BatchMs),
-                (_, OtherRoster) => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs) with
-                {
-                    Results = [new NativeTestResult("other", "Calc.Other", NativeTestOutcome.Passed, "Passed")],
-                },
-                _ => Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, ControlMs) with { PeakBytes = ControlPeakBytes },
-            });
+                    ("kill", _) => Ran(
+                        new NativeTestCompletion.TestsFailed(1),
+                        NativeTestOutcome.Failed,
+                        Stage.BatchMs
+                    ),
+                    ("added", _) => new NativeTestRun(
+                        new NativeTestCompletion.TestsFailed(1),
+                        [
+                            new NativeTestResult(
+                                TestId,
+                                "Calc.Add",
+                                NativeTestOutcome.Passed,
+                                "Passed"
+                            ),
+                            new NativeTestResult(
+                                AddedId,
+                                AddedName,
+                                NativeTestOutcome.Failed,
+                                "Failed"
+                            ),
+                        ],
+                        null,
+                        [],
+                        null,
+                        "",
+                        Stage.BatchMs
+                    ),
+                    ("vanish", _) => Ran(
+                        new NativeTestCompletion.Passed(),
+                        NativeTestOutcome.Passed,
+                        Stage.BatchMs
+                    ) with
+                    {
+                        Results =
+                        [
+                            new NativeTestResult(
+                                AddedId,
+                                AddedName,
+                                NativeTestOutcome.Passed,
+                                "Passed"
+                            ),
+                        ],
+                    },
+                    ("cancel", _) => Unfinished(
+                        new NativeTestCompletion.Cancelled(),
+                        Stage.BatchMs
+                    ),
+                    ("survive", _) => Ran(
+                        new NativeTestCompletion.Passed(),
+                        NativeTestOutcome.Passed,
+                        Stage.BatchMs
+                    ),
+                    ("slow", _) when budgetMs >= SlowMs => Ran(
+                        new NativeTestCompletion.TestsFailed(1),
+                        NativeTestOutcome.Failed,
+                        SlowMs
+                    ),
+                    ("tight", _) when launch.MemoryLimitBytes >= TightBytes => Ran(
+                        new NativeTestCompletion.TestsFailed(1),
+                        NativeTestOutcome.Failed,
+                        Stage.BatchMs
+                    ),
+                    ("bloat" or "tight", _) => bloated,
+                    ("hang" or "slow", _) or (_, nameof(NativeTestCompletion.TimedOut)) => timedOut,
+                    (_, nameof(NativeTestCompletion.Cancelled)) => Unfinished(
+                        new NativeTestCompletion.Cancelled(),
+                        Stage.BatchMs
+                    ),
+                    (_, nameof(NativeTestCompletion.Abnormal)) => Unfinished(
+                        new NativeTestCompletion.Abnormal("host が落ちた"),
+                        Stage.BatchMs
+                    ),
+                    (_, nameof(NativeTestCompletion.TestsFailed)) => Ran(
+                        new NativeTestCompletion.TestsFailed(1),
+                        NativeTestOutcome.Failed,
+                        Stage.BatchMs
+                    ),
+                    (_, OtherRoster) => Ran(
+                        new NativeTestCompletion.Passed(),
+                        NativeTestOutcome.Passed,
+                        Stage.BatchMs
+                    ) with
+                    {
+                        Results =
+                        [
+                            new NativeTestResult(
+                                "other",
+                                "Calc.Other",
+                                NativeTestOutcome.Passed,
+                                "Passed"
+                            ),
+                        ],
+                    },
+                    _ => Ran(
+                        new NativeTestCompletion.Passed(),
+                        NativeTestOutcome.Passed,
+                        ControlMs
+                    ) with
+                    {
+                        PeakBytes = ControlPeakBytes,
+                    },
+                }
+            );
         }
 
         private string First(string lane) =>
-            lane.EndsWith(DisplacedLane, StringComparison.Ordinal) ? Displaced : nameof(NativeTestCompletion.Passed);
+            lane.EndsWith(DisplacedLane, StringComparison.Ordinal)
+                ? Displaced
+                : nameof(NativeTestCompletion.Passed);
 
-        public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
-            throw new NotSupportedException();
+        public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(
+            WorkerLaunchPlan launch,
+            CancellationToken cancellation
+        ) => throw new NotSupportedException();
 
         public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
-            WorkerLaunchPlan launch, int concurrency, VerificationMode mode, bool walk, CancellationToken cancellation) => throw new NotSupportedException();
+            WorkerLaunchPlan launch,
+            int concurrency,
+            VerificationMode mode,
+            bool walk,
+            CancellationToken cancellation
+        ) => throw new NotSupportedException();
 
-        public Task<OrchestrationResult> ExecuteAsync(WorkerLaunchPlan launch, BaselineProfile baseline, IReadOnlyList<MutantPlan> plans, int concurrency,
-            bool detectionMatrix, Action<RunProgress> progress, ExecutionControl control) => throw new NotSupportedException();
+        public Task<OrchestrationResult> ExecuteAsync(
+            WorkerLaunchPlan launch,
+            BaselineProfile baseline,
+            IReadOnlyList<MutantPlan> plans,
+            int concurrency,
+            bool detectionMatrix,
+            Action<RunProgress> progress,
+            ExecutionControl control
+        ) => throw new NotSupportedException();
     }
 
     /// <summary>差し替えの記録を書いた path だけを返す代役</summary>
     private sealed class Reports : IReferenceReports
     {
-        public string WriteCandidates(string outputDirectory, ReferenceCatalog catalog) => throw new NotSupportedException();
+        public string WriteCandidates(string outputDirectory, ReferenceCatalog catalog) =>
+            throw new NotSupportedException();
 
-        public string WriteResult(string outputDirectory, ReferenceResult result) => throw new NotSupportedException();
+        public string WriteResult(string outputDirectory, ReferenceResult result) =>
+            throw new NotSupportedException();
 
-        public string WriteProbe(string outputDirectory, Mutant mutant, string detail) => Path.Combine(outputDirectory, "probe.json");
+        public string WriteProbe(string outputDirectory, Mutant mutant, string detail) =>
+            Path.Combine(outputDirectory, "probe.json");
 
-        public string WriteSwap(string outputDirectory, Mutant mutant, IReadOnlyList<CompiledAssembly> assemblies, NativeTestRun run, ReferenceVerdict verdict) =>
-            Path.Combine(outputDirectory, "result.json");
+        public string WriteSwap(
+            string outputDirectory,
+            Mutant mutant,
+            IReadOnlyList<CompiledAssembly> assemblies,
+            NativeTestRun run,
+            ReferenceVerdict verdict
+        ) => Path.Combine(outputDirectory, "result.json");
     }
 
     /// <summary>この経路が呼ばない port の代役</summary>
     private sealed class Unused : IReferenceMutants, INativeTestRuns
     {
-        public IReadOnlyList<ReferenceMutant> Enumerate(CscInvocation sut, IReadOnlySet<string> documents, IReadOnlyList<string>? operators = null) =>
-            throw new NotSupportedException();
+        public IReadOnlyList<ReferenceMutant> Enumerate(
+            CscInvocation sut,
+            IReadOnlySet<string> documents,
+            IReadOnlyList<string>? operators = null
+        ) => throw new NotSupportedException();
 
-        public Task<NativeTestRun> RunAsync(NativeTestLaunch launch, IReadOnlyList<string> uids, string resultsDirectory, string? publishedDirectory,
-            RunLimits limits, CancellationToken cancellation) => throw new NotSupportedException();
+        public Task<NativeTestRun> RunAsync(
+            NativeTestLaunch launch,
+            IReadOnlyList<string> uids,
+            string resultsDirectory,
+            string? publishedDirectory,
+            RunLimits limits,
+            CancellationToken cancellation
+        ) => throw new NotSupportedException();
 
-        public Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
-            throw new NotSupportedException();
+        public Result<Dictionary<string, int>, ReferenceFailure> ExpectedTestIds(
+            NativeTestLaunch launch,
+            IReadOnlyList<string> uids
+        ) => throw new NotSupportedException();
 
-        public Result<Dictionary<string, int>, ReferenceFailure>? RosterTestIds(NativeTestLaunch launch, IReadOnlyList<string> uids) =>
-            throw new NotSupportedException();
+        public Result<Dictionary<string, int>, ReferenceFailure>? RosterTestIds(
+            NativeTestLaunch launch,
+            IReadOnlyList<string> uids
+        ) => throw new NotSupportedException();
     }
 }

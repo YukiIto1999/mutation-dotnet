@@ -31,10 +31,12 @@ public sealed partial class CompilerProbeCascadeFacts
         """;
 
     /// <summary>対象を参照するが、対象の定数も既定値も写さないテストの source</summary>
-    private const string Tests = "public static class ShopTests { public static bool Sells() => Shop.Total(1) == Rates.Price(1, 2); }";
+    private const string Tests =
+        "public static class ShopTests { public static bool Sells() => Shop.Total(1) == Rates.Price(1, 2); }";
 
     /// <summary>対象の定数が元の値を超えれば compile できない、テスト出力に配備しない source</summary>
-    private const string Undeployed = "public static class Undeployed { public const byte Rest = 10 - Rates.Limit; }";
+    private const string Undeployed =
+        "public static class Undeployed { public const byte Rest = 10 - Rates.Limit; }";
 
     /// <summary>method の本体の編集は対象だけを作り直し、既定値の編集は、それを写した利用側も build と同じ出力で作り直すこと</summary>
     /// <param name="find">置き換える text</param>
@@ -44,7 +46,11 @@ public sealed partial class CompilerProbeCascadeFacts
     [Test]
     [Arguments("amount * rate", "amount / rate", new[] { "Subject" })]
     [Arguments("rate = 2", "rate = 3", new[] { "Subject", "Consumer" })]
-    public async Task Every_assembly_the_edit_changes_is_rebuilt_as_the_build_would(string find, string replacement, string[] changed)
+    public async Task Every_assembly_the_edit_changes_is_rebuilt_as_the_build_would(
+        string find,
+        string replacement,
+        string[] changed
+    )
     {
         using var build = new RecordedFixture();
 
@@ -52,12 +58,25 @@ public sealed partial class CompilerProbeCascadeFacts
 
         await Assert.That(response.EmitFailure).IsNull();
         await Assert.That(response.Errors!).IsEmpty();
-        await Assert.That(response.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))).IsEquivalentTo(changed);
-        await Assert.That(response.Outputs!.SelectMany(output => output.Deployed)).IsEquivalentTo(changed.Select(build.Deployed));
-        var written = response.Outputs!.ToDictionary(output => Path.GetFileNameWithoutExtension(output.Assembly), output => File.ReadAllBytes(output.Assembly));
+        await Assert
+            .That(
+                response.Outputs!.Select(output =>
+                    Path.GetFileNameWithoutExtension(output.Assembly)
+                )
+            )
+            .IsEquivalentTo(changed);
+        await Assert
+            .That(response.Outputs!.SelectMany(output => output.Deployed))
+            .IsEquivalentTo(changed.Select(build.Deployed));
+        var written = response.Outputs!.ToDictionary(
+            output => Path.GetFileNameWithoutExtension(output.Assembly),
+            output => File.ReadAllBytes(output.Assembly)
+        );
         foreach (var (name, rebuilt) in build.Rebuild(find, replacement))
         {
-            var expected = written.TryGetValue(name, out var bytes) ? bytes : await File.ReadAllBytesAsync(build.Deployed(name));
+            var expected = written.TryGetValue(name, out var bytes)
+                ? bytes
+                : await File.ReadAllBytesAsync(build.Deployed(name));
             await Assert.That(rebuilt.AsSpan().SequenceEqual(expected)).IsTrue().Because(name);
         }
     }
@@ -68,20 +87,45 @@ public sealed partial class CompilerProbeCascadeFacts
     public async Task A_compile_below_the_target_that_owns_the_document_is_rebuilt_first()
     {
         using var build = new RecordedFixture { Target = "Consumer" };
-        build.Share("internal static class Tax { internal const int Rate = 10; }", "Subject", "Consumer");
-        build.Write("Subject", Subject.Replace("Limit = 10", "Limit = Tax.Rate", StringComparison.Ordinal));
+        build.Share(
+            "internal static class Tax { internal const int Rate = 10; }",
+            "Subject",
+            "Consumer"
+        );
+        build.Write(
+            "Subject",
+            Subject.Replace("Limit = 10", "Limit = Tax.Rate", StringComparison.Ordinal)
+        );
 
         var accepted = await build.ProbeAsync("Rate = 10", "Rate = 11", "Shared.cs");
         var rejected = await build.ProbeAsync("Rate = 10", "Rate = 1000", "Shared.cs");
 
-        await Assert.That(rejected.Errors!.Select(error => (error.Id, Path.GetFileName(error.Document)))).IsEquivalentTo([("CS0031", (string?)"Consumer.cs")]);
+        await Assert
+            .That(rejected.Errors!.Select(error => (error.Id, Path.GetFileName(error.Document))))
+            .IsEquivalentTo([("CS0031", (string?)"Consumer.cs")]);
         await Assert.That(accepted.EmitFailure).IsNull();
-        await Assert.That(accepted.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))).IsEquivalentTo(["Consumer", "Subject"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        var rebuilt = build.Rebuild("Rate = 10", "Rate = 11", "Shared.cs").ToDictionary(pair => pair.Name, pair => pair.Assembly);
+        await Assert
+            .That(
+                accepted.Outputs!.Select(output =>
+                    Path.GetFileNameWithoutExtension(output.Assembly)
+                )
+            )
+            .IsEquivalentTo(
+                ["Consumer", "Subject"],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
+        var rebuilt = build
+            .Rebuild("Rate = 10", "Rate = 11", "Shared.cs")
+            .ToDictionary(pair => pair.Name, pair => pair.Assembly);
         foreach (var assembly in accepted.Outputs!.Select(output => output.Assembly))
         {
             var name = Path.GetFileNameWithoutExtension(assembly);
-            await Assert.That((await File.ReadAllBytesAsync(assembly)).AsSpan().SequenceEqual(rebuilt[name])).IsTrue().Because(name);
+            await Assert
+                .That(
+                    (await File.ReadAllBytesAsync(assembly)).AsSpan().SequenceEqual(rebuilt[name])
+                )
+                .IsTrue()
+                .Because(name);
         }
     }
 
@@ -94,7 +138,9 @@ public sealed partial class CompilerProbeCascadeFacts
 
         var response = await build.ProbeAsync("Limit = 10", "Limit = 1000");
 
-        await Assert.That(response.Errors!.Select(error => (error.Id, Path.GetFileName(error.Document)))).IsEquivalentTo([("CS0031", (string?)"Consumer.cs")]);
+        await Assert
+            .That(response.Errors!.Select(error => (error.Id, Path.GetFileName(error.Document))))
+            .IsEquivalentTo([("CS0031", (string?)"Consumer.cs")]);
         await Assert.That(response.Scope).IsEqualTo("dependent");
         await Assert.That(response.Outputs).IsNull();
     }
@@ -110,7 +156,13 @@ public sealed partial class CompilerProbeCascadeFacts
 
         await Assert.That(response.Errors!).IsEmpty();
         await Assert.That(response.EmitFailure).IsNull();
-        await Assert.That(response.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))).IsEquivalentTo(["Subject", "Consumer"]);
+        await Assert
+            .That(
+                response.Outputs!.Select(output =>
+                    Path.GetFileNameWithoutExtension(output.Assembly)
+                )
+            )
+            .IsEquivalentTo(["Subject", "Consumer"]);
     }
 
     /// <summary>出力を配備しなくても、テストの project が必要とする project の拒否は、通常の build に確かめさせること</summary>
@@ -118,7 +170,10 @@ public sealed partial class CompilerProbeCascadeFacts
     [Test]
     public async Task A_required_project_that_delivers_nothing_leaves_its_rejection_to_the_build()
     {
-        using var build = new RecordedFixture(("Validator", Undeployed)) { Required = ["Subject", "Consumer", "Validator", "Tests"] };
+        using var build = new RecordedFixture(("Validator", Undeployed))
+        {
+            Required = ["Subject", "Consumer", "Validator", "Tests"],
+        };
 
         var broken = await build.ProbeAsync("Limit = 10", "Limit = 11");
         var valid = await build.ProbeAsync("Limit = 10", "Limit = 9");
@@ -127,7 +182,11 @@ public sealed partial class CompilerProbeCascadeFacts
         await Assert.That(broken.Outputs).IsNull();
         await Assert.That(broken.EmitFailure).Contains("Validator.csproj").And.Contains("CS0031");
         await Assert.That(valid.EmitFailure).IsNull();
-        await Assert.That(valid.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))).IsEquivalentTo(["Subject", "Consumer"]);
+        await Assert
+            .That(
+                valid.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))
+            )
+            .IsEquivalentTo(["Subject", "Consumer"]);
     }
 
     /// <summary>csc の記録が無い利用側があれば、その古い出力を読むかも知れない csc の拒否を、build の拒否としないこと</summary>
@@ -150,7 +209,14 @@ public sealed partial class CompilerProbeCascadeFacts
     public async Task A_consumer_of_the_implementation_follows_private_declarations()
     {
         using var build = new RecordedFixture { DependentObstacle = "weaver" };
-        build.Write("Subject", Subject.Replace("public const int Limit = 10;", "public const int Limit = 10; private const int Hidden = 1;", StringComparison.Ordinal));
+        build.Write(
+            "Subject",
+            Subject.Replace(
+                "public const int Limit = 10;",
+                "public const int Limit = 10; private const int Hidden = 1;",
+                StringComparison.Ordinal
+            )
+        );
 
         var hidden = await build.ProbeAsync("Hidden = 1", "Hidden = 2");
         build.LinkImplementation("Consumer");
@@ -186,12 +252,22 @@ public sealed partial class CompilerProbeCascadeFacts
     public async Task An_edit_to_a_shared_document_rebuilds_every_compile_that_owns_it()
     {
         using var build = new RecordedFixture();
-        build.Share("internal static class Tax { internal static int Of(int amount) => amount + 1; }", "Subject", "Consumer");
+        build.Share(
+            "internal static class Tax { internal static int Of(int amount) => amount + 1; }",
+            "Subject",
+            "Consumer"
+        );
 
         var response = await build.ProbeAsync("amount + 1", "amount - 1", "Shared.cs");
 
         await Assert.That(response.EmitFailure).IsNull();
-        await Assert.That(response.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))).IsEquivalentTo(["Subject", "Consumer"]);
+        await Assert
+            .That(
+                response.Outputs!.Select(output =>
+                    Path.GetFileNameWithoutExtension(output.Assembly)
+                )
+            )
+            .IsEquivalentTo(["Subject", "Consumer"]);
     }
 
     /// <summary>利用側を作り直せない編集は、受け入れを認めても出力を返さず、利用側に及ばない編集は出力を返すこと</summary>
@@ -203,15 +279,29 @@ public sealed partial class CompilerProbeCascadeFacts
     [Arguments("unrecorded project", "Middle.fsproj")]
     [Arguments("deployment", "Consumer.dll")]
     [Arguments("unrecorded assembly", "Legacy.dll")]
-    public async Task An_edit_reaching_a_dependent_that_cannot_be_rebuilt_writes_nothing(string gap, string reason)
+    public async Task An_edit_reaching_a_dependent_that_cannot_be_rebuilt_writes_nothing(
+        string gap,
+        string reason
+    )
     {
         using var build = new RecordedFixture();
         switch (gap)
         {
-            case "weaver": build.DependentObstacle = reason; break;
-            case "unrecorded project": build.Unrecorded = reason; break;
-            case "unrecorded assembly": build.DeployUnrecorded("Legacy"); break;
-            default: await File.AppendAllTextAsync(build.Deployed("Consumer"), "rewritten after the build"); break;
+            case "weaver":
+                build.DependentObstacle = reason;
+                break;
+            case "unrecorded project":
+                build.Unrecorded = reason;
+                break;
+            case "unrecorded assembly":
+                build.DeployUnrecorded("Legacy");
+                break;
+            default:
+                await File.AppendAllTextAsync(
+                    build.Deployed("Consumer"),
+                    "rewritten after the build"
+                );
+                break;
         }
 
         var reaching = await build.ProbeAsync("rate = 2", "rate = 3");
@@ -220,7 +310,13 @@ public sealed partial class CompilerProbeCascadeFacts
         await Assert.That(reaching.Errors!).IsEmpty();
         await Assert.That(reaching.Outputs).IsNull();
         await Assert.That(reaching.EmitFailure).Contains(reason);
-        await Assert.That(contained.Outputs!.Select(output => Path.GetFileNameWithoutExtension(output.Assembly))).IsEquivalentTo(["Subject"]);
+        await Assert
+            .That(
+                contained.Outputs!.Select(output =>
+                    Path.GetFileNameWithoutExtension(output.Assembly)
+                )
+            )
+            .IsEquivalentTo(["Subject"]);
     }
 
     /// <summary>利用側が対象の assembly を参照でない入力として読むなら、同じ file を参照していても、本体の編集で出力を返さないこと</summary>

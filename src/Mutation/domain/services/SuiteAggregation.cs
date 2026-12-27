@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>同じ対象の compile を複数のテスト suite で検査した結果の、suite をまたいだ一つの結果への束ね</summary>
@@ -16,7 +15,10 @@ public static class SuiteAggregation
     /// <param name="result">対象ごとの帰結を持つ確定結果。帰結は走行の対象の列と同じ順</param>
     /// <param name="groups">束ねる対象の組</param>
     /// <returns>組ごとに束ねた確定結果。組がなければ元の結果</returns>
-    public static MutationRunResult Merge(MutationRunResult result, IReadOnlyList<SuiteGroup> groups)
+    public static MutationRunResult Merge(
+        MutationRunResult result,
+        IReadOnlyList<SuiteGroup> groups
+    )
     {
         if (groups.Count == 0)
         {
@@ -35,26 +37,44 @@ public static class SuiteAggregation
             }
             else if (group.Members[0] == index)
             {
-                outcomes.AddRange(Combine(group, [.. group.Members.Select(member => result.Outcomes[member])], result.DetectionMatrixRequested));
+                outcomes.AddRange(
+                    Combine(
+                        group,
+                        [.. group.Members.Select(member => result.Outcomes[member])],
+                        result.DetectionMatrixRequested
+                    )
+                );
             }
         }
 
-        return result with { Outcomes = outcomes };
+        return result with
+        {
+            Outcomes = outcomes,
+        };
     }
 
     /// <summary>組一つの帰結の、対象の compile ごとの束ねた結果と、判定に至らなかった suite の帰結への置き換え</summary>
-    private static TargetOutcome[] Combine(SuiteGroup group, TargetOutcome[] members, bool detectionMatrix)
+    private static TargetOutcome[] Combine(
+        SuiteGroup group,
+        TargetOutcome[] members,
+        bool detectionMatrix
+    )
     {
         var failed = members.OfType<TargetOutcome.Failed>().ToArray();
         var completed = members.OfType<TargetOutcome.Completed>().ToArray();
         var unknown = completed.Where(outcome => outcome.Result.Subject is null).ToArray();
-        var missing = failed.Select(outcome => outcome.Name).Concat(unknown.Select(outcome => outcome.Name)).ToArray();
+        var missing = failed
+            .Select(outcome => outcome.Name)
+            .Concat(unknown.Select(outcome => outcome.Name))
+            .ToArray();
         var subjects = completed
             .Select(outcome => outcome.Result)
             .Where(suite => suite.Subject is not null)
             .GroupBy(suite => suite.Subject!, CompilationComparer.Instance)
             .ToArray();
-        var combined = subjects.Select(subject => CombineSubject(group.Name, subjects.Length, [.. subject], missing, detectionMatrix));
+        var combined = subjects.Select(subject =>
+            CombineSubject(group.Name, subjects.Length, [.. subject], missing, detectionMatrix)
+        );
         return [.. combined, .. failed, .. unknown];
     }
 
@@ -69,12 +89,19 @@ public static class SuiteAggregation
     {
         var name = subjectCount == 1 ? groupName : suites[0].Name;
         return new TargetOutcome.Completed(
-            suites.Length == 1 && missing.Length == 0 ? suites[0] : Combined(name, suites, missing, detectionMatrix)
+            suites.Length == 1 && missing.Length == 0
+                ? suites[0]
+                : Combined(name, suites, missing, detectionMatrix)
         );
     }
 
     /// <summary>同じ対象の compile を検査した suite の結果の、変異ごとに suite をまたいだ判定を持つ一つの結果への束ね</summary>
-    private static TargetResult Combined(string name, TargetResult[] suites, string[] missing, bool detectionMatrix)
+    private static TargetResult Combined(
+        string name,
+        TargetResult[] suites,
+        string[] missing,
+        bool detectionMatrix
+    )
     {
         var positions = new Dictionary<MutantKey, int>();
         var mutants = new List<Mutant>();
@@ -83,7 +110,10 @@ public static class SuiteAggregation
             var key = MutantKey.Of(mutant);
             if (positions.TryGetValue(key, out var position))
             {
-                mutants[position] = mutants[position] with { InStaticContext = mutants[position].InStaticContext || mutant.InStaticContext };
+                mutants[position] = mutants[position] with
+                {
+                    InStaticContext = mutants[position].InStaticContext || mutant.InStaticContext,
+                };
                 continue;
             }
 
@@ -98,8 +128,23 @@ public static class SuiteAggregation
         {
             var id = mutants[position].Id;
             var ids = bySuite.Select(map => map.GetValueOrDefault(key)).ToArray();
-            verdicts.Add(id, Decide([.. suites.Select((suite, i) =>
-                (suite.Name, ids[i] is { } found ? suite.Verdicts.GetValueOrDefault(found) : null))], missing));
+            verdicts.Add(
+                id,
+                Decide(
+                    [
+                        .. suites.Select(
+                            (suite, i) =>
+                                (
+                                    suite.Name,
+                                    ids[i] is { } found
+                                        ? suite.Verdicts.GetValueOrDefault(found)
+                                        : null
+                                )
+                        ),
+                    ],
+                    missing
+                )
+            );
             if (detectionMatrix)
             {
                 rows.Add(id, SuiteTestEvidence.Merge(suites, ids, missing));
@@ -145,16 +190,26 @@ public static class SuiteAggregation
     /// <summary>suite ごとの判定からの、suite をまたいだ一つの判定</summary>
     /// <param name="entries">suite の名前と、その suite の判定。その suite がこの変異を生成していなければ不在</param>
     /// <param name="missing">判定に至らなかった suite の名前</param>
-    private static MutantVerdict Decide((string Suite, MutantVerdict? Verdict)[] entries, string[] missing)
+    private static MutantVerdict Decide(
+        (string Suite, MutantVerdict? Verdict)[] entries,
+        string[] missing
+    )
     {
         var witness = Array.Find(entries, entry => entry.Verdict is MutantVerdict.Killed);
         if (witness.Verdict is MutantVerdict.Killed killed)
         {
-            return killed with { KillerTest = SuiteTestEvidence.QualifiedId(witness.Suite, killed.KillerTest) };
+            return killed with
+            {
+                KillerTest = SuiteTestEvidence.QualifiedId(witness.Suite, killed.KillerTest),
+            };
         }
 
         var unknown = missing
-            .Concat(entries.Where(entry => entry.Verdict is null or MutantVerdict.Unjudged).Select(entry => entry.Suite))
+            .Concat(
+                entries
+                    .Where(entry => entry.Verdict is null or MutantVerdict.Unjudged)
+                    .Select(entry => entry.Suite)
+            )
             .ToArray();
         if (unknown.Length > 0)
         {
@@ -192,12 +247,23 @@ public static class SuiteAggregation
     }
 
     /// <summary>判定を確定できなかった理由。走行の中断を他の理由より優先し、欠けた suite が一つでその理由が分かれば、その理由</summary>
-    private static UnjudgedCause Cause((string Suite, MutantVerdict? Verdict)[] entries, string[] unknown)
+    private static UnjudgedCause Cause(
+        (string Suite, MutantVerdict? Verdict)[] entries,
+        string[] unknown
+    )
     {
-        var causes = entries.Select(entry => entry.Verdict).OfType<MutantVerdict.Unjudged>().Select(verdict => verdict.Cause).ToArray();
+        var causes = entries
+            .Select(entry => entry.Verdict)
+            .OfType<MutantVerdict.Unjudged>()
+            .Select(verdict => verdict.Cause)
+            .ToArray();
         return (UnjudgedCause?)causes.OfType<UnjudgedCause.Interrupted>().FirstOrDefault()
             ?? causes.OfType<UnjudgedCause.NotRun>().FirstOrDefault()
-            ?? (unknown.Length == 1 && causes.Length == 1 ? causes[0] : new UnjudgedCause.SuitesIncomplete(unknown));
+            ?? (
+                unknown.Length == 1 && causes.Length == 1
+                    ? causes[0]
+                    : new UnjudgedCause.SuitesIncomplete(unknown)
+            );
     }
 
     /// <summary>suite をまたいで同じ変異を見分ける同一性</summary>
@@ -218,7 +284,14 @@ public static class SuiteAggregation
     {
         /// <summary>変異一件の同一性</summary>
         public static MutantKey Of(Mutant mutant) =>
-            new(mutant.FilePath, mutant.Span, mutant.OperatorName, mutant.Original, mutant.ReferenceKey, mutant.Replacement);
+            new(
+                mutant.FilePath,
+                mutant.Span,
+                mutant.OperatorName,
+                mutant.Original,
+                mutant.ReferenceKey,
+                mutant.Replacement
+            );
     }
 
     /// <summary>出力だけでなく compiler の引数を照合する compile の同一性</summary>
@@ -230,12 +303,16 @@ public static class SuiteAggregation
         /// <inheritdoc />
         public bool Equals(CscInvocation? x, CscInvocation? y) =>
             ReferenceEquals(x, y)
-            || (x is not null && y is not null
+            || (
+                x is not null
+                && y is not null
                 && x.ProjectFile == y.ProjectFile
                 && x.OutputPath == y.OutputPath
-                && x.Arguments.SequenceEqual(y.Arguments, StringComparer.Ordinal));
+                && x.Arguments.SequenceEqual(y.Arguments, StringComparer.Ordinal)
+            );
 
         /// <inheritdoc />
-        public int GetHashCode(CscInvocation obj) => StringComparer.Ordinal.GetHashCode(obj.OutputPath);
+        public int GetHashCode(CscInvocation obj) =>
+            StringComparer.Ordinal.GetHashCode(obj.OutputPath);
     }
 }

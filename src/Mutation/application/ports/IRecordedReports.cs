@@ -29,9 +29,7 @@ public sealed record RecordedReport(
 public abstract record RecordedRun
 {
     /// <summary>列挙した派生以外の記録を塞ぐ基底の構築</summary>
-    private RecordedRun()
-    {
-    }
+    private RecordedRun() { }
 
     /// <summary>全対象が判定に至って終わった走行。判定を確定できなかった変異は残りうる</summary>
     public sealed record Finished : RecordedRun;

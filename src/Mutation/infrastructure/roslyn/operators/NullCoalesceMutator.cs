@@ -1,7 +1,7 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -11,7 +11,10 @@ public sealed class NullCoalesceMutator : IMutationOperator
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model)
     {
-        if (node is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } coalesce)
+        if (
+            node
+            is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } coalesce
+        )
         {
             yield break;
         }
@@ -29,8 +32,13 @@ public sealed class NullCoalesceMutator : IMutationOperator
             );
         }
 
-        if (left is not null && (left.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T
-            || SymbolEqualityComparer.Default.Equals(left, model.GetTypeInfo(coalesce).Type)))
+        if (
+            left is not null
+            && (
+                left.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T
+                || SymbolEqualityComparer.Default.Equals(left, model.GetTypeInfo(coalesce).Type)
+            )
+        )
         {
             yield return new MutationCandidate.ExpressionSwap(
                 coalesce,
@@ -41,21 +49,30 @@ public sealed class NullCoalesceMutator : IMutationOperator
             );
         }
 
-        if (left is null or { TypeKind: TypeKind.Error or TypeKind.Dynamic } || coalesce.Right is ThrowExpressionSyntax)
+        if (
+            left is null or { TypeKind: TypeKind.Error or TypeKind.Dynamic }
+            || coalesce.Right is ThrowExpressionSyntax
+        )
         {
             yield break;
         }
 
         var right = model.GetTypeInfo(coalesce.Right);
-        if (right.Nullability.FlowState != NullableFlowState.MaybeNull
+        if (
+            right.Nullability.FlowState != NullableFlowState.MaybeNull
             || !SymbolEqualityComparer.Default.Equals(left, right.Type)
-            || SameOperand(coalesce.Left, coalesce.Right))
+            || SameOperand(coalesce.Left, coalesce.Right)
+        )
         {
             yield break;
         }
 
         yield return new MutationCandidate.ExpressionSwap(
-            coalesce, Reverse, nameof(NullCoalesceMutator), Reverse(coalesce).NormalizeWhitespace().ToString(), inStatic
+            coalesce,
+            Reverse,
+            nameof(NullCoalesceMutator),
+            Reverse(coalesce).NormalizeWhitespace().ToString(),
+            inStatic
         );
     }
 

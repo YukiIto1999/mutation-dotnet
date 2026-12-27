@@ -15,7 +15,17 @@ public sealed class ExecutionSettingsFacts
         await Assert.That(new ExecutionSettings(1, false, false, false).Policy).IsEqualTo("strict");
         await Assert.That(review.Policy).IsEqualTo("review");
         await Assert.That((review with { Recheck = true }).Policy).IsEqualTo("review+recheck");
-        await Assert.That(new ExecutionSettings(1, false, false, false, VerificationMode.Review, PriorKillersFirst: true).Policy)
+        await Assert
+            .That(
+                new ExecutionSettings(
+                    1,
+                    false,
+                    false,
+                    false,
+                    VerificationMode.Review,
+                    PriorKillersFirst: true
+                ).Policy
+            )
             .IsEqualTo("review+prior-killers-first");
     }
 
@@ -23,7 +33,9 @@ public sealed class ExecutionSettingsFacts
     [Test]
     public async Task An_undefined_mode_is_rejected_with_its_value()
     {
-        var error = Assert.Throws<ArgumentException>(() => _ = new ExecutionSettings(1, false, false, false, (VerificationMode)99));
+        var error = Assert.Throws<ArgumentException>(() =>
+            _ = new ExecutionSettings(1, false, false, false, (VerificationMode)99)
+        );
         await Assert.That(error.Message).Contains("99");
     }
 
@@ -31,7 +43,9 @@ public sealed class ExecutionSettingsFacts
     [Test]
     public async Task Prior_killers_first_outside_review_names_the_mode_that_accepts_it()
     {
-        var error = Assert.Throws<ArgumentException>(() => _ = new ExecutionSettings(1, false, false, false, PriorKillersFirst: true));
+        var error = Assert.Throws<ArgumentException>(() =>
+            _ = new ExecutionSettings(1, false, false, false, PriorKillersFirst: true)
+        );
         await Assert.That(error.Message).Contains("review");
     }
 
@@ -43,7 +57,9 @@ public sealed class ExecutionSettingsFacts
 
         await Assert.That((settings with { StrictConcurrency = 1 }).StrictConcurrency).IsEqualTo(1);
         await Assert.That((settings with { StrictConcurrency = 2 }).StrictConcurrency).IsEqualTo(2);
-        var error = Assert.Throws<ArgumentException>(() => _ = settings with { StrictConcurrency = 0 });
+        var error = Assert.Throws<ArgumentException>(() =>
+            _ = settings with { StrictConcurrency = 0 }
+        );
         await Assert.That(error.Message).Contains("1");
     }
 }

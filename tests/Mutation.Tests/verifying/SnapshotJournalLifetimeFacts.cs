@@ -13,7 +13,11 @@ public sealed class SnapshotJournalLifetimeFacts
     {
         using var fixture = new SnapshotFixture();
         using var journal = new Snapshots().Begin(
-            fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
         );
 
         var lines = new List<int> { LineCount(fixture) };
@@ -31,14 +35,32 @@ public sealed class SnapshotJournalLifetimeFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        using var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        using var journal = snapshots.Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
 
-        journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.TimedOut())));
+        journal.Commit(
+            fixture.Request(
+                (0, new MutantVerdict.Killed("a")),
+                (1, new MutantVerdict.Survived()),
+                (2, new MutantVerdict.TimedOut())
+            )
+        );
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName);
+        var rebuilt = snapshots.TryRebuild(
+            fixture.SnapshotPath,
+            SnapshotFixture.Identity,
+            SnapshotFixture.TargetName
+        );
         await Assert.That(rebuilt).IsNotNull();
-        await Assert.That(rebuilt!.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.TimedOut());
+        await Assert
+            .That(rebuilt!.Verdicts[new MutantId(2)])
+            .IsEqualTo(new MutantVerdict.TimedOut());
     }
 
     /// <summary>未判定が残る保存が、全体の再構築に一致せず、確定した判定だけを継承に残すこと</summary>
@@ -47,14 +69,32 @@ public sealed class SnapshotJournalLifetimeFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        using var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        using var journal = snapshots.Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
 
-        journal.Commit(fixture.Request((0, new MutantVerdict.Killed("a")), (1, new MutantVerdict.Survived()), (2, SnapshotFixture.Pending)));
+        journal.Commit(
+            fixture.Request(
+                (0, new MutantVerdict.Killed("a")),
+                (1, new MutantVerdict.Survived()),
+                (2, SnapshotFixture.Pending)
+            )
+        );
 
         await Assert.That(File.Exists(fixture.JournalPath)).IsFalse();
-        var rebuilt = snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName);
+        var rebuilt = snapshots.TryRebuild(
+            fixture.SnapshotPath,
+            SnapshotFixture.Identity,
+            SnapshotFixture.TargetName
+        );
         await Assert.That(rebuilt).IsNull();
-        await Assert.That(fixture.Inherit(snapshots).Keys.Select(id => id.Value).Order().ToArray()).IsEquivalentTo([0, 1]);
+        await Assert
+            .That(fixture.Inherit(snapshots).Keys.Select(id => id.Value).Order().ToArray())
+            .IsEquivalentTo([0, 1]);
     }
 
     /// <summary>前の走行が残した記録を、新しい走行の開始が置き換えること</summary>
@@ -65,7 +105,13 @@ public sealed class SnapshotJournalLifetimeFacts
         Directory.CreateDirectory(Path.GetDirectoryName(fixture.JournalPath)!);
         await File.WriteAllTextAsync(fixture.JournalPath, "stale\nlines\n");
 
-        using var journal = new Snapshots().Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        using var journal = new Snapshots().Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
 
         var lines = await File.ReadAllLinesAsync(fixture.JournalPath);
         await Assert.That(lines.Length).IsEqualTo(1);
@@ -80,9 +126,20 @@ public sealed class SnapshotJournalLifetimeFacts
         Directory.CreateDirectory(Path.GetDirectoryName(fixture.JournalPath)!);
         const string earlier = "stale\nlines\n";
         await File.WriteAllTextAsync(fixture.JournalPath, earlier);
-        using var reader = new FileStream(fixture.JournalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new FileStream(
+            fixture.JournalPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete
+        );
 
-        using var journal = new Snapshots().Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        using var journal = new Snapshots().Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
 
         using var text = new StreamReader(reader);
         await Assert.That(await text.ReadToEndAsync()).IsEqualTo(earlier);
@@ -93,7 +150,13 @@ public sealed class SnapshotJournalLifetimeFacts
     public async Task Disposing_the_journal_releases_its_file()
     {
         using var fixture = new SnapshotFixture();
-        var journal = new Snapshots().Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending)));
+        var journal = new Snapshots().Begin(
+            fixture.Request(
+                (0, SnapshotFixture.Pending),
+                (1, SnapshotFixture.Pending),
+                (2, SnapshotFixture.Pending)
+            )
+        );
         var openableWhileLive = CanOpenExclusively(fixture.JournalPath);
 
         journal.Dispose();
@@ -108,17 +171,36 @@ public sealed class SnapshotJournalLifetimeFacts
     {
         using var fixture = new SnapshotFixture();
         var snapshots = new Snapshots();
-        using (var journal = snapshots.Begin(fixture.Request((0, SnapshotFixture.Pending), (1, SnapshotFixture.Pending), (2, SnapshotFixture.Pending))))
+        using (
+            var journal = snapshots.Begin(
+                fixture.Request(
+                    (0, SnapshotFixture.Pending),
+                    (1, SnapshotFixture.Pending),
+                    (2, SnapshotFixture.Pending)
+                )
+            )
+        )
         {
             journal.Append(new MutantId(0), new MutantVerdict.Survived());
-            journal.Restart(fixture.Request((0, SnapshotFixture.Pending), (1, new MutantVerdict.TimedOut()), (2, SnapshotFixture.Pending)));
+            journal.Restart(
+                fixture.Request(
+                    (0, SnapshotFixture.Pending),
+                    (1, new MutantVerdict.TimedOut()),
+                    (2, SnapshotFixture.Pending)
+                )
+            );
             journal.Append(new MutantId(2), new MutantVerdict.Survived());
         }
 
-        await Assert.That(fixture.Inherit(snapshots)).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict>
-        {
-            [new MutantId(1)] = new MutantVerdict.TimedOut(), [new MutantId(2)] = new MutantVerdict.Survived(),
-        });
+        await Assert
+            .That(fixture.Inherit(snapshots))
+            .IsEquivalentTo(
+                new Dictionary<MutantId, MutantVerdict>
+                {
+                    [new MutantId(1)] = new MutantVerdict.TimedOut(),
+                    [new MutantId(2)] = new MutantVerdict.Survived(),
+                }
+            );
     }
 
     /// <summary>file を他の保持と共有せずに開けるか</summary>
@@ -136,5 +218,6 @@ public sealed class SnapshotJournalLifetimeFacts
     }
 
     /// <summary>追記の記録の行数</summary>
-    private static int LineCount(SnapshotFixture fixture) => File.ReadAllLines(fixture.JournalPath).Length;
+    private static int LineCount(SnapshotFixture fixture) =>
+        File.ReadAllLines(fixture.JournalPath).Length;
 }

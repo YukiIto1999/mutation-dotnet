@@ -29,5 +29,11 @@ public interface IReferenceReports
     /// <param name="run">差し替えたテスト出力での全名簿の実行。最後に採った実行</param>
     /// <param name="verdict">判定</param>
     /// <returns>書き出した file の path</returns>
-    string WriteSwap(string outputDirectory, Domain.Mutant mutant, IReadOnlyList<Domain.CompiledAssembly> assemblies, Domain.NativeTestRun run, Domain.ReferenceVerdict verdict);
+    string WriteSwap(
+        string outputDirectory,
+        Domain.Mutant mutant,
+        IReadOnlyList<Domain.CompiledAssembly> assemblies,
+        Domain.NativeTestRun run,
+        Domain.ReferenceVerdict verdict
+    );
 }

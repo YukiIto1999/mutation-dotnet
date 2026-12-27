@@ -51,7 +51,8 @@ public sealed class SwitchAccessor
         if (instructed != instruction)
         {
             throw new InvalidOperationException(
-                $"{type.Assembly.Location} の切替クラスへの起動時の指示は「{instruction}」のはずなのに、「{instructed}」に従っている");
+                $"{type.Assembly.Location} の切替クラスへの起動時の指示は「{instruction}」のはずなのに、「{instructed}」に従っている"
+            );
         }
 
         activate = Bind<Action<int, long>>(type, "Activate");
@@ -62,7 +63,8 @@ public sealed class SwitchAccessor
         takeHitLimitTripped = Bind<Func<bool>>(type, "TakeHitLimitTripped");
         takeReached = Bind<Func<bool>>(type, "TakeReached");
         mutantCount = Bind<Func<int>>(type, "MutantCount");
-        ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
+        ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)
+            ?.CreateDelegate<Action<Action<int, bool>?>>();
         Preactivated = InjectionContract.Activated(instruction);
     }
 
@@ -95,7 +97,9 @@ public sealed class SwitchAccessor
         {
             return instruction is null
                 ? new SwitchAccessor()
-                : throw new InvalidOperationException($"{loadedAssembly.FullName} に MutantSwitch がない");
+                : throw new InvalidOperationException(
+                    $"{loadedAssembly.FullName} に MutantSwitch がない"
+                );
         }
 
         return instruction is null
@@ -120,14 +124,17 @@ public sealed class SwitchAccessor
         }
         else if (active != request.MutantId)
         {
-            throw new InvalidOperationException($"変異 {active} を活性化して起動した worker に、変異 {request.MutantId} の実行を求めた");
+            throw new InvalidOperationException(
+                $"変異 {active} を活性化して起動した worker に、変異 {request.MutantId} の実行を求めた"
+            );
         }
     }
 
     /// <summary>要求した変異での実行の終わり。共有する worker では全ての変異を不活性に戻す</summary>
     internal void EndRun()
     {
-        if (Preactivated is null) activate(-1, long.MaxValue);
+        if (Preactivated is null)
+            activate(-1, long.MaxValue);
     }
 
     /// <summary>被覆収集モードへの切替</summary>

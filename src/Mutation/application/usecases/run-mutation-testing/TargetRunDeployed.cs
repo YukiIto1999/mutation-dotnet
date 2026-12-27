@@ -28,7 +28,11 @@ internal sealed partial class TargetRun
         WorkerLaunchPlan discovery
     )
     {
-        if (reference is null || artifact.Assembly is not null || target.TestRunner != NativeRunner.TestingPlatformApplication)
+        if (
+            reference is null
+            || artifact.Assembly is not null
+            || target.TestRunner != NativeRunner.TestingPlatformApplication
+        )
         {
             return null;
         }
@@ -40,9 +44,13 @@ internal sealed partial class TargetRun
             target.Request.Configuration
         );
         var started = Stopwatch.GetTimestamp();
-        var discovered = await workerRuns.DiscoverOriginalAsync(discovery, session.Cancellation).ConfigureAwait(false);
-        if (session.Cancellation.IsCancellationRequested) return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
-        if (Replaced(target, InputScope.Deployed) is { } replaced) return Result.Failed<PipelineFailure>(replaced);
+        var discovered = await workerRuns
+            .DiscoverOriginalAsync(discovery, session.Cancellation)
+            .ConfigureAwait(false);
+        if (session.Cancellation.IsCancellationRequested)
+            return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
+        if (Replaced(target, InputScope.Deployed) is { } replaced)
+            return Result.Failed<PipelineFailure>(replaced);
         if (discovered.IsFailed(out var notDiscovered, out var roster))
         {
             return notDiscovered;
@@ -51,16 +59,33 @@ internal sealed partial class TargetRun
         var uids = roster.Ids;
         if (reference.ExpectedTestIds(launch, uids).IsFailed(out var notMapped, out var ids))
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.NativeBaselineFailed($"deployed-identity: {notMapped.Failure.Detail}"));
+            return Result.Failed<PipelineFailure>(
+                new PipelineFailure.NativeBaselineFailed(
+                    $"deployed-identity: {notMapped.Failure.Detail}"
+                )
+            );
         }
 
-        var (output, diagnostics) = SourceFallback.Placement(session, $"source/{Guid.NewGuid():N}", "original");
+        var (output, diagnostics) = SourceFallback.Placement(
+            session,
+            $"source/{Guid.NewGuid():N}",
+            "original"
+        );
         var run = await reference
-            .RunDeployedAsync(launch, session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
-                diagnostics ?? output, diagnostics is null ? null : output, new RunLimits(SourceFallback.Timeout(session)), session.Cancellation)
+            .RunDeployedAsync(
+                launch,
+                session.Request.Execution.ExcludedTestTraits.IsEmpty ? [] : uids,
+                diagnostics ?? output,
+                diagnostics is null ? null : output,
+                new RunLimits(SourceFallback.Timeout(session)),
+                session.Cancellation
+            )
             .ConfigureAwait(false);
         var baselineMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        if (session.Cancellation.IsCancellationRequested || run.Completion is NativeTestCompletion.Cancelled)
+        if (
+            session.Cancellation.IsCancellationRequested
+            || run.Completion is NativeTestCompletion.Cancelled
+        )
         {
             return Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted());
         }
@@ -70,17 +95,36 @@ internal sealed partial class TargetRun
             return Result.Failed<PipelineFailure>(redeployed);
         }
 
-        if (ReferenceJudgement.BaselineProblem(run, ids.Keys.ToHashSet(StringComparer.Ordinal)) is { } problem)
+        if (
+            ReferenceJudgement.BaselineProblem(run, ids.Keys.ToHashSet(StringComparer.Ordinal)) is
+            { } problem
+        )
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.NativeBaselineFailed(
-                $"{problem.Reason}: {problem.Detail} (command: {string.Join(' ', run.Command)}, 終了コード: {run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "なし"})"
-                    .ReplaceLineEndings(" ")));
+            return Result.Failed<PipelineFailure>(
+                new PipelineFailure.NativeBaselineFailed(
+                    $"{problem.Reason}: {problem.Detail} (command: {string.Join(' ', run.Command)}, 終了コード: {run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "なし"})".ReplaceLineEndings(
+                        " "
+                    )
+                )
+            );
         }
 
         var original = NativeRoster(run, uids, ids);
-        session.Progress(new RunProgress.BaselineCompleted(baselineMs, original.Tests.Count) { ExcludedByTrait = roster.Excluded });
-        return Result.Succeeded(await JudgeAsync(
-            new Judging(session, layout, target, artifact, original, Launch: null) { BaselineMs = baselineMs }).ConfigureAwait(false));
+        session.Progress(
+            new RunProgress.BaselineCompleted(baselineMs, original.Tests.Count)
+            {
+                ExcludedByTrait = roster.Excluded,
+            }
+        );
+        return Result.Succeeded(
+            await JudgeAsync(
+                    new Judging(session, layout, target, artifact, original, Launch: null)
+                    {
+                        BaselineMs = baselineMs,
+                    }
+                )
+                .ConfigureAwait(false)
+        );
     }
 
     /// <summary>全件成功した native 実行を、発見した元の UID 順に復元した名簿</summary>
@@ -88,14 +132,21 @@ internal sealed partial class TargetRun
     /// <param name="uids">発見順の UID</param>
     /// <param name="positions">対応を確認した結果の UID から発見順の位置への対応</param>
     /// <returns>被覆を持たない元のテストの名簿</returns>
-    private static BaselineProfile NativeRoster(NativeTestRun run, IReadOnlyList<string> uids, Dictionary<string, int> positions)
+    private static BaselineProfile NativeRoster(
+        NativeTestRun run,
+        IReadOnlyList<string> uids,
+        Dictionary<string, int> positions
+    )
     {
         var tests = new TestCaseInfo[uids.Count];
         foreach (var row in run.Results)
         {
             var index = positions[row.TestId];
             var uid = uids[index];
-            tests[index] = new TestCaseInfo(new TestIndex(index), row.Name, 0, uid) { NativeId = uid };
+            tests[index] = new TestCaseInfo(new TestIndex(index), row.Name, 0, uid)
+            {
+                NativeId = uid,
+            };
         }
 
         return new BaselineProfile(

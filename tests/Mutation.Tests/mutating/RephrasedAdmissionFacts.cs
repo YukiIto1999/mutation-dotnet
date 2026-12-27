@@ -26,12 +26,26 @@ public sealed partial class GeneratorExecutionFacts
                 }
             }
             """;
-        var result = await CollectWithAsync(null, ["/nullable:enable", "/warnaserror+"], [("Number.cs", source)], ["ConditionMutator", "MethodBodyNullifier"]);
-        var edited = result.Mutants.Select(mutant => mutant.SourceEdit!).Select(edit => source[..edit.Start] + edit.Text + source[edit.End..]).ToArray();
+        var result = await CollectWithAsync(
+            null,
+            ["/nullable:enable", "/warnaserror+"],
+            [("Number.cs", source)],
+            ["ConditionMutator", "MethodBodyNullifier"]
+        );
+        var edited = result
+            .Mutants.Select(mutant => mutant.SourceEdit!)
+            .Select(edit => source[..edit.Start] + edit.Text + source[edit.End..])
+            .ToArray();
         await Assert.That(result.SourceOnly).IsEmpty();
-        await Assert.That(result.Mutants.Select(mutant => mutant.Replacement)).IsEquivalentTo(["true", "false", "return \"\";", "return [];"]);
-        await Assert.That(edited.Count(text => text.Contains("if (n > 1)", StringComparison.Ordinal))).IsEqualTo(1);
-        await Assert.That(result.Mutants.Select(mutant => mutant.ReferenceKey).Distinct().Count()).IsEqualTo(4);
+        await Assert
+            .That(result.Mutants.Select(mutant => mutant.Replacement))
+            .IsEquivalentTo(["true", "false", "return \"\";", "return [];"]);
+        await Assert
+            .That(edited.Count(text => text.Contains("if (n > 1)", StringComparison.Ordinal)))
+            .IsEqualTo(1);
+        await Assert
+            .That(result.Mutants.Select(mutant => mutant.ReferenceKey).Distinct().Count())
+            .IsEqualTo(4);
     }
 
     /// <summary>通常の条件に続けて採番する stackalloc を含む条件にも、到達しないコードを残さない編集を記録すること</summary>
@@ -50,25 +64,52 @@ public sealed partial class GeneratorExecutionFacts
                 }
             }
             """;
-        var result = await CollectWithAsync(null, ["/warnaserror+"], [("C.cs", source)], ["ConditionMutator"]);
+        var result = await CollectWithAsync(
+            null,
+            ["/warnaserror+"],
+            [("C.cs", source)],
+            ["ConditionMutator"]
+        );
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["flag", "flag"]);
         await Assert.That(result.SourceOnly.Select(m => m.Id.Value)).IsEquivalentTo([2, 3]);
-        var edits = result.SourceOnly.ToDictionary(m => m.Replacement, m => m.SourceEdit!, StringComparer.Ordinal);
+        var edits = result.SourceOnly.ToDictionary(
+            m => m.Replacement,
+            m => m.SourceEdit!,
+            StringComparer.Ordinal
+        );
         var taken = edits["true"];
         var skipped = edits["false"];
-        await Assert.That(source[..taken.Start] + taken.Text + source[taken.End..])
-            .IsEqualTo(source.Replace("if (Test(stackalloc int[] { 1 })) return 3;\n        return 4;", "return 3;", StringComparison.Ordinal));
-        await Assert.That(source[..skipped.Start] + skipped.Text + source[skipped.End..]).DoesNotContain("return 3;");
+        await Assert
+            .That(source[..taken.Start] + taken.Text + source[taken.End..])
+            .IsEqualTo(
+                source.Replace(
+                    "if (Test(stackalloc int[] { 1 })) return 3;\n        return 4;",
+                    "return 3;",
+                    StringComparison.Ordinal
+                )
+            );
+        await Assert
+            .That(source[..skipped.Start] + skipped.Text + source[skipped.End..])
+            .DoesNotContain("return 3;");
     }
 
     /// <summary>別の書き方も拒否される変異は、残骸の警告でない拒否の理由を得られるよう、別の書き方の編集を単体の source で検査すること</summary>
     [Test]
     public async Task Edits_rejected_in_both_forms_are_checked_in_the_form_without_leftover_code()
     {
-        const string source = "public static class Number\n{\n    public static object Make(int n)\n    {\n        return n;\n    }\n}";
-        var result = await CollectWithAsync(null, ["/nullable:enable", "/warnaserror+"], [("Number.cs", source)], ["MethodBodyNullifier"]);
+        const string source =
+            "public static class Number\n{\n    public static object Make(int n)\n    {\n        return n;\n    }\n}";
+        var result = await CollectWithAsync(
+            null,
+            ["/nullable:enable", "/warnaserror+"],
+            [("Number.cs", source)],
+            ["MethodBodyNullifier"]
+        );
         await Assert.That(result.Mutants).IsEmpty();
-        var edited = result.SourceOnly.Select(mutant => mutant.SourceEdit!).Select(edit => source[..edit.Start] + edit.Text + source[edit.End..]).ToArray();
+        var edited = result
+            .SourceOnly.Select(mutant => mutant.SourceEdit!)
+            .Select(edit => source[..edit.Start] + edit.Text + source[edit.End..])
+            .ToArray();
         await Assert.That(edited).HasSingleItem();
         await Assert.That(edited[0]).DoesNotContain("return n;");
     }

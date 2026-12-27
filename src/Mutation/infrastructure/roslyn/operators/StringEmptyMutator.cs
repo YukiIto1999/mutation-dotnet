@@ -24,11 +24,13 @@ public sealed class StringEmptyMutator : IMutationOperator
         node switch
         {
             InvocationExpressionSyntax invocation
-                when SimpleName(invocation.Expression) is nameof(string.IsNullOrEmpty) or nameof(string.IsNullOrWhiteSpace) =>
-                Decompositions(invocation, model),
+                when SimpleName(invocation.Expression)
+                    is nameof(string.IsNullOrEmpty)
+                        or nameof(string.IsNullOrWhiteSpace) => Decompositions(invocation, model),
             ExpressionSyntax expression
-                when SimpleName(expression) == nameof(string.Empty) && !IsMemberName(expression) && IsEmptyField(expression, model) =>
-                Filled(expression, model),
+                when SimpleName(expression) == nameof(string.Empty)
+                    && !IsMemberName(expression)
+                    && IsEmptyField(expression, model) => Filled(expression, model),
             _ => [],
         };
 
@@ -43,14 +45,18 @@ public sealed class StringEmptyMutator : IMutationOperator
 
     /// <summary>System.String.Empty への参照かの判定</summary>
     private static bool IsEmptyField(ExpressionSyntax expression, SemanticModel model) =>
-        model.GetSymbolInfo(expression).Symbol is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String };
+        model.GetSymbolInfo(expression).Symbol
+            is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String };
 
     /// <summary>member access 全体で既に扱う右側の名前かの判定</summary>
     private static bool IsMemberName(ExpressionSyntax expression) =>
         expression.Parent is MemberAccessExpressionSyntax access && access.Name == expression;
 
     /// <summary>string.Empty を LiteralMutator と同じ空でない文字列へ置き換える候補</summary>
-    private static IEnumerable<MutationCandidate> Filled(ExpressionSyntax expression, SemanticModel model)
+    private static IEnumerable<MutationCandidate> Filled(
+        ExpressionSyntax expression,
+        SemanticModel model
+    )
     {
         var replacement = SyntaxFactory.LiteralExpression(
             SyntaxKind.StringLiteralExpression,
@@ -74,29 +80,50 @@ public sealed class StringEmptyMutator : IMutationOperator
     /// <param name="invocation">元の構文木上の呼び出し</param>
     /// <param name="model">元の構文木の意味解析</param>
     /// <returns>束縛が成立する置き換えごとの候補。対象外なら空</returns>
-    private static IEnumerable<MutationCandidate> Decompositions(InvocationExpressionSyntax invocation, SemanticModel model)
+    private static IEnumerable<MutationCandidate> Decompositions(
+        InvocationExpressionSyntax invocation,
+        SemanticModel model
+    )
     {
-        if (invocation.ArgumentList.Arguments.Count != 1
-            || model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol
-            {
-                Name: nameof(string.IsNullOrEmpty) or nameof(string.IsNullOrWhiteSpace),
-                ContainingType.SpecialType: SpecialType.System_String,
-            } method)
+        if (
+            invocation.ArgumentList.Arguments.Count != 1
+            || model.GetSymbolInfo(invocation).Symbol
+                is not IMethodSymbol
+                {
+                    Name: nameof(string.IsNullOrEmpty) or nameof(string.IsNullOrWhiteSpace),
+                    ContainingType.SpecialType: SpecialType.System_String,
+                } method
+        )
         {
             yield break;
         }
 
         // 定数の引数は判定結果が一定で、型変換を伴う引数は比較の束縛が変わるため対象外
         var value = invocation.ArgumentList.Arguments[0].Expression;
-        if (model.GetTypeInfo(value).Type?.SpecialType != SpecialType.System_String || model.GetConstantValue(value).HasValue)
+        if (
+            model.GetTypeInfo(value).Type?.SpecialType != SpecialType.System_String
+            || model.GetConstantValue(value).HasValue
+        )
         {
             yield break;
         }
 
         var inStatic = MutationContexts.IsStaticContext(invocation);
-        foreach (var replacement in Replacements(Operand(value), method.Name == nameof(string.IsNullOrWhiteSpace)))
+        foreach (
+            var replacement in Replacements(
+                Operand(value),
+                method.Name == nameof(string.IsNullOrWhiteSpace)
+            )
+        )
         {
-            if (InPlaceBinding.TryBindExpression(model, invocation, replacement, out var sourceOnlyReason))
+            if (
+                InPlaceBinding.TryBindExpression(
+                    model,
+                    invocation,
+                    replacement,
+                    out var sourceOnlyReason
+                )
+            )
             {
                 yield return new MutationCandidate.ExpressionSwap(
                     invocation,
@@ -104,15 +131,24 @@ public sealed class StringEmptyMutator : IMutationOperator
                     nameof(StringEmptyMutator),
                     replacement.ToString(),
                     inStatic
-                ) { SourceOnlyReason = sourceOnlyReason };
+                )
+                {
+                    SourceOnlyReason = sourceOnlyReason,
+                };
             }
         }
     }
 
     /// <summary>Stryker.NET と同じ順の分解後の条件。(x != null)、(x != "")、空白の判定なら (x.Trim() != "")</summary>
-    private static IEnumerable<ExpressionSyntax> Replacements(ExpressionSyntax operand, bool whiteSpace)
+    private static IEnumerable<ExpressionSyntax> Replacements(
+        ExpressionSyntax operand,
+        bool whiteSpace
+    )
     {
-        yield return Differs(operand, SyntaxFactory.LiteralExpression(SyntaxKind.NullLiteralExpression));
+        yield return Differs(
+            operand,
+            SyntaxFactory.LiteralExpression(SyntaxKind.NullLiteralExpression)
+        );
         yield return Differs(operand, EmptyString());
         if (whiteSpace)
         {
@@ -128,19 +164,31 @@ public sealed class StringEmptyMutator : IMutationOperator
     }
 
     /// <summary>括弧で包んだ不等価の比較</summary>
-    private static ParenthesizedExpressionSyntax Differs(ExpressionSyntax left, ExpressionSyntax right) =>
-        SyntaxFactory.ParenthesizedExpression(SyntaxFactory.BinaryExpression(SyntaxKind.NotEqualsExpression, left, NotEquals, right));
+    private static ParenthesizedExpressionSyntax Differs(
+        ExpressionSyntax left,
+        ExpressionSyntax right
+    ) =>
+        SyntaxFactory.ParenthesizedExpression(
+            SyntaxFactory.BinaryExpression(SyntaxKind.NotEqualsExpression, left, NotEquals, right)
+        );
 
     /// <summary>空文字列リテラル</summary>
     private static LiteralExpressionSyntax EmptyString() =>
-        SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(""));
+        SyntaxFactory.LiteralExpression(
+            SyntaxKind.StringLiteralExpression,
+            SyntaxFactory.Literal("")
+        );
 
     /// <summary>比較と member access の左側に置いても結合が変わらない引数の形</summary>
     /// <param name="value">元の引数の式</param>
     /// <returns>一次式ならそのまま、それ以外は括弧で包んだ式</returns>
     private static ExpressionSyntax Operand(ExpressionSyntax value) =>
-        value is IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax
-            or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax
+        value
+            is IdentifierNameSyntax
+                or MemberAccessExpressionSyntax
+                or InvocationExpressionSyntax
+                or ElementAccessExpressionSyntax
+                or ParenthesizedExpressionSyntax
             ? value.WithoutTrivia()
             : SyntaxFactory.ParenthesizedExpression(value.WithoutTrivia());
 }

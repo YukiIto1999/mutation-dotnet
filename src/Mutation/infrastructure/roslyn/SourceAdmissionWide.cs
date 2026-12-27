@@ -23,14 +23,27 @@ internal sealed partial class SourceAdmission
     /// <param name="change">元の文書に対する置き換え</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>最も外側の型の名前の集合。source の型か member への参照を増やすなら不在</returns>
-    private HashSet<string>? Touched(SyntaxTree original, SyntaxTree edited, TextSpan member, TextChange change, CancellationToken cancellation)
+    private HashSet<string>? Touched(
+        SyntaxTree original,
+        SyntaxTree edited,
+        TextSpan member,
+        TextChange change,
+        CancellationToken cancellation
+    )
     {
         var span = OriginalSpan(member, change);
         var own = Name(Enclosing(ordinary.GetSemanticModel(original), span, cancellation));
         var reduced = References(ordinary.GetSemanticModel(original), span, cancellation);
-        foreach (var (reference, count) in References(ordinary.ReplaceSyntaxTree(original, edited).GetSemanticModel(edited), member, cancellation))
+        foreach (
+            var (reference, count) in References(
+                ordinary.ReplaceSyntaxTree(original, edited).GetSemanticModel(edited),
+                member,
+                cancellation
+            )
+        )
         {
-            if (reduced.GetValueOrDefault(reference) < count) return null;
+            if (reduced.GetValueOrDefault(reference) < count)
+                return null;
             reduced[reference] -= count;
         }
 
@@ -42,36 +55,71 @@ internal sealed partial class SourceAdmission
         new(member.Start, member.Length - change.NewText!.Length + change.Span.Length);
 
     /// <summary>compilation をまたいで symbol を比べる名前。文書注釈 ID を持たない symbol では表示の名前</summary>
-    private static string Name(ISymbol symbol) => symbol.GetDocumentationCommentId() ?? symbol.ToDisplayString();
+    private static string Name(ISymbol symbol) =>
+        symbol.GetDocumentationCommentId() ?? symbol.ToDisplayString();
 
     /// <summary>範囲の中の source の型と member への参照の数。暗黙の変換の演算子を含む</summary>
-    private static Dictionary<(string Symbol, string Type), int> References(SemanticModel model, TextSpan span, CancellationToken cancellation)
+    private static Dictionary<(string Symbol, string Type), int> References(
+        SemanticModel model,
+        TextSpan span,
+        CancellationToken cancellation
+    )
     {
         var counts = new Dictionary<(string Symbol, string Type), int>();
         void Add(ISymbol? symbol)
         {
-            symbol = (symbol is IMethodSymbol { ReducedFrom: { } extension } ? extension : symbol)?.OriginalDefinition;
-            if (symbol is null || (symbol is not INamedTypeSymbol && symbol.ContainingSymbol is not INamedTypeSymbol) || !symbol.Locations.Any(l => l.IsInSource)) return;
+            symbol = (
+                symbol is IMethodSymbol { ReducedFrom: { } extension } ? extension : symbol
+            )?.OriginalDefinition;
+            if (
+                symbol is null
+                || (
+                    symbol is not INamedTypeSymbol
+                    && symbol.ContainingSymbol is not INamedTypeSymbol
+                )
+                || !symbol.Locations.Any(l => l.IsInSource)
+            )
+                return;
             var type = symbol as INamedTypeSymbol ?? symbol.ContainingType;
-            while (type.ContainingType is { } outer) type = outer;
+            while (type.ContainingType is { } outer)
+                type = outer;
             var key = (Name(symbol), Name(type));
             counts[key] = counts.GetValueOrDefault(key) + 1;
         }
 
-        foreach (var node in model.SyntaxTree.GetRoot(cancellation).DescendantNodes(span).Where(node => span.Contains(node.Span)))
+        foreach (
+            var node in model
+                .SyntaxTree.GetRoot(cancellation)
+                .DescendantNodes(span)
+                .Where(node => span.Contains(node.Span))
+        )
         {
             var info = model.GetSymbolInfo(node, cancellation);
             Add(info.Symbol);
-            foreach (var candidate in info.CandidateSymbols) Add(candidate);
-            if (node is ExpressionSyntax expression) Add(model.GetConversion(expression, cancellation).MethodSymbol);
+            foreach (var candidate in info.CandidateSymbols)
+                Add(candidate);
+            if (node is ExpressionSyntax expression)
+                Add(model.GetConversion(expression, cancellation).MethodSymbol);
         }
 
         return counts;
     }
 
     /// <summary>範囲の検査を通った識別子を消す編集の全体検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>
-    private async Task SettleWideAsync(IReadOnlyCollection<Batched> admitted, bool[] requires, ConcurrentQueue<int> single, AdmissionReach reach, ParallelOptions parallel) =>
-        await Parallel.ForEachAsync(Disjoint(admitted), parallel, (group, token) => new ValueTask(SettleAsync(group, requires, single, reach, token))).ConfigureAwait(false);
+    private async Task SettleWideAsync(
+        IReadOnlyCollection<Batched> admitted,
+        bool[] requires,
+        ConcurrentQueue<int> single,
+        AdmissionReach reach,
+        ParallelOptions parallel
+    ) =>
+        await Parallel
+            .ForEachAsync(
+                Disjoint(admitted),
+                parallel,
+                (group, token) => new ValueTask(SettleAsync(group, requires, single, reach, token))
+            )
+            .ConfigureAwait(false);
 
     /// <summary>置き換えの範囲が文書の中で重ならない編集の組の列</summary>
     private static List<Batched[]> Disjoint(IEnumerable<Batched> edits)
@@ -80,7 +128,9 @@ internal sealed partial class SourceAdmission
         foreach (var edit in edits.OrderBy(edit => edit.Change.Span.Start))
         {
             var start = edit.Change.Span.Start;
-            var index = groups.FindIndex(group => group.Ends.GetValueOrDefault(edit.Original) <= start);
+            var index = groups.FindIndex(group =>
+                group.Ends.GetValueOrDefault(edit.Original) <= start
+            );
             if (index < 0)
             {
                 index = groups.Count;
@@ -95,18 +145,30 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>一つの組の全体検査。診断を帰属させた編集が組の一部なら組み直し、全てなら二つに分けて検査し直す</summary>
-    private async Task SettleAsync(Batched[] group, bool[] requires, ConcurrentQueue<int> single, AdmissionReach reach, CancellationToken cancellation)
+    private async Task SettleAsync(
+        Batched[] group,
+        bool[] requires,
+        ConcurrentQueue<int> single,
+        AdmissionReach reach,
+        CancellationToken cancellation
+    )
     {
         var owners = await WideOwnersAsync(group, reach, cancellation).ConfigureAwait(false);
-        if (owners.Length == 0) return;
+        if (owners.Length == 0)
+            return;
         if (group.Length == 1)
         {
-            if (reach.Whole.IsEmpty) single.Enqueue(group[0].Index);
-            else requires[group[0].Index] = true;
+            if (reach.Whole.IsEmpty)
+                single.Enqueue(group[0].Index);
+            else
+                requires[group[0].Index] = true;
             return;
         }
 
-        Batched[][] parts = owners.Length < group.Length ? [owners] : [group[..(group.Length / 2)], group[(group.Length / 2)..]];
+        Batched[][] parts =
+            owners.Length < group.Length
+                ? [owners]
+                : [group[..(group.Length / 2)], group[(group.Length / 2)..]];
         foreach (var part in parts)
         {
             await SettleAsync(part, requires, single, reach, cancellation).ConfigureAwait(false);
@@ -115,12 +177,19 @@ internal sealed partial class SourceAdmission
 
     /// <summary>組の編集を全て入れた compilation 全体の検査で、ビルドを失敗させる診断を帰属させた編集</summary>
     /// <remarks>analyzer の全体検査が無ければ compiler の診断を見る。一件の組でそれが残れば、抑止器を含む一件ずつの検査で決める</remarks>
-    private async Task<Batched[]> WideOwnersAsync(Batched[] group, AdmissionReach reach, CancellationToken cancellation)
+    private async Task<Batched[]> WideOwnersAsync(
+        Batched[] group,
+        AdmissionReach reach,
+        CancellationToken cancellation
+    )
     {
         var modified = Apply(group, cancellation);
         var diagnostics = reach.Whole.IsEmpty
             ? modified.GetDiagnostics(cancellation)
-            : await modified.WithAnalyzers(reach.Whole, options!).GetAllDiagnosticsAsync(cancellation).ConfigureAwait(false);
+            : await modified
+                .WithAnalyzers(reach.Whole, options!)
+                .GetAllDiagnosticsAsync(cancellation)
+                .ConfigureAwait(false);
         var owners = new HashSet<Batched>();
         foreach (var diagnostic in diagnostics.Where(IsFailure))
         {
@@ -136,7 +205,11 @@ internal sealed partial class SourceAdmission
         var modified = ordinary;
         foreach (var document in group.GroupBy(edit => edit.Original))
         {
-            var text = document.Key.GetText(cancellation).WithChanges(document.OrderBy(edit => edit.Change.Span.Start).Select(edit => edit.Change));
+            var text = document
+                .Key.GetText(cancellation)
+                .WithChanges(
+                    document.OrderBy(edit => edit.Change.Span.Start).Select(edit => edit.Change)
+                );
             modified = modified.ReplaceSyntaxTree(document.Key, document.Key.WithChangedText(text));
         }
 
@@ -144,19 +217,37 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>診断を帰属させる編集。診断の位置の最も外側の型に触れる編集で、無ければ全ての編集</summary>
-    private static Batched[] Owners(CSharpCompilation compilation, Diagnostic diagnostic, Batched[] group, CancellationToken cancellation)
+    private static Batched[] Owners(
+        CSharpCompilation compilation,
+        Diagnostic diagnostic,
+        Batched[] group,
+        CancellationToken cancellation
+    )
     {
         var type = TopLevelType(compilation, diagnostic.Location, cancellation);
-        var owners = type is null ? [] : group.Where(edit => edit.Touched!.Contains(type)).ToArray();
+        var owners = type is null
+            ? []
+            : group.Where(edit => edit.Touched!.Contains(type)).ToArray();
         return owners.Length == 0 ? group : owners;
     }
 
     /// <summary>診断の位置を含む最も外側の型の名前。型の外か compilation の外なら不在</summary>
-    private static string? TopLevelType(CSharpCompilation compilation, Location location, CancellationToken cancellation)
+    private static string? TopLevelType(
+        CSharpCompilation compilation,
+        Location location,
+        CancellationToken cancellation
+    )
     {
-        if (location.SourceTree is not { } tree || !compilation.ContainsSyntaxTree(tree)) return null;
-        var declaration = tree.GetRoot(cancellation).FindNode(location.SourceSpan, getInnermostNodeForTie: true).AncestorsAndSelf()
+        if (location.SourceTree is not { } tree || !compilation.ContainsSyntaxTree(tree))
+            return null;
+        var declaration = tree.GetRoot(cancellation)
+            .FindNode(location.SourceSpan, getInnermostNodeForTie: true)
+            .AncestorsAndSelf()
             .LastOrDefault(node => node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax);
-        return declaration is null ? null : Name(compilation.GetSemanticModel(tree).GetDeclaredSymbol(declaration, cancellation)!);
+        return declaration is null
+            ? null
+            : Name(
+                compilation.GetSemanticModel(tree).GetDeclaredSymbol(declaration, cancellation)!
+            );
     }
 }

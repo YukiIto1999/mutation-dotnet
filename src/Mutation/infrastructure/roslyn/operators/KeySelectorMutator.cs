@@ -16,26 +16,36 @@ public sealed class KeySelectorMutator : IMutationOperator
     /// <summary>keySelector を取る対象の Enumerable のメソッド名</summary>
     private static readonly HashSet<string> Methods = new(StringComparer.Ordinal)
     {
-        "ToLookup", "ToDictionary", "GroupBy", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending",
+        "ToLookup",
+        "ToDictionary",
+        "GroupBy",
+        "OrderBy",
+        "OrderByDescending",
+        "ThenBy",
+        "ThenByDescending",
     };
 
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model) =>
-        node is MemberAccessExpressionSyntax
-        {
-            RawKind: (int)SyntaxKind.SimpleMemberAccessExpression,
-            Name: IdentifierNameSyntax,
-            Expression: MemberAccessExpressionSyntax
+        node
+            is MemberAccessExpressionSyntax
             {
                 RawKind: (int)SyntaxKind.SimpleMemberAccessExpression,
-                Expression: IdentifierNameSyntax,
-                Name: IdentifierNameSyntax { Identifier.ValueText: "Value" },
-            } pair,
-            Parent: LambdaExpressionSyntax
-            {
-                Parent: ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax invocation } argument,
-            } lambda,
-        } selected
+                Name: IdentifierNameSyntax,
+                Expression: MemberAccessExpressionSyntax
+                {
+                    RawKind: (int)SyntaxKind.SimpleMemberAccessExpression,
+                    Expression: IdentifierNameSyntax,
+                    Name: IdentifierNameSyntax { Identifier.ValueText: "Value" },
+                } pair,
+                Parent: LambdaExpressionSyntax
+                {
+                    Parent: ArgumentSyntax
+                    {
+                        Parent.Parent: InvocationExpressionSyntax invocation
+                    } argument,
+                } lambda,
+            } selected
         && lambda.ExpressionBody == selected
         && KeepsTrivia(selected, pair)
         && SelectsValueMemberOfKeyType(selected, lambda, argument, invocation, model)
@@ -54,40 +64,69 @@ public sealed class KeySelectorMutator : IMutationOperator
         LambdaExpressionSyntax lambda,
         ArgumentSyntax argument,
         InvocationExpressionSyntax invocation,
-        SemanticModel model)
+        SemanticModel model
+    )
     {
         var compilation = model.Compilation;
-        if (model.GetOperation(invocation) is not IInvocationOperation call
+        if (
+            model.GetOperation(invocation) is not IInvocationOperation call
             || !Methods.Contains(call.TargetMethod.Name)
-            || !IsMetadataType(call.TargetMethod.ContainingType, compilation, "System.Linq.Enumerable")
-            || call.Arguments.FirstOrDefault(candidate => candidate.Syntax == argument) is not
-            {
-                ArgumentKind: ArgumentKind.Explicit,
-                Parameter.Name: "keySelector",
-                Value: IDelegateCreationOperation { Target: IAnonymousFunctionOperation function },
-            }
+            || !IsMetadataType(
+                call.TargetMethod.ContainingType,
+                compilation,
+                "System.Linq.Enumerable"
+            )
+            || call.Arguments.FirstOrDefault(candidate => candidate.Syntax == argument)
+                is not {
+                    ArgumentKind: ArgumentKind.Explicit,
+                    Parameter.Name: "keySelector",
+                    Value: IDelegateCreationOperation
+                    {
+                        Target: IAnonymousFunctionOperation function
+                    },
+                }
             || function.Syntax != lambda
-            || function.Symbol is not { IsAsync: false, Parameters: [{ RefKind: RefKind.None, Type: INamedTypeSymbol pairType } parameter] }
-            || !IsMetadataType(pairType.OriginalDefinition, compilation, "System.Collections.Generic.KeyValuePair`2")
-            || model.GetOperation(selected) is not IMemberReferenceOperation
-            {
-                Instance: IPropertyReferenceOperation { Property.Name: "Value", Instance: IParameterReferenceOperation reference } value,
-            } member
+            || function.Symbol
+                is not {
+                    IsAsync: false,
+                    Parameters: [
+                        { RefKind: RefKind.None, Type: INamedTypeSymbol pairType } parameter,
+                    ]
+                }
+            || !IsMetadataType(
+                pairType.OriginalDefinition,
+                compilation,
+                "System.Collections.Generic.KeyValuePair`2"
+            )
+            || model.GetOperation(selected)
+                is not IMemberReferenceOperation
+                {
+                    Instance: IPropertyReferenceOperation
+                    {
+                        Property.Name: "Value",
+                        Instance: IParameterReferenceOperation reference
+                    } value,
+                } member
             || !SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter)
             || !SymbolEqualityComparer.Default.Equals(value.Property.ContainingType, pairType)
             || !ReturnedUnconverted(member)
             || !DeclaredOn(value.Property.Type, member.Member.ContainingType)
-            || pairType.GetMembers("Key") is not [IPropertySymbol key])
+            || pairType.GetMembers("Key") is not [IPropertySymbol key]
+        )
         {
             return false;
         }
 
         return member switch
         {
-            IPropertyReferenceOperation { Property: { IsStatic: false, IsIndexer: false, RefKind: RefKind.None } property } =>
-                SameKeyType(property.Type, key.Type),
-            IFieldReferenceOperation { Field: { IsStatic: false, IsFixedSizeBuffer: false, RefKind: RefKind.None } field } =>
-                SameKeyType(field.Type, key.Type),
+            IPropertyReferenceOperation
+            {
+                Property: { IsStatic: false, IsIndexer: false, RefKind: RefKind.None } property
+            } => SameKeyType(property.Type, key.Type),
+            IFieldReferenceOperation
+            {
+                Field: { IsStatic: false, IsFixedSizeBuffer: false, RefKind: RefKind.None } field
+            } => SameKeyType(field.Type, key.Type),
             _ => false,
         };
     }
@@ -97,9 +136,16 @@ public sealed class KeySelectorMutator : IMutationOperator
     /// <param name="compilation">対象ファイルを含むコンパイル</param>
     /// <param name="metadataName">期待する型の metadata 上の完全名</param>
     /// <returns>ソース上の同名の型や曖昧な同名の型でない場合に真</returns>
-    private static bool IsMetadataType(INamedTypeSymbol type, Compilation compilation, string metadataName) =>
+    private static bool IsMetadataType(
+        INamedTypeSymbol type,
+        Compilation compilation,
+        string metadataName
+    ) =>
         type.Locations.All(location => location.IsInMetadata)
-        && SymbolEqualityComparer.Default.Equals(type, compilation.GetTypeByMetadataName(metadataName));
+        && SymbolEqualityComparer.Default.Equals(
+            type,
+            compilation.GetTypeByMetadataName(metadataName)
+        );
 
     /// <summary>lambda の戻り値として暗黙の恒等変換だけを経る参照</summary>
     /// <param name="member">lambda の本体の操作</param>
@@ -125,8 +171,11 @@ public sealed class KeySelectorMutator : IMutationOperator
     private static bool DeclaredOn(ITypeSymbol type, INamedTypeSymbol owner) =>
         type switch
         {
-            ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(constraint => DeclaredOn(constraint, owner)),
-            _ => Lineage(type).Concat(type.AllInterfaces)
+            ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(constraint =>
+                DeclaredOn(constraint, owner)
+            ),
+            _ => Lineage(type)
+                .Concat(type.AllInterfaces)
                 .Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, owner)),
         };
 
@@ -153,7 +202,10 @@ public sealed class KeySelectorMutator : IMutationOperator
     /// <param name="selected">lambda の本体である Value のメンバーの参照</param>
     /// <param name="pair">本体の受け手である引数の Value の参照</param>
     /// <returns>コメントやディレクティブを失わない場合に真</returns>
-    private static bool KeepsTrivia(MemberAccessExpressionSyntax selected, MemberAccessExpressionSyntax pair)
+    private static bool KeepsTrivia(
+        MemberAccessExpressionSyntax selected,
+        MemberAccessExpressionSyntax pair
+    )
     {
         static bool Spacing(SyntaxTrivia trivia) =>
             trivia.IsKind(SyntaxKind.WhitespaceTrivia) || trivia.IsKind(SyntaxKind.EndOfLineTrivia);
@@ -167,9 +219,14 @@ public sealed class KeySelectorMutator : IMutationOperator
     /// <param name="selected">lambda の本体である Value のメンバーの参照</param>
     /// <param name="pair">本体の受け手である引数の Value の参照</param>
     /// <returns>本体の前後の trivia を保った単体の式の置換</returns>
-    private static MutationCandidate.ExpressionSwap Swap(MemberAccessExpressionSyntax selected, MemberAccessExpressionSyntax pair)
+    private static MutationCandidate.ExpressionSwap Swap(
+        MemberAccessExpressionSyntax selected,
+        MemberAccessExpressionSyntax pair
+    )
     {
-        var key = SyntaxFactory.IdentifierName("Key").WithLeadingTrivia(pair.Name.GetLeadingTrivia());
+        var key = SyntaxFactory
+            .IdentifierName("Key")
+            .WithLeadingTrivia(pair.Name.GetLeadingTrivia());
         var replacement = pair.WithName(key).WithTriviaFrom(selected);
         return new MutationCandidate.ExpressionSwap(
             selected,

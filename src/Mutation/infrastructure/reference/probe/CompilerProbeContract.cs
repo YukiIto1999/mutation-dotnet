@@ -35,7 +35,12 @@ public sealed record ProbeSetup(
 /// <param name="Arguments">記録された csc の引数</param>
 /// <param name="Obstacle">この compile の出力を検査器で作り直せない理由。作り直せれば不在</param>
 /// <param name="Required">テストの project から ProjectReference で届く project か。届けば、その build の失敗はテストの build を失敗させる</param>
-public sealed record ProbeCompilation(string Project, IReadOnlyList<string> Arguments, string? Obstacle, bool Required);
+public sealed record ProbeCompilation(
+    string Project,
+    IReadOnlyList<string> Arguments,
+    string? Obstacle,
+    bool Required
+);
 
 /// <summary>csc の記録が無い project (F# や VB) 一つ</summary>
 /// <param name="Project">project の絶対 path</param>
@@ -53,7 +58,13 @@ public sealed record ProbeCheck(ProbeEdit Edit, string Emit);
 /// <param name="Start">置き換えの開始位置。BOM を除いて復号した文書の UTF-16 位置</param>
 /// <param name="Length">置き換える長さ。UTF-16 の単位</param>
 /// <param name="Text">挿入する text</param>
-public sealed record ProbeEdit(string Document, string DocumentSha256, int Start, int Length, string Text);
+public sealed record ProbeEdit(
+    string Document,
+    string DocumentSha256,
+    int Start,
+    int Length,
+    string Text
+);
 
 /// <summary>csc が報告する、抑止されない error 一件。compiler と analyzer の両方の診断を含む</summary>
 /// <param name="Id">診断の ID</param>
@@ -61,7 +72,13 @@ public sealed record ProbeEdit(string Document, string DocumentSha256, int Start
 /// <param name="Line">1 始まりの行。位置の無い診断では 0</param>
 /// <param name="Column">1 始まりの桁。位置の無い診断では 0</param>
 /// <param name="Message">不変 culture の本文</param>
-public sealed record ProbeDiagnostic(string Id, string? Document, int Line, int Column, string Message);
+public sealed record ProbeDiagnostic(
+    string Id,
+    string? Document,
+    int Line,
+    int Column,
+    string Message
+);
 
 /// <summary>編集を受け入れた compilation から書いた assembly 一つ</summary>
 /// <param name="Assembly">書いた assembly の絶対 path</param>

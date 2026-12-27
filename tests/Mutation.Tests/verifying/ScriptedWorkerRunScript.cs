@@ -13,10 +13,16 @@ internal sealed partial class ScriptedWorkerRun
     /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
     /// <param name="script">指示のキーに対する応答の台本</param>
     /// <returns>異常終了の台本を書いた検査環境</returns>
-    public static ScriptedWorkerRun WithCrashes(IReadOnlyDictionary<string, string[]> crashes, params (string Key, WorkerResponse Answer)[] script)
+    public static ScriptedWorkerRun WithCrashes(
+        IReadOnlyDictionary<string, string[]> crashes,
+        params (string Key, WorkerResponse Answer)[] script
+    )
     {
         var run = new ScriptedWorkerRun(script);
-        File.WriteAllText(Path.Combine(run.directory, CrashFileName), JsonSerializer.Serialize(crashes, Serializer));
+        File.WriteAllText(
+            Path.Combine(run.directory, CrashFileName),
+            JsonSerializer.Serialize(crashes, Serializer)
+        );
         return run;
     }
 
@@ -43,23 +49,30 @@ internal sealed partial class ScriptedWorkerRun
     /// <param name="mutantId">変異の連番</param>
     /// <param name="answer">返す応答</param>
     /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) SharedAnswer(int mutantId, WorkerResponse answer) =>
-        ($"{WorkerCall.SharedMode}:{mutantId}", answer);
+    public static (string Key, WorkerResponse Answer) SharedAnswer(
+        int mutantId,
+        WorkerResponse answer
+    ) => ($"{WorkerCall.SharedMode}:{mutantId}", answer);
 
     /// <summary>隔離 process が変異の run に返す応答の台本の一件</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <param name="answer">返す応答</param>
     /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) IsolatedAnswer(int mutantId, WorkerResponse answer) =>
-        ($"{WorkerCall.IsolatedMode}:{mutantId}", answer);
+    public static (string Key, WorkerResponse Answer) IsolatedAnswer(
+        int mutantId,
+        WorkerResponse answer
+    ) => ($"{WorkerCall.IsolatedMode}:{mutantId}", answer);
 
     /// <summary>隔離 process が、この列のテストだけを求めた run に返す応答の台本の一件。列を問わない応答より優先する</summary>
     /// <param name="mutantId">変異の連番。負なら変異のない対照</param>
     /// <param name="testIds">求められるテストの識別子をコンマで繋いだ列</param>
     /// <param name="answer">返す応答</param>
     /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) SubsetAnswer(int mutantId, string testIds, WorkerResponse answer) =>
-        ($"{IsolatedKey(mutantId)}:{testIds}", answer);
+    public static (string Key, WorkerResponse Answer) SubsetAnswer(
+        int mutantId,
+        string testIds,
+        WorkerResponse answer
+    ) => ($"{IsolatedKey(mutantId)}:{testIds}", answer);
 
     /// <summary>discover に返す応答の台本の一件</summary>
     /// <param name="answer">不正な種類も指定できる discover の応答</param>
@@ -71,19 +84,30 @@ internal sealed partial class ScriptedWorkerRun
     /// <param name="observation">識別子を台本のキーに使うテストの観測</param>
     /// <param name="ambient">そのテストの実行で境界の外に観測された変異の連番</param>
     /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) BaselineAnswer(WorkerTestResult observation, params int[] ambient) =>
-        ($"{WorkerCall.BaselineRequest}:{observation.Id}", new WorkerResponse.Baselined([observation], ambient));
+    public static (string Key, WorkerResponse Answer) BaselineAnswer(
+        WorkerTestResult observation,
+        params int[] ambient
+    ) =>
+        (
+            $"{WorkerCall.BaselineRequest}:{observation.Id}",
+            new WorkerResponse.Baselined([observation], ambient)
+        );
 
     /// <summary>baseline の指示に失敗で応えさせるテスト一件の台本の一件</summary>
     /// <param name="testId">baseline に失敗を返させるテストの識別子</param>
     /// <param name="error">失敗の理由</param>
     /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) BaselineFailure(string testId, string error) =>
-        ($"{WorkerCall.BaselineRequest}:{testId}", new WorkerResponse.Failed(error));
+    public static (string Key, WorkerResponse Answer) BaselineFailure(
+        string testId,
+        string error
+    ) => ($"{WorkerCall.BaselineRequest}:{testId}", new WorkerResponse.Failed(error));
 
     /// <summary>init に返す応答の台本の一件</summary>
     /// <param name="key">SharedInitKey か IsolatedInitKey</param>
     /// <param name="answer">開設の失敗など台本が決める応答</param>
     /// <returns>台本の一件</returns>
-    public static (string Key, WorkerResponse Answer) InitAnswer(string key, WorkerResponse answer) => (key, answer);
+    public static (string Key, WorkerResponse Answer) InitAnswer(
+        string key,
+        WorkerResponse answer
+    ) => (key, answer);
 }

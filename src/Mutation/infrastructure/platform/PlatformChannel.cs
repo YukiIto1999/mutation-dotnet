@@ -46,7 +46,9 @@ public sealed class PlatformChannel : IDisposable
         {
             if (serverGone() is { } gone)
             {
-                throw new InvalidOperationException($"テスト実行体が server mode で接続する前に終わった: {gone}");
+                throw new InvalidOperationException(
+                    $"テスト実行体が server mode で接続する前に終わった: {gone}"
+                );
             }
 
             if (DateTime.UtcNow > deadline)
@@ -68,8 +70,15 @@ public sealed class PlatformChannel : IDisposable
             new JsonObject
             {
                 ["processId"] = Environment.ProcessId,
-                ["clientInfo"] = new JsonObject { ["name"] = "mutation-dotnet", ["version"] = "1.0" },
-                ["capabilities"] = new JsonObject { ["testing"] = new JsonObject { ["debuggerProvider"] = false } },
+                ["clientInfo"] = new JsonObject
+                {
+                    ["name"] = "mutation-dotnet",
+                    ["version"] = "1.0",
+                },
+                ["capabilities"] = new JsonObject
+                {
+                    ["testing"] = new JsonObject { ["debuggerProvider"] = false },
+                },
             }
         );
         var reply = Await(id, _ => { });
@@ -78,16 +87,20 @@ public sealed class PlatformChannel : IDisposable
             throw new InvalidOperationException($"server mode の初期化が失敗した: {error}");
         }
 
-        if (reply.Result is not { } result
+        if (
+            reply.Result is not { } result
             || !result.TryGetProperty("capabilities", out var capabilities)
-            || !capabilities.TryGetProperty("testing", out var testing))
+            || !capabilities.TryGetProperty("testing", out var testing)
+        )
         {
             throw new InvalidOperationException("server mode の初期化応答に testing の能力がない");
         }
 
         if (IsTrue(testing, "multipleConnectionProvider"))
         {
-            throw new InvalidOperationException("server mode の接続が受け身の controller で、テストの発見も実行も求められない");
+            throw new InvalidOperationException(
+                "server mode の接続が受け身の controller で、テストの発見も実行も求められない"
+            );
         }
 
         return testing.Clone();
@@ -107,7 +120,15 @@ public sealed class PlatformChannel : IDisposable
     public int Request(string method, JsonObject parameters)
     {
         var id = ++lastId;
-        Send(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = parameters });
+        Send(
+            new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = id,
+                ["method"] = method,
+                ["params"] = parameters,
+            }
+        );
         return id;
     }
 
@@ -149,7 +170,12 @@ public sealed class PlatformChannel : IDisposable
                 continue;
             }
 
-            if (!hasId || gotId.ValueKind != JsonValueKind.Number || !gotId.TryGetInt32(out var number) || number != id)
+            if (
+                !hasId
+                || gotId.ValueKind != JsonValueKind.Number
+                || !gotId.TryGetInt32(out var number)
+                || number != id
+            )
             {
                 continue;
             }
@@ -159,7 +185,10 @@ public sealed class PlatformChannel : IDisposable
                 return new RpcReply(null, error.GetRawText());
             }
 
-            return new RpcReply(root.TryGetProperty("result", out var result) ? result.Clone() : null, null);
+            return new RpcReply(
+                root.TryGetProperty("result", out var result) ? result.Clone() : null,
+                null
+            );
         }
     }
 
@@ -177,7 +206,11 @@ public sealed class PlatformChannel : IDisposable
             {
                 ["jsonrpc"] = "2.0",
                 ["id"] = JsonNode.Parse(id.GetRawText()),
-                ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "mutation-dotnet does not handle this request" },
+                ["error"] = new JsonObject
+                {
+                    ["code"] = -32601,
+                    ["message"] = "mutation-dotnet does not handle this request",
+                },
             }
         );
 
@@ -210,8 +243,12 @@ public sealed class PlatformChannel : IDisposable
         var text = Encoding.ASCII.GetString(header.ToArray());
         var lengthLine =
             text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException("server mode の message に Content-Length がない");
+                .FirstOrDefault(l =>
+                    l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)
+                )
+            ?? throw new InvalidOperationException(
+                "server mode の message に Content-Length がない"
+            );
         var length = int.Parse(lengthLine.Split(':')[1].Trim(), CultureInfo.InvariantCulture);
         var body = new byte[length];
         stream.ReadExactly(body);

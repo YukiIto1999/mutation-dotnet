@@ -14,13 +14,22 @@ public sealed class MatrixReceiptRefusalFacts
     [Arguments("other-run")]
     [Arguments("empty-run")]
     [Arguments("duplicate-request")]
-    public async Task An_ambiguous_request_or_a_foreign_batch_is_a_defect_from_the_first_frame(string kind)
+    public async Task An_ambiguous_request_or_a_foreign_batch_is_a_defect_from_the_first_frame(
+        string kind
+    )
     {
         var id = kind == "empty-run" ? Guid.Empty : Guid.NewGuid();
         string[] requested = kind == "duplicate-request" ? ["one", "one", "two"] : ["one", "two"];
         var receipts = new MatrixReceipts(id, requested);
 
-        receipts.Receive(new WorkerResponse.MatrixBatch(kind == "other-run" ? Guid.NewGuid() : id, ["one"], ["two"], true));
+        receipts.Receive(
+            new WorkerResponse.MatrixBatch(
+                kind == "other-run" ? Guid.NewGuid() : id,
+                ["one"],
+                ["two"],
+                true
+            )
+        );
 
         await Assert.That(receipts.Defect).IsNotNull();
         await Assert.That(receipts.Count).IsEqualTo(0);
@@ -53,8 +62,18 @@ public sealed class MatrixReceiptRefusalFacts
         var id = Guid.NewGuid();
         var receipts = new MatrixReceipts(id, ["one", "two"]);
         receipts.Receive(new WorkerResponse.MatrixBatch(id, ["one"], ["two"], true));
-        var final = new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "one", 2, 0, true, ["one", "two"], ["one", "two"])
-            { MatrixRunId = id };
+        var final = new WorkerResponse.RunCompleted(
+            WorkerContract.OutcomeKilled,
+            "one",
+            2,
+            0,
+            true,
+            ["one", "two"],
+            ["one", "two"]
+        )
+        {
+            MatrixRunId = id,
+        };
 
         await Assert.That(receipts.Agrees(final)).IsFalse();
     }

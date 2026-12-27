@@ -24,12 +24,20 @@ internal sealed record AdmissionReach(
 )
 {
     /// <summary>compilation 全体の解析でしか現れない compiler の警告</summary>
-    private static readonly string[] CompilationLevelWarnings = ["CS0169", "CS0414", "CS0649", "CS0067", "CS9113"];
+    private static readonly string[] CompilationLevelWarnings =
+    [
+        "CS0169",
+        "CS0414",
+        "CS0649",
+        "CS0067",
+        "CS9113",
+    ];
 
     /// <summary>compilation 全体の解析でしか現れない compiler の警告か</summary>
     /// <param name="id">診断の ID</param>
     /// <returns>該当すれば真</returns>
-    internal static bool IsCompilationLevel(string id) => CompilationLevelWarnings.Contains(id, StringComparer.Ordinal);
+    internal static bool IsCompilationLevel(string id) =>
+        CompilationLevelWarnings.Contains(id, StringComparer.Ordinal);
 
     /// <summary>設定と各 analyzer の登録から、編集ごとに走らせる範囲の決定</summary>
     /// <remarks>
@@ -51,10 +59,21 @@ internal sealed record AdmissionReach(
     )
     {
         var severity = new EffectiveSeverity(ordinary, cancellation);
-        var suppressors = analyzers.OfType<DiagnosticSuppressor>().Cast<DiagnosticAnalyzer>().ToImmutableArray();
-        var crashFails = severity.CanFail("AD0001", DiagnosticSeverity.Warning, enabledByDefault: true);
-        var compilerWide = CompilationLevelWarnings.Any(id => severity.CanFail(id, DiagnosticSeverity.Warning, enabledByDefault: true));
-        var reporting = analyzers.Where(a => a is not DiagnosticSuppressor && (crashFails || severity.CanFailAny(a))).ToImmutableArray();
+        var suppressors = analyzers
+            .OfType<DiagnosticSuppressor>()
+            .Cast<DiagnosticAnalyzer>()
+            .ToImmutableArray();
+        var crashFails = severity.CanFail(
+            "AD0001",
+            DiagnosticSeverity.Warning,
+            enabledByDefault: true
+        );
+        var compilerWide = CompilationLevelWarnings.Any(id =>
+            severity.CanFail(id, DiagnosticSeverity.Warning, enabledByDefault: true)
+        );
+        var reporting = analyzers
+            .Where(a => a is not DiagnosticSuppressor && (crashFails || severity.CanFailAny(a)))
+            .ToImmutableArray();
         if (reporting.IsEmpty || options is null)
         {
             return new AdmissionReach([], [], [], [], suppressors, suppressors, compilerWide);
@@ -67,14 +86,22 @@ internal sealed record AdmissionReach(
         var telemetry = ordinary.WithAnalyzers(reporting, options);
         foreach (var analyzer in reporting)
         {
-            var actions = await telemetry.GetAnalyzerTelemetryInfoAsync(analyzer, cancellation).ConfigureAwait(false);
-            if ((actions.CompilationEndActionsCount > 0 || actions.SymbolEndActionsCount > 0 || actions.CompilationActionsCount > 0)
-                && severity.CanFailAny(analyzer))
+            var actions = await telemetry
+                .GetAnalyzerTelemetryInfoAsync(analyzer, cancellation)
+                .ConfigureAwait(false);
+            if (
+                (
+                    actions.CompilationEndActionsCount > 0
+                    || actions.SymbolEndActionsCount > 0
+                    || actions.CompilationActionsCount > 0
+                ) && severity.CanFailAny(analyzer)
+            )
             {
                 whole.Add(analyzer);
             }
 
-            var documentWide = actions.SemanticModelActionsCount > 0 || actions.SyntaxTreeActionsCount > 0;
+            var documentWide =
+                actions.SemanticModelActionsCount > 0 || actions.SyntaxTreeActionsCount > 0;
             if (documentWide)
             {
                 document.Add(analyzer);
@@ -91,24 +118,40 @@ internal sealed record AdmissionReach(
         }
 
         return new AdmissionReach(
-            With(member, suppressors), With(type, suppressors), With(document, suppressors), With(whole, suppressors), suppressors, [.. reporting, .. suppressors],
-            compilerWide);
+            With(member, suppressors),
+            With(type, suppressors),
+            With(document, suppressors),
+            With(whole, suppressors),
+            suppressors,
+            [.. reporting, .. suppressors],
+            compilerWide
+        );
     }
 
     /// <summary>検査する analyzer があるときだけ抑止器を加えた組</summary>
-    private static ImmutableArray<DiagnosticAnalyzer> With(ImmutableArray<DiagnosticAnalyzer>.Builder analyzers, ImmutableArray<DiagnosticAnalyzer> suppressors) =>
-        analyzers.Count == 0 ? [] : [.. analyzers, .. suppressors];
+    private static ImmutableArray<DiagnosticAnalyzer> With(
+        ImmutableArray<DiagnosticAnalyzer>.Builder analyzers,
+        ImmutableArray<DiagnosticAnalyzer> suppressors
+    ) => analyzers.Count == 0 ? [] : [.. analyzers, .. suppressors];
 
     /// <summary>compiler の設定と analyzer config から読む診断の実効の重大度</summary>
-    private sealed class EffectiveSeverity(CSharpCompilation compilation, CancellationToken cancellation)
+    private sealed class EffectiveSeverity(
+        CSharpCompilation compilation,
+        CancellationToken cancellation
+    )
     {
         /// <summary>報告する診断のどれかが Error になり得るか。読めない analyzer は安全側に倒して真</summary>
         internal bool CanFailAny(DiagnosticAnalyzer analyzer)
         {
             try
             {
-                return analyzer.SupportedDiagnostics.Any(d => CanFail(d.Id, d.DefaultSeverity, d.IsEnabledByDefault)
-                    || (d.CustomTags.Contains(WellKnownDiagnosticTags.NotConfigurable) && d.DefaultSeverity >= DiagnosticSeverity.Warning));
+                return analyzer.SupportedDiagnostics.Any(d =>
+                    CanFail(d.Id, d.DefaultSeverity, d.IsEnabledByDefault)
+                    || (
+                        d.CustomTags.Contains(WellKnownDiagnosticTags.NotConfigurable)
+                        && d.DefaultSeverity >= DiagnosticSeverity.Warning
+                    )
+                );
             }
             catch (Exception failure) when (failure is not OperationCanceledException)
             {
@@ -122,26 +165,49 @@ internal sealed record AdmissionReach(
         {
             var options = compilation.Options;
             var provider = options.SyntaxTreeOptionsProvider;
-            var configured = options.SpecificDiagnosticOptions.TryGetValue(id, out var specific) ? specific : ReportDiagnostic.Default;
-            if (provider is not null && provider.TryGetGlobalDiagnosticValue(id, cancellation, out var global)) configured = global;
+            var configured = options.SpecificDiagnosticOptions.TryGetValue(id, out var specific)
+                ? specific
+                : ReportDiagnostic.Default;
+            if (
+                provider is not null
+                && provider.TryGetGlobalDiagnosticValue(id, cancellation, out var global)
+            )
+                configured = global;
             foreach (var tree in compilation.SyntaxTrees)
             {
-                var report = provider is not null && provider.TryGetDiagnosticValue(tree, id, cancellation, out var local) ? local : configured;
-                if (report == ReportDiagnostic.Default) report = Default(defaultSeverity, enabledByDefault);
-                if (report == ReportDiagnostic.Error || (report == ReportDiagnostic.Warn && options.GeneralDiagnosticOption == ReportDiagnostic.Error)) return true;
+                var report =
+                    provider is not null
+                    && provider.TryGetDiagnosticValue(tree, id, cancellation, out var local)
+                        ? local
+                        : configured;
+                if (report == ReportDiagnostic.Default)
+                    report = Default(defaultSeverity, enabledByDefault);
+                if (
+                    report == ReportDiagnostic.Error
+                    || (
+                        report == ReportDiagnostic.Warn
+                        && options.GeneralDiagnosticOption == ReportDiagnostic.Error
+                    )
+                )
+                    return true;
             }
 
             return false;
         }
 
         /// <summary>設定のない診断の既定の扱い</summary>
-        private static ReportDiagnostic Default(DiagnosticSeverity severity, bool enabledByDefault) =>
-            !enabledByDefault ? ReportDiagnostic.Suppress : severity switch
-            {
-                DiagnosticSeverity.Error => ReportDiagnostic.Error,
-                DiagnosticSeverity.Warning => ReportDiagnostic.Warn,
-                DiagnosticSeverity.Info => ReportDiagnostic.Info,
-                _ => ReportDiagnostic.Hidden,
-            };
+        private static ReportDiagnostic Default(
+            DiagnosticSeverity severity,
+            bool enabledByDefault
+        ) =>
+            !enabledByDefault
+                ? ReportDiagnostic.Suppress
+                : severity switch
+                {
+                    DiagnosticSeverity.Error => ReportDiagnostic.Error,
+                    DiagnosticSeverity.Warning => ReportDiagnostic.Warn,
+                    DiagnosticSeverity.Info => ReportDiagnostic.Info,
+                    _ => ReportDiagnostic.Hidden,
+                };
     }
 }

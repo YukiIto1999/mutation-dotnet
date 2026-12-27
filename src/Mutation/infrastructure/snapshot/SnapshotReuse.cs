@@ -15,10 +15,16 @@ public static class SnapshotReuse
     /// <param name="document">前回の保存。なければ継承なし</param>
     /// <param name="query">今回の入力と観測</param>
     /// <returns>変異の連番から継承する判定への対応</returns>
-    public static IReadOnlyDictionary<MutantId, MutantVerdict> Inheritable(SnapshotDocument? document, InheritanceQuery query)
+    public static IReadOnlyDictionary<MutantId, MutantVerdict> Inheritable(
+        SnapshotDocument? document,
+        InheritanceQuery query
+    )
     {
         var inherited = new Dictionary<MutantId, MutantVerdict>();
-        if (document?.ClosureIdentity is null || document.ClosureIdentity != query.Identity?.Closure)
+        if (
+            document?.ClosureIdentity is null
+            || document.ClosureIdentity != query.Identity?.Closure
+        )
         {
             return inherited;
         }
@@ -28,7 +34,10 @@ public static class SnapshotReuse
         foreach (var group in query.Mutants.GroupBy(m => m.FilePath, StringComparer.Ordinal))
         {
             var current = group.OrderBy(m => m.Id.Value).ToArray();
-            if (!document.Files.TryGetValue(group.Key, out var previous) || !IsSameSequence(current, previous))
+            if (
+                !document.Files.TryGetValue(group.Key, out var previous)
+                || !IsSameSequence(current, previous)
+            )
             {
                 continue;
             }
@@ -36,10 +45,15 @@ public static class SnapshotReuse
             foreach (var (mutant, saved) in current.Zip(previous))
             {
                 var replayed = query.SourceReplayed.Contains(mutant.Id);
-                if (saved.SourceReplayed == replayed
+                if (
+                    saved.SourceReplayed == replayed
                     && (!replayed || replaysMatch)
                     && ToVerdict(saved) is { } verdict
-                    && (verdict is MutantVerdict.CompileError || tests.Unchanged(mutant.Id, saved, replayed)))
+                    && (
+                        verdict is MutantVerdict.CompileError
+                        || tests.Unchanged(mutant.Id, saved, replayed)
+                    )
+                )
                 {
                     inherited[mutant.Id] = verdict;
                 }
@@ -57,7 +71,8 @@ public static class SnapshotReuse
 
     /// <summary>ファイル一件の変異列が、件数と順番も含めて前回と一致するか</summary>
     private static bool IsSameSequence(Mutant[] current, IReadOnlyList<SnapshotMutant> saved) =>
-        current.Length == saved.Count && current.Zip(saved).All(pair => Matches(pair.First, pair.Second));
+        current.Length == saved.Count
+        && current.Zip(saved).All(pair => Matches(pair.First, pair.Second));
 
     /// <summary>判定を決めるテストの、保存時と今回の照合</summary>
     /// <remarks>
@@ -68,18 +83,27 @@ public static class SnapshotReuse
     private sealed class DecidingTests(SnapshotDocument document, BaselineProfile baseline)
     {
         /// <summary>元のテストの観測の名簿が、全件で一致するか</summary>
-        private readonly bool rosterUnchanged = document.Tests.Take(document.BaselineTests).Select(test => test.Id)
-            .ToHashSet(StringComparer.Ordinal).SetEquals(baseline.Roster.Ids);
+        private readonly bool rosterUnchanged = document
+            .Tests.Take(document.BaselineTests)
+            .Select(test => test.Id)
+            .ToHashSet(StringComparer.Ordinal)
+            .SetEquals(baseline.Roster.Ids);
 
         /// <summary>変異一件の判定を決めるテストが一致するか</summary>
         /// <param name="id">今回の変異の連番</param>
         /// <param name="saved">保存した変異</param>
         /// <param name="replayed">単体の source で判定する変異か</param>
         public bool Unchanged(MutantId id, SnapshotMutant saved, bool replayed) =>
-            (saved.CoveringTests, replayed ? null : baseline.Coverage.ObservedCoveringTests(id)) switch
+            (
+                saved.CoveringTests,
+                replayed ? null : baseline.Coverage.ObservedCoveringTests(id)
+            ) switch
             {
                 (null, null) => rosterUnchanged,
-                ({ } before, { } now) => before.Select(index => document.Tests[index].Id).ToHashSet(StringComparer.Ordinal).SetEquals(now.Select(baseline.Roster.Id)),
+                ({ } before, { } now) => before
+                    .Select(index => document.Tests[index].Id)
+                    .ToHashSet(StringComparer.Ordinal)
+                    .SetEquals(now.Select(baseline.Roster.Id)),
                 _ => false,
             };
     }
@@ -92,7 +116,10 @@ public static class SnapshotReuse
     /// <param name="document">前回の保存。なければ空</param>
     /// <param name="mutants">今回の全変異</param>
     /// <returns>変異の連番から前回の検出テストの記録への対応</returns>
-    public static IReadOnlyDictionary<MutantId, string> PriorKillers(SnapshotDocument? document, IReadOnlyList<Mutant> mutants)
+    public static IReadOnlyDictionary<MutantId, string> PriorKillers(
+        SnapshotDocument? document,
+        IReadOnlyList<Mutant> mutants
+    )
     {
         var killers = new Dictionary<MutantId, string>();
         if (document is null)
@@ -108,7 +135,10 @@ public static class SnapshotReuse
             }
 
             var matched = file.Where(saved => Matches(mutant, saved)).Take(2).ToArray();
-            if (matched is [{ KilledBy: { } killer } only] && VerdictNames.Restore(only.Status, killer) is MutantVerdict.Killed)
+            if (
+                matched is [{ KilledBy: { } killer } only]
+                && VerdictNames.Restore(only.Status, killer) is MutantVerdict.Killed
+            )
             {
                 killers[mutant.Id] = killer;
             }
@@ -120,12 +150,18 @@ public static class SnapshotReuse
     /// <summary>今回の変異と保存された変異の同一性の判定</summary>
     private static bool Matches(Mutant current, SnapshotMutant previous) =>
         current.OperatorName == previous.Operator
-        && current.Span == new SourceSpan(previous.Line, previous.Column, previous.EndLine, previous.EndColumn)
+        && current.Span
+            == new SourceSpan(previous.Line, previous.Column, previous.EndLine, previous.EndColumn)
         && current.Replacement == previous.Replacement;
 
     /// <summary>継承してよい判定への復元。指定で外した変異と未判定は不在</summary>
     private static MutantVerdict? ToVerdict(SnapshotMutant previous) =>
-        VerdictNames.Restore(previous.Status, previous.KilledBy, previous.KillerName, previous.Detail) switch
+        VerdictNames.Restore(
+            previous.Status,
+            previous.KilledBy,
+            previous.KillerName,
+            previous.Detail
+        ) switch
         {
             MutantVerdict.Ignored or MutantVerdict.Unjudged => null,
             var verdict => verdict,

@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>対象一件の確定結果</summary>
@@ -87,9 +86,14 @@ public sealed record TargetResult(
     public int UnjudgedCount => Verdicts.Values.Count(v => v is MutantVerdict.Unjudged);
 
     /// <summary>test runner の失敗で判定を確かめられなかった変異の数。検出にも未検出にも数えない</summary>
-    public int RunnerFailureCount => Verdicts.Values.Count(v => v is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure });
+    public int RunnerFailureCount =>
+        Verdicts.Values.Count(v =>
+            v is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }
+        );
 
     /// <summary>走行が止まって実行に至らなかった、または実行の途中だった変異があるか</summary>
     public bool IsInterrupted =>
-        Verdicts.Values.Any(v => v is MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted });
+        Verdicts.Values.Any(v =>
+            v is MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted }
+        );
 }

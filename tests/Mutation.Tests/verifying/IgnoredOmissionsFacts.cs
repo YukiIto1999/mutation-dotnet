@@ -9,7 +9,15 @@ public sealed partial class IgnoredInputsFacts
     /// <summary>作業木に置く file の root 相対 path。`a/b/Source.cs` 以外は Git が無視し、どれも project の生成先でない</summary>
     /// <remarks>`stale` は無視対象だけを含むので Git は directory 一件に畳む</remarks>
     private static readonly string[] Files =
-        ["a/b/Source.cs", ".devenv/state", "reports/mutation/report.json", "reports/other.txt", "a/b/bin/Tool.dll", "a/b/data/fixture.txt", "stale/bin/Old.dll"];
+    [
+        "a/b/Source.cs",
+        ".devenv/state",
+        "reports/mutation/report.json",
+        "reports/other.txt",
+        "a/b/bin/Tool.dll",
+        "a/b/data/fixture.txt",
+        "stale/bin/Old.dll",
+    ];
 
     /// <summary>宣言に合う無視対象だけを省き、生成先でもなく宣言にも合わない無視対象を拒むこと</summary>
     /// <param name="declared">`--omit-ignored` に渡す `,` 区切りの glob</param>
@@ -24,7 +32,10 @@ public sealed partial class IgnoredInputsFacts
     [Arguments(".devenv,reports/**,**/bin", "a/b/data")]
     [Arguments(".devenv,reports/**,a/b/data,stale/bin", "a/b/bin")]
     [Arguments(".devenv,reports/**,a/b/bin,a/b/data", "stale")]
-    public async Task Only_ignored_entries_matching_the_declaration_are_omitted_without_proof(string declared, string refused)
+    public async Task Only_ignored_entries_matching_the_declaration_are_omitted_without_proof(
+        string declared,
+        string refused
+    )
     {
         var root = Directory.CreateTempSubdirectory("ignored-omissions-facts").FullName;
         try
@@ -48,7 +59,9 @@ public sealed partial class IgnoredInputsFacts
                 }
                 else
                 {
-                    await Assert.That(failure!.Detail).Contains($"'{refused.Replace('/', Path.DirectorySeparatorChar)}");
+                    await Assert
+                        .That(failure!.Detail)
+                        .Contains($"'{refused.Replace('/', Path.DirectorySeparatorChar)}");
                     await Assert.That(failure.Detail).Contains("--omit-ignored");
                 }
             }
@@ -73,7 +86,9 @@ public sealed partial class IgnoredInputsFacts
     public async Task An_empty_or_absolute_pattern_is_rejected(string pattern)
     {
         await Assert.That(IgnoredOmissions.Problem([".devenv", pattern])).IsNotNull();
-        var error = Assert.Throws<ArgumentException>(() => IgnoredOmissions.From([pattern], Path.GetTempPath()));
+        var error = Assert.Throws<ArgumentException>(() =>
+            IgnoredOmissions.From([pattern], Path.GetTempPath())
+        );
         await Assert.That(error.Message).Contains("--omit-ignored");
     }
 
@@ -82,7 +97,9 @@ public sealed partial class IgnoredInputsFacts
     [Test]
     public async Task Relative_patterns_are_accepted()
     {
-        await Assert.That(IgnoredOmissions.Problem([".devenv", "**/bin", "../shared/obj"])).IsNull();
+        await Assert
+            .That(IgnoredOmissions.Problem([".devenv", "**/bin", "../shared/obj"]))
+            .IsNull();
     }
 
     /// <summary>無視対象を持つ Git の作業木の作成</summary>
@@ -91,7 +108,10 @@ public sealed partial class IgnoredInputsFacts
     private static async Task<string> CreateRepositoryAsync(string root)
     {
         FixtureGit.Run(root, "init", "-q");
-        await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), ".devenv/\nreports/\nbin/\ndata/\n");
+        await File.WriteAllTextAsync(
+            Path.Combine(root, ".gitignore"),
+            ".devenv/\nreports/\nbin/\ndata/\n"
+        );
         var project = Path.Combine(root, "Target", "Target.csproj");
         foreach (var file in Files.Select(relative => Path.Combine(root, relative)).Append(project))
         {

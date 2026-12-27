@@ -23,7 +23,9 @@ public sealed class BuildScopeFacts
     [Test]
     public async Task A_changed_linked_source_keeps_the_target()
     {
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, Changed([Linked]), null)).IsNull();
+        await Assert
+            .That(BuildScope.Exclusion(Project, CompileItems, Changed([Linked]), null))
+            .IsNull();
     }
 
     /// <summary>評価に現れない、置き場の下の新しい `.cs` の変更が、対象を残すこと</summary>
@@ -32,14 +34,21 @@ public sealed class BuildScopeFacts
     {
         var added = Path.Combine(TargetDirectory, "sub", "New.cs");
 
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, Changed([added]), null)).IsNull();
+        await Assert
+            .That(BuildScope.Exclusion(Project, CompileItems, Changed([added]), null))
+            .IsNull();
     }
 
     /// <summary>消えた Compile item だけの変更が、変更行を持つ source を残さないので対象を外すこと</summary>
     [Test]
     public async Task Only_a_removed_source_excludes_the_target()
     {
-        var reason = BuildScope.Exclusion(Project, CompileItems, Changed([], Path.Combine(TargetDirectory, "A.cs")), null);
+        var reason = BuildScope.Exclusion(
+            Project,
+            CompileItems,
+            Changed([], Path.Combine(TargetDirectory, "A.cs")),
+            null
+        );
 
         await Assert.That(reason is UnbuiltReason.NoChangedSource).IsTrue();
     }
@@ -52,9 +61,16 @@ public sealed class BuildScopeFacts
     [Arguments("/repo/src/Other/Other.cs")]
     [Arguments("/repo/src/Target/Target.csproj")]
     [Arguments("/repo/src/TargetSibling/A.cs")]
-    public async Task A_change_outside_the_compile_items_and_the_project_sources_excludes_the_target(string path)
+    public async Task A_change_outside_the_compile_items_and_the_project_sources_excludes_the_target(
+        string path
+    )
     {
-        var reason = BuildScope.Exclusion(Project, CompileItems, Changed([Path.GetFullPath(path)]), null);
+        var reason = BuildScope.Exclusion(
+            Project,
+            CompileItems,
+            Changed([Path.GetFullPath(path)]),
+            null
+        );
 
         await Assert.That(reason is UnbuiltReason.NoChangedSource).IsTrue();
     }
@@ -63,7 +79,12 @@ public sealed class BuildScopeFacts
     [Test]
     public async Task A_target_that_could_not_be_evaluated_is_kept()
     {
-        var reason = BuildScope.Exclusion(Project, null, Changed([Path.GetFullPath("/repo/README.md")]), MutationScope.FromPatterns(["!**/*.cs"]));
+        var reason = BuildScope.Exclusion(
+            Project,
+            null,
+            Changed([Path.GetFullPath("/repo/README.md")]),
+            MutationScope.FromPatterns(["!**/*.cs"])
+        );
 
         await Assert.That(reason).IsNull();
     }
@@ -74,14 +95,28 @@ public sealed class BuildScopeFacts
     {
         var scope = MutationScope.FromPatterns(["**/*.cs", "!A.cs", "!../../shared/**"]);
 
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, null, scope) is UnbuiltReason.OutsideMutateScope).IsTrue();
+        await Assert
+            .That(
+                BuildScope.Exclusion(Project, CompileItems, null, scope)
+                    is UnbuiltReason.OutsideMutateScope
+            )
+            .IsTrue();
     }
 
     /// <summary>一件でも Compile item を範囲に残す `--mutate` が、対象を残すこと</summary>
     [Test]
     public async Task A_mutate_scope_that_keeps_one_compile_item_keeps_the_target()
     {
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, null, MutationScope.FromPatterns(["**/*.cs", "!A.cs"]))).IsNull();
+        await Assert
+            .That(
+                BuildScope.Exclusion(
+                    Project,
+                    CompileItems,
+                    null,
+                    MutationScope.FromPatterns(["**/*.cs", "!A.cs"])
+                )
+            )
+            .IsNull();
     }
 
     /// <summary>変更行の部分集合と `--mutate` を併せた走行は、両方の条件を満たす対象だけを残すこと</summary>
@@ -90,9 +125,36 @@ public sealed class BuildScopeFacts
     {
         var changed = Changed([Path.Combine(TargetDirectory, "A.cs")]);
 
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, changed, MutationScope.FromPatterns(["A.cs"]))).IsNull();
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, changed, MutationScope.FromPatterns(["Missing.cs"])) is UnbuiltReason.OutsideMutateScope).IsTrue();
-        await Assert.That(BuildScope.Exclusion(Project, CompileItems, Changed([Path.GetFullPath("/repo/README.md")]), MutationScope.FromPatterns(["A.cs"])) is UnbuiltReason.NoChangedSource).IsTrue();
+        await Assert
+            .That(
+                BuildScope.Exclusion(
+                    Project,
+                    CompileItems,
+                    changed,
+                    MutationScope.FromPatterns(["A.cs"])
+                )
+            )
+            .IsNull();
+        await Assert
+            .That(
+                BuildScope.Exclusion(
+                    Project,
+                    CompileItems,
+                    changed,
+                    MutationScope.FromPatterns(["Missing.cs"])
+                ) is UnbuiltReason.OutsideMutateScope
+            )
+            .IsTrue();
+        await Assert
+            .That(
+                BuildScope.Exclusion(
+                    Project,
+                    CompileItems,
+                    Changed([Path.GetFullPath("/repo/README.md")]),
+                    MutationScope.FromPatterns(["A.cs"])
+                ) is UnbuiltReason.NoChangedSource
+            )
+            .IsTrue();
     }
 
     /// <summary>内容が変わったファイルと、消えたファイルの変更</summary>

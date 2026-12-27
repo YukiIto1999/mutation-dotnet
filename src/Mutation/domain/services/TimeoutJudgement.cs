@@ -21,11 +21,13 @@ public static class TimeoutJudgement
     /// <summary>変異のない対照の実行を打ち切る期限。対照は終わるはずの実行で、所要時間を測るために変異の予算より長く待つ</summary>
     /// <param name="budgetMs">変異一件の実行時間予算</param>
     /// <returns>これを超えたら測れなかったとする長さ</returns>
-    public static double ControlCeiling(double budgetMs) => Math.Max(budgetMs * ControlFactor, ControlFloorMs);
+    public static double ControlCeiling(double budgetMs) =>
+        Math.Max(budgetMs * ControlFactor, ControlFloorMs);
 
     /// <summary>今の機で測り直した対照の所要時間からの、変異の再実行の予算</summary>
     /// <param name="budgetMs">最初に超えた予算</param>
     /// <param name="controlMs">変異のない同じテスト列の、測り直した所要時間</param>
     /// <returns>最初の予算より短くしない予算</returns>
-    public static double Rebudget(double budgetMs, double controlMs) => Math.Max(budgetMs, MutantScheduler.TimeBudget(controlMs));
+    public static double Rebudget(double budgetMs, double controlMs) =>
+        Math.Max(budgetMs, MutantScheduler.TimeBudget(controlMs));
 }

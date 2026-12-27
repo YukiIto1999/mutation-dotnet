@@ -18,15 +18,17 @@
     <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)CHANGELOG.md')), '(?m)(?&lt;=^## \[)\d+\.\d+\.\d+(?=\])'))</Version>
   </PropertyGroup>
 
-  <Target Name="RequireReleaseVersion" BeforeTargets="BeforeBuild;GenerateNuspec" Condition="'$(Version)' == ''">
+  <Target
+    Name="RequireReleaseVersion"
+    BeforeTargets="BeforeBuild;GenerateNuspec"
+    Condition="'$(Version)' == ''"
+  >
     <Error Text="CHANGELOG.md にリリースの節の見出し（## [X.Y.Z]）が無く、版を決められない" />
   </Target>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers"
-                      PrivateAssets="all" />
-    <PackageReference Include="SonarAnalyzer.CSharp"
-                      PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

@@ -15,10 +15,15 @@ public sealed class PreactivatedRunsFacts
     {
         using var host = new RecordingHost("a", "b'");
 
-        var response = PreactivatedRuns.Run(host, new WorkerRequest.Run(1, ["a", "b"]) { RequireFullRoster = true });
+        var response = PreactivatedRuns.Run(
+            host,
+            new WorkerRequest.Run(1, ["a", "b"]) { RequireFullRoster = true }
+        );
 
         await Assert.That(host.Requested).IsEqualTo("a,b'");
-        await Assert.That(string.Join(',', ((WorkerResponse.RunCompleted)response).MutatedRoster ?? [])).IsEqualTo("a,b'");
+        await Assert
+            .That(string.Join(',', ((WorkerResponse.RunCompleted)response).MutatedRoster ?? []))
+            .IsEqualTo("a,b'");
     }
 
     /// <summary>後に全体の実行が控える部分の要求では、求めたテストが消えても何も走らせずに失敗とすること</summary>
@@ -27,7 +32,10 @@ public sealed class PreactivatedRunsFacts
     {
         using var host = new RecordingHost("a", "b'");
 
-        var response = PreactivatedRuns.Run(host, new WorkerRequest.Run(1, ["b"]) { Partial = true });
+        var response = PreactivatedRuns.Run(
+            host,
+            new WorkerRequest.Run(1, ["b"]) { Partial = true }
+        );
 
         await Assert.That(response).IsTypeOf<WorkerResponse.Failed>();
         await Assert.That(host.Requested).IsNull();
@@ -39,7 +47,10 @@ public sealed class PreactivatedRunsFacts
     {
         using var host = new RecordingHost("a", "b'");
 
-        var response = PreactivatedRuns.Run(host, new WorkerRequest.Run(1, ["a"]) { Partial = true });
+        var response = PreactivatedRuns.Run(
+            host,
+            new WorkerRequest.Run(1, ["a"]) { Partial = true }
+        );
 
         await Assert.That(host.Requested).IsEqualTo("a");
         await Assert.That(((WorkerResponse.RunCompleted)response).MutatedRoster).IsNull();
@@ -61,14 +72,21 @@ public sealed class PreactivatedRunsFacts
         public WorkerResponse Run(WorkerRequest.Run request)
         {
             Requested = string.Join(',', request.TestIds);
-            return new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, request.TestIds.Count, 1);
+            return new WorkerResponse.RunCompleted(
+                WorkerContract.OutcomeSurvived,
+                null,
+                request.TestIds.Count,
+                1
+            );
         }
 
         /// <inheritdoc />
-        public WorkerResponse Baseline(WorkerRequest.Baseline request) => throw new NotSupportedException();
+        public WorkerResponse Baseline(WorkerRequest.Baseline request) =>
+            throw new NotSupportedException();
 
         /// <inheritdoc />
-        public WorkerResponse SerialControl(WorkerRequest.SerialControl request) => throw new NotSupportedException();
+        public WorkerResponse SerialControl(WorkerRequest.SerialControl request) =>
+            throw new NotSupportedException();
 
         /// <inheritdoc />
         public WorkerResponse Step(WorkerRequest.Step request) => throw new NotSupportedException();

@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using Mutation.Infrastructure.Reports;
 using TUnit.Core;
 using TypeModeling.Domain;
@@ -31,7 +31,9 @@ public sealed class RecordedReportFacts
         await Assert.That(report.Mutants[0].FilePath).IsEqualTo(Path.GetFullPath("/repo/src/A.cs"));
         await Assert.That(report.Mutants[0].Span).IsEqualTo(new SourceSpan(5, 9, 6, 14));
         await Assert.That(report.Mutants[0].Verdict is MutantVerdict.Survived).IsTrue();
-        await Assert.That(report.Mutants[1].Verdict is MutantVerdict.Killed { KillerTest: "Suite.Test" }).IsTrue();
+        await Assert
+            .That(report.Mutants[1].Verdict is MutantVerdict.Killed { KillerTest: "Suite.Test" })
+            .IsTrue();
     }
 
     /// <summary>この道具が書かない状態名を持つ報告が、その status を名指しした読めない報告として失敗すること</summary>
@@ -94,7 +96,11 @@ public sealed class RecordedReportFacts
     {
         var parsed = StrykerReport.Parse(json, "report.json");
 
-        await Assert.That(parsed.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.ReportUnreadable)
+        await Assert
+            .That(
+                parsed.IsFailed(out var failed, out _)
+                    && failed.Failure is PipelineFailure.ReportUnreadable
+            )
             .IsTrue();
     }
 
@@ -102,25 +108,48 @@ public sealed class RecordedReportFacts
     [Test]
     public async Task Failed_run_state_reads_back_with_its_failed_targets()
     {
-        var parsed = StrykerReport.Parse(ReportWithRun("""{ "state": "failed", "complete": false, "failedTargets": ["Broken"], "interruptedTargets": [] }"""), "report.json");
+        var parsed = StrykerReport.Parse(
+            ReportWithRun(
+                """{ "state": "failed", "complete": false, "failedTargets": ["Broken"], "interruptedTargets": [] }"""
+            ),
+            "report.json"
+        );
 
-        await Assert.That(!parsed.IsFailed(out _, out var report) && report.Run is RecordedRun.Failed { Targets: ["Broken"] }).IsTrue();
+        await Assert
+            .That(
+                !parsed.IsFailed(out _, out var report)
+                    && report.Run is RecordedRun.Failed { Targets: ["Broken"] }
+            )
+            .IsTrue();
     }
 
     /// <summary>取り消しで止まった走行の報告が、取り消しで判定に至らなかった対象を名指す中断の記録として読み戻されること</summary>
     [Test]
     public async Task Interrupted_run_state_reads_back_with_its_interrupted_targets()
     {
-        var parsed = StrykerReport.Parse(ReportWithRun("""{ "state": "interrupted", "complete": false, "failedTargets": [], "interruptedTargets": ["Later"] }"""), "report.json");
+        var parsed = StrykerReport.Parse(
+            ReportWithRun(
+                """{ "state": "interrupted", "complete": false, "failedTargets": [], "interruptedTargets": ["Later"] }"""
+            ),
+            "report.json"
+        );
 
-        await Assert.That(!parsed.IsFailed(out _, out var report) && report.Run is RecordedRun.Interrupted { Targets: ["Later"] }).IsTrue();
+        await Assert
+            .That(
+                !parsed.IsFailed(out _, out var report)
+                    && report.Run is RecordedRun.Interrupted { Targets: ["Later"] }
+            )
+            .IsTrue();
     }
 
     /// <summary>判定に至らなかった対象の名前が null の報告が、その欄を名指した読めない報告として失敗すること</summary>
     [Test]
     public async Task Null_target_name_in_the_run_state_makes_the_report_unreadable()
     {
-        var parsed = StrykerReport.Parse(ReportWithRun("""{ "state": "failed", "failedTargets": [null] }"""), "report.json");
+        var parsed = StrykerReport.Parse(
+            ReportWithRun("""{ "state": "failed", "failedTargets": [null] }"""),
+            "report.json"
+        );
 
         await Assert.That(ReasonOf(parsed)).Contains("failedTargets");
     }
@@ -131,9 +160,14 @@ public sealed class RecordedReportFacts
     [Arguments("unjudged")]
     public async Task Finished_run_states_read_back_as_a_finished_run(string state)
     {
-        var parsed = StrykerReport.Parse(ReportWithRun($$"""{ "state": "{{state}}", "complete": false }"""), "report.json");
+        var parsed = StrykerReport.Parse(
+            ReportWithRun($$"""{ "state": "{{state}}", "complete": false }"""),
+            "report.json"
+        );
 
-        await Assert.That(!parsed.IsFailed(out _, out var report) && report.Run is RecordedRun.Finished).IsTrue();
+        await Assert
+            .That(!parsed.IsFailed(out _, out var report) && report.Run is RecordedRun.Finished)
+            .IsTrue();
     }
 
     /// <summary>この道具が走行の状態を書かなかった報告が、終えた走行とは別に、走行の記録を持たない報告として読み戻されること</summary>
@@ -166,13 +200,13 @@ public sealed class RecordedReportFacts
     /// <summary>projectRoot が /repo で、src/A.cs に指定の変異を持つ報告</summary>
     private static string Report(string mutants) =>
         $$"""
-        { "schemaVersion": "2", "thresholds": { "high": 80, "low": 60 }, "projectRoot": "/repo",
-          "files": { "src/A.cs": { "language": "cs", "source": "", "mutants": [ {{mutants}} ] } } }
-        """;
+            { "schemaVersion": "2", "thresholds": { "high": 80, "low": 60 }, "projectRoot": "/repo",
+              "files": { "src/A.cs": { "language": "cs", "source": "", "mutants": [ {{mutants}} ] } } }
+            """;
 
     /// <summary>projectRoot が /repo で、変異を持たず、run の欄が指定の内容の報告</summary>
     private static string ReportWithRun(string run) =>
         $$"""
-        { "schemaVersion": "2", "projectRoot": "/repo", "run": {{run}}, "files": {} }
-        """;
+            { "schemaVersion": "2", "projectRoot": "/repo", "run": {{run}}, "files": {} }
+            """;
 }

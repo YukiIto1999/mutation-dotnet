@@ -24,13 +24,19 @@ internal sealed class ProbeCompile
         Project = recorded.Project;
         Required = recorded.Required;
         obstacle = recorded.Obstacle;
-        Parsed = CSharpCommandLineParser.Default.Parse(recorded.Arguments, directory, sdkDirectory: null);
+        Parsed = CSharpCommandLineParser.Default.Parse(
+            recorded.Arguments,
+            directory,
+            sdkDirectory: null
+        );
         Directory = Parsed.BaseDirectory ?? directory;
         Sources = CompilerInputs.Sources(Parsed, Directory).ToHashSet(StringComparer.Ordinal);
         auxiliary = CompilerInputs.Auxiliary(Parsed, Directory).ToHashSet(StringComparer.Ordinal);
         Inputs =
         [
-            .. CompilerInputs.References(Parsed, Directory).Select(path => new ProbeInput(path, IsReference: true)),
+            .. CompilerInputs
+                .References(Parsed, Directory)
+                .Select(path => new ProbeInput(path, IsReference: true)),
             .. auxiliary.Select(path => new ProbeInput(path, IsReference: false)),
         ];
     }
@@ -57,7 +63,8 @@ internal sealed class ProbeCompile
     internal IReadOnlyList<ProbeInput> Inputs { get; }
 
     /// <summary>csc が書いた assembly の絶対 path。引数が出力の名前を持たなければ不在</summary>
-    internal string? Output => Parsed.OutputFileName is { } name ? Path.Combine(Parsed.OutputDirectory, name) : null;
+    internal string? Output =>
+        Parsed.OutputFileName is { } name ? Path.Combine(Parsed.OutputDirectory, name) : null;
 
     /// <summary>csc が書いた参照 assembly の絶対 path。書かなければ不在</summary>
     internal string? Reference => Parsed.OutputRefFilePath;
@@ -70,7 +77,9 @@ internal sealed class ProbeCompile
     /// <summary>compilation を開く。二度目からは最初の結果を返す</summary>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>開いた compilation と応答。開けなければ応答が理由を持つ</returns>
-    internal async Task<(ProbeSession? Session, ProbeResponse Response)> SessionAsync(CancellationToken cancellation)
+    internal async Task<(ProbeSession? Session, ProbeResponse Response)> SessionAsync(
+        CancellationToken cancellation
+    )
     {
         opened ??= await ProbeSession.OpenAsync(this, cancellation).ConfigureAwait(false);
         return opened.Value;
@@ -81,8 +90,11 @@ internal sealed class ProbeCompile
     /// <param name="revised">入力を変えて受け入れた compilation</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>出力か、build と同じ出力を作れない理由</returns>
-    internal (ProbeEmission? Emission, string? Failure) Emit(ProbeSession session, CSharpCompilation revised, CancellationToken cancellation) =>
-        obstacle is null ? session.Emit(revised, cancellation) : (null, obstacle);
+    internal (ProbeEmission? Emission, string? Failure) Emit(
+        ProbeSession session,
+        CSharpCompilation revised,
+        CancellationToken cancellation
+    ) => obstacle is null ? session.Emit(revised, cancellation) : (null, obstacle);
 }
 
 /// <summary>csc の、手書きの source のほかの入力一つ</summary>

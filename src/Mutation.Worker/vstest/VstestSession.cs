@@ -15,7 +15,12 @@ public static class VstestSession
     public const string RunDirectoryVariable = "MUTATION_RUNNER_DIRECTORY";
 
     /// <summary>CLI が伝えた adapter の実行 directory。無ければ不在</summary>
-    private static readonly string? RunDirectory = Environment.GetEnvironmentVariable(RunDirectoryVariable) is { Length: > 0 } directory ? directory : null;
+    private static readonly string? RunDirectory = Environment.GetEnvironmentVariable(
+        RunDirectoryVariable
+    )
+        is { Length: > 0 } directory
+        ? directory
+        : null;
 
     /// <summary>framework 内並列を無効にする固定 run settings。実行 directory の指定があれば結果 directory もそこに置く</summary>
     private static readonly string NoParallelSettingsXml = $"""
@@ -23,7 +28,11 @@ public static class VstestSession
           <RunConfiguration>
             <DisableParallelization>true</DisableParallelization>
             <MaxCpuCount>1</MaxCpuCount>
-            {(RunDirectory is null ? "" : $"<ResultsDirectory>{System.Security.SecurityElement.Escape(RunDirectory)}</ResultsDirectory>")}
+            {(
+            RunDirectory is null
+                ? ""
+                : $"<ResultsDirectory>{System.Security.SecurityElement.Escape(RunDirectory)}</ResultsDirectory>"
+        )}
           </RunConfiguration>
           <NUnit>
             <NumberOfTestWorkers>0</NumberOfTestWorkers>

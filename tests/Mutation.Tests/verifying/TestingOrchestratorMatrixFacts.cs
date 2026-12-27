@@ -1,5 +1,5 @@
-using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -26,16 +26,32 @@ public sealed class TestingOrchestratorMatrixFacts
     public async Task Detection_matrix_runs_ask_for_every_failure_and_record_failed_and_unrun_tests()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, Recorded(failed: [AddTest, SubTest], completed: [AddTest, SubTest])),
-            ScriptedWorkerRun.SharedAnswer(2, Recorded(failed: [SubTest], completed: [AddTest, SubTest])),
+            ScriptedWorkerRun.SharedAnswer(
+                1,
+                Recorded(failed: [AddTest, SubTest], completed: [AddTest, SubTest])
+            ),
+            ScriptedWorkerRun.SharedAnswer(
+                2,
+                Recorded(failed: [SubTest], completed: [AddTest, SubTest])
+            ),
             ScriptedWorkerRun.SharedAnswer(3, new WorkerResponse.Failed("応答を失った"))
         );
 
-        var execution = await run.ExecuteDetectionMatrixAsync(Roster, Resident(1, 0, 1), Resident(2, 0, 1), Resident(3, 0, 1));
+        var execution = await run.ExecuteDetectionMatrixAsync(
+            Roster,
+            Resident(1, 0, 1),
+            Resident(2, 0, 1),
+            Resident(3, 0, 1)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed(SubTest));
-        await Assert.That(execution.Verdict(3) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
+        await Assert
+            .That(
+                execution.Verdict(3)
+                    is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }
+            )
+            .IsTrue();
         await Assert.That(Indexes(execution.Row(1).Failed)).IsEqualTo("0,1");
         await Assert.That(Indexes(execution.Row(2).Failed)).IsEqualTo("1");
         await Assert.That(execution.Row(2).IsComplete).IsTrue();
@@ -43,7 +59,9 @@ public sealed class TestingOrchestratorMatrixFacts
         await Assert.That(Indexes(execution.Row(3).NotRun)).IsEqualTo("0,1");
         var runs = execution.Calls.Where(call => call.Request == WorkerCall.RunRequest).ToArray();
         await Assert.That(runs.Length).IsEqualTo(4);
-        await Assert.That(execution.IsolatedRuns().Select(call => call.MutantId)).IsEquivalentTo(new int?[] { 3 });
+        await Assert
+            .That(execution.IsolatedRuns().Select(call => call.MutantId))
+            .IsEquivalentTo(new int?[] { 3 });
         await Assert.That(runs.All(call => call.AllFailures)).IsTrue();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -59,7 +77,10 @@ public sealed class TestingOrchestratorMatrixFacts
         );
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.SharedAnswer(1, Recorded(failed: [AddTest], completed: [AddTest])),
-            ScriptedWorkerRun.IsolatedAnswer(1, Recorded(failed: [SubTest], completed: [AddTest, SubTest]))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                Recorded(failed: [SubTest], completed: [AddTest, SubTest])
+            )
         );
 
         var execution = await run.ExecuteDetectionMatrixAsync(Roster, plan);
@@ -80,7 +101,9 @@ public sealed class TestingOrchestratorMatrixFacts
     [Test]
     public async Task Default_runs_ask_to_stop_at_the_first_failure_and_record_no_rows()
     {
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.SharedAnswer(1, Killed(AddTest, reached: true)));
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.SharedAnswer(1, Killed(AddTest, reached: true))
+        );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1));
 
@@ -94,7 +117,8 @@ public sealed class TestingOrchestratorMatrixFacts
         new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
-    private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
+    private static TestIndex[] Order(params int[] tests) =>
+        tests.Select(test => new TestIndex(test)).ToArray();
 
     /// <summary>検出の run 応答の組み立て</summary>
     private static WorkerResponse.RunCompleted Killed(string killerTest, bool? reached) =>
@@ -118,5 +142,6 @@ public sealed class TestingOrchestratorMatrixFacts
     /// <summary>テスト連番の列の順序を保つ連結</summary>
     /// <param name="indexes">テスト連番の列</param>
     /// <returns>連番をコンマで区切った文字列</returns>
-    private static string Indexes(IEnumerable<TestIndex> indexes) => string.Join(',', indexes.Select(i => i.Value));
+    private static string Indexes(IEnumerable<TestIndex> indexes) =>
+        string.Join(',', indexes.Select(i => i.Value));
 }

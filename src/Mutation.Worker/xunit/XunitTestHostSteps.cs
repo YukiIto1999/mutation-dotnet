@@ -13,10 +13,18 @@ namespace Mutation.Worker;
 public sealed partial class XunitTestHost
 {
     /// <summary>collection か test class の間の順を宣言する xUnit の属性の完全名</summary>
-    private static readonly string[] WholeOrderers = ["Xunit.TestCollectionOrdererAttribute", "Xunit.TestClassOrdererAttribute"];
+    private static readonly string[] WholeOrderers =
+    [
+        "Xunit.TestCollectionOrdererAttribute",
+        "Xunit.TestClassOrdererAttribute",
+    ];
 
     /// <summary>test class の中の順を宣言する xUnit の属性の完全名</summary>
-    private static readonly string[] ClassOrderers = ["Xunit.TestCaseOrdererAttribute", "Xunit.TestMethodOrdererAttribute"];
+    private static readonly string[] ClassOrderers =
+    [
+        "Xunit.TestCaseOrdererAttribute",
+        "Xunit.TestMethodOrdererAttribute",
+    ];
 
     /// <summary>test class の全テストが共有する fixture を宣言する interface の名前</summary>
     private const string ClassFixture = "Xunit.IClassFixture`1";
@@ -33,7 +41,12 @@ public sealed partial class XunitTestHost
             request.TestIds,
             id => Ordered(byId[id]).Concat(Shared(byId[id])),
             Class,
-            [id => byId[id].TestMethod.TestClass.TestCollection.UniqueID.ToString(), Class, id => $"{Class(id)}.{byId[id].TestMethod.Method.Name}"]);
+            [
+                id => byId[id].TestMethod.TestClass.TestCollection.UniqueID.ToString(),
+                Class,
+                id => $"{Class(id)}.{byId[id].TestMethod.Method.Name}",
+            ]
+        );
         return units.SerialControl(request, keys, id => byId[id].DisplayName, []);
 
         string Class(string id) => byId[id].TestMethod.TestClass.Class.Name;
@@ -52,17 +65,32 @@ public sealed partial class XunitTestHost
     /// <param name="definitions">test class が属しうる collection の定義の class</param>
     /// <param name="assembly">テスト assembly の属性</param>
     /// <returns>テストの属する範囲の名前。順の宣言が無ければ空</returns>
-    public static IEnumerable<string> OrderScopes(Type testClass, IEnumerable<Type> definitions, IEnumerable<CustomAttributeData> assembly)
+    public static IEnumerable<string> OrderScopes(
+        Type testClass,
+        IEnumerable<Type> definitions,
+        IEnumerable<CustomAttributeData> assembly
+    )
     {
         var shared = definitions.SelectMany(WalkOrder.Attributes).Concat(assembly).ToArray();
-        if (shared.Any(attribute => Array.Exists(WholeOrderers, name => WalkOrder.Is(attribute, name))))
+        if (
+            shared.Any(attribute =>
+                Array.Exists(WholeOrderers, name => WalkOrder.Is(attribute, name))
+            )
+        )
         {
             return [WalkOrder.Whole];
         }
 
-        var own = WalkOrder.Attributes(testClass)
-            .Concat(testClass.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).SelectMany(method => method.CustomAttributes));
-        return shared.Concat(own).Any(attribute => Array.Exists(ClassOrderers, name => WalkOrder.Is(attribute, name)))
+        var own = WalkOrder
+            .Attributes(testClass)
+            .Concat(
+                testClass
+                    .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+                    .SelectMany(method => method.CustomAttributes)
+            );
+        return shared
+            .Concat(own)
+            .Any(attribute => Array.Exists(ClassOrderers, name => WalkOrder.Is(attribute, name)))
             ? [$"class {testClass.FullName}"]
             : [];
     }
@@ -91,7 +119,11 @@ public sealed partial class XunitTestHost
             return [$"collection {testClass.TestCollection.UniqueID}"];
         }
 
-        return Declares(testClass.Class, ClassFixture) || definition is not null && Declares(definition, ClassFixture) ? [$"fixture {testClass.Class.Name}"] : [];
+        return
+            Declares(testClass.Class, ClassFixture)
+            || definition is not null && Declares(definition, ClassFixture)
+            ? [$"fixture {testClass.Class.Name}"]
+            : [];
     }
 
     /// <summary>テストの属する、利用者が宣言した順の範囲。in-process の発見が与える reflection の型を引けなければ全体</summary>
@@ -99,8 +131,11 @@ public sealed partial class XunitTestHost
     {
         var testClass = testCase.TestMethod.TestClass;
         var collection = testClass.TestCollection;
-        if (testClass.Class is not IReflectionTypeInfo { Type: { } type }
-            || collection.TestAssembly.Assembly is not IReflectionAssemblyInfo { Assembly: { } assembly })
+        if (
+            testClass.Class is not IReflectionTypeInfo { Type: { } type }
+            || collection.TestAssembly.Assembly
+                is not IReflectionAssemblyInfo { Assembly: { } assembly }
+        )
         {
             return [WalkOrder.Whole];
         }
@@ -108,12 +143,18 @@ public sealed partial class XunitTestHost
         return collection.CollectionDefinition switch
         {
             null => OrderScopes(type, [], assembly.CustomAttributes),
-            IReflectionTypeInfo { Type: { } definition } => OrderScopes(type, [definition], assembly.CustomAttributes),
+            IReflectionTypeInfo { Type: { } definition } => OrderScopes(
+                type,
+                [definition],
+                assembly.CustomAttributes
+            ),
             _ => [WalkOrder.Whole],
         };
     }
 
     /// <summary>型が指定の generic interface を実装するか</summary>
     private static bool Declares(ITypeInfo type, string interfaceName) =>
-        type.Interfaces.Any(candidate => candidate.Name.StartsWith(interfaceName, StringComparison.Ordinal));
+        type.Interfaces.Any(candidate =>
+            candidate.Name.StartsWith(interfaceName, StringComparison.Ordinal)
+        );
 }

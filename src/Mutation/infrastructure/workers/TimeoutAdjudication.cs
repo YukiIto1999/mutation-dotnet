@@ -13,21 +13,36 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="isolationRuns">隔離 process での実行係</param>
 /// <param name="roster">連番順のテストの名簿</param>
 /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
-internal sealed class TimeoutAdjudication(IsolationRuns isolationRuns, TestRoster roster, bool detectionMatrix)
+internal sealed class TimeoutAdjudication(
+    IsolationRuns isolationRuns,
+    TestRoster roster,
+    bool detectionMatrix
+)
 {
     /// <summary>上限を超えた変異の確かめ</summary>
     /// <param name="plan">上限を超えた変異計画。その隔離側のテスト列と予算で確かめる</param>
     /// <param name="cancellation">取り消しの要求。受けたら結果は採られない</param>
     /// <returns>対照が終わらなければ競合の未判定、対照が失敗したなら runner の失敗の未判定、再実行が終われば再実行の判定、また超えたなら検出に数える timeout</returns>
-    public async Task<IsolationOutcome> AdjudicateAsync(MutantPlan plan, CancellationToken cancellation)
+    public async Task<IsolationOutcome> AdjudicateAsync(
+        MutantPlan plan,
+        CancellationToken cancellation
+    )
     {
         var (order, budgetMs) = plan.Execution.IsolatedSlice;
         var limitMs = TimeoutJudgement.ControlCeiling(budgetMs);
-        var control = await isolationRuns.ControlAsync(order, limitMs, cancellation).ConfigureAwait(false);
+        var control = await isolationRuns
+            .ControlAsync(order, limitMs, cancellation)
+            .ConfigureAwait(false);
         if (control.CompletedMs is not { } controlMs)
         {
-            UnjudgedCause cause = control.Failure ?? (UnjudgedCause)new UnjudgedCause.ContendedTimeout(limitMs);
-            return new IsolationOutcome(new MutantVerdict.Unjudged(cause), 0, control.ElapsedMs, detectionMatrix ? DetectionRows.From(order, roster, null) : null);
+            UnjudgedCause cause =
+                control.Failure ?? (UnjudgedCause)new UnjudgedCause.ContendedTimeout(limitMs);
+            return new IsolationOutcome(
+                new MutantVerdict.Unjudged(cause),
+                0,
+                control.ElapsedMs,
+                detectionMatrix ? DetectionRows.From(order, roster, null) : null
+            );
         }
 
         var allowance = isolationRuns.Remeasured(budgetMs, controlMs, control.PeakBytes);

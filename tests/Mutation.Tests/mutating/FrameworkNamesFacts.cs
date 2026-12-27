@@ -18,7 +18,10 @@ public sealed class FrameworkNamesFacts
     [Arguments("-x", false)]
     [Arguments("net10.0/../x", false)]
     [Arguments("net10.0;A=B", false)]
-    public async Task Only_names_safe_in_a_path_and_a_property_are_valid(string framework, bool valid)
+    public async Task Only_names_safe_in_a_path_and_a_property_are_valid(
+        string framework,
+        bool valid
+    )
     {
         await Assert.That(FrameworkNames.IsValid(framework)).IsEqualTo(valid);
     }

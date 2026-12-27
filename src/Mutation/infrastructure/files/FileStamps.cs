@@ -9,10 +9,12 @@ internal static class FileStamps
     /// <summary>path の指す先の file の状態。link はたどる</summary>
     /// <param name="path">file の絶対 path</param>
     /// <returns>指す先の状態。読めなければ Missing</returns>
-    public static FileStamp Of(string path) => StatXStamps.Available ? StatXStamps.Of(path) : PortableStamps.Of(path);
+    public static FileStamp Of(string path) =>
+        StatXStamps.Available ? StatXStamps.Of(path) : PortableStamps.Of(path);
 
     /// <summary>file か link 自身の状態。link はたどらない</summary>
     /// <param name="entry">列挙で得た file か link</param>
     /// <returns>entry の状態。読めなければ Missing</returns>
-    public static FileStamp OfEntry(FileSystemInfo entry) => StatXStamps.Available ? StatXStamps.OfEntry(entry) : PortableStamps.OfEntry(entry);
+    public static FileStamp OfEntry(FileSystemInfo entry) =>
+        StatXStamps.Available ? StatXStamps.OfEntry(entry) : PortableStamps.OfEntry(entry);
 }

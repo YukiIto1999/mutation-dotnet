@@ -23,7 +23,8 @@ public static class Patterns
             _ => "standard",
         };
 
-    public static Order Upgrade(Order order) => order.Total > 500m ? order with { Express = true } : order;
+    public static Order Upgrade(Order order) =>
+        order.Total > 500m ? order with { Express = true } : order;
 
     public static int Describe(object? value) =>
         value switch

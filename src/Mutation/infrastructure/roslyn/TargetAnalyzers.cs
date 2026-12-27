@@ -24,21 +24,39 @@ internal sealed record TargetAnalyzers(
     /// <param name="config">引数の analyzer config を読んだ設定。無ければ不在</param>
     /// <param name="context">analyzer の assembly を読み込む load context</param>
     /// <returns>読み込んだ組</returns>
-    internal static TargetAnalyzers Load(CSharpCommandLineArguments arguments, AnalyzerConfigOptionsProvider? config, GeneratorExecution.GeneratorLoadContext context)
+    internal static TargetAnalyzers Load(
+        CSharpCommandLineArguments arguments,
+        AnalyzerConfigOptionsProvider? config,
+        GeneratorExecution.GeneratorLoadContext context
+    )
     {
-        var files = arguments.AdditionalFiles.Select(file => (AdditionalText)new GeneratorExecution.FileAdditionalText(file.Path)).ToImmutableArray();
-        var options = config is null ? new AnalyzerOptions(files) : new AnalyzerOptions(files, config);
+        var files = arguments
+            .AdditionalFiles.Select(file =>
+                (AdditionalText)new GeneratorExecution.FileAdditionalText(file.Path)
+            )
+            .ToImmutableArray();
+        var options = config is null
+            ? new AnalyzerOptions(files)
+            : new AnalyzerOptions(files, config);
         if (arguments.AnalyzerReferences.IsDefaultOrEmpty)
         {
             return new TargetAnalyzers([], [], options, null);
         }
 
-        return Resolve(arguments, options, new GeneratorExecution.PathAnalyzerAssemblyLoader(context));
+        return Resolve(
+            arguments,
+            options,
+            new GeneratorExecution.PathAnalyzerAssemblyLoader(context)
+        );
     }
 
     /// <summary>参照ごとの analyzer と generator の取り出し</summary>
     /// <remarks>読み込みの失敗を Roslyn は例外でなく、未解決の参照か AnalyzerLoadFailed で知らせる</remarks>
-    private static TargetAnalyzers Resolve(CSharpCommandLineArguments arguments, AnalyzerOptions options, IAnalyzerAssemblyLoader loader)
+    private static TargetAnalyzers Resolve(
+        CSharpCommandLineArguments arguments,
+        AnalyzerOptions options,
+        IAnalyzerAssemblyLoader loader
+    )
     {
         var analyzers = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
         var generators = ImmutableArray.CreateBuilder<ISourceGenerator>();
@@ -55,7 +73,12 @@ internal sealed record TargetAnalyzers(
         {
             if (reference is not AnalyzerFileReference file)
             {
-                return new TargetAnalyzers([], [], options, $"analyzer を読めない: {reference.Display}");
+                return new TargetAnalyzers(
+                    [],
+                    [],
+                    options,
+                    $"analyzer を読めない: {reference.Display}"
+                );
             }
 
             file.AnalyzerLoadFailed += Observe;
@@ -68,6 +91,11 @@ internal sealed record TargetAnalyzers(
             file.AnalyzerLoadFailed -= Observe;
         }
 
-        return new TargetAnalyzers(analyzers.ToImmutable(), generators.ToImmutable(), options, failure);
+        return new TargetAnalyzers(
+            analyzers.ToImmutable(),
+            generators.ToImmutable(),
+            options,
+            failure
+        );
     }
 }

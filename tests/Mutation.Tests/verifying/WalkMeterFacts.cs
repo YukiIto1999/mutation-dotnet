@@ -23,7 +23,9 @@ public sealed class WalkMeterFacts
         advanced(1, 0);
         advanced(2, 0);
 
-        await Assert.That(reported).IsEquivalentTo([14, 28, 57, 85], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([14, 28, 57, 85], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     /// <summary>複数の worker では、全ての受け持ちの和に対する割合を伝えること</summary>
@@ -40,7 +42,9 @@ public sealed class WalkMeterFacts
         second(2, 0);
         first(2, 0);
 
-        await Assert.That(reported).IsEquivalentTo([25, 50, 62], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([25, 50, 62], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     /// <summary>全ての変異の扱いが決まって途中の位置でたどるのを終えれば、残りの仕事も終えたとみなすこと</summary>
@@ -53,7 +57,9 @@ public sealed class WalkMeterFacts
         advanced(0, 1);
         advanced(3, 0);
 
-        await Assert.That(reported).IsEquivalentTo([20, 100], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([20, 100], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     /// <summary>三件のテストを一件ずつたどる見積もり</summary>

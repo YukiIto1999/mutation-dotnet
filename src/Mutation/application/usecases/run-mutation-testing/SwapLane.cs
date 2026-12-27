@@ -14,7 +14,9 @@ internal sealed class SwapLane
     private readonly string source;
 
     /// <summary>写した file の絶対 path ごとの、写した元と、写した直後の状態</summary>
-    private readonly Dictionary<string, (string Source, FileState? State)> files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Source, FileState? State)> files = new(
+        StringComparer.Ordinal
+    );
 
     /// <summary>写した directory の絶対 path ごとの権限。写しの directory を含む</summary>
     private readonly Dictionary<string, UnixFileMode> directories = new(StringComparer.Ordinal);
@@ -28,7 +30,13 @@ internal sealed class SwapLane
         source = testOutput;
         Output = Path.GetFullPath(output);
         Results = results;
-        string[] copied = [Output, .. Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories).Select(Placed)];
+        string[] copied =
+        [
+            Output,
+            .. Directory
+                .EnumerateDirectories(source, "*", SearchOption.AllDirectories)
+                .Select(Placed),
+        ];
         foreach (var path in copied)
         {
             directories.Add(path, Directory.CreateDirectory(path).UnixFileMode);
@@ -56,7 +64,11 @@ internal sealed class SwapLane
             foreach (var assembly in output.Deployed.Select(Placed))
             {
                 Replace(output.Assembly, assembly);
-                if (output.Symbols is { } symbols && Path.ChangeExtension(assembly, ".pdb") is var deployed && files.ContainsKey(deployed))
+                if (
+                    output.Symbols is { } symbols
+                    && Path.ChangeExtension(assembly, ".pdb") is var deployed
+                    && files.ContainsKey(deployed)
+                )
                 {
                     Replace(symbols, deployed);
                 }
@@ -94,7 +106,9 @@ internal sealed class SwapLane
     {
         switch (entry)
         {
-            case { LinkTarget: null } and DirectoryInfo directory when directories.TryGetValue(directory.FullName, out var mode):
+            case { LinkTarget: null }
+            and DirectoryInfo directory
+                when directories.TryGetValue(directory.FullName, out var mode):
                 if (!OperatingSystem.IsWindows())
                 {
                     directory.UnixFileMode = mode;
@@ -121,7 +135,10 @@ internal sealed class SwapLane
         File.Copy(content, path);
 
         // 置いた file の状態が元と同じでも、復元で必ず写し直す
-        files[path] = files[path] with { State = null };
+        files[path] = files[path] with
+        {
+            State = null,
+        };
     }
 
     /// <summary>配備済みのテスト出力からの file 一つの写しと、写した状態の記録</summary>
@@ -133,7 +150,8 @@ internal sealed class SwapLane
     }
 
     /// <summary>配備済みのテスト出力の path の、写しの中の絶対 path</summary>
-    private string Placed(string deployed) => Path.Combine(Output, Path.GetRelativePath(source, deployed));
+    private string Placed(string deployed) =>
+        Path.Combine(Output, Path.GetRelativePath(source, deployed));
 
     /// <summary>内容の他に、テストが見分けられる file の状態</summary>
     /// <param name="Length">長さ</param>
@@ -143,6 +161,8 @@ internal sealed class SwapLane
     {
         /// <summary>file の今の状態。file が無ければ不在</summary>
         public static FileState? Of(string path) =>
-            new FileInfo(path) is { Exists: true } file ? new FileState(file.Length, file.LastWriteTimeUtc, file.UnixFileMode) : null;
+            new FileInfo(path) is { Exists: true } file
+                ? new FileState(file.Length, file.LastWriteTimeUtc, file.UnixFileMode)
+                : null;
     }
 }

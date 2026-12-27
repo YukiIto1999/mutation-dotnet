@@ -22,7 +22,10 @@ public sealed class WalkReplayFacts
         await Assert.That(replay.Before(4)).IsEquivalentTo([3]);
 
         replay.Learn(0, Stepped(WorkerContract.OutcomeSurvived, changes: "Target:Registry.Items"));
-        replay.Learn(1, Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Pool.Items"));
+        replay.Learn(
+            1,
+            Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Pool.Items")
+        );
 
         await Assert.That(replay.Before(4)).IsEquivalentTo([0, 1, 3], CollectionOrdering.Matching);
     }

@@ -43,12 +43,18 @@ public sealed class MutationScope
     public bool Includes(string relativePath)
     {
         var normalized = relativePath.Replace('\\', '/').TrimStart('/');
-        if (normalized.Contains("/obj/", StringComparison.Ordinal) || normalized.StartsWith("obj/", StringComparison.Ordinal))
+        if (
+            normalized.Contains("/obj/", StringComparison.Ordinal)
+            || normalized.StartsWith("obj/", StringComparison.Ordinal)
+        )
         {
             return false;
         }
 
-        if (normalized.Contains("/bin/", StringComparison.Ordinal) || normalized.StartsWith("bin/", StringComparison.Ordinal))
+        if (
+            normalized.Contains("/bin/", StringComparison.Ordinal)
+            || normalized.StartsWith("bin/", StringComparison.Ordinal)
+        )
         {
             return false;
         }

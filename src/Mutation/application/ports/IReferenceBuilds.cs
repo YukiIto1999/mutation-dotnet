@@ -63,5 +63,11 @@ public interface IReferenceBuilds
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>mutants と同じ順の結果</returns>
     Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout, CancellationToken cancellation);
+        ProbeSubject subject,
+        IReadOnlyList<Mutant> mutants,
+        string emitDirectory,
+        Action<Mutant, ProbeOutcome> probed,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    );
 }

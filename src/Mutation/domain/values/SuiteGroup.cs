@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>同じ対象 project と構成と target framework の指定を、別々のテスト suite で検査する対象の組</summary>

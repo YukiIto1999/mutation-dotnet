@@ -16,9 +16,15 @@ public sealed class RunLayoutFacts
     {
         var layout = new RunLayout("/out", Whole).For("Calc");
 
-        await Assert.That(layout.SnapshotPath).IsEqualTo(Path.Combine("/out", "work", "Calc", "snapshot.json"));
-        await Assert.That(layout.MutatedDirectory).IsEqualTo(Path.Combine("/out", "mutated", "Calc"));
-        await Assert.That(layout.TestResultsDirectory).IsEqualTo(Path.Combine("/out", "work", "Calc", "test-results"));
+        await Assert
+            .That(layout.SnapshotPath)
+            .IsEqualTo(Path.Combine("/out", "work", "Calc", "snapshot.json"));
+        await Assert
+            .That(layout.MutatedDirectory)
+            .IsEqualTo(Path.Combine("/out", "mutated", "Calc"));
+        await Assert
+            .That(layout.TestResultsDirectory)
+            .IsEqualTo(Path.Combine("/out", "work", "Calc", "test-results"));
     }
 
     /// <summary>差分運用の実行は since の下に、file を絞る実行は selections の下の指定ごとの置き場に置き、空の基点は全量の実行と同じ置き場を使うこと</summary>
@@ -30,9 +36,17 @@ public sealed class RunLayoutFacts
     [Arguments("base", "", "/out/since/work/Calc")]
     [Arguments("", "", "/out/work/Calc")]
     [Arguments(null, "Calc.cs", "/out/selections/")]
-    public async Task A_since_run_and_a_narrowed_run_use_their_own_roots(string? since, string pattern, string root)
+    public async Task A_since_run_and_a_narrowed_run_use_their_own_roots(
+        string? since,
+        string pattern,
+        string root
+    )
     {
-        var selection = Whole with { SinceRef = since, MutatePatterns = pattern.Length == 0 ? [] : [pattern] };
+        var selection = Whole with
+        {
+            SinceRef = since,
+            MutatePatterns = pattern.Length == 0 ? [] : [pattern],
+        };
 
         var layout = new RunLayout("/out", selection).For("Calc");
 
@@ -47,17 +61,38 @@ public sealed class RunLayoutFacts
         MutationSelection[] selections =
         [
             Whole,
-            Whole with { MutatePatterns = ["Calc.cs"] },
-            Whole with { MutatePatterns = ["Other.cs"] },
-            Whole with { IgnoredOperators = ["BinaryOperatorMutator"] },
-            Whole with { IgnoredMethods = ["Log"] },
-            Whole with { Operators = ["BinaryOperatorMutator"] },
+            Whole with
+            {
+                MutatePatterns = ["Calc.cs"],
+            },
+            Whole with
+            {
+                MutatePatterns = ["Other.cs"],
+            },
+            Whole with
+            {
+                IgnoredOperators = ["BinaryOperatorMutator"],
+            },
+            Whole with
+            {
+                IgnoredMethods = ["Log"],
+            },
+            Whole with
+            {
+                Operators = ["BinaryOperatorMutator"],
+            },
         ];
 
-        var layouts = selections.Select(selection => new RunLayout("/out", selection).For("Calc")).ToArray();
+        var layouts = selections
+            .Select(selection => new RunLayout("/out", selection).For("Calc"))
+            .ToArray();
 
-        await Assert.That(layouts.Select(layout => layout.SnapshotPath).Distinct().Count()).IsEqualTo(selections.Length);
-        await Assert.That(layouts.Select(layout => layout.MutatedDirectory).Distinct().Count()).IsEqualTo(selections.Length);
+        await Assert
+            .That(layouts.Select(layout => layout.SnapshotPath).Distinct().Count())
+            .IsEqualTo(selections.Length);
+        await Assert
+            .That(layouts.Select(layout => layout.MutatedDirectory).Distinct().Count())
+            .IsEqualTo(selections.Length);
     }
 
     /// <summary>同じ演算子と method の集合を別の順に並べた指定は、同じ置き場を再利用すること</summary>
@@ -66,9 +101,14 @@ public sealed class RunLayoutFacts
     public async Task Reordered_operator_and_method_names_share_the_same_snapshot()
     {
         var first = Whole with { IgnoredOperators = ["A", "B"], IgnoredMethods = ["Log", "Trace"] };
-        var second = Whole with { IgnoredOperators = ["B", "A", "B"], IgnoredMethods = ["Trace", "Log"] };
+        var second = Whole with
+        {
+            IgnoredOperators = ["B", "A", "B"],
+            IgnoredMethods = ["Trace", "Log"],
+        };
 
-        await Assert.That(new RunLayout("/out", second).For("Calc").SnapshotPath)
+        await Assert
+            .That(new RunLayout("/out", second).For("Calc").SnapshotPath)
             .IsEqualTo(new RunLayout("/out", first).For("Calc").SnapshotPath);
     }
 
@@ -80,7 +120,8 @@ public sealed class RunLayoutFacts
         var first = Whole with { MutatePatterns = ["*.cs", "!Gen.cs"] };
         var second = Whole with { MutatePatterns = ["!Gen.cs", "*.cs"] };
 
-        await Assert.That(new RunLayout("/out", second).For("Calc").SnapshotPath)
+        await Assert
+            .That(new RunLayout("/out", second).For("Calc").SnapshotPath)
             .IsNotEqualTo(new RunLayout("/out", first).For("Calc").SnapshotPath);
     }
 }

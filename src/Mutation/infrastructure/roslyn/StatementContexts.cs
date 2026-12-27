@@ -22,9 +22,10 @@ public static class StatementContexts
         {
             ExpressionStatementSyntax statement => new MutationCandidate.StatementSwap(
                 statement,
-                visited => ((ExpressionStatementSyntax)visited).WithExpression(
-                    swap.Apply(((ExpressionStatementSyntax)visited).Expression)
-                ),
+                visited =>
+                    ((ExpressionStatementSyntax)visited).WithExpression(
+                        swap.Apply(((ExpressionStatementSyntax)visited).Expression)
+                    ),
                 swap.OperatorName,
                 swap.ReplacementText,
                 swap.InStaticContext
@@ -45,7 +46,8 @@ public static class StatementContexts
                 loop.Initializers.IndexOf(swap.Expression),
                 incrementor: false
             ),
-            ArrowExpressionClauseSyntax arrow when arrow.Parent is { } owner && IsVoidLike(owner, model) =>
+            ArrowExpressionClauseSyntax arrow
+                when arrow.Parent is { } owner && IsVoidLike(owner, model) =>
                 new MutationCandidate.VoidArrowSwap(
                     owner,
                     swap.Apply,
@@ -57,17 +59,18 @@ public static class StatementContexts
                     ReportTarget = swap.ReportTarget,
                     Origin = swap,
                 },
-            LambdaExpressionSyntax lambda when IsVoidLambda(lambda, model) => new MutationCandidate.VoidArrowSwap(
-                lambda,
-                swap.Apply,
-                swap.OperatorName,
-                swap.ReplacementText,
-                swap.InStaticContext
-            )
-            {
-                ReportTarget = swap.ReportTarget,
-                Origin = swap,
-            },
+            LambdaExpressionSyntax lambda when IsVoidLambda(lambda, model) =>
+                new MutationCandidate.VoidArrowSwap(
+                    lambda,
+                    swap.Apply,
+                    swap.OperatorName,
+                    swap.ReplacementText,
+                    swap.InStaticContext
+                )
+                {
+                    ReportTarget = swap.ReportTarget,
+                    Origin = swap,
+                },
             _ => swap,
         };
     }
@@ -87,11 +90,15 @@ public static class StatementContexts
                 if (incrementor)
                 {
                     var target = current.Incrementors[index];
-                    return current.WithIncrementors(current.Incrementors.Replace(target, swap.Apply(target)));
+                    return current.WithIncrementors(
+                        current.Incrementors.Replace(target, swap.Apply(target))
+                    );
                 }
 
                 var initializer = current.Initializers[index];
-                return current.WithInitializers(current.Initializers.Replace(initializer, swap.Apply(initializer)));
+                return current.WithInitializers(
+                    current.Initializers.Replace(initializer, swap.Apply(initializer))
+                );
             },
             swap.OperatorName,
             swap.ReplacementText,
@@ -107,8 +114,12 @@ public static class StatementContexts
         owner switch
         {
             ConstructorDeclarationSyntax or DestructorDeclarationSyntax => true,
-            AccessorDeclarationSyntax accessor => !accessor.IsKind(SyntaxKind.GetAccessorDeclaration),
-            MethodDeclarationSyntax or LocalFunctionStatementSyntax => model.GetDeclaredSymbol(owner)
+            AccessorDeclarationSyntax accessor => !accessor.IsKind(
+                SyntaxKind.GetAccessorDeclaration
+            ),
+            MethodDeclarationSyntax or LocalFunctionStatementSyntax => model.GetDeclaredSymbol(
+                owner
+            )
                 is IMethodSymbol symbol
                 && ReturnsNothing(symbol),
             _ => false,
@@ -120,5 +131,6 @@ public static class StatementContexts
 
     /// <summary>戻り値が void / Task / ValueTask かの判定</summary>
     private static bool ReturnsNothing(IMethodSymbol symbol) =>
-        symbol.ReturnsVoid || (symbol.IsAsync && symbol.ReturnType is INamedTypeSymbol { Arity: 0 });
+        symbol.ReturnsVoid
+        || (symbol.IsAsync && symbol.ReturnType is INamedTypeSymbol { Arity: 0 });
 }

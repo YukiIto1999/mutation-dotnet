@@ -26,26 +26,59 @@ public static class HostSelection
     {
         if (testingPlatformApplication)
         {
-            return PlatformTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, resultsDirectory, instruction, exclusion);
+            return PlatformTestHost.Open(
+                testAssembly,
+                mutatedDirectory,
+                targetAssemblyName,
+                resultsDirectory,
+                instruction,
+                exclusion
+            );
         }
 
         var directory = Path.GetDirectoryName(testAssembly)!;
         if (File.Exists(Path.Combine(directory, "xunit.core.dll")))
         {
-            return XunitTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, instruction, exclusion);
+            return XunitTestHost.Open(
+                testAssembly,
+                mutatedDirectory,
+                targetAssemblyName,
+                instruction,
+                exclusion
+            );
         }
 
         // Test.Sdk は VSTest 用の出力にも MTP assembly と自動 entry point を同梱するため、adapter の存在を先に見る
         if (VstestTestHost.AdapterPath(directory) is { } adapterPath)
         {
-            return VstestTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, adapterPath, instruction, exclusion);
+            return VstestTestHost.Open(
+                testAssembly,
+                mutatedDirectory,
+                targetAssemblyName,
+                adapterPath,
+                instruction,
+                exclusion
+            );
         }
 
         if (HostEnvironment.IsTestingPlatform(testAssembly))
         {
-            return PlatformTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, resultsDirectory, instruction, exclusion);
+            return PlatformTestHost.Open(
+                testAssembly,
+                mutatedDirectory,
+                targetAssemblyName,
+                resultsDirectory,
+                instruction,
+                exclusion
+            );
         }
 
-        return XunitTestHost.Open(testAssembly, mutatedDirectory, targetAssemblyName, instruction, exclusion);
+        return XunitTestHost.Open(
+            testAssembly,
+            mutatedDirectory,
+            targetAssemblyName,
+            instruction,
+            exclusion
+        );
     }
 }

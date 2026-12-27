@@ -21,7 +21,10 @@ public static class SchemataEmission
         Directory.CreateDirectory(outputDirectory);
         var outputPath = Path.Combine(outputDirectory, Path.GetFileName(target.OriginalOutputPath));
         using var stream = new MemoryStream();
-        var result = compilation.Emit(stream, manifestResources: target.Arguments.ManifestResources);
+        var result = compilation.Emit(
+            stream,
+            manifestResources: target.Arguments.ManifestResources
+        );
         if (!result.Success)
         {
             var errors = result

@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Mutation.Protocol;
 using Mutation.Domain;
 using Mutation.Infrastructure.Processes;
+using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
 
@@ -25,7 +25,9 @@ public sealed partial class WorkerClient : IDisposable
     private readonly HostSampling sampling;
 
     /// <summary>worker の process の終了の通知。出力を引き継いだ別の process が残っていても届く</summary>
-    private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource exited = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
 
     /// <summary>要求された走行だけのプロトコル証跡の保存先 directory</summary>
     private readonly string? evidenceDirectory;
@@ -47,7 +49,11 @@ public sealed partial class WorkerClient : IDisposable
         evidenceDirectory = launch.Host.EvidenceDirectory;
         timing = launch.Timing;
         var footprint = launch.Footprint ?? HostMemory.TreePeakBytes;
-        sampling = new HostSampling(() => process.HasExited ? null : footprint(process.Id), launch.MemoryLimitBytes, Kill);
+        sampling = new HostSampling(
+            () => process.HasExited ? null : footprint(process.Id),
+            launch.MemoryLimitBytes,
+            Kill
+        );
     }
 
     /// <summary>process が既に終了しているか</summary>
@@ -64,11 +70,21 @@ public sealed partial class WorkerClient : IDisposable
     public static ValueTask<WorkerClient> StartAsync(
         WorkerLaunchPlan launch,
         IReadOnlyDictionary<string, string>? environment = null
-    ) => launch is { Strict: true, TestRunner: NativeRunner.TestingPlatformApplication, Host.TestDeploymentMount: { } mount }
-        ? new(MountParent.Enqueue(launch, mount, environment))
-        : ValueTask.FromResult(Open(launch, null, environment));
+    ) =>
+        launch
+            is {
+                Strict: true,
+                TestRunner: NativeRunner.TestingPlatformApplication,
+                Host.TestDeploymentMount: { } mount
+            }
+            ? new(MountParent.Enqueue(launch, mount, environment))
+            : ValueTask.FromResult(Open(launch, null, environment));
 
-    private static WorkerClient Open(WorkerLaunchPlan launch, string? mount, IReadOnlyDictionary<string, string>? environment)
+    private static WorkerClient Open(
+        WorkerLaunchPlan launch,
+        string? mount,
+        IReadOnlyDictionary<string, string>? environment
+    )
     {
         var channel = new WorkerChannel();
         Process process;
@@ -100,7 +116,11 @@ public sealed partial class WorkerClient : IDisposable
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">取り消しの要求。要求を受けたら応答を待たずに process を殺す</param>
     /// <returns>応答の観測または証跡の保存失敗を伴う交換結果</returns>
-    public Task<WorkerExchange> SendAsync(WorkerRequest request, TimeSpan timeout, CancellationToken cancellation = default) =>
+    public Task<WorkerExchange> SendAsync(
+        WorkerRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellation = default
+    ) =>
         evidenceDirectory is { } directory
             ? SendWithEvidenceAsync(directory, request, timeout, cancellation)
             : ExchangeAsync(request, timeout, null, cancellation);
@@ -122,7 +142,13 @@ public sealed partial class WorkerClient : IDisposable
         var json = JsonSerializer.Serialize(request, Serializer);
         if (
             writer is not null
-            && await WriteEvidenceAsync(writer, $"{{\"seq\":{seq},\"request\":{json}}}", flush: true).ConfigureAwait(false) is { } writeFailure
+            && await WriteEvidenceAsync(
+                    writer,
+                    $"{{\"seq\":{seq},\"request\":{json}}}",
+                    flush: true
+                )
+                .ConfigureAwait(false)
+                is { } writeFailure
         )
         {
             return new WorkerExchange(null) { EvidenceFailure = writeFailure };
@@ -131,7 +157,15 @@ public sealed partial class WorkerClient : IDisposable
         // 起動を終えて接続するまでの待ちと、要求の送信も応答の期限に含める
         var first = channel.ExchangeAsync(json);
         return request is WorkerRequest.Run { MatrixRunId: { } runId } run
-            ? await ReadMatrixAsync(new MatrixReceipts(runId, run.TestIds), first, seq, timeout, writer, cancellation).ConfigureAwait(false)
+            ? await ReadMatrixAsync(
+                    new MatrixReceipts(runId, run.TestIds),
+                    first,
+                    seq,
+                    timeout,
+                    writer,
+                    cancellation
+                )
+                .ConfigureAwait(false)
             : await ReadFinalAsync(first, seq, timeout, writer, cancellation).ConfigureAwait(false);
     }
 
@@ -142,23 +176,32 @@ public sealed partial class WorkerClient : IDisposable
     /// <param name="writer">証跡を保存する場合の書き込み口</param>
     /// <param name="cancellation">worker を停止する取り消しの要求</param>
     /// <returns>応答または停止の観測を含む交換結果</returns>
-    private async Task<WorkerExchange> ReadFinalAsync(Task<string?> first, int seq, TimeSpan timeout, StreamWriter? writer,
-        CancellationToken cancellation)
+    private async Task<WorkerExchange> ReadFinalAsync(
+        Task<string?> first,
+        int seq,
+        TimeSpan timeout,
+        StreamWriter? writer,
+        CancellationToken cancellation
+    )
     {
         string? line = null;
         string? stop = null;
         Overrun? overrun = null;
         try
         {
-            line = await timing.WaitAsync(first, process.Id, seq, timeout, cancellation).ConfigureAwait(false);
+            line = await timing
+                .WaitAsync(first, process.Id, seq, timeout, cancellation)
+                .ConfigureAwait(false);
             if (line is null)
             {
                 await AwaitExitNoticeAsync().ConfigureAwait(false);
             }
         }
-        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
+        catch (Exception error)
+            when (error is TimeoutException or OperationCanceledException or IOException)
         {
-            (stop, overrun) = await StopAsync(error, cancellation.IsCancellationRequested).ConfigureAwait(false);
+            (stop, overrun) = await StopAsync(error, cancellation.IsCancellationRequested)
+                .ConfigureAwait(false);
         }
 
         var response = line is null ? null : Parse(line);
@@ -168,7 +211,9 @@ public sealed partial class WorkerClient : IDisposable
         }
         if (
             writer is not null
-            && await WriteOutcomeAsync(writer, seq, response is not null, line, stop).ConfigureAwait(false) is { } recordFailure
+            && await WriteOutcomeAsync(writer, seq, response is not null, line, stop)
+                .ConfigureAwait(false)
+                is { } recordFailure
         )
         {
             return new WorkerExchange(null) { EvidenceFailure = recordFailure };
@@ -216,7 +261,8 @@ public sealed partial class WorkerClient : IDisposable
     }
 
     /// <summary>常駐メモリの上限の見張りが worker を止めたことの、停止の理由</summary>
-    private static (string Reason, Overrun Overrun) Exceeded(long limitBytes) => ("memory", new Overrun.Memory(limitBytes));
+    private static (string Reason, Overrun Overrun) Exceeded(long limitBytes) =>
+        ("memory", new Overrun.Memory(limitBytes));
 
     /// <summary>応答一行の解釈。壊れていれば不在</summary>
     private static WorkerResponse? Parse(string line)

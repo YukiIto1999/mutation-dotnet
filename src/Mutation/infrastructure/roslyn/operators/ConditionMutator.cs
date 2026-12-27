@@ -1,7 +1,7 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -15,9 +15,21 @@ public sealed class ConditionMutator : IMutationOperator
         {
             IfStatementSyntax ifStatement => ((SyntaxNode)ifStatement, ifStatement.Condition, true),
             ConditionalExpressionSyntax ternary => ((SyntaxNode)ternary, ternary.Condition, true),
-            WhileStatementSyntax whileStatement => ((SyntaxNode)whileStatement, whileStatement.Condition, false),
-            DoStatementSyntax doStatement => ((SyntaxNode)doStatement, doStatement.Condition, false),
-            ForStatementSyntax forStatement => ((SyntaxNode)forStatement, forStatement.Condition, false),
+            WhileStatementSyntax whileStatement => (
+                (SyntaxNode)whileStatement,
+                whileStatement.Condition,
+                false
+            ),
+            DoStatementSyntax doStatement => (
+                (SyntaxNode)doStatement,
+                doStatement.Condition,
+                false
+            ),
+            ForStatementSyntax forStatement => (
+                (SyntaxNode)forStatement,
+                forStatement.Condition,
+                false
+            ),
             _ => ((SyntaxNode?)null, null, false),
         };
         if (condition is null || !IsMutableCondition(condition, model))
@@ -28,7 +40,10 @@ public sealed class ConditionMutator : IMutationOperator
         var inStatic = MutationContexts.IsStaticContext(condition);
         if (DeclaresVariables(condition))
         {
-            if (owner is not StatementSyntax statement || DeclaredVariableIsReadOutsideCondition(statement, condition))
+            if (
+                owner is not StatementSyntax statement
+                || DeclaredVariableIsReadOutsideCondition(statement, condition)
+            )
             {
                 yield break;
             }
@@ -54,14 +69,19 @@ public sealed class ConditionMutator : IMutationOperator
         bool inStatic
     )
     {
-        var replacement = SyntaxFactory.LiteralExpression(value ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression);
+        var replacement = SyntaxFactory.LiteralExpression(
+            value ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression
+        );
         return new MutationCandidate.ExpressionSwap(
             condition,
             _ => replacement,
             nameof(ConditionMutator),
             replacement.ToString(),
             inStatic
-        ) { Rephrase = () => Rephrasings.ConstantCondition(owner, value, model) };
+        )
+        {
+            Rephrase = () => Rephrasings.ConstantCondition(owner, value, model),
+        };
     }
 
     /// <summary>変数を宣言する条件式を否定へ置き換える候補の生成</summary>
@@ -80,7 +100,11 @@ public sealed class ConditionMutator : IMutationOperator
                 nameof(ConditionMutator),
                 replacement.NormalizeWhitespace().ToString(),
                 inStatic
-            ) { AllowsExpressionHazard = true, UsesInlineBooleanToggle = true };
+            )
+            {
+                AllowsExpressionHazard = true,
+                UsesInlineBooleanToggle = true,
+            };
         }
 
         return new MutationCandidate.StatementSwap(
@@ -89,16 +113,25 @@ public sealed class ConditionMutator : IMutationOperator
             nameof(ConditionMutator),
             replacement.NormalizeWhitespace().ToString(),
             inStatic
-        ) { ReportTarget = condition };
+        )
+        {
+            ReportTarget = condition,
+        };
     }
 
     /// <summary>条件を否定した statement の再構築</summary>
     private static StatementSyntax NegateStatement(StatementSyntax statement) =>
         statement switch
         {
-            IfStatementSyntax ifStatement => ifStatement.WithCondition(Negate(ifStatement.Condition)),
-            WhileStatementSyntax whileStatement => whileStatement.WithCondition(Negate(whileStatement.Condition)),
-            DoStatementSyntax doStatement => doStatement.WithCondition(Negate(doStatement.Condition)),
+            IfStatementSyntax ifStatement => ifStatement.WithCondition(
+                Negate(ifStatement.Condition)
+            ),
+            WhileStatementSyntax whileStatement => whileStatement.WithCondition(
+                Negate(whileStatement.Condition)
+            ),
+            DoStatementSyntax doStatement => doStatement.WithCondition(
+                Negate(doStatement.Condition)
+            ),
             ForStatementSyntax forStatement => forStatement.WithCondition(
                 forStatement.Condition is { } condition ? Negate(condition) : null
             ),
@@ -106,17 +139,23 @@ public sealed class ConditionMutator : IMutationOperator
         };
 
     /// <summary>条件変数が条件の外で読まれるかの判定</summary>
-    private static bool DeclaredVariableIsReadOutsideCondition(StatementSyntax statement, ExpressionSyntax condition)
+    private static bool DeclaredVariableIsReadOutsideCondition(
+        StatementSyntax statement,
+        ExpressionSyntax condition
+    )
     {
         var conditionNodes = condition.DescendantNodesAndSelf().ToHashSet();
         var patternVariableNames = condition
             .DescendantNodes()
             .OfType<SingleVariableDesignationSyntax>()
-            .Where(designation => designation.Ancestors().Any(ancestor => ancestor is PatternSyntax))
+            .Where(designation =>
+                designation.Ancestors().Any(ancestor => ancestor is PatternSyntax)
+            )
             .Select(designation => designation.Identifier.ValueText)
             .ToHashSet(StringComparer.Ordinal);
         if (
-            statement.DescendantNodes()
+            statement
+                .DescendantNodes()
                 .OfType<IdentifierNameSyntax>()
                 .Where(identifier => !conditionNodes.Contains(identifier))
                 .Any(identifier => patternVariableNames.Contains(identifier.Identifier.ValueText))
@@ -132,8 +171,7 @@ public sealed class ConditionMutator : IMutationOperator
 
         var statementIndex = block.Statements.IndexOf(statement);
         return block
-            .Statements
-            .Skip(statementIndex + 1)
+            .Statements.Skip(statementIndex + 1)
             .SelectMany(sibling => sibling.DescendantNodes().OfType<IdentifierNameSyntax>())
             .Any(identifier => patternVariableNames.Contains(identifier.Identifier.ValueText));
     }
@@ -148,12 +186,17 @@ public sealed class ConditionMutator : IMutationOperator
     /// <summary>置き換えてよい条件式かの判定。リテラルと定数と bool 以外の除外</summary>
     private static bool IsMutableCondition(ExpressionSyntax condition, SemanticModel model)
     {
-        if (condition.Kind() is SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression)
+        if (
+            condition.Kind()
+            is SyntaxKind.TrueLiteralExpression
+                or SyntaxKind.FalseLiteralExpression
+        )
         {
             return false;
         }
 
-        return model.GetTypeInfo(condition).ConvertedType?.SpecialType == SpecialType.System_Boolean;
+        return model.GetTypeInfo(condition).ConvertedType?.SpecialType
+            == SpecialType.System_Boolean;
     }
 
     /// <summary>out 引数または pattern 変数を宣言する条件かの判定</summary>

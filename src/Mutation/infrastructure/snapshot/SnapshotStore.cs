@@ -1,6 +1,6 @@
+using System.Text.Json;
 using Mutation.Application;
 using Mutation.Domain;
-using System.Text.Json;
 
 namespace Mutation.Infrastructure.Snapshot;
 
@@ -27,7 +27,8 @@ public static class SnapshotStore
     /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の path</summary>
     /// <param name="snapshotPath">保存 file の path</param>
     /// <returns>追記の記録の path</returns>
-    public static string JournalPathOf(string snapshotPath) => Path.ChangeExtension(snapshotPath, JournalExtension);
+    public static string JournalPathOf(string snapshotPath) =>
+        Path.ChangeExtension(snapshotPath, JournalExtension);
 
     /// <summary>実行全体の判定の、次回の継承元としての保存形への写像</summary>
     /// <remarks>
@@ -39,18 +40,27 @@ public static class SnapshotStore
     public static SnapshotDocument Describe(SnapshotSaveRequest request)
     {
         var complete = !request.Verdicts.Values.Any(verdict => verdict is MutantVerdict.Unjudged);
-        var files = request.Mutants
-            .GroupBy(m => m.FilePath, StringComparer.Ordinal)
+        var files = request
+            .Mutants.GroupBy(m => m.FilePath, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                IReadOnlyList<SnapshotMutant> (group) => [.. group.OrderBy(m => m.Id.Value).Select(m => ToSaved(m, request))],
+                IReadOnlyList<SnapshotMutant> (group) =>
+                    [.. group.OrderBy(m => m.Id.Value).Select(m => ToSaved(m, request))],
                 StringComparer.Ordinal
             );
         return new SnapshotDocument(
             complete ? request.Identity?.Fingerprint : null,
             [
-                .. request.Baseline.Tests.Select(t => new SnapshotTest(request.Baseline.Roster.Id(t.Index), t.DisplayName, t.BaselineMs)),
-                .. request.AddedTests.Select(t => new SnapshotTest(t.Id ?? t.DisplayName, t.DisplayName, t.BaselineMs)),
+                .. request.Baseline.Tests.Select(t => new SnapshotTest(
+                    request.Baseline.Roster.Id(t.Index),
+                    t.DisplayName,
+                    t.BaselineMs
+                )),
+                .. request.AddedTests.Select(t => new SnapshotTest(
+                    t.Id ?? t.DisplayName,
+                    t.DisplayName,
+                    t.BaselineMs
+                )),
             ],
             files,
             request.Identity?.Closure,
@@ -98,7 +108,9 @@ public static class SnapshotStore
 
         try
         {
-            return Current(JsonSerializer.Deserialize<SnapshotDocument>(File.ReadAllText(path), Serializer));
+            return Current(
+                JsonSerializer.Deserialize<SnapshotDocument>(File.ReadAllText(path), Serializer)
+            );
         }
         catch (JsonException)
         {
@@ -127,7 +139,13 @@ public static class SnapshotStore
             killed?.KillerTest,
             mutant.Original,
             mutant.InStaticContext,
-            replayed ? null : request.Baseline.Coverage.ObservedCoveringTests(mutant.Id)?.Select(t => t.Value).Order().ToArray(),
+            replayed
+                ? null
+                : request
+                    .Baseline.Coverage.ObservedCoveringTests(mutant.Id)
+                    ?.Select(t => t.Value)
+                    .Order()
+                    .ToArray(),
             mutant.ReferenceKey,
             killed?.KillerName,
             replayed,

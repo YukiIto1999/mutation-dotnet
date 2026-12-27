@@ -24,13 +24,36 @@ public sealed class PatternOperatorFacts
                 bool H(int v) => v is> 0;
             }
             """;
-        var negations = Snippet.Collect(source).Where(c => c.OperatorName == "IsPatternNegationMutator").ToArray();
+        var negations = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "IsPatternNegationMutator")
+            .ToArray();
 
-        await Assert.That(negations.Select(c => c.ReplacementText).ToArray())
-            .IsEquivalentTo(["o is not null", "o is null", "v is not > 3", "v is not (1 or 2)", "o is not string", "o is string", "v is not > 0"]);
-        await Assert.That(CandidatePatch.Source(negations[3]).Contains("bool E(int v) => v is not (1 or 2);", StringComparison.Ordinal))
+        await Assert
+            .That(negations.Select(c => c.ReplacementText).ToArray())
+            .IsEquivalentTo([
+                "o is not null",
+                "o is null",
+                "v is not > 3",
+                "v is not (1 or 2)",
+                "o is not string",
+                "o is string",
+                "v is not > 0",
+            ]);
+        await Assert
+            .That(
+                CandidatePatch
+                    .Source(negations[3])
+                    .Contains("bool E(int v) => v is not (1 or 2);", StringComparison.Ordinal)
+            )
             .IsTrue();
-        await Assert.That(negations.Where(c => !CandidatePatch.ReparsesIdentically(c)).Select(c => c.ReplacementText).ToArray())
+        await Assert
+            .That(
+                negations
+                    .Where(c => !CandidatePatch.ReparsesIdentically(c))
+                    .Select(c => c.ReplacementText)
+                    .ToArray()
+            )
             .IsEmpty();
     }
 
@@ -48,7 +71,9 @@ public sealed class PatternOperatorFacts
             """;
         var candidates = Snippet.Collect(source);
 
-        await Assert.That(candidates.Any(c => c.OperatorName == "IsPatternNegationMutator")).IsFalse();
+        await Assert
+            .That(candidates.Any(c => c.OperatorName == "IsPatternNegationMutator"))
+            .IsFalse();
         await Assert.That(candidates.Any(c => c.OperatorName == "BinaryPatternMutator")).IsFalse();
     }
 
@@ -57,15 +82,27 @@ public sealed class PatternOperatorFacts
     public async Task Binary_patterns_swap_and_keep_their_grouping()
     {
         var source = "class C { bool M(int v) => v is > 0 and < 9 and not 5; }";
-        var swaps = Snippet.Collect(source).Where(c => c.OperatorName == "BinaryPatternMutator").ToArray();
+        var swaps = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "BinaryPatternMutator")
+            .ToArray();
 
-        await Assert.That(swaps.Select(c => c.ReplacementText).ToArray())
+        await Assert
+            .That(swaps.Select(c => c.ReplacementText).ToArray())
             .IsEquivalentTo(["> 0 and < 9 or not 5", "(> 0 or < 9)"]);
-        await Assert.That(swaps.Select(CandidatePatch.Source).ToArray()).IsEquivalentTo([
-            "class C { bool M(int v) => v is > 0 and < 9 or not 5; }",
-            "class C { bool M(int v) => v is (> 0 or < 9) and not 5; }",
-        ]);
-        await Assert.That(swaps.Where(c => !CandidatePatch.ReparsesIdentically(c)).Select(c => c.ReplacementText).ToArray())
+        await Assert
+            .That(swaps.Select(CandidatePatch.Source).ToArray())
+            .IsEquivalentTo([
+                "class C { bool M(int v) => v is > 0 and < 9 or not 5; }",
+                "class C { bool M(int v) => v is (> 0 or < 9) and not 5; }",
+            ]);
+        await Assert
+            .That(
+                swaps
+                    .Where(c => !CandidatePatch.ReparsesIdentically(c))
+                    .Select(c => c.ReplacementText)
+                    .ToArray()
+            )
             .IsEmpty();
     }
 
@@ -92,7 +129,10 @@ public sealed class PatternOperatorFacts
         var candidates = Snippet.Collect("class C { bool M(char c) => c is 'a' or 'b'; }");
 
         await Assert.That(candidates.Any(c => c.OperatorName == "BinaryPatternMutator")).IsFalse();
-        await Assert.That(candidates.Single(c => c.OperatorName == "IsPatternNegationMutator").ReplacementText)
+        await Assert
+            .That(
+                candidates.Single(c => c.OperatorName == "IsPatternNegationMutator").ReplacementText
+            )
             .IsEqualTo("c is not ('a' or 'b')");
     }
 
@@ -118,15 +158,29 @@ public sealed class PatternOperatorFacts
                 }
             }
             """;
-        var indexed = Snippet.Collect(source)
+        var indexed = Snippet
+            .Collect(source)
             .Select((candidate, id) => (candidate, id))
             .Where(pair => pair.candidate.OperatorName == "BinaryPatternMutator")
             .ToArray();
         await Assert.That(indexed.Length).IsEqualTo(2);
-        await Assert.That(CandidatePatch.Source(indexed[0].candidate)
-            .Contains("p switch { { X: > 0 } or { Y: > 0 } => 1, _ => 0 }", StringComparison.Ordinal)).IsTrue();
-        await Assert.That(CandidatePatch.Source(indexed[1].candidate)
-            .Contains("case { X: > 0 } or { Y: > 0 }:", StringComparison.Ordinal)).IsTrue();
+        await Assert
+            .That(
+                CandidatePatch
+                    .Source(indexed[0].candidate)
+                    .Contains(
+                        "p switch { { X: > 0 } or { Y: > 0 } => 1, _ => 0 }",
+                        StringComparison.Ordinal
+                    )
+            )
+            .IsTrue();
+        await Assert
+            .That(
+                CandidatePatch
+                    .Source(indexed[1].candidate)
+                    .Contains("case { X: > 0 } or { Y: > 0 }:", StringComparison.Ordinal)
+            )
+            .IsTrue();
 
         var (assembly, _) = Snippet.EmitWithSchemata(source);
         var control = assembly.GetType("MutationInjected.MutantSwitch")!;
@@ -146,7 +200,8 @@ public sealed class PatternOperatorFacts
     public async Task Root_negation_compiles_and_inverts_matching()
     {
         var source = "public static class C { public static bool M(object o) => o is null; }";
-        var id = Snippet.Collect(source)
+        var id = Snippet
+            .Collect(source)
             .Select((candidate, index) => (candidate, index))
             .Single(pair => pair.candidate.OperatorName == "IsPatternNegationMutator")
             .index;
@@ -171,12 +226,20 @@ public sealed class PatternOperatorFacts
                 public static bool Refused(int standing) => (Standing)standing is Standing.Unknown;
             }
             """;
-        var (candidate, id) = Snippet.Collect(source).Select((candidate, id) => (candidate, id))
+        var (candidate, id) = Snippet
+            .Collect(source)
+            .Select((candidate, id) => (candidate, id))
             .Single(pair => pair.candidate.OperatorName == "IsPatternNegationMutator");
         await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
         var (assembly, _) = Snippet.EmitWithSchemata(source);
-        var refused = assembly.GetType("Orders")!.GetMethod("Refused")!.CreateDelegate<Func<int, bool>>();
-        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
+        var refused = assembly
+            .GetType("Orders")!
+            .GetMethod("Refused")!
+            .CreateDelegate<Func<int, bool>>();
+        var activate = assembly
+            .GetType("MutationInjected.MutantSwitch")!
+            .GetMethod("Activate")!
+            .CreateDelegate<Action<int, long>>();
         await Assert.That((refused(0), refused(1))).IsEqualTo((false, true));
         activate(id, long.MaxValue);
         await Assert.That((refused(0), refused(1))).IsEqualTo((true, false));
@@ -197,23 +260,46 @@ public sealed class PatternOperatorFacts
                 public static bool Round(Shape shape) => shape is Shape.Circle;
             }
             """;
-        var (candidate, id) = Snippet.Collect(source).Select((candidate, id) => (candidate, id))
+        var (candidate, id) = Snippet
+            .Collect(source)
+            .Select((candidate, id) => (candidate, id))
             .Single(pair => pair.candidate.OperatorName == "IsPatternNegationMutator");
         await Assert.That(candidate.ReplacementText).IsEqualTo("shape is not Shape.Circle");
         await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
         var (tree, model) = Snippet.Parse(source);
-        var test = (await tree.GetRootAsync()).DescendantNodes().OfType<MethodDeclarationSyntax>().Single().ExpressionBody!.Expression;
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(new IsPatternNegationMutator().Candidates(test, model).Single())).Patch;
-        await Assert.That(source[..patch.Start] + patch.Text + source[(patch.Start + patch.Length)..])
-            .IsEqualTo(source.Replace("shape is Shape.Circle", "shape is not Shape.Circle", StringComparison.Ordinal));
+        var test = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Single()
+            .ExpressionBody!.Expression;
+        var patch = (
+            (SourceRendering.Rendered)
+                SourceEdits.Render(new IsPatternNegationMutator().Candidates(test, model).Single())
+        ).Patch;
+        await Assert
+            .That(source[..patch.Start] + patch.Text + source[(patch.Start + patch.Length)..])
+            .IsEqualTo(
+                source.Replace(
+                    "shape is Shape.Circle",
+                    "shape is not Shape.Circle",
+                    StringComparison.Ordinal
+                )
+            );
         var (assembly, _) = Snippet.EmitWithSchemata(source);
         var round = assembly.GetType("Shapes")!.GetMethod("Round")!;
         var circle = Activator.CreateInstance(assembly.GetType("Shape+Circle")!);
         var square = Activator.CreateInstance(assembly.GetType("Shape+Square")!);
-        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
-        await Assert.That(((bool)round.Invoke(null, [circle])!, (bool)round.Invoke(null, [square])!)).IsEqualTo((true, false));
+        var activate = assembly
+            .GetType("MutationInjected.MutantSwitch")!
+            .GetMethod("Activate")!
+            .CreateDelegate<Action<int, long>>();
+        await Assert
+            .That(((bool)round.Invoke(null, [circle])!, (bool)round.Invoke(null, [square])!))
+            .IsEqualTo((true, false));
         activate(id, long.MaxValue);
-        await Assert.That(((bool)round.Invoke(null, [circle])!, (bool)round.Invoke(null, [square])!)).IsEqualTo((false, true));
+        await Assert
+            .That(((bool)round.Invoke(null, [circle])!, (bool)round.Invoke(null, [square])!))
+            .IsEqualTo((false, true));
         activate(-1, long.MaxValue);
     }
 }

@@ -13,5 +13,11 @@ public interface IMutationCompilation
     /// <param name="aggregateCoverageOnly">全件走査の到達集合だけを必要とする対象の指定</param>
     /// <param name="cancellation">コンパイル診断を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    Task<Result<MutatedArtifact, PipelineFailure>> CompileAsync(CscInvocation sut, string mutatedDirectory, MutationPolicy policy, bool aggregateCoverageOnly, CancellationToken cancellation);
+    Task<Result<MutatedArtifact, PipelineFailure>> CompileAsync(
+        CscInvocation sut,
+        string mutatedDirectory,
+        MutationPolicy policy,
+        bool aggregateCoverageOnly,
+        CancellationToken cancellation
+    );
 }

@@ -14,13 +14,26 @@ public sealed class RunMutationTestingRecordFacts
     [Arguments("/repo/A/Sub/S/S.csproj", "/repo/A/A.csproj", "/repo/A")]
     [Arguments("/repo/A/A.csproj", "/repo/A/Sub/S/S.csproj", "/repo/A")]
     [Arguments("/x/A/A.csproj", "/y/B/B.csproj", "/")]
-    public async Task The_report_root_is_the_deepest_directory_holding_every_target(string first, string second, string root)
+    public async Task The_report_root_is_the_deepest_directory_holding_every_target(
+        string first,
+        string second,
+        string root
+    )
     {
         string[] projects = [first, second];
-        var pipeline = new FakePipeline([.. projects.Select(project => Path.GetFileNameWithoutExtension(project))]);
+        var pipeline = new FakePipeline([
+            .. projects.Select(project => Path.GetFileNameWithoutExtension(project)),
+        ]);
         var request = pipeline.Request() with
         {
-            Targets = [.. projects.Select(project => new TargetProjects(project, project.Replace(".csproj", ".Tests.csproj"), "Debug"))],
+            Targets =
+            [
+                .. projects.Select(project => new TargetProjects(
+                    project,
+                    project.Replace(".csproj", ".Tests.csproj"),
+                    "Debug"
+                )),
+            ],
         };
 
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
@@ -34,17 +47,30 @@ public sealed class RunMutationTestingRecordFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task Only_an_evidence_run_points_the_report_and_the_workers_at_the_evidence(bool recordEvidence)
+    public async Task Only_an_evidence_run_points_the_report_and_the_workers_at_the_evidence(
+        bool recordEvidence
+    )
     {
         var pipeline = new FakePipeline("A");
 
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request() with { RecordEvidence = recordEvidence }, _ => { }, CancellationToken.None);
+        var run = await pipeline.Workflow.ExecuteAsync(
+            pipeline.Request() with
+            {
+                RecordEvidence = recordEvidence,
+            },
+            _ => { },
+            CancellationToken.None
+        );
 
         await Assert.That(run.IsFailed(out _, out var result)).IsFalse();
         var path = result!.EvidencePath;
-        await Assert.That(path?.StartsWith("evidence/", StringComparison.Ordinal) ?? false).IsEqualTo(recordEvidence);
+        await Assert
+            .That(path?.StartsWith("evidence/", StringComparison.Ordinal) ?? false)
+            .IsEqualTo(recordEvidence);
         string? expected = path is null ? null : Path.Combine("/out", "reports", path, "A");
-        await Assert.That(pipeline.Launches.Select(launch => launch.Host.EvidenceDirectory).Distinct()).IsEquivalentTo([expected]);
+        await Assert
+            .That(pipeline.Launches.Select(launch => launch.Host.EvidenceDirectory).Distinct())
+            .IsEquivalentTo([expected]);
         await Assert.That(pipeline.Written.Single().Result.EvidencePath).IsEqualTo(path);
     }
 }

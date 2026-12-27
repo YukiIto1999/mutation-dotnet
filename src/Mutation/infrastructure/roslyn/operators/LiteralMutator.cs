@@ -1,8 +1,8 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -17,12 +17,18 @@ public sealed class LiteralMutator : IMutationOperator
         node switch
         {
             LiteralExpressionSyntax literal => LiteralCandidates(literal, model),
-            InterpolatedStringExpressionSyntax interpolated => InterpolatedCandidates(interpolated, model),
+            InterpolatedStringExpressionSyntax interpolated => InterpolatedCandidates(
+                interpolated,
+                model
+            ),
             _ => [],
         };
 
     /// <summary>数値・真偽・文字列リテラルの候補の列挙</summary>
-    private static IEnumerable<MutationCandidate> LiteralCandidates(LiteralExpressionSyntax literal, SemanticModel model)
+    private static IEnumerable<MutationCandidate> LiteralCandidates(
+        LiteralExpressionSyntax literal,
+        SemanticModel model
+    )
     {
         if (IsLoopOrBranchCondition(literal) || IsContinuationContext(literal, model))
         {
@@ -31,8 +37,12 @@ public sealed class LiteralMutator : IMutationOperator
 
         var replacement = literal.Kind() switch
         {
-            SyntaxKind.TrueLiteralExpression => SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression),
-            SyntaxKind.FalseLiteralExpression => SyntaxFactory.LiteralExpression(SyntaxKind.TrueLiteralExpression),
+            SyntaxKind.TrueLiteralExpression => SyntaxFactory.LiteralExpression(
+                SyntaxKind.FalseLiteralExpression
+            ),
+            SyntaxKind.FalseLiteralExpression => SyntaxFactory.LiteralExpression(
+                SyntaxKind.TrueLiteralExpression
+            ),
             SyntaxKind.StringLiteralExpression => StringReplacement(literal),
             _ => null,
         };
@@ -84,28 +94,33 @@ public sealed class LiteralMutator : IMutationOperator
 
     /// <summary>task の <c>ConfigureAwait</c> に渡す、続きを元の文脈へ戻す指定かの判定</summary>
     /// <remarks>違いは SynchronizationContext か既定でない TaskScheduler の下でだけ現れ、テストの結果には出ない</remarks>
-    private static bool IsContinuationContext(LiteralExpressionSyntax literal, SemanticModel model) =>
+    private static bool IsContinuationContext(
+        LiteralExpressionSyntax literal,
+        SemanticModel model
+    ) =>
         literal.Kind() is SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression
-        && model.GetOperation(literal)?.Parent is IArgumentOperation
-        {
-            Parameter:
+        && model.GetOperation(literal)?.Parent
+            is IArgumentOperation
             {
-                Name: "continueOnCapturedContext",
-                ContainingSymbol:
+                Parameter:
                 {
-                    Name: "ConfigureAwait",
-                    ContainingNamespace:
+                    Name: "continueOnCapturedContext",
+                    ContainingSymbol:
                     {
-                        Name: "Tasks",
+                        Name: "ConfigureAwait",
                         ContainingNamespace:
                         {
-                            Name: "Threading",
-                            ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                            Name: "Tasks",
+                            ContainingNamespace:
+                            {
+                                Name: "Threading",
+                                ContainingNamespace:
+                                { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                            }
                         }
                     }
                 }
-            }
-        };
+            };
 
     /// <summary>文字列リテラルの置き換え先の生成</summary>
     private static LiteralExpressionSyntax StringReplacement(LiteralExpressionSyntax literal) =>
@@ -118,5 +133,8 @@ public sealed class LiteralMutator : IMutationOperator
 
     /// <summary>空文字列リテラルの生成</summary>
     private static LiteralExpressionSyntax EmptyString() =>
-        SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(""));
+        SyntaxFactory.LiteralExpression(
+            SyntaxKind.StringLiteralExpression,
+            SyntaxFactory.Literal("")
+        );
 }

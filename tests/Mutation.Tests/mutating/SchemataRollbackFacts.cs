@@ -24,33 +24,76 @@ public sealed class SchemataRollbackFacts
                 $$"""
                 public static class Number
                 {
-                    public static int Sum(int value) => value{{string.Concat(Enumerable.Range(1, Depth).Select(term => $" + {term}"))}};
+                    public static int Sum(int value) => value{{string.Concat(
+                    Enumerable.Range(1, Depth).Select(term => $" + {term}")
+                )}};
                     public static int Spread(int left, int right) => left - right;
                 }
-                """, directory.FullName);
+                """,
+                directory.FullName
+            );
             var tree = target.SourceTrees.Single();
-            var binaries = (await tree.GetRootAsync()).DescendantNodes().OfType<BinaryExpressionSyntax>().ToArray();
+            var binaries = (await tree.GetRootAsync())
+                .DescendantNodes()
+                .OfType<BinaryExpressionSyntax>()
+                .ToArray();
             // 型の合わない三項の型が決まらない間は、それを含む和の error が出ない
             (int, MutationCandidate)[] numbered =
             [
-                .. binaries[..Depth].Select((sum, id) => (id, Swap(sum, inner => SyntaxFactory.ParseExpression($"({inner}).ToString()")))),
+                .. binaries[..Depth]
+                    .Select(
+                        (sum, id) =>
+                            (
+                                id,
+                                Swap(
+                                    sum,
+                                    inner => SyntaxFactory.ParseExpression($"({inner}).ToString()")
+                                )
+                            )
+                    ),
                 (Depth, Swap(binaries[Depth], _ => SyntaxFactory.ParseExpression("right - left"))),
             ];
             var collected = new CollectedMutations(
-                new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>> { [tree] = numbered },
-                [.. numbered.Select(pair => new Mutant(new MutantId(pair.Item1), "swap", tree.FilePath, new SourceSpan(1, 1, 1, 1), "", "", InStaticContext: false))]);
+                new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>
+                {
+                    [tree] = numbered,
+                },
+                [
+                    .. numbered.Select(pair => new Mutant(
+                        new MutantId(pair.Item1),
+                        "swap",
+                        tree.FilePath,
+                        new SourceSpan(1, 1, 1, 1),
+                        "",
+                        "",
+                        InStaticContext: false
+                    )),
+                ]
+            );
 
-            var outcome = SchemataCompiler.Compile(target, directory.FullName, collected, mutateMs: 0);
+            var outcome = SchemataCompiler.Compile(
+                target,
+                directory.FullName,
+                collected,
+                mutateMs: 0
+            );
 
             await Assert.That(outcome.IsFailed(out _, out var artifact)).IsFalse();
             await Assert.That(artifact!.SchemataFailure).IsNull();
-            await Assert.That(string.Join(',', artifact.CompileErrorIds.Select(id => id.Value).Order())).IsEqualTo(string.Join(',', Enumerable.Range(0, Depth)));
+            await Assert
+                .That(string.Join(',', artifact.CompileErrorIds.Select(id => id.Value).Order()))
+                .IsEqualTo(string.Join(',', Enumerable.Range(0, Depth)));
             await Assert.That(artifact.Mutants.Count).IsEqualTo(Depth + 1);
             await Assert.That(artifact.SourceOnly).IsEmpty();
-            var assembly = System.Reflection.Assembly.Load(await File.ReadAllBytesAsync(artifact.Assembly!.Path));
+            var assembly = System.Reflection.Assembly.Load(
+                await File.ReadAllBytesAsync(artifact.Assembly!.Path)
+            );
             var spread = assembly.GetType("Number")!.GetMethod("Spread")!;
             await Assert.That((int)spread.Invoke(null, [5, 2])!).IsEqualTo(3);
-            assembly.GetType($"{MutantSwitchSource.Namespace}.{MutantSwitchSource.ClassName}")!.GetMethod("Activate")!.Invoke(null, [Depth, long.MaxValue]);
+            assembly
+                .GetType($"{MutantSwitchSource.Namespace}.{MutantSwitchSource.ClassName}")!
+                .GetMethod("Activate")!
+                .Invoke(null, [Depth, long.MaxValue]);
             await Assert.That((int)spread.Invoke(null, [5, 2])!).IsEqualTo(-3);
         }
         finally
@@ -60,6 +103,8 @@ public sealed class SchemataRollbackFacts
     }
 
     /// <summary>単体での受理を確かめていない式の置き換え</summary>
-    private static ExpressionSwap Swap(ExpressionSyntax target, Func<ExpressionSyntax, ExpressionSyntax> apply) =>
-        new(target, apply, "swap", "", inStaticContext: false);
+    private static ExpressionSwap Swap(
+        ExpressionSyntax target,
+        Func<ExpressionSyntax, ExpressionSyntax> apply
+    ) => new(target, apply, "swap", "", inStaticContext: false);
 }

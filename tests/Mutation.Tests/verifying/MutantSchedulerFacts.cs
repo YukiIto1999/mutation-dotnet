@@ -1,6 +1,5 @@
-using Mutation.Domain;
 using CsCheck;
-
+using Mutation.Domain;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -35,7 +34,11 @@ public sealed partial class MutantSchedulerFacts
             new TestCaseInfo(new TestIndex(0), "a", 30),
             new TestCaseInfo(new TestIndex(1), "b", 10),
         };
-        var outcome = Plan(mutants, Profile(tests, Coverage(new Dictionary<int, IReadOnlyList<int>>())), Review);
+        var outcome = Plan(
+            mutants,
+            Profile(tests, Coverage(new Dictionary<int, IReadOnlyList<int>>())),
+            Review
+        );
         var execution = (MutantExecution.Isolated)outcome.Plans[0].Execution;
         await Assert.That(execution.TestOrder.SequenceEqual(Order(1, 0))).IsTrue();
         await Assert.That(outcome.Plans[0].NoCoverageIfUnreached).IsFalse();
@@ -52,7 +55,10 @@ public sealed partial class MutantSchedulerFacts
             new TestCaseInfo(new TestIndex(1), "b", 10),
         };
         var coverage = new CoverageMap(
-            new Dictionary<MutantId, IReadOnlyList<TestIndex>> { [new MutantId(0)] = [new TestIndex(0)] },
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>>
+            {
+                [new MutantId(0)] = [new TestIndex(0)],
+            },
             new HashSet<MutantId> { new MutantId(0) },
             null
         );
@@ -70,7 +76,9 @@ public sealed partial class MutantSchedulerFacts
         var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [1] = [0] });
         var outcome = Plan(mutants, Profile(tests, coverage), Review with { ExcludeStatic = true });
         await Assert.That(outcome.ExcludedStaticMutants.SequenceEqual([new MutantId(0)])).IsTrue();
-        await Assert.That(outcome.Plans.Select(p => p.MutantId).SequenceEqual([new MutantId(1)])).IsTrue();
+        await Assert
+            .That(outcome.Plans.Select(p => p.MutantId).SequenceEqual([new MutantId(1)]))
+            .IsTrue();
     }
 
     /// <summary>review の全変異の計画か被覆なしのどちらかへの必ずの分類</summary>
@@ -84,11 +92,22 @@ public sealed partial class MutantSchedulerFacts
         );
         generator.Sample(input =>
         {
-            var mutants = Enumerable.Range(0, 20).Select(id => Mutant(id, inStatic: false)).ToArray();
+            var mutants = Enumerable
+                .Range(0, 20)
+                .Select(id => Mutant(id, inStatic: false))
+                .ToArray();
             var tests = Passing(input.testCount);
-            var outcome = Plan(mutants, Profile(tests, Coverage(Map(input.covered, input.testCount))), Review);
+            var outcome = Plan(
+                mutants,
+                Profile(tests, Coverage(Map(input.covered, input.testCount))),
+                Review
+            );
             var planned = outcome.Plans.Select(p => p.MutantId);
-            var all = planned.Concat(outcome.NoCoverageMutants).Select(id => id.Value).Order().ToArray();
+            var all = planned
+                .Concat(outcome.NoCoverageMutants)
+                .Select(id => id.Value)
+                .Order()
+                .ToArray();
             return all.SequenceEqual(Enumerable.Range(0, 20));
         });
     }
@@ -103,16 +122,26 @@ public sealed partial class MutantSchedulerFacts
             new TestCaseInfo(new TestIndex(1), "slow", 300),
             new TestCaseInfo(new TestIndex(2), "outside", 1),
         };
-        var coverage = Coverage(new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1], [1] = [0, 1] });
-        var killers = new Dictionary<MutantId, string> { [new MutantId(0)] = "id-1", [new MutantId(1)] = "id-2" };
+        var coverage = Coverage(
+            new Dictionary<int, IReadOnlyList<int>> { [0] = [0, 1], [1] = [0, 1] }
+        );
+        var killers = new Dictionary<MutantId, string>
+        {
+            [new MutantId(0)] = "id-1",
+            [new MutantId(1)] = "id-2",
+        };
         var outcome = MutantScheduler.Plan(
             [Mutant(0, inStatic: false), Mutant(1, inStatic: false)],
             Profile(tests, coverage),
             ReviewWithPriorKillers,
             killers
         );
-        await Assert.That(outcome.Plans[0].Execution.ResidentSlice.TestOrder.SequenceEqual(Order(1, 0))).IsTrue();
-        await Assert.That(outcome.Plans[1].Execution.ResidentSlice.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
+        await Assert
+            .That(outcome.Plans[0].Execution.ResidentSlice.TestOrder.SequenceEqual(Order(1, 0)))
+            .IsTrue();
+        await Assert
+            .That(outcome.Plans[1].Execution.ResidentSlice.TestOrder.SequenceEqual(Order(0, 1)))
+            .IsTrue();
     }
 
     /// <summary>前回の検出テストを先に回す指定が無ければ、記録があっても順序を変えないこと</summary>
@@ -131,33 +160,68 @@ public sealed partial class MutantSchedulerFacts
             Review,
             new Dictionary<MutantId, string> { [new MutantId(0)] = "id-1" }
         );
-        await Assert.That(outcome.Plans[0].Execution.ResidentSlice.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
+        await Assert
+            .That(outcome.Plans[0].Execution.ResidentSlice.TestOrder.SequenceEqual(Order(0, 1)))
+            .IsTrue();
     }
 
-    private static ExecutionSettings Review { get; } = new(1, false, false, false, VerificationMode.Review);
+    private static ExecutionSettings Review { get; } =
+        new(1, false, false, false, VerificationMode.Review);
 
     private static ExecutionSettings ReviewWithPriorKillers { get; } =
         new(1, false, false, false, VerificationMode.Review, PriorKillersFirst: true);
 
-    private static SchedulingOutcome Plan(IReadOnlyList<Mutant> mutants, BaselineProfile baseline, ExecutionSettings execution) =>
-        MutantScheduler.Plan(mutants, baseline, execution, new Dictionary<MutantId, string>());
+    private static SchedulingOutcome Plan(
+        IReadOnlyList<Mutant> mutants,
+        BaselineProfile baseline,
+        ExecutionSettings execution
+    ) => MutantScheduler.Plan(mutants, baseline, execution, new Dictionary<MutantId, string>());
 
-    private static BaselineProfile Profile(IReadOnlyList<TestCaseInfo> tests, CoverageMap coverage) =>
-        new(tests, new TestRoster(tests.Select(t => $"id-{t.Index.Value}").ToArray(), tests.Select(_ => 0L).ToArray()), coverage, tests.Sum(t => t.BaselineMs));
+    private static BaselineProfile Profile(
+        IReadOnlyList<TestCaseInfo> tests,
+        CoverageMap coverage
+    ) =>
+        new(
+            tests,
+            new TestRoster(
+                tests.Select(t => $"id-{t.Index.Value}").ToArray(),
+                tests.Select(_ => 0L).ToArray()
+            ),
+            coverage,
+            tests.Sum(t => t.BaselineMs)
+        );
 
     private static TestCaseInfo[] Passing(int count) =>
-        Enumerable.Range(0, count).Select(i => new TestCaseInfo(new TestIndex(i), $"t{i}", i)).ToArray();
+        Enumerable
+            .Range(0, count)
+            .Select(i => new TestCaseInfo(new TestIndex(i), $"t{i}", i))
+            .ToArray();
 
-    private static Dictionary<int, IReadOnlyList<int>> Map(IReadOnlyList<int> covered, int testCount) =>
+    private static Dictionary<int, IReadOnlyList<int>> Map(
+        IReadOnlyList<int> covered,
+        int testCount
+    ) =>
         covered
             .Select((mutantId, index) => (mutantId, test: index % testCount))
             .GroupBy(pair => pair.mutantId)
-            .ToDictionary(group => group.Key, group => (IReadOnlyList<int>)group.Select(p => p.test).Distinct().ToArray());
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<int>)group.Select(p => p.test).Distinct().ToArray()
+            );
 
     private static Mutant Mutant(int id, bool inStatic) =>
-        new(new MutantId(id), "op", "file.cs", new SourceSpan(1, 1, 1, 2), "a + b", "a - b", inStatic);
+        new(
+            new MutantId(id),
+            "op",
+            "file.cs",
+            new SourceSpan(1, 1, 1, 2),
+            "a + b",
+            "a - b",
+            inStatic
+        );
 
-    private static TestIndex[] Order(params int[] indexes) => indexes.Select(i => new TestIndex(i)).ToArray();
+    private static TestIndex[] Order(params int[] indexes) =>
+        indexes.Select(i => new TestIndex(i)).ToArray();
 
     private static CoverageMap Coverage(IReadOnlyDictionary<int, IReadOnlyList<int>> map) =>
         new(

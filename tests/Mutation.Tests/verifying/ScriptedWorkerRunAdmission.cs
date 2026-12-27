@@ -21,6 +21,9 @@ internal sealed partial class ScriptedWorkerRun
     /// <param name="lanes">同時に走らせる worker 数</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
     /// <returns>判定と操作の記録および終了後の process の状態</returns>
-    public Task<ScriptedExecution> ExecuteLanesAsync(TestRoster roster, int lanes, params MutantPlan[] plans) =>
-        RunAsync(roster, detectionMatrix: false, ExecutionControl.None, plans, lanes);
+    public Task<ScriptedExecution> ExecuteLanesAsync(
+        TestRoster roster,
+        int lanes,
+        params MutantPlan[] plans
+    ) => RunAsync(roster, detectionMatrix: false, ExecutionControl.None, plans, lanes);
 }

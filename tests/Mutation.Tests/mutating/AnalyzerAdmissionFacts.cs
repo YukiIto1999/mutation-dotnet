@@ -100,9 +100,12 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Removing_the_only_call_is_checked_by_compilation_end_analyzers()
     {
-        var result = await CollectWithAsync(UnusedMethodRule, [],
+        var result = await CollectWithAsync(
+            UnusedMethodRule,
+            [],
             "public class Number { public int Apply(int n) { Count(n); return n * 2; } private void Count(int n) { } }",
-            ["StatementRemover", "BinaryOperatorMutator"]);
+            ["StatementRemover", "BinaryOperatorMutator"]
+        );
         await Assert.That(result.SourceOnly.Select(m => m.Original)).Contains("Count(n);");
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 2");
     }
@@ -111,10 +114,13 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Reference_removals_checked_together_are_routed_by_the_types_they_touch()
     {
-        var result = await CollectWithAsync(UnusedMethodRule, [],
+        var result = await CollectWithAsync(
+            UnusedMethodRule,
+            [],
             "public class Number { public int Apply(int n) { Count(n); return n; } private void Count(int n) { } }\n"
-            + "public class Other { public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); } }",
-            ["StatementRemover"]);
+                + "public class Other { public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); } }",
+            ["StatementRemover"]
+        );
         await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["Count(n);"]);
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["xs.Add(1);"]);
     }
@@ -123,20 +129,35 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     [Arguments("/warnaserror+", true)]
     [Arguments("/warnaserror-", false)]
-    public async Task Analyzer_exceptions_route_the_edit_only_when_warnings_fail_the_build(string option, bool routed)
+    public async Task Analyzer_exceptions_route_the_edit_only_when_warnings_fail_the_build(
+        string option,
+        bool routed
+    )
     {
-        var result = await CollectWithAsync(CrashingRule, [option],
-            "public class Number { public int Apply(int n) => n + 1; }", ["BinaryOperatorMutator"]);
-        await Assert.That(result.SourceOnly.Select(m => m.Original).Contains("n + 1")).IsEqualTo(routed);
-        await Assert.That(result.Mutants.Select(m => m.Original).Contains("n + 1")).IsEqualTo(!routed);
+        var result = await CollectWithAsync(
+            CrashingRule,
+            [option],
+            "public class Number { public int Apply(int n) => n + 1; }",
+            ["BinaryOperatorMutator"]
+        );
+        await Assert
+            .That(result.SourceOnly.Select(m => m.Original).Contains("n + 1"))
+            .IsEqualTo(routed);
+        await Assert
+            .That(result.Mutants.Select(m => m.Original).Contains("n + 1"))
+            .IsEqualTo(!routed);
     }
 
     /// <summary>編集した member の外に報告する文書単位の analyzer の Error の振り分け</summary>
     [Test]
     public async Task Document_analyzers_see_errors_outside_the_edited_member()
     {
-        var result = await CollectWithAsync(DocumentRule, [],
-            "public class Number\n{\n    public int Apply(int n) => n + 1;\n    public int Twice(int n) => n * 2;\n}", ["BinaryOperatorMutator"]);
+        var result = await CollectWithAsync(
+            DocumentRule,
+            [],
+            "public class Number\n{\n    public int Apply(int n) => n + 1;\n    public int Twice(int n) => n * 2;\n}",
+            ["BinaryOperatorMutator"]
+        );
         await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["n + 1"]);
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["n * 2"]);
     }
@@ -145,9 +166,12 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Removing_the_only_assignment_fails_on_the_unassigned_field_warning()
     {
-        var result = await CollectWithAsync(null, ["/warnaserror+"],
+        var result = await CollectWithAsync(
+            null,
+            ["/warnaserror+"],
             "public class Number { private int total; public void Add(int n) { total += n; } public int Total() => total * 2; }",
-            ["StatementRemover", "BinaryOperatorMutator"]);
+            ["StatementRemover", "BinaryOperatorMutator"]
+        );
         await Assert.That(result.SourceOnly.Select(m => m.Original)).Contains("total += n;");
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("total * 2");
     }
@@ -156,10 +180,13 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Edits_checked_together_are_routed_by_their_own_member()
     {
-        var result = await CollectWithAsync(SubtractionRule, [],
+        var result = await CollectWithAsync(
+            SubtractionRule,
+            [],
             "public class Number\n{\n    public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); }\n"
-            + "    public int Apply(int n) => n + 1;\n    public int Twice(int n) { int t = n * 2; return t; }\n}",
-            ["StatementRemover", "BinaryOperatorMutator"]);
+                + "    public int Apply(int n) => n + 1;\n    public int Twice(int n) { int t = n * 2; return t; }\n}",
+            ["StatementRemover", "BinaryOperatorMutator"]
+        );
         await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["n + 1"]);
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("xs.Add(1);");
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 2");
@@ -169,15 +196,24 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Suppressed_nullable_errors_are_reevaluated_on_each_edit()
     {
-        var result = await CollectWithAsync(EditedSuppressor.Replace("CS1030", "CS8602"), ["/warnaserror+"],
+        var result = await CollectWithAsync(
+            EditedSuppressor.Replace("CS1030", "CS8602"),
+            ["/warnaserror+"],
             "#nullable enable\npublic class Number\n{\n    private static string? text;\n    public static void Set(string? value) => text = value;\n"
-            + "    public int Apply(int n) => text.Length + n;\n    public int Twice(int n) => n * 2;\n}",
-            ["BinaryOperatorMutator"]);
-        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["text.Length + n"]);
+                + "    public int Apply(int n) => text.Length + n;\n    public int Twice(int n) => n * 2;\n}",
+            ["BinaryOperatorMutator"]
+        );
+        await Assert
+            .That(result.SourceOnly.Select(m => m.Original))
+            .IsEquivalentTo(["text.Length + n"]);
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["n * 2"]);
     }
 
     /// <summary>analyzer と追加の引数を与えた一文書の対象での候補の振り分け</summary>
-    private static Task<CollectedMutations> CollectWithAsync(string? plugin, string[] options, string source, string[] operators) =>
-        CollectWithAsync(plugin, options, [("Number.cs", source)], operators);
+    private static Task<CollectedMutations> CollectWithAsync(
+        string? plugin,
+        string[] options,
+        string source,
+        string[] operators
+    ) => CollectWithAsync(plugin, options, [("Number.cs", source)], operators);
 }

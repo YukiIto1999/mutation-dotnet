@@ -9,7 +9,9 @@ internal static class WorkspacePaths
     private const int MaxLinkDepth = 32;
 
     /// <summary>MSBuild、NuGet、SDK の選択、analyzer の設定が、project の祖先 directory から暗黙に読む file の名前</summary>
-    private static readonly HashSet<string> AncestorInputNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> AncestorInputNames = new(
+        StringComparer.OrdinalIgnoreCase
+    )
     {
         "Directory.Build.props",
         "Directory.Build.targets",
@@ -31,7 +33,8 @@ internal static class WorkspacePaths
     /// <summary>path の全ての構成要素が symbolic link でない実在の path か</summary>
     /// <param name="path">確かめる path</param>
     /// <returns>実在し、link を含まなければ真</returns>
-    public static bool IsPlain(string path) => Real(path) is { } real && real == Trimmed(Path.GetFullPath(path));
+    public static bool IsPlain(string path) =>
+        Real(path) is { } real && real == Trimmed(Path.GetFullPath(path));
 
     /// <summary>まだ存在しない作業 directory の、存在する祖先の link を解いた path</summary>
     /// <param name="path">作業 directory の path</param>
@@ -45,7 +48,9 @@ internal static class WorkspacePaths
             existing = parent;
         }
 
-        return Real(existing) is { } real ? Path.GetFullPath(Path.GetRelativePath(existing, full), real) : null;
+        return Real(existing) is { } real
+            ? Path.GetFullPath(Path.GetRelativePath(existing, full), real)
+            : null;
     }
 
     /// <summary>directory が別の path を含むか(同じ path も含む)</summary>
@@ -56,7 +61,9 @@ internal static class WorkspacePaths
     {
         var outer = Trimmed(directory);
         var inner = Trimmed(path);
-        var prefix = outer.EndsWith(Path.DirectorySeparatorChar) ? outer : outer + Path.DirectorySeparatorChar;
+        var prefix = outer.EndsWith(Path.DirectorySeparatorChar)
+            ? outer
+            : outer + Path.DirectorySeparatorChar;
         return inner == outer || inner.StartsWith(prefix, StringComparison.Ordinal);
     }
 
@@ -65,11 +72,16 @@ internal static class WorkspacePaths
     /// <param name="roots">元の root の実在の絶対 path</param>
     /// <param name="scratch">作業 directory の実在の絶対 path</param>
     /// <returns>食い違いの失敗か不在</returns>
-    public static ReferenceFailure? AncestorInputMismatch(IReadOnlyList<string> roots, string scratch)
+    public static ReferenceFailure? AncestorInputMismatch(
+        IReadOnlyList<string> roots,
+        string scratch
+    )
     {
         try
         {
-            var original = roots.SelectMany(root => Ancestors(Path.GetDirectoryName(root))).Distinct(StringComparer.Ordinal);
+            var original = roots
+                .SelectMany(root => Ancestors(Path.GetDirectoryName(root)))
+                .Distinct(StringComparer.Ordinal);
             var copied = Ancestors(scratch);
             var originalInputs = InputsIn(original);
             var copiedInputs = InputsIn(copied);
@@ -78,7 +90,10 @@ internal static class WorkspacePaths
                 return null;
             }
 
-            var differing = originalInputs.Except(copiedInputs).Concat(copiedInputs.Except(originalInputs)).Order(StringComparer.Ordinal);
+            var differing = originalInputs
+                .Except(copiedInputs)
+                .Concat(copiedInputs.Except(originalInputs))
+                .Order(StringComparer.Ordinal);
             return new ReferenceFailure(
                 "roots",
                 $"root の外の祖先 directory の build 入力が元と作業領域で異なる。root を広げるか作業 directory を移す: {string.Join(", ", differing)}"
@@ -86,7 +101,10 @@ internal static class WorkspacePaths
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return new ReferenceFailure("roots", $"祖先 directory の build 入力を確かめられない: {error.Message}");
+            return new ReferenceFailure(
+                "roots",
+                $"祖先 directory の build 入力を確かめられない: {error.Message}"
+            );
         }
     }
 
@@ -121,7 +139,10 @@ internal static class WorkspacePaths
         var full = Trimmed(Path.GetFullPath(path));
         var root = Path.GetPathRoot(full) ?? "";
         var current = root;
-        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (
+            var part in full[root.Length..]
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+        )
         {
             var next = Path.Join(current, part);
             if (Resolve(next, depth) is not { } resolved)

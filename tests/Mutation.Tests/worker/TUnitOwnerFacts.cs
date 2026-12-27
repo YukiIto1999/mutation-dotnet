@@ -17,7 +17,8 @@ public sealed class TUnitOwnerFacts
 
     /// <summary>この test assembly の TUnit への束縛から作る持ち主の読み取り</summary>
     private static Func<string?> Owner() =>
-        TUnitRoster.Bind(typeof(TUnitOwnerFacts).Assembly)?.BindOwner() ?? throw new InvalidOperationException("TUnit の持ち主を読めない");
+        TUnitRoster.Bind(typeof(TUnitOwnerFacts).Assembly)?.BindOwner()
+        ?? throw new InvalidOperationException("TUnit の持ち主を読めない");
 
     /// <summary>class の最初のテストの前に一度走る hook での持ち主の読み取り</summary>
     [Before(Class)]

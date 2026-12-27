@@ -26,21 +26,54 @@ internal static class SolutionTargets
     {
         var path = Path.GetFullPath(solution);
         var directory = Path.GetDirectoryName(path)!;
-        var listed = await ChildProcesses.RunDotnetAsync(["sln", path, "list"], directory, RunLimits.None, cancellation, keep: IsProject).ConfigureAwait(false);
+        var listed = await ChildProcesses
+            .RunDotnetAsync(
+                ["sln", path, "list"],
+                directory,
+                RunLimits.None,
+                cancellation,
+                keep: IsProject
+            )
+            .ConfigureAwait(false);
         if (Failure(path, "dotnet sln list", listed) is { } unlisted)
         {
             return Result.Failed(unlisted);
         }
 
-        string[] restore = ["restore", path, $"-p:Configuration={configuration}", "--nologo", "-v:q"];
-        if (Failure(path, "dotnet restore", await ChildProcesses.RunDotnetAsync(restore, directory, RunLimits.None, cancellation).ConfigureAwait(false)) is { } unrestored)
+        string[] restore =
+        [
+            "restore",
+            path,
+            $"-p:Configuration={configuration}",
+            "--nologo",
+            "-v:q",
+        ];
+        if (
+            Failure(
+                path,
+                "dotnet restore",
+                await ChildProcesses
+                    .RunDotnetAsync(restore, directory, RunLimits.None, cancellation)
+                    .ConfigureAwait(false)
+            ) is
+            { } unrestored
+        )
         {
             return Result.Failed(unrestored);
         }
 
-        string[] projects = [.. (listed.Kept ?? []).Select(line => Path.GetFullPath(line.Trim(), directory))];
-        var answers = await new ProjectQuery(configuration, "ProjectReference", "IsTestProject", "IsTestingPlatformApplication")
-            .EvaluateAsync(projects, cancellation).ConfigureAwait(false);
+        string[] projects =
+        [
+            .. (listed.Kept ?? []).Select(line => Path.GetFullPath(line.Trim(), directory)),
+        ];
+        var answers = await new ProjectQuery(
+            configuration,
+            "ProjectReference",
+            "IsTestProject",
+            "IsTestingPlatformApplication"
+        )
+            .EvaluateAsync(projects, cancellation)
+            .ConfigureAwait(false);
         var evaluated = new List<EvaluatedProject>(projects.Length);
         foreach (var (project, answer) in projects.Zip(answers))
         {
@@ -55,7 +88,12 @@ internal static class SolutionTargets
         var selected = Targets(evaluated, configuration, frameworks);
         return selected.IsFailed(out _, out var targets) || targets.Count > 0
             ? selected
-            : Result.Failed<PipelineFailure>(new PipelineFailure.SolutionUnresolved(path, "テスト project が参照する solution 内の非テスト project が無い"));
+            : Result.Failed<PipelineFailure>(
+                new PipelineFailure.SolutionUnresolved(
+                    path,
+                    "テスト project が参照する solution 内の非テスト project が無い"
+                )
+            );
     }
 
     /// <summary>評価した project からの対象の選択</summary>
@@ -69,44 +107,82 @@ internal static class SolutionTargets
         IReadOnlyList<string> frameworks
     )
     {
-        var production = projects.Where(project => !project.IsTest).Select(project => project.Path).ToHashSet(StringComparer.Ordinal);
+        var production = projects
+            .Where(project => !project.IsTest)
+            .Select(project => project.Path)
+            .ToHashSet(StringComparer.Ordinal);
         var targets = new List<TargetProjects>();
         foreach (var test in projects.Where(project => project.IsTest))
         {
             (string Framework, string[] Production)[] referenced =
-                [.. test.Evaluations.Select(evaluation => (evaluation.TargetFramework, evaluation.ReferencedProjects.Where(production.Contains).ToArray()))];
+            [
+                .. test.Evaluations.Select(evaluation =>
+                    (
+                        evaluation.TargetFramework,
+                        evaluation.ReferencedProjects.Where(production.Contains).ToArray()
+                    )
+                ),
+            ];
             if (Array.TrueForAll(referenced, one => one.Production.Length == 0))
             {
                 continue;
             }
 
-            var chosen = Array.FindAll(referenced, one => frameworks.Count == 0 || frameworks.Contains(one.Framework, StringComparer.OrdinalIgnoreCase));
+            var chosen = Array.FindAll(
+                referenced,
+                one =>
+                    frameworks.Count == 0
+                    || frameworks.Contains(one.Framework, StringComparer.OrdinalIgnoreCase)
+            );
             if (chosen.Length == 0 || (frameworks.Count == 0 && chosen.Length > 1))
             {
-                string[] available = [.. referenced.Select(one => one.Framework).Where(name => name.Length > 0)];
-                return Result.Failed<PipelineFailure>(new PipelineFailure.TargetFrameworkUnresolved(test.Path, Requested(frameworks), available));
+                string[] available =
+                [
+                    .. referenced.Select(one => one.Framework).Where(name => name.Length > 0),
+                ];
+                return Result.Failed<PipelineFailure>(
+                    new PipelineFailure.TargetFrameworkUnresolved(
+                        test.Path,
+                        Requested(frameworks),
+                        available
+                    )
+                );
             }
 
-            targets.AddRange(chosen.SelectMany(one => one.Production.Select(project =>
-                new TargetProjects(project, test.Path, configuration, frameworks.Count == 0 ? null : one.Framework))));
+            targets.AddRange(
+                chosen.SelectMany(one =>
+                    one.Production.Select(project => new TargetProjects(
+                        project,
+                        test.Path,
+                        configuration,
+                        frameworks.Count == 0 ? null : one.Framework
+                    ))
+                )
+            );
         }
 
         return Result.Succeeded<IReadOnlyList<TargetProjects>>(targets);
     }
 
     /// <summary>target framework の指定の書き戻し。指定が無ければ不在</summary>
-    private static string? Requested(IReadOnlyList<string> frameworks) => frameworks.Count == 0 ? null : string.Join(',', frameworks);
+    private static string? Requested(IReadOnlyList<string> frameworks) =>
+        frameworks.Count == 0 ? null : string.Join(',', frameworks);
 
     /// <summary>`dotnet sln list` の出力の、C# project の path の行か</summary>
-    private static bool IsProject(string line) => line.AsSpan().TrimEnd().EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
+    private static bool IsProject(string line) =>
+        line.AsSpan().TrimEnd().EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>solution への command が成功しなかった理由。成功していれば不在</summary>
-    private static PipelineFailure? Failure(string solution, string command, ChildExit exit) => exit switch
-    {
-        { Cancelled: true } => new PipelineFailure.Interrupted(),
-        { ExitCode: 0 } => null,
-        _ => new PipelineFailure.SolutionUnresolved(solution, $"{command} が失敗した: {exit.StartFailure ?? exit.OutputTail}"),
-    };
+    private static PipelineFailure? Failure(string solution, string command, ChildExit exit) =>
+        exit switch
+        {
+            { Cancelled: true } => new PipelineFailure.Interrupted(),
+            { ExitCode: 0 } => null,
+            _ => new PipelineFailure.SolutionUnresolved(
+                solution,
+                $"{command} が失敗した: {exit.StartFailure ?? exit.OutputTail}"
+            ),
+        };
 }
 
 /// <summary>solution の project 一件の評価</summary>
@@ -115,5 +191,8 @@ internal static class SolutionTargets
 internal sealed record EvaluatedProject(string Path, IReadOnlyList<ProjectEvaluation> Evaluations)
 {
     /// <summary>どれかの target framework の評価がテスト project と示すか</summary>
-    public bool IsTest { get; } = Evaluations.Any(evaluation => evaluation.IsTrue("IsTestProject") || evaluation.IsTrue("IsTestingPlatformApplication"));
+    public bool IsTest { get; } =
+        Evaluations.Any(evaluation =>
+            evaluation.IsTrue("IsTestProject") || evaluation.IsTrue("IsTestingPlatformApplication")
+        );
 }

@@ -6,14 +6,21 @@ namespace Mutation.Infrastructure.Workers;
 public sealed partial class IsolationRuns
 {
     /// <summary>対照の実行の観測から、変異の判定と無関係な runner の失敗の取り出し。競合による遅れとは区別する</summary>
-    private static UnjudgedCause.RunnerFailure? ControlFailure(Attempt? attempt, IReadOnlyList<string> requested) =>
+    private static UnjudgedCause.RunnerFailure? ControlFailure(
+        Attempt? attempt,
+        IReadOnlyList<string> requested
+    ) =>
         attempt switch
         {
             null => null,
             { InitFailure: { } initFailure } => initFailure,
-            { Exchange.Completed: { } completed } => RunEvidence.ControlFailure(completed, requested),
+            { Exchange.Completed: { } completed } => RunEvidence.ControlFailure(
+                completed,
+                requested
+            ),
             _ when VerdictInterpretation.Unobserved(attempt.Exchange, attempt.WorkerExited)
-                is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } => failure,
+                    is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } =>
+                failure,
             _ => null,
         };
 

@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using TUnit.Assertions.Enums;
 using TUnit.Core;
 
@@ -24,7 +24,10 @@ public sealed partial class VerifyMutantsFacts
 
         var result = await pipeline.JudgeAsync(FakePipeline.Review with { ExcludeStatic = true });
 
-        await Assert.That(result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray())
+        await Assert
+            .That(
+                result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray()
+            )
             .IsEquivalentTo(
                 new MutantVerdict[]
                 {
@@ -35,7 +38,9 @@ public sealed partial class VerifyMutantsFacts
                 },
                 CollectionOrdering.Matching
             );
-        await Assert.That(pipeline.Executed.Single().Select(plan => plan.MutantId.Value).ToArray()).IsEquivalentTo([2]);
+        await Assert
+            .That(pipeline.Executed.Single().Select(plan => plan.MutantId.Value).ToArray())
+            .IsEquivalentTo([2]);
     }
 
     /// <summary>前回の検出テストを先に回す review の指定が 前回の記録を読んで実行の順序へ渡すこと</summary>
@@ -48,7 +53,16 @@ public sealed partial class VerifyMutantsFacts
             OnPriorKillers = mutants => mutants.ToDictionary(m => m.Id, _ => "test-0"),
         };
 
-        await pipeline.JudgeAsync(new ExecutionSettings(1, false, false, false, VerificationMode.Review, PriorKillersFirst: true));
+        await pipeline.JudgeAsync(
+            new ExecutionSettings(
+                1,
+                false,
+                false,
+                false,
+                VerificationMode.Review,
+                PriorKillersFirst: true
+            )
+        );
         await pipeline.JudgeAsync(FakePipeline.Review);
 
         await Assert.That(pipeline.PriorKillersRead).IsEqualTo(1);
@@ -64,8 +78,12 @@ public sealed partial class VerifyMutantsFacts
         await pipeline.JudgeAsync(Validating);
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(2);
-        await Assert.That(pipeline.Executed[1].Select(plan => plan.MutantId.Value).ToArray()).IsEquivalentTo([1, 2]);
-        await Assert.That(pipeline.Executed[1].All(plan => plan.Execution is MutantExecution.Isolated)).IsTrue();
+        await Assert
+            .That(pipeline.Executed[1].Select(plan => plan.MutantId.Value).ToArray())
+            .IsEquivalentTo([1, 2]);
+        await Assert
+            .That(pipeline.Executed[1].All(plan => plan.Execution is MutantExecution.Isolated))
+            .IsTrue();
     }
 
     /// <summary>新規 process の実行で検出された生存が検出になり 他の変異の判定は変わらないこと</summary>
@@ -77,7 +95,10 @@ public sealed partial class VerifyMutantsFacts
 
         var result = await pipeline.JudgeAsync(Validating);
 
-        await Assert.That(result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray())
+        await Assert
+            .That(
+                result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray()
+            )
             .IsEquivalentTo(
                 new MutantVerdict[]
                 {
@@ -100,7 +121,9 @@ public sealed partial class VerifyMutantsFacts
             Baseline = new BaselineProfile(
                 [new(new(0), "writer", 1), new(new(1), "reader", 5)],
                 new TestRoster(["writer", "reader"], [1, 1]),
-                FakePipeline.ProfileOf([mutant]).Coverage, 7),
+                FakePipeline.ProfileOf([mutant]).Coverage,
+                7
+            ),
             OnExecute = plans => FakePipeline.Verdicts(plans, RunStatefulTests),
         };
 
@@ -117,20 +140,32 @@ public sealed partial class VerifyMutantsFacts
         {
             switch (index)
             {
-                case 0: written = true; break;
-                case 1 when written: return new MutantVerdict.Killed("reader");
+                case 0:
+                    written = true;
+                    break;
+                case 1 when written:
+                    return new MutantVerdict.Killed("reader");
             }
         }
         return new MutantVerdict.Survived();
     }
 
     /// <summary>review で生存の再検証を求める実行と判定の制御</summary>
-    private static ExecutionSettings Validating { get; } = FakePipeline.Review with { ValidateSurvivors = true };
+    private static ExecutionSettings Validating { get; } =
+        FakePipeline.Review with
+        {
+            ValidateSurvivors = true,
+        };
 
     /// <summary>三件の変異を持ち 共有の実行では連番 0 だけが検出され 新規 process では連番 1 だけが検出される環境</summary>
     private static FakePipeline SurvivorsPipeline()
     {
-        var mutants = new[] { FakePipeline.MutantOf(0), FakePipeline.MutantOf(1), FakePipeline.MutantOf(2) };
+        var mutants = new[]
+        {
+            FakePipeline.MutantOf(0),
+            FakePipeline.MutantOf(1),
+            FakePipeline.MutantOf(2),
+        };
         return new FakePipeline("Target")
         {
             Mutants = mutants,
@@ -149,5 +184,7 @@ public sealed partial class VerifyMutantsFacts
 
     /// <summary>基準経路の無い環境で、単体の source に回した変異が留まる未判定</summary>
     private static MutantVerdict NotReplayable { get; } =
-        new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("単体の source でこの変異を再現できない"));
+        new MutantVerdict.Unjudged(
+            new UnjudgedCause.RunnerFailure("単体の source でこの変異を再現できない")
+        );
 }

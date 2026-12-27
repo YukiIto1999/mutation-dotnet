@@ -58,7 +58,11 @@ public sealed class BlockBodyRemoverFacts
     [Arguments("Sum", 5, 0)]
     [Arguments("Doubling", 8, 0)]
     [Arguments("Recover", 8, 1)]
-    public async Task Emptying_a_compound_body_skips_only_that_body(string witness, int baseline, int mutated)
+    public async Task Emptying_a_compound_body_skips_only_that_body(
+        string witness,
+        int baseline,
+        int mutated
+    )
     {
         var (tree, model) = Snippet.Parse(Source);
         var candidates = CandidateCollector.Collect(
@@ -69,15 +73,25 @@ public sealed class BlockBodyRemoverFacts
         );
         var (id, candidate) = candidates
             .Select((candidate, id) => (id, candidate))
-            .Single(pair => pair.candidate.OperatorName == nameof(BlockBodyRemover) && Method(pair.candidate) == witness);
+            .Single(pair =>
+                pair.candidate.OperatorName == nameof(BlockBodyRemover)
+                && Method(pair.candidate) == witness
+            );
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var edited = Source[..patch.Start] + patch.Text + Source[patch.End..];
         await Assert.That(candidate.ReplacementText).IsEqualTo("{}");
-        await Assert.That(Snippet.Inspect(Snippet.Parse(edited).Model.Compilation, item => Run(item, witness))).IsEqualTo(mutated);
+        await Assert
+            .That(
+                Snippet.Inspect(Snippet.Parse(edited).Model.Compilation, item => Run(item, witness))
+            )
+            .IsEqualTo(mutated);
 
         var (assembly, _) = Snippet.EmitWithSchemata(Source);
         await Assert.That(Run(assembly, witness)).IsEqualTo(baseline);
-        assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
+        assembly
+            .GetType("MutationInjected.MutantSwitch")!
+            .GetMethod("Activate")!
+            .Invoke(null, [id, long.MaxValue]);
         await Assert.That(Run(assembly, witness)).IsEqualTo(mutated);
     }
 
@@ -91,15 +105,21 @@ public sealed class BlockBodyRemoverFacts
     [Arguments("void M(int n) { for (var i = 0; i < n;) { Log(); i++; } }")]
     [Arguments("void M(int[] xs) { foreach (var x in xs) { Log(); } }")]
     [Arguments("void M(int[] xs) { foreach (var x in xs) { Log(); ; } }")]
-    [Arguments("System.Collections.Generic.IEnumerable<int> M(int[] xs) { foreach (var x in xs) { Log(); yield return x; } }")]
+    [Arguments(
+        "System.Collections.Generic.IEnumerable<int> M(int[] xs) { foreach (var x in xs) { Log(); yield return x; } }"
+    )]
     [Arguments("int M() { try { return F(); } catch (System.Exception) { Log(); return -1; } }")]
-    [Arguments("int M() { int v; try { v = F(); } catch (System.Exception) { Log(); v = 0; } return v; }")]
+    [Arguments(
+        "int M() { int v; try { v = F(); } catch (System.Exception) { Log(); v = 0; } return v; }"
+    )]
     [Arguments("void M(int[] xs) { return; foreach (var x in xs) { Log(); Log(); } }")]
     [Arguments("void M(int[] xs) { foreach (var x in xs) {\n#if DEBUG\nLog();\n#endif\nLog(); } }")]
     public async Task Unsafe_single_or_uncompilable_bodies_are_not_emptied(string member)
     {
         var (tree, model) = Snippet.Parse(
-            "class C { static void Log() { } static bool Next() => false; static int F() => 1; " + member + " }"
+            "class C { static void Log() { } static bool Next() => false; static int F() => 1; "
+                + member
+                + " }"
         );
         var sourceOnly = new List<MutationCandidate>();
         var candidates = CandidateCollector.Collect(
@@ -109,7 +129,11 @@ public sealed class BlockBodyRemoverFacts
             MutationPolicy.Everything,
             sourceOnly
         );
-        await Assert.That(candidates.Concat(sourceOnly).Any(c => c.OperatorName == nameof(BlockBodyRemover))).IsFalse();
+        await Assert
+            .That(
+                candidates.Concat(sourceOnly).Any(c => c.OperatorName == nameof(BlockBodyRemover))
+            )
+            .IsFalse();
     }
 
     /// <summary>候補を含むメソッドの名前</summary>
@@ -120,5 +144,6 @@ public sealed class BlockBodyRemoverFacts
     /// <param name="assembly">対照か変異後の assembly</param>
     /// <param name="method">クラス C の公開 static メソッド名</param>
     /// <returns>本体の有無を観測する整数の結果</returns>
-    private static int Run(Assembly assembly, string method) => (int)assembly.GetType("C")!.GetMethod(method)!.Invoke(null, [])!;
+    private static int Run(Assembly assembly, string method) =>
+        (int)assembly.GetType("C")!.GetMethod(method)!.Invoke(null, [])!;
 }

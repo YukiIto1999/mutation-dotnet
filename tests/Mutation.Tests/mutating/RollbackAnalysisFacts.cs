@@ -19,7 +19,10 @@ public sealed class RollbackAnalysisFacts
     [Arguments("Pick(1 + 2)", "0")]
     [Arguments("int", "0,1,2")]
     [Arguments("value;", "")]
-    public async Task An_error_names_the_innermost_mutant_or_every_mutant_of_its_member(string at, string expected)
+    public async Task An_error_names_the_innermost_mutant_or_every_mutant_of_its_member(
+        string at,
+        string expected
+    )
     {
         const string source = """
             public static class Subject
@@ -30,20 +33,50 @@ public sealed class RollbackAnalysisFacts
             """;
         var parsed = CSharpSyntaxTree.ParseText(source);
         var root = await parsed.GetRootAsync();
-        SyntaxNode[] mutated = [
+        SyntaxNode[] mutated =
+        [
             root.DescendantNodes().OfType<InvocationExpressionSyntax>().Single(),
-            root.DescendantNodes().OfType<BinaryExpressionSyntax>().Single(binary => binary.IsKind(SyntaxKind.AddExpression)),
+            root.DescendantNodes()
+                .OfType<BinaryExpressionSyntax>()
+                .Single(binary => binary.IsKind(SyntaxKind.AddExpression)),
             root.DescendantNodes().OfType<LiteralExpressionSyntax>().Last(),
         ];
         var tree = parsed.WithRootAndOptions(
-            root.ReplaceNodes(mutated, (original, rewritten) => rewritten.WithAdditionalAnnotations(
-                new SyntaxAnnotation(SchemataRewriter.AnnotationKind, Array.IndexOf(mutated, original).ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-            parsed.Options);
+            root.ReplaceNodes(
+                mutated,
+                (original, rewritten) =>
+                    rewritten.WithAdditionalAnnotations(
+                        new SyntaxAnnotation(
+                            SchemataRewriter.AnnotationKind,
+                            Array
+                                .IndexOf(mutated, original)
+                                .ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        )
+                    )
+            ),
+            parsed.Options
+        );
         var error = Diagnostic.Create(
-            new DiagnosticDescriptor("CS0029", "conversion", "conversion", "Compiler", DiagnosticSeverity.Error, true),
-            Location.Create(tree, new Microsoft.CodeAnalysis.Text.TextSpan(source.IndexOf(at, StringComparison.Ordinal), at.Length)));
+            new DiagnosticDescriptor(
+                "CS0029",
+                "conversion",
+                "conversion",
+                "Compiler",
+                DiagnosticSeverity.Error,
+                true
+            ),
+            Location.Create(
+                tree,
+                new Microsoft.CodeAnalysis.Text.TextSpan(
+                    source.IndexOf(at, StringComparison.Ordinal),
+                    at.Length
+                )
+            )
+        );
 
-        await Assert.That(string.Join(',', RollbackAnalysis.FindCulprits([error]).Order())).IsEqualTo(expected);
+        await Assert
+            .That(string.Join(',', RollbackAnalysis.FindCulprits([error]).Order()))
+            .IsEqualTo(expected);
     }
 
     /// <summary>ソースの無い診断は、どの変異にも帰さないこと</summary>
@@ -52,7 +85,16 @@ public sealed class RollbackAnalysisFacts
     public async Task An_error_without_a_source_names_nothing()
     {
         var error = Diagnostic.Create(
-            new DiagnosticDescriptor("CS5001", "entry", "entry", "Compiler", DiagnosticSeverity.Error, true), Location.None);
+            new DiagnosticDescriptor(
+                "CS5001",
+                "entry",
+                "entry",
+                "Compiler",
+                DiagnosticSeverity.Error,
+                true
+            ),
+            Location.None
+        );
 
         await Assert.That(RollbackAnalysis.FindCulprits([error])).IsEmpty();
     }

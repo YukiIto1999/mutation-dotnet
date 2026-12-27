@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>報告に記録された変異一件と、その確定結果</summary>

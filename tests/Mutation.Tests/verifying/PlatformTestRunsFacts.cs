@@ -49,17 +49,37 @@ public sealed class PlatformTestRunsFacts
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "Fixture.csproj"), Project);
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "Pair.cs"), Tests);
             var build = await ChildProcesses.RunDotnetAsync(
-                ["build", "-c", "Release", "-nologo", "-v", "q", "-o", Path.Combine(root.FullName, "out")],
-                root.FullName, new RunLimits(Patience.Limit), CancellationToken.None);
+                [
+                    "build",
+                    "-c",
+                    "Release",
+                    "-nologo",
+                    "-v",
+                    "q",
+                    "-o",
+                    Path.Combine(root.FullName, "out"),
+                ],
+                root.FullName,
+                new RunLimits(Patience.Limit),
+                CancellationToken.None
+            );
             await Assert.That(build.ExitCode).IsEqualTo(0);
             var launch = new NativeTestLaunch(
                 NativeRunner.TestingPlatformApplication,
                 Path.Combine(root.FullName, "Fixture.csproj"),
                 Path.Combine(root.FullName, "out", "Fixture.dll"),
-                "Release");
+                "Release"
+            );
             var runs = new NativeTestRuns();
 
-            var all = await runs.RunAsync(launch, [], Path.Combine(root.FullName, "all"), null, new RunLimits(Patience.Limit), CancellationToken.None);
+            var all = await runs.RunAsync(
+                launch,
+                [],
+                Path.Combine(root.FullName, "all"),
+                null,
+                new RunLimits(Patience.Limit),
+                CancellationToken.None
+            );
             await Assert.That(all.Completion).IsTypeOf<NativeTestCompletion.TestsFailed>();
             await Assert.That(all.Results.Count).IsEqualTo(2);
             var passed = all.Results.Single(result => result.Outcome == NativeTestOutcome.Passed);
@@ -67,9 +87,18 @@ public sealed class PlatformTestRunsFacts
             await Assert.That(passed.TestId).Contains("Passes");
             await Assert.That(failed.TestId).Contains("Fails");
 
-            var selected = await runs.RunAsync(launch, [passed.TestId], Path.Combine(root.FullName, "one"), null, new RunLimits(Patience.Limit), CancellationToken.None);
+            var selected = await runs.RunAsync(
+                launch,
+                [passed.TestId],
+                Path.Combine(root.FullName, "one"),
+                null,
+                new RunLimits(Patience.Limit),
+                CancellationToken.None
+            );
             await Assert.That(selected.Completion).IsTypeOf<NativeTestCompletion.Passed>();
-            await Assert.That(selected.Results.Select(result => result.TestId)).IsEquivalentTo([passed.TestId]);
+            await Assert
+                .That(selected.Results.Select(result => result.TestId))
+                .IsEquivalentTo([passed.TestId]);
         }
         finally
         {

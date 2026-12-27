@@ -25,35 +25,50 @@ internal static class BinlogCompilations
         var log = new BuildLog();
         var problem = BinlogEvents.Replay(
             binlogPath,
-            static record => record.RecordKind
-                is BinaryLogRecordKind.ProjectEvaluationFinished
-                    or BinaryLogRecordKind.ProjectStarted
-                    or BinaryLogRecordKind.TargetStarted
-                    or BinaryLogRecordKind.TaskCommandLine
-                    or BinaryLogRecordKind.BuildFinished,
+            static record =>
+                record.RecordKind
+                    is BinaryLogRecordKind.ProjectEvaluationFinished
+                        or BinaryLogRecordKind.ProjectStarted
+                        or BinaryLogRecordKind.TargetStarted
+                        or BinaryLogRecordKind.TaskCommandLine
+                        or BinaryLogRecordKind.BuildFinished,
             log.Observe
         );
         problem ??= log.Problem;
         return problem is null
             ? log.Build()
-            : Result.Failed<PipelineFailure>(new PipelineFailure.BuildRecordUnreadable(binlogPath, problem));
+            : Result.Failed<PipelineFailure>(
+                new PipelineFailure.BuildRecordUnreadable(binlogPath, problem)
+            );
     }
 
     /// <summary>一回の build の event と、その対応</summary>
     private sealed class BuildLog
     {
         /// <summary>対象の特定に使う property の名前</summary>
-        private static readonly HashSet<string> PropertyNames = new(StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> PropertyNames = new(
+            StringComparer.OrdinalIgnoreCase
+        )
         {
-            "TargetFramework", "TargetFrameworks", "TargetFrameworkVersion", "TargetPath", "TargetRefPath",
-            "IsTestingPlatformApplication", "IsTestProject", "DesignTimeBuild", "SkipCompilerExecution",
+            "TargetFramework",
+            "TargetFrameworks",
+            "TargetFrameworkVersion",
+            "TargetPath",
+            "TargetRefPath",
+            "IsTestingPlatformApplication",
+            "IsTestProject",
+            "DesignTimeBuild",
+            "SkipCompilerExecution",
         };
 
         /// <summary>評価の id ごとの評価</summary>
         private readonly Dictionary<int, Evaluation> evaluations = [];
 
         /// <summary>node と project context ごとの、build した評価と project</summary>
-        private readonly Dictionary<(int Node, int Context), (int Evaluation, string? File)> projects = [];
+        private readonly Dictionary<
+            (int Node, int Context),
+            (int Evaluation, string? File)
+        > projects = [];
 
         /// <summary>CoreCompile の実行</summary>
         private readonly HashSet<(int Node, int Context, int Target)> compileTargets = [];
@@ -68,12 +83,14 @@ internal static class BinlogCompilations
         private string? conflict;
 
         /// <summary>この記録を build の事実として使えない理由。使えれば不在</summary>
-        public string? Problem => conflict ?? succeeded switch
-        {
-            null => "build の終わりの記録がない",
-            false => "失敗した build の記録である",
-            true => null,
-        };
+        public string? Problem =>
+            conflict
+            ?? succeeded switch
+            {
+                null => "build の終わりの記録がない",
+                false => "失敗した build の記録である",
+                true => null,
+            };
 
         /// <summary>event 一件の取り込み</summary>
         /// <param name="args">binlog に記録された event</param>
@@ -99,14 +116,23 @@ internal static class BinlogCompilations
                     var identity = (context.EvaluationId, started.ProjectFile);
                     if (!projects.TryAdd(project, identity) && projects[project] != identity)
                     {
-                        conflict ??= $"一つの project context に '{projects[project].File}' と '{started.ProjectFile}' が対応する";
+                        conflict ??=
+                            $"一つの project context に '{projects[project].File}' と '{started.ProjectFile}' が対応する";
                     }
                     break;
                 case TargetStartedEventArgs { TargetName: CompileTarget }:
-                    compileTargets.Add((context.NodeId, context.ProjectContextId, context.TargetId));
+                    compileTargets.Add(
+                        (context.NodeId, context.ProjectContextId, context.TargetId)
+                    );
                     break;
-                case TaskCommandLineEventArgs { TaskName: "Csc", CommandLine: { Length: > 0 } commandLine }
-                    when compileTargets.Contains((context.NodeId, context.ProjectContextId, context.TargetId)):
+                case TaskCommandLineEventArgs
+                {
+                    TaskName: "Csc",
+                    CommandLine: { Length: > 0 } commandLine
+                }
+                    when compileTargets.Contains(
+                        (context.NodeId, context.ProjectContextId, context.TargetId)
+                    ):
                     commands.Add((project, commandLine));
                     break;
             }
@@ -119,31 +145,52 @@ internal static class BinlogCompilations
             var compilations = new List<RecordedCompilation>(commands.Count);
             foreach (var (project, commandLine) in commands)
             {
-                if (!projects.TryGetValue(project, out var started)
+                if (
+                    !projects.TryGetValue(project, out var started)
                     || !evaluations.TryGetValue(started.Evaluation, out var evaluation)
-                    || !RecordedBuild.Paths.Equals(evaluation.File, started.File))
+                    || !RecordedBuild.Paths.Equals(evaluation.File, started.File)
+                )
                 {
                     return Result.Failed<PipelineFailure>(
-                        new PipelineFailure.CompilationUnresolved(started.File ?? "", $"csc の起動に対応する project の評価が記録されていない: {commandLine}")
+                        new PipelineFailure.CompilationUnresolved(
+                            started.File ?? "",
+                            $"csc の起動に対応する project の評価が記録されていない: {commandLine}"
+                        )
                     );
                 }
-                if (evaluation.RunsCompiler && CscCommandLine.Parse(evaluation.File, commandLine) is { } command)
+                if (
+                    evaluation.RunsCompiler
+                    && CscCommandLine.Parse(evaluation.File, commandLine) is { } command
+                )
                 {
-                    compilations.Add(evaluation.Compiled(command.Invocation) with { Compiler = command.Compiler });
+                    compilations.Add(
+                        evaluation.Compiled(command.Invocation) with
+                        {
+                            Compiler = command.Compiler,
+                        }
+                    );
                 }
             }
 
-            return Result.Succeeded(new RecordedBuild(
-                compilations,
-                ByProject(static evaluation => evaluation.DeclaredFrameworks, StringComparer.OrdinalIgnoreCase),
-                ByProject(static evaluation => evaluation.References, RecordedBuild.Paths)
-            ));
+            return Result.Succeeded(
+                new RecordedBuild(
+                    compilations,
+                    ByProject(
+                        static evaluation => evaluation.DeclaredFrameworks,
+                        StringComparer.OrdinalIgnoreCase
+                    ),
+                    ByProject(static evaluation => evaluation.References, RecordedBuild.Paths)
+                )
+            );
         }
 
         /// <summary>同じ project の全評価にわたる値の和</summary>
-        private Dictionary<string, IReadOnlySet<string>> ByProject(Func<Evaluation, IEnumerable<string>> values, StringComparer comparer) =>
-            evaluations.Values
-                .GroupBy(evaluation => evaluation.File, RecordedBuild.Paths)
+        private Dictionary<string, IReadOnlySet<string>> ByProject(
+            Func<Evaluation, IEnumerable<string>> values,
+            StringComparer comparer
+        ) =>
+            evaluations
+                .Values.GroupBy(evaluation => evaluation.File, RecordedBuild.Paths)
                 .ToDictionary(
                     group => group.Key,
                     group => (IReadOnlySet<string>)group.SelectMany(values).ToHashSet(comparer),
@@ -159,14 +206,27 @@ internal static class BinlogCompilations
             }
 
             var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (name, value) in evaluated.Properties as IEnumerable<KeyValuePair<string, string>> ?? [])
+            foreach (
+                var (name, value) in evaluated.Properties
+                    as IEnumerable<KeyValuePair<string, string>>
+                    ?? []
+            )
             {
                 if (PropertyNames.Contains(name))
                 {
                     properties[name] = value;
                 }
             }
-            if (!evaluations.TryAdd(id, new Evaluation(Path.GetFullPath(file), properties, References(file, evaluated.Items))))
+            if (
+                !evaluations.TryAdd(
+                    id,
+                    new Evaluation(
+                        Path.GetFullPath(file),
+                        properties,
+                        References(file, evaluated.Items)
+                    )
+                )
+            )
             {
                 conflict ??= $"評価 {id} が '{evaluations[id].File}' と '{file}' に重複する";
             }
@@ -180,10 +240,22 @@ internal static class BinlogCompilations
             [
                 .. (items ?? Array.Empty<object>())
                     .OfType<DictionaryEntry>()
-                    .Where(entry => entry.Key is string name && string.Equals(name, "ProjectReference", StringComparison.OrdinalIgnoreCase))
+                    .Where(entry =>
+                        entry.Key is string name
+                        && string.Equals(
+                            name,
+                            "ProjectReference",
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
                     .Select(entry => entry.Value)
                     .OfType<ITaskItem>()
-                    .Select(item => Path.GetFullPath(item.ItemSpec.Replace('\\', Path.DirectorySeparatorChar), directory)),
+                    .Select(item =>
+                        Path.GetFullPath(
+                            item.ItemSpec.Replace('\\', Path.DirectorySeparatorChar),
+                            directory
+                        )
+                    ),
             ];
         }
     }
@@ -192,15 +264,23 @@ internal static class BinlogCompilations
     /// <param name="File">評価した project の絶対 path</param>
     /// <param name="Properties">対象の特定に使う property。名前の大小を区別しない</param>
     /// <param name="References">ProjectReference に並べた project の絶対 path</param>
-    private sealed record Evaluation(string File, IReadOnlyDictionary<string, string> Properties, IReadOnlyList<string> References)
+    private sealed record Evaluation(
+        string File,
+        IReadOnlyDictionary<string, string> Properties,
+        IReadOnlyList<string> References
+    )
     {
         /// <summary>この評価の Csc task が compiler を起動するか。design-time の評価は引数だけを記録し、assembly を書かない</summary>
         public bool RunsCompiler => !IsTrue("DesignTimeBuild") && !IsTrue("SkipCompilerExecution");
 
         /// <summary>この評価が示す target framework の列。内側の評価は一つ、外側の評価は TargetFrameworks の全て</summary>
         public string[] DeclaredFrameworks =>
-            (Value("TargetFramework") ?? Value("TargetFrameworks") ?? Value("TargetFrameworkVersion") ?? "")
-                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            (
+                Value("TargetFramework")
+                ?? Value("TargetFrameworks")
+                ?? Value("TargetFrameworkVersion")
+                ?? ""
+            ).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         /// <summary>この評価の project がテストなら、そのテストを走らせる runner</summary>
         private NativeRunner? TestRunner
@@ -219,19 +299,28 @@ internal static class BinlogCompilations
         /// <param name="invocation">CoreCompile が起動した csc</param>
         /// <returns>target framework と配備先を添えた compile の記録</returns>
         public RecordedCompilation Compiled(CscInvocation invocation) =>
-            new(invocation, Value("TargetFramework") ?? Value("TargetFrameworkVersion") ?? "", PathOf("TargetPath"), PathOf("TargetRefPath"))
+            new(
+                invocation,
+                Value("TargetFramework") ?? Value("TargetFrameworkVersion") ?? "",
+                PathOf("TargetPath"),
+                PathOf("TargetRefPath")
+            )
             {
                 TestRunner = TestRunner,
             };
 
         /// <summary>空でない property の値。無ければ不在</summary>
         private string? Value(string name) =>
-            Properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+            Properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value)
+                ? value.Trim()
+                : null;
 
         /// <summary>有効と評価された property か</summary>
-        private bool IsTrue(string name) => string.Equals(Value(name), "true", StringComparison.OrdinalIgnoreCase);
+        private bool IsTrue(string name) =>
+            string.Equals(Value(name), "true", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>path を表す property の、project directory を基準にした絶対 path。無ければ不在</summary>
-        private string? PathOf(string name) => Value(name) is { } value ? Path.GetFullPath(value, Path.GetDirectoryName(File)!) : null;
+        private string? PathOf(string name) =>
+            Value(name) is { } value ? Path.GetFullPath(value, Path.GetDirectoryName(File)!) : null;
     }
 }

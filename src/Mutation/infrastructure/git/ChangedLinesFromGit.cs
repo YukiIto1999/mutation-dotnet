@@ -29,7 +29,11 @@ public sealed class ChangedLinesFromGit : IChangedLines
             return failed;
         }
 
-        if (GitCommand.Run(root, "rev-parse", "--verify", "--end-of-options", $"{sinceRef}^{{commit}}").IsFailed(out failed, out var parsed))
+        if (
+            GitCommand
+                .Run(root, "rev-parse", "--verify", "--end-of-options", $"{sinceRef}^{{commit}}")
+                .IsFailed(out failed, out var parsed)
+        )
         {
             return failed;
         }
@@ -37,10 +41,18 @@ public sealed class ChangedLinesFromGit : IChangedLines
         var baseCommit = parsed.Trim();
         var diffed = GitCommand.Run(
             root,
-            "-c", "core.quotePath=false",
-            "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames",
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--no-renames",
             $"--dst-prefix={UnifiedDiff.NewSidePrefix}",
-            baseCommit, "--"
+            baseCommit,
+            "--"
         );
         if (diffed.IsFailed(out failed, out var diff))
         {
@@ -49,15 +61,27 @@ public sealed class ChangedLinesFromGit : IChangedLines
 
         var named = GitCommand.Run(
             root,
-            "diff", "--name-only", "-z", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames",
-            baseCommit, "--"
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--no-renames",
+            baseCommit,
+            "--"
         );
         if (named.IsFailed(out failed, out var names))
         {
             return failed;
         }
 
-        if (GitCommand.Run(root, "ls-files", "-z", "--others", "--exclude-standard", "--full-name").IsFailed(out failed, out var untracked))
+        if (
+            GitCommand
+                .Run(root, "ls-files", "-z", "--others", "--exclude-standard", "--full-name")
+                .IsFailed(out failed, out var untracked)
+        )
         {
             return failed;
         }
@@ -82,7 +106,11 @@ public sealed class ChangedLinesFromGit : IChangedLines
     /// <param name="diff">追跡済みファイルの unified diff</param>
     /// <param name="untracked">NUL 区切りの未追跡ファイルの相対 path</param>
     /// <returns>ファイルごとの変更行範囲</returns>
-    private static Dictionary<string, IReadOnlyList<LineRange>> WithUntracked(string root, string diff, string untracked)
+    private static Dictionary<string, IReadOnlyList<LineRange>> WithUntracked(
+        string root,
+        string diff,
+        string untracked
+    )
     {
         var ranges = new Dictionary<string, IReadOnlyList<LineRange>>(
             UnifiedDiff.Parse(root, diff.Split('\n')),

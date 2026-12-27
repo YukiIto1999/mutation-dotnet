@@ -28,7 +28,9 @@ public sealed class UnjudgedVerdictFacts
         await Assert.That(target.DetectedCount).IsEqualTo(1);
         await Assert.That(target.UndetectedCount).IsEqualTo(1);
         await Assert.That(target.UnjudgedCount).IsEqualTo(1);
-        await Assert.That(new MutationRunResult([new TargetOutcome.Completed(target)], Timings).Score).IsEqualTo(0.5);
+        await Assert
+            .That(new MutationRunResult([new TargetOutcome.Completed(target)], Timings).Score)
+            .IsEqualTo(0.5);
     }
 
     /// <summary>実行に至らなかった未判定と実行の途中の未判定が走行を途中にし、競合の未判定は完了した走行に残ること</summary>
@@ -39,7 +41,11 @@ public sealed class UnjudgedVerdictFacts
     public async Task Run_state_follows_the_cause_of_the_unjudged_mutants(int cause, string state)
     {
         var result = new MutationRunResult(
-            [new TargetOutcome.Completed(Target(new MutantVerdict.Killed("t"), UnjudgedOfEveryCause[cause]))],
+            [
+                new TargetOutcome.Completed(
+                    Target(new MutantVerdict.Killed("t"), UnjudgedOfEveryCause[cause])
+                ),
+            ],
             Timings
         );
 
@@ -51,7 +57,10 @@ public sealed class UnjudgedVerdictFacts
     [Test]
     public async Task Run_without_unjudged_mutants_is_completed()
     {
-        var result = new MutationRunResult([new TargetOutcome.Completed(Target(new MutantVerdict.Killed("t")))], Timings);
+        var result = new MutationRunResult(
+            [new TargetOutcome.Completed(Target(new MutantVerdict.Killed("t")))],
+            Timings
+        );
 
         await Assert.That(result.State).IsEqualTo("completed");
         await Assert.That(result.IsComplete).IsTrue();
@@ -79,7 +88,9 @@ public sealed class UnjudgedVerdictFacts
         var result = new MutationRunResult(
             [
                 new TargetOutcome.Completed(Target(new MutantVerdict.Killed("t"))),
-                new TargetOutcome.Completed(Target(new MutantVerdict.Killed("t"), UnjudgedOfEveryCause[0])),
+                new TargetOutcome.Completed(
+                    Target(new MutantVerdict.Killed("t"), UnjudgedOfEveryCause[0])
+                ),
             ],
             Timings
         );
@@ -101,7 +112,9 @@ public sealed class UnjudgedVerdictFacts
 
         await Assert.That(result.State).IsEqualTo("failed");
         await Assert.That(result.IsComplete).IsFalse();
-        await Assert.That(result.FailedTargets.Select(failure => failure.Name).ToArray()).IsEquivalentTo(["B"]);
+        await Assert
+            .That(result.FailedTargets.Select(failure => failure.Name).ToArray())
+            .IsEquivalentTo(["B"]);
     }
 
     /// <summary>取り消しと失敗の対象が並ぶ走行は、取り消しを優先して interrupted にし、失敗の対象を失わないこと</summary>
@@ -117,7 +130,9 @@ public sealed class UnjudgedVerdictFacts
         );
 
         await Assert.That(result.State).IsEqualTo("interrupted");
-        await Assert.That(result.FailedTargets.Select(failure => failure.Name).ToArray()).IsEquivalentTo(["A"]);
+        await Assert
+            .That(result.FailedTargets.Select(failure => failure.Name).ToArray())
+            .IsEquivalentTo(["A"]);
     }
 
     /// <summary>連番順の判定を持つ対象一件の確定結果</summary>
@@ -125,7 +140,9 @@ public sealed class UnjudgedVerdictFacts
         new(
             "T",
             [],
-            verdicts.Select((verdict, index) => (verdict, id: new MutantId(index))).ToDictionary(pair => pair.id, pair => pair.verdict),
+            verdicts
+                .Select((verdict, index) => (verdict, id: new MutantId(index)))
+                .ToDictionary(pair => pair.id, pair => pair.verdict),
             [],
             TargetTimings.None,
             [],

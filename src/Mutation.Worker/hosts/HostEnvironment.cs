@@ -1,7 +1,7 @@
-using Mutation.Protocol;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
@@ -22,14 +22,21 @@ public static class HostEnvironment
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <returns>読み込んだ変異 assembly</returns>
-    public static Assembly Prepare(string testAssembly, string mutatedDirectory, string targetAssemblyName)
+    public static Assembly Prepare(
+        string testAssembly,
+        string mutatedDirectory,
+        string targetAssemblyName
+    )
     {
         var testDirectory = Path.GetDirectoryName(testAssembly)!;
         var mutatedPath = Path.Combine(mutatedDirectory, targetAssemblyName + ".dll");
         var dependencies = new AssemblyDependencyResolver(testAssembly);
         if (RunsInTestDeployment)
         {
-            AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
+            AppContext.SetData(
+                "APP_CONTEXT_BASE_DIRECTORY",
+                testDirectory + Path.DirectorySeparatorChar
+            );
         }
         else
         {
@@ -51,7 +58,9 @@ public static class HostEnvironment
             return File.Exists(candidate) ? context.LoadFromAssemblyPath(candidate) : null;
         };
         AssemblyLoadContext.Default.ResolvingUnmanagedDll += (_, name) =>
-            dependencies.ResolveUnmanagedDllToPath(name) is { } native ? NativeLibrary.Load(native) : IntPtr.Zero;
+            dependencies.ResolveUnmanagedDllToPath(name) is { } native
+                ? NativeLibrary.Load(native)
+                : IntPtr.Zero;
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(mutatedPath);
     }
 
@@ -61,10 +70,21 @@ public static class HostEnvironment
     internal static MethodInfo OpenPlatformEntry(string testAssembly)
     {
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(testAssembly);
-        var entry = assembly.EntryPoint ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
-        if (typeof(Assembly).GetMethod("SetEntryAssembly", BindingFlags.Public | BindingFlags.Static, [typeof(Assembly)]) is not { } setEntry)
+        var entry =
+            assembly.EntryPoint
+            ?? throw new InvalidOperationException($"{testAssembly} に entry point がない");
+        if (
+            typeof(Assembly).GetMethod(
+                "SetEntryAssembly",
+                BindingFlags.Public | BindingFlags.Static,
+                [typeof(Assembly)]
+            )
+            is not { } setEntry
+        )
         {
-            throw new PlatformNotSupportedException("MTP worker execution requires a runtime with Assembly.SetEntryAssembly; the tool runtime cannot substitute for the test runtime");
+            throw new PlatformNotSupportedException(
+                "MTP worker execution requires a runtime with Assembly.SetEntryAssembly; the tool runtime cannot substitute for the test runtime"
+            );
         }
         setEntry.Invoke(null, [assembly]);
         return entry;
@@ -77,11 +97,15 @@ public static class HostEnvironment
     public static AssemblyIdentity Loaded(string simpleName)
     {
         var loaded = AssemblyLoadContext
-            .Default.Assemblies.Where(a => string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase))
+            .Default.Assemblies.Where(a =>
+                string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase)
+            )
             .ToArray();
         return loaded.Length == 1
             ? new AssemblyIdentity(loaded[0].Location, loaded[0].ManifestModule.ModuleVersionId)
-            : throw new InvalidOperationException($"{simpleName} の読み込みが {loaded.Length} 件あり、使った assembly を一つに定められない");
+            : throw new InvalidOperationException(
+                $"{simpleName} の読み込みが {loaded.Length} 件あり、使った assembly を一つに定められない"
+            );
     }
 
     /// <summary>assembly の file の path と MVID。読み込まずに metadata から読む</summary>
@@ -92,7 +116,10 @@ public static class HostEnvironment
         using var stream = File.OpenRead(assemblyPath);
         using var reader = new System.Reflection.PortableExecutable.PEReader(stream);
         var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(reader);
-        return new AssemblyIdentity(Path.GetFullPath(assemblyPath), metadata.GetGuid(metadata.GetModuleDefinition().Mvid));
+        return new AssemblyIdentity(
+            Path.GetFullPath(assemblyPath),
+            metadata.GetGuid(metadata.GetModuleDefinition().Mvid)
+        );
     }
 
     /// <summary>テスト assembly の directory から使うテスト基盤の判別</summary>

@@ -23,40 +23,71 @@ internal static class GraphReaders
     private const string ChangeCount = "_version";
 
     /// <summary>一つの型が宣言する instance field の探し方</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "テストが書き換え得る非公開の状態を読むことが指紋の目的で、値は hash にするだけで書き換えない")]
-    private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    [SuppressMessage(
+        "Major Vulnerability",
+        "S3011:Reflection should not be used to increase accessibility",
+        Justification = "テストが書き換え得る非公開の状態を読むことが指紋の目的で、値は hash にするだけで書き換えない"
+    )]
+    private const BindingFlags Declared =
+        BindingFlags.Instance
+        | BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.DeclaredOnly;
 
     /// <summary>数値と列挙値の受け取り</summary>
     private static readonly MethodInfo Scalar = Method(typeof(GraphHash), nameof(GraphHash.Scalar));
 
     /// <summary>参照の受け取り</summary>
-    private static readonly MethodInfo Reference = Method(typeof(GraphHash), nameof(GraphHash.Reference));
+    private static readonly MethodInfo Reference = Method(
+        typeof(GraphHash),
+        nameof(GraphHash.Reference)
+    );
 
     /// <summary>列挙子が無効になったかの受け取り</summary>
     private static readonly MethodInfo Stale = Method(typeof(GraphReaders), nameof(MixStale));
 
     /// <summary>配列の次元ごとの長さの受け取り</summary>
-    private static readonly MethodInfo Lengths = Method(typeof(GraphHash), nameof(GraphHash.Lengths));
+    private static readonly MethodInfo Lengths = Method(
+        typeof(GraphHash),
+        nameof(GraphHash.Lengths)
+    );
 
     /// <summary>単精度の値のビット列</summary>
-    private static readonly MethodInfo SingleBits = Method(typeof(BitConverter), nameof(BitConverter.SingleToInt32Bits));
+    private static readonly MethodInfo SingleBits = Method(
+        typeof(BitConverter),
+        nameof(BitConverter.SingleToInt32Bits)
+    );
 
     /// <summary>倍精度の値のビット列</summary>
-    private static readonly MethodInfo DoubleBits = Method(typeof(BitConverter), nameof(BitConverter.DoubleToInt64Bits));
+    private static readonly MethodInfo DoubleBits = Method(
+        typeof(BitConverter),
+        nameof(BitConverter.DoubleToInt64Bits)
+    );
 
     /// <summary>配列の先頭の要素の番地。次元の数によらない</summary>
-    private static readonly MethodInfo Elements = typeof(MemoryMarshal).GetMethod(nameof(MemoryMarshal.GetArrayDataReference), 0, [typeof(Array)])!;
+    private static readonly MethodInfo Elements = typeof(MemoryMarshal).GetMethod(
+        nameof(MemoryMarshal.GetArrayDataReference),
+        0,
+        [typeof(Array)]
+    )!;
 
     /// <summary>配列の全次元の要素の数</summary>
-    private static readonly MethodInfo Length = typeof(Array).GetProperty(nameof(Array.Length))!.GetMethod!;
+    private static readonly MethodInfo Length = typeof(Array)
+        .GetProperty(nameof(Array.Length))!
+        .GetMethod!;
 
     /// <summary>型の中身を読む手続きの生成</summary>
     /// <param name="type">object の実際の型</param>
     /// <returns>値と参照を読む順が型ごとに決まった手続き</returns>
     internal static GraphReader For(Type type)
     {
-        var method = new DynamicMethod($"Read {type.Name}", null, [typeof(object), typeof(GraphHash)], typeof(GraphReaders).Module, skipVisibility: true);
+        var method = new DynamicMethod(
+            $"Read {type.Name}",
+            null,
+            [typeof(object), typeof(GraphHash)],
+            typeof(GraphReaders).Module,
+            skipVisibility: true
+        );
         var il = method.GetILGenerator();
         if (type.IsArray)
         {
@@ -142,7 +173,11 @@ internal static class GraphReaders
     }
 
     /// <summary>標準の collection の列挙子が、作った後の collection の変更で無効になったかの読み取り</summary>
-    private static void Position(ILGenerator il, (FieldInfo Collection, FieldInfo Version) cursor, Action holder)
+    private static void Position(
+        ILGenerator il,
+        (FieldInfo Collection, FieldInfo Version) cursor,
+        Action holder
+    )
     {
         foreach (var field in new[] { cursor.Collection, cursor.Version })
         {
@@ -167,17 +202,34 @@ internal static class GraphReaders
         }
 
         var fields = type.GetFields(Declared);
-        var counted = Array.FindAll(fields, field => !field.FieldType.IsValueType && VersionOf(field.FieldType) is not null);
-        return Array.Find(fields, field => field.Name.EndsWith("ersion", StringComparison.Ordinal) && field.FieldType == typeof(int)) is { } version
-            && (Array.Find(counted, field => Encloses(field.FieldType, type)) ?? counted.FirstOrDefault()) is { } collection
-                ? (collection, version)
-                : null;
+        var counted = Array.FindAll(
+            fields,
+            field => !field.FieldType.IsValueType && VersionOf(field.FieldType) is not null
+        );
+        return
+            Array.Find(
+                fields,
+                field =>
+                    field.Name.EndsWith("ersion", StringComparison.Ordinal)
+                    && field.FieldType == typeof(int)
+            )
+                is { } version
+            && (
+                Array.Find(counted, field => Encloses(field.FieldType, type))
+                ?? counted.FirstOrDefault()
+            )
+                is { } collection
+            ? (collection, version)
+            : null;
     }
 
     /// <summary>入れ子の型を、外側の型が中に宣言しているか</summary>
     private static bool Encloses(Type outer, Type inner) =>
         inner.DeclaringType is { } declaring
-        && (declaring == (outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer) || Encloses(outer, declaring));
+        && (
+            declaring == (outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer)
+            || Encloses(outer, declaring)
+        );
 
     /// <summary>標準の collection が変更のたびに進める番号の field。番号を持たない型では不在</summary>
     /// <remarks>派生した型は基底の番号を使う。名前は型によって下線の有無が違う</remarks>
@@ -185,7 +237,15 @@ internal static class GraphReaders
     {
         for (; type is not null; type = type.BaseType)
         {
-            if (Standard(type) && Array.Find(type.GetFields(Declared), field => field.Name is ChangeCount or "version" && field.FieldType == typeof(int)) is { } version)
+            if (
+                Standard(type)
+                && Array.Find(
+                    type.GetFields(Declared),
+                    field =>
+                        field.Name is ChangeCount or "version" && field.FieldType == typeof(int)
+                )
+                    is { } version
+            )
             {
                 return version;
             }
@@ -195,14 +255,22 @@ internal static class GraphReaders
     }
 
     /// <summary>標準の collection の型か</summary>
-    private static bool Standard(Type type) => type.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true;
+    private static bool Standard(Type type) =>
+        type.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true;
 
     /// <summary>列挙子が無効になったかの混ぜ合わせ。生成した読み取りから呼ぶ</summary>
     /// <param name="collection">列挙する collection。既定値の列挙子では不在</param>
     /// <param name="version">列挙子を作ったときの変更の番号</param>
     /// <param name="graph">混ぜる先</param>
     internal static void MixStale(object? collection, int version, GraphHash graph) =>
-        GraphHash.Scalar(collection is not null && VersionOf(collection.GetType())?.GetValue(collection) is int current && current != version ? 1UL : 0UL, graph);
+        GraphHash.Scalar(
+            collection is not null
+            && VersionOf(collection.GetType())?.GetValue(collection) is int current
+            && current != version
+                ? 1UL
+                : 0UL,
+            graph
+        );
 
     /// <summary>積まれた先頭の番地と個数の、連続した要素の読み取り</summary>
     private static void Items(ILGenerator il, Type element)
@@ -237,7 +305,11 @@ internal static class GraphReaders
     /// </remarks>
     private static IEnumerable<(FieldInfo Field, Type Type)> Fields(Type type)
     {
-        for (var current = type; current is not null && current != typeof(object); current = current.BaseType)
+        for (
+            var current = type;
+            current is not null && current != typeof(object);
+            current = current.BaseType
+        )
         {
             var counted = Standard(current);
             foreach (var field in current.GetFields(Declared))
@@ -259,14 +331,19 @@ internal static class GraphReaders
         {
             return field.FieldType;
         }
-        catch (Exception failure) when (failure is TypeLoadException or IOException or BadImageFormatException)
+        catch (Exception failure)
+            when (failure is TypeLoadException or IOException or BadImageFormatException)
         {
             return null;
         }
     }
 
     /// <summary>手続きから呼ぶ静的な method</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility", Justification = "この assembly の内部の method を指す")]
+    [SuppressMessage(
+        "Major Vulnerability",
+        "S3011:Reflection should not be used to increase accessibility",
+        Justification = "この assembly の内部の method を指す"
+    )]
     private static MethodInfo Method(Type owner, string name) =>
         owner.GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
 }

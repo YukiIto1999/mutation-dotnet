@@ -17,13 +17,24 @@ internal sealed class MatrixReceipts(Guid runId, IReadOnlyList<string> requested
 
     private string? Accept(WorkerResponse.MatrixBatch batch)
     {
-        if (batch.RunId != runId || runId == Guid.Empty || expected.Count == 0 || expected.Count != requested.Count)
+        if (
+            batch.RunId != runId
+            || runId == Guid.Empty
+            || expected.Count == 0
+            || expected.Count != requested.Count
+        )
             return "ambiguous matrix request or mismatched execution ID";
-        if (batch.Fault is { } fault) return fault;
-        if (batch.Reached is not { } observed || batch.PassedIds is null || batch.FailedIds is null
-            || (batch.FailedIds.Count == 0 && batch.PassedIds.Count == 0))
+        if (batch.Fault is { } fault)
+            return fault;
+        if (
+            batch.Reached is not { } observed
+            || batch.PassedIds is null
+            || batch.FailedIds is null
+            || (batch.FailedIds.Count == 0 && batch.PassedIds.Count == 0)
+        )
             return "missing matrix batch evidence";
-        if (!observed && (reached || batch.FailedIds.Count != 0)) return "missing reach evidence for matrix batch";
+        if (!observed && (reached || batch.FailedIds.Count != 0))
+            return "missing reach evidence for matrix batch";
         reached = observed;
         return Add(batch.PassedIds, false) ?? Add(batch.FailedIds, true);
     }
@@ -33,7 +44,11 @@ internal sealed class MatrixReceipts(Guid runId, IReadOnlyList<string> requested
         for (var i = 0; i < ids.Count; i++)
         {
             var uid = ids[i];
-            if (string.IsNullOrWhiteSpace(uid) || !expected.Contains(uid) || !cells.TryAdd(uid, failed))
+            if (
+                string.IsNullOrWhiteSpace(uid)
+                || !expected.Contains(uid)
+                || !cells.TryAdd(uid, failed)
+            )
                 return $"unexpected or duplicate terminal matrix UID '{uid}'";
         }
         return null;
@@ -41,11 +56,16 @@ internal sealed class MatrixReceipts(Guid runId, IReadOnlyList<string> requested
 
     internal bool Agrees(WorkerResponse.RunCompleted final)
     {
-        if (final.MatrixRunId != runId || (reached && final.Reached != true)
-            || final.CompletedTestIds is not { } completed || final.FailedTestIds is not { } failed)
+        if (
+            final.MatrixRunId != runId
+            || (reached && final.Reached != true)
+            || final.CompletedTestIds is not { } completed
+            || final.FailedTestIds is not { } failed
+        )
             return false;
         var failures = failed.ToHashSet(StringComparer.Ordinal);
-        return expected.SetEquals(completed) && cells.All(pair => failures.Contains(pair.Key) == pair.Value);
+        return expected.SetEquals(completed)
+            && cells.All(pair => failures.Contains(pair.Key) == pair.Value);
     }
 
     internal DetectionRow Row(IReadOnlyList<TestIndex> order, TestRoster roster)
@@ -55,8 +75,10 @@ internal sealed class MatrixReceipts(Guid runId, IReadOnlyList<string> requested
         var unknown = new List<TestIndex>();
         foreach (var index in order)
         {
-            if (!cells.TryGetValue(roster.Id(index), out var failure)) unknown.Add(index);
-            else (failure ? failed : passed).Add(index);
+            if (!cells.TryGetValue(roster.Id(index), out var failure))
+                unknown.Add(index);
+            else
+                (failure ? failed : passed).Add(index);
         }
         return new DetectionRow(order, failed, unknown)
         {

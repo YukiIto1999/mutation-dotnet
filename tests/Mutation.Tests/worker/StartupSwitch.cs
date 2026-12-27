@@ -1,6 +1,6 @@
+using System.Reflection;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
-using System.Reflection;
 
 namespace Mutation.Tests;
 
@@ -13,7 +13,14 @@ internal static class StartupSwitch
     /// <param name="use">切替クラスの初期化を起こす使用</param>
     internal static void Under(string address, string instruction, Action use)
     {
-        var launch = new WorkerLaunchPlan(new WorkerHost("host", "worker.dll"), "tests.dll", "mutated", "Target", "results", address);
+        var launch = new WorkerLaunchPlan(
+            new WorkerHost("host", "worker.dll"),
+            "tests.dll",
+            "mutated",
+            "Target",
+            "results",
+            address
+        );
         var (name, value) = WorkerRequests.Environment(launch, instruction).Single();
         var outer = Environment.GetEnvironmentVariable(name);
         Environment.SetEnvironmentVariable(name, value);
@@ -33,5 +40,9 @@ internal static class StartupSwitch
     /// <param name="operation">操作の名前</param>
     /// <returns>切替クラスの観測</returns>
     internal static T Ask<T>(Assembly assembly, string operation) =>
-        (T)assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod(operation)!.Invoke(null, [])!;
+        (T)
+            assembly
+                .GetType("MutationInjected.MutantSwitch")!
+                .GetMethod(operation)!
+                .Invoke(null, [])!;
 }

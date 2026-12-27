@@ -20,7 +20,8 @@ public sealed partial class ChangedLinesGateFacts
         var resolved = new ChangedLinesFromGit().Resolve(repo.Root, baseRef);
 
         await Assert.That(resolved.IsFailed(out _, out var changes)).IsFalse();
-        await Assert.That(changes!.Files.Order(StringComparer.Ordinal).ToArray())
+        await Assert
+            .That(changes!.Files.Order(StringComparer.Ordinal).ToArray())
             .IsEquivalentTo([repo.PathOf("src/Gone.cs"), repo.PathOf("src/blob.bin")]);
         await Assert.That(changes.Deleted.ToArray()).IsEquivalentTo([repo.PathOf("src/Gone.cs")]);
         await Assert.That(changes.RangesOf(repo.PathOf("src/blob.bin"))).IsEmpty();
@@ -38,7 +39,9 @@ public sealed partial class ChangedLinesGateFacts
         var resolved = new ChangedLinesFromGit().Resolve(repo.Root, baseRef);
 
         await Assert.That(resolved.IsFailed(out _, out var changes)).IsFalse();
-        await Assert.That(changes!.Deleted.ToArray()).IsEquivalentTo([repo.PathOf("src/Moving.cs")]);
+        await Assert
+            .That(changes!.Deleted.ToArray())
+            .IsEquivalentTo([repo.PathOf("src/Moving.cs")]);
         await Assert.That(changes.Overlaps(repo.PathOf("src/moved/Moving.cs"), 1, 1)).IsTrue();
         await Assert.That(changes.Deleted.Contains(repo.PathOf("src/moved/Moving.cs"))).IsFalse();
     }

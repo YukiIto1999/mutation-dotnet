@@ -63,14 +63,22 @@ public sealed partial class InitializerRemovalFacts
         var sourceOnly = new List<MutationCandidate>();
         await Assert.That(Collect(tree, model, sourceOnly).Count).IsEqualTo(0);
         await Assert.That(sourceOnly.Count).IsEqualTo(2);
-        await Assert.That(sourceOnly.All(candidate => candidate.OperatorName == nameof(InitializerMutator))).IsTrue();
-        await Assert.That(Inspect(model.Compilation, assembly => Observe(assembly)(9))).IsEqualTo((1, 1));
+        await Assert
+            .That(sourceOnly.All(candidate => candidate.OperatorName == nameof(InitializerMutator)))
+            .IsTrue();
+        await Assert
+            .That(Inspect(model.Compilation, assembly => Observe(assembly)(9)))
+            .IsEqualTo((1, 1));
         var field = sourceOnly.Single(candidate => candidate.ReportTarget.ToString() == "{ 8 }");
         var local = sourceOnly.Single(candidate => candidate.ReportTarget.ToString() == "{ x }");
         await Assert.That(field.InStaticContext).IsTrue();
         await Assert.That(local.InStaticContext).IsFalse();
-        await Assert.That(Inspect(Edit(tree, model, field), assembly => Observe(assembly)(9))).IsEqualTo((1, 0));
-        await Assert.That(Inspect(Edit(tree, model, local), assembly => Observe(assembly)(9))).IsEqualTo((0, 1));
+        await Assert
+            .That(Inspect(Edit(tree, model, field), assembly => Observe(assembly)(9)))
+            .IsEqualTo((1, 0));
+        await Assert
+            .That(Inspect(Edit(tree, model, local), assembly => Observe(assembly)(9)))
+            .IsEqualTo((0, 1));
     }
 
     /// <summary>初期化子の除去後も構築引数とコンストラクターを順に一度だけ評価すること</summary>
@@ -85,27 +93,50 @@ public sealed partial class InitializerRemovalFacts
         await Assert.That(sourceOnly.Count).IsEqualTo(1);
         var argument = sourceOnly.Single();
         await Assert.That(argument.ReportTarget.ToString()).IsEqualTo("new() { Value = x }");
-        await Assert.That(Inspect(model.Compilation, assembly => Argument(assembly)(9))).IsEqualTo(9);
-        await Assert.That(Inspect(Edit(tree, model, argument), assembly => Argument(assembly)(9))).IsEqualTo(2);
-        await Assert.That(Inspect(Edit(tree, model, candidates[0]), assembly => Observe(assembly)(-9))).IsEqualTo((2, 2));
-        await Assert.That(Inspect(Edit(tree, model, candidates[1]), assembly => Observe(assembly)(9))).IsEqualTo((3, 13));
+        await Assert
+            .That(Inspect(model.Compilation, assembly => Argument(assembly)(9)))
+            .IsEqualTo(9);
+        await Assert
+            .That(Inspect(Edit(tree, model, argument), assembly => Argument(assembly)(9)))
+            .IsEqualTo(2);
+        await Assert
+            .That(Inspect(Edit(tree, model, candidates[0]), assembly => Observe(assembly)(-9)))
+            .IsEqualTo((2, 2));
+        await Assert
+            .That(Inspect(Edit(tree, model, candidates[1]), assembly => Observe(assembly)(9)))
+            .IsEqualTo((3, 13));
 
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
-        var rewritten = SchemataRewriter.Rewrite(await tree.GetRootAsync(), numbered, new HashSet<int>());
-        var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject")));
-        var results = Inspect(compilation, assembly =>
-        {
-            var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
-            var observe = Observe(assembly);
-            activate(-1, long.MaxValue);
-            var baseline = (observe(-9), observe(9));
-            activate(0, long.MaxValue);
-            var explicitOnly = (observe(-9), observe(9));
-            activate(1, long.MaxValue);
-            return (baseline, explicitOnly, (observe(-9), observe(9)));
-        });
-        await Assert.That(results).IsEqualTo((((9, 29), (9, 139)), ((2, 2), (9, 139)), ((9, 29), (3, 13))));
+        var rewritten = SchemataRewriter.Rewrite(
+            await tree.GetRootAsync(),
+            numbered,
+            new HashSet<int>()
+        );
+        var compilation = model
+            .Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
+            .AddSyntaxTrees(
+                CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject"))
+            );
+        var results = Inspect(
+            compilation,
+            assembly =>
+            {
+                var activate = assembly
+                    .GetType("MutationInjected.MutantSwitch")!
+                    .GetMethod("Activate")!
+                    .CreateDelegate<Action<int, long>>();
+                var observe = Observe(assembly);
+                activate(-1, long.MaxValue);
+                var baseline = (observe(-9), observe(9));
+                activate(0, long.MaxValue);
+                var explicitOnly = (observe(-9), observe(9));
+                activate(1, long.MaxValue);
+                return (baseline, explicitOnly, (observe(-9), observe(9)));
+            }
+        );
+        await Assert
+            .That(results)
+            .IsEqualTo((((9, 29), (9, 139)), ((2, 2), (9, 139)), ((9, 29), (3, 13))));
     }
 
     /// <summary>必須メンバーの初期化が構築時に完結していれば初期化子を省略できること</summary>
@@ -126,8 +157,12 @@ public sealed partial class InitializerRemovalFacts
         var sourceOnly = new List<MutationCandidate>();
         var candidate = Collect(tree, model, sourceOnly).Single();
         await Assert.That(sourceOnly.Count).IsEqualTo(0);
-        await Assert.That(Inspect(model.Compilation, assembly => Argument(assembly)(9))).IsEqualTo(9);
-        await Assert.That(Inspect(Edit(tree, model, candidate), assembly => Argument(assembly)(9))).IsEqualTo(7);
+        await Assert
+            .That(Inspect(model.Compilation, assembly => Argument(assembly)(9)))
+            .IsEqualTo(9);
+        await Assert
+            .That(Inspect(Edit(tree, model, candidate), assembly => Argument(assembly)(9)))
+            .IsEqualTo(7);
     }
 
     /// <summary>空の入力や成立しない単体編集を候補にしないこと</summary>
@@ -158,7 +193,13 @@ public sealed partial class InitializerRemovalFacts
             """;
         var (tree, model) = Snippet.Parse(source);
         var sourceOnly = new List<MutationCandidate>();
-        await Assert.That(model.Compilation.GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)).IsFalse();
+        await Assert
+            .That(
+                model
+                    .Compilation.GetDiagnostics()
+                    .Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            )
+            .IsFalse();
         await Assert.That(Collect(tree, model, sourceOnly).Count).IsEqualTo(0);
         await Assert.That(sourceOnly.Count).IsEqualTo(0);
     }
@@ -187,7 +228,13 @@ public sealed partial class InitializerRemovalFacts
         await Assert.That(Collect(tree, model, sourceOnly).Count).IsEqualTo(0);
         var candidate = sourceOnly.Single();
         await Assert.That(candidate.ReportTarget.ToString()).IsEqualTo("{ x }");
-        await Assert.That(Edit(tree, model, candidate).GetDiagnostics().Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)).IsFalse();
+        await Assert
+            .That(
+                Edit(tree, model, candidate)
+                    .GetDiagnostics()
+                    .Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            )
+            .IsFalse();
     }
 
     /// <summary>既定の登録名から選んだ初期化子の変異候補</summary>
@@ -195,19 +242,36 @@ public sealed partial class InitializerRemovalFacts
     /// <param name="model">初期化子の意味解析</param>
     /// <param name="sourceOnly">単体編集を必要とする候補の収集先</param>
     /// <returns>式に織り込める候補の列</returns>
-    private static IReadOnlyList<MutationCandidate> Collect(SyntaxTree tree, SemanticModel model, List<MutationCandidate> sourceOnly) =>
-        CandidateCollector.Collect(tree.GetRoot(), model, CandidateCollector.OperatorsFor([nameof(InitializerMutator)]), MutationPolicy.Everything, sourceOnly);
+    private static IReadOnlyList<MutationCandidate> Collect(
+        SyntaxTree tree,
+        SemanticModel model,
+        List<MutationCandidate> sourceOnly
+    ) =>
+        CandidateCollector.Collect(
+            tree.GetRoot(),
+            model,
+            CandidateCollector.OperatorsFor([nameof(InitializerMutator)]),
+            MutationPolicy.Everything,
+            sourceOnly
+        );
 
     /// <summary>公開された編集を元のソースへ適用して再解析したコンパイル</summary>
     /// <param name="tree">候補を含む元の構文木</param>
     /// <param name="model">元のソースの意味解析</param>
     /// <param name="candidate">単独で適用する候補</param>
     /// <returns>編集後のソースのコンパイル</returns>
-    private static Compilation Edit(SyntaxTree tree, SemanticModel model, MutationCandidate candidate)
+    private static Compilation Edit(
+        SyntaxTree tree,
+        SemanticModel model,
+        MutationCandidate candidate
+    )
     {
         var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var original = tree.GetText().ToString();
-        return model.Compilation.ReplaceSyntaxTree(tree, CSharpSyntaxTree.ParseText(original[..patch.Start] + patch.Text + original[patch.End..]));
+        return model.Compilation.ReplaceSyntaxTree(
+            tree,
+            CSharpSyntaxTree.ParseText(original[..patch.Start] + patch.Text + original[patch.End..])
+        );
     }
 
     /// <summary>初期化後の値と副作用を返す静的メソッド</summary>
@@ -221,5 +285,4 @@ public sealed partial class InitializerRemovalFacts
     /// <returns>初期化する値を引数に取る観測処理</returns>
     private static Func<int, int> Argument(Assembly assembly) =>
         assembly.GetType("Subject")!.GetMethod("Argument")!.CreateDelegate<Func<int, int>>();
-
 }

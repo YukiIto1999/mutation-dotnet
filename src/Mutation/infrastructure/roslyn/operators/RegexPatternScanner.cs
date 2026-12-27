@@ -99,7 +99,10 @@ internal sealed partial class RegexPatternScanner
     private bool ScanBraces()
     {
         var close = pattern.IndexOf('}', position);
-        var body = close < 0 ? ReadOnlySpan<char>.Empty : pattern.AsSpan(position + 1, close - position - 1);
+        var body =
+            close < 0
+                ? ReadOnlySpan<char>.Empty
+                : pattern.AsSpan(position + 1, close - position - 1);
         var comma = body.IndexOf(',');
         var low = comma < 0 ? body : body[..comma];
         var high = comma < 0 ? ReadOnlySpan<char>.Empty : body[(comma + 1)..];
@@ -117,7 +120,9 @@ internal sealed partial class RegexPatternScanner
         int? maximum = minimum;
         if (comma >= 0)
         {
-            maximum = high.IsEmpty ? null : int.Parse(high, NumberStyles.None, CultureInfo.InvariantCulture);
+            maximum = high.IsEmpty
+                ? null
+                : int.Parse(high, NumberStyles.None, CultureInfo.InvariantCulture);
         }
 
         return Quantify(close + 1 - position, minimum, maximum, exact: comma < 0);
@@ -130,7 +135,14 @@ internal sealed partial class RegexPatternScanner
     private bool Quantify(int length, int minimum, int? maximum, bool exact)
     {
         var lazy = position + length < pattern.Length && pattern[position + length] == '?';
-        var quantifier = new RegexQuantifier(position, length + (lazy ? 1 : 0), minimum, maximum, exact, lazy);
+        var quantifier = new RegexQuantifier(
+            position,
+            length + (lazy ? 1 : 0),
+            minimum,
+            maximum,
+            exact,
+            lazy
+        );
         variants.AddRange(RegexEdits.Quantifier(pattern, quantifier));
         return AdvanceTo(position + quantifier.Length);
     }

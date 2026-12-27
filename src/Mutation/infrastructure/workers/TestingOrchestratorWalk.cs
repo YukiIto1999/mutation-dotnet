@@ -18,23 +18,49 @@ public sealed partial class TestingOrchestrator
     /// <param name="tally">確定した判定と worker 再起動の集計先</param>
     /// <param name="walkers">入場を認められた、同時にたどる worker の数。たどり終えたら枠を返す</param>
     /// <param name="cancellation">取り消しの要求</param>
-    private async Task WalkAsync(MutantPlan[] plans, ConcurrentQueue<MutantPlan> isolated, RunTally tally, int walkers, CancellationToken cancellation)
+    private async Task WalkAsync(
+        MutantPlan[] plans,
+        ConcurrentQueue<MutantPlan> isolated,
+        RunTally tally,
+        int walkers,
+        CancellationToken cancellation
+    )
     {
         if (plans.Length == 0)
         {
             return;
         }
 
-        var basis = Walk ?? throw new InvalidOperationException("証明付きの計画に、順をたどるための直列の対照の観測が無い");
+        var basis =
+            Walk
+            ?? throw new InvalidOperationException(
+                "証明付きの計画に、順をたどるための直列の対照の観測が無い"
+            );
         var reasons = new ConcurrentDictionary<MutantId, string>();
         var meter = new WalkMeter(basis, progress);
-        var walks = Partition(plans, walkers).Select(group =>
-        {
-            var ledger = new WalkLedger(group, basis);
-            return (Ledger: ledger, Walker: new CertifiedWalk(launch, basis, ledger, deadlines,
-                (plan, decision) => Settle(plan, decision, ledger, isolated, tally, reasons), meter.Add(group)));
-        }).ToArray();
-        var obstacles = await Task.WhenAll(walks.Select(walk => Task.Run(() => walk.Walker.RunAsync(cancellation), CancellationToken.None)))
+        var walks = Partition(plans, walkers)
+            .Select(group =>
+            {
+                var ledger = new WalkLedger(group, basis);
+                return (
+                    Ledger: ledger,
+                    Walker: new CertifiedWalk(
+                        launch,
+                        basis,
+                        ledger,
+                        deadlines,
+                        (plan, decision) =>
+                            Settle(plan, decision, ledger, isolated, tally, reasons),
+                        meter.Add(group)
+                    )
+                );
+            })
+            .ToArray();
+        var obstacles = await Task.WhenAll(
+                walks.Select(walk =>
+                    Task.Run(() => walk.Walker.RunAsync(cancellation), CancellationToken.None)
+                )
+            )
             .ConfigureAwait(false);
         for (var w = 0; w < walks.Length; w++)
         {
@@ -61,10 +87,15 @@ public sealed partial class TestingOrchestrator
 
         if (!reasons.IsEmpty)
         {
-            progress(new RunProgress.WalkIsolated(
-                [.. reasons.Values.GroupBy(reason => reason, StringComparer.Ordinal)
-                    .Select(group => (Reason: group.Key, Count: group.Count()))
-                    .OrderByDescending(entry => entry.Count).ThenBy(entry => entry.Reason, StringComparer.Ordinal)]));
+            progress(
+                new RunProgress.WalkIsolated([
+                    .. reasons
+                        .Values.GroupBy(reason => reason, StringComparer.Ordinal)
+                        .Select(group => (Reason: group.Key, Count: group.Count()))
+                        .OrderByDescending(entry => entry.Count)
+                        .ThenBy(entry => entry.Reason, StringComparer.Ordinal),
+                ])
+            );
         }
     }
 
@@ -84,21 +115,41 @@ public sealed partial class TestingOrchestrator
     }
 
     /// <summary>計画の重さとして数える被覆テストの数</summary>
-    private static int Load(MutantPlan plan) => ((MutantExecution.Certified)plan.Execution).Observers.Count;
+    private static int Load(MutantPlan plan) =>
+        ((MutantExecution.Certified)plan.Execution).Observers.Count;
 
     /// <summary>決まった扱いの記録。証明できない変異は、確定していた判定を取り下げて新規 process での検査に回す</summary>
     private static void Settle(
-        MutantPlan plan, WalkDecision decision, WalkLedger ledger, ConcurrentQueue<MutantPlan> isolated, RunTally tally,
-        ConcurrentDictionary<MutantId, string> reasons)
+        MutantPlan plan,
+        WalkDecision decision,
+        WalkLedger ledger,
+        ConcurrentQueue<MutantPlan> isolated,
+        RunTally tally,
+        ConcurrentDictionary<MutantId, string> reasons
+    )
     {
         var (elapsed, executed) = ledger.Effort(plan.MutantId);
         switch (decision)
         {
             case WalkDecision.Killed killed:
-                tally.Record(plan, new MutantVerdict.Killed(killed.TestId), executed, elapsed, isolated: false, null);
+                tally.Record(
+                    plan,
+                    new MutantVerdict.Killed(killed.TestId),
+                    executed,
+                    elapsed,
+                    isolated: false,
+                    null
+                );
                 break;
             case WalkDecision.Survived:
-                tally.Record(plan, new MutantVerdict.Survived(), executed, elapsed, isolated: false, null);
+                tally.Record(
+                    plan,
+                    new MutantVerdict.Survived(),
+                    executed,
+                    elapsed,
+                    isolated: false,
+                    null
+                );
                 break;
             case WalkDecision.Isolate unproven:
                 tally.Withdraw(plan, elapsed, executed);

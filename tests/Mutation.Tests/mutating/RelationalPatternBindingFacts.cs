@@ -19,28 +19,58 @@ public sealed class RelationalPatternBindingFacts
     [Arguments("int M(double v) => v switch { > 1.5 => 1, _ => 0 };", "< 1.5;>= 1.5")]
     [Arguments("int M(int v) => v switch { 0 => 0, > 0 => 1, _ => 2 };", "< 0")]
     [Arguments("int M(int v, bool w) => v switch { 0 when w => 0, > 0 => 1, _ => 2 };", "< 0;>= 0")]
-    [Arguments("int M(object v) => v switch { string { Length: 3 } => 0, string { Length: > 3 and < 9 } => 1, _ => 2 };", "< 3;<= 9;>= 9")]
+    [Arguments(
+        "int M(object v) => v switch { string { Length: 3 } => 0, string { Length: > 3 and < 9 } => 1, _ => 2 };",
+        "< 3;<= 9;>= 9"
+    )]
     [Arguments("int M(int v) => v switch { < 0 => 0, > 0 => 1 };", "<= 0;>= 0")]
     [Arguments("int M(int v) => v switch { < 0 => 0, not < 0 => 1 };", "<= 0")]
-    [Arguments("int M(int v, int w) => v switch { 0 => w switch { <= 0 => 1, > 0 => 2 }, _ => 0 };", "")]
-    [Arguments("int M(int v) { switch (v) { case 5: return 2; case > 10: return 1; } return 0; }", "< 10;>= 10")]
-    [Arguments("int M(int v) { switch (v) { case > 10: return 1; case 5: return 2; } return 0; }", ">= 10")]
-    [Arguments("int M(int v) { switch (v) { case 10: return 1; case > 10: return 2; } return 0; }", "< 10")]
+    [Arguments(
+        "int M(int v, int w) => v switch { 0 => w switch { <= 0 => 1, > 0 => 2 }, _ => 0 };",
+        ""
+    )]
+    [Arguments(
+        "int M(int v) { switch (v) { case 5: return 2; case > 10: return 1; } return 0; }",
+        "< 10;>= 10"
+    )]
+    [Arguments(
+        "int M(int v) { switch (v) { case > 10: return 1; case 5: return 2; } return 0; }",
+        ">= 10"
+    )]
+    [Arguments(
+        "int M(int v) { switch (v) { case 10: return 1; case > 10: return 2; } return 0; }",
+        "< 10"
+    )]
     [Arguments("bool M(int v) => v is >= 0 and not 0;", "<= 0")]
     [Arguments("bool M(uint v) => v is >= 0 and < 9;", "<= 0;<= 9;> 0;>= 9")]
-    public async Task Swaps_are_exactly_those_the_compiler_can_tell_apart(string member, string expected)
+    public async Task Swaps_are_exactly_those_the_compiler_can_tell_apart(
+        string member,
+        string expected
+    )
     {
-        var swaps = Snippet.Collect($"class C {{ {member} }}").Where(candidate => candidate.OperatorName == "RelationalPatternMutator").ToArray();
+        var swaps = Snippet
+            .Collect($"class C {{ {member} }}")
+            .Where(candidate => candidate.OperatorName == "RelationalPatternMutator")
+            .ToArray();
 
         await Assert.That(swaps.SelectMany(Errors)).IsEmpty();
-        await Assert.That(string.Join(';', swaps.Select(swap => swap.ReplacementText).Order(StringComparer.Ordinal))).IsEqualTo(expected);
+        await Assert
+            .That(
+                string.Join(
+                    ';',
+                    swaps.Select(swap => swap.ReplacementText).Order(StringComparer.Ordinal)
+                )
+            )
+            .IsEqualTo(expected);
     }
 
     /// <summary>候補を一件だけ当てたソースの compile の Error</summary>
     /// <param name="candidate">当てる候補</param>
     /// <returns>置換と Error の記述</returns>
     private static IEnumerable<string> Errors(MutationCandidate candidate) =>
-        Snippet.Parse(CandidatePatch.Source(candidate)).Model.Compilation.GetDiagnostics()
+        Snippet
+            .Parse(CandidatePatch.Source(candidate))
+            .Model.Compilation.GetDiagnostics()
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Select(diagnostic => $"{candidate.ReplacementText}: {diagnostic}");
 }

@@ -10,7 +10,8 @@ internal static class ExecutionEnvironment
 {
     /// <summary>この process の環境変数と作業 directory の同一性の計算</summary>
     /// <returns>値そのものを保存しない実行環境の SHA-256</returns>
-    public static string Identity() => Identity(Environment.GetEnvironmentVariables(), Environment.CurrentDirectory);
+    public static string Identity() =>
+        Identity(Environment.GetEnvironmentVariables(), Environment.CurrentDirectory);
 
     /// <summary>環境変数と作業 directory の同一性の計算</summary>
     /// <param name="environment">環境変数の名前から値への対応。列挙の順は同一性に影響しない</param>
@@ -23,7 +24,10 @@ internal static class ExecutionEnvironment
         foreach (var name in names)
         {
             capacity = Math.Max(capacity, Encoding.UTF8.GetMaxByteCount(name.Length));
-            capacity = Math.Max(capacity, Encoding.UTF8.GetMaxByteCount(((string)environment[name]!).Length));
+            capacity = Math.Max(
+                capacity,
+                Encoding.UTF8.GetMaxByteCount(((string)environment[name]!).Length)
+            );
         }
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

@@ -1,8 +1,8 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -37,8 +37,15 @@ public sealed class CheckedMutator : IMutationOperator
     }
 
     /// <summary>checked を外した後に効く文脈が桁あふれを検査するかの判定</summary>
-    private static bool OuterContextIsChecked(CheckedExpressionSyntax expression, SemanticModel model) =>
-        expression.Ancestors().FirstOrDefault(node => node is CheckedExpressionSyntax or CheckedStatementSyntax) switch
+    private static bool OuterContextIsChecked(
+        CheckedExpressionSyntax expression,
+        SemanticModel model
+    ) =>
+        expression
+            .Ancestors()
+            .FirstOrDefault(node =>
+                node is CheckedExpressionSyntax or CheckedStatementSyntax
+            ) switch
         {
             CheckedExpressionSyntax outer => outer.IsKind(SyntaxKind.CheckedExpression),
             CheckedStatementSyntax block => block.IsKind(SyntaxKind.CheckedStatement),
@@ -46,13 +53,21 @@ public sealed class CheckedMutator : IMutationOperator
         };
 
     /// <summary>checked の内側に、実行時に桁あふれを検査する演算があるかの判定</summary>
-    private static bool ChecksAnyOperation(CheckedExpressionSyntax expression, SemanticModel model) =>
+    private static bool ChecksAnyOperation(
+        CheckedExpressionSyntax expression,
+        SemanticModel model
+    ) =>
         model.GetOperation(expression.Expression) is { } operation
-        && operation.DescendantsAndSelf().Any(child =>
-            IsOverflowChecked(child)
-            && child.Syntax.AncestorsAndSelf().FirstOrDefault(node => node is CheckedExpressionSyntax or CheckedStatementSyntax)
-                == expression
-        );
+        && operation
+            .DescendantsAndSelf()
+            .Any(child =>
+                IsOverflowChecked(child)
+                && child
+                    .Syntax.AncestorsAndSelf()
+                    .FirstOrDefault(node =>
+                        node is CheckedExpressionSyntax or CheckedStatementSyntax
+                    ) == expression
+            );
 
     /// <summary>定数畳み込みされない、桁あふれを検査する演算かの判定</summary>
     private static bool IsOverflowChecked(IOperation operation) =>
@@ -71,7 +86,8 @@ public sealed class CheckedMutator : IMutationOperator
     private static ExpressionSyntax Unwrap(CheckedExpressionSyntax expression)
     {
         var inner = expression.Expression;
-        var primary = inner
+        var primary =
+            inner
             is ParenthesizedExpressionSyntax
                 or IdentifierNameSyntax
                 or LiteralExpressionSyntax
@@ -80,6 +96,8 @@ public sealed class CheckedMutator : IMutationOperator
                 or ElementAccessExpressionSyntax;
         return primary
             ? inner.WithTriviaFrom(expression)
-            : SyntaxFactory.ParenthesizedExpression(inner.WithoutTrivia()).WithTriviaFrom(expression);
+            : SyntaxFactory
+                .ParenthesizedExpression(inner.WithoutTrivia())
+                .WithTriviaFrom(expression);
     }
 }

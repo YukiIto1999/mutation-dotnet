@@ -26,6 +26,8 @@ public static class DefaultWorkerHost
             Path.Combine(AppContext.BaseDirectory, DirectoryName, DllFileName)
         )
         {
-            TestDeploymentMount = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("MUTATION_MTP_BWRAP") : null,
+            TestDeploymentMount = OperatingSystem.IsLinux()
+                ? Environment.GetEnvironmentVariable("MUTATION_MTP_BWRAP")
+                : null,
         };
 }

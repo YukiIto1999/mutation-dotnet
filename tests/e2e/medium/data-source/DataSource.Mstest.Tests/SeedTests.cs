@@ -7,7 +7,10 @@ namespace DataSource.Mstest.Tests;
 [TestClass]
 public sealed class SeedTests
 {
-    public static IEnumerable<object[]> Data => [[Seeds.First()]];
+    public static IEnumerable<object[]> Data =>
+        [
+            [Seeds.First()],
+        ];
 
     [TestMethod, DynamicData(nameof(Data))]
     public void Seed_is_three(int value) => Assert.AreEqual(3, value);

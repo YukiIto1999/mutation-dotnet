@@ -1,6 +1,5 @@
 using Mutation.Domain;
 
-
 namespace Mutation.Infrastructure.Reports;
 
 /// <summary>一回の実行が残す全ての報告の一括書き出し</summary>
@@ -17,8 +16,16 @@ public static class ReportBundle
     public static void Write(MutationRunResult result, string projectRoot, string reportsDirectory)
     {
         Directory.CreateDirectory(reportsDirectory);
-        StrykerReport.Write(result, projectRoot, Path.Combine(reportsDirectory, "mutation-report.json"));
-        SarifReport.Write(result, projectRoot, Path.Combine(reportsDirectory, "mutation-report.sarif"));
+        StrykerReport.Write(
+            result,
+            projectRoot,
+            Path.Combine(reportsDirectory, "mutation-report.json")
+        );
+        SarifReport.Write(
+            result,
+            projectRoot,
+            Path.Combine(reportsDirectory, "mutation-report.sarif")
+        );
         TimingsReport.Write(result, Path.Combine(reportsDirectory, "timings.json"));
         var suiteReport = Path.Combine(reportsDirectory, "suite-mutation-report.json");
         var suiteTimings = Path.Combine(reportsDirectory, "suite-timings.json");

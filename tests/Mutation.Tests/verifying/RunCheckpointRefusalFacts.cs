@@ -10,7 +10,9 @@ namespace Mutation.Tests;
 public sealed class RunCheckpointRefusalFacts : IDisposable
 {
     /// <summary>この検査の走行の出力先</summary>
-    private readonly string output = Directory.CreateTempSubdirectory("mutation-checkpoint").FullName;
+    private readonly string output = Directory
+        .CreateTempSubdirectory("mutation-checkpoint")
+        .FullName;
 
     /// <summary>占有中の走行は再開できず、手放した後は同じ token で再開できること</summary>
     [Test]
@@ -63,7 +65,9 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
 
         using var resumed = Opened(token);
         await Assert.That(resumed.AcceptInputs(["sha-a"])).IsNull();
-        await Assert.That(resumed.AcceptInputs(["sha-b"])).IsTypeOf<PipelineFailure.ContinuationUnavailable>();
+        await Assert
+            .That(resumed.AcceptInputs(["sha-b"]))
+            .IsTypeOf<PipelineFailure.ContinuationUnavailable>();
     }
 
     /// <summary>判定か報告を変え得る引数が一つでも違えば再開できないこと</summary>
@@ -81,15 +85,23 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         var request = Request();
         request = changed switch
         {
-            "target" => request with { Targets = [request.Targets[0] with { Configuration = "Release" }] },
-            "selection" => request with { Selection = request.Selection with { MutatePatterns = ["src/**"] } },
+            "target" => request with
+            {
+                Targets = [request.Targets[0] with { Configuration = "Release" }],
+            },
+            "selection" => request with
+            {
+                Selection = request.Selection with { MutatePatterns = ["src/**"] },
+            },
             "execution" => request with { Execution = request.Execution with { Concurrency = 2 } },
             "baseline" => request with { WithBaseline = true },
             "evidence" => request with { RecordEvidence = true },
             _ => request,
         };
 
-        await Assert.That(Open(token, request, changed == "threshold" ? 1 : 0).IsFailed(out _, out _)).IsTrue();
+        await Assert
+            .That(Open(token, request, changed == "threshold" ? 1 : 0).IsFailed(out _, out _))
+            .IsTrue();
         using var resumed = Opened(token);
         await Assert.That(resumed.IsResume).IsTrue();
     }
@@ -103,7 +115,10 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
     [Arguments("sha-b sha-a", false)]
     [Arguments("sha-a", false)]
     [Arguments("SHA-A sha-b", false)]
-    public async Task A_resumed_attempt_accepts_only_the_inputs_of_the_interrupted_one(string inputs, bool accepted)
+    public async Task A_resumed_attempt_accepts_only_the_inputs_of_the_interrupted_one(
+        string inputs,
+        bool accepted
+    )
     {
         var token = Interrupted(["sha-a", "sha-b"]);
 
@@ -141,26 +156,38 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
     private string Interrupted(IReadOnlyList<string> inputs)
     {
         using var checkpoint = Opened(null);
-        return checkpoint.AcceptInputs(inputs) is { } rejected ? throw new InvalidOperationException(rejected.ToString()) : checkpoint.Token;
+        return checkpoint.AcceptInputs(inputs) is { } rejected
+            ? throw new InvalidOperationException(rejected.ToString())
+            : checkpoint.Token;
     }
 
     /// <summary>開けるはずの記録の占有</summary>
     /// <param name="token">再開する token。新しい走行なら不在</param>
     /// <returns>占有した記録</returns>
     private IRunCheckpoint Opened(string? token) =>
-        Open(token).IsFailed(out var failure, out var checkpoint) ? throw new InvalidOperationException(failure.Failure.ToString()) : checkpoint;
+        Open(token).IsFailed(out var failure, out var checkpoint)
+            ? throw new InvalidOperationException(failure.Failure.ToString())
+            : checkpoint;
 
     /// <summary>同じ引数で記録を開く呼び出し</summary>
     /// <param name="token">再開する token。新しい走行なら不在</param>
     /// <param name="request">今回の引数。省けば同じ引数</param>
     /// <param name="threshold">終了の判定に使う閾値のビット列</param>
     /// <returns>開いた結果</returns>
-    private Result<IRunCheckpoint, PipelineFailure> Open(string? token, RunRequest? request = null, long threshold = 0) =>
-        RunCheckpoint.Open(request ?? Request(), threshold, token);
+    private Result<IRunCheckpoint, PipelineFailure> Open(
+        string? token,
+        RunRequest? request = null,
+        long threshold = 0
+    ) => RunCheckpoint.Open(request ?? Request(), threshold, token);
 
     /// <summary>再開の照合に使う引数</summary>
     /// <returns>前の試行と同じ引数</returns>
     private RunRequest Request() =>
-        new([new TargetProjects("/repo/Target.csproj", "/repo/Target.Tests.csproj", "Debug")], new MutationSelection([], null, false, [], []),
-            new ExecutionSettings(1, false, false, false), output, false);
+        new(
+            [new TargetProjects("/repo/Target.csproj", "/repo/Target.Tests.csproj", "Debug")],
+            new MutationSelection([], null, false, [], []),
+            new ExecutionSettings(1, false, false, false),
+            output,
+            false
+        );
 }

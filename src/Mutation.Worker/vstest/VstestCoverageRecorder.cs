@@ -8,14 +8,24 @@ namespace Mutation.Worker;
 public sealed class VstestCoverageRecorder(BaselineLedger ledger) : VstestRecorder
 {
     /// <inheritdoc />
-    public override void RecordStart(TestCase testCase) => ledger.Start(VstestTestHost.Id(testCase));
+    public override void RecordStart(TestCase testCase) =>
+        ledger.Start(VstestTestHost.Id(testCase));
 
     /// <inheritdoc />
     public override void RecordResult(TestResult testResult) =>
-        ledger.Settle(VstestTestHost.Id(testResult.TestCase), testResult.Duration.TotalMilliseconds, State(testResult.Outcome),
+        ledger.Settle(
+            VstestTestHost.Id(testResult.TestCase),
+            testResult.Duration.TotalMilliseconds,
+            State(testResult.Outcome),
             testResult.Outcome == TestOutcome.Failed
-                ? TestFailureText.Of("failed", null, testResult.ErrorMessage, testResult.ErrorStackTrace)
-                : null);
+                ? TestFailureText.Of(
+                    "failed",
+                    null,
+                    testResult.ErrorMessage,
+                    testResult.ErrorStackTrace
+                )
+                : null
+        );
 
     /// <inheritdoc />
     protected override void Fault(string reason) => ledger.Fault(reason);

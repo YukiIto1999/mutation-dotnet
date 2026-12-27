@@ -9,20 +9,32 @@ namespace Mutation.Tests;
 public sealed class SuiteAggregationFacts
 {
     /// <summary>全 suite が検査する compile の記録</summary>
-    private static readonly CscInvocation Subject = new("/work/Target.csproj", ["/define:NET10_0"], "/work/obj/net10.0/Target.dll");
+    private static readonly CscInvocation Subject = new(
+        "/work/Target.csproj",
+        ["/define:NET10_0"],
+        "/work/obj/net10.0/Target.dll"
+    );
 
     /// <summary>一方の suite の検出が他方の未判定を隠さない走行</summary>
     [Test]
     public async Task A_kill_is_one_fault_and_preserves_incomplete_suite_results()
     {
         var first = Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"));
-        var second = Suite("Integration", 6, new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("crash")));
+        var second = Suite(
+            "Integration",
+            6,
+            new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("crash"))
+        );
         var run = Merge(first, second);
         var target = run.Completed.Single();
 
         await Assert.That(target.Mutants.Count).IsEqualTo(1);
-        await Assert.That(target.Verdicts.Values.Single()).IsEqualTo(new MutantVerdict.Killed("Unit/shared-uid"));
-        await Assert.That(target.Tests.Select(t => t.Id ?? "").ToArray()).IsEquivalentTo(["Unit/shared-uid", "Integration/shared-uid"]);
+        await Assert
+            .That(target.Verdicts.Values.Single())
+            .IsEqualTo(new MutantVerdict.Killed("Unit/shared-uid"));
+        await Assert
+            .That(target.Tests.Select(t => t.Id ?? "").ToArray())
+            .IsEquivalentTo(["Unit/shared-uid", "Integration/shared-uid"]);
         await Assert.That(target.Suites[0].Tests.Single().Id).IsEqualTo("shared-uid");
         await Assert.That(run.DetectedCount).IsEqualTo(1);
         await Assert.That(run.IsComplete).IsFalse();
@@ -36,13 +48,23 @@ public sealed class SuiteAggregationFacts
         var first = Suite("Unit", 4, new MutantVerdict.NoCoverage());
         var second = Suite("Integration", 6, new MutantVerdict.NoCoverage());
         var uncovered = Merge(first, second);
-        var survived = Merge(first, second with
-        {
-            Verdicts = new Dictionary<MutantId, MutantVerdict> { [new MutantId(6)] = new MutantVerdict.Survived() },
-        });
+        var survived = Merge(
+            first,
+            second with
+            {
+                Verdicts = new Dictionary<MutantId, MutantVerdict>
+                {
+                    [new MutantId(6)] = new MutantVerdict.Survived(),
+                },
+            }
+        );
 
-        await Assert.That(uncovered.Completed.Single().Verdicts.Values.Single() is MutantVerdict.NoCoverage).IsTrue();
-        await Assert.That(survived.Completed.Single().Verdicts.Values.Single() is MutantVerdict.Survived).IsTrue();
+        await Assert
+            .That(uncovered.Completed.Single().Verdicts.Values.Single() is MutantVerdict.NoCoverage)
+            .IsTrue();
+        await Assert
+            .That(survived.Completed.Single().Verdicts.Values.Single() is MutantVerdict.Survived)
+            .IsTrue();
         await Assert.That(survived.UndetectedCount).IsEqualTo(1);
     }
 
@@ -51,17 +73,34 @@ public sealed class SuiteAggregationFacts
     public async Task A_failed_suite_blocks_survival_but_does_not_erase_the_other_suite()
     {
         var first = Suite("Unit", 4, new MutantVerdict.Survived());
-        var failure = new TargetOutcome.Failed("Integration", new PipelineFailure.WorkerFailed("crash"), 0);
+        var failure = new TargetOutcome.Failed(
+            "Integration",
+            new PipelineFailure.WorkerFailed("crash"),
+            0
+        );
         var run = SuiteAggregation.Merge(
-            new MutationRunResult([new TargetOutcome.Completed(first), failure], new PhaseTimings(0, 0, 0, 0, 0, 0)) { DetectionMatrixRequested = true },
+            new MutationRunResult(
+                [new TargetOutcome.Completed(first), failure],
+                new PhaseTimings(0, 0, 0, 0, 0, 0)
+            )
+            {
+                DetectionMatrixRequested = true,
+            },
             [new SuiteGroup("Target", [0, 1])]
         );
         var target = run.Completed.Single();
 
         await Assert.That(run.Failures.Single()).IsEqualTo(failure);
         await Assert.That(target.Suites.Single()).IsEqualTo(first);
-        await Assert.That(target.Verdicts.Values.Single() is MutantVerdict.Unjudged { Cause: UnjudgedCause.SuitesIncomplete }).IsTrue();
-        await Assert.That(target.Detections.Values.Single().MissingSuites).IsEquivalentTo(["Unit", "Integration"]);
+        await Assert
+            .That(
+                target.Verdicts.Values.Single()
+                    is MutantVerdict.Unjudged { Cause: UnjudgedCause.SuitesIncomplete }
+            )
+            .IsTrue();
+        await Assert
+            .That(target.Detections.Values.Single().MissingSuites)
+            .IsEquivalentTo(["Unit", "Integration"]);
     }
 
     /// <summary>同じ出力名でも compiler 引数が異なる compile は一つに束ねない検査</summary>
@@ -84,8 +123,18 @@ public sealed class SuiteAggregationFacts
     [Test]
     public async Task Matrix_uses_distinct_test_references_and_preserves_raw_suite_ids()
     {
-        var a = Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"), new DetectionRow([new(0)], [new(0)], []));
-        var b = Suite("Integration", 6, new MutantVerdict.Survived(), new DetectionRow([new(0)], [], []));
+        var a = Suite(
+            "Unit",
+            4,
+            new MutantVerdict.Killed("shared-uid"),
+            new DetectionRow([new(0)], [new(0)], [])
+        );
+        var b = Suite(
+            "Integration",
+            6,
+            new MutantVerdict.Survived(),
+            new DetectionRow([new(0)], [], [])
+        );
         var run = Merge(a, b, detectionMatrix: true);
         var row = run.Completed.Single().Detections.Values.Single();
         await Assert.That(row.Planned).IsEquivalentTo([new TestIndex(0), new TestIndex(1)]);
@@ -95,12 +144,27 @@ public sealed class SuiteAggregationFacts
         try
         {
             ReportBundle.Write(run, "/work", output.FullName);
-            using var aggregate = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output.FullName, "mutation-report.json")));
-            using var suites = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output.FullName, "suite-mutation-report.json")));
-            var mutant = aggregate.RootElement.GetProperty("files").GetProperty("Target.cs").GetProperty("mutants")[0];
+            using var aggregate = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output.FullName, "mutation-report.json"))
+            );
+            using var suites = JsonDocument.Parse(
+                await File.ReadAllTextAsync(
+                    Path.Combine(output.FullName, "suite-mutation-report.json")
+                )
+            );
+            var mutant = aggregate
+                .RootElement.GetProperty("files")
+                .GetProperty("Target.cs")
+                .GetProperty("mutants")[0];
             var killer = mutant.GetProperty("killedBy")[0].GetString();
-            var unit = aggregate.RootElement.GetProperty("testFiles").GetProperty("Target").GetProperty("tests")[0];
-            var raw = suites.RootElement.GetProperty("testFiles").GetProperty("Unit").GetProperty("tests")[0];
+            var unit = aggregate
+                .RootElement.GetProperty("testFiles")
+                .GetProperty("Target")
+                .GetProperty("tests")[0];
+            var raw = suites
+                .RootElement.GetProperty("testFiles")
+                .GetProperty("Unit")
+                .GetProperty("tests")[0];
 
             await Assert.That(killer).IsEqualTo(unit.GetProperty("id").GetString());
             await Assert.That(unit.TryGetProperty("runtimeId", out _)).IsFalse();
@@ -118,8 +182,15 @@ public sealed class SuiteAggregationFacts
     {
         var failures = new DetectionRow([new(0)], [new(0)], []);
         var actual = Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"), failures);
-        var unknown = Suite("Integration", 6, new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("unreached")), failures);
-        var row = Merge(actual, unknown, detectionMatrix: true).Completed.Single().Detections.Values.Single();
+        var unknown = Suite(
+            "Integration",
+            6,
+            new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("unreached")),
+            failures
+        );
+        var row = Merge(actual, unknown, detectionMatrix: true)
+            .Completed.Single()
+            .Detections.Values.Single();
         await Assert.That(row.Failed.Single()).IsEqualTo(new TestIndex(0));
         await Assert.That(row.MissingSuites.Single()).IsEqualTo("Integration");
     }
@@ -128,7 +199,12 @@ public sealed class SuiteAggregationFacts
     [Test]
     public async Task A_witness_does_not_invent_a_missing_matrix_row()
     {
-        var a = Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"), new DetectionRow([new(0)], [new(0)], []));
+        var a = Suite(
+            "Unit",
+            4,
+            new MutantVerdict.Killed("shared-uid"),
+            new DetectionRow([new(0)], [new(0)], [])
+        );
         var b = Suite("Integration", 6, new MutantVerdict.Survived());
         var run = Merge(a, b, detectionMatrix: true);
         var row = run.Completed.Single().Detections.Values.Single();
@@ -147,7 +223,10 @@ public sealed class SuiteAggregationFacts
         foreach (var row in new DetectionRow?[] { partial, null })
         {
             var target = Suite("Async", 1, new MutantVerdict.TimedOut(), row);
-            var verdictOnly = new MutationRunResult([new TargetOutcome.Completed(target)], new(0, 0, 0, 0, 0, 0));
+            var verdictOnly = new MutationRunResult(
+                [new TargetOutcome.Completed(target)],
+                new(0, 0, 0, 0, 0, 0)
+            );
             var matrix = verdictOnly with { DetectionMatrixRequested = true };
             await Assert.That(verdictOnly.IsComplete).IsTrue();
             await Assert.That(matrix.IsComplete).IsFalse();
@@ -165,8 +244,12 @@ public sealed class SuiteAggregationFacts
         var run = SuiteAggregation.Merge(
             new MutationRunResult(
                 [
-                    new TargetOutcome.Completed(Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"))),
-                    new TargetOutcome.Completed(Suite("Integration", 6, new MutantVerdict.Survived())),
+                    new TargetOutcome.Completed(
+                        Suite("Unit", 4, new MutantVerdict.Killed("shared-uid"))
+                    ),
+                    new TargetOutcome.Completed(
+                        Suite("Integration", 6, new MutantVerdict.Survived())
+                    ),
                     alone,
                 ],
                 new PhaseTimings(0, 0, 0, 0, 0, 0)
@@ -174,7 +257,9 @@ public sealed class SuiteAggregationFacts
             [new SuiteGroup("Target", [0, 1])]
         );
 
-        await Assert.That(run.Outcomes.Select(outcome => outcome.Name).SequenceEqual(["Target", "Alone"])).IsTrue();
+        await Assert
+            .That(run.Outcomes.Select(outcome => outcome.Name).SequenceEqual(["Target", "Alone"]))
+            .IsTrue();
         await Assert.That(run.Outcomes[1]).IsEqualTo(alone);
     }
 
@@ -192,7 +277,9 @@ public sealed class SuiteAggregationFacts
             },
         };
 
-        var verdict = Merge(ambiguous, Suite("Integration", 6, new MutantVerdict.Survived())).Completed.Single().Verdicts.Values.Single();
+        var verdict = Merge(ambiguous, Suite("Integration", 6, new MutantVerdict.Survived()))
+            .Completed.Single()
+            .Verdicts.Values.Single();
 
         var cause = (UnjudgedCause.SuitesIncomplete)((MutantVerdict.Unjudged)verdict).Cause;
         await Assert.That(cause.Suites.Single()).IsEqualTo("Unit");
@@ -202,20 +289,46 @@ public sealed class SuiteAggregationFacts
     [Test]
     public async Task Rows_and_interrupted_runs_refer_to_the_merged_test_numbers()
     {
-        var interrupted = new DetectionRow([new(0), new(1)], [], []) { InterruptedRuns = [new InterruptedMatrixRun(Guid.Empty, [new(0)], [new(1)])] };
+        var interrupted = new DetectionRow([new(0), new(1)], [], [])
+        {
+            InterruptedRuns = [new InterruptedMatrixRun(Guid.Empty, [new(0)], [new(1)])],
+        };
         var second = Suite("Integration", 6, new MutantVerdict.Survived(), interrupted);
-        second = second with { Tests = [second.Tests[0], second.Tests[0] with { Index = new TestIndex(1), Id = "other-uid" }] };
+        second = second with
+        {
+            Tests =
+            [
+                second.Tests[0],
+                second.Tests[0] with
+                {
+                    Index = new TestIndex(1),
+                    Id = "other-uid",
+                },
+            ],
+        };
 
-        var row = Merge(Suite("Unit", 4, new MutantVerdict.Survived(), new DetectionRow([new(0)], [], [])), second, detectionMatrix: true)
-            .Completed.Single().Detections.Values.Single();
+        var row = Merge(
+            Suite("Unit", 4, new MutantVerdict.Survived(), new DetectionRow([new(0)], [], [])),
+            second,
+            detectionMatrix: true
+        )
+            .Completed.Single()
+            .Detections.Values.Single();
 
-        await Assert.That(row.Planned.SequenceEqual([new TestIndex(0), new TestIndex(1), new TestIndex(2)])).IsTrue();
+        await Assert
+            .That(row.Planned.SequenceEqual([new TestIndex(0), new TestIndex(1), new TestIndex(2)]))
+            .IsTrue();
         await Assert.That(row.InterruptedRuns.Single().Passed.Single()).IsEqualTo(new TestIndex(1));
         await Assert.That(row.InterruptedRuns.Single().Failed.Single()).IsEqualTo(new TestIndex(2));
     }
 
     /// <summary>同じ変異を異なる連番で観測した一件の結果</summary>
-    internal static TargetResult Suite(string name, int id, MutantVerdict verdict, DetectionRow? row = null)
+    internal static TargetResult Suite(
+        string name,
+        int id,
+        MutantVerdict verdict,
+        DetectionRow? row = null
+    )
     {
         var mutant = FakePipeline.MutantOf(id);
         return FakePipeline.RebuiltResult(name, [mutant]) with
@@ -223,15 +336,26 @@ public sealed class SuiteAggregationFacts
             Subject = Subject with { Arguments = [.. Subject.Arguments] },
             Verdicts = new Dictionary<MutantId, MutantVerdict> { [mutant.Id] = verdict },
             Tests = [new TestCaseInfo(new TestIndex(0), "identical display name", 1, "shared-uid")],
-            Detections = row is null ? new Dictionary<MutantId, DetectionRow>() : new Dictionary<MutantId, DetectionRow> { [mutant.Id] = row },
+            Detections = row is null
+                ? new Dictionary<MutantId, DetectionRow>()
+                : new Dictionary<MutantId, DetectionRow> { [mutant.Id] = row },
         };
     }
 
     /// <summary>二件の suite を同じ compile の候補として束ねる検査入口</summary>
-    internal static MutationRunResult Merge(TargetResult a, TargetResult b, bool detectionMatrix = false) =>
+    internal static MutationRunResult Merge(
+        TargetResult a,
+        TargetResult b,
+        bool detectionMatrix = false
+    ) =>
         SuiteAggregation.Merge(
-            new MutationRunResult([new TargetOutcome.Completed(a), new TargetOutcome.Completed(b)], new PhaseTimings(0, 0, 0, 0, 0, 0))
-                { DetectionMatrixRequested = detectionMatrix },
+            new MutationRunResult(
+                [new TargetOutcome.Completed(a), new TargetOutcome.Completed(b)],
+                new PhaseTimings(0, 0, 0, 0, 0, 0)
+            )
+            {
+                DetectionMatrixRequested = detectionMatrix,
+            },
             [new SuiteGroup("Target", [0, 1])]
         );
 }

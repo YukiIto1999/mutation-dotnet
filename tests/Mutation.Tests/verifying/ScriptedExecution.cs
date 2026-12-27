@@ -57,7 +57,9 @@ internal sealed record WorkerCall(
             int.Parse(fields[0], CultureInfo.InvariantCulture),
             fields[1],
             fields[2],
-            int.TryParse(fields[3], CultureInfo.InvariantCulture, out var mutantId) ? mutantId : null,
+            int.TryParse(fields[3], CultureInfo.InvariantCulture, out var mutantId)
+                ? mutantId
+                : null,
             fields[4].Split(',', StringSplitOptions.RemoveEmptyEntries),
             fields[5]
         );
@@ -89,12 +91,19 @@ internal sealed record ScriptedExecution(
     /// <returns>該当する一件の run</returns>
     /// <exception cref="InvalidOperationException">該当する run が一件に定まらない状態</exception>
     public WorkerCall SharedRun(int mutantId) =>
-        Calls.Single(call => call is { Request: WorkerCall.RunRequest, Mode: WorkerCall.SharedMode } && call.MutantId == mutantId);
+        Calls.Single(call =>
+            call is { Request: WorkerCall.RunRequest, Mode: WorkerCall.SharedMode }
+            && call.MutantId == mutantId
+        );
 
     /// <summary>隔離 process が受けた run の全件</summary>
     /// <returns>受信順の隔離 process への run</returns>
     public WorkerCall[] IsolatedRuns() =>
-        Calls.Where(call => call is { Request: WorkerCall.RunRequest, Mode: WorkerCall.IsolatedMode }).ToArray();
+        Calls
+            .Where(call =>
+                call is { Request: WorkerCall.RunRequest, Mode: WorkerCall.IsolatedMode }
+            )
+            .ToArray();
 
     /// <summary>実行の間に起動した worker の process の数</summary>
     /// <returns>init を受けた process の数</returns>
@@ -102,7 +111,8 @@ internal sealed record ScriptedExecution(
 
     /// <summary>隔離 process が run を受けた変異の連番</summary>
     /// <returns>run の受信順の変異連番</returns>
-    public int[] IsolatedMutants() => IsolatedRuns().Select(call => call.MutantId).OfType<int>().ToArray();
+    public int[] IsolatedMutants() =>
+        IsolatedRuns().Select(call => call.MutantId).OfType<int>().ToArray();
 }
 
 /// <summary>台本 worker による基準観測の収集結果</summary>
@@ -117,5 +127,6 @@ internal sealed record ScriptedBaseline(
 {
     /// <summary>worker 群が受けた baseline の指示の全件</summary>
     /// <returns>各 shard の baseline 指示の列</returns>
-    public WorkerCall[] BaselineRuns() => Calls.Where(call => call.Request == WorkerCall.BaselineRequest).ToArray();
+    public WorkerCall[] BaselineRuns() =>
+        Calls.Where(call => call.Request == WorkerCall.BaselineRequest).ToArray();
 }

@@ -14,9 +14,16 @@ public sealed class OriginalDiscoveryFacts
     [Test]
     public async Task The_discovered_roster_keeps_its_order_and_the_excluded_count()
     {
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(["B", "A"]) { Excluded = 2 }));
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.DiscoverAnswer(
+                new WorkerResponse.Discovered(["B", "A"]) { Excluded = 2 }
+            )
+        );
 
-        var discovered = await new WorkerRuns(run.Launch.Host).DiscoverOriginalAsync(run.Launch, CancellationToken.None);
+        var discovered = await new WorkerRuns(run.Launch.Host).DiscoverOriginalAsync(
+            run.Launch,
+            CancellationToken.None
+        );
 
         await Assert.That(discovered.IsFailed(out _, out var roster)).IsFalse();
         await Assert.That(string.Join(',', roster!.Ids)).IsEqualTo("B,A");
@@ -32,11 +39,18 @@ public sealed class OriginalDiscoveryFacts
     [Arguments(",A")]
     public async Task Blank_or_repeated_identities_fail_the_discovery(string ids)
     {
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(ids.Split(','))));
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(ids.Split(',')))
+        );
 
-        var discovered = await new WorkerRuns(run.Launch.Host).DiscoverOriginalAsync(run.Launch, CancellationToken.None);
+        var discovered = await new WorkerRuns(run.Launch.Host).DiscoverOriginalAsync(
+            run.Launch,
+            CancellationToken.None
+        );
 
         await Assert.That(discovered.IsFailed(out var failure, out _)).IsTrue();
-        await Assert.That((failure.Failure as PipelineFailure.WorkerFailed)?.Reason).IsNotNullOrEmpty();
+        await Assert
+            .That((failure.Failure as PipelineFailure.WorkerFailed)?.Reason)
+            .IsNotNullOrEmpty();
     }
 }

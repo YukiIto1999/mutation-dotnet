@@ -1,6 +1,6 @@
 using Mutation.Application;
-using Mutation.Domain;
 using Mutation.Composition;
+using Mutation.Domain;
 
 namespace Mutation.Cli.Commands;
 
@@ -78,18 +78,26 @@ public static partial class RunCommand
     )
     {
         var resolved = concurrency > 0 ? concurrency : Math.Max(1, Environment.ProcessorCount / 2);
-        if (mode is not ("strict" or "review") || (mode == "strict" && (priorKillersFirst || validateSurvivors)) || strictConcurrency < 1
-            || (mode == "review" && strictConcurrency != 1))
+        if (
+            mode is not ("strict" or "review")
+            || (mode == "strict" && (priorKillersFirst || validateSurvivors))
+            || strictConcurrency < 1
+            || (mode == "review" && strictConcurrency != 1)
+        )
         {
-            await Console.Error.WriteLineAsync(
-                "--mode は strict または review。--prior-killers-first と --validate-survivors は --mode review 専用 (strict の生存は証明付き共有実行か新規 process で確かめ、判定の揺れは --recheck で確かめる)、"
-                + "--strict-concurrency は --mode strict 専用で 1 以上です。")
+            await Console
+                .Error.WriteLineAsync(
+                    "--mode は strict または review。--prior-killers-first と --validate-survivors は --mode review 専用 (strict の生存は証明付き共有実行か新規 process で確かめ、判定の揺れは --recheck で確かめる)、"
+                        + "--strict-concurrency は --mode strict 専用で 1 以上です。"
+                )
                 .ConfigureAwait(false);
             return 1;
         }
 
-        var optionError = TargetsError(project ?? [], testProject ?? [], solution)
-            ?? OptionError(checkpoint, resume, withBaseline, operators) ?? IgnoredOmissions.Problem(omitIgnored)
+        var optionError =
+            TargetsError(project ?? [], testProject ?? [], solution)
+            ?? OptionError(checkpoint, resume, withBaseline, operators)
+            ?? IgnoredOmissions.Problem(omitIgnored)
             ?? TestTraitExclusion.Problem(excludeTestTrait);
         if (optionError is not null)
         {
@@ -99,7 +107,15 @@ public static partial class RunCommand
 
         var verification = mode == "strict" ? VerificationMode.Strict : VerificationMode.Review;
         using var termination = new TerminationSignals();
-        var targeting = await TargetsAsync(project ?? [], testProject ?? [], solution, configuration, framework ?? [], termination.Token).ConfigureAwait(false);
+        var targeting = await TargetsAsync(
+                project ?? [],
+                testProject ?? [],
+                solution,
+                configuration,
+                framework ?? [],
+                termination.Token
+            )
+            .ConfigureAwait(false);
         if (targeting.IsFailed(out var untargeted, out var targets))
         {
             return await FailAsync(untargeted.Failure, termination).ConfigureAwait(false);
@@ -107,25 +123,54 @@ public static partial class RunCommand
 
         var request = new RunRequest(
             targets,
-            new MutationSelection(mutate ?? [], since, changedLines, ignoreOperators ?? [], ignoreMethods ?? []) { Operators = operators },
-            new ExecutionSettings(resolved, validateSurvivors, excludeStatic, detectionMatrix, verification, priorKillersFirst)
+            new MutationSelection(
+                mutate ?? [],
+                since,
+                changedLines,
+                ignoreOperators ?? [],
+                ignoreMethods ?? []
+            )
+            {
+                Operators = operators,
+            },
+            new ExecutionSettings(
+                resolved,
+                validateSurvivors,
+                excludeStatic,
+                detectionMatrix,
+                verification,
+                priorKillersFirst
+            )
             {
                 StrictConcurrency = strictConcurrency,
                 Recheck = recheck,
-                OmittedIgnored = IgnoredOmissions.From(omitIgnored ?? [], Environment.CurrentDirectory),
+                OmittedIgnored = IgnoredOmissions.From(
+                    omitIgnored ?? [],
+                    Environment.CurrentDirectory
+                ),
                 ExcludedTestTraits = TestTraitExclusion.From(excludeTestTrait ?? []),
             },
             Path.GetFullPath(output),
             withBaseline
-        ) { RecordEvidence = evidence };
+        )
+        {
+            RecordEvidence = evidence,
+        };
         if (!keepWork && !evidence && !checkpoint && resume is null)
         {
-            return await RunWithTemporaryWorkAsync(request, breakAt, termination).ConfigureAwait(false);
+            return await RunWithTemporaryWorkAsync(request, breakAt, termination)
+                .ConfigureAwait(false);
         }
-        return await ExecuteAsync(request, breakAt, checkpoint, resume, termination).ConfigureAwait(false);
+        return await ExecuteAsync(request, breakAt, checkpoint, resume, termination)
+            .ConfigureAwait(false);
     }
 
-    private static string? OptionError(bool checkpoint, string? resume, bool withBaseline, string[]? operators) =>
+    private static string? OptionError(
+        bool checkpoint,
+        string? resume,
+        bool withBaseline,
+        string[]? operators
+    ) =>
         (checkpoint && resume is not null) || (withBaseline && (checkpoint || resume is not null))
             ? "--checkpoint、--resume TOKEN、--with-baseline は同時に指定できません。"
             : BuildCore.OperatorSelectionError(operators);
@@ -135,7 +180,11 @@ public static partial class RunCommand
     /// <param name="breakAt">終了判定に使う score の下限</param>
     /// <param name="termination">走行を止める信号</param>
     /// <returns>報告を公開した走行の終了コード</returns>
-    private static async Task<int> RunWithTemporaryWorkAsync(RunRequest request, double breakAt, TerminationSignals termination)
+    private static async Task<int> RunWithTemporaryWorkAsync(
+        RunRequest request,
+        double breakAt,
+        TerminationSignals termination
+    )
     {
         var path = Path.Combine(request.OutputDirectory, $"run-{Guid.NewGuid():N}");
         if (Path.Exists(path))
@@ -147,28 +196,50 @@ public static partial class RunCommand
         var cleaned = false;
         try
         {
-            var status = await ExecuteAsync(request with { ScratchDirectory = owned.FullName }, breakAt, false, null, termination)
+            var status = await ExecuteAsync(
+                    request with
+                    {
+                        ScratchDirectory = owned.FullName,
+                    },
+                    breakAt,
+                    false,
+                    null,
+                    termination
+                )
                 .ConfigureAwait(false);
 
             // 報告は公開し終えているので、作業先を消せなくても走行の結果は変えない
-            cleaned = status is 0 or BelowBreakAt && TestLeftovers.TryDiscard(owned.FullName) is null;
+            cleaned =
+                status is 0 or BelowBreakAt && TestLeftovers.TryDiscard(owned.FullName) is null;
             return status;
         }
         finally
         {
             if (!cleaned)
             {
-                await Console.Error.WriteLineAsync($"診断用の作業先: {owned.FullName}").ConfigureAwait(false);
+                await Console
+                    .Error.WriteLineAsync($"診断用の作業先: {owned.FullName}")
+                    .ConfigureAwait(false);
             }
         }
     }
 
-    private static async Task<int> ExecuteAsync(RunRequest request, double breakAt, bool checkpoint, string? resume, TerminationSignals termination)
+    private static async Task<int> ExecuteAsync(
+        RunRequest request,
+        double breakAt,
+        bool checkpoint,
+        string? resume,
+        TerminationSignals termination
+    )
     {
         IRunCheckpoint? opened = null;
         if (checkpoint || resume is not null)
         {
-            var opening = BuildCore.OpenCheckpoint(request, BitConverter.DoubleToInt64Bits(breakAt), resume);
+            var opening = BuildCore.OpenCheckpoint(
+                request,
+                BitConverter.DoubleToInt64Bits(breakAt),
+                resume
+            );
             if (opening.IsFailed(out var unavailable, out opened))
             {
                 return await FailAsync(unavailable.Failure, termination).ConfigureAwait(false);
@@ -180,7 +251,11 @@ public static partial class RunCommand
         using var runCheckpoint = opened;
         var outcome = await BuildCore
             .Create()
-            .Run.ExecuteAsync(request, p => Console.Error.WriteLine(ProgressLines.Describe(p)), termination.Token)
+            .Run.ExecuteAsync(
+                request,
+                p => Console.Error.WriteLine(ProgressLines.Describe(p)),
+                termination.Token
+            )
             .ConfigureAwait(false);
         if (outcome.IsFailed(out var failed, out var result))
         {
@@ -192,46 +267,68 @@ public static partial class RunCommand
     }
 
     /// <summary>走行を終えさせた失敗の説明と、その終了コード</summary>
-    private static async Task<int> FailAsync(PipelineFailure failure, TerminationSignals termination)
+    private static async Task<int> FailAsync(
+        PipelineFailure failure,
+        TerminationSignals termination
+    )
     {
         await Console.Error.WriteLineAsync(FailureLines.Describe(failure)).ConfigureAwait(false);
-        return failure is PipelineFailure.Interrupted ? termination.ExitCode ?? InterruptedWithoutSignal : 1;
+        return failure is PipelineFailure.Interrupted
+            ? termination.ExitCode ?? InterruptedWithoutSignal
+            : 1;
     }
 
     /// <summary>取り消しと中断した対象と判定の残りと --break-at と score の突き合わせによる終了コードの決定</summary>
-    private static async Task<int> ExitCodeAsync(MutationRunResult result, double breakAt, int? signalExit)
+    private static async Task<int> ExitCodeAsync(
+        MutationRunResult result,
+        double breakAt,
+        int? signalExit
+    )
     {
         if (result.IsInterrupted)
         {
-            await Console.Error.WriteLineAsync(
-                $"取り消しを受けて途中で止まった。判定を確定できなかった変異 {result.UnjudgedCount} 件は Pending として報告に残した"
-            ).ConfigureAwait(false);
+            await Console
+                .Error.WriteLineAsync(
+                    $"取り消しを受けて途中で止まった。判定を確定できなかった変異 {result.UnjudgedCount} 件は Pending として報告に残した"
+                )
+                .ConfigureAwait(false);
             return signalExit ?? InterruptedWithoutSignal;
         }
 
         if (result.Failures.Any())
         {
-            await Console.Error.WriteLineAsync(
-                $"{result.Failures.Count()} 件の対象が中断した: {string.Join(", ", result.Failures.Select(f => f.Name))}"
-            ).ConfigureAwait(false);
+            await Console
+                .Error.WriteLineAsync(
+                    $"{result.Failures.Count()} 件の対象が中断した: {string.Join(", ", result.Failures.Select(f => f.Name))}"
+                )
+                .ConfigureAwait(false);
             return 1;
         }
 
         if (result.IncompleteSuites.Any() || result.IncompleteSuiteMatrices.Any())
         {
-            var names = result.IncompleteSuites.Concat(result.IncompleteSuiteMatrices).Select(suite => suite.Name);
-            await Console.Error.WriteLineAsync($"全ての判定・行列がそろわなかった対象: {string.Join(", ", names)}").ConfigureAwait(false);
+            var names = result
+                .IncompleteSuites.Concat(result.IncompleteSuiteMatrices)
+                .Select(suite => suite.Name);
+            await Console
+                .Error.WriteLineAsync(
+                    $"全ての判定・行列がそろわなかった対象: {string.Join(", ", names)}"
+                )
+                .ConfigureAwait(false);
             return UnjudgedRemain;
         }
 
         if (result.UnjudgedCount > 0)
         {
-            var runnerFailures = result.RunnerFailureCount > 0
-                ? $"。うち {result.RunnerFailureCount} 件は test runner の失敗で、検出には数えていない"
-                : "";
-            await Console.Error.WriteLineAsync(
-                $"判定を確定できなかった変異 {result.UnjudgedCount} 件を Pending として報告に残した。全件の判定は確定していない{runnerFailures}"
-            ).ConfigureAwait(false);
+            var runnerFailures =
+                result.RunnerFailureCount > 0
+                    ? $"。うち {result.RunnerFailureCount} 件は test runner の失敗で、検出には数えていない"
+                    : "";
+            await Console
+                .Error.WriteLineAsync(
+                    $"判定を確定できなかった変異 {result.UnjudgedCount} 件を Pending として報告に残した。全件の判定は確定していない{runnerFailures}"
+                )
+                .ConfigureAwait(false);
             return UnjudgedRemain;
         }
 
@@ -240,9 +337,11 @@ public static partial class RunCommand
             return 0;
         }
 
-        await Console.Error.WriteLineAsync(
-            $"mutation score {score * 100:F2}% が --break-at {breakAt:F2} を下回った"
-        ).ConfigureAwait(false);
+        await Console
+            .Error.WriteLineAsync(
+                $"mutation score {score * 100:F2}% が --break-at {breakAt:F2} を下回った"
+            )
+            .ConfigureAwait(false);
         return BelowBreakAt;
     }
 }

@@ -22,9 +22,14 @@ public sealed partial class TargetSelectionFacts
             Projects("net9.0")
         );
 
-        await Assert.That(selected.IsFailed(out var failed, out _)
-            && failed.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
-            && path == Tests).IsTrue();
+        await Assert
+            .That(
+                selected.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
+                    && path == Tests
+            )
+            .IsTrue();
     }
 
     /// <summary>参照 DLL のファイル名だけが大文字小文字で異なるときの対象の識別</summary>
@@ -34,7 +39,11 @@ public sealed partial class TargetSelectionFacts
         var sut = SutCompilation("net10.0");
         var other = sut with { TargetRefPath = Path.ChangeExtension(sut.TargetRefPath!, ".DLL") };
         var test = TestCompilation("net10.0", other);
-        var selected = TargetSelection.Select([sut, test], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            [sut, test],
+            Frameworks(["net10.0"], ["net10.0"]),
+            Projects(null)
+        );
 
         if (OperatingSystem.IsWindows())
         {
@@ -43,8 +52,14 @@ public sealed partial class TargetSelectionFacts
         }
         else
         {
-            await Assert.That(selected.IsFailed(out var failure, out _)
-                && failure.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path } && path == Sut).IsTrue();
+            await Assert
+                .That(
+                    selected.IsFailed(out var failure, out _)
+                        && failure.Failure
+                            is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
+                        && path == Sut
+                )
+                .IsTrue();
         }
     }
 
@@ -58,7 +73,11 @@ public sealed partial class TargetSelectionFacts
             var output = Path.Combine(root.CreateSubdirectory("obj").FullName, "Calc.dll");
             var sut = SutCompilation("net10.0");
             sut = sut with { Invocation = sut.Invocation with { OutputPath = output } };
-            var test = TestCompilation("net10.0", sut, Path.Combine(root.FullName, "Calc.Tests.dll"));
+            var test = TestCompilation(
+                "net10.0",
+                sut,
+                Path.Combine(root.FullName, "Calc.Tests.dll")
+            );
             File.Copy(typeof(TargetSelection).Assembly.Location, output);
             File.Copy(typeof(TargetSelectionFacts).Assembly.Location, test.TargetPath!);
             var deployment = Path.Combine(root.FullName, "Calc.dll");
@@ -71,10 +90,20 @@ public sealed partial class TargetSelectionFacts
                 deployed.WriteByte((byte)(emitted.ReadByte() ^ 0xff));
             }
 
-            var build = new RecordedBuild([sut, test], Frameworks(["net10.0"], ["net10.0"]), new Dictionary<string, IReadOnlySet<string>>());
+            var build = new RecordedBuild(
+                [sut, test],
+                Frameworks(["net10.0"], ["net10.0"]),
+                new Dictionary<string, IReadOnlySet<string>>()
+            );
             var selected = TargetLocations.Locate(build, Projects(null));
-            await Assert.That(selected.IsFailed(out var failure, out _)
-                && failure.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path } && path == Sut).IsTrue();
+            await Assert
+                .That(
+                    selected.IsFailed(out var failure, out _)
+                        && failure.Failure
+                            is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
+                        && path == Sut
+                )
+                .IsTrue();
 
             File.Copy(output, deployment, overwrite: true);
             var restored = TargetLocations.Locate(build, Projects(null));
@@ -84,7 +113,12 @@ public sealed partial class TargetSelectionFacts
 
             File.Delete(test.TargetPath!);
             var undeployed = TargetLocations.Locate(build, Projects(null));
-            await Assert.That(undeployed.IsFailed(out var absent, out _) && absent.Failure == new PipelineFailure.NoTestsFound(test.TargetPath!)).IsTrue();
+            await Assert
+                .That(
+                    undeployed.IsFailed(out var absent, out _)
+                        && absent.Failure == new PipelineFailure.NoTestsFound(test.TargetPath!)
+                )
+                .IsTrue();
         }
         finally
         {

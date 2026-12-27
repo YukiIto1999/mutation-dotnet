@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Mutation.Domain;
 
-
 namespace Mutation.Infrastructure.Snapshot;
 
 /// <summary>生成入力が完全一致したときの、前回実行からの結果の再構築</summary>
@@ -12,10 +11,16 @@ public static class SnapshotReconstruction
     /// <param name="document">前回の保存</param>
     /// <param name="identity">今回の再利用の同一性。不在なら一致を示せない</param>
     /// <returns>全段階を省けるなら真</returns>
-    public static bool IsFullMatch([NotNullWhen(true)] SnapshotDocument? document, ReuseIdentity? identity) =>
+    public static bool IsFullMatch(
+        [NotNullWhen(true)] SnapshotDocument? document,
+        ReuseIdentity? identity
+    ) =>
         document?.CompilationFingerprint is { } saved
         && saved == identity?.Fingerprint
-        && (SnapshotReuse.ReplaysMatch(document, identity) || !document.Files.Values.Any(mutants => mutants.Any(mutant => mutant.SourceReplayed)));
+        && (
+            SnapshotReuse.ReplaysMatch(document, identity)
+            || !document.Files.Values.Any(mutants => mutants.Any(mutant => mutant.SourceReplayed))
+        );
 
     /// <summary>保存からの対象の確定結果の再構築</summary>
     /// <param name="document">完全一致した前回の保存</param>
@@ -30,7 +35,12 @@ public static class SnapshotReconstruction
         HashSet<MutantId>? unknown = null;
         var testCount = document.Tests.Count;
         var nextId = 0;
-        foreach (var (path, savedMutants) in document.Files.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        foreach (
+            var (path, savedMutants) in document.Files.OrderBy(
+                pair => pair.Key,
+                StringComparer.Ordinal
+            )
+        )
         {
             foreach (var saved in savedMutants)
             {
@@ -44,9 +54,17 @@ public static class SnapshotReconstruction
                         saved.Original,
                         saved.Replacement,
                         saved.InStaticContext
-                    ) { ReferenceKey = saved.ReferenceKey }
+                    )
+                    {
+                        ReferenceKey = saved.ReferenceKey,
+                    }
                 );
-                verdicts[id] = VerdictNames.Restore(saved.Status, saved.KilledBy, saved.KillerName, saved.Detail);
+                verdicts[id] = VerdictNames.Restore(
+                    saved.Status,
+                    saved.KilledBy,
+                    saved.KillerName,
+                    saved.Detail
+                );
                 if (saved.SourceReplayed)
                 {
                     replayed.Add(id);
@@ -66,18 +84,34 @@ public static class SnapshotReconstruction
             }
         }
 
-        var tests = document.Tests
-            .Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Id))
+        var tests = document
+            .Tests.Select((t, index) => new TestCaseInfo(new TestIndex(index), t.Name, t.Ms, t.Id))
             .ToArray();
-        var coverage = new CoverageMap(covering, new HashSet<MutantId>(), null) { UnknownMutants = unknown };
+        var coverage = new CoverageMap(covering, new HashSet<MutantId>(), null)
+        {
+            UnknownMutants = unknown,
+        };
         return new TargetResult(
-            targetName, mutants, verdicts, tests, TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>()
+            targetName,
+            mutants,
+            verdicts,
+            tests,
+            TargetTimings.None,
+            [],
+            0,
+            new Dictionary<MutantId, DetectionRow>()
         )
         {
             Coverage = coverage,
             SourceMutantIds = replayed,
             InheritedMutantIds = verdicts
-                .Where(pair => pair.Value is MutantVerdict.Killed or MutantVerdict.Survived or MutantVerdict.TimedOut or MutantVerdict.CompileError)
+                .Where(pair =>
+                    pair.Value
+                        is MutantVerdict.Killed
+                            or MutantVerdict.Survived
+                            or MutantVerdict.TimedOut
+                            or MutantVerdict.CompileError
+                )
                 .Select(pair => pair.Key)
                 .ToHashSet(),
         };

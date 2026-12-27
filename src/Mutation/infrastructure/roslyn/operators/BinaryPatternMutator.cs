@@ -1,7 +1,7 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -21,7 +21,9 @@ public sealed class BinaryPatternMutator : IMutationOperator
         }
 
         var patternIndex = PatternSites.IndexOf(context, pattern);
-        var replacementKind = pattern.IsKind(SyntaxKind.OrPattern) ? SyntaxKind.AndPattern : SyntaxKind.OrPattern;
+        var replacementKind = pattern.IsKind(SyntaxKind.OrPattern)
+            ? SyntaxKind.AndPattern
+            : SyntaxKind.OrPattern;
         var replacement = Swap(pattern, replacementKind);
 
         // 不成立や網羅性の破れを式単体の投機的束縛では検出できないため元の位置での検査
@@ -32,11 +34,12 @@ public sealed class BinaryPatternMutator : IMutationOperator
 
         var candidate = PatternSites.Candidate(
             context,
-            visited => PatternSites.Rewrite<BinaryPatternSyntax>(
-                visited,
-                patternIndex,
-                current => Swap(current, replacementKind)
-            ),
+            visited =>
+                PatternSites.Rewrite<BinaryPatternSyntax>(
+                    visited,
+                    patternIndex,
+                    current => Swap(current, replacementKind)
+                ),
             nameof(BinaryPatternMutator),
             replacement.NormalizeWhitespace().ToString(),
             pattern
@@ -47,7 +50,8 @@ public sealed class BinaryPatternMutator : IMutationOperator
     /// <summary>結合子を替えた pattern。元の木の結合を文字列化と再解析の後も保つよう括弧を補う形</summary>
     private static PatternSyntax Swap(BinaryPatternSyntax pattern, SyntaxKind replacementKind)
     {
-        var keyword = replacementKind == SyntaxKind.AndPattern ? SyntaxKind.AndKeyword : SyntaxKind.OrKeyword;
+        var keyword =
+            replacementKind == SyntaxKind.AndPattern ? SyntaxKind.AndKeyword : SyntaxKind.OrKeyword;
         var operatorToken = SyntaxFactory.Token(
             pattern.OperatorToken.LeadingTrivia,
             keyword,
@@ -56,9 +60,13 @@ public sealed class BinaryPatternMutator : IMutationOperator
         var andOperands = replacementKind == SyntaxKind.AndPattern;
         var swapped = SyntaxFactory.BinaryPattern(
             replacementKind,
-            andOperands && pattern.Left.IsKind(SyntaxKind.OrPattern) ? Parenthesize(pattern.Left) : pattern.Left,
+            andOperands && pattern.Left.IsKind(SyntaxKind.OrPattern)
+                ? Parenthesize(pattern.Left)
+                : pattern.Left,
             operatorToken,
-            andOperands && pattern.Right is BinaryPatternSyntax ? Parenthesize(pattern.Right) : pattern.Right
+            andOperands && pattern.Right is BinaryPatternSyntax
+                ? Parenthesize(pattern.Right)
+                : pattern.Right
         );
         return NeedsParentheses(pattern, replacementKind) ? Parenthesize(swapped) : swapped;
     }
@@ -72,7 +80,8 @@ public sealed class BinaryPatternMutator : IMutationOperator
             return false;
         }
 
-        var looserThanParent = parent.IsKind(SyntaxKind.AndPattern) && replacementKind == SyntaxKind.OrPattern;
+        var looserThanParent =
+            parent.IsKind(SyntaxKind.AndPattern) && replacementKind == SyntaxKind.OrPattern;
         var sameRightOperand = parent.Right == pattern && parent.IsKind(replacementKind);
         return looserThanParent || sameRightOperand;
     }

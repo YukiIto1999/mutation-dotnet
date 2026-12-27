@@ -12,7 +12,11 @@ internal static class SourceSyntax
         {
             return true;
         }
-        if (left.RawKind != right.RawKind || left.IsNode != right.IsNode || left.IsMissing != right.IsMissing)
+        if (
+            left.RawKind != right.RawKind
+            || left.IsNode != right.IsNode
+            || left.IsMissing != right.IsMissing
+        )
         {
             return false;
         }
@@ -20,7 +24,9 @@ internal static class SourceSyntax
         {
             var a = left.AsToken();
             var b = right.AsToken();
-            return a.Text == b.Text && SameDirectives(a.LeadingTrivia, b.LeadingTrivia) && SameDirectives(a.TrailingTrivia, b.TrailingTrivia);
+            return a.Text == b.Text
+                && SameDirectives(a.LeadingTrivia, b.LeadingTrivia)
+                && SameDirectives(a.TrailingTrivia, b.TrailingTrivia);
         }
 
         var first = left.ChildNodesAndTokens();
@@ -47,8 +53,11 @@ internal static class SourceSyntax
         var second = right.GetEnumerator();
         while (NextDirective(ref first))
         {
-            if (!NextDirective(ref second) || first.Current.RawKind != second.Current.RawKind
-                || first.Current.ToFullString() != second.Current.ToFullString())
+            if (
+                !NextDirective(ref second)
+                || first.Current.RawKind != second.Current.RawKind
+                || first.Current.ToFullString() != second.Current.ToFullString()
+            )
             {
                 return false;
             }
@@ -60,7 +69,11 @@ internal static class SourceSyntax
     {
         while (trivia.MoveNext())
         {
-            if (trivia.Current.IsDirective || trivia.Current.IsKind(SyntaxKind.SkippedTokensTrivia) || trivia.Current.IsKind(SyntaxKind.DisabledTextTrivia))
+            if (
+                trivia.Current.IsDirective
+                || trivia.Current.IsKind(SyntaxKind.SkippedTokensTrivia)
+                || trivia.Current.IsKind(SyntaxKind.DisabledTextTrivia)
+            )
             {
                 return true;
             }

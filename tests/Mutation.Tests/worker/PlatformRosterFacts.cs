@@ -12,11 +12,15 @@ public sealed class PlatformRosterFacts
     [Test]
     public async Task Unfiltered_results_keep_the_actual_distinct_uids_and_final_states()
     {
-        var run = new PlatformRun([
-            new("row-2", "same name", "in-progress", ""),
-            new("row-2", "same name", "failed", "assertion"),
-            new("row-1", "same name", "passed", ""),
-        ], [], false);
+        var run = new PlatformRun(
+            [
+                new("row-2", "same name", "in-progress", ""),
+                new("row-2", "same name", "failed", "assertion"),
+                new("row-1", "same name", "passed", ""),
+            ],
+            [],
+            false
+        );
         var results = PlatformRoster.Results(["row-1", "row-2"], run);
         await Assert.That(results["row-1"].State).IsEqualTo("passed");
         await Assert.That(results["row-2"].Detail).IsEqualTo("assertion");
@@ -30,13 +34,19 @@ public sealed class PlatformRosterFacts
     [Arguments("other", "in-progress")]
     [Arguments("other", "skipped")]
     [Arguments("other", "canceled")]
-    public async Task A_known_failure_cannot_mask_an_invalid_or_incomplete_roster(string uid, string state)
+    public async Task A_known_failure_cannot_mask_an_invalid_or_incomplete_roster(
+        string uid,
+        string state
+    )
     {
-        var run = new PlatformRun([
-            new("known", "one", "failed", "witness"),
-            new(uid, "two", state, ""),
-        ], [], false);
-        var error = Assert.Throws<InvalidOperationException>(() => PlatformRoster.Results(["known", "other"], run));
+        var run = new PlatformRun(
+            [new("known", "one", "failed", "witness"), new(uid, "two", state, "")],
+            [],
+            false
+        );
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            PlatformRoster.Results(["known", "other"], run)
+        );
         await Assert.That(error.Message).Contains(uid);
     }
 
@@ -44,8 +54,14 @@ public sealed class PlatformRosterFacts
     [Test]
     public async Task Platform_fault_after_the_last_case_invalidates_the_entire_sweep()
     {
-        var run = new PlatformRun([new("case", "test", "failed", "")], ["server disconnected"], false);
-        var error = Assert.Throws<InvalidOperationException>(() => PlatformRoster.Results(["case"], run));
+        var run = new PlatformRun(
+            [new("case", "test", "failed", "")],
+            ["server disconnected"],
+            false
+        );
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            PlatformRoster.Results(["case"], run)
+        );
         await Assert.That(error.Message).Contains("server disconnected");
     }
 }

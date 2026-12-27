@@ -107,18 +107,23 @@ public sealed partial class ReferenceReports : IReferenceReports
             span = Span(mutant.Span),
             original = mutant.Original,
             replacement = mutant.Replacement,
-            schemata = new { admissible = mutant.SchemataExclusion is null, reason = mutant.SchemataExclusion },
+            schemata = new
+            {
+                admissible = mutant.SchemataExclusion is null,
+                reason = mutant.SchemataExclusion,
+            },
             sourceEdit = mutant.Edit.Patch is { } patch
-                ? (object)new
-                {
-                    representable = true,
-                    start = patch.Start,
-                    length = patch.Length,
-                    text = patch.Text,
-                    sha256 = patch.Sha256,
-                    originalSpan = Span(patch.OriginalSpan),
-                    mutatedSpan = Span(patch.MutatedSpan),
-                }
+                ? (object)
+                    new
+                    {
+                        representable = true,
+                        start = patch.Start,
+                        length = patch.Length,
+                        text = patch.Text,
+                        sha256 = patch.Sha256,
+                        originalSpan = Span(patch.OriginalSpan),
+                        mutatedSpan = Span(patch.MutatedSpan),
+                    }
                 : new { representable = false, reason = mutant.Edit.Unrepresentable },
         };
 
@@ -130,15 +135,23 @@ public sealed partial class ReferenceReports : IReferenceReports
             detail = run.Completion switch
             {
                 NativeTestCompletion.Abnormal abnormal => abnormal.Detail,
-                NativeTestCompletion.MemoryExceeded exceeded => MemoryJudgement.Describe(exceeded.LimitBytes),
+                NativeTestCompletion.MemoryExceeded exceeded => MemoryJudgement.Describe(
+                    exceeded.LimitBytes
+                ),
                 _ => null,
             },
             exitCode = run.ExitCode,
             command = run.Command,
             elapsedMs = run.ElapsedMs,
             reportPath = run.ReportPath,
-            results = run.Results
-                .Select(r => new { testId = r.TestId, name = r.Name, outcome = r.Outcome.ToString(), rawOutcome = r.RawOutcome })
+            results = run
+                .Results.Select(r => new
+                {
+                    testId = r.TestId,
+                    name = r.Name,
+                    outcome = r.Outcome.ToString(),
+                    rawOutcome = r.RawOutcome,
+                })
                 .ToArray(),
             outputTail = run.OutputTail,
         };
@@ -150,21 +163,38 @@ public sealed partial class ReferenceReports : IReferenceReports
             ReferenceVerdict.Killed killed => new
             {
                 status = StatusName(verdict),
-                killedBy = killed.By.Select(r => new { testId = r.TestId, name = r.Name }).ToArray(),
+                killedBy = killed
+                    .By.Select(r => new { testId = r.TestId, name = r.Name })
+                    .ToArray(),
             },
-            ReferenceVerdict.Survived survived => new { status = StatusName(verdict), passed = survived.Passed },
-            ReferenceVerdict.CompileError error => new { status = StatusName(verdict), detail = error.Detail },
-            ReferenceVerdict.Unjudged unjudged => (object)new
+            ReferenceVerdict.Survived survived => new
             {
                 status = StatusName(verdict),
-                reason = unjudged.Reason,
-                detail = unjudged.Detail,
+                passed = survived.Passed,
             },
+            ReferenceVerdict.CompileError error => new
+            {
+                status = StatusName(verdict),
+                detail = error.Detail,
+            },
+            ReferenceVerdict.Unjudged unjudged => (object)
+                new
+                {
+                    status = StatusName(verdict),
+                    reason = unjudged.Reason,
+                    detail = unjudged.Detail,
+                },
         };
 
     /// <summary>1 始まりの範囲の記述</summary>
     private static object Span(SourceSpan span) =>
-        new { line = span.Line, column = span.Column, endLine = span.EndLine, endColumn = span.EndColumn };
+        new
+        {
+            line = span.Line,
+            column = span.Column,
+            endLine = span.EndLine,
+            endColumn = span.EndColumn,
+        };
 
     /// <summary>出力 directory の `reference/` への書き出し</summary>
     private static string Write(string outputDirectory, string name, object report)

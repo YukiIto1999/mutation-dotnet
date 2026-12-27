@@ -22,14 +22,24 @@ public sealed partial class TargetSelectionFacts
     public async Task A_single_framework_needs_no_selection_and_runs_the_evaluated_target_path()
     {
         var sut = SutCompilation("net10.0");
-        var test = TestCompilation("net10.0", sut, targetPath: Path.Combine(Root, "artifacts", "bin", "Calc.Tests", "Calc.Tests.dll"));
+        var test = TestCompilation(
+            "net10.0",
+            sut,
+            targetPath: Path.Combine(Root, "artifacts", "bin", "Calc.Tests", "Calc.Tests.dll")
+        );
 
-        var selected = TargetSelection.Select([sut, test], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            [sut, test],
+            Frameworks(["net10.0"], ["net10.0"]),
+            Projects(null)
+        );
 
         await Assert.That(selected.IsFailed(out _, out var pair)).IsFalse();
         await Assert.That(pair!.Test).IsEqualTo(test);
         await Assert.That(pair.Sut).IsEqualTo(sut);
-        await Assert.That(pair.TestAssembly).IsEqualTo(Path.Combine(Root, "artifacts", "bin", "Calc.Tests", "Calc.Tests.dll"));
+        await Assert
+            .That(pair.TestAssembly)
+            .IsEqualTo(Path.Combine(Root, "artifacts", "bin", "Calc.Tests", "Calc.Tests.dll"));
     }
 
     /// <summary>複数の target framework を持つテスト project を、指定なしで最初や最後の記録に決めず、build が評価した全てを添えて失敗にすること</summary>
@@ -38,14 +48,29 @@ public sealed partial class TargetSelectionFacts
     {
         var sut9 = SutCompilation("net9.0");
         var sut10 = SutCompilation("net10.0");
-        var compilations = new[] { sut9, sut10, TestCompilation("net9.0", sut9), TestCompilation("net10.0", sut10) };
+        var compilations = new[]
+        {
+            sut9,
+            sut10,
+            TestCompilation("net9.0", sut9),
+            TestCompilation("net10.0", sut10),
+        };
 
-        var selected = TargetSelection.Select(compilations, Frameworks(["net9.0", "net10.0"], ["net9.0", "net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            compilations,
+            Frameworks(["net9.0", "net10.0"], ["net9.0", "net10.0"]),
+            Projects(null)
+        );
 
         await Assert.That(selected.IsFailed(out var failed, out _)).IsTrue();
-        await Assert.That(failed.Failure is PipelineFailure.TargetFrameworkUnresolved { Requested: null } unresolved
-            && unresolved.TestProjectPath == Tests
-            && unresolved.Built.SequenceEqual(["net10.0", "net9.0"])).IsTrue();
+        await Assert
+            .That(
+                failed.Failure
+                    is PipelineFailure.TargetFrameworkUnresolved { Requested: null } unresolved
+                    && unresolved.TestProjectPath == Tests
+                    && unresolved.Built.SequenceEqual(["net10.0", "net9.0"])
+            )
+            .IsTrue();
     }
 
     /// <summary>指定した target framework のテストの compile と、それが参照した対象の compile を、記録の順によらず選ぶこと</summary>
@@ -54,7 +79,9 @@ public sealed partial class TargetSelectionFacts
     [Arguments("net9.0")]
     [Arguments("net10.0")]
     [Arguments("NET9.0")]
-    public async Task The_selected_framework_pairs_the_test_with_the_sut_output_it_referenced(string framework)
+    public async Task The_selected_framework_pairs_the_test_with_the_sut_output_it_referenced(
+        string framework
+    )
     {
         var sut9 = SutCompilation("net9.0");
         var sut10 = SutCompilation("net10.0");
@@ -67,8 +94,12 @@ public sealed partial class TargetSelectionFacts
             Projects(framework)
         );
 
-        (RecordedCompilation Sut, RecordedCompilation Test) expected =
-            framework.Equals("net10.0", StringComparison.Ordinal) ? (sut10, test10) : (sut9, test9);
+        (RecordedCompilation Sut, RecordedCompilation Test) expected = framework.Equals(
+            "net10.0",
+            StringComparison.Ordinal
+        )
+            ? (sut10, test10)
+            : (sut9, test9);
         await Assert.That(selected.IsFailed(out _, out var pair)).IsFalse();
         await Assert.That(pair!.Sut).IsEqualTo(expected.Sut);
         await Assert.That(pair.Test).IsEqualTo(expected.Test);
@@ -106,8 +137,13 @@ public sealed partial class TargetSelectionFacts
         );
 
         await Assert.That(selected.IsFailed(out var failed, out _)).IsTrue();
-        await Assert.That(failed.Failure is PipelineFailure.TargetFrameworkUnresolved { Requested: "net8.0" } unresolved
-            && unresolved.Built.SequenceEqual(["net10.0"])).IsTrue();
+        await Assert
+            .That(
+                failed.Failure
+                    is PipelineFailure.TargetFrameworkUnresolved { Requested: "net8.0" } unresolved
+                    && unresolved.Built.SequenceEqual(["net10.0"])
+            )
+            .IsTrue();
     }
 
     /// <summary>評価を読み取れなかったテスト project を、一つの target framework と見なさずに失敗にすること</summary>
@@ -123,7 +159,9 @@ public sealed partial class TargetSelectionFacts
         );
 
         await Assert.That(selected.IsFailed(out var failed, out _)).IsTrue();
-        await Assert.That(failed.Failure is PipelineFailure.TargetFrameworkUnresolved { Built.Count: 0 }).IsTrue();
+        await Assert
+            .That(failed.Failure is PipelineFailure.TargetFrameworkUnresolved { Built.Count: 0 })
+            .IsTrue();
     }
 
     /// <summary>選んだ target framework のテストの compile か、対象 project の compile が一つも記録に無ければ、その project を build していない失敗にすること</summary>
@@ -134,15 +172,33 @@ public sealed partial class TargetSelectionFacts
         var sut10 = SutCompilation("net10.0");
         var frameworks = Frameworks(["net9.0", "net10.0"], ["net9.0", "net10.0"]);
 
-        var noTest = TargetSelection.Select([sut9, sut10, TestCompilation("net10.0", sut10)], frameworks, Projects("net9.0"));
-        var noSut = TargetSelection.Select([TestCompilation("net9.0", sut9)], frameworks, Projects("net9.0"));
+        var noTest = TargetSelection.Select(
+            [sut9, sut10, TestCompilation("net10.0", sut10)],
+            frameworks,
+            Projects("net9.0")
+        );
+        var noSut = TargetSelection.Select(
+            [TestCompilation("net9.0", sut9)],
+            frameworks,
+            Projects("net9.0")
+        );
 
-        await Assert.That(noTest.IsFailed(out var testFailure, out _)
-            && testFailure.Failure is PipelineFailure.CompilerArgumentsNotFound { ProjectPath: var testPath }
-            && testPath == Tests).IsTrue();
-        await Assert.That(noSut.IsFailed(out var sutFailure, out _)
-            && sutFailure.Failure is PipelineFailure.CompilerArgumentsNotFound { ProjectPath: var sutPath }
-            && sutPath == Sut).IsTrue();
+        await Assert
+            .That(
+                noTest.IsFailed(out var testFailure, out _)
+                    && testFailure.Failure
+                        is PipelineFailure.CompilerArgumentsNotFound { ProjectPath: var testPath }
+                    && testPath == Tests
+            )
+            .IsTrue();
+        await Assert
+            .That(
+                noSut.IsFailed(out var sutFailure, out _)
+                    && sutFailure.Failure
+                        is PipelineFailure.CompilerArgumentsNotFound { ProjectPath: var sutPath }
+                    && sutPath == Sut
+            )
+            .IsTrue();
     }
 
     /// <summary>対象を compile した記録があっても、テストがその出力を参照していなければ、build していない失敗と区別して一つに決められない失敗にすること</summary>
@@ -153,11 +209,20 @@ public sealed partial class TargetSelectionFacts
         var unrelated = SutCompilation("net9.0");
         var test = TestCompilation("net10.0", unrelated);
 
-        var selected = TargetSelection.Select([sut, test], Frameworks(["net9.0", "net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            [sut, test],
+            Frameworks(["net9.0", "net10.0"], ["net10.0"]),
+            Projects(null)
+        );
 
-        await Assert.That(selected.IsFailed(out var failed, out _)
-            && failed.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
-            && path == Sut).IsTrue();
+        await Assert
+            .That(
+                selected.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
+                    && path == Sut
+            )
+            .IsTrue();
     }
 
     /// <summary>評価に TargetPath の記録が無いテストを、obj の出力から bin を推測せずに失敗にすること</summary>
@@ -167,11 +232,20 @@ public sealed partial class TargetSelectionFacts
         var sut = SutCompilation("net10.0");
         var test = TestCompilation("net10.0", sut) with { TargetPath = null };
 
-        var selected = TargetSelection.Select([sut, test], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            [sut, test],
+            Frameworks(["net10.0"], ["net10.0"]),
+            Projects(null)
+        );
 
-        await Assert.That(selected.IsFailed(out var failed, out _)
-            && failed.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
-            && path == Tests).IsTrue();
+        await Assert
+            .That(
+                selected.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.CompilationUnresolved { ProjectPath: var path }
+                    && path == Tests
+            )
+            .IsTrue();
     }
 
     /// <summary>テスト project 自身が対象なら、選んだテストの compile をそのまま対象の compile にすること</summary>
@@ -191,12 +265,15 @@ public sealed partial class TargetSelectionFacts
     }
 
     /// <summary>target framework を指定できる対象の特定</summary>
-    private static TargetProjects Projects(string? framework) => new(Sut, Tests, "Debug", framework);
+    private static TargetProjects Projects(string? framework) =>
+        new(Sut, Tests, "Debug", framework);
 
     /// <summary>対象とテストの project が評価した target framework の表</summary>
     private static Dictionary<string, IReadOnlySet<string>> Frameworks(string[] sut, string[] test)
     {
-        var frameworks = new Dictionary<string, IReadOnlySet<string>>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+        var frameworks = new Dictionary<string, IReadOnlySet<string>>(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+        )
         {
             [Tests] = test.ToHashSet(StringComparer.OrdinalIgnoreCase),
         };
@@ -213,7 +290,11 @@ public sealed partial class TargetSelectionFacts
     {
         var output = Path.Combine(Root, "Calc", "obj", "Debug", framework, "Calc.dll");
         return new RecordedCompilation(
-            new CscInvocation(Sut, ["/target:library", $"/out:{output}", $"/define:{framework.ToUpperInvariant()}"], output),
+            new CscInvocation(
+                Sut,
+                ["/target:library", $"/out:{output}", $"/define:{framework.ToUpperInvariant()}"],
+                output
+            ),
             framework,
             Path.Combine(Root, "Calc", "bin", "Debug", framework, "Calc.dll"),
             Path.Combine(Root, "Calc", "obj", "Debug", framework, "ref", "Calc.dll")
@@ -221,13 +302,22 @@ public sealed partial class TargetSelectionFacts
     }
 
     /// <summary>対象の compile の参照 assembly を参照する、テスト project の compile</summary>
-    private static RecordedCompilation TestCompilation(string framework, RecordedCompilation sut, string? targetPath = null)
+    private static RecordedCompilation TestCompilation(
+        string framework,
+        RecordedCompilation sut,
+        string? targetPath = null
+    )
     {
         var output = Path.Combine(Root, "Calc.Tests", "obj", "Debug", framework, "Calc.Tests.dll");
         return new RecordedCompilation(
-            new CscInvocation(Tests, ["/target:library", $"/out:{output}", $"/reference:{sut.TargetRefPath}"], output),
+            new CscInvocation(
+                Tests,
+                ["/target:library", $"/out:{output}", $"/reference:{sut.TargetRefPath}"],
+                output
+            ),
             framework,
-            targetPath ?? Path.Combine(Root, "Calc.Tests", "bin", "Debug", framework, "Calc.Tests.dll"),
+            targetPath
+                ?? Path.Combine(Root, "Calc.Tests", "bin", "Debug", framework, "Calc.Tests.dll"),
             null
         );
     }

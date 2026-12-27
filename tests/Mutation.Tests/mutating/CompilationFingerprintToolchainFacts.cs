@@ -13,12 +13,17 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments(true, false)]
     [Arguments(false, true)]
-    public async Task A_worker_named_by_a_relative_path_gives_no_identity(bool relativeHost, bool relativeAssembly)
+    public async Task A_worker_named_by_a_relative_path_gives_no_identity(
+        bool relativeHost,
+        bool relativeAssembly
+    )
     {
         using var project = new ClosureProject();
 
         await Assert.That(project.Compute()).IsNotNull();
-        await Assert.That(project.Compute(worker: project.Worker(relativeHost, relativeAssembly))).IsNull();
+        await Assert
+            .That(project.Compute(worker: project.Worker(relativeHost, relativeAssembly)))
+            .IsNull();
     }
 
     /// <summary>走行共通の記述が、engine と compiler の assembly を内容 hash とともに含むこと</summary>
@@ -27,13 +32,17 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments(typeof(CompilationFingerprint))]
     [Arguments(typeof(SyntaxTree))]
-    public async Task The_toolchain_description_holds_the_content_of_the_engine_assemblies(Type assembly)
+    public async Task The_toolchain_description_holds_the_content_of_the_engine_assemblies(
+        Type assembly
+    )
     {
         using var project = new ClosureProject();
 
         var description = InputClosure.DescribeToolchain(project.Worker());
 
-        await Assert.That(description).Contains(InputClosure.Describe([assembly.Assembly.Location], InputClosure.HashOf)!);
+        await Assert
+            .That(description)
+            .Contains(InputClosure.Describe([assembly.Assembly.Location], InputClosure.HashOf)!);
     }
 
     /// <summary>csc が埋め込む file の内容の変化が、閉包の同一性を変えること</summary>

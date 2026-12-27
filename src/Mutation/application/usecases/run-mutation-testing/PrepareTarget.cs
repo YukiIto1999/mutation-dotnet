@@ -14,13 +14,17 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
     /// <param name="workDirectory">binlog を置く作業 directory</param>
     /// <param name="cancellation">実行中の SDK build を中断する要求</param>
     /// <returns>成功なら入力と同じ順の対象ごとの準備の結果</returns>
-    public async Task<Result<IReadOnlyList<Result<PreparedProject, PipelineFailure>>, PipelineFailure>> ExecuteAsync(
+    public async Task<
+        Result<IReadOnlyList<Result<PreparedProject, PipelineFailure>>, PipelineFailure>
+    > ExecuteAsync(
         IReadOnlyList<TargetProjects> projects,
         string workDirectory,
         CancellationToken cancellation = default
     )
     {
-        var built = await builds.BuildAsync(projects, workDirectory, cancellation).ConfigureAwait(false);
+        var built = await builds
+            .BuildAsync(projects, workDirectory, cancellation)
+            .ConfigureAwait(false);
         if (built.IsFailed(out var buildFailure, out var binlogPath))
         {
             return buildFailure;
@@ -28,9 +32,12 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
 
         return locations.Locate(binlogPath, projects).IsFailed(out var unreadable, out var located)
             ? unreadable
-            : Result.Succeeded<IReadOnlyList<Result<PreparedProject, PipelineFailure>>>(
-                [.. projects.Zip(located, (project, target) => Prepared(project, target, binlogPath))]
-            );
+            : Result.Succeeded<IReadOnlyList<Result<PreparedProject, PipelineFailure>>>([
+                .. projects.Zip(
+                    located,
+                    (project, target) => Prepared(project, target, binlogPath)
+                ),
+            ]);
     }
 
     /// <summary>対象一件の特定の結果の、準備の結果への写像</summary>
@@ -41,7 +48,12 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
     ) =>
         located.IsFailed(out var failure, out var found)
             ? failure
-            : Result.Succeeded(new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph, binlogPath) { TestRunner = found.TestRunner });
+            : Result.Succeeded(
+                new PreparedProject(project, found.Sut, found.TestAssembly, found.Graph, binlogPath)
+                {
+                    TestRunner = found.TestRunner,
+                }
+            );
 }
 
 /// <summary>build と特定を終えた対象一件</summary>
@@ -50,7 +62,13 @@ public sealed class PrepareTarget(IBinlogBuilds builds, ILocateTargets locations
 /// <param name="TestAssembly">テスト assembly の実行時 path</param>
 /// <param name="Graph">対象とテストと、それらが参照する project の入力</param>
 /// <param name="BinlogPath">対象の csc の起動を記録した、build の binlog</param>
-public sealed record PreparedProject(TargetProjects Projects, CscInvocation Sut, string TestAssembly, TargetGraph Graph, string BinlogPath)
+public sealed record PreparedProject(
+    TargetProjects Projects,
+    CscInvocation Sut,
+    string TestAssembly,
+    TargetGraph Graph,
+    string BinlogPath
+)
 {
     /// <summary>テスト assembly を生成した評価の起動方式</summary>
     internal NativeRunner? TestRunner { get; init; }

@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record PipelineFailure
 {
     /// <summary>列挙した派生以外の失敗を塞ぐ基底の構築</summary>
-    private PipelineFailure()
-    {
-    }
+    private PipelineFailure() { }
 
     /// <summary>solution から、対象とテストの project の組を求められなかった</summary>
     /// <param name="SolutionPath">solution の絶対 path</param>
@@ -38,8 +36,11 @@ public abstract record PipelineFailure
     /// <param name="TestProjectPath">テスト project の絶対 path</param>
     /// <param name="Requested">指定された target framework。不在なら指定がなく、テスト project が複数の target framework を持っていた</param>
     /// <param name="Built">テスト project を評価した target framework の列。読み取れなければ空</param>
-    public sealed record TargetFrameworkUnresolved(string TestProjectPath, string? Requested, IReadOnlyList<string> Built)
-        : PipelineFailure;
+    public sealed record TargetFrameworkUnresolved(
+        string TestProjectPath,
+        string? Requested,
+        IReadOnlyList<string> Built
+    ) : PipelineFailure;
 
     /// <summary>binlog の compiler 呼出しから、対象一件に使う compile か出力を一つに決められなかった</summary>
     /// <param name="ProjectPath">決められなかった project の絶対 path</param>
@@ -89,15 +90,18 @@ public abstract record PipelineFailure
     /// <summary>変わった行に重なる変異に判定を確定できなかったものがあり、変わった行の合否を決められなかった</summary>
     /// <param name="Count">判定を確定できなかった変異の件数</param>
     /// <param name="Unanalysed">変更行の選別が未分析として残した影響の関係と件数。合否を決められなくても、判定がそれらを含まないことは変わらない</param>
-    public sealed record UnjudgedOnChangedLines(int Count, IReadOnlyList<string> Unanalysed) : PipelineFailure;
+    public sealed record UnjudgedOnChangedLines(int Count, IReadOnlyList<string> Unanalysed)
+        : PipelineFailure;
 
     /// <summary>報告を書いた走行が判定に至らなかった対象を残して失敗しており、その報告は変わった行の合否の根拠にならない</summary>
     /// <param name="ReportPath">読んだ報告の path</param>
     /// <param name="Targets">失敗で判定に至らなかった対象の名前</param>
-    public sealed record ReportOfFailedRun(string ReportPath, IReadOnlyList<string> Targets) : PipelineFailure;
+    public sealed record ReportOfFailedRun(string ReportPath, IReadOnlyList<string> Targets)
+        : PipelineFailure;
 
     /// <summary>報告を書いた走行が取り消しを受けて止まっており、その報告は変わった行の合否の根拠にならない</summary>
     /// <param name="ReportPath">読んだ報告の path</param>
     /// <param name="Targets">取り消しで判定に至らなかった対象の名前</param>
-    public sealed record ReportOfInterruptedRun(string ReportPath, IReadOnlyList<string> Targets) : PipelineFailure;
+    public sealed record ReportOfInterruptedRun(string ReportPath, IReadOnlyList<string> Targets)
+        : PipelineFailure;
 }

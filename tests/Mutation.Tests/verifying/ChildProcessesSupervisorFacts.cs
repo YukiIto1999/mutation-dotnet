@@ -9,7 +9,8 @@ namespace Mutation.Tests;
 public sealed class ChildProcessesSupervisorFacts
 {
     /// <summary>監視の引数から終了コードの file の path を探す、root の中の command。監視の引数はこの command の文も含むので、絶対 path の行だけを選ぶ</summary>
-    private const string FindExitFile = """tr '\0' '\n' <"/proc/$PPID/cmdline" | grep '^/.*/mutation-child-exit-'""";
+    private const string FindExitFile =
+        """tr '\0' '\n' <"/proc/$PPID/cmdline" | grep '^/.*/mutation-child-exit-'""";
 
     /// <summary>走行の前に取り消されていれば、起動できない作業 directory でも起動を試みず、取り消しとして終わること</summary>
     /// <returns>検査の完了</returns>
@@ -20,7 +21,13 @@ public sealed class ChildProcessesSupervisorFacts
         await cancellation.CancelAsync();
         var missing = Path.Combine(Path.GetTempPath(), $"mutation-absent-{Guid.NewGuid():N}");
 
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", "exit 0"], missing, new RunLimits(Patience.Limit), null, cancellation.Token);
+        var exit = await ChildProcesses.RunAsync(
+            ["/bin/sh", "-c", "exit 0"],
+            missing,
+            new RunLimits(Patience.Limit),
+            null,
+            cancellation.Token
+        );
 
         await Assert.That(exit.Cancelled).IsTrue();
         await Assert.That(exit.StartFailure).IsNull();
@@ -46,8 +53,14 @@ public sealed class ChildProcessesSupervisorFacts
         try
         {
             var clock = new ManualClock();
-            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host], directory.FullName, new RunLimits(Patience.Limit), null, CancellationToken.None,
-                clock: clock);
+            var run = ChildProcesses.RunAsync(
+                ["/bin/sh", "-c", host],
+                directory.FullName,
+                new RunLimits(Patience.Limit),
+                null,
+                CancellationToken.None,
+                clock: clock
+            );
             await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
 
             var exit = await run;
@@ -67,7 +80,10 @@ public sealed class ChildProcessesSupervisorFacts
     [Test]
     [Arguments("kill -KILL $$", true)]
     [Arguments("exit 125", false)]
-    public async Task A_stop_is_confirmed_only_when_the_supervisor_was_killed_with_its_group(string ending, bool confirmed)
+    public async Task A_stop_is_confirmed_only_when_the_supervisor_was_killed_with_its_group(
+        string ending,
+        bool confirmed
+    )
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -76,11 +92,21 @@ public sealed class ChildProcessesSupervisorFacts
 
         var start = new ProcessStartInfo("/bin/sh")
         {
-            ArgumentList = { "-c", $"read _; {ending}" }, UseShellExecute = false, RedirectStandardInput = true,
+            ArgumentList = { "-c", $"read _; {ending}" },
+            UseShellExecute = false,
+            RedirectStandardInput = true,
         };
         using var supervisor = Process.Start(start)!;
 
-        await Assert.That(await LinuxChildProcess.StopAsync(supervisor, supervisor.StandardInput, Patience.Limit)).IsEqualTo(confirmed);
+        await Assert
+            .That(
+                await LinuxChildProcess.StopAsync(
+                    supervisor,
+                    supervisor.StandardInput,
+                    Patience.Limit
+                )
+            )
+            .IsEqualTo(confirmed);
     }
 
     /// <summary>監視が終了コードを書いた file は、終了コードを読んだ後に残らないこと</summary>
@@ -93,11 +119,18 @@ public sealed class ChildProcessesSupervisorFacts
             return;
         }
 
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", FindExitFile], Path.GetTempPath(), new RunLimits(Patience.Limit), null,
-            CancellationToken.None);
+        var exit = await ChildProcesses.RunAsync(
+            ["/bin/sh", "-c", FindExitFile],
+            Path.GetTempPath(),
+            new RunLimits(Patience.Limit),
+            null,
+            CancellationToken.None
+        );
 
         await Assert.That(exit.ExitCode).IsEqualTo(0);
-        await Assert.That(Path.GetFileName(exit.OutputTail.TrimEnd())).StartsWith("mutation-child-exit-");
+        await Assert
+            .That(Path.GetFileName(exit.OutputTail.TrimEnd()))
+            .StartsWith("mutation-child-exit-");
         await Assert.That(File.Exists(exit.OutputTail.TrimEnd())).IsFalse();
     }
 }

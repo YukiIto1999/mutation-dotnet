@@ -31,26 +31,42 @@ internal sealed class GeneratorOptions : AnalyzerConfigOptionsProvider
 
     private sealed class DiagnosticSettings(GeneratorOptions owner) : SyntaxTreeOptionsProvider
     {
-        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken)
+        public override GeneratedKind IsGenerated(
+            SyntaxTree tree,
+            CancellationToken cancellationToken
+        )
         {
-            if (owner.ForPath(tree.FilePath).TryGetValue("generated_code", out var value) && bool.TryParse(value, out var generated))
+            if (
+                owner.ForPath(tree.FilePath).TryGetValue("generated_code", out var value)
+                && bool.TryParse(value, out var generated)
+            )
             {
                 return generated ? GeneratedKind.MarkedGenerated : GeneratedKind.NotGenerated;
             }
             return GeneratedKind.Unknown;
         }
 
-        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity) =>
+        public override bool TryGetDiagnosticValue(
+            SyntaxTree tree,
+            string diagnosticId,
+            CancellationToken cancellationToken,
+            out ReportDiagnostic severity
+        ) =>
             owner.ForPath(tree.FilePath).Result.TreeOptions.TryGetValue(diagnosticId, out severity);
 
-        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity) =>
-            owner.global.Result.TreeOptions.TryGetValue(diagnosticId, out severity);
+        public override bool TryGetGlobalDiagnosticValue(
+            string diagnosticId,
+            CancellationToken cancellationToken,
+            out ReportDiagnostic severity
+        ) => owner.global.Result.TreeOptions.TryGetValue(diagnosticId, out severity);
     }
+
     /// <inheritdoc />
     public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => ForPath(tree.FilePath);
 
     /// <inheritdoc />
-    public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => ForPath(textFile.Path);
+    public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) =>
+        ForPath(textFile.Path);
 
     /// <summary>compiler に渡された構成ファイルの解決</summary>
     /// <param name="paths">実際の csc 呼び出しに記録された構成ファイルの絶対パス</param>
@@ -74,17 +90,24 @@ internal sealed class GeneratorOptions : AnalyzerConfigOptionsProvider
     /// <summary>入力ファイル固有の設定</summary>
     /// <param name="path">compiler に指定された入力ファイルのパス</param>
     /// <returns>一致するセクションが与える値</returns>
-    private Options ForPath(string path) => paths.GetOrAdd(path, static (p, source) => new Options(source.GetOptionsForSourcePath(p)), configs);
+    private Options ForPath(string path) =>
+        paths.GetOrAdd(
+            path,
+            static (p, source) => new Options(source.GetOptionsForSourcePath(p)),
+            configs
+        );
 
     /// <summary>generator が参照できる読み取り専用の設定</summary>
     /// <param name="values">Roslyn が解決したキーと値の対応</param>
     private sealed class Options(AnalyzerConfigOptionsResult values) : AnalyzerConfigOptions
     {
         internal AnalyzerConfigOptionsResult Result { get; } = values;
+
         /// <inheritdoc />
         public override IEnumerable<string> Keys => Result.AnalyzerOptions.Keys;
 
         /// <inheritdoc />
-        public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value) => Result.AnalyzerOptions.TryGetValue(key, out value);
+        public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value) =>
+            Result.AnalyzerOptions.TryGetValue(key, out value);
     }
 }

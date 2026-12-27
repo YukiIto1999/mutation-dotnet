@@ -38,7 +38,12 @@ public sealed class AssemblyRewritesFacts
     [Arguments("Weave", 20, "other", false)]
     [Arguments("Copy", 20, "absolute", false)]
     [Arguments("copy", 20, "absolute", false)]
-    public async Task Only_a_later_unknown_task_receiving_the_assembly_is_suspected(string task, int startedAfter, string node, bool suspected)
+    public async Task Only_a_later_unknown_task_receiving_the_assembly_is_suspected(
+        string task,
+        int startedAfter,
+        string node,
+        bool suspected
+    )
     {
         var build = Recorded(ProjectFile, Compile(0), Later(task, startedAfter, node));
 
@@ -56,7 +61,12 @@ public sealed class AssemblyRewritesFacts
     [Test]
     public async Task Only_tasks_after_the_last_compile_of_the_same_project_are_examined()
     {
-        var recompiled = Recorded(ProjectFile, Compile(0), Later("Weave", 15, "absolute"), Compile(20));
+        var recompiled = Recorded(
+            ProjectFile,
+            Compile(0),
+            Later("Weave", 15, "absolute"),
+            Compile(20)
+        );
         var elsewhere = new Build();
         elsewhere.AddChild(Project(ProjectFile, Compile(0)));
         elsewhere.AddChild(Project("/work/Other/Other.csproj", Later("Weave", 20, "absolute")));
@@ -72,8 +82,26 @@ public sealed class AssemblyRewritesFacts
     {
         var build = Recorded(ProjectFile, Compile(0));
 
-        await Assert.That(new AssemblyRewrites(build).Suspect(Invocation with { OutputPath = "/work/Target/obj/Other.dll" })).IsNotNull();
-        await Assert.That(new AssemblyRewrites(build).Suspect(Invocation with { ProjectFile = "/work/Other/Other.csproj" })).IsNotNull();
+        await Assert
+            .That(
+                new AssemblyRewrites(build).Suspect(
+                    Invocation with
+                    {
+                        OutputPath = "/work/Target/obj/Other.dll",
+                    }
+                )
+            )
+            .IsNotNull();
+        await Assert
+            .That(
+                new AssemblyRewrites(build).Suspect(
+                    Invocation with
+                    {
+                        ProjectFile = "/work/Other/Other.csproj",
+                    }
+                )
+            )
+            .IsNotNull();
     }
 
     /// <summary>一つの project の target を持つ build の記録</summary>
@@ -87,7 +115,11 @@ public sealed class AssemblyRewritesFacts
     /// <summary>target を持つ project の記録</summary>
     private static Project Project(string projectFile, params Target[] targets)
     {
-        var project = new Project { Name = Path.GetFileName(projectFile), ProjectFile = projectFile };
+        var project = new Project
+        {
+            Name = Path.GetFileName(projectFile),
+            ProjectFile = projectFile,
+        };
         foreach (var target in targets)
         {
             project.AddChild(target);
@@ -98,7 +130,15 @@ public sealed class AssemblyRewritesFacts
 
     /// <summary>指定の秒に始まり 10 秒で終わる、中間の assembly を書く csc の target</summary>
     private static Target Compile(int startedAfter) =>
-        Timed("CoreCompile", new LoggedTask { Name = "Csc", CommandLineArguments = "/noconfig /out:obj/Target.dll A.cs" }, startedAfter);
+        Timed(
+            "CoreCompile",
+            new LoggedTask
+            {
+                Name = "Csc",
+                CommandLineArguments = "/noconfig /out:obj/Target.dll A.cs",
+            },
+            startedAfter
+        );
 
     /// <summary>指定の秒に始まり、指定の形で path を持つ task の target</summary>
     private static Target Later(string name, int startedAfter, string node)
@@ -111,14 +151,16 @@ public sealed class AssemblyRewritesFacts
             task.AddChild(new Message { Text = "Weaving obj/Target.dll" });
         }
 
-        task.AddChild(node switch
-        {
-            "items" or "items and a message" => items,
-            "absolute" => new Property { Name = "AssemblyFile", Value = Output },
-            "relative" => new Property { Name = "AssemblyFile", Value = "obj/Target.dll" },
-            "message" => new Message { Text = "Weaving obj/Target.dll" },
-            _ => new Property { Name = "AssemblyFile", Value = "/work/Target/obj/Other.dll" },
-        });
+        task.AddChild(
+            node switch
+            {
+                "items" or "items and a message" => items,
+                "absolute" => new Property { Name = "AssemblyFile", Value = Output },
+                "relative" => new Property { Name = "AssemblyFile", Value = "obj/Target.dll" },
+                "message" => new Message { Text = "Weaving obj/Target.dll" },
+                _ => new Property { Name = "AssemblyFile", Value = "/work/Target/obj/Other.dll" },
+            }
+        );
         return Timed($"{name}Target", task, startedAfter);
     }
 

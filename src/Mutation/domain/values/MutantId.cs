@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>schemata の活性判定に使う変異の連番</summary>

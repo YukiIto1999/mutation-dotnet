@@ -1,7 +1,6 @@
-using Mutation.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-
+using Mutation.Domain;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Roslyn;
@@ -25,7 +24,9 @@ public static class SchemataCompiler
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            var collected = await MutationNumbering.CollectAsync(target, policy, cancellation).ConfigureAwait(false);
+            var collected = await MutationNumbering
+                .CollectAsync(target, policy, cancellation)
+                .ConfigureAwait(false);
             return Compile(target, outputDirectory, collected, stopwatch.Elapsed.TotalMilliseconds);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -41,20 +42,31 @@ public static class SchemataCompiler
     /// <param name="collected">採番済みの候補</param>
     /// <param name="mutateMs">候補の収集にかかった時間</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    internal static Result<MutatedArtifact, PipelineFailure> Compile(LoadedTarget target, string outputDirectory, CollectedMutations collected, double mutateMs)
+    internal static Result<MutatedArtifact, PipelineFailure> Compile(
+        LoadedTarget target,
+        string outputDirectory,
+        CollectedMutations collected,
+        double mutateMs
+    )
     {
         if (collected.Mutants.Count == 0 && collected.SourceOnly.Count != 0)
         {
-            return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, 0)
-            {
-                SourceOnly = collected.SourceOnly,
-            });
+            return Result.Succeeded(
+                new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, 0)
+                {
+                    SourceOnly = collected.SourceOnly,
+                }
+            );
         }
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var address = Guid.NewGuid().ToString("N");
         var switchTree = CSharpSyntaxTree.ParseText(
-            MutantSwitchSource.Render(collected.Mutants.Count, address, target.AggregateCoverageOnly),
+            MutantSwitchSource.Render(
+                collected.Mutants.Count,
+                address,
+                target.AggregateCoverageOnly
+            ),
             target.ParseOptions,
             path: "MutantSwitch.g.cs"
         );
@@ -75,7 +87,14 @@ public static class SchemataCompiler
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                return Fallback($"emit が例外で失敗した: {exception.Message}", mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
+                return Fallback(
+                    $"emit が例外で失敗した: {exception.Message}",
+                    mutatedTrees,
+                    outputDirectory,
+                    collected,
+                    mutateMs,
+                    stopwatch.Elapsed.TotalMilliseconds
+                );
             }
 
             if (!emitted.IsFailed(out var emitFailure, out var outputPath))
@@ -87,7 +106,10 @@ public static class SchemataCompiler
                         new MutatedAssembly(outputPath, address),
                         mutateMs,
                         stopwatch.Elapsed.TotalMilliseconds
-                    ) { SourceOnly = collected.SourceOnly }
+                    )
+                    {
+                        SourceOnly = collected.SourceOnly,
+                    }
                 );
             }
 
@@ -95,7 +117,14 @@ public static class SchemataCompiler
             var culprits = RollbackAnalysis.FindCulprits(errors);
             if (culprits.All(disabled.Contains))
             {
-                return Fallback(SchemataEmission.Render(errors), mutatedTrees, outputDirectory, collected, mutateMs, stopwatch.Elapsed.TotalMilliseconds);
+                return Fallback(
+                    SchemataEmission.Render(errors),
+                    mutatedTrees,
+                    outputDirectory,
+                    collected,
+                    mutateMs,
+                    stopwatch.Elapsed.TotalMilliseconds
+                );
             }
 
             disabled.UnionWith(culprits);
@@ -112,18 +141,23 @@ public static class SchemataCompiler
         double compileMs
     )
     {
-        var dumped = SchemataEmission.DumpSources(mutatedTrees, Path.Combine(outputDirectory, "failed-sources"));
+        var dumped = SchemataEmission.DumpSources(
+            mutatedTrees,
+            Path.Combine(outputDirectory, "failed-sources")
+        );
         var reason = $"{message}\n書換後のソース: {dumped}";
         if (collected.Mutants.Count == 0 && collected.SourceOnly.Count == 0)
         {
             return Result.Failed<PipelineFailure>(new PipelineFailure.CompileFailed(reason));
         }
 
-        return Result.Succeeded(new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, compileMs)
-        {
-            SourceOnly = [.. collected.Mutants, .. collected.SourceOnly],
-            SchemataFailure = reason,
-        });
+        return Result.Succeeded(
+            new MutatedArtifact([], new HashSet<MutantId>(), null, mutateMs, compileMs)
+            {
+                SourceOnly = [.. collected.Mutants, .. collected.SourceOnly],
+                SchemataFailure = reason,
+            }
+        );
     }
 
     /// <summary>元のコンパイル順を保った計装済み構文木の列。static 初期化は、変異させない文書や生成コードのものも変異へ届くので、全ての文書で包む</summary>
@@ -137,13 +171,22 @@ public static class SchemataCompiler
         IReadOnlySet<int> disabled
     ) =>
         target
-            .OriginalCompilation.SyntaxTrees.AsParallel().AsOrdered()
+            .OriginalCompilation.SyntaxTrees.AsParallel()
+            .AsOrdered()
             .Select(tree =>
             {
                 var root = tree.GetRoot();
-                var rewritten = collected.NumberedByTree.TryGetValue(tree, out var candidates) ? SchemataRewriter.Rewrite(root, candidates, disabled) : root;
-                if (!target.AggregateCoverageOnly) rewritten = StaticContextRewriter.Rewrite(rewritten, target.OriginalCompilation.GetSemanticModel(tree));
-                return ReferenceEquals(root, rewritten) ? tree : tree.WithRootAndOptions(rewritten, tree.Options);
+                var rewritten = collected.NumberedByTree.TryGetValue(tree, out var candidates)
+                    ? SchemataRewriter.Rewrite(root, candidates, disabled)
+                    : root;
+                if (!target.AggregateCoverageOnly)
+                    rewritten = StaticContextRewriter.Rewrite(
+                        rewritten,
+                        target.OriginalCompilation.GetSemanticModel(tree)
+                    );
+                return ReferenceEquals(root, rewritten)
+                    ? tree
+                    : tree.WithRootAndOptions(rewritten, tree.Options);
             })
             .ToArray();
 }

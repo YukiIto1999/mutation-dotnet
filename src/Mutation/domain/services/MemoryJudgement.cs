@@ -32,11 +32,15 @@ public static class MemoryJudgement
     /// <param name="first">一方の常駐メモリの最大。測れなければ不在</param>
     /// <param name="second">他方の常駐メモリの最大。測れなければ不在</param>
     /// <returns>大きい方。どちらも測れていなければ不在</returns>
-    public static long? Peak(long? first, long? second) => first > second || second is null ? first : second;
+    public static long? Peak(long? first, long? second) =>
+        first > second || second is null ? first : second;
 
     /// <summary>上限の超過の、報告に載せる記述</summary>
     /// <param name="limitBytes">超えた上限</param>
     /// <returns>上限を MiB で示す文</returns>
     public static string Describe(long limitBytes) =>
-        string.Create(CultureInfo.InvariantCulture, $"the test process used more than {limitBytes >> 20} MiB of memory");
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"the test process used more than {limitBytes >> 20} MiB of memory"
+        );
 }

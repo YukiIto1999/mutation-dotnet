@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>基準実行(無変異のテスト実行)で観測した、テストの素性と名簿と被覆の集約</summary>
@@ -12,11 +10,19 @@ public sealed record BaselineProfile
     /// <param name="coverage">変異と被覆テストの対応表</param>
     /// <param name="suiteMs">全テストの所要時間の実測。一括の実行ではその全体、分担観測ではテストごとの合計</param>
     /// <exception cref="ArgumentException">素性と名簿の件数が食い違うときに送出</exception>
-    public BaselineProfile(IReadOnlyList<TestCaseInfo> tests, TestRoster roster, CoverageMap coverage, double suiteMs)
+    public BaselineProfile(
+        IReadOnlyList<TestCaseInfo> tests,
+        TestRoster roster,
+        CoverageMap coverage,
+        double suiteMs
+    )
     {
         if (tests.Count != roster.Ids.Count)
         {
-            throw new ArgumentException($"テストの素性 {tests.Count} 件と名簿 {roster.Ids.Count} 件が食い違う", nameof(tests));
+            throw new ArgumentException(
+                $"テストの素性 {tests.Count} 件と名簿 {roster.Ids.Count} 件が食い違う",
+                nameof(tests)
+            );
         }
 
         Tests = tests;
@@ -26,7 +32,8 @@ public sealed record BaselineProfile
     }
 
     /// <summary>判定する変異が一件も無く、テストを走らせなかった対象の空の観測</summary>
-    public static BaselineProfile None { get; } = new([], new TestRoster([], []), CoverageMap.None, 0);
+    public static BaselineProfile None { get; } =
+        new([], new TestRoster([], []), CoverageMap.None, 0);
 
     /// <summary>連番順のテストの素性</summary>
     public IReadOnlyList<TestCaseInfo> Tests { get; }

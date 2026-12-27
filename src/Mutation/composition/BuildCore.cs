@@ -3,8 +3,8 @@ using Mutation.Domain;
 using Mutation.Infrastructure;
 using Mutation.Infrastructure.Git;
 using Mutation.Infrastructure.Msbuild;
-using Mutation.Infrastructure.Roslyn;
 using Mutation.Infrastructure.Reports;
+using Mutation.Infrastructure.Roslyn;
 using Mutation.Infrastructure.Snapshot;
 using Mutation.Infrastructure.Workers;
 using TypeModeling.Domain;
@@ -55,7 +55,10 @@ public static class BuildCore
             return null;
         }
 
-        var problem = unknown.Length == 0 ? "--operators に演算子名がありません。" : $"--operators の {string.Join(", ", unknown)} は登録されていない演算子名です。";
+        var problem =
+            unknown.Length == 0
+                ? "--operators に演算子名がありません。"
+                : $"--operators の {string.Join(", ", unknown)} は登録されていない演算子名です。";
         return $"{problem}指定できる演算子名: {string.Join(", ", available)}";
     }
 
@@ -77,6 +80,9 @@ public static class BuildCore
     /// <param name="scoreThresholdBits">終了判定の閾値のビット列</param>
     /// <param name="resume">再開元の識別子。不在なら新しい走行</param>
     /// <returns>占有した走行の再開記録または開けなかった理由</returns>
-    public static Result<IRunCheckpoint, PipelineFailure> OpenCheckpoint(RunRequest request, long scoreThresholdBits, string? resume) =>
-        RunCheckpoint.Open(request, scoreThresholdBits, resume);
+    public static Result<IRunCheckpoint, PipelineFailure> OpenCheckpoint(
+        RunRequest request,
+        long scoreThresholdBits,
+        string? resume
+    ) => RunCheckpoint.Open(request, scoreThresholdBits, resume);
 }

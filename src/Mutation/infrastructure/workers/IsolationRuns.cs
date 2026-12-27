@@ -1,5 +1,4 @@
 using Mutation.Domain;
-
 using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
@@ -38,16 +37,37 @@ public sealed partial class IsolationRuns(
     /// <param name="cancellation">取り消しの要求</param>
     /// <param name="next">この実行の間に worker を起動しておく次の計画。無ければ不在</param>
     /// <returns>確定結果と実行の記録</returns>
-    public Task<IsolationOutcome> RunAsync(MutantPlan plan, CancellationToken cancellation, MutantPlan? next = null) =>
-        RunAsync(plan, new RunAllowance(plan.Execution.IsolatedSlice.BudgetMs, launch.MemoryLimitBytes), next, cancellation);
+    public Task<IsolationOutcome> RunAsync(
+        MutantPlan plan,
+        CancellationToken cancellation,
+        MutantPlan? next = null
+    ) =>
+        RunAsync(
+            plan,
+            new RunAllowance(plan.Execution.IsolatedSlice.BudgetMs, launch.MemoryLimitBytes),
+            next,
+            cancellation
+        );
 
     /// <summary>上限を超えた変異の、対照の実測から決め直した資源での再実行</summary>
     /// <param name="plan">上限を超えた変異計画</param>
     /// <param name="allowance">対照から決め直した資源</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>確定結果と実行の記録</returns>
-    public Task<IsolationOutcome> RerunAsync(MutantPlan plan, RunAllowance allowance, CancellationToken cancellation) =>
-        RunAsync(plan with { Execution = plan.Execution.ToIsolated() }, allowance, null, cancellation);
+    public Task<IsolationOutcome> RerunAsync(
+        MutantPlan plan,
+        RunAllowance allowance,
+        CancellationToken cancellation
+    ) =>
+        RunAsync(
+            plan with
+            {
+                Execution = plan.Execution.ToIsolated(),
+            },
+            allowance,
+            null,
+            cancellation
+        );
 
     /// <summary>今の機で測った対照からの、同じテスト列か、その一部を変異の下で走らせる資源。最初の実行より少なくしない</summary>
     /// <param name="budgetMs">最初の実行の実行時間予算</param>
@@ -58,13 +78,27 @@ public sealed partial class IsolationRuns(
         new RunAllowance(budgetMs, launch.MemoryLimitBytes).Remeasured(controlMs, controlPeakBytes);
 
     /// <summary>指定した資源での一計画の隔離実行</summary>
-    private async Task<IsolationOutcome> RunAsync(MutantPlan plan, RunAllowance allowance, MutantPlan? next, CancellationToken cancellation)
+    private async Task<IsolationOutcome> RunAsync(
+        MutantPlan plan,
+        RunAllowance allowance,
+        MutantPlan? next,
+        CancellationToken cancellation
+    )
     {
         var order = plan.Execution.IsolatedSlice.TestOrder;
-        var request = Request(plan.MutantId.Value, order, detectionMatrix) with { Partial = plan.Execution is MutantExecution.Isolated { Partial: true } };
-        var attempt = await AttemptAsync(request, allowance, next, cancellation).ConfigureAwait(false);
+        var request = Request(plan.MutantId.Value, order, detectionMatrix) with
+        {
+            Partial = plan.Execution is MutantExecution.Isolated { Partial: true },
+        };
+        var attempt = await AttemptAsync(request, allowance, next, cancellation)
+            .ConfigureAwait(false);
         return attempt is null
-            ? new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, Row(order, null))
+            ? new IsolationOutcome(
+                new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),
+                0,
+                0,
+                Row(order, null)
+            )
             : Outcome(plan, attempt, order, request.TestIds);
     }
 
@@ -76,22 +110,48 @@ public sealed partial class IsolationRuns(
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>部分のテスト列での確定結果と、worker が応答せず終了したかの記録</returns>
     public async Task<IsolationOutcome> RunSubsetAsync(
-        MutantPlan plan, IReadOnlyList<TestIndex> tests, RunAllowance allowance, CancellationToken cancellation)
+        MutantPlan plan,
+        IReadOnlyList<TestIndex> tests,
+        RunAllowance allowance,
+        CancellationToken cancellation
+    )
     {
         var request = Request(plan.MutantId.Value, tests, allFailures: false);
-        var attempt = await AttemptAsync(request, allowance, null, cancellation).ConfigureAwait(false);
+        var attempt = await AttemptAsync(request, allowance, null, cancellation)
+            .ConfigureAwait(false);
         if (attempt is null)
         {
-            return new IsolationOutcome(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), 0, 0, null);
+            return new IsolationOutcome(
+                new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()),
+                0,
+                0,
+                null
+            );
         }
 
         if (attempt.InitFailure is { } initFailure)
         {
-            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, null);
+            return new IsolationOutcome(
+                new MutantVerdict.Unjudged(initFailure),
+                0,
+                attempt.TotalMs,
+                null
+            );
         }
 
-        var verdict = RunEvidence.Judge(attempt.Exchange, attempt.WorkerExited, new RunExpectation(request.TestIds, false, false));
-        return new IsolationOutcome(verdict, Executed(attempt.Exchange), attempt.TotalMs, null, attempt.Exchange.Overrun, Crashed(attempt));
+        var verdict = RunEvidence.Judge(
+            attempt.Exchange,
+            attempt.WorkerExited,
+            new RunExpectation(request.TestIds, false, false)
+        );
+        return new IsolationOutcome(
+            verdict,
+            Executed(attempt.Exchange),
+            attempt.TotalMs,
+            null,
+            attempt.Exchange.Overrun,
+            Crashed(attempt)
+        );
     }
 
     /// <summary>変異のない同じテスト列を新規 process で走らせる対照の実行。今の機での所要時間と常駐メモリの最大を測る</summary>
@@ -104,13 +164,30 @@ public sealed partial class IsolationRuns(
     /// <param name="limitMs">終わるのを待つ長さ</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の所要時間。待つ間に終わらなければ不在</returns>
-    public async Task<ControlRun> ControlAsync(IReadOnlyList<TestIndex> order, double limitMs, CancellationToken cancellation)
+    public async Task<ControlRun> ControlAsync(
+        IReadOnlyList<TestIndex> order,
+        double limitMs,
+        CancellationToken cancellation
+    )
     {
         var request = Request(NoMutant, order, allFailures: true);
-        var attempt = await AttemptAsync(request, new RunAllowance(limitMs, null), null, cancellation).ConfigureAwait(false);
+        var attempt = await AttemptAsync(
+                request,
+                new RunAllowance(limitMs, null),
+                null,
+                cancellation
+            )
+            .ConfigureAwait(false);
         var failure = ControlFailure(attempt, request.TestIds);
-        var passed = failure is null && attempt?.Exchange is { Overrun: null, Response: WorkerResponse.RunCompleted };
-        return new ControlRun(passed ? attempt!.RunMs : null, attempt?.TotalMs ?? 0, failure, attempt?.PeakBytes);
+        var passed =
+            failure is null
+            && attempt?.Exchange is { Overrun: null, Response: WorkerResponse.RunCompleted };
+        return new ControlRun(
+            passed ? attempt!.RunMs : null,
+            attempt?.TotalMs ?? 0,
+            failure,
+            attempt?.PeakBytes
+        );
     }
 
     /// <inheritdoc />
@@ -123,9 +200,17 @@ public sealed partial class IsolationRuns(
 
     /// <summary>同時本数の絞りとメモリの入場を待ってからの、新規 worker での一巡。取り消しで待ちを抜けたら不在</summary>
     /// <remarks>この変異の worker を先に起動していれば、その worker が占めた枠のまま使う。枠を得てから次の計画の worker を起動しておく</remarks>
-    private async Task<Attempt?> AttemptAsync(WorkerRequest.Run request, RunAllowance allowance, MutantPlan? next, CancellationToken cancellation)
+    private async Task<Attempt?> AttemptAsync(
+        WorkerRequest.Run request,
+        RunAllowance allowance,
+        MutantPlan? next,
+        CancellationToken cancellation
+    )
     {
-        if (!TryTakeStaged(request.MutantId, out var ready) && !await EnterAsync(cancellation).ConfigureAwait(false))
+        if (
+            !TryTakeStaged(request.MutantId, out var ready)
+            && !await EnterAsync(cancellation).ConfigureAwait(false)
+        )
         {
             return null;
         }
@@ -137,7 +222,12 @@ public sealed partial class IsolationRuns(
                 Prepare(next, cancellation);
             }
 
-            return await StartAndRunAsync(request, allowance.BudgetMs, ready ?? StartAsync(request.MutantId, allowance.MemoryBytes, cancellation), cancellation)
+            return await StartAndRunAsync(
+                    request,
+                    allowance.BudgetMs,
+                    ready ?? StartAsync(request.MutantId, allowance.MemoryBytes, cancellation),
+                    cancellation
+                )
                 .ConfigureAwait(false);
         }
         finally
@@ -169,26 +259,50 @@ public sealed partial class IsolationRuns(
     }
 
     /// <summary>新規 worker の初期化の確かめから run の応答までの一巡</summary>
-    private async Task<Attempt> StartAndRunAsync(WorkerRequest.Run request, double budgetMs, Task<Started> ready, CancellationToken cancellation)
+    private async Task<Attempt> StartAndRunAsync(
+        WorkerRequest.Run request,
+        double budgetMs,
+        Task<Started> ready,
+        CancellationToken cancellation
+    )
     {
         using var started = await ready.ConfigureAwait(false);
         var (client, init, total) = started;
         if (init.Response is not WorkerResponse.Opened)
         {
-            return new Attempt(init, false, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, 0, VerdictInterpretation.InitFailure(init));
+            return new Attempt(
+                init,
+                false,
+                launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds,
+                0,
+                VerdictInterpretation.InitFailure(init)
+            );
         }
-        if (launch.Strict && detectionMatrix && request is { RequireFullRoster: true, AllFailures: true, MutantId: >= 0 }
-            && init.Response is WorkerResponse.Opened { SupportsUnfilteredRoster: true })
+        if (
+            launch.Strict
+            && detectionMatrix
+            && request is { RequireFullRoster: true, AllFailures: true, MutantId: >= 0 }
+            && init.Response is WorkerResponse.Opened { SupportsUnfilteredRoster: true }
+        )
         {
             request = request with { MatrixRunId = Guid.NewGuid() };
         }
 
         var clock = launch.Timing.Clock;
         var run = clock.GetTimestamp();
-        var exchange = await client.SendAsync(request, deadlines.For(budgetMs), cancellation).ConfigureAwait(false);
+        var exchange = await client
+            .SendAsync(request, deadlines.For(budgetMs), cancellation)
+            .ConfigureAwait(false);
         var runMs = clock.GetElapsedTime(run).TotalMilliseconds;
         var peak = client.MeasurePeak();
-        return new Attempt(exchange, client.HasExited, launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds, runMs, null, peak);
+        return new Attempt(
+            exchange,
+            client.HasExited,
+            launch.Timing.Clock.GetElapsedTime(total).TotalMilliseconds,
+            runMs,
+            null,
+            peak
+        );
     }
 
     /// <summary>一巡の結果からの確定結果と実行の記録</summary>
@@ -201,16 +315,26 @@ public sealed partial class IsolationRuns(
     {
         if (attempt.InitFailure is { } initFailure)
         {
-            return new IsolationOutcome(new MutantVerdict.Unjudged(initFailure), 0, attempt.TotalMs, Row(order, null));
+            return new IsolationOutcome(
+                new MutantVerdict.Unjudged(initFailure),
+                0,
+                attempt.TotalMs,
+                Row(order, null)
+            );
         }
 
         var exchange = attempt.Exchange;
-        var verdict = RunEvidence.Judge(exchange, attempt.WorkerExited, new RunExpectation(requested, detectionMatrix, plan.NoCoverageIfUnreached));
+        var verdict = RunEvidence.Judge(
+            exchange,
+            attempt.WorkerExited,
+            new RunExpectation(requested, detectionMatrix, plan.NoCoverageIfUnreached)
+        );
         return new IsolationOutcome(
             verdict,
             Executed(exchange),
             attempt.TotalMs,
-            exchange.Interrupted?.Row(order, roster) ?? Row(order, verdict is MutantVerdict.Unjudged ? null : exchange.Response),
+            exchange.Interrupted?.Row(order, roster)
+                ?? Row(order, verdict is MutantVerdict.Unjudged ? null : exchange.Response),
             exchange.Overrun,
             Crashed(attempt)
         );
@@ -225,10 +349,19 @@ public sealed partial class IsolationRuns(
     /// <summary>開いた worker が、上限のうちに証跡の失敗なく run の応答を返さないまま終了したか</summary>
     /// <remarks>取り消しで止めた worker もこの形になるので、取り消しの有無は呼び出し側が見る</remarks>
     private static bool Crashed(Attempt attempt) =>
-        attempt is { InitFailure: null, WorkerExited: true, Exchange: { Response: null, Overrun: null, EvidenceFailure: null } };
+        attempt
+            is {
+                InitFailure: null,
+                WorkerExited: true,
+                Exchange: { Response: null, Overrun: null, EvidenceFailure: null }
+            };
 
     /// <summary>全件を要求したときは変異をロードした後の追加のテストも見逃さない指示の構築</summary>
-    private WorkerRequest.Run Request(int mutantId, IReadOnlyList<TestIndex> order, bool allFailures) =>
+    private WorkerRequest.Run Request(
+        int mutantId,
+        IReadOnlyList<TestIndex> order,
+        bool allFailures
+    ) =>
         new(mutantId, order.Select(roster.Id).ToArray(), AllFailures: allFailures)
         {
             RequireFullRoster = order.Count == roster.Ids.Count,

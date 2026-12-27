@@ -1,11 +1,15 @@
-using Mutation.Protocol;
 using Mutation.Platform;
+using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
 /// <summary>選別前名簿と照合した一回の全件実行の途中報告</summary>
-internal sealed class PlatformMatrixStream(Guid runId, IReadOnlyList<string> expected, SwitchAccessor accessor,
-    Action<WorkerResponse.MatrixBatch> publish)
+internal sealed class PlatformMatrixStream(
+    Guid runId,
+    IReadOnlyList<string> expected,
+    SwitchAccessor accessor,
+    Action<WorkerResponse.MatrixBatch> publish
+)
 {
     private readonly object gate = new();
     private readonly HashSet<string> roster = expected.ToHashSet(StringComparer.Ordinal);
@@ -23,7 +27,13 @@ internal sealed class PlatformMatrixStream(Guid runId, IReadOnlyList<string> exp
     {
         lock (gate)
         {
-            if (defect is not null || verified || roster.Count == 0 || roster.Count != expected.Count || roster.Any(string.IsNullOrWhiteSpace))
+            if (
+                defect is not null
+                || verified
+                || roster.Count == 0
+                || roster.Count != expected.Count
+                || roster.Any(string.IsNullOrWhiteSpace)
+            )
                 Reject(defect ?? "ambiguous pre-filter discovery roster");
             else
                 verified = true;
@@ -32,12 +42,14 @@ internal sealed class PlatformMatrixStream(Guid runId, IReadOnlyList<string> exp
 
     internal void Fault(string reason)
     {
-        lock (gate) Reject(reason);
+        lock (gate)
+            Reject(reason);
     }
 
     private void Reject(string reason)
     {
-        if (invalid) return;
+        if (invalid)
+            return;
         invalid = true;
         publish(new WorkerResponse.MatrixBatch(runId, [], [], null, reason));
     }
@@ -46,7 +58,8 @@ internal sealed class PlatformMatrixStream(Guid runId, IReadOnlyList<string> exp
     {
         lock (gate)
         {
-            if (invalid || start == events.Count) return;
+            if (invalid || start == events.Count)
+                return;
             Reached = Reached || accessor.TakeReached();
             passed.Clear();
             failed.Clear();
@@ -54,9 +67,17 @@ internal sealed class PlatformMatrixStream(Guid runId, IReadOnlyList<string> exp
             {
                 var update = events[i];
                 PlatformRoster.Record(roster, terminals, ref discoveries, update);
-                if (update.State == "passed") passed.Add(update.Uid);
-                else if (Reached && update.State is ("failed" or "error")
-                    && !update.Detail.Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)) failed.Add(update.Uid);
+                if (update.State == "passed")
+                    passed.Add(update.Uid);
+                else if (
+                    Reached
+                    && update.State is ("failed" or "error")
+                    && !update.Detail.Contains(
+                        InjectionContract.HitLimitMarker,
+                        StringComparison.Ordinal
+                    )
+                )
+                    failed.Add(update.Uid);
             }
             if (verified && (passed.Count != 0 || failed.Count != 0))
                 publish(new WorkerResponse.MatrixBatch(runId, passed, failed, Reached));

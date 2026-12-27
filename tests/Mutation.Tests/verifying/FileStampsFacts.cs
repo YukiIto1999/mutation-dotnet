@@ -40,7 +40,10 @@ public sealed class FileStampsFacts
     {
         using var scene = new Scene(native);
         var target = scene.Write("target.txt", "first");
-        var link = File.CreateSymbolicLink(scene.At("link.txt"), File.CreateSymbolicLink(scene.At("middle.txt"), target).FullName).FullName;
+        var link = File.CreateSymbolicLink(
+            scene.At("link.txt"),
+            File.CreateSymbolicLink(scene.At("middle.txt"), target).FullName
+        ).FullName;
 
         await Assert.That(scene.Of(link)).IsEqualTo(scene.Of(target));
         var own = scene.OfEntry(new FileInfo(link));
@@ -56,13 +59,18 @@ public sealed class FileStampsFacts
     /// <param name="target">link の指す先の名前</param>
     [Test]
     [MatrixDataSource]
-    public async Task A_link_without_a_target_is_missing([Matrix(true, false)] bool native, [Matrix("absent.txt", "link.txt")] string target)
+    public async Task A_link_without_a_target_is_missing(
+        [Matrix(true, false)] bool native,
+        [Matrix("absent.txt", "link.txt")] string target
+    )
     {
         using var scene = new Scene(native);
         var link = File.CreateSymbolicLink(scene.At("link.txt"), scene.At(target));
 
         await Assert.That(scene.Of(link.FullName)).IsEqualTo(FileStamp.Missing);
-        await Assert.That(scene.OfEntry(new FileInfo(link.FullName)).LinkTarget).IsEqualTo(scene.At(target));
+        await Assert
+            .That(scene.OfEntry(new FileInfo(link.FullName)).LinkTarget)
+            .IsEqualTo(scene.At(target));
     }
 
     /// <summary>file を置く一時 directory と、状態の求め方</summary>
@@ -70,7 +78,9 @@ public sealed class FileStampsFacts
     private sealed class Scene(bool native) : IDisposable
     {
         /// <summary>この環境の根</summary>
-        private readonly string root = Directory.CreateTempSubdirectory("mutation-file-stamps-facts").FullName;
+        private readonly string root = Directory
+            .CreateTempSubdirectory("mutation-file-stamps-facts")
+            .FullName;
 
         /// <summary>statx を呼べる環境でだけ statx で求める</summary>
         private bool Native => native && StatXStamps.Available;
@@ -79,7 +89,8 @@ public sealed class FileStampsFacts
         public FileStamp Of(string path) => Native ? StatXStamps.Of(path) : PortableStamps.Of(path);
 
         /// <summary>file か link 自身の状態</summary>
-        public FileStamp OfEntry(FileSystemInfo entry) => Native ? StatXStamps.OfEntry(entry) : PortableStamps.OfEntry(entry);
+        public FileStamp OfEntry(FileSystemInfo entry) =>
+            Native ? StatXStamps.OfEntry(entry) : PortableStamps.OfEntry(entry);
 
         /// <summary>この環境の file の絶対 path</summary>
         public string At(string name) => Path.Combine(root, name);

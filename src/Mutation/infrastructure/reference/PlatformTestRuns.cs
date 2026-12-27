@@ -37,8 +37,19 @@ internal static class PlatformTestRuns
         listener.Start();
         try
         {
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture);
-            string[] arguments = ["exec", launch.TargetPath, "--server", "--client-port", port, "--results-directory", resultsDirectory];
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(
+                CultureInfo.InvariantCulture
+            );
+            string[] arguments =
+            [
+                "exec",
+                launch.TargetPath,
+                "--server",
+                "--client-port",
+                port,
+                "--results-directory",
+                resultsDirectory,
+            ];
             using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.Runner);
             // 接続の壊れた実行体を期限まで待たずに止めるための取り消し。走行の取り消しとは終わり方で区別する
             using var abandon = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -49,7 +60,15 @@ internal static class PlatformTestRuns
                 abandon.Token,
                 pipes?.EnvironmentEntry
             );
-            var session = await Task.Run(() => Session(listener, uids, () => child.IsCompleted ? "テスト実行体が終わった" : null), CancellationToken.None)
+            var session = await Task.Run(
+                    () =>
+                        Session(
+                            listener,
+                            uids,
+                            () => child.IsCompleted ? "テスト実行体が終わった" : null
+                        ),
+                    CancellationToken.None
+                )
                 .ConfigureAwait(false);
             if (session.Fault is not null)
             {
@@ -59,7 +78,13 @@ internal static class PlatformTestRuns
             var exit = await child.ConfigureAwait(false);
             var results = session.Events.Select(Result).OfType<NativeTestResult>().ToArray();
             return new NativeTestRun(
-                Completion(exit, cancellation.IsCancellationRequested, session.Fault, results, limits.Timeout),
+                Completion(
+                    exit,
+                    cancellation.IsCancellationRequested,
+                    session.Fault,
+                    results,
+                    limits.Timeout
+                ),
                 results,
                 exit.ExitCode,
                 ChildProcesses.Command(arguments),
@@ -85,18 +110,35 @@ internal static class PlatformTestRuns
     /// <param name="results">最終状態に達したテストの結果</param>
     /// <param name="timeout">期限</param>
     /// <returns>終わり方</returns>
-    internal static NativeTestCompletion Completion(ChildExit exit, bool cancelled, string? fault, IReadOnlyList<NativeTestResult> results, TimeSpan timeout) =>
+    internal static NativeTestCompletion Completion(
+        ChildExit exit,
+        bool cancelled,
+        string? fault,
+        IReadOnlyList<NativeTestResult> results,
+        TimeSpan timeout
+    ) =>
         exit switch
         {
             _ when cancelled => new NativeTestCompletion.Cancelled(),
-            { Overrun: Overrun.Deadline } => new NativeTestCompletion.TimedOut(timeout.TotalSeconds),
-            { Overrun: Overrun.Memory exceeded } => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
-            { StartFailure: { } reason } => new NativeTestCompletion.Abnormal($"起動できない: {reason}"),
+            { Overrun: Overrun.Deadline } => new NativeTestCompletion.TimedOut(
+                timeout.TotalSeconds
+            ),
+            { Overrun: Overrun.Memory exceeded } => new NativeTestCompletion.MemoryExceeded(
+                exceeded.LimitBytes
+            ),
+            { StartFailure: { } reason } => new NativeTestCompletion.Abnormal(
+                $"起動できない: {reason}"
+            ),
             _ when fault is not null => new NativeTestCompletion.Abnormal(fault),
-            { ExitCode: not 0 } => new NativeTestCompletion.Abnormal($"server mode の実行体が終了コード {exit.ExitCode} で終わった"),
-            _ when results.FirstOrDefault(result => result.Outcome == NativeTestOutcome.Abnormal) is { } stopped =>
-                new NativeTestCompletion.Abnormal($"テスト {stopped.TestId} が {stopped.RawOutcome} で終わった"),
-            _ when results.Any(result => result.Outcome == NativeTestOutcome.Failed) => new NativeTestCompletion.TestsFailed(0),
+            { ExitCode: not 0 } => new NativeTestCompletion.Abnormal(
+                $"server mode の実行体が終了コード {exit.ExitCode} で終わった"
+            ),
+            _ when results.FirstOrDefault(result => result.Outcome == NativeTestOutcome.Abnormal)
+                    is { } stopped => new NativeTestCompletion.Abnormal(
+                $"テスト {stopped.TestId} が {stopped.RawOutcome} で終わった"
+            ),
+            _ when results.Any(result => result.Outcome == NativeTestOutcome.Failed) =>
+                new NativeTestCompletion.TestsFailed(0),
             _ => new NativeTestCompletion.Passed(),
         };
 
@@ -108,10 +150,30 @@ internal static class PlatformTestRuns
         update.State switch
         {
             "in-progress" => null,
-            "passed" => new NativeTestResult(update.Uid, update.DisplayName, NativeTestOutcome.Passed, update.State),
-            "failed" or "error" => new NativeTestResult(update.Uid, update.DisplayName, NativeTestOutcome.Failed, update.State),
-            "skipped" => new NativeTestResult(update.Uid, update.DisplayName, NativeTestOutcome.Skipped, update.State),
-            _ => new NativeTestResult(update.Uid, update.DisplayName, NativeTestOutcome.Abnormal, update.State),
+            "passed" => new NativeTestResult(
+                update.Uid,
+                update.DisplayName,
+                NativeTestOutcome.Passed,
+                update.State
+            ),
+            "failed" or "error" => new NativeTestResult(
+                update.Uid,
+                update.DisplayName,
+                NativeTestOutcome.Failed,
+                update.State
+            ),
+            "skipped" => new NativeTestResult(
+                update.Uid,
+                update.DisplayName,
+                NativeTestOutcome.Skipped,
+                update.State
+            ),
+            _ => new NativeTestResult(
+                update.Uid,
+                update.DisplayName,
+                NativeTestOutcome.Abnormal,
+                update.State
+            ),
         };
 
     /// <summary>実行体の接続を受け、選んだテストを一回実行させて exit を通知する</summary>
@@ -119,7 +181,11 @@ internal static class PlatformTestRuns
     /// <param name="uids">実行するテストの UID。空なら全件</param>
     /// <param name="gone">実行体が終わっていればその様子、動いていれば不在を返す問い合わせ</param>
     /// <returns>受けた状態と、結果の外の異常</returns>
-    private static (IReadOnlyList<PlatformEvent> Events, string? Fault) Session(TcpListener listener, IReadOnlyList<string> uids, Func<string?> gone)
+    private static (IReadOnlyList<PlatformEvent> Events, string? Fault) Session(
+        TcpListener listener,
+        IReadOnlyList<string> uids,
+        Func<string?> gone
+    )
     {
         var events = new List<PlatformEvent>();
         string? fault = null;
@@ -132,21 +198,30 @@ internal static class PlatformTestRuns
             if (uids.Count > 0)
             {
                 // 実行体は UID で選び、表示名は照合に使わない
-                parameters["tests"] = new JsonArray([.. uids.Select(uid => (JsonNode)new JsonObject { ["uid"] = uid, ["display-name"] = uid })]);
+                parameters["tests"] = new JsonArray([
+                    .. uids.Select(uid =>
+                        (JsonNode)new JsonObject { ["uid"] = uid, ["display-name"] = uid }
+                    ),
+                ]);
             }
 
             var id = channel.Request("testing/runTests", parameters);
-            var reply = channel.Await(id, notification =>
-            {
-                if (PlatformNodes.MatchesRequest(notification, runId))
+            var reply = channel.Await(
+                id,
+                notification =>
                 {
-                    events.AddRange(PlatformNodes.ReadEvents(notification, includeRoster: false));
+                    if (PlatformNodes.MatchesRequest(notification, runId))
+                    {
+                        events.AddRange(
+                            PlatformNodes.ReadEvents(notification, includeRoster: false)
+                        );
+                    }
+                    else
+                    {
+                        fault ??= "実行中の要求に属さないテストの通知を受けた";
+                    }
                 }
-                else
-                {
-                    fault ??= "実行中の要求に属さないテストの通知を受けた";
-                }
-            });
+            );
             if (reply.Error is { } error)
             {
                 fault ??= $"server mode でのテストの実行の要求が失敗した: {error}";
@@ -154,7 +229,13 @@ internal static class PlatformTestRuns
 
             channel.Notify("exit", null);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException or SocketException or JsonException)
+        catch (Exception exception)
+            when (exception
+                    is InvalidOperationException
+                        or IOException
+                        or SocketException
+                        or JsonException
+            )
         {
             fault ??= exception.Message;
         }

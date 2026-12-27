@@ -15,7 +15,8 @@ public static class MutationContexts
     {
         foreach (var ancestor in node.AncestorsAndSelf())
         {
-            var forbidden = ancestor
+            var forbidden =
+                ancestor
                 is AttributeSyntax
                     or ParameterSyntax
                     or EnumMemberDeclarationSyntax
@@ -23,7 +24,11 @@ public static class MutationContexts
                     or GotoStatementSyntax
                     or PatternSyntax
                     or UsingDirectiveSyntax;
-            if (forbidden || IsConstDeclaration(ancestor) || IsExpressionTreeLambda(ancestor, model))
+            if (
+                forbidden
+                || IsConstDeclaration(ancestor)
+                || IsExpressionTreeLambda(ancestor, model)
+            )
             {
                 return true;
             }
@@ -50,7 +55,11 @@ public static class MutationContexts
 
     /// <summary>対象式の中の switch 式の腕だけで見える変数かの判定</summary>
     private static bool IsScopedToArm(ExpressionSyntax expression, SyntaxNode designation) =>
-        designation.Ancestors().TakeWhile(ancestor => ancestor != expression).OfType<SwitchExpressionArmSyntax>().Any();
+        designation
+            .Ancestors()
+            .TakeWhile(ancestor => ancestor != expression)
+            .OfType<SwitchExpressionArmSyntax>()
+            .Any();
 
     /// <summary>`?.` 連鎖の member binding を対象式の外に持つ式かの判定</summary>
     private static bool IsDetachedConditionalBinding(ExpressionSyntax expression, SyntaxNode node)
@@ -62,7 +71,10 @@ public static class MutationContexts
 
         for (var current = node; current != expression; current = current.Parent!)
         {
-            if (current.Parent is ConditionalAccessExpressionSyntax access && access.WhenNotNull == current)
+            if (
+                current.Parent is ConditionalAccessExpressionSyntax access
+                && access.WhenNotNull == current
+            )
             {
                 return false;
             }
@@ -95,8 +107,11 @@ public static class MutationContexts
 
             if (ancestor is MethodDeclarationSyntax method)
             {
-                return method.AttributeLists.SelectMany(l => l.Attributes)
-                    .Any(a => a.Name.ToString().Contains("ModuleInitializer", StringComparison.Ordinal));
+                return method
+                    .AttributeLists.SelectMany(l => l.Attributes)
+                    .Any(a =>
+                        a.Name.ToString().Contains("ModuleInitializer", StringComparison.Ordinal)
+                    );
             }
         }
 
@@ -140,7 +155,8 @@ public static class MutationContexts
                     ContainingNamespace:
                     {
                         Name: "Linq",
-                        ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                        ContainingNamespace:
+                        { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
                     }
                 }
             };

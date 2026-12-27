@@ -12,9 +12,14 @@ internal static class CscCommandLine
     /// <param name="projectFile">csc を起動した project の path</param>
     /// <param name="commandLine">Csc task が記録した command line</param>
     /// <returns>呼び出しと、引数の前に記録された実行 file の path。参照専用か、出力を特定できなければ不在</returns>
-    public static (CscInvocation Invocation, string? Compiler)? Parse(string projectFile, string commandLine)
+    public static (CscInvocation Invocation, string? Compiler)? Parse(
+        string projectFile,
+        string commandLine
+    )
     {
-        var arguments = CommandLineParser.SplitCommandLineIntoArguments(commandLine, removeHashComments: false).ToList();
+        var arguments = CommandLineParser
+            .SplitCommandLineIntoArguments(commandLine, removeHashComments: false)
+            .ToList();
         var firstOption = arguments.FindIndex(IsOptionLike);
         var compiler = firstOption > 0 ? arguments[firstOption - 1] : null;
         if (firstOption > 0)
@@ -22,8 +27,18 @@ internal static class CscCommandLine
             arguments.RemoveRange(0, firstOption);
         }
         // Csc task は、この二つの switch を必ずこの形で書く
-        return !arguments.Contains("/refonly") && arguments.Find(argument => argument.StartsWith("/out:", StringComparison.Ordinal)) is { } output
-            ? (new CscInvocation(Path.GetFullPath(projectFile), arguments, OutputPath(output, projectFile)), compiler)
+        return
+            !arguments.Contains("/refonly")
+            && arguments.Find(argument => argument.StartsWith("/out:", StringComparison.Ordinal))
+                is { } output
+            ? (
+                new CscInvocation(
+                    Path.GetFullPath(projectFile),
+                    arguments,
+                    OutputPath(output, projectFile)
+                ),
+                compiler
+            )
             : null;
     }
 
@@ -31,7 +46,9 @@ internal static class CscCommandLine
     /// <param name="task">binlog に記録された task</param>
     /// <returns>呼び出しと、引数の前に記録された実行 file の path。csc でないか、参照専用か、出力を特定できなければ不在</returns>
     public static (CscInvocation Invocation, string? Compiler)? Parse(StructuredTask task) =>
-        task.Name == "Csc" && !string.IsNullOrEmpty(task.CommandLineArguments) && task.GetNearestParent<Project>() is { } project
+        task.Name == "Csc"
+        && !string.IsNullOrEmpty(task.CommandLineArguments)
+        && task.GetNearestParent<Project>() is { } project
             ? Parse(project.ProjectFile, task.CommandLineArguments)
             : null;
 

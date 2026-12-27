@@ -4,7 +4,11 @@ namespace Mutation.Domain;
 /// <param name="ProjectFile">project file の絶対 path</param>
 /// <param name="Sources">csc が読むソースの絶対 path</param>
 /// <param name="OtherInputs">compile するソースとして読むほかに、内容が生成物へ届く file の絶対 path。additional file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵</param>
-public sealed record ProjectInputs(string ProjectFile, IReadOnlyList<string> Sources, IReadOnlyList<string> OtherInputs)
+public sealed record ProjectInputs(
+    string ProjectFile,
+    IReadOnlyList<string> Sources,
+    IReadOnlyList<string> OtherInputs
+)
 {
     /// <summary>csc に渡した引数。file の内容に現れない定数、言語の版、最適化の指定を含む</summary>
     public IReadOnlyList<string> Arguments { get; init; } = [];
@@ -31,7 +35,9 @@ public sealed record TargetGraph(
     /// <summary>対象とテストと参照先の、project file と compiler の入力の絶対 path。重複は除く</summary>
     public IEnumerable<string> Inputs =>
         Projects
-            .SelectMany(project => project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile))
+            .SelectMany(project =>
+                project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile)
+            )
             .Distinct(StringComparer.Ordinal);
 }
 
@@ -52,5 +58,9 @@ public sealed record ImpactAssessment(CandidateSelection Selection, IReadOnlySet
 {
     /// <summary>生成する範囲を見分ける鍵。範囲の名前と、変異させるファイルの並び。全範囲なら全部を表す印</summary>
     public string Key =>
-        string.Join('\n', Selection.Scope.Name, Files is null ? "*" : string.Join('\n', Files.Order(StringComparer.Ordinal)));
+        string.Join(
+            '\n',
+            Selection.Scope.Name,
+            Files is null ? "*" : string.Join('\n', Files.Order(StringComparer.Ordinal))
+        );
 }

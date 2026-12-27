@@ -16,59 +16,127 @@ public static partial class BaselineExecution
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>native 実行と同じ形の観測</returns>
     internal static async Task<NativeTestRun> RunSuiteAsync(
-        WorkerLaunchPlan launch, TimeSpan deadline, CancellationToken cancellation)
+        WorkerLaunchPlan launch,
+        TimeSpan deadline,
+        CancellationToken cancellation
+    )
     {
         var watch = Stopwatch.StartNew();
         var opened = await OpenAsync(launch, null, cancellation).ConfigureAwait(false);
         if (opened.IsFailed(out var failure, out var ready))
         {
-            return Ended(cancellation.IsCancellationRequested ? new NativeTestCompletion.Cancelled()
-                : new NativeTestCompletion.Abnormal($"worker でテストを発見できない: {failure.Failure}"), [], watch);
+            return Ended(
+                cancellation.IsCancellationRequested
+                    ? new NativeTestCompletion.Cancelled()
+                    : new NativeTestCompletion.Abnormal(
+                        $"worker でテストを発見できない: {failure.Failure}"
+                    ),
+                [],
+                watch
+            );
         }
 
         using var client = ready.Client;
         var request = new WorkerRequest.Baseline(ready.Ids, AttributeCoverage: false);
-        var exchange = await client.SendAsync(request, deadline, cancellation).ConfigureAwait(false);
+        var exchange = await client
+            .SendAsync(request, deadline, cancellation)
+            .ConfigureAwait(false);
         if (cancellation.IsCancellationRequested)
         {
             return Ended(new NativeTestCompletion.Cancelled(), [], watch);
         }
         if (exchange.Overrun is { } overrun)
         {
-            return Ended(overrun switch
-            {
-                Overrun.Deadline => new NativeTestCompletion.TimedOut(deadline.TotalSeconds),
-                Overrun.Memory exceeded => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
-            }, [], watch);
+            return Ended(
+                overrun switch
+                {
+                    Overrun.Deadline => new NativeTestCompletion.TimedOut(deadline.TotalSeconds),
+                    Overrun.Memory exceeded => new NativeTestCompletion.MemoryExceeded(
+                        exceeded.LimitBytes
+                    ),
+                },
+                [],
+                watch
+            );
         }
-        if (exchange.Response is not WorkerResponse.Baselined baselined || exchange.EvidenceFailure is not null)
+        if (
+            exchange.Response is not WorkerResponse.Baselined baselined
+            || exchange.EvidenceFailure is not null
+        )
         {
-            return Ended(new NativeTestCompletion.Abnormal(exchange.EvidenceFailure
-                ?? (exchange.Response is WorkerResponse.Failed(var error) ? error : "一括実行に応答がない")), [], watch);
+            return Ended(
+                new NativeTestCompletion.Abnormal(
+                    exchange.EvidenceFailure
+                        ?? (
+                            exchange.Response is WorkerResponse.Failed(var error)
+                                ? error
+                                : "一括実行に応答がない"
+                        )
+                ),
+                [],
+                watch
+            );
         }
         if (!MatchesRoster(request, baselined.Tests))
         {
-            return Ended(new NativeTestCompletion.Abnormal("一括実行の結果が要求した各テストを一度ずつ記録していない"), [], watch);
+            return Ended(
+                new NativeTestCompletion.Abnormal(
+                    "一括実行の結果が要求した各テストを一度ずつ記録していない"
+                ),
+                [],
+                watch
+            );
         }
 
         var peakBytes = client.MeasurePeak();
-        await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-        var results = baselined.Tests.Select(test => new NativeTestResult(test.Id, test.Name, Outcome(test.Status), test.Status)).ToArray();
-        NativeTestCompletion completion = results.Any(result => result.Outcome == NativeTestOutcome.Failed)
-            ? new NativeTestCompletion.TestsFailed(1) : new NativeTestCompletion.Passed();
-        return new NativeTestRun(completion, results, null, [], null, "", baselined.BatchMs ?? watch.Elapsed.TotalMilliseconds) { PeakBytes = peakBytes };
+        await client
+            .SendAsync(
+                new WorkerRequest.Shutdown(),
+                TimeSpan.FromSeconds(10),
+                CancellationToken.None
+            )
+            .ConfigureAwait(false);
+        var results = baselined
+            .Tests.Select(test => new NativeTestResult(
+                test.Id,
+                test.Name,
+                Outcome(test.Status),
+                test.Status
+            ))
+            .ToArray();
+        NativeTestCompletion completion = results.Any(result =>
+            result.Outcome == NativeTestOutcome.Failed
+        )
+            ? new NativeTestCompletion.TestsFailed(1)
+            : new NativeTestCompletion.Passed();
+        return new NativeTestRun(
+            completion,
+            results,
+            null,
+            [],
+            null,
+            "",
+            baselined.BatchMs ?? watch.Elapsed.TotalMilliseconds
+        )
+        {
+            PeakBytes = peakBytes,
+        };
     }
 
     /// <summary>worker の状態名から native の結末の分類への写像</summary>
-    private static NativeTestOutcome Outcome(string status) => status switch
-    {
-        WorkerContract.StatusPassed => NativeTestOutcome.Passed,
-        WorkerContract.StatusFailed => NativeTestOutcome.Failed,
-        WorkerContract.StatusSkipped => NativeTestOutcome.Skipped,
-        _ => NativeTestOutcome.Abnormal,
-    };
+    private static NativeTestOutcome Outcome(string status) =>
+        status switch
+        {
+            WorkerContract.StatusPassed => NativeTestOutcome.Passed,
+            WorkerContract.StatusFailed => NativeTestOutcome.Failed,
+            WorkerContract.StatusSkipped => NativeTestOutcome.Skipped,
+            _ => NativeTestOutcome.Abnormal,
+        };
 
     /// <summary>テストの結果を持たない終わり方の観測</summary>
-    private static NativeTestRun Ended(NativeTestCompletion completion, IReadOnlyList<NativeTestResult> results, Stopwatch watch) =>
-        new(completion, results, null, [], null, "", watch.Elapsed.TotalMilliseconds);
+    private static NativeTestRun Ended(
+        NativeTestCompletion completion,
+        IReadOnlyList<NativeTestResult> results,
+        Stopwatch watch
+    ) => new(completion, results, null, [], null, "", watch.Elapsed.TotalMilliseconds);
 }

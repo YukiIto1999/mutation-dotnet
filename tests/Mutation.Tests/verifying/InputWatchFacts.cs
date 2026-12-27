@@ -21,7 +21,10 @@ public sealed class InputWatchFacts
     [Arguments("src/Target.csproj", false)]
     [Arguments("src/Upstream.cs", false)]
     [Arguments("src/Reference.dll", false)]
-    public async Task Rewriting_an_input_is_reported_in_the_scopes_that_read_it(string name, bool deployed)
+    public async Task Rewriting_an_input_is_reported_in_the_scopes_that_read_it(
+        string name,
+        bool deployed
+    )
     {
         using var scene = new Scene();
         var watch = scene.Capture();
@@ -29,7 +32,9 @@ public sealed class InputWatchFacts
         scene.Write(name, "REPLACED");
 
         await Assert.That(watch.Changed(InputScope.Everything)).IsEquivalentTo([scene.At(name)]);
-        await Assert.That(watch.Changed(InputScope.Deployed)).IsEquivalentTo(deployed ? [scene.At(name)] : Array.Empty<string>());
+        await Assert
+            .That(watch.Changed(InputScope.Deployed))
+            .IsEquivalentTo(deployed ? [scene.At(name)] : Array.Empty<string>());
     }
 
     /// <summary>同じ長さの別の内容も置き換わりになり、更新日時だけの変化と、元の内容へ戻した書き直しは置き換わりにならないこと</summary>
@@ -45,7 +50,9 @@ public sealed class InputWatchFacts
 
         scene.Write("src/Target.cs", new string('x', original.Length));
         File.SetLastWriteTimeUtc(scene.At("src/Target.cs"), DateTime.UtcNow.AddHours(2));
-        await Assert.That(watch.Changed(InputScope.Everything)).IsEquivalentTo([scene.At("src/Target.cs")]);
+        await Assert
+            .That(watch.Changed(InputScope.Everything))
+            .IsEquivalentTo([scene.At("src/Target.cs")]);
 
         scene.Write("src/Target.cs", original);
         await Assert.That(watch.Changed(InputScope.Everything)).IsEmpty();
@@ -64,8 +71,13 @@ public sealed class InputWatchFacts
         }
 
         using var scene = new Scene();
-        var (source, time) = (scene.At("src/Target.cs"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        foreach (var (name, content) in new[] { ("src/first.txt", "first"), ("src/other.txt", "other") })
+        var (source, time) = (
+            scene.At("src/Target.cs"),
+            new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        );
+        foreach (
+            var (name, content) in new[] { ("src/first.txt", "first"), ("src/other.txt", "other") }
+        )
         {
             scene.Write(name, content);
             File.SetLastWriteTimeUtc(scene.At(name), time);
@@ -107,7 +119,9 @@ public sealed class InputWatchFacts
         File.Delete(scene.At("bin/Target.dll"));
         scene.Write("src/Upstream.cs", "class Upstream;");
 
-        await Assert.That(watch.Changed(InputScope.Everything)).IsEquivalentTo([scene.At("bin/Target.dll"), scene.At("src/Upstream.cs")]);
+        await Assert
+            .That(watch.Changed(InputScope.Everything))
+            .IsEquivalentTo([scene.At("bin/Target.dll"), scene.At("src/Upstream.cs")]);
     }
 
     /// <summary>内容の hash は、見張る file では捕捉したときの内容から、見張らない file では今の内容から求め、読めない file では不在になること</summary>
@@ -125,7 +139,9 @@ public sealed class InputWatchFacts
 
         scene.Write(name, "REPLACED");
 
-        await Assert.That(hashes(scene.At(name))).IsEqualTo(captured ? before : InputClosure.HashOf(scene.At(name)));
+        await Assert
+            .That(hashes(scene.At(name)))
+            .IsEqualTo(captured ? before : InputClosure.HashOf(scene.At(name)));
         await Assert.That(InputClosure.HashOf(scene.At(name))).IsNotEqualTo(before);
         await Assert.That(hashes(scene.At("src/absent.cs"))).IsNull();
     }
@@ -149,7 +165,9 @@ public sealed class InputWatchFacts
     [Arguments(null)]
     [Arguments("{ torn")]
     [Arguments("{}")]
-    public async Task Without_a_readable_dependency_list_the_test_assembly_is_still_watched(string? deps)
+    public async Task Without_a_readable_dependency_list_the_test_assembly_is_still_watched(
+        string? deps
+    )
     {
         using var scene = new Scene();
         File.Delete(scene.At("bin/Tests.deps.json"));
@@ -162,34 +180,53 @@ public sealed class InputWatchFacts
         scene.Write("bin/Target.dll", "REPLACED");
         scene.Write("bin/Tests.dll", "REPLACED");
 
-        await Assert.That(watch.Changed(InputScope.Deployed)).IsEquivalentTo([scene.At("bin/Tests.dll")]);
+        await Assert
+            .That(watch.Changed(InputScope.Deployed))
+            .IsEquivalentTo([scene.At("bin/Tests.dll")]);
     }
 
     /// <summary>配備済みのテストと、対象と参照先の project を置いた一時 directory</summary>
     private sealed class Scene : IDisposable
     {
         /// <summary>この環境の根</summary>
-        private readonly string root = Directory.CreateTempSubdirectory("mutation-input-watch-facts").FullName;
+        private readonly string root = Directory
+            .CreateTempSubdirectory("mutation-input-watch-facts")
+            .FullName;
 
         /// <summary>配備と source を書いた環境の作成</summary>
         public Scene()
         {
-            foreach (var name in new[]
+            foreach (
+                var name in new[]
                 {
-                    "bin/Tests.dll", "bin/Tests.runtimeconfig.json", "bin/Target.dll", "bin/ja/Library.resources.dll", "bin/runtimes/linux-x64/native/libnative.so",
-                    "bin/data.json", "src/Target.cs", "src/Target.csproj", "src/Tests.csproj", "src/Upstream.csproj", "src/Upstream.cs", "src/Reference.dll",
-                })
+                    "bin/Tests.dll",
+                    "bin/Tests.runtimeconfig.json",
+                    "bin/Target.dll",
+                    "bin/ja/Library.resources.dll",
+                    "bin/runtimes/linux-x64/native/libnative.so",
+                    "bin/data.json",
+                    "src/Target.cs",
+                    "src/Target.csproj",
+                    "src/Tests.csproj",
+                    "src/Upstream.csproj",
+                    "src/Upstream.cs",
+                    "src/Reference.dll",
+                }
+            )
             {
                 Write(name, $"original of {name}");
             }
 
-            Write("bin/Tests.deps.json", """
+            Write(
+                "bin/Tests.deps.json",
+                """
                 {"targets":{".NETCoreApp,Version=v10.0":{
                   "Tests/1.0.0":{"dependencies":{"Target":"1.0.0"},"runtime":{"Tests.dll":{}}},
                   "Target/1.0.0":{"runtime":{"Target.dll":{}}},
                   "Library/2.0.0":{"resources":{"lib/net10.0/ja/Library.resources.dll":{"locale":"ja"}},
                     "runtimeTargets":{"runtimes/linux-x64/native/libnative.so":{"rid":"linux-x64","assetType":"native"}}}}}}
-                """);
+                """
+            );
         }
 
         /// <summary>この環境の file の絶対 path</summary>
@@ -209,11 +246,17 @@ public sealed class InputWatchFacts
         public InputWatch Capture() =>
             InputWatch.Capture(
                 new TargetGraph(
-                    new ProjectInputs(At("src/Target.csproj"), [At("src/Target.cs")], [At("src/Reference.dll")]),
+                    new ProjectInputs(
+                        At("src/Target.csproj"),
+                        [At("src/Target.cs")],
+                        [At("src/Reference.dll")]
+                    ),
                     new ProjectInputs(At("src/Tests.csproj"), [], []),
                     [new ProjectInputs(At("src/Upstream.csproj"), [At("src/Upstream.cs")], [])],
-                    []),
-                At("bin/Tests.dll"));
+                    []
+                ),
+                At("bin/Tests.dll")
+            );
 
         /// <inheritdoc />
         public void Dispose() => Directory.Delete(root, recursive: true);

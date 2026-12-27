@@ -14,7 +14,11 @@ internal static class BinlogEvents
     /// <param name="needed">展開する記録の種類の判定</param>
     /// <param name="observe">展開した event の受け手</param>
     /// <returns>最後まで読めなかった理由。読めれば不在</returns>
-    public static string? Replay(string path, BinaryLogEventFilter needed, Action<BuildEventArgs> observe)
+    public static string? Replay(
+        string path,
+        BinaryLogEventFilter needed,
+        Action<BuildEventArgs> observe
+    )
     {
         string? unreadable = null;
         var reader = new BinLogReader { EventFilter = needed };
@@ -30,6 +34,7 @@ internal static class BinlogEvents
         reader.Replay(path);
 
         // BinLogReader は、終端の無い binlog でも読めない記録でも例外を投げずに読み終える
-        return unreadable ?? (reader.HasEncounteredTruncation ? "binlog が終端の記録の前で切れている" : null);
+        return unreadable
+            ?? (reader.HasEncounteredTruncation ? "binlog が終端の記録の前で切れている" : null);
     }
 }

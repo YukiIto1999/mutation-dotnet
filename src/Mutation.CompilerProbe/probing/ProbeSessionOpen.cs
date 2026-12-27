@@ -22,34 +22,71 @@ internal sealed partial class ProbeSession
     /// <param name="compile">記録された csc の起動</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>開いた検査と、読み込んだ compiler の版と analyzer と出力の再現の結果。開けなければ理由</returns>
-    internal static async Task<(ProbeSession? Session, ProbeResponse Response)> OpenAsync(ProbeCompile compile, CancellationToken cancellation)
+    internal static async Task<(ProbeSession? Session, ProbeResponse Response)> OpenAsync(
+        ProbeCompile compile,
+        CancellationToken cancellation
+    )
     {
         var parsed = compile.Parsed;
-        if (parsed.Errors.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } invalid)
+        if (
+            parsed.Errors.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } invalid
+        )
         {
-            return (null, new ProbeResponse($"csc の引数を解釈できない: {invalid.GetMessage(CultureInfo.InvariantCulture)}"));
+            return (
+                null,
+                new ProbeResponse(
+                    $"csc の引数を解釈できない: {invalid.GetMessage(CultureInfo.InvariantCulture)}"
+                )
+            );
         }
 
         var baseDirectory = compile.Directory;
-        var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
-        var documents = parsed.SourceFiles.AsParallel().AsOrdered().Select(file => Read(file.Path, parsed, embedded.Contains(file.Path))).ToArray();
+        var embedded = parsed
+            .EmbeddedFiles.Select(file => file.Path)
+            .ToHashSet(StringComparer.Ordinal);
+        var documents = parsed
+            .SourceFiles.AsParallel()
+            .AsOrdered()
+            .Select(file => Read(file.Path, parsed, embedded.Contains(file.Path)))
+            .ToArray();
         var config = GeneratorOptions.Read(parsed.AnalyzerConfigPaths);
-        var options = parsed.CompilationOptions
-            .WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
+        var options = parsed
+            .CompilationOptions.WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
             .WithXmlReferenceResolver(new XmlFileResolver(baseDirectory))
             .WithSourceReferenceResolver(new SourceFileResolver([], baseDirectory, parsed.PathMap))
             .WithStrongNameProvider(new DesktopStrongNameProvider(parsed.KeyFileSearchPaths));
-        var references = parsed.MetadataReferences
-            .Select(reference => (MetadataReference)MetadataReference.CreateFromFile(Path.GetFullPath(reference.Reference, baseDirectory), reference.Properties));
-        var sources = CSharpCompilation.Create(parsed.CompilationName, documents.Select(document => document.Tree), references, options);
-        var loaded = TargetAnalyzers.Load(parsed, config, new GeneratorExecution.GeneratorLoadContext());
+        var references = parsed.MetadataReferences.Select(reference =>
+            (MetadataReference)
+                MetadataReference.CreateFromFile(
+                    Path.GetFullPath(reference.Reference, baseDirectory),
+                    reference.Properties
+                )
+        );
+        var sources = CSharpCompilation.Create(
+            parsed.CompilationName,
+            documents.Select(document => document.Tree),
+            references,
+            options
+        );
+        var loaded = TargetAnalyzers.Load(
+            parsed,
+            config,
+            new GeneratorExecution.GeneratorLoadContext()
+        );
         if (loaded.Failure is not null)
         {
             return (null, new ProbeResponse(loaded.Failure));
         }
 
-        var created = loaded.Generators.IsEmpty ? null : CSharpGeneratorDriver.Create(loaded.Generators, loaded.Options.AdditionalFiles, parsed.ParseOptions, config,
-            DriverOptions(parsed));
+        var created = loaded.Generators.IsEmpty
+            ? null
+            : CSharpGeneratorDriver.Create(
+                loaded.Generators,
+                loaded.Options.AdditionalFiles,
+                parsed.ParseOptions,
+                config,
+                DriverOptions(parsed)
+            );
         var (driver, original, failure) = Generate(created, sources);
         if (failure is not null)
         {
@@ -63,15 +100,25 @@ internal sealed partial class ProbeSession
                 return (null, new ProbeResponse(undecided.Reason));
             case AdmissionVerdict.Rejected { Diagnostic: var rejection }:
                 var present = Project(rejection);
-                return (null, new ProbeResponse($"検査器の元の compilation が error を出す: {present.Document}({present.Line},{present.Column}): error {present.Id}: {present.Message}"));
+                return (
+                    null,
+                    new ProbeResponse(
+                        $"検査器の元の compilation が error を出す: {present.Document}({present.Line},{present.Column}): error {present.Id}: {present.Message}"
+                    )
+                );
         }
 
         var (emitter, mismatch) = ProbeEmitter.Open(parsed, original, cancellation);
-        var byPath = documents.GroupBy(document => Path.GetFullPath(document.Tree.FilePath), StringComparer.Ordinal)
+        var byPath = documents
+            .GroupBy(document => Path.GetFullPath(document.Tree.FilePath), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var version = typeof(CSharpCompilation).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        return (new ProbeSession(sources, driver, original, byPath, admission, emitter, mismatch),
-            new ProbeResponse(null, version, loaded.Analyzers.Length, mismatch));
+        var version = typeof(CSharpCompilation)
+            .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+        return (
+            new ProbeSession(sources, driver, original, byPath, admission, emitter, mismatch),
+            new ProbeResponse(null, version, loaded.Analyzers.Length, mismatch)
+        );
     }
 
     /// <summary>csc と同じ generator の実行の設定</summary>
@@ -82,13 +129,26 @@ internal sealed partial class ProbeSession
     /// checksum は pdb の文書の表に入るので、同じく上書きする。上書きの設定は Roslyn の内部の設定なので、読み込んだ Roslyn に設定があるときに限って設定する。
     /// 設定が無い Roslyn は、その Roslyn の csc も上書きしない
     /// </remarks>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "csc が generator の実行に渡す内部の設定を、同じ Roslyn に同じ値で渡して csc の出力を再現する")]
+    [SuppressMessage(
+        "Major Vulnerability",
+        "S3011:Reflection should not be used to increase accessibility",
+        Justification = "csc が generator の実行に渡す内部の設定を、同じ Roslyn に同じ値で渡して csc の出力を再現する"
+    )]
     private static GeneratorDriverOptions DriverOptions(CSharpCommandLineArguments parsed)
     {
-        var options = new GeneratorDriverOptions(IncrementalGeneratorOutputKind.Host,
-            baseDirectory: string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory) ? parsed.OutputDirectory : parsed.GeneratedFilesOutputDirectory);
-        if (typeof(GeneratorDriverOptions).GetProperty("ChecksumAlgorithm", BindingFlags.Instance | BindingFlags.NonPublic) is not { CanWrite: true } checksum)
+        var options = new GeneratorDriverOptions(
+            IncrementalGeneratorOutputKind.Host,
+            baseDirectory: string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory)
+                ? parsed.OutputDirectory
+                : parsed.GeneratedFilesOutputDirectory
+        );
+        if (
+            typeof(GeneratorDriverOptions).GetProperty(
+                "ChecksumAlgorithm",
+                BindingFlags.Instance | BindingFlags.NonPublic
+            )
+            is not { CanWrite: true } checksum
+        )
         {
             return options;
         }
@@ -104,7 +164,16 @@ internal sealed partial class ProbeSession
     {
         var bytes = File.ReadAllBytes(path);
         using var stream = new MemoryStream(bytes, writable: false);
-        var text = SourceText.From(stream, parsed.Encoding, parsed.ChecksumAlgorithm, throwIfBinaryDetected: true, canBeEmbedded: embedded);
-        return new ProbeDocument(CSharpSyntaxTree.ParseText(text, parsed.ParseOptions, path), Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        var text = SourceText.From(
+            stream,
+            parsed.Encoding,
+            parsed.ChecksumAlgorithm,
+            throwIfBinaryDetected: true,
+            canBeEmbedded: embedded
+        );
+        return new ProbeDocument(
+            CSharpSyntaxTree.ParseText(text, parsed.ParseOptions, path),
+            Convert.ToHexStringLower(SHA256.HashData(bytes))
+        );
     }
 }

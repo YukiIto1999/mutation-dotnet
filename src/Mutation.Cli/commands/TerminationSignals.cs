@@ -77,7 +77,9 @@ internal sealed class TerminationSignals : IDisposable
 
                 context.Cancel = true;
                 Volatile.Write(ref exitCode, code);
-                Console.Error.WriteLine($"{signal} を受けた。判定を確定した変異を報告へ書き出して止まる(もう一度受けると強制的に終える)");
+                Console.Error.WriteLine(
+                    $"{signal} を受けた。判定を確定した変異を報告へ書き出して止まる(もう一度受けると強制的に終える)"
+                );
                 _ = source.CancelAsync();
             }
         );

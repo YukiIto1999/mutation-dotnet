@@ -30,7 +30,9 @@ public sealed class RegexConstructFacts
     [Arguments("[^[a]", @"[[a] [\w\W] [^a] [^[]")]
     public async Task Each_construct_gets_exactly_its_own_rewrites(string pattern, string expected)
     {
-        await Assert.That(RegexPatternMutations.Mutate(pattern, RegexOptions.None)).IsEquivalentTo(expected.Split(' '));
+        await Assert
+            .That(RegexPatternMutations.Mutate(pattern, RegexOptions.None))
+            .IsEquivalentTo(expected.Split(' '));
     }
 
     /// <summary>扱えない書式と option では、意味の分からない書き換えを作らないこと</summary>

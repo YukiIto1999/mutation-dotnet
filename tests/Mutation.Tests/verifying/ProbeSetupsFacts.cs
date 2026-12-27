@@ -43,9 +43,19 @@ public sealed class ProbeSetupsFacts
     {
         var setup = Read(Other, Subject, Tests)!;
 
-        await Assert.That(setup.Compilations.Select(compile => (compile.Project, compile.Required))).IsEquivalentTo([(Other, false), (Subject, true), (Tests, true)]);
+        await Assert
+            .That(setup.Compilations.Select(compile => (compile.Project, compile.Required)))
+            .IsEquivalentTo([(Other, false), (Subject, true), (Tests, true)]);
         await Assert.That(setup.Target).IsEqualTo(1);
-        await Assert.That(string.Join(' ', setup.Unrecorded.Select(project => $"{project.Project}:{string.Join(',', project.References)}")))
+        await Assert
+            .That(
+                string.Join(
+                    ' ',
+                    setup.Unrecorded.Select(project =>
+                        $"{project.Project}:{string.Join(',', project.References)}"
+                    )
+                )
+            )
             .IsEqualTo($"{Leaf}: {Middle}:{Leaf},{Subject}");
     }
 
@@ -56,14 +66,31 @@ public sealed class ProbeSetupsFacts
     {
         var recorded = new Build();
         var project = new Project { Name = "Subject.csproj", ProjectFile = Subject };
-        project.AddChild(new LoggedTask { Name = "Csc", CommandLineArguments = $"/target:library /out:{Path.ChangeExtension(Subject, ".dll")}" });
+        project.AddChild(
+            new LoggedTask
+            {
+                Name = "Csc",
+                CommandLineArguments =
+                    $"/target:library /out:{Path.ChangeExtension(Subject, ".dll")}",
+            }
+        );
         recorded.AddChild(project);
 
-        var setup = Read(recorded, [Compilation(Other, typeof(TestAttribute).Assembly.Location), Compilation(Subject), Compilation(Tests)])!;
+        var setup = Read(
+            recorded,
+            [
+                Compilation(Other, typeof(TestAttribute).Assembly.Location),
+                Compilation(Subject),
+                Compilation(Tests),
+            ]
+        )!;
 
         await Assert.That(setup.Compilations[0].Obstacle).Contains("対象と異なる csc");
         await Assert.That(setup.Compilations[1].Obstacle).IsNull();
-        await Assert.That(setup.Compilations[2].Obstacle).IsNotNull().And.DoesNotContain("対象と異なる csc");
+        await Assert
+            .That(setup.Compilations[2].Obstacle)
+            .IsNotNull()
+            .And.DoesNotContain("対象と異なる csc");
     }
 
     /// <summary>対象の csc が記録に無ければ、同じ project の別の出力の csc があっても、build を組み立てないこと</summary>
@@ -73,23 +100,66 @@ public sealed class ProbeSetupsFacts
     {
         var other = Compilation(Subject);
 
-        await Assert.That(Read(new Build(), [other with { Invocation = other.Invocation with { OutputPath = "/work/Subject/other.dll" } }, Compilation(Tests)])).IsNull();
+        await Assert
+            .That(
+                Read(
+                    new Build(),
+                    [
+                        other with
+                        {
+                            Invocation = other.Invocation with
+                            {
+                                OutputPath = "/work/Subject/other.dll",
+                            },
+                        },
+                        Compilation(Tests),
+                    ]
+                )
+            )
+            .IsNull();
     }
 
     /// <summary>指定した project の csc だけを記録した build の組み立て</summary>
-    private static Mutation.Protocol.ProbeSetup? Read(params string[] compiled) => Read(new Build(), [.. compiled.Select(project => Compilation(project))]);
+    private static Mutation.Protocol.ProbeSetup? Read(params string[] compiled) =>
+        Read(new Build(), [.. compiled.Select(project => Compilation(project))]);
 
     /// <summary>csc の記録からの build の組み立て</summary>
     /// <param name="recorded">task の記録</param>
     /// <param name="compilations">csc の記録</param>
-    private static Mutation.Protocol.ProbeSetup? Read(Build recorded, IReadOnlyList<RecordedCompilation> compilations)
+    private static Mutation.Protocol.ProbeSetup? Read(
+        Build recorded,
+        IReadOnlyList<RecordedCompilation> compilations
+    )
     {
-        var build = new RecordedBuild(compilations, new Dictionary<string, IReadOnlySet<string>>(), References);
-        var site = new CompilerSite(Compiler, Compilation(Subject).Invocation, new HashSet<string>(), new Dictionary<string, string>());
-        return ProbeSetups.Read(build, site, Tests, "/work/Tests/bin", new AssemblyRewrites(recorded));
+        var build = new RecordedBuild(
+            compilations,
+            new Dictionary<string, IReadOnlySet<string>>(),
+            References
+        );
+        var site = new CompilerSite(
+            Compiler,
+            Compilation(Subject).Invocation,
+            new HashSet<string>(),
+            new Dictionary<string, string>()
+        );
+        return ProbeSetups.Read(
+            build,
+            site,
+            Tests,
+            "/work/Tests/bin",
+            new AssemblyRewrites(recorded)
+        );
     }
 
     /// <summary>project の csc の記録</summary>
     private static RecordedCompilation Compilation(string project, string? compiler = null) =>
-        new(new CscInvocation(project, ["/target:library"], Path.ChangeExtension(project, ".dll")), "net10.0", null, null) { Compiler = compiler ?? Compiler };
+        new(
+            new CscInvocation(project, ["/target:library"], Path.ChangeExtension(project, ".dll")),
+            "net10.0",
+            null,
+            null
+        )
+        {
+            Compiler = compiler ?? Compiler,
+        };
 }

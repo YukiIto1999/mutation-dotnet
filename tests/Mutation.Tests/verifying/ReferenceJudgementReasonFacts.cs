@@ -14,14 +14,36 @@ public sealed class ReferenceJudgementReasonFacts
         var broken = Result("broken", NativeTestOutcome.Failed);
         var skipped = Result("skipped", NativeTestOutcome.Skipped);
 
-        await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Passed(green, broken), null), "baseline-inconsistent", "0");
-        await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Failing(7, green), null), "baseline-inconsistent", "7");
-        await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Passed(), null), "baseline-no-passing-test");
-        await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Passed(skipped), null), "baseline-no-passing-test");
+        await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Passed(green, broken), null),
+            "baseline-inconsistent",
+            "0"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Failing(7, green), null),
+            "baseline-inconsistent",
+            "7"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Passed(), null),
+            "baseline-no-passing-test"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Passed(skipped), null),
+            "baseline-no-passing-test"
+        );
 
-        var failures = await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Failing(2, green, broken), null), "baseline-failures", "broken");
+        var failures = await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Failing(2, green, broken), null),
+            "baseline-failures",
+            "broken"
+        );
         await Assert.That(failures.Detail).DoesNotContain("green");
-        var abnormal = await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Passed(green, skipped), null), "baseline-abnormal-outcome", "skipped");
+        var abnormal = await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Passed(green, skipped), null),
+            "baseline-abnormal-outcome",
+            "skipped"
+        );
         await Assert.That(abnormal.Detail).DoesNotContain("green");
     }
 
@@ -35,11 +57,25 @@ public sealed class ReferenceJudgementReasonFacts
         var selected = new HashSet<string>(["one", "two"]);
 
         await Assert.That(ReferenceJudgement.BaselineProblem(Passed(one, two), selected)).IsNull();
-        await Assert.That(ReferenceJudgement.Judge(Passed(one, two), Passed(two, one), selected)).IsEqualTo(new ReferenceVerdict.Survived(2));
-        await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Passed(one, three), selected), "uid-selection-mismatch");
-        await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Passed(one), selected), "uid-selection-mismatch");
-        await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one, two), Passed(one, three), selected), "uid-selection-mismatch");
-        await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one, two), Passed(one), selected), "uid-selection-mismatch");
+        await Assert
+            .That(ReferenceJudgement.Judge(Passed(one, two), Passed(two, one), selected))
+            .IsEqualTo(new ReferenceVerdict.Survived(2));
+        await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Passed(one, three), selected),
+            "uid-selection-mismatch"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Passed(one), selected),
+            "uid-selection-mismatch"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(Passed(one, two), Passed(one, three), selected),
+            "uid-selection-mismatch"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(Passed(one, two), Passed(one), selected),
+            "uid-selection-mismatch"
+        );
     }
 
     /// <summary>途中で終わった実行の未判定が、元と変異のどちらで何が起きたかを区別すること</summary>
@@ -52,12 +88,36 @@ public sealed class ReferenceJudgementReasonFacts
         var bloated = Run(new NativeTestCompletion.MemoryExceeded(3L << 30), one);
         var cancelled = Run(new NativeTestCompletion.Cancelled());
 
-        await ExpectUnjudged(ReferenceJudgement.Judge(crashed, Passed(one), null), "baseline-abnormal", "exit 23");
-        await ExpectUnjudged(ReferenceJudgement.Judge(late, Passed(one), null), "baseline-timeout", "45");
-        await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), crashed, null), "mutant-abnormal", "exit 23");
-        await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), late, null), "mutant-timeout", "45");
-        await ExpectUnjudged(ReferenceJudgement.Judge(bloated, Passed(one), null), "baseline-memory", "3072 MiB");
-        await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), bloated, null), "mutant-memory", "3072 MiB");
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(crashed, Passed(one), null),
+            "baseline-abnormal",
+            "exit 23"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(late, Passed(one), null),
+            "baseline-timeout",
+            "45"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(Passed(one), crashed, null),
+            "mutant-abnormal",
+            "exit 23"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(Passed(one), late, null),
+            "mutant-timeout",
+            "45"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(bloated, Passed(one), null),
+            "baseline-memory",
+            "3072 MiB"
+        );
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(Passed(one), bloated, null),
+            "mutant-memory",
+            "3072 MiB"
+        );
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), cancelled, null), "cancelled");
     }
 
@@ -65,19 +125,35 @@ public sealed class ReferenceJudgementReasonFacts
     [Test]
     public async Task Failures_kill_only_when_a_failed_test_is_recorded()
     {
-        var baseline = Passed(Result("one", NativeTestOutcome.Passed), Result("two", NativeTestOutcome.Passed));
+        var baseline = Passed(
+            Result("one", NativeTestOutcome.Passed),
+            Result("two", NativeTestOutcome.Passed)
+        );
         var failedOne = Result("one", NativeTestOutcome.Failed);
         var two = Result("two", NativeTestOutcome.Passed);
 
-        var killed = (ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, Failing(2, failedOne, two), null);
+        var killed = (ReferenceVerdict.Killed)
+            ReferenceJudgement.Judge(baseline, Failing(2, failedOne, two), null);
         await Assert.That(killed.By.SequenceEqual([failedOne])).IsTrue();
 
         var aborted = Failing(2, failedOne, Result("two", NativeTestOutcome.Abnormal));
-        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, aborted, null), "mutant-abnormal-outcome");
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(baseline, aborted, null),
+            "mutant-abnormal-outcome"
+        );
         var stranger = Failing(2, failedOne, two, Result("fresh", NativeTestOutcome.Failed));
-        await Assert.That(((ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, stranger, null)).By.SequenceEqual([failedOne])).IsTrue();
+        await Assert
+            .That(
+                (
+                    (ReferenceVerdict.Killed)ReferenceJudgement.Judge(baseline, stranger, null)
+                ).By.SequenceEqual([failedOne])
+            )
+            .IsTrue();
         var silent = Failing(2, Result("one", NativeTestOutcome.Passed), two);
-        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, silent, null), "failure-not-attributable");
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(baseline, silent, null),
+            "failure-not-attributable"
+        );
     }
 
     /// <summary>正常に終わった変異の実行でも、成功しなかったテストがあるかテストが無ければ生存にせず、該当するテストを示すこと</summary>
@@ -88,11 +164,28 @@ public sealed class ReferenceJudgementReasonFacts
         var two = Result("two", NativeTestOutcome.Passed);
         var baseline = Passed(one, two);
 
-        await Assert.That(ReferenceJudgement.Judge(baseline, Passed(one, two), null)).IsEqualTo(new ReferenceVerdict.Survived(2));
-        await ExpectUnjudged(ReferenceJudgement.Judge(baseline, Passed(one, Result("two", NativeTestOutcome.Failed)), null), "mutant-inconsistent", "0");
+        await Assert
+            .That(ReferenceJudgement.Judge(baseline, Passed(one, two), null))
+            .IsEqualTo(new ReferenceVerdict.Survived(2));
+        await ExpectUnjudged(
+            ReferenceJudgement.Judge(
+                baseline,
+                Passed(one, Result("two", NativeTestOutcome.Failed)),
+                null
+            ),
+            "mutant-inconsistent",
+            "0"
+        );
         await ExpectUnjudged(ReferenceJudgement.Judge(baseline, Passed(), null), "mutant-no-test");
         var changed = await ExpectUnjudged(
-            ReferenceJudgement.Judge(baseline, Passed(one, Result("two", NativeTestOutcome.Skipped)), null), "outcome-changed", "two");
+            ReferenceJudgement.Judge(
+                baseline,
+                Passed(one, Result("two", NativeTestOutcome.Skipped)),
+                null
+            ),
+            "outcome-changed",
+            "two"
+        );
         await Assert.That(changed.Detail).DoesNotContain("one");
     }
 
@@ -100,18 +193,39 @@ public sealed class ReferenceJudgementReasonFacts
     [Test]
     public async Task Long_test_lists_show_the_first_ten_and_count_the_rest()
     {
-        var failed = "abcdefghijklm".Select(letter => new NativeTestResult($"uid-{letter}", $"Name-{letter}", NativeTestOutcome.Failed, "Failed")).ToArray();
-        var firstTen = string.Join(", ", failed.Take(10).Select(test => $"{test.Name} [{test.TestId}]"));
+        var failed = "abcdefghijklm"
+            .Select(letter => new NativeTestResult(
+                $"uid-{letter}",
+                $"Name-{letter}",
+                NativeTestOutcome.Failed,
+                "Failed"
+            ))
+            .ToArray();
+        var firstTen = string.Join(
+            ", ",
+            failed.Take(10).Select(test => $"{test.Name} [{test.TestId}]")
+        );
 
-        var truncated = await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Failing(1, failed), null), "baseline-failures", firstTen);
+        var truncated = await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Failing(1, failed), null),
+            "baseline-failures",
+            firstTen
+        );
         await Assert.That(truncated.Detail).DoesNotContain("Name-k");
         await Assert.That(string.Concat(truncated.Detail.Where(char.IsAsciiDigit))).IsEqualTo("3");
-        var exact = await ExpectUnjudged(ReferenceJudgement.BaselineProblem(Failing(1, failed[..10]), null), "baseline-failures");
+        var exact = await ExpectUnjudged(
+            ReferenceJudgement.BaselineProblem(Failing(1, failed[..10]), null),
+            "baseline-failures"
+        );
         await Assert.That(exact.Detail).IsEqualTo(firstTen);
     }
 
     /// <summary>未判定の分類名と、空でない説明が指定の値を含むことの確認</summary>
-    private static async Task<ReferenceVerdict.Unjudged> ExpectUnjudged(ReferenceVerdict? verdict, string reason, params string[] data)
+    private static async Task<ReferenceVerdict.Unjudged> ExpectUnjudged(
+        ReferenceVerdict? verdict,
+        string reason,
+        params string[] data
+    )
     {
         var unjudged = (ReferenceVerdict.Unjudged)verdict!;
         await Assert.That(unjudged.Reason).IsEqualTo(reason);
@@ -124,12 +238,23 @@ public sealed class ReferenceJudgementReasonFacts
         return unjudged;
     }
 
-    private static NativeTestRun Passed(params NativeTestResult[] results) => Run(new NativeTestCompletion.Passed(), results) with { ExitCode = 0 };
+    private static NativeTestRun Passed(params NativeTestResult[] results) =>
+        Run(new NativeTestCompletion.Passed(), results) with
+        {
+            ExitCode = 0,
+        };
 
     private static NativeTestRun Failing(int exitCode, params NativeTestResult[] results) =>
-        Run(new NativeTestCompletion.TestsFailed(exitCode), results) with { ExitCode = exitCode };
+        Run(new NativeTestCompletion.TestsFailed(exitCode), results) with
+        {
+            ExitCode = exitCode,
+        };
 
-    private static NativeTestRun Run(NativeTestCompletion completion, params NativeTestResult[] results) => new(completion, results, null, [], null, "", 0);
+    private static NativeTestRun Run(
+        NativeTestCompletion completion,
+        params NativeTestResult[] results
+    ) => new(completion, results, null, [], null, "", 0);
 
-    private static NativeTestResult Result(string id, NativeTestOutcome outcome) => new(id, id, outcome, outcome.ToString());
+    private static NativeTestResult Result(string id, NativeTestOutcome outcome) =>
+        new(id, id, outcome, outcome.ToString());
 }

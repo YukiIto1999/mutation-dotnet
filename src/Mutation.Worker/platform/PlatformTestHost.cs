@@ -39,7 +39,11 @@ public sealed partial class PlatformTestHost : ITestHost
     private readonly TUnitExplicit? explicitTests;
 
     /// <summary>発見順の uid、uid から発見したテストへの対応、trait で除いた件数。初回の参照まで不在</summary>
-    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById, int Excluded)? index;
+    private (
+        IReadOnlyList<string> Order,
+        Dictionary<string, DiscoveredTest> ById,
+        int Excluded
+    )? index;
 
     /// <summary>以前の session の実行体が戻らず残っているときの理由。健全なら不在</summary>
     private string? stuck;
@@ -76,8 +80,15 @@ public sealed partial class PlatformTestHost : ITestHost
             resultsDirectory,
             .. flavor.CommonArguments,
         ];
-        serialArguments = flavor.SerialArguments is { } serial ? [.. commonArguments, .. serial] : null;
-        units = new UnitWalk(accessor, walk, Unit, flavor.DiscoversOncePerProcess ? new UnitHooks(Prime, nativeRoster?.BindOwner()) : null);
+        serialArguments = flavor.SerialArguments is { } serial
+            ? [.. commonArguments, .. serial]
+            : null;
+        units = new UnitWalk(
+            accessor,
+            walk,
+            Unit,
+            flavor.DiscoversOncePerProcess ? new UnitHooks(Prime, nativeRoster?.BindOwner()) : null
+        );
     }
 
     /// <summary>assembly の読込先の差し替えと実行体の入口の取得によるホストの開設</summary>
@@ -97,12 +108,29 @@ public sealed partial class PlatformTestHost : ITestHost
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
-        var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
-        if (HostEnvironment.RunsInTestDeployment &&
-            (mutatedAssembly.Location != Path.Combine(Path.GetDirectoryName(testAssembly)!, targetAssemblyName + ".dll") ||
-             mutatedAssembly.ManifestModule.ModuleVersionId != HostEnvironment.OfFile(Path.Combine(mutatedDirectory, targetAssemblyName + ".dll")).Mvid))
+        var mutatedAssembly = HostEnvironment.Prepare(
+            testAssembly,
+            mutatedDirectory,
+            targetAssemblyName
+        );
+        if (
+            HostEnvironment.RunsInTestDeployment
+            && (
+                mutatedAssembly.Location
+                    != Path.Combine(
+                        Path.GetDirectoryName(testAssembly)!,
+                        targetAssemblyName + ".dll"
+                    )
+                || mutatedAssembly.ManifestModule.ModuleVersionId
+                    != HostEnvironment
+                        .OfFile(Path.Combine(mutatedDirectory, targetAssemblyName + ".dll"))
+                        .Mvid
+            )
+        )
         {
-            throw new InvalidOperationException($"テストの配備先に指定した対象 DLL が読み込まれていない: {mutatedAssembly.Location}");
+            throw new InvalidOperationException(
+                $"テストの配備先に指定した対象 DLL が読み込まれていない: {mutatedAssembly.Location}"
+            );
         }
         var entryPoint = HostEnvironment.OpenPlatformEntry(testAssembly);
         var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
@@ -110,7 +138,16 @@ public sealed partial class PlatformTestHost : ITestHost
         Directory.CreateDirectory(resultsDirectory);
         var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly)!);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, exclusion);
+        return new PlatformTestHost(
+            entryPoint,
+            accessor,
+            testAssembly,
+            mutatedAssembly.Location,
+            flavor,
+            resultsDirectory,
+            walk,
+            exclusion
+        );
     }
 
     /// <summary>実行時の全テストを UID 付きで通知し、選択なしの session の名簿が対照の名簿と一致する TUnit ホスト</summary>
@@ -138,13 +175,28 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="request">全テストの完了を求める隔離実行</param>
     /// <param name="publish">CLI への途中結果の通知</param>
     /// <returns>名簿の一致を確認した判定</returns>
-    internal WorkerResponse RunAll(WorkerRequest.Run request, Action<WorkerResponse.MatrixBatch> publish)
+    internal WorkerResponse RunAll(
+        WorkerRequest.Run request,
+        Action<WorkerResponse.MatrixBatch> publish
+    )
     {
-        if (stuck is not null) return new WorkerResponse.Failed(stuck);
-        if (request.MatrixRunId is not { } id) return Execute(request, null);
-        if (!request.AllFailures || request.MutantId < 0 || accessor.Preactivated != request.MutantId)
-            return new WorkerResponse.Failed("matrix receipts require the requested preactivated mutant");
-        return Execute(request, null, new PlatformMatrixStream(id, request.TestIds, accessor, publish));
+        if (stuck is not null)
+            return new WorkerResponse.Failed(stuck);
+        if (request.MatrixRunId is not { } id)
+            return Execute(request, null);
+        if (
+            !request.AllFailures
+            || request.MutantId < 0
+            || accessor.Preactivated != request.MutantId
+        )
+            return new WorkerResponse.Failed(
+                "matrix receipts require the requested preactivated mutant"
+            );
+        return Execute(
+            request,
+            null,
+            new PlatformMatrixStream(id, request.TestIds, accessor, publish)
+        );
     }
 
     /// <summary>活性化した変異の実行観測</summary>
@@ -152,13 +204,18 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="selection">テストの選択。全件走査では不在</param>
     /// <param name="stream">同じ活性化区間の途中結果の報告先</param>
     /// <returns>実行の判定</returns>
-    private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection, PlatformMatrixStream? stream = null)
+    private WorkerResponse Execute(
+        WorkerRequest.Run request,
+        IReadOnlyList<DiscoveredTest>? selection,
+        PlatformMatrixStream? stream = null
+    )
     {
         var stopwatch = Stopwatch.StartNew();
         accessor.BeginRun(request);
-        var run = unfilteredRoster is not null && request.RequireFullRoster
-            ? FullSession(request.TestIds, !request.AllFailures, stream)
-            : Session(selection, stopAtFirstFailure: !request.AllFailures);
+        var run =
+            unfilteredRoster is not null && request.RequireFullRoster
+                ? FullSession(request.TestIds, !request.AllFailures, stream)
+                : Session(selection, stopAtFirstFailure: !request.AllFailures);
         var tripped = accessor.TakeHitLimitTripped();
         var reached = accessor.TakeReached() || stream?.Reached == true;
         accessor.EndRun();
@@ -178,15 +235,21 @@ public sealed partial class PlatformTestHost : ITestHost
             Observe(observation, platformEvent, tripped);
         }
 
-        var response = RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
+        var response = RunOutcomes.Settle(
+            observation,
+            stopwatch.Elapsed.TotalMilliseconds,
+            reached
+        );
         return stream is not null && response is WorkerResponse.RunCompleted final
-            ? final with { MatrixRunId = request.MatrixRunId } : response;
+            ? final with
+            {
+                MatrixRunId = request.MatrixRunId,
+            }
+            : response;
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-    }
+    public void Dispose() { }
 
     /// <summary>server mode の実行状態から baseline の結果の種別への写像</summary>
     private static TestResultKind? State(string state) =>
@@ -199,14 +262,19 @@ public sealed partial class PlatformTestHost : ITestHost
         };
 
     /// <summary>要求を受け付けない理由の応答。実行体が残っているか、選択に問題があれば存在</summary>
-    private WorkerResponse.Failed? Refusal(IReadOnlyList<string> testIds, Dictionary<string, DiscoveredTest> byId)
+    private WorkerResponse.Failed? Refusal(
+        IReadOnlyList<string> testIds,
+        Dictionary<string, DiscoveredTest> byId
+    )
     {
         if (stuck is not null)
         {
             return new WorkerResponse.Failed(stuck);
         }
 
-        return TestSelection.Problem(testIds, byId.ContainsKey) is { } problem ? new WorkerResponse.Failed(problem) : null;
+        return TestSelection.Problem(testIds, byId.ContainsKey) is { } problem
+            ? new WorkerResponse.Failed(problem)
+            : null;
     }
 
     /// <summary>実行対象の絞り込み前の名簿を照合する全件 session</summary>
@@ -215,17 +283,36 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="stopAtFirstFailure">要求した UID の失敗を観測した時点で残りを打ち切るか</param>
     /// <param name="stream">選択前の名簿を照合した session の途中報告先</param>
     /// <returns>発見と実行の双方で帰属を確認するための観測</returns>
-    private PlatformRun FullSession(IReadOnlyList<string> expected, bool stopAtFirstFailure, PlatformMatrixStream? stream = null) =>
-        unfilteredRoster!.Observe(expected, () => Session(null, stopAtFirstFailure, stream), stream);
+    private PlatformRun FullSession(
+        IReadOnlyList<string> expected,
+        bool stopAtFirstFailure,
+        PlatformMatrixStream? stream = null
+    ) =>
+        unfilteredRoster!.Observe(
+            expected,
+            () => Session(null, stopAtFirstFailure, stream),
+            stream
+        );
 
     /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
-    private PlatformRun Session(IReadOnlyList<DiscoveredTest>? tests, bool stopAtFirstFailure, PlatformMatrixStream? stream = null,
-        IReadOnlyList<string>? arguments = null)
+    private PlatformRun Session(
+        IReadOnlyList<DiscoveredTest>? tests,
+        bool stopAtFirstFailure,
+        PlatformMatrixStream? stream = null,
+        IReadOnlyList<string>? arguments = null
+    )
     {
-        var run = PlatformSession.Run(entryPoint, arguments ?? commonArguments, tests, stopAtFirstFailure, stream);
+        var run = PlatformSession.Run(
+            entryPoint,
+            arguments ?? commonArguments,
+            tests,
+            stopAtFirstFailure,
+            stream
+        );
         if (run.Stuck)
         {
-            stuck = "以前の実行でテスト実行体が終わらず自 process に残っているため、このホストでは実行できない";
+            stuck =
+                "以前の実行でテスト実行体が終わらず自 process に残っているため、このホストでは実行できない";
         }
 
         return run;
@@ -233,8 +320,17 @@ public sealed partial class PlatformTestHost : ITestHost
 
     /// <summary>発見済みテストの索引。初回だけ子 process で発見し、TUnit の明示テストと trait の除外の条件に一致するテストを除く。uid の重複があれば失敗させる</summary>
     /// <remarks>名簿は通常の起動で走るテストに揃える。明示テストと除いたテストは対照でも変異の検査でも走らせない</remarks>
-    private (IReadOnlyList<string> Order, Dictionary<string, DiscoveredTest> ById, int Excluded) Index() =>
+    private (
+        IReadOnlyList<string> Order,
+        Dictionary<string, DiscoveredTest> ById,
+        int Excluded
+    ) Index() =>
         index ??= TestSelection.Index(
-            PlatformDiscovery.List(testAssembly, targetPath, commonArguments).Where(test => explicitTests?.Marks(test) != true),
-            t => t.Uid, t => t.Traits, exclusion);
+            PlatformDiscovery
+                .List(testAssembly, targetPath, commonArguments)
+                .Where(test => explicitTests?.Marks(test) != true),
+            t => t.Uid,
+            t => t.Traits,
+            exclusion
+        );
 }

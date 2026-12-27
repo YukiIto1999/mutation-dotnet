@@ -1,18 +1,20 @@
-
 namespace Mutation.Domain;
 
 /// <summary>変わった行に重なる変異の確定結果。変更ごとの検査の合否の材料</summary>
 /// <param name="OnChangedLines">範囲が変わった行と一行でも重なる変異。報告に並んだ順</param>
 /// <param name="Unanalysed">変更行の選別が、未分析として残した影響の関係と件数。この判定は、それらを含まない</param>
-public sealed record ChangedLineVerdicts(IReadOnlyList<RecordedMutant> OnChangedLines, IReadOnlyList<string> Unanalysed)
+public sealed record ChangedLineVerdicts(
+    IReadOnlyList<RecordedMutant> OnChangedLines,
+    IReadOnlyList<string> Unanalysed
+)
 {
     /// <summary>テストが検出しなかった変異。生存と被覆なし</summary>
     public IReadOnlyList<RecordedMutant> Undetected { get; } =
-        [.. OnChangedLines.Where(mutant => mutant.Verdict.IsUndetected)];
+    [.. OnChangedLines.Where(mutant => mutant.Verdict.IsUndetected)];
 
     /// <summary>判定を確定できなかった変異。未検出と数えず、合否を決められない材料として別に持つ</summary>
     public IReadOnlyList<RecordedMutant> Unjudged { get; } =
-        [.. OnChangedLines.Where(mutant => mutant.Verdict is MutantVerdict.Unjudged)];
+    [.. OnChangedLines.Where(mutant => mutant.Verdict is MutantVerdict.Unjudged)];
 
     /// <summary>報告の変異から、変わった行に重なるものだけの選別</summary>
     /// <remarks>変わった行の外にある変異は、確定結果によらず合否に入れない</remarks>
@@ -26,7 +28,11 @@ public sealed record ChangedLineVerdicts(IReadOnlyList<RecordedMutant> OnChanged
         IReadOnlyList<string>? unanalysed = null
     ) =>
         new(
-            [.. mutants.Where(mutant => changes.Overlaps(mutant.FilePath, mutant.Span.Line, mutant.Span.EndLine))],
+            [
+                .. mutants.Where(mutant =>
+                    changes.Overlaps(mutant.FilePath, mutant.Span.Line, mutant.Span.EndLine)
+                ),
+            ],
             unanalysed ?? []
         );
 }

@@ -8,10 +8,15 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Analyzer_errors_in_the_original_route_only_the_edits_that_keep_them()
     {
-        var result = await CollectWithAsync(SubtractionRule, [],
+        var result = await CollectWithAsync(
+            SubtractionRule,
+            [],
             "public class Number\n{\n    public int Apply(int n) => (n - 1) * 2;\n    public int Twice(int n) => n * 3;\n}",
-            ["BinaryOperatorMutator"]);
-        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["(n - 1) * 2"]);
+            ["BinaryOperatorMutator"]
+        );
+        await Assert
+            .That(result.SourceOnly.Select(m => m.Original))
+            .IsEquivalentTo(["(n - 1) * 2"]);
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 3");
     }
 
@@ -19,9 +24,12 @@ public sealed partial class GeneratorExecutionFacts
     [Test]
     public async Task Unresolved_types_in_the_original_route_every_edit()
     {
-        var result = await CollectWithAsync(null, [],
+        var result = await CollectWithAsync(
+            null,
+            [],
             "public class Number\n{\n    public Missing Value;\n    public int Apply(int n) => n + 1;\n}",
-            ["BinaryOperatorMutator"]);
+            ["BinaryOperatorMutator"]
+        );
         await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["n + 1"]);
         await Assert.That(result.Mutants).IsEmpty();
     }

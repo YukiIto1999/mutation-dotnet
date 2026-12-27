@@ -22,18 +22,33 @@ public sealed class InactiveBaselineRosterFacts
     [Test]
     [Arguments("B,A", true)]
     [Arguments("B,C", false)]
-    public async Task A_rediscovered_roster_keeps_the_original_positions_or_fails(string discovered, bool accepted)
+    public async Task A_rediscovered_roster_keeps_the_original_positions_or_fails(
+        string discovered,
+        bool accepted
+    )
     {
-        using var run = new ScriptedWorkerRun(
-            [ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(discovered.Split(','))), .. Answers("A", "B", "C")]);
+        using var run = new ScriptedWorkerRun([
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(discovered.Split(','))),
+            .. Answers("A", "B", "C"),
+        ]);
 
-        var observed = await BaselineExecution.RunAsync(run.Launch, 1, attributeCoverage: true, CancellationToken.None, Original);
+        var observed = await BaselineExecution.RunAsync(
+            run.Launch,
+            1,
+            attributeCoverage: true,
+            CancellationToken.None,
+            Original
+        );
 
         await Assert.That(observed.IsFailed(out var failure, out var profile)).IsEqualTo(!accepted);
         if (profile is not null)
         {
-            await Assert.That(profile.Roster.Ids).IsEquivalentTo(Original, TUnit.Assertions.Enums.CollectionOrdering.Matching);
-            await Assert.That(profile.Coverage.CoveringTests(new MutantId(Covered))).IsEquivalentTo([new TestIndex(0)]);
+            await Assert
+                .That(profile.Roster.Ids)
+                .IsEquivalentTo(Original, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            await Assert
+                .That(profile.Coverage.CoveringTests(new MutantId(Covered)))
+                .IsEquivalentTo([new TestIndex(0)]);
         }
         else
         {
@@ -52,19 +67,32 @@ public sealed class InactiveBaselineRosterFacts
         (string, WorkerResponse)[] answers = reordered
             ? [Answer("A", Observed("B"), Observed("A", Covered)), Answer("B")]
             : Answers("A", "B");
-        using var run = new ScriptedWorkerRun(
-        [
-            ScriptedWorkerRun.InitAnswer(ScriptedWorkerRun.SharedInitKey, new WorkerResponse.Opened { SupportsUnfilteredRoster = true }),
-            (ScriptedWorkerRun.BatchBaselineKey, new WorkerResponse.Baselined([Observed("A"), Observed("B")], [], 2)),
+        using var run = new ScriptedWorkerRun([
+            ScriptedWorkerRun.InitAnswer(
+                ScriptedWorkerRun.SharedInitKey,
+                new WorkerResponse.Opened { SupportsUnfilteredRoster = true }
+            ),
+            (
+                ScriptedWorkerRun.BatchBaselineKey,
+                new WorkerResponse.Baselined([Observed("A"), Observed("B")], [], 2)
+            ),
             .. answers,
         ]);
 
-        var observed = await BaselineExecution.RunAsync(run.Launch, 1, attributeCoverage: true, CancellationToken.None, Original);
+        var observed = await BaselineExecution.RunAsync(
+            run.Launch,
+            1,
+            attributeCoverage: true,
+            CancellationToken.None,
+            Original
+        );
 
         await Assert.That(observed.IsFailed(out _, out var profile)).IsEqualTo(reordered);
         if (profile is not null)
         {
-            await Assert.That(profile.Coverage.CoveringTests(new MutantId(Covered))).IsEquivalentTo([new TestIndex(0)]);
+            await Assert
+                .That(profile.Coverage.CoveringTests(new MutantId(Covered)))
+                .IsEquivalentTo([new TestIndex(0)]);
         }
     }
 
@@ -73,15 +101,27 @@ public sealed class InactiveBaselineRosterFacts
     [Arguments(false, "batch control")]
     [Arguments(true, "per-test coverage")]
     [Arguments(false, "応答がない")]
-    public async Task A_baseline_must_supply_the_requested_kind_of_evidence(bool attributeCoverage, string reason)
+    public async Task A_baseline_must_supply_the_requested_kind_of_evidence(
+        bool attributeCoverage,
+        string reason
+    )
     {
         double? otherKindMs = attributeCoverage ? 2 : null;
-        WorkerResponse answer = reason == "応答がない" ? new WorkerResponse.Done() : new WorkerResponse.Baselined([Observed("A")], [], otherKindMs);
+        WorkerResponse answer =
+            reason == "応答がない"
+                ? new WorkerResponse.Done()
+                : new WorkerResponse.Baselined([Observed("A")], [], otherKindMs);
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(["A"])),
-            ($"{WorkerCall.BaselineRequest}:A", answer));
+            ($"{WorkerCall.BaselineRequest}:A", answer)
+        );
 
-        var observed = await BaselineExecution.RunAsync(run.Launch, 1, attributeCoverage, CancellationToken.None);
+        var observed = await BaselineExecution.RunAsync(
+            run.Launch,
+            1,
+            attributeCoverage,
+            CancellationToken.None
+        );
 
         await Assert.That(observed.IsFailed(out var failure, out _)).IsTrue();
         await Assert.That(((PipelineFailure.WorkerFailed)failure.Failure).Reason).Contains(reason);

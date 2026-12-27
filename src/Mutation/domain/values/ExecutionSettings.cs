@@ -22,20 +22,32 @@ public sealed record ExecutionSettings(
 {
     /// <summary>判定の厳密さ</summary>
     public VerificationMode Mode { get; } =
-        Enum.IsDefined(Mode) ? Mode : throw new ArgumentException($"未定義の判定の厳密さ {Mode}", nameof(Mode));
+        Enum.IsDefined(Mode)
+            ? Mode
+            : throw new ArgumentException($"未定義の判定の厳密さ {Mode}", nameof(Mode));
 
     /// <summary>review で前回の検出テストを先頭へ回すか。利用者がテストの独立を表明した指定</summary>
     public bool PriorKillersFirst { get; } =
         !PriorKillersFirst || Mode == VerificationMode.Review
             ? PriorKillersFirst
-            : throw new ArgumentException("前回の検出テストを先に回す指定は review でだけ使える", nameof(PriorKillersFirst));
+            : throw new ArgumentException(
+                "前回の検出テストを先に回す指定は review でだけ使える",
+                nameof(PriorKillersFirst)
+            );
 
     /// <summary>strict で同時に検査する変異の数。既定は 1</summary>
     /// <remarks>上げると証明付き共有実行の worker と新規 process の検査を並べる。テストがプロセスの外の資源 (固定のファイル、ポート、DB) を共有しないと利用者が表明したときだけ使う。この表明を engine は確かめない</remarks>
     public int StrictConcurrency
     {
         get;
-        init => field = value >= 1 ? value : throw new ArgumentException("strict の同時検査数は 1 以上", nameof(StrictConcurrency));
+        init =>
+            field =
+                value >= 1
+                    ? value
+                    : throw new ArgumentException(
+                        "strict の同時検査数は 1 以上",
+                        nameof(StrictConcurrency)
+                    );
     } = 1;
 
     /// <summary>基準実行に使う worker 数。strict は発見の順を一つの host で保つため 1</summary>
@@ -54,10 +66,11 @@ public sealed record ExecutionSettings(
 
     /// <summary>判定を左右する検査の方式の、再利用の同一性へ畳む名前</summary>
     /// <remarks>方式の違う走行の判定を互いに継承しないよう、同一性の入力に含める</remarks>
-    public string Policy => (Mode, PriorKillersFirst) switch
-    {
-        (VerificationMode.Strict, _) => "strict",
-        (_, true) => "review+prior-killers-first",
-        _ => "review",
-    } + (Recheck ? "+recheck" : "");
+    public string Policy =>
+        (Mode, PriorKillersFirst) switch
+        {
+            (VerificationMode.Strict, _) => "strict",
+            (_, true) => "review+prior-killers-first",
+            _ => "review",
+        } + (Recheck ? "+recheck" : "");
 }

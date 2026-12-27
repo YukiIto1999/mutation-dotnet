@@ -23,7 +23,13 @@ public sealed class ReferenceWorkspacesCopyFacts
         await repository.AddAsync(shape);
         var workspaces = new ReferenceWorkspaces();
 
-        var prepared = workspaces.Prepare([repository.Root], null, [repository.Project], IgnoredOmissions.None, repository.Output);
+        var prepared = workspaces.Prepare(
+            [repository.Root],
+            null,
+            [repository.Project],
+            IgnoredOmissions.None,
+            repository.Output
+        );
 
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -47,13 +53,22 @@ public sealed class ReferenceWorkspacesCopyFacts
     [Arguments("nested-repository", true)]
     [Arguments("module", true)]
     [Arguments("absent-module", false)]
-    public async Task Worktrees_inside_the_root_are_copied_by_their_own_listing(string shape, bool copied)
+    public async Task Worktrees_inside_the_root_are_copied_by_their_own_listing(
+        string shape,
+        bool copied
+    )
     {
         using var repository = await Repository.CreateAsync();
         await repository.AddAsync(shape);
         var workspaces = new ReferenceWorkspaces();
 
-        var prepared = workspaces.Prepare([repository.Root], null, [repository.Project], IgnoredOmissions.None, repository.Output);
+        var prepared = workspaces.Prepare(
+            [repository.Root],
+            null,
+            [repository.Project],
+            IgnoredOmissions.None,
+            repository.Output
+        );
 
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -63,8 +78,14 @@ public sealed class ReferenceWorkspacesCopyFacts
         var written = File.Exists(Path.Combine(layout!.Source, "module", "Library.cs"));
         workspaces.Remove(layout);
         await Assert.That(written).IsEqualTo(copied);
-        await Assert.That(layout.Files.Contains(Path.Combine("module", "Library.cs"))).IsEqualTo(copied);
-        await Assert.That(layout.IgnoredPaths.Contains(Path.Combine(repository.Root, "module", "Secret.cs"))).IsEqualTo(copied);
+        await Assert
+            .That(layout.Files.Contains(Path.Combine("module", "Library.cs")))
+            .IsEqualTo(copied);
+        await Assert
+            .That(
+                layout.IgnoredPaths.Contains(Path.Combine(repository.Root, "module", "Secret.cs"))
+            )
+            .IsEqualTo(copied);
     }
 
     /// <summary>利用者が省略を宣言した無視対象だけを、照合に残さないこと</summary>
@@ -73,12 +94,21 @@ public sealed class ReferenceWorkspacesCopyFacts
     public async Task Ignored_paths_declared_as_omitted_are_not_kept_for_the_check()
     {
         using var repository = await Repository.CreateAsync();
-        await File.WriteAllLinesAsync(Path.Combine(repository.Root, ".git", "info", "exclude"), ["notes.txt", "secret.txt"]);
+        await File.WriteAllLinesAsync(
+            Path.Combine(repository.Root, ".git", "info", "exclude"),
+            ["notes.txt", "secret.txt"]
+        );
         await File.WriteAllTextAsync(Path.Combine(repository.Root, "notes.txt"), "x");
         await File.WriteAllTextAsync(Path.Combine(repository.Root, "secret.txt"), "x");
         var workspaces = new ReferenceWorkspaces();
 
-        var prepared = workspaces.Prepare([repository.Root], null, [repository.Project], IgnoredOmissions.From(["notes.txt"], repository.Root), repository.Output);
+        var prepared = workspaces.Prepare(
+            [repository.Root],
+            null,
+            [repository.Project],
+            IgnoredOmissions.From(["notes.txt"], repository.Root),
+            repository.Output
+        );
 
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -86,7 +116,9 @@ public sealed class ReferenceWorkspacesCopyFacts
         }
 
         workspaces.Remove(layout!);
-        await Assert.That(layout!.IgnoredPaths).IsEquivalentTo([Path.Combine(repository.Root, "secret.txt")]);
+        await Assert
+            .That(layout!.IgnoredPaths)
+            .IsEquivalentTo([Path.Combine(repository.Root, "secret.txt")]);
     }
 
     /// <summary>root を渡さなければ project を含む作業木の root を使い、作業木で消した追跡中の file は写さないこと</summary>
@@ -98,7 +130,13 @@ public sealed class ReferenceWorkspacesCopyFacts
         await repository.AddAsync("deleted");
         var workspaces = new ReferenceWorkspaces();
 
-        var prepared = workspaces.Prepare([], null, [repository.Project], IgnoredOmissions.None, repository.Output);
+        var prepared = workspaces.Prepare(
+            [],
+            null,
+            [repository.Project],
+            IgnoredOmissions.None,
+            repository.Output
+        );
 
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -107,7 +145,12 @@ public sealed class ReferenceWorkspacesCopyFacts
 
         workspaces.Remove(layout!);
         await Assert.That(layout!.Roots).IsEquivalentTo([repository.Root]);
-        await Assert.That(layout.Files).IsEquivalentTo([Path.Combine("Target", "Target.csproj"), Path.Combine("src", "Real.cs")]);
+        await Assert
+            .That(layout.Files)
+            .IsEquivalentTo([
+                Path.Combine("Target", "Target.csproj"),
+                Path.Combine("src", "Real.cs"),
+            ]);
     }
 
     /// <summary>root を渡さず project が Git の作業木の外にあれば、Git が示した理由を添えて root を決められないと失敗すること</summary>
@@ -121,9 +164,17 @@ public sealed class ReferenceWorkspacesCopyFacts
             var project = Path.Combine(root, "Target.csproj");
             await File.WriteAllTextAsync(project, "x");
 
-            var prepared = new ReferenceWorkspaces().Prepare([], null, [project], IgnoredOmissions.None, Path.Combine(root, "out"));
+            var prepared = new ReferenceWorkspaces().Prepare(
+                [],
+                null,
+                [project],
+                IgnoredOmissions.None,
+                Path.Combine(root, "out")
+            );
 
-            var refusal = prepared.IsFailed(out var failed, out _) ? failed.Failure : new ReferenceFailure("prepared", "");
+            var refusal = prepared.IsFailed(out var failed, out _)
+                ? failed.Failure
+                : new ReferenceFailure("prepared", "");
             await Assert.That(refusal.Stage).IsEqualTo("roots");
             await Assert.That(refusal.Detail.TrimEnd()).DoesNotEndWith(":");
         }
@@ -156,7 +207,10 @@ public sealed class ReferenceWorkspacesCopyFacts
             FixtureGit.Run(repository.Root, "init", "-q");
             Directory.CreateDirectory(Path.Combine(repository.Root, "src"));
             Directory.CreateDirectory(Path.Combine(repository.Root, "Target"));
-            await File.WriteAllTextAsync(Path.Combine(repository.Root, "src", "Real.cs"), "class Real { }");
+            await File.WriteAllTextAsync(
+                Path.Combine(repository.Root, "src", "Real.cs"),
+                "class Real { }"
+            );
             await File.WriteAllTextAsync(repository.Project, "<Project />");
             FixtureGit.Run(repository.Root, "add", "-A");
             return repository;
@@ -170,19 +224,39 @@ public sealed class ReferenceWorkspacesCopyFacts
             var source = Path.Combine(Root, "src");
             switch (shape)
             {
-                case "relative-link": File.CreateSymbolicLink(Path.Combine(source, "Alias.cs"), "Real.cs"); break;
-                case "absolute-link": File.CreateSymbolicLink(Path.Combine(source, "Alias.cs"), Path.Combine(source, "Real.cs")); break;
-                case "outside-link": File.CreateSymbolicLink(Path.Combine(source, "Alias.cs"), Path.Combine("..", "..", "Outside.cs")); break;
+                case "relative-link":
+                    File.CreateSymbolicLink(Path.Combine(source, "Alias.cs"), "Real.cs");
+                    break;
+                case "absolute-link":
+                    File.CreateSymbolicLink(
+                        Path.Combine(source, "Alias.cs"),
+                        Path.Combine(source, "Real.cs")
+                    );
+                    break;
+                case "outside-link":
+                    File.CreateSymbolicLink(
+                        Path.Combine(source, "Alias.cs"),
+                        Path.Combine("..", "..", "Outside.cs")
+                    );
+                    break;
                 case "linked-directory":
                     Directory.CreateDirectory(Path.Combine(Root, "linked", "deep"));
-                    await File.WriteAllTextAsync(Path.Combine(Root, "linked", "deep", "Shared.cs"), "class Shared { }");
+                    await File.WriteAllTextAsync(
+                        Path.Combine(Root, "linked", "deep", "Shared.cs"),
+                        "class Shared { }"
+                    );
                     FixtureGit.Run(Root, "add", "-A");
                     // 置き換えた link 自身を写す対象に含めず、link を通る追跡中の file だけで拒ませる
-                    await File.WriteAllTextAsync(Path.Combine(Root, ".git", "info", "exclude"), "linked");
+                    await File.WriteAllTextAsync(
+                        Path.Combine(Root, ".git", "info", "exclude"),
+                        "linked"
+                    );
                     Directory.Move(Path.Combine(Root, "linked"), Path.Combine(Root, "shared"));
                     Directory.CreateSymbolicLink(Path.Combine(Root, "linked"), "shared");
                     break;
-                case "nested-repository": await NestAsync(); break;
+                case "nested-repository":
+                    await NestAsync();
+                    break;
                 case "module":
                     await NestAsync();
                     TrackModule();
@@ -193,11 +267,17 @@ public sealed class ReferenceWorkspacesCopyFacts
                     break;
                 case "module-without-repository":
                     Directory.CreateDirectory(Path.Combine(Root, "module"));
-                    await File.WriteAllTextAsync(Path.Combine(Root, "module", "Library.cs"), "class Library { }");
+                    await File.WriteAllTextAsync(
+                        Path.Combine(Root, "module", "Library.cs"),
+                        "class Library { }"
+                    );
                     TrackModule();
                     break;
                 default:
-                    await File.WriteAllTextAsync(Path.Combine(Root, "Target", "Stale.cs"), "class Stale { }");
+                    await File.WriteAllTextAsync(
+                        Path.Combine(Root, "Target", "Stale.cs"),
+                        "class Stale { }"
+                    );
                     FixtureGit.Run(Root, "add", "-A");
                     File.Delete(Path.Combine(Root, "Target", "Stale.cs"));
                     break;
@@ -206,7 +286,13 @@ public sealed class ReferenceWorkspacesCopyFacts
 
         /// <summary>`module` を submodule として追跡する index の entry の追加</summary>
         private void TrackModule() =>
-            FixtureGit.Run(Root, "update-index", "--add", "--cacheinfo", $"160000,{new string('b', 40)},module");
+            FixtureGit.Run(
+                Root,
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                $"160000,{new string('b', 40)},module"
+            );
 
         /// <summary>`Library.cs` を追跡し `Secret.cs` を無視する作業木の、`module` への作成</summary>
         private async Task NestAsync()

@@ -1,6 +1,6 @@
+using Microsoft.CodeAnalysis;
 using Mutation.Domain;
 using Mutation.Infrastructure.Roslyn.Operators;
-using Microsoft.CodeAnalysis;
 
 namespace Mutation.Infrastructure.Roslyn;
 
@@ -9,31 +9,37 @@ public static class CandidateCollector
 {
     /// <summary>既定の演算子一式</summary>
     public static IReadOnlyList<IMutationOperator> DefaultOperators { get; } =
-        [
-            new BinaryOperatorMutator(),
-            new RelationalPatternMutator(),
-            new BinaryPatternMutator(),
-            new IsPatternNegationMutator(),
-            new AssignmentMutator(),
-            new UnaryMutator(),
-            new CheckedMutator(),
-            new LiteralMutator(),
-            new RegexMutator(),
-            new ConditionMutator(),
-            new LinqMethodMutator(),
-            new StringMethodMutator(),
-            new StringEmptyMutator(),
-            new MathMethodMutator(),
-            new InitializerMutator(),
-            new NullCoalesceMutator(),
-            new StatementRemover(),
-            new BlockBodyRemover(),
-            new MethodBodyNullifier(),
-        ];
+    [
+        new BinaryOperatorMutator(),
+        new RelationalPatternMutator(),
+        new BinaryPatternMutator(),
+        new IsPatternNegationMutator(),
+        new AssignmentMutator(),
+        new UnaryMutator(),
+        new CheckedMutator(),
+        new LiteralMutator(),
+        new RegexMutator(),
+        new ConditionMutator(),
+        new LinqMethodMutator(),
+        new StringMethodMutator(),
+        new StringEmptyMutator(),
+        new MathMethodMutator(),
+        new InitializerMutator(),
+        new NullCoalesceMutator(),
+        new StatementRemover(),
+        new BlockBodyRemover(),
+        new MethodBodyNullifier(),
+    ];
 
     /// <summary>明示指定で利用できる演算子の全件</summary>
     internal static IReadOnlyList<IMutationOperator> AvailableOperators { get; } =
-        [.. DefaultOperators, new CopyOmissionMutator(), new KeySelectorMutator(), new CancellationForwardingMutator(), new BranchBodyRemover()];
+    [
+        .. DefaultOperators,
+        new CopyOmissionMutator(),
+        new KeySelectorMutator(),
+        new CancellationForwardingMutator(),
+        new BranchBodyRemover(),
+    ];
 
     /// <summary>指定した名前に対応する演算子の登録順の列挙</summary>
     /// <param name="names">明示した演算子の名前の列</param>
@@ -41,7 +47,9 @@ public static class CandidateCollector
     internal static IReadOnlyList<IMutationOperator> OperatorsFor(IReadOnlyList<string>? names) =>
         names is null
             ? DefaultOperators
-            : AvailableOperators.Where(op => names.Contains(op.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
+            : AvailableOperators
+                .Where(op => names.Contains(op.Name, StringComparer.OrdinalIgnoreCase))
+                .ToArray();
 
     /// <summary>構文木を一度走査して、選別方針が許す候補を文書順で列挙</summary>
     /// <param name="root">対象ファイルの構文木の根</param>
@@ -75,9 +83,20 @@ public static class CandidateCollector
     }
 
     /// <summary>範囲内の候補を高速経路か単体ソース経路のどちらか一方に割り当てる</summary>
-    private static void Select(MutationCandidate candidate, SemanticModel model, MutationPolicy policy, List<MutationCandidate> fast, List<MutationCandidate>? sourceOnly)
+    private static void Select(
+        MutationCandidate candidate,
+        SemanticModel model,
+        MutationPolicy policy,
+        List<MutationCandidate> fast,
+        List<MutationCandidate>? sourceOnly
+    )
     {
-        if ((policy.ChangedLinesOnly && !IncludesChangedLine(candidate, policy, model.SyntaxTree.FilePath)) || IgnoredCalls.Contain(candidate.ReportTarget, policy))
+        if (
+            (
+                policy.ChangedLinesOnly
+                && !IncludesChangedLine(candidate, policy, model.SyntaxTree.FilePath)
+            ) || IgnoredCalls.Contain(candidate.ReportTarget, policy)
+        )
         {
             return;
         }
@@ -97,10 +116,18 @@ public static class CandidateCollector
     /// <param name="policy">変更行の選別方針</param>
     /// <param name="filePath">対象の構文木の絶対 path</param>
     /// <returns>報告範囲が変更行と重なるなら真</returns>
-    private static bool IncludesChangedLine(MutationCandidate candidate, MutationPolicy policy, string filePath)
+    private static bool IncludesChangedLine(
+        MutationCandidate candidate,
+        MutationPolicy policy,
+        string filePath
+    )
     {
         var span = candidate.ReportTarget.GetLocation().GetLineSpan();
-        return policy.IncludesSpan(filePath, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1);
+        return policy.IncludesSpan(
+            filePath,
+            span.StartLinePosition.Line + 1,
+            span.EndLinePosition.Line + 1
+        );
     }
 
     /// <summary>schemata が演算子の候補を注入しない理由。注入するなら不在</summary>
@@ -111,13 +138,16 @@ public static class CandidateCollector
     public static string? SchemataExclusion(MutationCandidate candidate, SemanticModel model) =>
         candidate switch
         {
-            MutationCandidate.ExpressionSwap or MutationCandidate.StatementSwap when MutationContexts.IsForbidden(candidate.Target, model) =>
-                "forbidden-context",
+            MutationCandidate.ExpressionSwap
+            or MutationCandidate.StatementSwap
+                when MutationContexts.IsForbidden(candidate.Target, model) => "forbidden-context",
             _ when CapturedArguments.Contain(candidate.Target, model) => "captured-argument",
             MutationCandidate.ExpressionSwap swap
-                when !swap.AllowsExpressionHazard && MutationContexts.HasExpressionHazard(swap.Expression) =>
-                "expression-hazard",
+                when !swap.AllowsExpressionHazard
+                    && MutationContexts.HasExpressionHazard(swap.Expression) => "expression-hazard",
             MutationCandidate.ExpressionSwap swap => swap.SourceOnlyReason,
-            MutationCandidate.StatementSwap or MutationCandidate.BodyGuard or MutationCandidate.VoidArrowSwap => null,
+            MutationCandidate.StatementSwap
+            or MutationCandidate.BodyGuard
+            or MutationCandidate.VoidArrowSwap => null,
         };
 }

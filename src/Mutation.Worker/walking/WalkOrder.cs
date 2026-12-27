@@ -26,28 +26,54 @@ public static class WalkOrder
     /// <param name="request">走らせるテストと所要時間</param>
     /// <param name="keys">テストの属する単位と範囲</param>
     /// <returns>走らせる順の単位。所要時間が同じか不在なら、要求での最初の出現の順。単位の中は要求の順</returns>
-    public static IReadOnlyList<IReadOnlyList<string>> Arrange(WorkerRequest.SerialControl request, UnitKeys keys)
+    public static IReadOnlyList<IReadOnlyList<string>> Arrange(
+        WorkerRequest.SerialControl request,
+        UnitKeys keys
+    )
     {
         var ids = request.TestIds;
         Func<string, string>[] levels = [.. keys.Blocks, id => id];
-        var units = Enumerable.Range(0, ids.Count)
+        var units = Enumerable
+            .Range(0, ids.Count)
             .GroupBy(position => keys.Range(ids[position]), StringComparer.Ordinal)
             .SelectMany(Pack);
-        return [.. Sort(units, 0).Select(unit => (IReadOnlyList<string>)[.. unit.Select(position => ids[position])])];
+        return
+        [
+            .. Sort(units, 0)
+                .Select(unit => (IReadOnlyList<string>)[.. unit.Select(position => ids[position])]),
+        ];
 
-        double Cost(IEnumerable<int> positions) => request.CostsMs is { } costs ? positions.Sum(position => costs[position]) : 0;
+        double Cost(IEnumerable<int> positions) =>
+            request.CostsMs is { } costs ? positions.Sum(position => costs[position]) : 0;
 
         IEnumerable<int[]> Pack(IEnumerable<int> range)
         {
-            var blocks = range.GroupBy(position => keys.Innermost(ids[position]), StringComparer.Ordinal).ToLookup(block => Cost(block) <= PackMs);
-            return Bundle(blocks[true]).Concat(blocks[false].SelectMany(block => Bundle(block.GroupBy(position => keys.Unit(ids[position]), StringComparer.Ordinal))));
+            var blocks = range
+                .GroupBy(position => keys.Innermost(ids[position]), StringComparer.Ordinal)
+                .ToLookup(block => Cost(block) <= PackMs);
+            return Bundle(blocks[true])
+                .Concat(
+                    blocks[false]
+                        .SelectMany(block =>
+                            Bundle(
+                                block.GroupBy(
+                                    position => keys.Unit(ids[position]),
+                                    StringComparer.Ordinal
+                                )
+                            )
+                        )
+                );
         }
 
         IEnumerable<int[]> Bundle(IEnumerable<IEnumerable<int>> parts)
         {
             List<int> pack = [];
             var total = 0.0;
-            foreach (var (part, ms) in parts.Select(part => (part, Ms: Cost(part))).OrderBy(part => part.Ms))
+            foreach (
+                var (part, ms) in parts
+                    .Select(part => (part, Ms: Cost(part)))
+                    .OrderBy(part => part.Ms)
+            )
             {
                 if (pack.Count > 0 && total + ms > PackMs)
                 {
@@ -69,7 +95,8 @@ public static class WalkOrder
         IEnumerable<int[]> Sort(IEnumerable<int[]> parts, int level) =>
             level == levels.Length
                 ? parts
-                : parts.GroupBy(unit => levels[level](ids[unit[0]]), StringComparer.Ordinal)
+                : parts
+                    .GroupBy(unit => levels[level](ids[unit[0]]), StringComparer.Ordinal)
                     .OrderBy(block => block.Sum(Cost))
                     .ThenBy(block => block.Min(unit => unit[0]))
                     .SelectMany(block => Sort(block, level + 1));
@@ -81,7 +108,11 @@ public static class WalkOrder
     /// <param name="key">一意識別子から、fixture の寿命で決めた単位の名前への対応</param>
     /// <param name="scopes">一意識別子から、テストの属する順を宣言した範囲の名前への対応</param>
     /// <returns>一意識別子から、併合した単位の名前への対応。同じ単位か同じ範囲に属するテストは同じ名前になる</returns>
-    public static Func<string, string> Merge(IReadOnlyList<string> ids, Func<string, string> key, Func<string, IEnumerable<string>> scopes)
+    public static Func<string, string> Merge(
+        IReadOnlyList<string> ids,
+        Func<string, string> key,
+        Func<string, IEnumerable<string>> scopes
+    )
     {
         var parents = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var id in ids)
@@ -129,7 +160,11 @@ public static class WalkOrder
     /// <returns>基底から継承しうる属性を含む、型の宣言の属性</returns>
     public static IEnumerable<CustomAttributeData> Attributes(Type type)
     {
-        for (Type? current = type; current is not null && current != typeof(object); current = current.BaseType)
+        for (
+            Type? current = type;
+            current is not null && current != typeof(object);
+            current = current.BaseType
+        )
         {
             foreach (var attribute in current.CustomAttributes)
             {

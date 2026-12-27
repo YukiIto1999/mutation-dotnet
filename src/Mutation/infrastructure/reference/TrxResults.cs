@@ -19,7 +19,14 @@ public static class TrxResults
 {
     /// <summary>値が零でないと正常に完了したとみなせない集計</summary>
     private static readonly string[] AbnormalCounters =
-        ["aborted", "timeout", "error", "disconnected", "notRunnable", "passedButRunAborted"];
+    [
+        "aborted",
+        "timeout",
+        "error",
+        "disconnected",
+        "notRunnable",
+        "passedButRunAborted",
+    ];
 
     /// <summary>結果 file の読み取り</summary>
     /// <param name="path">TRX の path</param>
@@ -33,10 +40,14 @@ public static class TrxResults
 
         try
         {
-            using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            using var reader = XmlReader.Create(
+                path,
+                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }
+            );
             return Parse(XDocument.Load(reader));
         }
-        catch (Exception error) when (error is XmlException or IOException or UnauthorizedAccessException)
+        catch (Exception error)
+            when (error is XmlException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -53,14 +64,15 @@ public static class TrxResults
         }
 
         var ns = root.Name.Namespace;
-        var entries = root
-            .Elements(ns + "Results")
+        var entries = root.Elements(ns + "Results")
             .Elements(ns + "UnitTestResult")
-            .Select(element => (
-                Id: element.Attribute("testId")?.Value,
-                Name: element.Attribute("testName")?.Value ?? "",
-                Outcome: element.Attribute("outcome")?.Value ?? ""
-            ))
+            .Select(element =>
+                (
+                    Id: element.Attribute("testId")?.Value,
+                    Name: element.Attribute("testName")?.Value ?? "",
+                    Outcome: element.Attribute("outcome")?.Value ?? ""
+                )
+            )
             .ToArray();
         if (entries.Any(entry => string.IsNullOrEmpty(entry.Id)))
         {
@@ -68,13 +80,19 @@ public static class TrxResults
         }
 
         var results = entries
-            .Select(entry => new NativeTestResult(NormalizeId(entry.Id!), entry.Name, Classify(entry.Outcome), entry.Outcome))
+            .Select(entry => new NativeTestResult(
+                NormalizeId(entry.Id!),
+                entry.Name,
+                Classify(entry.Outcome),
+                entry.Outcome
+            ))
             .ToArray();
         var summary = root.Element(ns + "ResultSummary");
         return summary is not null && Complete(summary, results)
             ? new TrxReport(results, summary.Attribute("outcome")?.Value)
             {
-                HasAttachments = root.Descendants().Any(node => node.Name.LocalName is "ResultFile" or "UriAttachment"),
+                HasAttachments = root.Descendants()
+                    .Any(node => node.Name.LocalName is "ResultFile" or "UriAttachment"),
             }
             : null;
     }
@@ -104,15 +122,22 @@ public static class TrxResults
         var counters = summary.Element(ns + "Counters");
         return counters is not null
             && Counter(counters, "total") == results.Length
-            && Counter(counters, "passed") == results.Count(result => result.Outcome == NativeTestOutcome.Passed)
-            && Counter(counters, "failed") == results.Count(result => result.Outcome == NativeTestOutcome.Failed)
-            && Counter(counters, "notExecuted") == results.Count(result => result.Outcome == NativeTestOutcome.Skipped)
+            && Counter(counters, "passed")
+                == results.Count(result => result.Outcome == NativeTestOutcome.Passed)
+            && Counter(counters, "failed")
+                == results.Count(result => result.Outcome == NativeTestOutcome.Failed)
+            && Counter(counters, "notExecuted")
+                == results.Count(result => result.Outcome == NativeTestOutcome.Skipped)
             && AbnormalCounters.All(name => Counter(counters, name) == 0);
     }
 
     /// <summary>記録がないか数値でない集計は不在</summary>
     private static int? Counter(XElement counters, string name) =>
-        int.TryParse(counters.Attribute(name)?.Value, System.Globalization.CultureInfo.InvariantCulture, out var count)
+        int.TryParse(
+            counters.Attribute(name)?.Value,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var count
+        )
             ? count
             : null;
 }

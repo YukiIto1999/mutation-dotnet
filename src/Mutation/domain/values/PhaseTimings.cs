@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>実行全体の段階別所要時間</summary>

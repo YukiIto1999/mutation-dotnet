@@ -47,7 +47,9 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("worker-deps")]
     [Arguments("worker-dependency")]
     [Arguments("worker-added-file")]
-    public async Task A_change_to_any_input_that_reaches_the_verdicts_changes_the_closure_identity(string input)
+    public async Task A_change_to_any_input_that_reaches_the_verdicts_changes_the_closure_identity(
+        string input
+    )
     {
         using var project = new ClosureProject();
         var before = project.Compute()!;
@@ -66,7 +68,9 @@ public sealed partial class CompilationFingerprintFacts
     [Arguments("worker-runtimeconfig")]
     [Arguments("worker-deps")]
     [Arguments("worker-dependency")]
-    public async Task Removing_a_file_the_worker_is_deployed_with_changes_the_closure_identity(string input)
+    public async Task Removing_a_file_the_worker_is_deployed_with_changes_the_closure_identity(
+        string input
+    )
     {
         using var project = new ClosureProject();
         var before = project.Compute()!;
@@ -139,7 +143,9 @@ public sealed partial class CompilationFingerprintFacts
     public async Task An_output_directory_containing_the_test_assembly_disables_reuse(bool ancestor)
     {
         using var project = new ClosureProject();
-        var output = ancestor ? Path.GetDirectoryName(project.TestOutputDirectory)! : project.TestOutputDirectory;
+        var output = ancestor
+            ? Path.GetDirectoryName(project.TestOutputDirectory)!
+            : project.TestOutputDirectory;
 
         await Assert.That(project.Compute(outputDirectory: output)).IsNull();
     }
@@ -198,7 +204,9 @@ public sealed partial class CompilationFingerprintFacts
         using var project = new ClosureProject();
         var plain = project.Compute()!;
 
-        var changed = project.Compute(changes: project.Changes("test-support-file", LineRange.WholeFile))!;
+        var changed = project.Compute(
+            changes: project.Changes("test-support-file", LineRange.WholeFile)
+        )!;
 
         await Assert.That(changed).IsEqualTo(plain);
     }
@@ -239,5 +247,4 @@ public sealed partial class CompilationFingerprintFacts
 
         await Assert.That(project.Compute()).IsNull();
     }
-
 }

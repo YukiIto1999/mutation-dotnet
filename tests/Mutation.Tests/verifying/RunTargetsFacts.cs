@@ -21,14 +21,25 @@ public sealed class RunTargetsFacts
     public async Task Frameworks_of_one_pair_get_separate_names_and_directories()
     {
         var pipeline = new FakePipeline("Calc", "Calc");
-        var request = pipeline.Request() with { Targets = [Target("Calc", "Calc.Tests", "net9.0"), Target("Calc", "Calc.Tests", "net10.0")] };
+        var request = pipeline.Request() with
+        {
+            Targets =
+            [
+                Target("Calc", "Calc.Tests", "net9.0"),
+                Target("Calc", "Calc.Tests", "net10.0"),
+            ],
+        };
 
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
 
         await Assert.That(run.IsFailed(out _, out var result)).IsFalse();
-        await Assert.That(result!.Completed.Select(target => target.Name).ToArray())
+        await Assert
+            .That(result!.Completed.Select(target => target.Name).ToArray())
             .IsEquivalentTo(["Calc@net9.0", "Calc@net10.0"]);
-        var directories = pipeline.Launches.Select(launch => launch.MutatedDirectory).Distinct(StringComparer.Ordinal).ToArray();
+        var directories = pipeline
+            .Launches.Select(launch => launch.MutatedDirectory)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         await Assert.That(directories.Length).IsEqualTo(2);
     }
 
@@ -36,7 +47,10 @@ public sealed class RunTargetsFacts
     [Test]
     public async Task Test_projects_of_one_target_are_named_by_the_test_project()
     {
-        var names = await CompletedNamesAsync([Target("Calc", "Calc.Unit", null), Target("Calc", "Calc.Integration", null)]);
+        var names = await CompletedNamesAsync([
+            Target("Calc", "Calc.Unit", null),
+            Target("Calc", "Calc.Integration", null),
+        ]);
 
         await Assert.That(names).IsEquivalentTo(["Calc@Calc.Unit", "Calc@Calc.Integration"]);
     }
@@ -47,7 +61,10 @@ public sealed class RunTargetsFacts
     {
         var subject = new CscInvocation("/work/Calc/Calc.csproj", [], "obj/Calc.dll");
 
-        var names = await CompletedNamesAsync([Target("Calc", "Calc.Unit", null), Target("Calc", "Calc.Integration", null)], subject);
+        var names = await CompletedNamesAsync(
+            [Target("Calc", "Calc.Unit", null), Target("Calc", "Calc.Integration", null)],
+            subject
+        );
 
         await Assert.That(names).IsEquivalentTo(["Calc"]);
     }
@@ -58,16 +75,29 @@ public sealed class RunTargetsFacts
     {
         TargetProjects[] targets =
         [
-            At("/a", "/a", "Calc.Tests"), At("/a", "/b", "Calc.Tests"),
-            At("/b", "/c", "Calc.Tests"), At("/b", "/d", "Calc.Tests"),
+            At("/a", "/a", "Calc.Tests"),
+            At("/a", "/b", "Calc.Tests"),
+            At("/b", "/c", "Calc.Tests"),
+            At("/b", "/d", "Calc.Tests"),
             At("/c", "/e", "Calc.Tests"),
         ];
 
-        await Assert.That(string.Join(' ', RunTargets.Names(targets))).IsEqualTo("Calc Calc-2 Calc-3 Calc-4 Calc-5");
-        await Assert.That(string.Join(' ', RunTargets.Groups(targets).Select(group => $"{group.Name}:{string.Join(',', group.Members)}")))
+        await Assert
+            .That(string.Join(' ', RunTargets.Names(targets)))
+            .IsEqualTo("Calc Calc-2 Calc-3 Calc-4 Calc-5");
+        await Assert
+            .That(
+                string.Join(
+                    ' ',
+                    RunTargets
+                        .Groups(targets)
+                        .Select(group => $"{group.Name}:{string.Join(',', group.Members)}")
+                )
+            )
             .IsEqualTo("Calc-6:0,1 Calc-7:2,3");
 
-        static TargetProjects At(string root, string testRoot, string tests) => new($"{root}/Calc.csproj", $"{testRoot}/{tests}.csproj", "Debug", null);
+        static TargetProjects At(string root, string testRoot, string tests) =>
+            new($"{root}/Calc.csproj", $"{testRoot}/{tests}.csproj", "Debug", null);
     }
 
     /// <summary>build 構成が混在する指定を、最初の構成で build せずに準備の前に拒否すること</summary>
@@ -77,12 +107,24 @@ public sealed class RunTargetsFacts
         var pipeline = new FakePipeline("A", "B");
         var request = pipeline.Request() with
         {
-            Targets = [Target("A", "A.Tests", null), Target("B", "B.Tests", null) with { Configuration = "Release" }],
+            Targets =
+            [
+                Target("A", "A.Tests", null),
+                Target("B", "B.Tests", null) with
+                {
+                    Configuration = "Release",
+                },
+            ],
         };
 
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
 
-        await Assert.That(run.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.TargetsConflict).IsTrue();
+        await Assert
+            .That(
+                run.IsFailed(out var failed, out _)
+                    && failed.Failure is PipelineFailure.TargetsConflict
+            )
+            .IsTrue();
         await Assert.That(pipeline.Prepared).IsEmpty();
     }
 
@@ -103,7 +145,13 @@ public sealed class RunTargetsFacts
 
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
 
-        await Assert.That(run.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.TargetsConflict { Reason: var reason } ? reason : null)
+        await Assert
+            .That(
+                run.IsFailed(out var failed, out _)
+                && failed.Failure is PipelineFailure.TargetsConflict { Reason: var reason }
+                    ? reason
+                    : null
+            )
             .Contains($", {shown})");
         await Assert.That(pipeline.Prepared).IsEmpty();
     }
@@ -120,20 +168,36 @@ public sealed class RunTargetsFacts
     public async Task Unsafe_framework_names_are_rejected_before_the_build(string framework)
     {
         var pipeline = new FakePipeline("Calc");
-        var request = pipeline.Request() with { Targets = [Target("Calc", "Calc.Tests", framework)] };
+        var request = pipeline.Request() with
+        {
+            Targets = [Target("Calc", "Calc.Tests", framework)],
+        };
 
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
 
-        await Assert.That(run.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.TargetsConflict).IsTrue();
+        await Assert
+            .That(
+                run.IsFailed(out var failed, out _)
+                    && failed.Failure is PipelineFailure.TargetsConflict
+            )
+            .IsTrue();
         await Assert.That(pipeline.Prepared).IsEmpty();
     }
 
     /// <summary>指定の対象を全て判定まで通した走行の、対象の名前の列</summary>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="subject">全対象の準備が持つ対象の compile。不在なら compile が分からない対象</param>
-    private static async Task<string[]> CompletedNamesAsync(TargetProjects[] targets, CscInvocation? subject = null)
+    private static async Task<string[]> CompletedNamesAsync(
+        TargetProjects[] targets,
+        CscInvocation? subject = null
+    )
     {
-        var pipeline = new FakePipeline([.. targets.Select(target => Path.GetFileNameWithoutExtension(target.ProjectPath))]) { Subject = subject };
+        var pipeline = new FakePipeline([
+            .. targets.Select(target => Path.GetFileNameWithoutExtension(target.ProjectPath)),
+        ])
+        {
+            Subject = subject,
+        };
         var request = pipeline.Request() with { Targets = targets };
         var run = await pipeline.Workflow.ExecuteAsync(request, _ => { }, CancellationToken.None);
         return run.IsFailed(out var failed, out var result)
@@ -143,5 +207,10 @@ public sealed class RunTargetsFacts
 
     /// <summary>対象とテストの project の file 名と target framework からの指定</summary>
     private static TargetProjects Target(string project, string testProject, string? framework) =>
-        new($"/work/{project}/{project}.csproj", $"/work/{testProject}/{testProject}.csproj", "Debug", framework);
+        new(
+            $"/work/{project}/{project}.csproj",
+            $"/work/{testProject}/{testProject}.csproj",
+            "Debug",
+            framework
+        );
 }

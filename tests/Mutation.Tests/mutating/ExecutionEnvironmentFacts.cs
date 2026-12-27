@@ -15,10 +15,22 @@ public sealed class ExecutionEnvironmentFacts
     [Test]
     public async Task The_enumeration_order_of_the_variables_does_not_change_the_identity()
     {
-        var forward = new SortedList(StringComparer.Ordinal) { ["HOME"] = "/home/u", ["PATH"] = "/bin" };
-        var backward = new SortedList(Comparer<string>.Create((x, y) => string.CompareOrdinal(y, x))) { ["HOME"] = "/home/u", ["PATH"] = "/bin" };
+        var forward = new SortedList(StringComparer.Ordinal)
+        {
+            ["HOME"] = "/home/u",
+            ["PATH"] = "/bin",
+        };
+        var backward = new SortedList(
+            Comparer<string>.Create((x, y) => string.CompareOrdinal(y, x))
+        )
+        {
+            ["HOME"] = "/home/u",
+            ["PATH"] = "/bin",
+        };
 
-        await Assert.That(ExecutionEnvironment.Identity(forward, WorkDirectory)).IsEqualTo(ExecutionEnvironment.Identity(backward, WorkDirectory));
+        await Assert
+            .That(ExecutionEnvironment.Identity(forward, WorkDirectory))
+            .IsEqualTo(ExecutionEnvironment.Identity(backward, WorkDirectory));
     }
 
     /// <summary>環境変数の名前か値か、作業 directory か、名前と値の境目のどれが変わっても、同一性が変わること</summary>
@@ -31,9 +43,16 @@ public sealed class ExecutionEnvironmentFacts
     [Arguments("HOME", "/home/v", WorkDirectory)]
     [Arguments("HOME", "/home/u", "/other")]
     [Arguments("HOM", "E/home/u", WorkDirectory)]
-    public async Task A_change_of_a_name_a_value_or_the_directory_changes_the_identity(string name, string value, string directory)
+    public async Task A_change_of_a_name_a_value_or_the_directory_changes_the_identity(
+        string name,
+        string value,
+        string directory
+    )
     {
-        var before = ExecutionEnvironment.Identity(new Hashtable { ["HOME"] = "/home/u" }, WorkDirectory);
+        var before = ExecutionEnvironment.Identity(
+            new Hashtable { ["HOME"] = "/home/u" },
+            WorkDirectory
+        );
 
         var after = ExecutionEnvironment.Identity(new Hashtable { [name] = value }, directory);
 
@@ -45,9 +64,15 @@ public sealed class ExecutionEnvironmentFacts
     [Test]
     public async Task A_name_longer_than_every_value_and_the_directory_is_part_of_the_identity()
     {
-        var first = ExecutionEnvironment.Identity(new Hashtable { [new string('N', 300)] = "v" }, "/w");
+        var first = ExecutionEnvironment.Identity(
+            new Hashtable { [new string('N', 300)] = "v" },
+            "/w"
+        );
 
-        var second = ExecutionEnvironment.Identity(new Hashtable { [new string('M', 300)] = "v" }, "/w");
+        var second = ExecutionEnvironment.Identity(
+            new Hashtable { [new string('M', 300)] = "v" },
+            "/w"
+        );
 
         await Assert.That(first).IsNotEqualTo(second);
     }

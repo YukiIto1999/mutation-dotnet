@@ -1,4 +1,3 @@
-
 using Mutation.Infrastructure.Roslyn.Operators;
 using TUnit.Core;
 
@@ -36,9 +35,14 @@ public sealed class MethodBodyNullifierFacts
     [Arguments("async System.Threading.Tasks.Task<string> M()", "return \"\";")]
     [Arguments("System.Threading.Tasks.Task<string> M()", "return default;")]
     [Arguments("System.Version M()", "return default;")]
-    public async Task Members_that_must_not_return_null_return_an_empty_value(string signature, string expected)
+    public async Task Members_that_must_not_return_null_return_an_empty_value(
+        string signature,
+        string expected
+    )
     {
-        var guard = SoleGuard($"#nullable enable\nclass C {{ {signature} {{ System.Console.Write(1); throw new System.Exception(); }} }}");
+        var guard = SoleGuard(
+            $"#nullable enable\nclass C {{ {signature} {{ System.Console.Write(1); throw new System.Exception(); }} }}"
+        );
         await Assert.That(guard).IsEqualTo(expected);
     }
 
@@ -60,17 +64,23 @@ public sealed class MethodBodyNullifierFacts
     [Arguments("int[] M() { return []; }", 0)]
     [Arguments("int[] M() { return System.Array.Empty<int>(); }", 0)]
     [Arguments("int[] M() { return [1]; }", 1)]
-    public async Task Bodies_that_already_return_the_empty_value_are_not_nullified(string member, int expected)
+    public async Task Bodies_that_already_return_the_empty_value_are_not_nullified(
+        string member,
+        int expected
+    )
     {
         var candidates = Snippet.Collect($"#nullable enable\nclass C {{ {member} }}");
-        await Assert.That(candidates.Count(c => c.OperatorName == "MethodBodyNullifier")).IsEqualTo(expected);
+        await Assert
+            .That(candidates.Count(c => c.OperatorName == "MethodBodyNullifier"))
+            .IsEqualTo(expected);
     }
 
     /// <summary>iterator に対する yield break の生成</summary>
     [Test]
     public async Task Iterator_bodies_get_a_yield_break_guard()
     {
-        var source = "class C { System.Collections.Generic.IEnumerable<int> M() { yield return 1; } }";
+        var source =
+            "class C { System.Collections.Generic.IEnumerable<int> M() { yield return 1; } }";
         var guard = SoleGuard(source);
         await Assert.That(guard).IsEqualTo("yield break;");
     }
@@ -79,7 +89,8 @@ public sealed class MethodBodyNullifierFacts
     [Test]
     public async Task Async_task_bodies_get_a_bare_return_guard()
     {
-        var source = "class C { async System.Threading.Tasks.Task M() { await System.Threading.Tasks.Task.Yield(); } }";
+        var source =
+            "class C { async System.Threading.Tasks.Task M() { await System.Threading.Tasks.Task.Yield(); } }";
         var guard = SoleGuard(source);
         await Assert.That(guard).IsEqualTo("return;");
     }
@@ -89,7 +100,9 @@ public sealed class MethodBodyNullifierFacts
     public async Task Bodies_with_out_parameters_are_not_nullified()
     {
         var candidates = Snippet.Collect("class C { void M(out int value) { value = 1; } }");
-        await Assert.That(candidates.Count(c => c.OperatorName == "MethodBodyNullifier")).IsEqualTo(0);
+        await Assert
+            .That(candidates.Count(c => c.OperatorName == "MethodBodyNullifier"))
+            .IsEqualTo(0);
     }
 
     /// <summary>式本体 member に対する生成の抑止</summary>
@@ -97,7 +110,9 @@ public sealed class MethodBodyNullifierFacts
     public async Task Expression_bodied_members_are_not_nullified()
     {
         var candidates = Snippet.Collect("class C { int M() => 1; }");
-        await Assert.That(candidates.Count(c => c.OperatorName == "MethodBodyNullifier")).IsEqualTo(0);
+        await Assert
+            .That(candidates.Count(c => c.OperatorName == "MethodBodyNullifier"))
+            .IsEqualTo(0);
     }
 
     private static string SoleGuard(string source)

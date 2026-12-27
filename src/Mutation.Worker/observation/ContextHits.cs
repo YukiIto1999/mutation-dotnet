@@ -20,23 +20,33 @@ internal sealed class ContextHits(int mutantCount)
     public void Record(int site, bool inStatic)
     {
         Interlocked.Increment(ref probes);
-        var table = inStatic ? Volatile.Read(ref statics) ?? Create(ref statics) : Volatile.Read(ref hits) ?? Create(ref hits);
+        var table = inStatic
+            ? Volatile.Read(ref statics) ?? Create(ref statics)
+            : Volatile.Read(ref hits) ?? Create(ref hits);
         ref var word = ref table[site >> 5];
         var mask = 1 << (site & 31);
         var value = Volatile.Read(ref word);
         while ((value & mask) == 0)
         {
             var seen = Interlocked.CompareExchange(ref word, value | mask, value);
-            if (seen == value) return;
+            if (seen == value)
+                return;
             value = seen;
         }
     }
 
     /// <summary>テストの完了通知と記録した被覆からのテスト結果</summary>
     public WorkerTestResult Result(PlatformEvent update, string status, double fallbackMs) =>
-        new(update.Uid, update.DisplayName, update.DurationMs ?? fallbackMs, status,
-            Sites(Volatile.Read(ref hits)), Interlocked.Read(ref probes), Sites(Volatile.Read(ref statics)),
-            status == WorkerContract.StatusFailed ? update.Failure : null);
+        new(
+            update.Uid,
+            update.DisplayName,
+            update.DurationMs ?? fallbackMs,
+            status,
+            Sites(Volatile.Read(ref hits)),
+            Interlocked.Read(ref probes),
+            Sites(Volatile.Read(ref statics)),
+            status == WorkerContract.StatusFailed ? update.Failure : null
+        );
 
     /// <summary>通過した変異の全て (static 初期化の文脈を含む) の集合への追加</summary>
     public void CopyTo(HashSet<int> ambient)
@@ -47,7 +57,11 @@ internal sealed class ContextHits(int mutantCount)
 
     /// <summary>今までの記録の写し</summary>
     public (int[] Hits, int[] Statics, long Probes) Snapshot() =>
-        (Sites(Volatile.Read(ref hits)), Sites(Volatile.Read(ref statics)), Interlocked.Read(ref probes));
+        (
+            Sites(Volatile.Read(ref hits)),
+            Sites(Volatile.Read(ref statics)),
+            Interlocked.Read(ref probes)
+        );
 
     /// <summary>最初の記録での表の作成。競合した側は先に置かれた表を使う</summary>
     private int[] Create(ref int[]? slot) =>
@@ -56,11 +70,16 @@ internal sealed class ContextHits(int mutantCount)
     /// <summary>bit の立った連番の昇順の列</summary>
     private static int[] Sites(int[]? table)
     {
-        if (table is null) return [];
+        if (table is null)
+            return [];
         var sites = new List<int>();
         for (var i = 0; i < table.Length; i++)
         {
-            for (var word = unchecked((uint)Volatile.Read(ref table[i])); word != 0; word &= word - 1)
+            for (
+                var word = unchecked((uint)Volatile.Read(ref table[i]));
+                word != 0;
+                word &= word - 1
+            )
             {
                 sites.Add((i << 5) + System.Numerics.BitOperations.TrailingZeroCount(word));
             }
@@ -77,14 +96,23 @@ internal sealed class ContextHits(int mutantCount)
 /// <param name="entries">要求したテストの一意識別子ごとの記録先</param>
 /// <param name="ambient">テストの文脈の外か、要求していないテストの通過の記録先</param>
 /// <param name="owner">今の非同期文脈で走っているテストの一意識別子。テストの外では不在</param>
-internal sealed class ContextAttribution(IReadOnlyDictionary<string, ContextHits> entries, ContextHits ambient, Func<string?> owner)
+internal sealed class ContextAttribution(
+    IReadOnlyDictionary<string, ContextHits> entries,
+    ContextHits ambient,
+    Func<string?> owner
+)
 {
     private readonly IReadOnlyDictionary<string, ContextHits> entries = entries;
     private readonly ContextHits ambient = ambient;
 
-    [ThreadStatic] private static ContextAttribution? cachedBy;
-    [ThreadStatic] private static string? cachedUid;
-    [ThreadStatic] private static ContextHits? cachedEntry;
+    [ThreadStatic]
+    private static ContextAttribution? cachedBy;
+
+    [ThreadStatic]
+    private static string? cachedUid;
+
+    [ThreadStatic]
+    private static ContextHits? cachedEntry;
 
     /// <summary>一回の probe の、今のテスト文脈の記録への振り分け</summary>
     /// <param name="site">通過した変異の連番</param>
@@ -105,7 +133,11 @@ internal sealed class ContextAttribution(IReadOnlyDictionary<string, ContextHits
     /// <param name="uid">今の非同期文脈で走っているテストの一意識別子</param>
     private static ContextHits Entry(ContextAttribution by, string uid)
     {
-        if (!ReferenceEquals(cachedBy, by) || !ReferenceEquals(cachedUid, uid) || cachedEntry is null)
+        if (
+            !ReferenceEquals(cachedBy, by)
+            || !ReferenceEquals(cachedUid, uid)
+            || cachedEntry is null
+        )
         {
             cachedEntry = by.entries.TryGetValue(uid, out var known) ? known : by.ambient;
             cachedUid = uid;

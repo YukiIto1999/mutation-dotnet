@@ -16,11 +16,15 @@ public sealed class HostSamplingFacts
         var resident = Limit + 1;
         var notified = 0;
         var exceeded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var sampling = new HostSampling(() => Volatile.Read(ref resident), Limit, () =>
-        {
-            Interlocked.Increment(ref notified);
-            exceeded.TrySetResult();
-        });
+        using var sampling = new HostSampling(
+            () => Volatile.Read(ref resident),
+            Limit,
+            () =>
+            {
+                Interlocked.Increment(ref notified);
+                exceeded.TrySetResult();
+            }
+        );
 
         await exceeded.Task.WaitAsync(Patience.Limit);
         await Assert.That(sampling.Exceeded).IsEqualTo(Limit);
@@ -42,11 +46,16 @@ public sealed class HostSamplingFacts
         var measured = 0;
         var notified = 0;
         var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var sampling = new HostSampling(() =>
-        {
-            if (Interlocked.Increment(ref measured) > rounds) settled.TrySetResult();
-            return Limit;
-        }, limitBytes, () => Interlocked.Increment(ref notified));
+        using var sampling = new HostSampling(
+            () =>
+            {
+                if (Interlocked.Increment(ref measured) > rounds)
+                    settled.TrySetResult();
+                return Limit;
+            },
+            limitBytes,
+            () => Interlocked.Increment(ref notified)
+        );
 
         await settled.Task.WaitAsync(Patience.Limit);
 
@@ -60,7 +69,11 @@ public sealed class HostSamplingFacts
     public async Task The_peak_survives_later_readings_and_is_absent_without_any()
     {
         var readings = new ConcurrentQueue<long?>([null, 40, 70, null]);
-        using var sampling = new HostSampling(() => readings.TryDequeue(out var next) ? next : 10, null, () => { });
+        using var sampling = new HostSampling(
+            () => readings.TryDequeue(out var next) ? next : 10,
+            null,
+            () => { }
+        );
         while (!readings.IsEmpty)
         {
             sampling.MeasurePeak();
@@ -79,13 +92,17 @@ public sealed class HostSamplingFacts
         var order = new ConcurrentQueue<string>();
         using var measuring = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var sampling = new HostSampling(() =>
-        {
-            order.Enqueue("measured");
-            measuring.Set();
-            release.Wait(Patience.Limit);
-            return Limit + 1;
-        }, Limit, () => order.Enqueue("notified"));
+        var sampling = new HostSampling(
+            () =>
+            {
+                order.Enqueue("measured");
+                measuring.Set();
+                release.Wait(Patience.Limit);
+                return Limit + 1;
+            },
+            Limit,
+            () => order.Enqueue("notified")
+        );
         await Assert.That(measuring.Wait(Patience.Limit)).IsTrue();
 
         var disposal = Task.Run(() =>

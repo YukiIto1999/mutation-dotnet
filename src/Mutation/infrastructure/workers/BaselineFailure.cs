@@ -26,9 +26,13 @@ internal static class BaselineFailure
         var phase = original ? "original" : "inactive";
         // 一行目だけを写す報告でも原因を追えるように、名前を一行目に並べてから、失敗の記述を続ける
         var names = string.Join(", ", failed.Take(NamedFailures).Select(test => test.Name));
-        var rest = failed.Count > NamedFailures ? $" (and {failed.Count - NamedFailures} more)" : "";
-        var described = failed.Take(DescribedFailures).Select(test =>
-            $"{test.Id} ({test.Name}): {test.Failure ?? "the runner reported no failure text"}");
+        var rest =
+            failed.Count > NamedFailures ? $" (and {failed.Count - NamedFailures} more)" : "";
+        var described = failed
+            .Take(DescribedFailures)
+            .Select(test =>
+                $"{test.Id} ({test.Name}): {test.Failure ?? "the runner reported no failure text"}"
+            );
         return $"{phase} baseline did not pass {failed.Count} of {tests.Count} tests: {names}{rest}\n{string.Join("\n", described)}";
     }
 }

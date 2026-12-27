@@ -9,7 +9,11 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <param name="Member">編集を含む member の編集後の範囲。member の外に及び得る編集では不在</param>
 /// <param name="RemovesReferences">識別子か this か base が減る編集か。未使用の宣言の診断を新たに生み得る</param>
 /// <param name="Change">元の文書に対する置き換え。一か所に定まらなければ不在</param>
-internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferences, TextChange? Change)
+internal readonly record struct EditScope(
+    TextSpan? Member,
+    bool RemovesReferences,
+    TextChange? Change
+)
 {
     /// <summary>元の木から編集後の木を作った置き換えから求めた範囲</summary>
     /// <remarks>
@@ -22,7 +26,11 @@ internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferenc
     /// <param name="edited">一か所を置き換えた文書</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>診断を見る範囲</returns>
-    internal static EditScope Of(SyntaxTree original, SyntaxTree edited, CancellationToken cancellation)
+    internal static EditScope Of(
+        SyntaxTree original,
+        SyntaxTree edited,
+        CancellationToken cancellation
+    )
     {
         var changes = edited.GetText(cancellation).GetTextChanges(original.GetText(cancellation));
         if (changes.Count != 1)
@@ -33,10 +41,26 @@ internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferenc
         var change = changes[0];
         var inserted = change.NewText!;
         var removes = Removes(original.GetText(cancellation).ToString(change.Span), inserted);
-        var node = edited.GetRoot(cancellation).FindNode(new TextSpan(change.Span.Start, inserted.Length), getInnermostNodeForTie: true);
-        var member = node.AncestorsAndSelf().OfType<MemberDeclarationSyntax>()
-            .FirstOrDefault(m => m is BaseMethodDeclarationSyntax or BasePropertyDeclarationSyntax or EventDeclarationSyntax);
-        var spread = member is null || node.AncestorsAndSelf().Any(n => n is AttributeSyntax or EqualsValueClauseSyntax { Parent: ParameterSyntax });
+        var node = edited
+            .GetRoot(cancellation)
+            .FindNode(
+                new TextSpan(change.Span.Start, inserted.Length),
+                getInnermostNodeForTie: true
+            );
+        var member = node.AncestorsAndSelf()
+            .OfType<MemberDeclarationSyntax>()
+            .FirstOrDefault(m =>
+                m
+                    is BaseMethodDeclarationSyntax
+                        or BasePropertyDeclarationSyntax
+                        or EventDeclarationSyntax
+            );
+        var spread =
+            member is null
+            || node.AncestorsAndSelf()
+                .Any(n =>
+                    n is AttributeSyntax or EqualsValueClauseSyntax { Parent: ParameterSyntax }
+                );
         return new EditScope(spread ? null : member!.FullSpan, removes, change);
     }
 
@@ -51,8 +75,13 @@ internal readonly record struct EditScope(TextSpan? Member, bool RemovesReferenc
     private static Dictionary<string, int> Identifiers(string text)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        var names = SyntaxFactory.ParseTokens(text)
-            .Where(token => token.IsKind(SyntaxKind.IdentifierToken) || token.IsKind(SyntaxKind.ThisKeyword) || token.IsKind(SyntaxKind.BaseKeyword))
+        var names = SyntaxFactory
+            .ParseTokens(text)
+            .Where(token =>
+                token.IsKind(SyntaxKind.IdentifierToken)
+                || token.IsKind(SyntaxKind.ThisKeyword)
+                || token.IsKind(SyntaxKind.BaseKeyword)
+            )
             .Select(token => token.ValueText);
         foreach (var name in names)
         {

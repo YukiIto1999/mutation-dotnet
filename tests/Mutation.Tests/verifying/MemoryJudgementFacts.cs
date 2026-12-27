@@ -21,7 +21,9 @@ public sealed class MemoryJudgementFacts
     [Test]
     public async Task The_remeasured_limit_follows_a_larger_control_and_never_shrinks()
     {
-        await Assert.That(MemoryJudgement.Relimit(3 * Gibibyte, 4 * Gibibyte)).IsEqualTo(9 * Gibibyte);
+        await Assert
+            .That(MemoryJudgement.Relimit(3 * Gibibyte, 4 * Gibibyte))
+            .IsEqualTo(9 * Gibibyte);
         await Assert.That(MemoryJudgement.Relimit(3 * Gibibyte, 0)).IsEqualTo(3 * Gibibyte);
         await Assert.That(MemoryJudgement.Relimit(3 * Gibibyte, null)).IsEqualTo(3 * Gibibyte);
         await Assert.That(MemoryJudgement.Relimit(null, 4 * Gibibyte)).IsNull();
@@ -41,7 +43,9 @@ public sealed class MemoryJudgementFacts
     /// <summary>報告に載る記述が、超えた上限を MiB で示すこと</summary>
     [Test]
     public async Task The_description_names_the_limit_in_mebibytes() =>
-        await Assert.That(MemoryJudgement.Describe(2 * Gibibyte)).IsEqualTo("the test process used more than 2048 MiB of memory");
+        await Assert
+            .That(MemoryJudgement.Describe(2 * Gibibyte))
+            .IsEqualTo("the test process used more than 2048 MiB of memory");
 
     /// <summary>対照から決め直した資源が、時間と常駐メモリのどちらも対照に従うこと</summary>
     [Test]
@@ -49,8 +53,11 @@ public sealed class MemoryJudgementFacts
     {
         var first = new RunAllowance(1_000, 3 * Gibibyte);
 
-        await Assert.That(first.Remeasured(50_000, 4 * Gibibyte))
+        await Assert
+            .That(first.Remeasured(50_000, 4 * Gibibyte))
             .IsEqualTo(new RunAllowance(MutantScheduler.TimeBudget(50_000), 9 * Gibibyte));
-        await Assert.That(new RunAllowance(1_000, null).Remeasured(50_000, 4 * Gibibyte).MemoryBytes).IsNull();
+        await Assert
+            .That(new RunAllowance(1_000, null).Remeasured(50_000, 4 * Gibibyte).MemoryBytes)
+            .IsNull();
     }
 }

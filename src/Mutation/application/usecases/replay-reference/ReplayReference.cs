@@ -34,7 +34,9 @@ public sealed partial class ReplayReference(
     {
         if (request.TestUids.Count > 0 && request.MutantKey is null)
         {
-            return Result.Failed(new ReferenceFailure("request", "テストの識別子の指定は変異の鍵の指定と併せて使う"));
+            return Result.Failed(
+                new ReferenceFailure("request", "テストの識別子の指定は変異の鍵の指定と併せて使う")
+            );
         }
 
         progress("元の source を作業領域へ複写");
@@ -52,7 +54,8 @@ public sealed partial class ReplayReference(
 
         try
         {
-            return await ExecuteInAsync(request, layout, progress, cancellation).ConfigureAwait(false);
+            return await ExecuteInAsync(request, layout, progress, cancellation)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -73,7 +76,8 @@ public sealed partial class ReplayReference(
     {
         var projects = InWorkspace(request.Projects, layout);
         progress("元の source の build");
-        var built = await BuildOriginalAsync(request, layout, projects, cancellation).ConfigureAwait(false);
+        var built = await BuildOriginalAsync(request, layout, projects, cancellation)
+            .ConfigureAwait(false);
         if (built.IsFailed(out var failed, out var baseline))
         {
             return failed;
@@ -95,18 +99,34 @@ public sealed partial class ReplayReference(
         var candidates = mutants.Enumerate(baseline.Sut, documents, request.Operators);
         if (request.MutantKey is not { } key)
         {
-            var path = reports.WriteCandidates(request.Output, new ReferenceCatalog(request.Projects, layout, candidates));
+            var path = reports.WriteCandidates(
+                request.Output,
+                new ReferenceCatalog(request.Projects, layout, candidates)
+            );
             return Result.Succeeded<ReferenceOutcome>(
-                new ReferenceOutcome.Listed(path, candidates.Count, candidates.Count(c => c.Key is not null))
+                new ReferenceOutcome.Listed(
+                    path,
+                    candidates.Count,
+                    candidates.Count(c => c.Key is not null)
+                )
             );
         }
 
         if (candidates.FirstOrDefault(c => c.Key == key) is not { } mutant)
         {
-            return Result.Failed(new ReferenceFailure("select", $"鍵 {key} の候補が現在の source に無い"));
+            return Result.Failed(
+                new ReferenceFailure("select", $"鍵 {key} の候補が現在の source に無い")
+            );
         }
 
-        var judgement = new ReferenceTrial(request, layout, projects, mutant, baseline.Launch, baseline.BinlogPath);
+        var judgement = new ReferenceTrial(
+            request,
+            layout,
+            projects,
+            mutant,
+            baseline.Launch,
+            baseline.BinlogPath
+        );
         return await JudgeAsync(judgement, progress, cancellation).ConfigureAwait(false);
     }
 
@@ -124,11 +144,18 @@ public sealed partial class ReplayReference(
             if (!judgement.Launch.SelectsByUid)
             {
                 return Result.Failed(
-                    new ReferenceFailure("select", $"{judgement.Launch.Runner} はテスト識別子による選択を受け付けない")
+                    new ReferenceFailure(
+                        "select",
+                        $"{judgement.Launch.Runner} はテスト識別子による選択を受け付けない"
+                    )
                 );
             }
 
-            if (tests.ExpectedTestIds(judgement.Launch, request.TestUids).IsFailed(out var unmapped, out var ids))
+            if (
+                tests
+                    .ExpectedTestIds(judgement.Launch, request.TestUids)
+                    .IsFailed(out var unmapped, out var ids)
+            )
             {
                 return unmapped;
             }
@@ -137,12 +164,37 @@ public sealed partial class ReplayReference(
         }
 
         progress("元の build のテストを新規 process で実行");
-        var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", null, cancellation).ConfigureAwait(false);
-        var result = BaselineProblem(tests, request.ObservedTests, judgement.Launch, baseline, expected, out var positions) is { } problem
+        var baseline = await RunTestsAsync(
+                request,
+                judgement.Launch,
+                "baseline",
+                null,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        var result = BaselineProblem(
+            tests,
+            request.ObservedTests,
+            judgement.Launch,
+            baseline,
+            expected,
+            out var positions
+        )
+            is { } problem
             ? judgement.Recorded(baseline, null, null, problem)
-            : await MutateAsync(judgement, baseline, expected, progress, incremental: false, cancellation).ConfigureAwait(false);
+            : await MutateAsync(
+                    judgement,
+                    baseline,
+                    expected,
+                    progress,
+                    incremental: false,
+                    cancellation
+                )
+                .ConfigureAwait(false);
         var path = reports.WriteResult(request.Output, result);
-        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result, path) { RosterPositions = positions });
+        return Result.Succeeded<ReferenceOutcome>(
+            new ReferenceOutcome.Judged(result, path) { RosterPositions = positions }
+        );
     }
 
     /// <summary>原本を写し直した作業領域への変異の適用、build、テストの実行と判定</summary>
@@ -162,21 +214,27 @@ public sealed partial class ReplayReference(
         progress("変異を当てた source の build");
         var built = incremental
             ? await BuildInPlaceAsync(judgement, cancellation).ConfigureAwait(false)
-            : Launched(await MaterializeAndBuildAsync(
-                    judgement.Layout,
-                    judgement.Mutant,
-                    judgement.Projects,
-                    BuildEvidence(judgement.Request, "mutant"),
-                    judgement.Control,
-                    judgement.Request.Timeout,
-                    cancellation
-                )
-                .ConfigureAwait(false));
+            : Launched(
+                await MaterializeAndBuildAsync(
+                        judgement.Layout,
+                        judgement.Mutant,
+                        judgement.Projects,
+                        BuildEvidence(judgement.Request, "mutant"),
+                        judgement.Control,
+                        judgement.Request.Timeout,
+                        cancellation
+                    )
+                    .ConfigureAwait(false)
+            );
         if (built.IsFailed(out var failed, out var launch))
         {
-            ReferenceVerdict verdict = failed.Failure.Stage == IReferenceBuilds.BuildStage
-                ? new ReferenceVerdict.CompileError(failed.Failure.Detail)
-                : new ReferenceVerdict.Unjudged($"mutant-{failed.Failure.Stage}", failed.Failure.Detail);
+            ReferenceVerdict verdict =
+                failed.Failure.Stage == IReferenceBuilds.BuildStage
+                    ? new ReferenceVerdict.CompileError(failed.Failure.Detail)
+                    : new ReferenceVerdict.Unjudged(
+                        $"mutant-{failed.Failure.Stage}",
+                        failed.Failure.Detail
+                    );
             return judgement.Recorded(baseline, null, failed.Failure, verdict);
         }
 
@@ -186,18 +244,46 @@ public sealed partial class ReplayReference(
                 baseline,
                 null,
                 null,
-                new ReferenceVerdict.Unjudged("launch-changed", "変異の build のテストの起動の特定が元の build と異なる")
+                new ReferenceVerdict.Unjudged(
+                    "launch-changed",
+                    "変異の build のテストの起動の特定が元の build と異なる"
+                )
             );
         }
 
         progress("変異の build のテストを新規 process で実行");
         var memoryLimitBytes = MemoryJudgement.Limit(baseline.PeakBytes);
         var run = incremental
-            ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", memoryLimitBytes, cancellation).ConfigureAwait(false)
-            : await RunTestsAsync(judgement.Request, launch, "mutant", memoryLimitBytes, cancellation).ConfigureAwait(false);
-        var selected = expected
-            ?? (judgement.Request.RosterSelection is null ? null : baseline.Results.Select(test => test.TestId).ToHashSet(StringComparer.Ordinal));
-        return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, selected));
+            ? await RunSettledAsync(
+                    judgement.Request,
+                    judgement.Layout,
+                    launch,
+                    "mutant",
+                    memoryLimitBytes,
+                    cancellation
+                )
+                .ConfigureAwait(false)
+            : await RunTestsAsync(
+                    judgement.Request,
+                    launch,
+                    "mutant",
+                    memoryLimitBytes,
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        var selected =
+            expected
+            ?? (
+                judgement.Request.RosterSelection is null
+                    ? null
+                    : baseline.Results.Select(test => test.TestId).ToHashSet(StringComparer.Ordinal)
+            );
+        return judgement.Recorded(
+            baseline,
+            run,
+            null,
+            ReferenceJudgement.Judge(baseline, run, selected)
+        );
     }
 
     /// <summary>元の build を済ませた作業領域の文書に編集を当てた増分 build と、文書の書き戻し</summary>
@@ -208,7 +294,10 @@ public sealed partial class ReplayReference(
     /// <param name="judgement">一件の変異の判定の文脈</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>元の build のテストの起動か、段階の名前付きの失敗</returns>
-    private async Task<Result<NativeTestLaunch, ReferenceFailure>> BuildInPlaceAsync(ReferenceTrial judgement, CancellationToken cancellation)
+    private async Task<Result<NativeTestLaunch, ReferenceFailure>> BuildInPlaceAsync(
+        ReferenceTrial judgement,
+        CancellationToken cancellation
+    )
     {
         if (workspaces.Apply(judgement.Layout, judgement.Mutant).IsFailed(out var unapplied, out _))
         {
@@ -216,10 +305,18 @@ public sealed partial class ReplayReference(
         }
 
         var failure = await builds
-            .RebuildAsync(judgement.Projects, BuildEvidence(judgement.Request, "mutant"), judgement.Control, judgement.Request.Timeout, cancellation)
+            .RebuildAsync(
+                judgement.Projects,
+                BuildEvidence(judgement.Request, "mutant"),
+                judgement.Control,
+                judgement.Request.Timeout,
+                cancellation
+            )
             .ConfigureAwait(false);
-        if (workspaces.Restore(judgement.Layout, judgement.Mutant.DocumentPath) is { } unrestored
-            && workspaces.Materialize(judgement.Layout).IsFailed(out _, out _))
+        if (
+            workspaces.Restore(judgement.Layout, judgement.Mutant.DocumentPath) is { } unrestored
+            && workspaces.Materialize(judgement.Layout).IsFailed(out _, out _)
+        )
         {
             return Result.Failed(unrestored);
         }
@@ -228,7 +325,9 @@ public sealed partial class ReplayReference(
     }
 
     /// <summary>build の成果のテストの起動</summary>
-    private static Result<NativeTestLaunch, ReferenceFailure> Launched(Result<ReferenceBuild, ReferenceFailure> built)
+    private static Result<NativeTestLaunch, ReferenceFailure> Launched(
+        Result<ReferenceBuild, ReferenceFailure> built
+    )
     {
         if (built.IsFailed(out var failed, out var build))
         {
@@ -240,9 +339,16 @@ public sealed partial class ReplayReference(
 
     /// <summary>元の project の作業領域での位置</summary>
     private static TargetProjects InWorkspace(TargetProjects projects, ReferenceLayout layout) =>
-        projects with { ProjectPath = layout.ToWorkspace(projects.ProjectPath), TestProjectPath = layout.ToWorkspace(projects.TestProjectPath) };
+        projects with
+        {
+            ProjectPath = layout.ToWorkspace(projects.ProjectPath),
+            TestProjectPath = layout.ToWorkspace(projects.TestProjectPath),
+        };
 
     /// <summary>単体検査の build ごとの binlog の置き場</summary>
     private static string BuildEvidence(ReferenceRequest request, string phase) =>
-        Path.Combine(request.DiagnosticOutput ?? Path.Combine(request.Output, "reference", "evidence"), phase);
+        Path.Combine(
+            request.DiagnosticOutput ?? Path.Combine(request.Output, "reference", "evidence"),
+            phase
+        );
 }

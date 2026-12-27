@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>利用者が指定した target framework の名前の検査</summary>

@@ -10,5 +10,8 @@ public readonly record struct RunAllowance(double BudgetMs, long? MemoryBytes)
     /// <param name="controlPeakBytes">変異のない対照の常駐メモリの最大。測れなければ不在</param>
     /// <returns>再実行に許す資源</returns>
     public RunAllowance Remeasured(double controlMs, long? controlPeakBytes) =>
-        new(TimeoutJudgement.Rebudget(BudgetMs, controlMs), MemoryJudgement.Relimit(MemoryBytes, controlPeakBytes));
+        new(
+            TimeoutJudgement.Rebudget(BudgetMs, controlMs),
+            MemoryJudgement.Relimit(MemoryBytes, controlPeakBytes)
+        );
 }

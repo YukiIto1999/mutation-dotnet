@@ -22,7 +22,12 @@ internal sealed partial class RegexPatternScanner
             cursor += item.Length;
         }
 
-        variants.AddRange(RegexEdits.CharacterClass(pattern, new RegexClass(start, cursor + 1 - start, negated, items)));
+        variants.AddRange(
+            RegexEdits.CharacterClass(
+                pattern,
+                new RegexClass(start, cursor + 1 - start, negated, items)
+            )
+        );
         return AdvanceTo(cursor + 1);
     }
 
@@ -54,7 +59,9 @@ internal sealed partial class RegexPatternScanner
         var character = pattern[start];
         if (character != '\\')
         {
-            return character == '[' && (pattern[start - 1] == '-' || pattern[start + 1] == ':') ? null : 1;
+            return character == '[' && (pattern[start - 1] == '-' || pattern[start + 1] == ':')
+                ? null
+                : 1;
         }
 
         if (RegexEscapes.Length(pattern, start) is not { } length)

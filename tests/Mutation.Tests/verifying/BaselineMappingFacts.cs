@@ -1,5 +1,3 @@
-
-
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
@@ -24,8 +22,16 @@ public sealed class BaselineMappingFacts
         await Assert.That(outcome.Roster.Ids.SequenceEqual(["t-a", "t-b"])).IsTrue();
         await Assert.That(outcome.Roster.ProbeCounts.SequenceEqual([5L, 7L])).IsTrue();
         await Assert.That(outcome.SuiteMs).IsEqualTo(30);
-        await Assert.That(outcome.Coverage.CoveringTests(new MutantId(0)).SequenceEqual([new TestIndex(0)])).IsTrue();
-        await Assert.That(outcome.Coverage.CoveringTests(new MutantId(1)).SequenceEqual([new TestIndex(0), new TestIndex(1)])).IsTrue();
+        await Assert
+            .That(outcome.Coverage.CoveringTests(new MutantId(0)).SequenceEqual([new TestIndex(0)]))
+            .IsTrue();
+        await Assert
+            .That(
+                outcome
+                    .Coverage.CoveringTests(new MutantId(1))
+                    .SequenceEqual([new TestIndex(0), new TestIndex(1)])
+            )
+            .IsTrue();
     }
 
     /// <summary>一括の対照では、通ったテストの分からない変異を区別し、名簿の全件の所要時間に一括の実測を使うこと</summary>
@@ -52,7 +58,11 @@ public sealed class BaselineMappingFacts
             [new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [], 1, [3])],
             [9]
         );
-        await Assert.That(outcome.Coverage.TriggeringTests(new MutantId(3)).SequenceEqual([new TestIndex(0)])).IsTrue();
+        await Assert
+            .That(
+                outcome.Coverage.TriggeringTests(new MutantId(3)).SequenceEqual([new TestIndex(0)])
+            )
+            .IsTrue();
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(3))).IsTrue();
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(9))).IsTrue();
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(0))).IsFalse();
@@ -62,13 +72,25 @@ public sealed class BaselineMappingFacts
     [Test]
     public async Task Rosters_with_disagreeing_lengths_are_rejected_with_both_counts()
     {
-        var roster = Assert.Throws<ArgumentException>(() => _ = new TestRoster(["a", "b", "c"], [1, 2, 3, 4, 5]));
+        var roster = Assert.Throws<ArgumentException>(() =>
+            _ = new TestRoster(["a", "b", "c"], [1, 2, 3, 4, 5])
+        );
         await Assert.That(roster.Message).Contains("3");
         await Assert.That(roster.Message).Contains("5");
 
-        var coverage = new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null);
-        var profile = Assert.Throws<ArgumentException>(
-            () => _ = new BaselineProfile([new TestCaseInfo(new TestIndex(0), "A", 1)], new TestRoster(["a", "b"], [1, 2]), coverage, 1));
+        var coverage = new CoverageMap(
+            new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
+            new HashSet<MutantId>(),
+            null
+        );
+        var profile = Assert.Throws<ArgumentException>(() =>
+            _ = new BaselineProfile(
+                [new TestCaseInfo(new TestIndex(0), "A", 1)],
+                new TestRoster(["a", "b"], [1, 2]),
+                coverage,
+                1
+            )
+        );
         await Assert.That(profile.Message).Contains("1");
         await Assert.That(profile.Message).Contains("2");
     }

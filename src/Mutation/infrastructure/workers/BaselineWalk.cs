@@ -17,18 +17,28 @@ public static partial class BaselineExecution
     /// <param name="control">並列の一括対照の観測</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>対照と同じ並びに揃えた観測か、使えない理由</returns>
-    internal static async Task<Result<WalkBasis, string>> ObserveWalkAsync(WorkerLaunchPlan launch, BaselineProfile control, CancellationToken cancellation)
+    internal static async Task<Result<WalkBasis, string>> ObserveWalkAsync(
+        WorkerLaunchPlan launch,
+        BaselineProfile control,
+        CancellationToken cancellation
+    )
     {
         double[] costs = [.. control.Tests.Select(test => test.BaselineMs)];
-        var cheapest = await ObserveOrderAsync(launch, control.Roster, costs, cancellation).ConfigureAwait(false);
+        var cheapest = await ObserveOrderAsync(launch, control.Roster, costs, cancellation)
+            .ConfigureAwait(false);
         return cheapest.IsFailed(out _, out _) && !cancellation.IsCancellationRequested
-            ? await ObserveOrderAsync(launch, control.Roster, null, cancellation).ConfigureAwait(false)
+            ? await ObserveOrderAsync(launch, control.Roster, null, cancellation)
+                .ConfigureAwait(false)
             : cheapest;
     }
 
     /// <summary>一つの並びでの直列の対照の観測</summary>
     private static async Task<Result<WalkBasis, string>> ObserveOrderAsync(
-        WorkerLaunchPlan launch, TestRoster roster, IReadOnlyList<double>? costs, CancellationToken cancellation)
+        WorkerLaunchPlan launch,
+        TestRoster roster,
+        IReadOnlyList<double>? costs,
+        CancellationToken cancellation
+    )
     {
         using var client = await StartCoverageWorkerAsync(launch).ConfigureAwait(false);
         var init = await InitAsync(client, launch, cancellation).ConfigureAwait(false);
@@ -38,25 +48,53 @@ public static partial class BaselineExecution
         }
 
         var request = new WorkerRequest.SerialControl(roster.Ids, costs);
-        var observed = await client.SendAsync(request, TimeSpan.FromHours(2), cancellation).ConfigureAwait(false);
-        await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+        var observed = await client
+            .SendAsync(request, TimeSpan.FromHours(2), cancellation)
+            .ConfigureAwait(false);
+        await client
+            .SendAsync(
+                new WorkerRequest.Shutdown(),
+                TimeSpan.FromSeconds(10),
+                CancellationToken.None
+            )
+            .ConfigureAwait(false);
         return observed switch
         {
-            { EvidenceFailure: { } evidence } => Result.Failed($"応答の記録に失敗した ({evidence})"),
+            { EvidenceFailure: { } evidence } => Result.Failed(
+                $"応答の記録に失敗した ({evidence})"
+            ),
             { Response: WorkerResponse.SerialControlled controlled } => Basis(roster, controlled),
-            { Response: WorkerResponse.Failed(var error) } => Result.Failed($"worker が失敗を返した ({error})"),
+            { Response: WorkerResponse.Failed(var error) } => Result.Failed(
+                $"worker が失敗を返した ({error})"
+            ),
             _ => Result.Failed("直列の対照に応答がない"),
         };
     }
 
     /// <summary>全テストの成功を観測した直列の対照を、一括対照の並びに揃えた根拠。単位が名簿をちょうど一度ずつ覆うことを確かめる</summary>
-    private static Result<WalkBasis, string> Basis(TestRoster roster, WorkerResponse.SerialControlled controlled)
+    private static Result<WalkBasis, string> Basis(
+        TestRoster roster,
+        WorkerResponse.SerialControlled controlled
+    )
     {
-        var index = roster.Ids.Select((id, position) => (id, position)).ToDictionary(pair => pair.id, pair => new TestIndex(pair.position), StringComparer.Ordinal);
+        var index = roster
+            .Ids.Select((id, position) => (id, position))
+            .ToDictionary(
+                pair => pair.id,
+                pair => new TestIndex(pair.position),
+                StringComparer.Ordinal
+            );
         var byId = new Dictionary<string, WorkerTestResult>(StringComparer.Ordinal);
-        if (controlled.Tests.Count != index.Count || controlled.Tests.Any(test => !index.ContainsKey(test.Id) || !byId.TryAdd(test.Id, test)))
+        if (
+            controlled.Tests.Count != index.Count
+            || controlled.Tests.Any(test =>
+                !index.ContainsKey(test.Id) || !byId.TryAdd(test.Id, test)
+            )
+        )
         {
-            return Result.Failed($"直列の結果 {controlled.Tests.Count} 件が名簿 {index.Count} 件と一対一に対応しない");
+            return Result.Failed(
+                $"直列の結果 {controlled.Tests.Count} 件が名簿 {index.Count} 件と一対一に対応しない"
+            );
         }
         if (!controlled.Tests.All(test => test.Passed))
         {
@@ -68,15 +106,29 @@ public static partial class BaselineExecution
         }
 
         var covered = controlled.Units.SelectMany(unit => unit).ToArray();
-        if (controlled.Units.Any(unit => unit.Count == 0)
-            || covered.Length != index.Count || covered.Distinct(StringComparer.Ordinal).Count() != covered.Length || !covered.All(index.ContainsKey))
+        if (
+            controlled.Units.Any(unit => unit.Count == 0)
+            || covered.Length != index.Count
+            || covered.Distinct(StringComparer.Ordinal).Count() != covered.Length
+            || !covered.All(index.ContainsKey)
+        )
         {
             return Result.Failed("実行の単位が名簿をちょうど一度ずつ覆わない");
         }
 
-        var aligned = BaselineMapping.Map(roster.Ids.Select(id => byId[id]).ToArray(), controlled.Ambient);
+        var aligned = BaselineMapping.Map(
+            roster.Ids.Select(id => byId[id]).ToArray(),
+            controlled.Ambient
+        );
         var shared = controlled.SharedFixtureTests.Select(id => index[id]).ToHashSet();
-        IReadOnlyList<TestIndex>[] walk = [.. controlled.Units.Select(unit => (IReadOnlyList<TestIndex>)[.. unit.Select(id => index[id])])];
-        return Result.Succeeded(new WalkBasis(walk, aligned.Coverage, aligned.Roster, aligned.Tests, shared));
+        IReadOnlyList<TestIndex>[] walk =
+        [
+            .. controlled.Units.Select(unit =>
+                (IReadOnlyList<TestIndex>)[.. unit.Select(id => index[id])]
+            ),
+        ];
+        return Result.Succeeded(
+            new WalkBasis(walk, aligned.Coverage, aligned.Roster, aligned.Tests, shared)
+        );
     }
 }
