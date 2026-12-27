@@ -25,6 +25,30 @@ public sealed class WorkerChannelFacts
         await Assert.That(Directory.Exists(Path.GetDirectoryName(address))).IsFalse();
     }
 
+    /// <summary>置き場は worker が接続した時点で消え、CLI が破棄の前に強制終了されても残らないこと</summary>
+    [Test]
+    public async Task The_place_disappears_as_soon_as_the_worker_connects()
+    {
+        using var channel = new WorkerChannel();
+        using var worker = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await worker.ConnectAsync(new UnixDomainSocketEndPoint(channel.Address));
+
+        await Assert.That(SpinWait.SpinUntil(() => !Directory.Exists(Path.GetDirectoryName(channel.Address)), Patience.Limit)).IsTrue();
+    }
+
+    /// <summary>worker が接続しないまま破棄すると、接続を待つ要求が応答なしで終わり、置き場も残らないこと</summary>
+    [Test]
+    public async Task Disposing_a_channel_without_a_connection_ends_the_waiting_request()
+    {
+        var channel = new WorkerChannel();
+        var exchange = channel.ExchangeAsync("{}");
+
+        channel.Dispose();
+
+        await Assert.That(await exchange.WaitAsync(Patience.Limit)).IsNull();
+        await Assert.That(Directory.Exists(Path.GetDirectoryName(channel.Address))).IsFalse();
+    }
+
     /// <summary>接続を待つ要求は、口を閉じると応答なしで終わること</summary>
     [Test]
     public async Task Abandoning_the_channel_ends_a_request_that_waits_for_the_connection()
