@@ -34,7 +34,7 @@ public sealed class TestingOrchestratorWalkLibraryFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
-    /// <summary>不活性の実行で第三者の library の状態を変える被覆テストの後も生き残った変異を、新規 process の全件検査で確かめること</summary>
+    /// <summary>不活性の実行で第三者の library の状態を変える被覆テストの後も生き残った変異を、新規 process の全件検査で確かめ、変異によらないその変化では worker を作り直さないこと</summary>
     [Test]
     public async Task A_survival_in_a_changed_library_state_is_rechecked_in_a_fresh_process()
     {
@@ -43,12 +43,14 @@ public sealed class TestingOrchestratorWalkLibraryFacts
             Step(-1, "W.B", Stepped(WorkerContract.OutcomeSurvived, reached: false, libraryChanges: "Library:Pool.Items")),
             Step(2, "W.B", Stepped(WorkerContract.OutcomeSurvived, libraryChanges: "Library:Pool.Items")),
             Step(2, "W.C", Stepped(WorkerContract.OutcomeSurvived)),
+            Step(3, "W.C", Stepped(WorkerContract.OutcomeKilled, failed: "W.C")),
             ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true))
         );
 
-        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(2, 1, 2));
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(2, 1, 2), Certified(3, 2));
 
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.A"));
+        await Assert.That(execution.Verdict(3)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }

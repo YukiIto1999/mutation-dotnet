@@ -124,6 +124,23 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution).Count(step => step == "observe:-1:W.A")).IsEqualTo(2);
     }
 
+    /// <summary>通る変異が無く状態を照合しなかった位置を、作り直した worker で省かずにたどり直すこと</summary>
+    [Test]
+    public async Task A_replaced_worker_replays_the_positions_that_were_never_compared()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(2, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B", changes: "Target:Registry.Items")),
+            Step(3, "W.B", Stepped(WorkerContract.OutcomeKilled, failed: "W.B"))
+        );
+
+        var execution = await run.ExecuteWalkAsync(Roster, Walk(0, 1, 2), 1, Certified(2, 1), Certified(3, 1));
+
+        await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
+        await Assert.That(Steps(execution).Where(step => step.EndsWith("W.A", StringComparison.Ordinal)).ToArray())
+            .IsEquivalentTo(["plain:-1:W.A", "observe:-1:W.A"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     /// <summary>単位の結果が変異の判定を証明しない一歩では、その場で判定せず、変異を新規 process で検査し、後の変異は順をたどって判定すること</summary>
     /// <param name="outcome">一歩の結末</param>
     /// <param name="reached">単位が変異へ到達したか</param>
