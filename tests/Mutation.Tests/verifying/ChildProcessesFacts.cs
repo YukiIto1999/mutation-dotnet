@@ -133,10 +133,11 @@ public sealed class ChildProcessesFacts
 
         var directory = Directory.CreateTempSubdirectory("mutation-escaped-holder-");
         var marker = Path.Combine(directory.FullName, "holder.pid");
-        // root は、子孫が新しい session へ移って監視の標準エラーを開き終えたことを fifo で受けてから終わる
+        // root は、子孫が新しい session へ移って監視の標準エラーを開き終えたことを fifo で受けてから終わる。
+        // 受け手のいない fifo は開くだけで待ち続けるので、検査が途中で終わらされても子孫が残らないよう、開くところから期限を置く
         const string host = """
             mkfifo "$1.ready" || exit 125
-            setsid /bin/sh -c 'printf ready >"$0"; exec sleep 600' "$1.ready" 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
+            setsid timeout 600 /bin/sh -c 'printf ready >"$0"; exec sleep 600' "$1.ready" 9>"/proc/$PPID/fd/2" </dev/null >/dev/null 2>&1 &
             printf '%s\n' "$!" > "$1"
             read -r ready <"$1.ready" || :
             exit 3
