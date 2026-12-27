@@ -42,7 +42,7 @@ public sealed class WorkerProcessStartFacts
             ? ["--ro-bind", "/work/new target/Calc.pdb", "/tests/Calc.pdb"]
             : [];
 
-        var start = WorkerClient.StartInfo(Launch, "/bin/bwrap", "/run/w", files.Contains);
+        var start = WorkerClient.StartInfo(Launch, "/bin/bwrap", "/run/w", null, files.Contains);
 
         await Assert.That(start.FileName).IsEqualTo("/bin/bwrap");
         await Assert
@@ -82,7 +82,7 @@ public sealed class WorkerProcessStartFacts
     [Test]
     public async Task An_unmounted_platform_worker_keeps_its_own_dependencies()
     {
-        var start = WorkerClient.StartInfo(Launch, null, "/run/w", _ => false);
+        var start = WorkerClient.StartInfo(Launch, null, "/run/w", null, _ => false);
 
         await Assert.That(start.FileName).IsEqualTo("/host/dotnet");
         await Assert

@@ -7,38 +7,24 @@ namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class WorkerClient
 {
-    /// <summary>接続先を渡す host と、CLR の起動前に確定する配備先の選択</summary>
-    private static Process Spawn(
-        WorkerLaunchPlan launch,
-        string? mount,
-        string channel,
-        IReadOnlyDictionary<string, string>? environment
-    )
-    {
-        var start = StartInfo(launch, mount, channel, File.Exists);
-        ChildEnvironment.Prepare(start);
-        if (launch.Host.PipeEnvironment is { } pipe)
-        {
-            start.Environment[pipe.Key] = pipe.Value;
-        }
-        if (environment is not null)
-        {
-            foreach (var (key, value) in environment)
-            {
-                start.Environment[key] = value;
-            }
-        }
-        return Process.Start(start)
-            ?? throw new InvalidOperationException(
-                $"worker process が起動しなかった: {start.FileName}"
-            );
-    }
+    /// <summary>worker process の起動</summary>
+    private static Process Spawn(ProcessStartInfo start) =>
+        Process.Start(start)
+        ?? throw new InvalidOperationException(
+            $"worker process が起動しなかった: {start.FileName}"
+        );
 
-    /// <summary>配備されている file と起動条件から決まる、worker の実行体と引数と標準入出力</summary>
+    /// <summary>配備されている file と起動条件から決まる、worker の実行体と引数と標準入出力と環境</summary>
+    /// <param name="launch">worker の配置とテスト</param>
+    /// <param name="mount">配備先に対象を重ねる bwrap の絶対 path。重ねなければ不在</param>
+    /// <param name="channel">worker が接続する先</param>
+    /// <param name="environment">この worker だけに渡す環境変数。無ければ不在</param>
+    /// <param name="exists">file があるか</param>
     internal static ProcessStartInfo StartInfo(
         WorkerLaunchPlan launch,
         string? mount,
         string channel,
+        IReadOnlyDictionary<string, string>? environment,
         Func<string, bool> exists
     )
     {
@@ -49,6 +35,7 @@ public sealed partial class WorkerClient
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        SetEnvironment(start, host, environment);
         var platform = launch.TestRunner == NativeRunner.TestingPlatformApplication;
         if (mount is not null)
         {
@@ -74,6 +61,28 @@ public sealed partial class WorkerClient
         }
         Add(start, "--channel", channel, "--results-directory", launch.ResultsDirectory);
         return start;
+    }
+
+    /// <summary>受け継ぐ環境の調整と、この worker だけの環境変数の追加</summary>
+    private static void SetEnvironment(
+        ProcessStartInfo start,
+        WorkerHost host,
+        IReadOnlyDictionary<string, string>? environment
+    )
+    {
+        ChildEnvironment.Prepare(start);
+        if (host.PipeEnvironment is { } pipe)
+        {
+            start.Environment[pipe.Key] = pipe.Value;
+        }
+
+        if (environment is not null)
+        {
+            foreach (var (key, value) in environment)
+            {
+                start.Environment[key] = value;
+            }
+        }
     }
 
     private static void ConfigureMount(

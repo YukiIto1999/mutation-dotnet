@@ -95,7 +95,7 @@ public sealed partial class WorkerClient : IDisposable
         Process process;
         try
         {
-            process = Spawn(launch, mount, channel.Address, environment);
+            process = Spawn(StartInfo(launch, mount, channel.Address, environment, File.Exists));
         }
         catch
         {
