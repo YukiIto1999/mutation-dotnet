@@ -19,12 +19,17 @@ internal sealed partial class ScriptedWorkerRun
     )
     {
         var run = new ScriptedWorkerRun(script);
-        File.WriteAllText(
-            Path.Combine(run.directory, CrashFileName),
-            JsonSerializer.Serialize(crashes, Serializer)
-        );
+        run.AddCrashes(crashes);
         return run;
     }
+
+    /// <summary>この台本への、run の応答を返さず process を終える指定の追加</summary>
+    /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
+    public void AddCrashes(IReadOnlyDictionary<string, string[]> crashes) =>
+        File.WriteAllText(
+            Path.Combine(directory, CrashFileName),
+            JsonSerializer.Serialize(crashes, Serializer)
+        );
 
     /// <summary>共有の worker が変異の run に答える台本のキー</summary>
     /// <param name="mutantId">変異の連番</param>

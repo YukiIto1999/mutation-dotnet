@@ -95,29 +95,52 @@ public sealed partial class TestingOrchestrator
     )
     {
         var outcome = await isolationRuns.RunAsync(plan, cancellation, next).ConfigureAwait(false);
-        if (
-            (outcome.Overrun is not null || outcome.WorkerCrashed)
-            && !cancellation.IsCancellationRequested
-        )
-        {
-            var first = outcome.Detection;
-            outcome = outcome.Overrun is not null
-                ? await adjudication.AdjudicateAsync(plan, cancellation).ConfigureAwait(false)
-                : await crashes.AdjudicateAsync(plan, cancellation).ConfigureAwait(false);
-            if (first is { InterruptedRuns.Count: > 0 } && outcome.Detection is { } last)
-            {
-                outcome = outcome with
-                {
-                    Detection = last with
-                    {
-                        InterruptedRuns = [.. first.InterruptedRuns, .. last.InterruptedRuns],
-                    },
-                };
-            }
-        }
-
-        return outcome;
+        return outcome.Overrun is null || cancellation.IsCancellationRequested
+            ? await ConfirmCrashAsync(plan, outcome, cancellation).ConfigureAwait(false)
+            : Following(
+                outcome,
+                await ConfirmOverrunAsync(plan, cancellation).ConfigureAwait(false)
+            );
     }
+
+    /// <summary>上限を超えた変異の確かめ。測り直した資源での再実行が応答せず終了したら、変異による異常終了かを続けて確かめる</summary>
+    /// <remarks>深い再帰は stack を使い切る前に最初の期限に届くことがあり、測り直した期限の中で process が落ちる</remarks>
+    private async Task<IsolationOutcome> ConfirmOverrunAsync(
+        MutantPlan plan,
+        CancellationToken cancellation
+    ) =>
+        await ConfirmCrashAsync(
+                plan,
+                await adjudication.AdjudicateAsync(plan, cancellation).ConfigureAwait(false),
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+    /// <summary>応答せず終了した実行の、変異による異常終了かの確かめ。応答した実行と、取り消しで止めた実行はそのまま返す</summary>
+    private async Task<IsolationOutcome> ConfirmCrashAsync(
+        MutantPlan plan,
+        IsolationOutcome outcome,
+        CancellationToken cancellation
+    ) =>
+        outcome.WorkerCrashed && !cancellation.IsCancellationRequested
+            ? Following(
+                outcome,
+                await crashes.AdjudicateAsync(plan, cancellation).ConfigureAwait(false)
+            )
+            : outcome;
+
+    /// <summary>確かめの結果に、確かめる前の実行が途中まで返した検査の観測を残した結果</summary>
+    private static IsolationOutcome Following(IsolationOutcome first, IsolationOutcome confirmed) =>
+        first.Detection is { InterruptedRuns: { Count: > 0 } interrupted }
+        && confirmed.Detection is { } last
+            ? confirmed with
+            {
+                Detection = last with
+                {
+                    InterruptedRuns = [.. interrupted, .. last.InterruptedRuns],
+                },
+            }
+            : confirmed;
 
     /// <summary>隔離側の結果の記録。取り消しを受けたら結果を採らない</summary>
     private static void RecordIsolated(

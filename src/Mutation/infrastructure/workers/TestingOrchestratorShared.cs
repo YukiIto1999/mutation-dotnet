@@ -37,9 +37,7 @@ public sealed partial class TestingOrchestrator
             {
                 RecordIsolated(
                     exceeded,
-                    await adjudication
-                        .AdjudicateAsync(exceeded, cancellation)
-                        .ConfigureAwait(false),
+                    await ConfirmOverrunAsync(exceeded, cancellation).ConfigureAwait(false),
                     tally,
                     cancellation
                 );

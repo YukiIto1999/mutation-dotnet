@@ -7,7 +7,7 @@ namespace Mutation.Infrastructure.Workers;
 /// 無限再帰による stack overflow のように、変異が test host の process ごと落とすと、失敗したテストの識別子が返らない
 /// まず変異のない同じテスト列を新規 process で走らせ、全テストが成功しなければ環境の失敗として runner の失敗の未判定に、終わらなければ競合の未判定にする
 /// 成功すれば、変異の下でテスト列を半分ずつ新規 process で走らせ、異常終了する側へ絞る。一件まで絞れたら、そのテストの検出とする
-/// 部分の実行が失敗したテストを識別子で示せば、その検出を採る
+/// 部分の実行が失敗したテストを識別子で示せば、その検出を採る。対照から作り直した上限を超えれば、timeout の検出とする
 /// 両半分のどちらも異常終了しなければ、テストの組み合わせや実行ごとに変わる原因なので、runner の失敗の未判定にする
 /// 最初から一件のテスト列は、もう一度走らせて異常終了が再現したときだけ検出とする
 /// </remarks>
@@ -23,7 +23,7 @@ internal sealed class CrashAdjudication(
     /// <summary>異常終了した変異の確かめ</summary>
     /// <param name="plan">隔離 process で異常終了した変異計画。その隔離側のテスト列と予算で確かめる</param>
     /// <param name="cancellation">取り消しの要求。受けたら結果は採られない</param>
-    /// <returns>異常終了を一件のテストに帰せたならそのテストの検出、部分の実行の検出ならその検出、それ以外は runner の失敗の未判定</returns>
+    /// <returns>異常終了を一件のテストに帰せたならそのテストの検出、部分の実行の検出か timeout ならその判定、それ以外は runner の失敗の未判定</returns>
     public async Task<IsolationOutcome> AdjudicateAsync(
         MutantPlan plan,
         CancellationToken cancellation
@@ -168,7 +168,7 @@ internal sealed class CrashAdjudication(
     /// <param name="order">隔離側のテスト列</param>
     /// <param name="tally">所要時間と実行テスト数の合計</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>取り消しを受けていれば中断の未判定、テストの失敗を示していればその検出、それ以外は不在</returns>
+    /// <returns>取り消しを受けていれば中断の未判定、テストの失敗を示していればその検出、全テストの対照から作り直した上限を超えていれば timeout、それ以外は不在</returns>
     private IsolationOutcome? Settled(
         IsolationOutcome probe,
         IReadOnlyList<TestIndex> order,
@@ -182,6 +182,7 @@ internal sealed class CrashAdjudication(
                 killed,
                 Row(order, killed.KillerTest)
             ),
+            (false, MutantVerdict.TimedOut exceeded) => tally.Judged(exceeded, Unobserved(order)),
             _ => null,
         };
 
@@ -220,8 +221,8 @@ internal sealed class CrashAdjudication(
         }
 
         /// <summary>検出の確定結果と合計の記録</summary>
-        public IsolationOutcome Judged(MutantVerdict.Killed killed, DetectionRow? row) =>
-            new(killed, executed, elapsedMs, row);
+        public IsolationOutcome Judged(MutantVerdict detected, DetectionRow? row) =>
+            new(detected, executed, elapsedMs, row);
 
         /// <summary>未判定の確定結果と合計の記録</summary>
         public IsolationOutcome Unjudged(UnjudgedCause cause, DetectionRow? row) =>
