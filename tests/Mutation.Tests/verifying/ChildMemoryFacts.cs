@@ -22,7 +22,7 @@ public sealed class ChildMemoryFacts
         {
             var marker = Path.Combine(directory.FullName, "child.stat");
             const string host = """
-                /bin/sh -c 'cat "/proc/$$/stat" >"$0"; held=x; while :; do held="$held$held"; [ ${#held} -lt 134217728 ] || exec sleep 600; done' "$1" &
+                /bin/sh -c 'cat "/proc/$$/stat" >"$0"; held=x; while :; do held="$held$held"; [ ${#held} -lt 134217728 ] || sleep 600; done' "$1" &
                 wait
                 """;
 

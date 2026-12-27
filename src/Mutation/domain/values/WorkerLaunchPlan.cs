@@ -32,8 +32,8 @@ public sealed record WorkerLaunchPlan(
     /// <summary>worker が子 process まで含めて使ってよい常駐メモリの上限。課さなければ不在</summary>
     internal long? MemoryLimitBytes { get; init; }
 
-    /// <summary>process id から、その process 木の常駐メモリの実測。指定しなければこの機の /proc を読む</summary>
-    internal Func<int, long?>? Resident { get; init; }
+    /// <summary>process id から、その process 木のここまでの常駐メモリの最大の実測。指定しなければこの機の /proc を読む</summary>
+    internal Func<int, long?>? Footprint { get; init; }
 
     /// <summary>worker の応答を待つ時計。指定しなければ実時間を測る</summary>
     internal WorkerTiming Timing { get; init; } = WorkerTiming.System;

@@ -30,7 +30,7 @@ public sealed class WorkerClientMatrixFacts
         using var run = Script(Cell, Killed, crash: stop == "end-of-stream");
         using var cancellation = new CancellationTokenSource();
         var timing = new InterruptedAfterCell(stop, cancellation);
-        var launch = Recording(run) with { Timing = timing, MemoryLimitBytes = MemoryLimit, Resident = _ => timing.Bloated ? MemoryLimit + 1 : 1 };
+        var launch = Recording(run) with { Timing = timing, MemoryLimitBytes = MemoryLimit, Footprint = _ => timing.Bloated ? MemoryLimit + 1 : 1 };
         var marker = Path.Join(launch.ResultsDirectory, "normal-exit");
         var environment = new Dictionary<string, string> { ["MUTATION_SCRIPTED_EXIT_MARKER"] = marker };
         WorkerExchange exchange;

@@ -1,9 +1,10 @@
 namespace Mutation.Infrastructure.Processes;
 
-/// <summary>process 木一つの常駐メモリの定期の測定と、課した上限の見張り。破棄で止める</summary>
+/// <summary>process 木一つの常駐メモリの最大の定期の測定と、課した上限の見張り。破棄で止める</summary>
 /// <remarks>
 /// 測った最大は process 木ごとに持つ。測定と通知は一つずつ行い、破棄が戻った後には通知しない。通知先が止める process は、破棄の後には別の process の番号になり得る
-/// 測る間に確保される分は上限を超えるので、上限は機の全てを使い切る前に止めるためのもので、厳密な割り当てではない
+/// process は次の測定までに上限を超えて確保できるので、上限は際限のない確保を止めるためのもので、厳密な割り当てではない
+/// 測定の間に起動して終わった子孫と、終わった子孫の最後の測定より後の確保は数えられない
 /// 常駐メモリを測れない機では、最大も上限の超過も観測しない
 /// </remarks>
 internal sealed class HostSampling : IDisposable
@@ -14,8 +15,8 @@ internal sealed class HostSampling : IDisposable
     /// <summary>測定、通知、破棄を一つずつにする排他</summary>
     private readonly Lock gate = new();
 
-    /// <summary>process 木の常駐メモリの実測。測れなければ不在</summary>
-    private readonly Func<long?> resident;
+    /// <summary>process 木の、ここまでの常駐メモリの最大の実測。測れなければ不在</summary>
+    private readonly Func<long?> footprint;
 
     /// <summary>上限を超えたときの一度だけの通知先</summary>
     private readonly Action exceed;
@@ -36,12 +37,12 @@ internal sealed class HostSampling : IDisposable
     private bool disposed;
 
     /// <summary>測定の開始</summary>
-    /// <param name="resident">process 木の常駐メモリの実測。測れなければ不在</param>
+    /// <param name="footprint">process 木の、ここまでの常駐メモリの最大の実測。測れなければ不在</param>
     /// <param name="limitBytes">課す上限。課さなければ不在</param>
     /// <param name="exceed">上限を超えたときの一度だけの通知先</param>
-    internal HostSampling(Func<long?> resident, long? limitBytes, Action exceed)
+    internal HostSampling(Func<long?> footprint, long? limitBytes, Action exceed)
     {
-        this.resident = resident;
+        this.footprint = footprint;
         this.exceed = exceed;
         this.limitBytes = limitBytes;
         timer = new Timer(_ => Sample(), null, TimeSpan.Zero, SampleInterval);
@@ -106,7 +107,7 @@ internal sealed class HostSampling : IDisposable
     /// <summary>一回の測定と、最大への反映。排他の中で呼ぶ</summary>
     private long? Observe()
     {
-        if (disposed || resident() is not { } bytes)
+        if (disposed || footprint() is not { } bytes)
         {
             return null;
         }

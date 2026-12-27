@@ -179,7 +179,7 @@ internal static class ChildProcesses
         using var excess = new CancellationTokenSource();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, excess.Token, cancellation);
         using var sampling = new HostSampling(
-            () => process.HasExited ? null : HostMemory.TreeResidentBytes(process.Id), limits.MemoryBytes, () => _ = excess.CancelAsync());
+            () => process.HasExited ? null : HostMemory.TreePeakBytes(process.Id), limits.MemoryBytes, () => _ = excess.CancelAsync());
         try
         {
             await process.WaitForExitAsync(stop.Token).ConfigureAwait(false);

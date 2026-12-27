@@ -8,13 +8,13 @@ internal sealed partial class ScriptedWorkerRun
 {
     /// <summary>worker が最後に受けた指示から常駐メモリを決める台本。応えない指示を受けた worker は、期限ではなく常駐メモリの上限で止まる</summary>
     /// <param name="limitBytes">worker に課す常駐メモリの上限。課さなければ不在</param>
-    /// <param name="residentBytes">worker が最後に受けた指示から、その worker の常駐メモリへの対応</param>
+    /// <param name="footprint">worker が最後に受けた指示から、その worker の常駐メモリの最大への対応</param>
     /// <param name="silent">応えない指示の台本のキー</param>
     /// <param name="script">指示のキーに対する応答の台本</param>
     /// <returns>常駐メモリの台本を持つ検査環境</returns>
     public static ScriptedWorkerRun WithScriptedMemory(
         long? limitBytes,
-        Func<WorkerCall, long> residentBytes,
+        Func<WorkerCall, long> footprint,
         IReadOnlyCollection<string> silent,
         params (string Key, WorkerResponse Answer)[] script
     )
@@ -24,9 +24,9 @@ internal sealed partial class ScriptedWorkerRun
         run.launch = run.launch with
         {
             MemoryLimitBytes = limitBytes,
-            Resident = processId => File.Exists(journal)
+            Footprint = processId => File.Exists(journal)
                 && File.ReadLines(journal).Select(WorkerCall.Parse).LastOrDefault(call => call.Pid == processId) is { } last
-                    ? residentBytes(last)
+                    ? footprint(last)
                     : null,
         };
         return run;

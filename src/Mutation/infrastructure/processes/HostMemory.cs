@@ -2,10 +2,11 @@ using System.Globalization;
 
 namespace Mutation.Infrastructure.Processes;
 
-/// <summary>Linux の /proc と cgroup v2 からの、使えるメモリと process 木の常駐メモリの実測</summary>
+/// <summary>Linux の /proc と cgroup v2 からの、使えるメモリと process 木の常駐メモリの最大の実測</summary>
 /// <remarks>
 /// どの値も読めなければ不在を返し、推測で埋めない。Linux 以外と cgroup v1 だけの機では、cgroup の上限を読まず、読める値だけを使う
-/// 常駐メモリは /proc の statm の resident を数える。共有のページも数えるので、host を重ねたときの使用量を少なく見積もらない
+/// 常駐メモリの最大は、kernel が process ごとに残す VmHWM を数える。今の値を測ると、測定の間に確保して返した分を見落とし、結果が測る時機で変わる
+/// 共有のページも数え、process ごとの最大を足すので、木の使用量を少なく見積もらない
 /// </remarks>
 public static class HostMemory
 {
@@ -17,15 +18,15 @@ public static class HostMemory
     public static long? AvailableBytes() =>
         CgroupDirectories().Select(CgroupHeadroom).Append(MemAvailable(Read("/proc/meminfo"))).Min();
 
-    /// <summary>process と、その全ての子孫の常駐メモリの合計</summary>
+    /// <summary>process と今ある全ての子孫の、それぞれの起動からここまでの常駐メモリの最大の合計</summary>
     /// <param name="processId">根の process の id</param>
-    /// <returns>常駐メモリの byte 数。根の process を読めなければ不在</returns>
-    public static long? TreeResidentBytes(int processId) => TreeResidentBytes(processId, "/proc");
+    /// <returns>最大の合計の byte 数。根の process を読めなければ不在</returns>
+    public static long? TreePeakBytes(int processId) => TreePeakBytes(processId, "/proc");
 
-    /// <summary>指定した procfs の木で、複数の thread に現れた子を一度だけ数えた常駐メモリ</summary>
-    internal static long? TreeResidentBytes(int processId, string proc)
+    /// <summary>指定した procfs の木で、複数の thread に現れた子を一度だけ数えた、常駐メモリの最大の合計</summary>
+    internal static long? TreePeakBytes(int processId, string proc)
     {
-        if (ResidentBytes(processId, proc) is not { } total)
+        if (PeakBytes(processId, proc) is not { } total)
         {
             return null;
         }
@@ -39,7 +40,7 @@ public static class HostMemory
                 continue;
             }
 
-            total += ResidentBytes(child, proc) ?? 0;
+            total += PeakBytes(child, proc) ?? 0;
             foreach (var grandchild in Children(child, proc))
             {
                 pending.Enqueue(grandchild);
@@ -69,14 +70,7 @@ public static class HostMemory
     /// <summary>/proc/meminfo の MemAvailable</summary>
     /// <param name="meminfo">/proc/meminfo の内容</param>
     /// <returns>byte 数。項目が無ければ不在</returns>
-    public static long? MemAvailable(string? meminfo) =>
-        meminfo?
-            .Split('\n')
-            .Select(line => line.Split(':', 2))
-            .Where(pair => pair.Length == 2 && pair[0] == "MemAvailable")
-            .Select(pair => pair[1].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .Select(parts => parts.Length == 2 && parts[1] == "kB" && TryLong(parts[0], out var kib) ? kib * 1024 : (long?)null)
-            .FirstOrDefault();
+    public static long? MemAvailable(string? meminfo) => KibibyteField(meminfo, "MemAvailable");
 
     /// <summary>/proc/self/cgroup の cgroup v2 の行からの、この process の cgroup の階層内の path</summary>
     /// <param name="selfCgroup">/proc/self/cgroup の内容</param>
@@ -117,12 +111,18 @@ public static class HostMemory
             Read(Path.Join(directory, "memory.stat"))
         );
 
-    /// <summary>process 一つの常駐メモリ。読めなければ不在</summary>
-    private static long? ResidentBytes(int processId, string proc) =>
-        Read($"{proc}/{processId}/statm")?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var resident, ..]
-        && TryLong(resident, out var pages)
-            ? pages * Environment.SystemPageSize
-            : null;
+    /// <summary>process 一つの起動からここまでの常駐メモリの最大。終わった process と読めない process は不在</summary>
+    private static long? PeakBytes(int processId, string proc) => KibibyteField(Read($"{proc}/{processId}/status"), "VmHWM");
+
+    /// <summary>`名前: 数 kB` の行が並ぶ /proc の file の一項目の byte 数。項目が無ければ不在</summary>
+    private static long? KibibyteField(string? text, string name) =>
+        text?
+            .Split('\n')
+            .Select(line => line.Split(':', 2))
+            .Where(pair => pair.Length == 2 && pair[0] == name)
+            .Select(pair => pair[1].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Select(parts => parts.Length == 2 && parts[1] == "kB" && TryLong(parts[0], out var kib) ? kib * 1024 : (long?)null)
+            .FirstOrDefault();
 
     /// <summary>process の全 thread の直接の子 process の id</summary>
     private static IEnumerable<int> Children(int processId, string proc)

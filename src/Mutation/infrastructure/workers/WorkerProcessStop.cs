@@ -30,8 +30,9 @@ public sealed partial class WorkerClient
         }
 
         disposed = true;
-        sampling.Dispose();
         Stop();
+        // 自分で終わる worker は、終わるまでテストのコードを動かし得るので、終わるまで見張る
+        sampling.Dispose();
         channel.Dispose();
         process.Dispose();
     }

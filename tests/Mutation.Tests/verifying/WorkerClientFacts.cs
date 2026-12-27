@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
@@ -41,6 +42,33 @@ public sealed class WorkerClientFacts
         client.Dispose();
     }
 
+    /// <summary>自分で終わるのを待つ間に際限なく確保し始めた worker も、猶予を使い切る前に上限で止めること</summary>
+    /// <returns>worker の停止まで含む非同期検査</returns>
+    [Test]
+    public async Task A_worker_that_outgrows_its_memory_limit_while_it_exits_is_stopped()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const long limit = 100;
+        using var fixture = new Fixture();
+        // 読み手のいない FIFO への書き込みが、終わりかけの worker を引き留める
+        using (var fifo = Process.Start("/bin/sh", ["-c", "mkfifo \"$0\"", fixture.ExitMarker]))
+        {
+            await fifo.WaitForExitAsync();
+        }
+        var timing = new ExitWatch();
+        var client = await fixture.StartAsync(fixture.ExitMarker,
+            configure: launch => launch with { Timing = timing, MemoryLimitBytes = limit, Footprint = _ => timing.Waits > 0 ? limit + 1 : 1 });
+        await Fixture.OpenAsync(client);
+
+        client.Dispose();
+
+        await Assert.That(timing.Waits).IsEqualTo(1);
+    }
+
     /// <summary>接続する前に終わった worker は、期限を待たずに応答なしの終了として届くこと</summary>
     /// <returns>交換の結果まで含む非同期検査</returns>
     [Test]
@@ -76,6 +104,25 @@ public sealed class WorkerClientFacts
     {
         /// <inheritdoc />
         public override TimeSpan ExitGrace => Patience.Limit;
+    }
+
+    /// <summary>worker が自分で終わるのを待ち始めた回数を数える時計。猶予を使い切って殺した後にも待つので、そのときは 2 になる</summary>
+    private sealed class ExitWatch : WorkerTiming
+    {
+        private int waits;
+
+        /// <summary>終わるのを待ち始めた回数</summary>
+        public int Waits => Volatile.Read(ref waits);
+
+        /// <inheritdoc />
+        public override TimeSpan ExitGrace
+        {
+            get
+            {
+                Interlocked.Increment(ref waits);
+                return Patience.Limit;
+            }
+        }
     }
 
     /// <summary>台本と TMPDIR を置く検査ごとの directory</summary>
@@ -114,8 +161,10 @@ public sealed class WorkerClientFacts
         /// <summary>台本の worker の起動</summary>
         /// <param name="exitMarker">正常に終わった印を書かせる path。不在なら書かせない</param>
         /// <param name="assembly">起動する worker の assembly 名</param>
+        /// <param name="configure">検査に固有の起動条件。不在なら既定のまま起動する</param>
         /// <returns>起動済みの worker</returns>
-        public async Task<WorkerClient> StartAsync(string? exitMarker = null, string assembly = WorkerAssembly)
+        public async Task<WorkerClient> StartAsync(
+            string? exitMarker = null, string assembly = WorkerAssembly, Func<WorkerLaunchPlan, WorkerLaunchPlan>? configure = null)
         {
             var environment = new Dictionary<string, string> { ["TMPDIR"] = temporary };
             if (exitMarker is not null)
@@ -134,7 +183,7 @@ public sealed class WorkerClientFacts
             {
                 Timing = new PatientExit(),
             };
-            return await WorkerClient.StartAsync(launch, environment);
+            return await WorkerClient.StartAsync(configure?.Invoke(launch) ?? launch, environment);
         }
 
         /// <summary>init への応答を待つことで、worker の runtime が起動し終えたことの確定</summary>

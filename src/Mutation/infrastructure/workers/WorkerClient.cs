@@ -49,8 +49,8 @@ public sealed partial class WorkerClient : IDisposable
         this.channel = channel;
         evidenceDirectory = launch.Host.EvidenceDirectory;
         timing = launch.Timing;
-        var resident = launch.Resident ?? HostMemory.TreeResidentBytes;
-        sampling = new HostSampling(() => process.HasExited ? null : resident(process.Id), launch.MemoryLimitBytes, Kill);
+        var footprint = launch.Footprint ?? HostMemory.TreePeakBytes;
+        sampling = new HostSampling(() => process.HasExited ? null : footprint(process.Id), launch.MemoryLimitBytes, Kill);
     }
 
     /// <summary>process が既に終了しているか</summary>
