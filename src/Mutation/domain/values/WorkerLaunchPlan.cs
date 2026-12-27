@@ -7,16 +7,19 @@ namespace Mutation.Domain;
 /// <param name="MutatedDirectory">変異 assembly の置き場</param>
 /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
 /// <param name="ResultsDirectory">worker 内のテスト実行体が成果物を書く directory</param>
-/// <param name="Original">切替コードを持たない元の成果物での対照実行の指定</param>
+/// <param name="SwitchAddress">起動時の指示が変異 assembly を名指しする宛先。切替コードを持たない元の成果物での対照では不在</param>
 public sealed record WorkerLaunchPlan(
     WorkerHost Host,
     string TestAssemblyPath,
     string MutatedDirectory,
     string TargetAssemblyName,
     string ResultsDirectory,
-    bool Original = false
+    string? SwitchAddress
 )
 {
+    /// <summary>切替コードを持たない元の成果物での対照か</summary>
+    internal bool Original => SwitchAddress is null;
+
     /// <summary>テスト実行体に固有の起動環境を選ぶビルド時の起動方式</summary>
     internal NativeRunner? TestRunner { get; init; }
 
@@ -25,6 +28,12 @@ public sealed record WorkerLaunchPlan(
 
     /// <summary>worker が発見した名簿から除くテストの trait の条件</summary>
     internal TestTraitExclusion ExcludedTraits { get; init; } = TestTraitExclusion.None;
+
+    /// <summary>worker が子 process まで含めて使ってよい常駐メモリの上限。課さなければ不在</summary>
+    internal long? MemoryLimitBytes { get; init; }
+
+    /// <summary>process id から、その process 木のここまでの常駐メモリの最大の実測。指定しなければこの機の /proc を読む</summary>
+    internal Func<int, long?>? Footprint { get; init; }
 
     /// <summary>worker の応答を待つ時計。指定しなければ実時間を測る</summary>
     internal WorkerTiming Timing { get; init; } = WorkerTiming.System;

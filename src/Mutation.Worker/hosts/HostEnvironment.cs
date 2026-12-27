@@ -8,10 +8,6 @@ namespace Mutation.Worker;
 /// <summary>テスト assembly を自 process へ読み込むための環境の整備</summary>
 public static class HostEnvironment
 {
-    /// <summary>起動時の環境変数で変異が活性化済みか</summary>
-    public static bool IsPreactivated { get; } =
-        Environment.GetEnvironmentVariable(Mutation.Protocol.InjectionContract.ActiveEnvironmentVariable) is { Length: > 0 };
-
     /// <summary>CLI がテストの deps を指定し、対象 DLL を配備先にマウントして起動した worker</summary>
     internal static bool RunsInTestDeployment { get; } =
         Array.IndexOf(Environment.GetCommandLineArgs(), "--test-deployment") >= 0;
@@ -19,7 +15,8 @@ public static class HostEnvironment
     /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う、変異 assembly の読み込み</summary>
     /// <remarks>
     /// worker は自分の deps.json で起動するので、テストの依存はテストの deps.json から引く。runtimes/&lt;rid&gt; の managed と native の資産を含め、
-    /// テスト本来の実行と同じ file を選ぶ。deps.json が載せない assembly だけをテストの directory の直下から探す
+    /// テスト本来の実行と同じ file を選ぶ。deps.json が載せない assembly だけをテストの directory の直下から探す。
+    /// 配備先にマウントした worker は初めからテストの deps.json で起動しており、host が決めた値を書き換えない
     /// </remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
@@ -27,11 +24,18 @@ public static class HostEnvironment
     /// <returns>読み込んだ変異 assembly</returns>
     public static Assembly Prepare(string testAssembly, string mutatedDirectory, string targetAssemblyName)
     {
-        var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
+        var testDirectory = Path.GetDirectoryName(testAssembly)!;
         var mutatedPath = Path.Combine(mutatedDirectory, targetAssemblyName + ".dll");
-        AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
-        Environment.CurrentDirectory = testDirectory;
         var dependencies = new AssemblyDependencyResolver(testAssembly);
+        if (RunsInTestDeployment)
+        {
+            AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
+        }
+        else
+        {
+            TestHostProperties.Adopt(testAssembly, dependencies, targetAssemblyName, mutatedPath);
+        }
+        Environment.CurrentDirectory = testDirectory;
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             if (string.Equals(name.Name, targetAssemblyName, StringComparison.OrdinalIgnoreCase))
@@ -96,7 +100,7 @@ public static class HostEnvironment
     /// <returns>Microsoft.Testing.Platform の実行体なら真</returns>
     public static bool IsTestingPlatform(string testAssembly)
     {
-        var testDirectory = Path.GetDirectoryName(testAssembly) ?? ".";
+        var testDirectory = Path.GetDirectoryName(testAssembly)!;
         // VSTest 用に build した MSTest も MTP の assembly を同梱するため、実行体である(entry point を持つ)ことまで求める
         return File.Exists(Path.Combine(testDirectory, "Microsoft.Testing.Platform.dll"))
             && !File.Exists(Path.Combine(testDirectory, "xunit.core.dll"))

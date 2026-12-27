@@ -15,7 +15,7 @@ public static class TargetCompilationLoader
     /// <returns>変異対象のコンパイル入力一式</returns>
     public static LoadedTarget Load(CscInvocation invocation, bool aggregateCoverageOnly = false)
     {
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(
             invocation.Arguments,
             baseDirectory,
@@ -25,7 +25,7 @@ public static class TargetCompilationLoader
         var sourceTrees = arguments
             .SourceFiles.AsParallel()
             .AsOrdered()
-            .Select(file => ParseFile(file.Path, parseOptions, aggregateCoverageOnly))
+            .Select(file => ParseFile(file.Path, parseOptions))
             .ToList();
         var references = arguments
             .MetadataReferences.Select(reference =>
@@ -43,12 +43,9 @@ public static class TargetCompilationLoader
     }
 
     /// <summary>一 file の読み込みと構文解析</summary>
-    private static SyntaxTree ParseFile(string path, CSharpParseOptions parseOptions, bool aggregateCoverageOnly)
+    private static SyntaxTree ParseFile(string path, CSharpParseOptions parseOptions)
     {
         using var stream = File.OpenRead(path);
-        var tree = CSharpSyntaxTree.ParseText(SourceText.From(stream), parseOptions, path);
-        if (aggregateCoverageOnly) return tree;
-        var annotated = StaticContextRewriter.Annotate(tree.GetRoot());
-        return ReferenceEquals(annotated, tree.GetRoot()) ? tree : tree.WithRootAndOptions(annotated, parseOptions);
+        return CSharpSyntaxTree.ParseText(SourceText.From(stream), parseOptions, path);
     }
 }

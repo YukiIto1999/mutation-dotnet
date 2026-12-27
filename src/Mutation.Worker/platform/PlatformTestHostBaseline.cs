@@ -9,10 +9,10 @@ public sealed partial class PlatformTestHost
     public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
         var testIds = request.TestIds;
-        if (request.RequireFullRoster && NativeBaseline(request) is { } full) return full;
+        if (!request.Shard && NativeBaseline(request) is { } full) return full;
 
         var byId = Index().ById;
-        if (request.RequireFullRoster && byId.Count != testIds.Count)
+        if (!request.Shard && byId.Count != testIds.Count)
         {
             return new WorkerResponse.Failed("inactive test roster differs from the original baseline");
         }
@@ -21,34 +21,20 @@ public sealed partial class PlatformTestHost
             return refusal;
         }
 
-        if (request.RecordOrder)
-        {
-            return request.AttributeCoverage
-                ? units.Baseline(WalkUnits(testIds, byId), id => byId[id].DisplayName, Shared(testIds, byId))
-                : new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
-        }
-        if (!request.AttributeCoverage && request.RequireFullRoster)
+        if (!request.AttributeCoverage)
         {
             return FullBaseline(testIds, testIds.Select(id => byId[id]).ToArray());
         }
 
-        if (request.AttributeCoverage && testIds.Count > 1 && accessor.ObserveHits is { } observe
+        if (testIds.Count > 1 && accessor.ObserveHits is { } observe
             && nativeRoster?.BindOwner() is { } owner)
         {
             return ContextBaseline(testIds, byId, observe, owner);
         }
 
         accessor.StartCoverage();
-        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, request.AttributeCoverage);
-        if (request.AttributeCoverage)
-        {
-            AttributeBaseline(testIds, byId, ledger);
-        }
-        else
-        {
-            BatchBaseline(testIds, byId, ledger);
-        }
-
+        var ledger = new BaselineLedger(accessor, testIds, id => byId[id].DisplayName, attributeCoverage: true);
+        AttributeBaseline(testIds, byId, ledger);
         ledger.Finish();
         accessor.Activate(-1, long.MaxValue);
         return ledger.Response();
@@ -80,8 +66,8 @@ public sealed partial class PlatformTestHost
         {
             var result = results[ids[i]];
             var passed = result.State == "passed";
-            tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, 0, passed, [], 0, [],
-                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed,
+            tests[i] = new WorkerTestResult(result.Uid, result.DisplayName, result.DurationMs ?? 0,
+                passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed, [], 0, [],
                 passed ? null : result.Failure ?? result.State);
         }
         var ambient = accessor.DrainHits().Union(accessor.DrainStaticHits()).ToArray();
@@ -178,7 +164,7 @@ public sealed partial class PlatformTestHost
                 _ => WorkerContract.StatusNotRun,
             };
             var row = entry.Result(update, status, batchMs);
-            outside.UnionWith(row.StaticHits!);
+            outside.UnionWith(row.StaticHits);
             if (!results.TryAdd(update.Uid, row))
                 return new WorkerResponse.Failed($"duplicate terminal result for '{update.Uid}' in attributed session");
         }
@@ -186,31 +172,4 @@ public sealed partial class PlatformTestHost
         ambient.CopyTo(outside);
         return new WorkerResponse.Baselined(ids.Select(id => results[id]).ToArray(), outside.ToArray());
     }
-
-
-    /// <summary>共有 fixture の寿命を保った一つの session での対照の実行</summary>
-    /// <param name="ids">要求順の識別子</param>
-    /// <param name="byId">発見したテストの索引</param>
-    /// <param name="ledger">実行全体の被覆とテスト結果の記録先</param>
-    private void BatchBaseline(IReadOnlyList<string> ids, Dictionary<string, DiscoveredTest> byId, BaselineLedger ledger)
-    {
-        var run = Session(ids.Select(id => byId[id]).ToArray(), stopAtFirstFailure: false);
-        foreach (var fault in run.Faults)
-        {
-            ledger.Fault(fault);
-        }
-
-        foreach (var result in run.Events)
-        {
-            if (result.State == "in-progress")
-            {
-                ledger.Start(result.Uid);
-            }
-            else
-            {
-                ledger.Settle(result.Uid, 0, State(result.State), result.Failure);
-            }
-        }
-    }
-
 }

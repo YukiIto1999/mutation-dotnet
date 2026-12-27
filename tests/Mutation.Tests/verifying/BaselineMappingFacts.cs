@@ -16,15 +16,32 @@ public sealed class BaselineMappingFacts
     {
         var outcome = BaselineMapping.Map(
             [
-                new WorkerTestResult("t-a", "A", 10, true, [0, 1], 5, []),
-                new WorkerTestResult("t-b", "B", 20, true, [1], 7, []),
+                new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [0, 1], 5, []),
+                new WorkerTestResult("t-b", "B", 20, WorkerContract.StatusPassed, [1], 7, []),
             ],
             []
         );
         await Assert.That(outcome.Roster.Ids.SequenceEqual(["t-a", "t-b"])).IsTrue();
         await Assert.That(outcome.Roster.ProbeCounts.SequenceEqual([5L, 7L])).IsTrue();
+        await Assert.That(outcome.SuiteMs).IsEqualTo(30);
         await Assert.That(outcome.Coverage.CoveringTests(new MutantId(0)).SequenceEqual([new TestIndex(0)])).IsTrue();
         await Assert.That(outcome.Coverage.CoveringTests(new MutantId(1)).SequenceEqual([new TestIndex(0), new TestIndex(1)])).IsTrue();
+    }
+
+    /// <summary>一括の対照では、通ったテストの分からない変異を区別し、名簿の全件の所要時間に一括の実測を使うこと</summary>
+    [Test]
+    public async Task A_batch_control_keeps_its_own_duration_and_marks_unattributed_mutants()
+    {
+        var outcome = BaselineMapping.Map(
+            [
+                new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [], 0, []),
+                new WorkerTestResult("t-b", "B", 20, WorkerContract.StatusPassed, [], 0, []),
+            ],
+            [9],
+            batchMs: 12
+        );
+        await Assert.That(outcome.SuiteMs).IsEqualTo(12);
+        await Assert.That(outcome.Coverage.UnknownMutants!).IsEquivalentTo([new MutantId(9)]);
     }
 
     /// <summary>static hit が引き起こしたテストへ帰属し、ambient にも数えられること</summary>
@@ -32,7 +49,7 @@ public sealed class BaselineMappingFacts
     public async Task Static_hits_become_triggering_and_ambient()
     {
         var outcome = BaselineMapping.Map(
-            [new WorkerTestResult("t-a", "A", 10, true, [], 1, [3])],
+            [new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [], 1, [3])],
             [9]
         );
         await Assert.That(outcome.Coverage.TriggeringTests(new MutantId(3)).SequenceEqual([new TestIndex(0)])).IsTrue();
@@ -41,25 +58,18 @@ public sealed class BaselineMappingFacts
         await Assert.That(outcome.Coverage.IsAmbient(new MutantId(0))).IsFalse();
     }
 
-    /// <summary>baseline の不成立の理由に、落ちたテストの名前と worker が伝えた失敗の記述が残ること</summary>
+    /// <summary>連番で引く列の件数が食い違う名簿と観測を、両方の件数を示して拒むこと</summary>
     [Test]
-    public async Task Failed_baseline_reason_carries_the_failure_text_of_the_failing_test()
+    public async Task Rosters_with_disagreeing_lengths_are_rejected_with_both_counts()
     {
-        var outcome = BaselineMapping.Map(
-            [
-                new WorkerTestResult("t-a", "A", 10, true, [], 0, [], WorkerContract.StatusPassed),
-                new WorkerTestResult("t-b", "B", 20, false, [], 0, [], WorkerContract.StatusFailed,
-                    "failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()"),
-            ],
-            []
-        );
+        var roster = Assert.Throws<ArgumentException>(() => _ = new TestRoster(["a", "b", "c"], [1, 2, 3, 4, 5]));
+        await Assert.That(roster.Message).Contains("3");
+        await Assert.That(roster.Message).Contains("5");
 
-        var reason = WorkerRuns.FailedBaseline(outcome, original: false);
-
-        await Assert.That(reason).IsNotNull();
-        await Assert.That(reason!).Contains("inactive baseline did not pass 1 of 2 tests");
-        await Assert.That(reason).Contains("t-b (B): failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()");
-        var passing = BaselineMapping.Map([new WorkerTestResult("t-a", "A", 10, true, [], 0, [], WorkerContract.StatusPassed)], []);
-        await Assert.That(WorkerRuns.FailedBaseline(passing, original: true)).IsNull();
+        var coverage = new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null);
+        var profile = Assert.Throws<ArgumentException>(
+            () => _ = new BaselineProfile([new TestCaseInfo(new TestIndex(0), "A", 1)], new TestRoster(["a", "b"], [1, 2]), coverage, 1));
+        await Assert.That(profile.Message).Contains("1");
+        await Assert.That(profile.Message).Contains("2");
     }
 }

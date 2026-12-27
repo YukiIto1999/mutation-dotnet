@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Reference;
@@ -27,10 +28,10 @@ public sealed partial class ReferenceReports
     }
 
     /// <summary>差し替えの記録の schema の名前と版</summary>
-    public const string SwapSchema = "mutation-assembly-swap/1";
+    public const string SwapSchema = "mutation-assembly-swap/2";
 
     /// <inheritdoc />
-    public string WriteSwap(string outputDirectory, Mutant mutant, CompiledAssembly assembly, NativeTestRun run, ReferenceVerdict verdict)
+    public string WriteSwap(string outputDirectory, Mutant mutant, IReadOnlyList<CompiledAssembly> assemblies, NativeTestRun run, ReferenceVerdict verdict)
     {
         var report = new
         {
@@ -41,10 +42,17 @@ public sealed partial class ReferenceReports
             span = Span(mutant.Span),
             original = mutant.Original,
             replacement = mutant.Replacement,
-            assembly = new { path = assembly.Assembly, symbols = assembly.Symbols, referenceUnchanged = assembly.ReferenceUnchanged },
+            assemblies = assemblies.Select(assembly => new { name = Path.GetFileName(assembly.Assembly), sha256 = Digest(assembly.Assembly), deployed = assembly.Deployed }),
             mutant = Run(run),
             verdict = Verdict(verdict),
         };
         return Write(outputDirectory, "result.json", report);
+    }
+
+    /// <summary>file の内容の SHA-256 の 16 進小文字</summary>
+    private static string Digest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 }

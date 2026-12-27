@@ -15,9 +15,18 @@ public sealed class TestTraitExclusionFacts
     [Arguments("=Medium")]
     public async Task A_condition_without_a_key_is_refused(string pattern)
     {
-        var problem = TestTraitExclusion.Problem(["Small", pattern]);
+        var problem = TestTraitExclusion.Problem(["Small", pattern, "=other"]);
 
         await Assert.That(problem).Contains($"'{pattern}'");
+    }
+
+    /// <summary>条件を一つも指定しないときだけ空の集合になること</summary>
+    [Test]
+    public async Task Only_a_set_without_conditions_is_empty()
+    {
+        await Assert.That(TestTraitExclusion.None.IsEmpty).IsTrue();
+        await Assert.That(TestTraitExclusion.From([]).IsEmpty).IsTrue();
+        await Assert.That(TestTraitExclusion.From(["Medium"]).IsEmpty).IsFalse();
     }
 
     /// <summary>条件の重複を除いて並べ、最初の `=` で key と value に分け、`=` の無い条件は key だけで一致させること</summary>

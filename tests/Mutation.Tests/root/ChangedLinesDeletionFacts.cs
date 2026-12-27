@@ -9,15 +9,15 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Deleted_and_binary_files_are_changed_files_and_the_deleted_one_is_listed_as_deleted()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/Kept.cs", "kept\n");
         await repo.WriteAsync("src/Gone.cs", "gone\n");
         await File.WriteAllBytesAsync(repo.PathOf("src/blob.bin"), [0, 1, 2, 0]);
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         File.Delete(repo.PathOf("src/Gone.cs"));
         await File.WriteAllBytesAsync(repo.PathOf("src/blob.bin"), [0, 9, 9, 0]);
 
-        var resolved = ChangedFiles.Resolve(repo.Root, baseRef);
+        var resolved = new ChangedLinesFromGit().Resolve(repo.Root, baseRef);
 
         await Assert.That(resolved.IsFailed(out _, out var changes)).IsFalse();
         await Assert.That(changes!.Files.Order(StringComparer.Ordinal).ToArray())
@@ -30,12 +30,12 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task A_moved_file_leaves_its_old_path_deleted_and_its_new_path_changed()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/Moving.cs", NumberedLines("moving"));
-        var baseRef = await repo.CommitAllAsync();
-        await repo.MoveAsync("src/Moving.cs", "src/moved/Moving.cs");
+        var baseRef = repo.CommitAll();
+        repo.Move("src/Moving.cs", "src/moved/Moving.cs");
 
-        var resolved = ChangedFiles.Resolve(repo.Root, baseRef);
+        var resolved = new ChangedLinesFromGit().Resolve(repo.Root, baseRef);
 
         await Assert.That(resolved.IsFailed(out _, out var changes)).IsFalse();
         await Assert.That(changes!.Deleted.ToArray()).IsEquivalentTo([repo.PathOf("src/Moving.cs")]);

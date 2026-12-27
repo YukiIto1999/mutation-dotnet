@@ -16,7 +16,7 @@ public static class TestFailureText
     {
         var head = string.IsNullOrEmpty(exceptionType) ? kind : $"{kind}: {exceptionType}";
         var text = string.IsNullOrWhiteSpace(message) ? head : $"{head}: {message.Trim()}";
-        if (string.IsNullOrWhiteSpace(stackTrace))
+        if (stackTrace is null)
         {
             return text;
         }

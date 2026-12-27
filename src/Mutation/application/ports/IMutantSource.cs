@@ -30,7 +30,7 @@ public interface IMutantSource
 /// <param name="Request">元になった対象の指定</param>
 /// <param name="TestAssemblyPath">テスト assembly の絶対 path</param>
 /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
-/// <param name="Identity">再利用の同一性。入力の閉包の同一性と全体の指紋の対。入力を読めなかったときは不在で、不在なら全体の再構築も変異ごとの継承もしない</param>
+/// <param name="Identity">再利用の同一性。入力を読めなかったときは不在で、不在なら全体の再構築も変異ごとの継承もしない</param>
 /// <param name="Selection">`--since` の実行で、変異候補をどの範囲に選んだかの記録。差分運用でなければ不在</param>
 public abstract record PreparedTarget(
     TargetProjects Request,
@@ -49,11 +49,14 @@ public abstract record PreparedTarget(
     /// <summary>build の前に変異を一件も作らないと決まり、build しなかった理由。build した対象では不在で、理由があれば生成も検査もしない</summary>
     public UnbuiltReason? Unbuilt { get; init; }
 
-    /// <summary>変異を生成する対象の compile の記録, またはその記録が得られなかった場合の不在</summary>
+    /// <summary>変異を生成する対象の compile の記録。build しなかった対象では不在</summary>
     public CscInvocation? Subject { get; init; }
 
-    /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。無ければ不在</summary>
+    /// <summary>対象を特定した build の binlog。compile の検査器が csc の起動と source を読む他の処理を探す。build しなかった対象では不在</summary>
     public string? SubjectBinlog { get; init; }
+
+    /// <summary>この準備の前提にした入力の、内容の置き換わりの見張り</summary>
+    public IInputWatch Inputs { get; init; } = UnwatchedInputs.Instance;
 
     /// <summary>この準備で確定した入力からの変異 assembly の生成</summary>
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>

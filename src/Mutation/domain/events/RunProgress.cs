@@ -40,14 +40,14 @@ public abstract record RunProgress
     /// <param name="CompileErrors">rollback で無効化された変異の件数</param>
     /// <param name="MutateMs">候補収集の所要時間</param>
     /// <param name="CompileMs">コンパイルの所要時間</param>
-    public sealed record MutantsGenerated(int Mutants, int CompileErrors, double MutateMs, double CompileMs) : RunProgress;
+    /// <param name="WeaveFailure">変異を一つの assembly に織り込めず、全件を単体の source で判定する理由。織り込めたか、織り込む変異が無ければ不在</param>
+    public sealed record MutantsGenerated(int Mutants, int CompileErrors, double MutateMs, double CompileMs, string? WeaveFailure = null) : RunProgress;
 
     /// <summary>baseline 実行が終わった</summary>
     /// <param name="Ms">baseline の所要時間</param>
-    /// <param name="Tests">発見したテストの件数</param>
-    /// <param name="FailingExcluded">baseline で失敗し対象から外したテストの件数</param>
+    /// <param name="Tests">成功を観測したテストの件数</param>
     /// <param name="WalkAbsence">strict で直列の対照を使えず全変異を新規 process で検査する理由。使えたか試みていなければ不在</param>
-    public sealed record BaselineCompleted(double Ms, int Tests, int FailingExcluded, string? WalkAbsence = null) : RunProgress
+    public sealed record BaselineCompleted(double Ms, int Tests, string? WalkAbsence = null) : RunProgress
     {
         /// <summary>trait の除外の条件に一致して名簿から除いたテストの件数</summary>
         public int ExcludedByTrait { get; init; }
@@ -78,6 +78,14 @@ public abstract record RunProgress
     /// <param name="IsolatedCount">隔離 process で実行する変異の件数</param>
     /// <param name="Lanes">同時に走らせる lane 数</param>
     public sealed record ExecutionStarted(int SharedCount, int IsolatedCount, int Lanes) : RunProgress;
+
+    /// <summary>証明付き共有実行が、直列の対照の順をここまでたどった</summary>
+    /// <param name="Percent">たどる仕事の見積もりのうち終えた割合。百分率</param>
+    public sealed record WalkAdvanced(int Percent) : RunProgress;
+
+    /// <summary>証明付き共有実行が終わり、証明できない変異を新規 process での検査に回した</summary>
+    /// <param name="Reasons">証明できなかった理由ごとの件数。多い順</param>
+    public sealed record WalkIsolated(IReadOnlyList<(string Reason, int Count)> Reasons) : RunProgress;
 
     /// <summary>単体の source で判定する候補の振り分けが決まり、差し替えでの判定が終わった</summary>
     /// <param name="Candidates">候補の件数</param>

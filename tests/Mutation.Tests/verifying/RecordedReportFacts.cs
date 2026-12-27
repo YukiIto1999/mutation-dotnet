@@ -116,6 +116,15 @@ public sealed class RecordedReportFacts
         await Assert.That(!parsed.IsFailed(out _, out var report) && report.Run is RecordedRun.Interrupted { Targets: ["Later"] }).IsTrue();
     }
 
+    /// <summary>判定に至らなかった対象の名前が null の報告が、その欄を名指した読めない報告として失敗すること</summary>
+    [Test]
+    public async Task Null_target_name_in_the_run_state_makes_the_report_unreadable()
+    {
+        var parsed = StrykerReport.Parse(ReportWithRun("""{ "state": "failed", "failedTargets": [null] }"""), "report.json");
+
+        await Assert.That(ReasonOf(parsed)).Contains("failedTargets");
+    }
+
     /// <summary>全対象の判定に至った走行の報告が、未判定の変異の有無によらず終えた走行の記録として読み戻されること</summary>
     [Test]
     [Arguments("completed")]

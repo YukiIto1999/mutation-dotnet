@@ -43,10 +43,9 @@ public sealed class IsPatternNegationMutator : IMutationOperator
     {
         if (expression is IsPatternExpressionSyntax pattern)
         {
-            return MutationContexts.HasExpressionHazard(pattern) ? null : Reverse(pattern, (CSharpParseOptions)model.SyntaxTree.Options);
+            return Reverse(pattern, (CSharpParseOptions)model.SyntaxTree.Options);
         }
-        if (expression is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax type } binary
-            || MutationContexts.HasExpressionHazard(binary))
+        if (expression is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax type } binary)
         {
             return null;
         }

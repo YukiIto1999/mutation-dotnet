@@ -36,7 +36,11 @@ public sealed record ReferenceRequest(
     /// <summary>集約走行で報告が参照しない中間物の置き場</summary>
     internal string? DiagnosticOutput { get; init; }
 
-    /// <summary>build とテストが読まないと利用者が宣言した、再生成の根拠なしに作業領域から省く Git の無視対象</summary>
+    /// <summary>利用者が指定した出力先の全体。中の file は道具が書いたもので、build とテストの入力に数えない</summary>
+    /// <value>集約走行では変異ごとの報告の出力先を含む directory</value>
+    public string OutputRoot { get; init; } = Output;
+
+    /// <summary>build とテストが読まないと利用者が宣言した、根拠を確かめずに作業領域から省く Git の無視対象</summary>
     public IgnoredOmissions OmittedIgnored { get; init; } = IgnoredOmissions.None;
 
     /// <summary>候補を列挙する元の文書の絶対パス。未指定なら複写した対象の全ソース</summary>
@@ -94,12 +98,12 @@ public abstract record ReferenceOutcome
     public sealed record Listed(string ReportPath, int Count, int Executable) : ReferenceOutcome;
 
     /// <summary>単体変異一件を判定した</summary>
-    /// <param name="Verdict">判定</param>
+    /// <param name="Observation">判定と、比較した元と変異の native 実行</param>
     /// <param name="ReportPath">書き出した file の path</param>
-    public sealed record Judged(ReferenceVerdict Verdict, string ReportPath) : ReferenceOutcome
+    public sealed record Judged(ReferenceResult Observation, string ReportPath) : ReferenceOutcome
     {
-        /// <summary>単体経路で比較した元と変異の native 実行。結果と同じ観測を集約に渡す</summary>
-        public ReferenceResult? Observation { get; init; }
+        /// <summary>判定</summary>
+        public ReferenceVerdict Verdict => Observation.Verdict;
 
         /// <summary>元の名簿が一対一に一致した場合の結果の識別子から元の名簿の位置への対応</summary>
         internal IReadOnlyDictionary<string, int>? RosterPositions { get; init; }

@@ -7,40 +7,15 @@ namespace Mutation.Infrastructure.Snapshot;
 public sealed class Snapshots : ISnapshots
 {
     /// <inheritdoc />
-    public TargetResult? TryRebuild(
-        string snapshotPath,
-        ReuseIdentity? identity,
-        string testAssemblyPath,
-        string mutatedAssemblyPath,
-        string targetName
-    )
+    public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
     {
         var document = SnapshotStore.Load(snapshotPath);
-        if (!SnapshotReconstruction.IsFullMatch(document, identity?.Fingerprint, testAssemblyPath, mutatedAssemblyPath))
-        {
-            return null;
-        }
-
-        return SnapshotReconstruction.Rebuild(document!, targetName);
+        return SnapshotReconstruction.IsFullMatch(document, identity) ? SnapshotReconstruction.Rebuild(document, targetName) : null;
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(
-        string snapshotPath,
-        ReuseIdentity? identity,
-        IReadOnlyList<Mutant> mutants,
-        string testAssemblyPath,
-        CoverageMap coverage,
-        TestRoster roster
-    ) =>
-        SnapshotReuse.Inheritable(
-            SnapshotStore.Load(snapshotPath),
-            identity?.Closure,
-            mutants,
-            testAssemblyPath,
-            coverage,
-            roster
-        );
+    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(InheritanceQuery query) =>
+        SnapshotReuse.Inheritable(SnapshotStore.Load(query.SnapshotPath), query);
 
     /// <inheritdoc />
     public IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants) =>
@@ -48,7 +23,4 @@ public sealed class Snapshots : ISnapshots
 
     /// <inheritdoc />
     public IVerdictJournal Begin(SnapshotSaveRequest checkpoint) => new SnapshotJournal(checkpoint);
-
-    /// <inheritdoc />
-    public void Save(SnapshotSaveRequest final) => SnapshotStore.Save(final, final.SnapshotPath);
 }

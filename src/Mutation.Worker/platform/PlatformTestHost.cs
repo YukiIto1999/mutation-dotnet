@@ -47,10 +47,7 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>証明付き共有実行の session に付ける引数。session の中を直列にできない基盤では不在</summary>
     private readonly string[]? serialArguments;
 
-    /// <summary>切替コードのない元の assembly を使う対照か</summary>
-    private readonly bool original;
-
-    /// <summary>証明付き共有実行の単位の実行。直列にできる基盤では test class、ほかではテスト一件が単位</summary>
+    /// <summary>証明付き共有実行の単位の実行</summary>
     private readonly UnitWalk units;
 
     private PlatformTestHost(
@@ -61,7 +58,6 @@ public sealed partial class PlatformTestHost : ITestHost
         PlatformFlavor flavor,
         string resultsDirectory,
         WalkState walk,
-        bool original,
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
@@ -69,7 +65,6 @@ public sealed partial class PlatformTestHost : ITestHost
         this.accessor = accessor;
         this.testAssembly = testAssembly;
         this.targetPath = targetPath;
-        this.original = original;
         nativeRoster = TUnitRoster.Bind(entryPoint.Module.Assembly);
         explicitTests = TUnitExplicit.Bind(entryPoint.Module.Assembly);
         this.exclusion = exclusion;
@@ -90,7 +85,7 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">実行体が成果物を書く directory</param>
-    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static PlatformTestHost Open(
@@ -98,7 +93,7 @@ public sealed partial class PlatformTestHost : ITestHost
         string mutatedDirectory,
         string targetAssemblyName,
         string resultsDirectory,
-        bool original,
+        string? instruction,
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
@@ -110,12 +105,12 @@ public sealed partial class PlatformTestHost : ITestHost
             throw new InvalidOperationException($"テストの配備先に指定した対象 DLL が読み込まれていない: {mutatedAssembly.Location}");
         }
         var entryPoint = HostEnvironment.OpenPlatformEntry(testAssembly);
-        var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
+        var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
         Environment.SetEnvironmentVariable("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1");
         Directory.CreateDirectory(resultsDirectory);
-        var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly) ?? ".");
+        var flavor = PlatformFlavor.Detect(Path.GetDirectoryName(testAssembly)!);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, original, exclusion);
+        return new PlatformTestHost(entryPoint, accessor, testAssembly, mutatedAssembly.Location, flavor, resultsDirectory, walk, exclusion);
     }
 
     /// <summary>実行時の全テストを UID 付きで通知し、選択なしの session の名簿が対照の名簿と一致する TUnit ホスト</summary>
@@ -141,14 +136,13 @@ public sealed partial class PlatformTestHost : ITestHost
 
     /// <summary>全件の最終結果を対照の名簿で照合する新規ホストの走査</summary>
     /// <param name="request">全テストの完了を求める隔離実行</param>
-    /// <param name="publish">専用 pipe への途中結果の通知</param>
+    /// <param name="publish">CLI への途中結果の通知</param>
     /// <returns>名簿の一致を確認した判定</returns>
     internal WorkerResponse RunAll(WorkerRequest.Run request, Action<WorkerResponse.MatrixBatch> publish)
     {
         if (stuck is not null) return new WorkerResponse.Failed(stuck);
         if (request.MatrixRunId is not { } id) return Execute(request, null);
-        var active = Environment.GetEnvironmentVariable(InjectionContract.ActiveEnvironmentVariable);
-        if (!request.AllFailures || request.MutantId < 0 || active != request.MutantId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        if (!request.AllFailures || request.MutantId < 0 || accessor.Preactivated != request.MutantId)
             return new WorkerResponse.Failed("matrix receipts require the requested preactivated mutant");
         return Execute(request, null, new PlatformMatrixStream(id, request.TestIds, accessor, publish));
     }
@@ -161,21 +155,13 @@ public sealed partial class PlatformTestHost : ITestHost
     private WorkerResponse Execute(WorkerRequest.Run request, IReadOnlyList<DiscoveredTest>? selection, PlatformMatrixStream? stream = null)
     {
         var stopwatch = Stopwatch.StartNew();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        }
-
+        accessor.BeginRun(request);
         var run = unfilteredRoster is not null && request.RequireFullRoster
             ? FullSession(request.TestIds, !request.AllFailures, stream)
             : Session(selection, stopAtFirstFailure: !request.AllFailures);
         var tripped = accessor.TakeHitLimitTripped();
         var reached = accessor.TakeReached() || stream?.Reached == true;
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(-1, long.MaxValue);
-        }
-
+        accessor.EndRun();
         if (request is { AllFailures: true, RequireFullRoster: true })
         {
             PlatformRoster.Results(request.TestIds, run);

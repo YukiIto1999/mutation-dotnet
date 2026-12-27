@@ -28,41 +28,35 @@ public static class CompilationFingerprint
         return new RunClosure(InputClosure.Sha256Of(JsonSerializer.Serialize(inputs)), Path.GetFullPath(outputDirectory));
     }
 
-    /// <summary>判定を決める入力の閉包の同一性と、変わった行と候補の範囲を加えた全体の指紋の計算</summary>
+    /// <summary>対象の compile とテストの実行の閉包、全体、単体の source での検査の、三つの同一性の計算</summary>
     /// <remarks>
     /// 閉包は、走行の間共通の部分に、csc 引数の文字列、ソース、additional file、analyzer config、参照する assembly、analyzer と generator、resource、署名の鍵の内容、
     /// test assembly の directory の全 file の内容を加えて求める
     /// 全体の指紋は、閉包に、対象のソースごとの変わった行の範囲と、差分運用で選んだ候補の範囲を加える。対象外のファイルの変化では変わらない
-    /// 一つでも入力を読めなければ、同一性を示せないので不在を返す
+    /// 閉包の入力を一つでも読めなければ、同一性を示せないので不在を返す
     /// </remarks>
     /// <param name="run">Capture が返した走行の間共通の部分</param>
     /// <param name="invocation">対象 project の csc 呼び出し</param>
+    /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
     /// <param name="testAssemblyPath">テスト assembly の絶対 path。その directory の内容を閉包に含める</param>
     /// <param name="changes">差分運用の基点から変わった行。差分運用でなければ不在</param>
     /// <param name="selection">差分運用で選んだ変異候補の範囲を見分ける鍵。差分運用でなければ空</param>
-    /// <param name="checkpointGraph">再開の照合で対象とテストと参照先の入力を全て確認するための graph。判定の継承には不在</param>
-    /// <returns>閉包の同一性と全体の指紋の対。入力を読めなければ不在</returns>
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
+    /// <returns>三つの同一性。閉包の入力を読めなければ不在</returns>
     public static ReuseIdentity? Compute(
         RunClosure run,
         CscInvocation invocation,
+        TargetGraph graph,
         string testAssemblyPath,
         ChangedLines? changes,
         string selection,
-        TargetGraph? checkpointGraph = null
+        Func<string, string?> hashOf
     )
     {
-        if (checkpointGraph is { UnbuiltProjects.Count: > 0 })
-        {
-            return null;
-        }
-
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
-        var inputs = checkpointGraph is null
-            ? InputClosure.CompileInputs(arguments, invocation.Arguments, baseDirectory)
-            : CheckpointInputs(checkpointGraph);
-        var compile = InputClosure.Describe(inputs);
-        var tests = InputClosure.TestClosure(testAssemblyPath, run.OwnedDirectory);
+        var compile = InputClosure.Describe(Roslyn.CompilerInputs.Read(arguments, baseDirectory), hashOf);
+        var tests = InputClosure.TestClosure(testAssemblyPath, run.OwnedDirectory, hashOf);
         if (compile is null || tests is null)
         {
             return null;
@@ -71,18 +65,25 @@ public static class CompilationFingerprint
         var closure = InputClosure.Sha256Of(string.Join('\n', string.Join('\n', invocation.Arguments), compile, tests, run.Digest));
         return new ReuseIdentity(
             closure,
-            InputClosure.Sha256Of(string.Join('\n', closure, ChangedRanges(arguments, changes), selection))
+            InputClosure.Sha256Of(string.Join('\n', closure, ChangedRanges(arguments, changes), selection)),
+            Replay(closure, graph, hashOf)
         );
     }
 
-    /// <summary>再開時に内容を照合する project graph の入力の昇順列挙</summary>
-    /// <param name="graph">全参照先の compiler 入力を確認できた graph</param>
-    /// <returns>対象とテストと参照先の既知の入力 file の重複のない列</returns>
-    private static IEnumerable<string> CheckpointInputs(TargetGraph graph) =>
-        graph.Upstream.Prepend(graph.Test).Prepend(graph.Target)
-            .SelectMany(project => project.Sources.Concat(project.OtherInputs).Prepend(project.ProjectFile))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
+    /// <summary>単体の source での検査が build し直す全 project の入力を、閉包に加えた同一性</summary>
+    /// <remarks>参照先の順序は binlog の記録の順で build のたびに変わるので、並べ替えてから加える</remarks>
+    /// <param name="closure">対象の compile とテストの実行の閉包の同一性</param>
+    /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
+    /// <returns>単体の source での検査の同一性。compile の記録の無い参照先か、読めない入力があれば不在</returns>
+    private static string? Replay(string closure, TargetGraph graph, Func<string, string?> hashOf) =>
+        graph.UnbuiltProjects.Count == 0 && InputClosure.Describe(graph.Inputs.Order(StringComparer.Ordinal), hashOf) is { } inputs
+            ? InputClosure.Sha256Of(string.Join('\n', graph.Projects
+                .Select(project => string.Join('\n', project.Arguments.Prepend(project.ProjectFile)))
+                .Order(StringComparer.Ordinal)
+                .Prepend(inputs)
+                .Prepend(closure)))
+            : null;
 
     /// <summary>対象のソースごとの変わった行の範囲の記述。内容が変わっていないソースは含めない</summary>
     private static string ChangedRanges(CSharpCommandLineArguments arguments, ChangedLines? changes) =>
@@ -92,7 +93,6 @@ public static class CompilationFingerprint
                 '\n',
                 arguments
                     .SourceFiles.Select(file => file.Path)
-                    .Order(StringComparer.Ordinal)
                     .Select(path => changes.RangesOf(path) is { } ranges ? $"{path}:{string.Join(',', ranges)}" : null)
                     .OfType<string>()
             );

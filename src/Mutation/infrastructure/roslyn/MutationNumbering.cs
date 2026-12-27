@@ -15,31 +15,25 @@ public static partial class MutationNumbering
     /// <returns>採番済みの候補と変異の素性の一式</returns>
     public static async Task<CollectedMutations> CollectAsync(LoadedTarget target, MutationPolicy policy, CancellationToken cancellation = default)
     {
-        var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath) ?? ".";
+        var baseDirectory = target.Arguments.BaseDirectory ?? Path.GetDirectoryName(target.OriginalOutputPath)!;
         var operators = CandidateCollector.OperatorsFor(policy.Operators);
         var gathered = new List<(SyntaxTree Tree, IReadOnlyList<MutationCandidate> Candidates, List<MutationCandidate> Source)>();
-        var staticTypes = new Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>>();
         foreach (var tree in target.SourceTrees)
         {
             cancellation.ThrowIfCancellationRequested();
-            var selected = policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath));
-            if (!selected && target.AggregateCoverageOnly) continue;
+            if (!policy.IncludesFile(tree.FilePath, Path.GetRelativePath(baseDirectory, tree.FilePath))) continue;
             var root = await tree.GetRootAsync(cancellation).ConfigureAwait(false);
-            if (!selected && !root.ContainsAnnotations) continue;
-            var model = target.OriginalCompilation.GetSemanticModel(tree);
-            if (root.ContainsAnnotations) staticTypes.Add(tree, StaticInitializerIndex.Build(root, model));
             var source = new List<MutationCandidate>();
-            var candidates = selected ? CandidateCollector.Collect(root, model, operators, policy, source) : [];
-            if (candidates.Count == 0 && source.Count == 0 && !root.ContainsAnnotations) continue;
-            gathered.Add((tree, candidates, source));
+            var candidates = CandidateCollector.Collect(root, target.OriginalCompilation.GetSemanticModel(tree), operators, policy, source);
+            if (candidates.Count != 0 || source.Count != 0) gathered.Add((tree, candidates, source));
         }
 
         SourceAdmission? admission = null;
         try
         {
-            var collected = await PartitionAsync(gathered, () => admission ??= new SourceAdmission(target, cancellation), baseDirectory, cancellation)
+            var collected = await PartitionAsync(gathered, () => admission ??= SourceAdmission.Open(target, cancellation), baseDirectory, cancellation)
                 .ConfigureAwait(false);
-            return Number(collected, staticTypes);
+            return Number(collected);
         }
         finally
         {
@@ -47,9 +41,7 @@ public static partial class MutationNumbering
         }
     }
 
-    private static CollectedMutations Number(
-        List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)> collected,
-        Dictionary<SyntaxTree, IReadOnlyDictionary<string, string>> staticTypes)
+    private static CollectedMutations Number(List<(SyntaxTree Tree, List<Identified> Candidates, List<Identified> Source)> collected)
     {
         var mutants = new List<Mutant>();
         var numberedByTree = new Dictionary<SyntaxTree, IReadOnlyList<(int, MutationCandidate)>>(collected.Count);
@@ -64,7 +56,7 @@ public static partial class MutationNumbering
                 mutants.Add(ToMutant(id, entry, tree));
             }
 
-            numberedByTree[tree] = numbered;
+            if (numbered.Count != 0) numberedByTree.Add(tree, numbered);
         }
 
         var sourceOnly = new List<Mutant>();
@@ -76,21 +68,18 @@ public static partial class MutationNumbering
             }
         }
 
-        return new CollectedMutations(numberedByTree, mutants, staticTypes) { SourceOnly = sourceOnly };
+        return new CollectedMutations(numberedByTree, mutants) { SourceOnly = sourceOnly };
     }
 
     /// <summary>元の候補の単体編集による識別</summary>
     /// <param name="candidate">正規化前の候補</param>
     /// <param name="document">元のソース文書</param>
-    /// <param name="edited">同じ編集を適用した構文木</param>
+    /// <param name="patch">元の文書への単体編集。表せなければ不在</param>
     /// <returns>単体編集と識別に使った文書。元のバイト列を照合できなければ鍵と編集は不在</returns>
-    private static Identified Identify(MutationCandidate candidate, SourceDocument document, out SyntaxTree? edited)
-    {
-        var rendering = SourceEdits.Render(candidate, document.Tree, out edited);
-        return document.Sha256 is { } sha && rendering is SourceRendering.Rendered rendered
-            ? new(candidate, ReferenceKeys.Of(document.RelativePath, sha, candidate.OperatorName, rendered.Patch), rendered.Patch, sha)
+    private static Identified Identify(MutationCandidate candidate, SourceDocument document, SourcePatch? patch) =>
+        document.Sha256 is { } sha && patch is not null
+            ? new(candidate, ReferenceKeys.Of(document.RelativePath, sha, candidate.OperatorName, patch), patch, sha)
             : new(candidate, null, null, null);
-    }
 
     /// <summary>候補から報告用の変異の素性への写像。断片は 200 字で切る</summary>
     private static Mutant ToMutant(int id, Identified entry, SyntaxTree tree)
@@ -118,11 +107,9 @@ public static partial class MutationNumbering
 /// <summary>候補収集と採番の成果一式</summary>
 /// <param name="NumberedByTree">構文木ごとの採番済み候補</param>
 /// <param name="Mutants">採番順の全変異の素性</param>
-/// <param name="StaticTypesByTree">構文木ごとの static 初期化文脈の対応</param>
 public sealed record CollectedMutations(
     IReadOnlyDictionary<SyntaxTree, IReadOnlyList<(int Id, MutationCandidate Candidate)>> NumberedByTree,
-    IReadOnlyList<Mutant> Mutants,
-    IReadOnlyDictionary<SyntaxTree, IReadOnlyDictionary<string, string>> StaticTypesByTree
+    IReadOnlyList<Mutant> Mutants
 )
 {
     /// <summary>高速経路で意味を保てず、単体で実行する候補。ID は高速経路と重ならない</summary>

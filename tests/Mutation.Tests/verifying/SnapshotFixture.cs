@@ -1,14 +1,18 @@
 using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Infrastructure.Snapshot;
 
 namespace Mutation.Tests;
 
 /// <summary>一時 directory に置いた、変異三件を持つ一対象の保存の検査環境</summary>
-/// <remarks>変異は一つのソースに置き、どれも名簿の先頭のテストが被覆する。保存の継承と再構築が読む実ファイルを持つ</remarks>
+/// <remarks>変異は一つのソースに置き、どれも名簿の先頭のテストが被覆する。保存は一時 directory の中に置く</remarks>
 internal sealed class SnapshotFixture : IDisposable
 {
     /// <summary>この環境の一時 directory</summary>
     private readonly string directory = Directory.CreateTempSubdirectory("mutation-snapshot-facts").FullName;
+
+    /// <summary>保存を持つ対象の名前</summary>
+    public const string TargetName = "T";
 
     /// <summary>名簿の先頭のテストの表示名</summary>
     public const string TestName = "Calc.Add";
@@ -19,15 +23,15 @@ internal sealed class SnapshotFixture : IDisposable
     /// <summary>入力の閉包の同一性として保存に添える値</summary>
     public const string ClosureIdentity = "closure";
 
-    /// <summary>生成入力の指紋と入力の閉包の同一性の対として保存に添える値</summary>
-    public static ReuseIdentity Identity { get; } = new(ClosureIdentity, Fingerprint);
+    /// <summary>単体の source での検査が build し直す全 project の入力の同一性として保存に添える値</summary>
+    public const string ReplayIdentity = "replay";
+
+    /// <summary>保存に添える再利用の同一性</summary>
+    public static ReuseIdentity Identity { get; } = new(ClosureIdentity, Fingerprint, ReplayIdentity);
 
     /// <summary>変異三件を持つ環境の作成</summary>
     public SnapshotFixture()
     {
-        File.WriteAllText(SourcePath, "class C { int M(int a, int b) => a + b; }");
-        File.WriteAllText(TestAssemblyPath, "tests");
-        File.WriteAllText(MutatedAssemblyPath, "mutated");
         Mutants =
         [
             Mutant(0, "a - b"),
@@ -40,23 +44,20 @@ internal sealed class SnapshotFixture : IDisposable
             new HashSet<MutantId>(),
             null
         );
-        Baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestName, 1, true)], Roster, Coverage);
+        Baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestName, 1)], Roster, Coverage, 1);
     }
 
     /// <summary>変異を置いたソースの絶対 path</summary>
     public string SourcePath => Path.Combine(directory, "Target.cs");
 
-    /// <summary>テスト assembly の絶対 path</summary>
-    public string TestAssemblyPath => Path.Combine(directory, "Tests.dll");
-
-    /// <summary>変異 assembly の絶対 path</summary>
-    public string MutatedAssemblyPath => Path.Combine(directory, "Target.dll");
+    /// <summary>この環境を出力先とする走行の、出力先の絶対 path。対象の名前は <see cref="TargetName"/></summary>
+    public string OutputDirectory => directory;
 
     /// <summary>保存 file の絶対 path</summary>
-    public string SnapshotPath => Path.Combine(directory, "work", "T", "snapshot.json");
+    public string SnapshotPath => Path.Combine(directory, "work", TargetName, "snapshot.json");
 
     /// <summary>追記の記録の絶対 path</summary>
-    public string JournalPath => Path.Combine(directory, "work", "T", "snapshot.verdicts.jsonl");
+    public string JournalPath => Path.Combine(directory, "work", TargetName, "snapshot.verdicts.jsonl");
 
     /// <summary>連番 0 から 2 の変異</summary>
     public IReadOnlyList<Mutant> Mutants { get; }
@@ -79,14 +80,29 @@ internal sealed class SnapshotFixture : IDisposable
             verdicts.ToDictionary(pair => new MutantId(pair.Id), pair => pair.Verdict),
             Baseline,
             Identity,
-            TestAssemblyPath,
-            MutatedAssemblyPath,
-            new HashSet<MutantId>(),
             SnapshotPath
         );
 
-    /// <summary>worker の起動情報。判定の検査では起動しないので path だけを持つ</summary>
-    public WorkerLaunchPlan Launch => new(new WorkerHost("host", "worker.dll"), TestAssemblyPath, directory, "Target", directory);
+    /// <summary>この環境の変異と観測で、保存から継承できる判定を求める入力</summary>
+    /// <param name="identity">今回の再利用の同一性</param>
+    /// <returns>この環境の対象の継承の入力</returns>
+    public InheritanceQuery Query(ReuseIdentity? identity) => new(SnapshotPath, identity, Mutants, Baseline);
+
+    /// <summary>この環境の保存と追記の記録から、この環境の再利用の同一性で継承できる判定</summary>
+    /// <param name="snapshots">保存の読み書き</param>
+    /// <returns>継承できる判定</returns>
+    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(Snapshots snapshots) => snapshots.Inherit(Query(Identity));
+
+    /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
+    /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>
+    /// <param name="identity">対象の再利用の同一性。不在ならこの環境の同一性</param>
+    /// <returns>この環境を出力先とする代役</returns>
+    public FakePipeline Pipeline(Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult> behavior, ReuseIdentity? identity = null) =>
+        new(TargetName)
+        {
+            Mutants = Mutants, Baseline = Baseline, OnControlled = behavior, Snapshots = new Snapshots(), OutputDirectory = directory,
+            Identity = identity ?? Identity,
+        };
 
     /// <summary>未判定の三件目までを置いた保存の内容に使う未判定</summary>
     public static MutantVerdict Pending => new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());

@@ -70,7 +70,7 @@ public sealed class BlockBodyRemoverFacts
         var (id, candidate) = candidates
             .Select((candidate, id) => (id, candidate))
             .Single(pair => pair.candidate.OperatorName == nameof(BlockBodyRemover) && Method(pair.candidate) == witness);
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var edited = Source[..patch.Start] + patch.Text + Source[patch.End..];
         await Assert.That(candidate.ReplacementText).IsEqualTo("{}");
         await Assert.That(Snippet.Inspect(Snippet.Parse(edited).Model.Compilation, item => Run(item, witness))).IsEqualTo(mutated);

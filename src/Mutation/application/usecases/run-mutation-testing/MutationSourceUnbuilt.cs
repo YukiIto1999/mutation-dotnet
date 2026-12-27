@@ -14,13 +14,11 @@ public sealed partial class MutationSource
     /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="captures">再利用か再開記録の同一性を求める走行か</param>
     /// <param name="cancellation">評価を中断する要求</param>
     /// <returns>入力と同じ順の、build しない対象の準備結果か、build する対象の不在</returns>
     private async Task<Result<PreparedTarget, PipelineFailure>?[]> UnbuiltAsync(
         IReadOnlyList<TargetProjects> targets,
         MutationSelection selection,
-        bool captures,
         CancellationToken cancellation
     )
     {
@@ -57,7 +55,7 @@ public sealed partial class MutationSource
             : null;
         foreach (var index in excluded)
         {
-            unbuilt[index] = Unbuilt(targets[index], reasons[index]!, compileItems[targets[index].ProjectPath]!, testItems, changes[index], selection, captures);
+            unbuilt[index] = Unbuilt(targets[index], reasons[index]!, compileItems[targets[index].ProjectPath]!, testItems, changes[index], selection);
         }
 
         return unbuilt;
@@ -71,11 +69,6 @@ public sealed partial class MutationSource
     )
     {
         string[] distinct = [.. projects.Distinct(StringComparer.Ordinal)];
-        if (distinct.Length == 0)
-        {
-            return new Dictionary<string, IReadOnlyList<string>?>(StringComparer.Ordinal);
-        }
-
         var items = await evaluations.CompileItemsAsync(distinct, configuration, cancellation).ConfigureAwait(false);
         return distinct.Zip(items).ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
     }
@@ -91,12 +84,11 @@ public sealed partial class MutationSource
         IReadOnlyList<string> compileItems,
         Dictionary<string, IReadOnlyList<string>?>? testItems,
         ChangedLines? resolved,
-        MutationSelection selection,
-        bool captures
+        MutationSelection selection
     )
     {
         var changes = resolved;
-        if (changes is null && selection.SinceRef is { Length: > 0 })
+        if (changes is null)
         {
             var resolution = generateMutants.ResolveChanges(selection, target.ProjectPath);
             if (resolution.IsFailed(out var changeFailure, out var later))
@@ -114,9 +106,8 @@ public sealed partial class MutationSource
             []
         );
         var impact = GenerateMutants.Assess(changes, graph, selection);
-        var identity = captures ? UnbuiltIdentity(reason, changes) : null;
         return Result.Succeeded<PreparedTarget>(
-            new UnbuiltTarget(target, "", Path.GetFileNameWithoutExtension(target.ProjectPath), identity, impact?.Selection) { Unbuilt = reason }
+            new UnbuiltTarget(target, "", Path.GetFileNameWithoutExtension(target.ProjectPath), UnbuiltIdentity(reason, changes), impact?.Selection) { Unbuilt = reason }
         );
     }
 
@@ -127,7 +118,7 @@ public sealed partial class MutationSource
             ? reason.Name
             : string.Join('\n', [reason.Name, .. changes.Files.Order(StringComparer.Ordinal).Select(path => changes.Deleted.Contains(path) ? "-" + path : path)]);
         var digest = "unbuilt:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
-        return new ReuseIdentity(digest, digest);
+        return new ReuseIdentity(digest, digest, digest);
     }
 
     /// <summary>build しなかった対象。生成も検査もしない</summary>

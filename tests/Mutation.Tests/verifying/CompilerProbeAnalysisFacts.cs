@@ -66,6 +66,10 @@ public sealed partial class CompilerProbeAnalysisFacts
                 context.EnableConcurrentExecution();
                 context.RegisterSyntaxNodeAction(node =>
                 {
+                    if (node.Node is LiteralExpressionSyntax { Token.ValueText: "43" })
+                    {
+                        throw new System.InvalidOperationException("cannot inspect literal");
+                    }
                     if (node.Node is LiteralExpressionSyntax { Token.ValueText: "42" })
                     {
                         node.ReportDiagnostic(Diagnostic.Create(Magic, node.Node.GetLocation()));
@@ -131,6 +135,17 @@ public sealed partial class CompilerProbeAnalysisFacts
         await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0001"]);
     }
 
+    /// <summary>警告を昇格する設定でも、編集で発生した analyzer の例外は拒否の証拠にならないこと</summary>
+    [Test]
+    public async Task An_analyzer_exception_leaves_the_edit_undecided()
+    {
+        var (opened, edited) = await ProbeAsync("return 1;", "return 43;");
+
+        await Assert.That(opened.Failure).IsNull();
+        await Assert.That(edited.Failure).Contains("analyzer が例外");
+        await Assert.That(edited.Errors).IsNull();
+    }
+
     /// <summary>抑止器が抑える診断は、昇格した警告でも編集を拒まない</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -191,8 +206,9 @@ public sealed partial class CompilerProbeAnalysisFacts
             var start = Subject.IndexOf(find, StringComparison.Ordinal);
             var edit = new ProbeEdit(source, Convert.ToHexStringLower(SHA256.HashData(bytes)), start, find.Length, replacement);
             var requests = string.Join('\n',
-                JsonSerializer.Serialize(new ProbeRequest(directory.FullName, arguments, null), CompilerProbeContract.Json),
-                JsonSerializer.Serialize(new ProbeRequest(null, null, edit), CompilerProbeContract.Json));
+                JsonSerializer.Serialize(new ProbeRequest(Open: new ProbeSetup(
+                    [new ProbeCompilation(Path.Combine(directory.FullName, "Sample.csproj"), arguments, null, Required: true)], 0, directory.FullName, [])), CompilerProbeContract.Json),
+                JsonSerializer.Serialize(new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(directory.FullName, "emitted"))), CompilerProbeContract.Json));
             using var input = new StringReader(requests);
             await using var output = new StringWriter();
             await ProbeLoop.RunAsync(input, output, CancellationToken.None).ConfigureAwait(false);

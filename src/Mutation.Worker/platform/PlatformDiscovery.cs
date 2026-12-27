@@ -82,7 +82,7 @@ public static class PlatformDiscovery
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            WorkingDirectory = Path.GetDirectoryName(testAssembly) ?? ".",
+            WorkingDirectory = Path.GetDirectoryName(testAssembly)!,
         };
         if (HostEnvironment.RunsInTestDeployment)
         {

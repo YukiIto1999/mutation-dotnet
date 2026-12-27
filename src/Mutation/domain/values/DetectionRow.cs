@@ -24,7 +24,7 @@ public sealed record DetectionRow(
 }
 
 /// <summary>最終応答を待たずに受理した一回の隔離実行の結果</summary>
-/// <param name="RunId">専用 pipe の要求識別子</param>
+/// <param name="RunId">worker への要求の識別子</param>
 /// <param name="Passed">結果が成功だったテストの連番</param>
 /// <param name="Failed">到達を確認した実行で失敗したテストの連番</param>
 public sealed record InterruptedMatrixRun(Guid RunId, IReadOnlyList<TestIndex> Passed, IReadOnlyList<TestIndex> Failed);

@@ -16,6 +16,7 @@ public static class ReportBundle
     /// <param name="reportsDirectory">報告を置く directory</param>
     public static void Write(MutationRunResult result, string projectRoot, string reportsDirectory)
     {
+        Directory.CreateDirectory(reportsDirectory);
         StrykerReport.Write(result, projectRoot, Path.Combine(reportsDirectory, "mutation-report.json"));
         SarifReport.Write(result, projectRoot, Path.Combine(reportsDirectory, "mutation-report.sarif"));
         TimingsReport.Write(result, Path.Combine(reportsDirectory, "timings.json"));

@@ -30,16 +30,6 @@ public static class Snippet
         return (tree, compilation.GetSemanticModel(tree));
     }
 
-    /// <summary>static 初期化へ目印を付けた断片ソースの構文木と意味解析の組み立て</summary>
-    /// <param name="source">解析する C# ソース</param>
-    /// <returns>目印付きの構文木とその意味解析</returns>
-    public static (SyntaxTree Tree, SemanticModel Model) ParseAnnotated(string source)
-    {
-        var parsed = CSharpSyntaxTree.ParseText(source);
-        var tree = parsed.WithRootAndOptions(StaticContextRewriter.Annotate(parsed.GetRoot()), parsed.Options);
-        return (tree, Compile([tree]).GetSemanticModel(tree));
-    }
-
     /// <summary>断片ソースからの変異候補の収集</summary>
     /// <param name="source">解析する C# ソース</param>
     /// <param name="policy">選別方針。無指定なら全て対象</param>
@@ -64,7 +54,7 @@ public static class Snippet
         bool trackStatic = false
     )
     {
-        var (tree, model) = trackStatic ? ParseAnnotated(source) : Parse(source);
+        var (tree, model) = Parse(source);
         var candidates = CandidateCollector.Collect(
             tree.GetRoot(),
             model,
@@ -73,15 +63,12 @@ public static class Snippet
         );
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
         var rewritten = SchemataRewriter.Rewrite(tree.GetRoot(), numbered, new HashSet<int>());
-        if (trackStatic)
-        {
-            var types = StaticInitializerIndex.Build(tree.GetRoot(), model);
-            rewritten = StaticContextRewriter.Rewrite(rewritten, types, new HashSet<string>());
-        }
+        if (trackStatic) rewritten = StaticContextRewriter.Rewrite(rewritten, model);
 
         var mutatedTree = tree.WithRootAndOptions(rewritten, tree.Options);
-        var switchTree = CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count));
-        var compilation = Compile([mutatedTree, switchTree]);
+        var name = NewName();
+        var switchTree = CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, name));
+        var compilation = Compile([mutatedTree, switchTree], name);
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
         if (!emitted.Success)
@@ -120,9 +107,11 @@ public static class Snippet
         }
     }
 
-    private static CSharpCompilation Compile(IReadOnlyList<SyntaxTree> trees) =>
+    private static string NewName() => $"Snippet{Guid.NewGuid():N}";
+
+    private static CSharpCompilation Compile(IReadOnlyList<SyntaxTree> trees, string? name = null) =>
         CSharpCompilation.Create(
-            $"Snippet{Guid.NewGuid():N}",
+            name ?? NewName(),
             trees,
             References,
             new CSharpCompilationOptions(

@@ -1,16 +1,71 @@
+using System.Reflection;
 using Mutation.Protocol;
 using Xunit.Abstractions;
 
 namespace Mutation.Worker;
 
-/// <summary>証明付き共有実行の一件ずつの実行と、そのための実行順の記録</summary>
+/// <summary>証明付き共有実行の単位ごとの実行</summary>
+/// <remarks>
+/// 単位は collection fixture を持つ collection、class fixture を持つ test class、どちらも無ければテスト一件である
+/// fixture を使うテストを一つの実行要求で走らせるので、fixture の寿命は元の一括実行と揃う
+/// 並べ替えても collection、test class、method の順に続けて走らせ、test class の短い method は一つの単位に束ねる。利用者が順を宣言した範囲 (test class の中の順なら test class、collection の間の順なら全テスト) は、さらに一つの単位にまとめる
+/// </remarks>
 public sealed partial class XunitTestHost
 {
+    /// <summary>collection か test class の間の順を宣言する xUnit の属性の完全名</summary>
+    private static readonly string[] WholeOrderers = ["Xunit.TestCollectionOrdererAttribute", "Xunit.TestClassOrdererAttribute"];
+
+    /// <summary>test class の中の順を宣言する xUnit の属性の完全名</summary>
+    private static readonly string[] ClassOrderers = ["Xunit.TestCaseOrdererAttribute", "Xunit.TestMethodOrdererAttribute"];
+
+    /// <summary>test class の全テストが共有する fixture を宣言する interface の名前</summary>
+    private const string ClassFixture = "Xunit.IClassFixture`1";
+
     /// <inheritdoc />
-    public WorkerResponse Step(WorkerRequest.Step request) =>
-        original
-            ? new WorkerResponse.Failed("a host opened on the original assembly does not run units with state observation")
-            : units.Step(request, byId.ContainsKey);
+    public WorkerResponse SerialControl(WorkerRequest.SerialControl request)
+    {
+        if (TestSelection.Problem(request.TestIds, byId.ContainsKey) is { } problem)
+        {
+            return new WorkerResponse.Failed(problem);
+        }
+
+        var keys = UnitKeys.Merged(
+            request.TestIds,
+            id => Ordered(byId[id]).Concat(Shared(byId[id])),
+            Class,
+            [id => byId[id].TestMethod.TestClass.TestCollection.UniqueID.ToString(), Class, id => $"{Class(id)}.{byId[id].TestMethod.Method.Name}"]);
+        return units.SerialControl(request, keys, id => byId[id].DisplayName, []);
+
+        string Class(string id) => byId[id].TestMethod.TestClass.Class.Name;
+    }
+
+    /// <inheritdoc />
+    public WorkerResponse Step(WorkerRequest.Step request) => units.Step(request, byId.ContainsKey);
+
+    /// <summary>xUnit で利用者が宣言した順を共有する範囲</summary>
+    /// <remarks>
+    /// collection か test class の間の順は assembly か collection の定義に宣言し、全テストが一つの範囲になる (v2 の TestCollectionOrderer、v3 の TestCollectionOrderer と TestClassOrderer)
+    /// test class の中の順は、基底から継承したものを含む test class、その method、collection の定義、assembly に宣言し、test class が範囲になる
+    /// (v2 と v3 の TestCaseOrderer、v3 の TestMethodOrderer)。既定の順は宣言とみなさない
+    /// </remarks>
+    /// <param name="testClass">テストの class</param>
+    /// <param name="definitions">test class が属しうる collection の定義の class</param>
+    /// <param name="assembly">テスト assembly の属性</param>
+    /// <returns>テストの属する範囲の名前。順の宣言が無ければ空</returns>
+    public static IEnumerable<string> OrderScopes(Type testClass, IEnumerable<Type> definitions, IEnumerable<CustomAttributeData> assembly)
+    {
+        var shared = definitions.SelectMany(WalkOrder.Attributes).Concat(assembly).ToArray();
+        if (shared.Any(attribute => Array.Exists(WholeOrderers, name => WalkOrder.Is(attribute, name))))
+        {
+            return [WalkOrder.Whole];
+        }
+
+        var own = WalkOrder.Attributes(testClass)
+            .Concat(testClass.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).SelectMany(method => method.CustomAttributes));
+        return shared.Concat(own).Any(attribute => Array.Exists(ClassOrderers, name => WalkOrder.Is(attribute, name)))
+            ? [$"class {testClass.FullName}"]
+            : [];
+    }
 
     /// <summary>単位のテストを今の活性化のまま直列に走らせた観測</summary>
     /// <param name="ids">走らせるテストの一意識別子</param>
@@ -26,35 +81,39 @@ public sealed partial class XunitTestHost
         return observation;
     }
 
-    /// <summary>class か collection の fixture をほかのテストと共有するテスト</summary>
-    /// <remarks>一件ずつの実行では fixture を毎回作り直すので、元の一括実行と fixture の状態が揃わない</remarks>
-    private string[] SharedFixture(IEnumerable<string> testIds) =>
-        testIds.Where(id => Fixtured(byId[id].TestMethod.TestClass)).ToArray();
+    /// <summary>テストの属する、fixture を共有する範囲。共有するものが無ければ空</summary>
+    private static IEnumerable<string> Shared(ITestCase testCase)
+    {
+        var testClass = testCase.TestMethod.TestClass;
+        var definition = testClass.TestCollection.CollectionDefinition;
+        if (definition is not null && Declares(definition, "Xunit.ICollectionFixture`1"))
+        {
+            return [$"collection {testClass.TestCollection.UniqueID}"];
+        }
 
-    /// <summary>class fixture か collection fixture を持つ test class か</summary>
-    private static bool Fixtured(ITestClass testClass) =>
-        Declares(testClass.Class, "Xunit.IClassFixture`1")
-        || testClass.TestCollection.CollectionDefinition is { } definition && Declares(definition, "Xunit.ICollectionFixture`1");
+        return Declares(testClass.Class, ClassFixture) || definition is not null && Declares(definition, ClassFixture) ? [$"fixture {testClass.Class.Name}"] : [];
+    }
+
+    /// <summary>テストの属する、利用者が宣言した順の範囲。in-process の発見が与える reflection の型を引けなければ全体</summary>
+    private static IEnumerable<string> Ordered(ITestCase testCase)
+    {
+        var testClass = testCase.TestMethod.TestClass;
+        var collection = testClass.TestCollection;
+        if (testClass.Class is not IReflectionTypeInfo { Type: { } type }
+            || collection.TestAssembly.Assembly is not IReflectionAssemblyInfo { Assembly: { } assembly })
+        {
+            return [WalkOrder.Whole];
+        }
+
+        return collection.CollectionDefinition switch
+        {
+            null => OrderScopes(type, [], assembly.CustomAttributes),
+            IReflectionTypeInfo { Type: { } definition } => OrderScopes(type, [definition], assembly.CustomAttributes),
+            _ => [WalkOrder.Whole],
+        };
+    }
 
     /// <summary>型が指定の generic interface を実装するか</summary>
     private static bool Declares(ITypeInfo type, string interfaceName) =>
         type.Interfaces.Any(candidate => candidate.Name.StartsWith(interfaceName, StringComparison.Ordinal));
-
-    /// <summary>直列の実行でテストを始めた順を記録して、通知を先へ渡す受け口</summary>
-    private sealed class OrderSink(IMessageSink target) : IMessageSink
-    {
-        /// <summary>始めた順の一意識別子</summary>
-        public List<string> Order { get; } = [];
-
-        /// <inheritdoc />
-        public bool OnMessage(IMessageSinkMessage message)
-        {
-            if (message is ITestStarting starting)
-            {
-                Order.Add(starting.TestCase.UniqueID);
-            }
-
-            return target.OnMessage(message);
-        }
-    }
 }

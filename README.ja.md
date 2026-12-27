@@ -10,15 +10,15 @@ mutation testing では、変異のコンパイル、テストホストの起動
 mutation-dotnet は、次の機構で繰り返す処理を減らす。
 
 - 通常の式は Roslyn compilation を共有し、実行時に変異を切り替える。
-  公開定数などの単体ビルドが必要な候補と一括コンパイルに失敗した候補は、ソースを一か所だけ書き換え、テスト project とその依存関係を通常の手順でビルドする。
-  同じ対象の単体候補は、元版のビルドとテストを一度だけ実行して共有する。その前に、元版のビルドが使った `csc` と同じ Roslyn を読み込んだ検査器が記録どおりの compilation に編集を当て、抑止器や source の属性で外せない compiler の error が出た編集を、ビルドせずに `CompileError` とする。元版のビルドが使った `csc` を記録どおりの引数で起動し、ソースの行を指す error で拒否された編集も、ビルドし直さずに `CompileError` とする。それ以外の編集は元のソースから別々にビルドし直す。
-- 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行う。続けて全テストを単位ごとに直列に流し、順とテストごとの被覆を記録する。単位は xUnit v2 ではテスト一件、NUnit・MSTest・TUnit では test class である。変異はこの順をたどる一つの常駐プロセスで判定する。被覆する単位を元と同じ事前状態から走らせ、失敗すれば検出、成功した上にプロセスの状態が事前に戻れば生存とする。状態を書き換える単位、static 初期化中や単位の外での到達、単位をまたいで共有する fixture や hook などで証明できない変異は、変異ごとに新規プロセスで全テストを要求する。検出行列を要求した場合は証明付きの共有実行を使わない。
+  公開定数などの単体ビルドが必要な候補と一括コンパイルに失敗した候補は、ソースを一か所ずつ書き換えて判定する。
+  同じ対象の単体候補は、元版のビルドとテストを一度だけ実行して共有する。その前に、元版のビルドが使った `csc` と同じ Roslyn を読み込んだ検査器が、対象の source generator と analyzer と抑止器を使って記録どおりの compilation に編集を当て、ビルドを失敗させる error が出た編集を `CompileError` とする。検査器が元版の `csc` の出力を byte 単位で再現できれば、既定の引数の変更で変わる呼び出し側のように、編集で出力が変わる対象からテストまでの project も作り直す。その assembly を、配備済みのテスト出力の隣に置いた写しに差し替えてテストするので、作業領域の複写も SDK のビルドも要らない。写しは `--strict-concurrency` の数だけ置き、先に全ての写しで元版のテストを同時に実行する。出力のディレクトリの名前や固定のポートに依るテストなどが失敗する対象では、ビルドして判定する。変わる assembly の全ては作り直せない編集は、対象ごとに一つの作業領域で一件ずつ増分ビルドする。対象ごとに、検査器が拒否した件数、差し替えた件数、増分ビルドに回した件数とその理由を表示する。
+- 既定の `strict` は元の DLL と変異を無効にした DLL で対照テストを行う。続けて全テストを短い単位から順に直列に流し、順とテストごとの被覆を記録する。単位はテスト一件か同じ class の短い数件で、fixture か class の hook を共有する class か collection は全体で一単位とする。変異はこの順をたどる一つの常駐プロセスで判定する。被覆する単位を元と同じ事前状態から走らせ、失敗すれば検出、成功した上にプロセスの状態が事前に戻れば生存とする。変異がなくても状態を書き換える単位では変異を走らせず、残りの単位の失敗だけを検出とする。そのうえで検出のなかった変異と、static 初期化中や単位の外での到達、単位をまたいで共有する fixture や hook などで証明できない変異は、変異ごとに新規プロセスで全テストを要求する。検出行列を要求した場合は証明付きの共有実行を使わない。
   `--strict-concurrency N` を指定しない限り、別の変異のテストは同時に走らせない。次の変異の新規プロセスは、前の変異の実行中に起動してテストの発見まで済ませておく。`review` はこの照合なしに並列実行、ホストの再利用、被覆による選択を許す。
-- RelationalPatternMutator が関係 pattern の演算子を交換し、compile 可能な switch の網羅性を維持する。
+- RelationalPatternMutator が関係 pattern の演算子を交換する。成立するか、`switch` 式の網羅性を保つか、結果が変わり得るかは compiler の束縛で決める。
 - 過去の判定を再利用するのは、`--with-baseline` で記録対象の入力がすべて一致した場合に限る。`strict` では継承した判定の 1 割を実行し直して照合する。
   閉包は、compiler の引数、全ソース、参照する assembly、analyzer と generator、additional file、analyzer config、resource、テストの directory、engine と compiler の版、実行環境、設定である。
-  指紋と、テスト assembly と変異 assembly の hash が一致すると、build と対象の準備後に、生成、baseline、変異の実行を省ける。
-  それ以外の差があれば、mutant を再判定する。
+  `review` では全ての入力が一致すると、build と対象の準備後に、生成、baseline、変異の実行を省ける。差があれば、mutant を再判定する。
+  単体の source のビルドで得た判定は、テストと参照先の project が変わっていないことも条件にする。
   閉包が網羅しない範囲は [docs/limitations.md](docs/limitations.md) にある。
 
 2026 年 8 月に、現行より前の版で実測した結果として、21 module・2,921 mutants の実プロジェクトの全実行は 4 分 21 秒で完了し、compile error の mutant は 0 件だった。
@@ -28,11 +28,11 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 
 ## 動作要件
 
-- .NET SDK 10 が必要で、本リポジトリの `devenv shell` が用意する。
-- Linux の単体ソース経路には `setsid`、`/bin/sh`、`/proc` が必要である。同じプロセスグループに残る子孫は終了時に停止する。自ら別グループやセッションへ移るプロセスまでは隔離しない。
+- .NET SDK 10 以降が必要で、本リポジトリの `devenv shell` は SDK 10 を用意する。より新しい SDK だけがある機では、ツールはその SDK の runtime で動く。
+- Linux では `setsid`、`/bin/sh`、`/proc` が必要である。対象の build と、単体ソース経路のテストのプロセスは、それぞれ専用のプロセスグループで動く。そのグループに残る子孫は終了時に停止する。自ら別グループやセッションへ移るプロセスまでは隔離しない。
 - 隣接する [typemodeling-dotnet](../typemodeling-dotnet) の checkout は、ツール自体をソースからビルドするときだけ必要である。
 - 対象 project は SDK-style の .NET project で、net8.0 と net10.0 で実測確認済みである。
-  worker が .NET 10 プロセスのため、.NET Framework は対象外である。
+  worker が net8.0 以降の .NET プロセスのため、.NET Framework は対象外である。
 - テスト基盤は、xunit v2(in-process front controller)、TUnit と xunit v3(Microsoft.Testing.Platform 1.x と 2.x)、NUnit と MSTest(VSTest adapter の in-process 実行)に対応する。
 
 ## 利用を始める
@@ -66,12 +66,12 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | option | 意味 |
 |---|---|
 | `--project PATHS` | 変異対象 project。`,` 区切りで複数 |
-| `--solution PATH` | `.sln` か `.slnx`。各テスト project を、それが直接参照する solution 内の非テスト project 全てと組にして検査する。`--project` と `--test-project` の代わりに使う |
+| `--solution PATH` | `.sln` か `.slnx`。各テスト project を、それが直接参照する solution 内の非テスト project 全てと組にして検査する。`--project` と `--test-project` の代わりに使う。`--framework` を併せると、各テスト project をその中で自分が持つ TFM で検査する |
 | `--test-project PATHS` | 各対象に一つずつ同順に指定するか、一つの対象に複数のテスト project を指定する。後者は同一変異を一件に集約し、各 suite の結果も別に保存する |
 | `--framework TFMS` | テスト project の TFM を `,` 区切りで指定する。複数 TFM を持つテスト project では必須。コンパイルは絞るが、SDK の restore 対象は変えない |
-| `--mode strict\|review` | 既定の `strict` は二つの対照の後、テストか test class の単位で直列の対照と証明付きの共有実行を行い、証明できない変異は新規プロセスで全テストを実行。`review` は被覆による選択、ホストの共有と過去の判定の再利用を許す |
+| `--mode strict\|review` | 既定の `strict` は二つの対照の後、小さなテストの単位で直列の対照と証明付きの共有実行を行い、証明できない変異は新規プロセスで全テストを実行。`review` は被覆による選択、ホストの共有と過去の判定の再利用を許す |
 | `--prior-killers-first` | `review` 専用。順序によらず独立に実行できるテストで、前回の検出テストを先に試す |
-| `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N + 1 件（lane ごとの一件と、先に起動する一件） |
+| `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N + 1 件（lane ごとの一件と、先に起動する一件）。Linux では、テストの process がその数だけ入る空きメモリが無い間は、これより少なく走る |
 | `--strict-concurrency N` | `strict` 専用。同時に検査する変異の数 (既定 1)。テストが固定のファイル・ポート・DB を共有しない場合に限って上げる。engine はこれを確かめない |
 | `--configuration NAME` | build 構成。既定 Debug |
 | `--mutate GLOBS` | 変異対象の glob。project directory 相対、`!` で除外、`,` 区切り |
@@ -80,17 +80,17 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--break-at SCORE` | mutation score がこの値未満なら終了コード 2 |
 | `--operators NAMES` | 指定した演算子だけを実行する。明示指定用の `CopyOmissionMutator` は初期化子でのメンバーの転記漏れ、`KeySelectorMutator` は LINQ のキー選択で辞書の値のメンバーと辞書のキーを取り違える欠陥を検査する。`reference` でも指定できる |
 | `--ignore-operators NAMES` | 除外する変異演算子の名前。例 `LiteralMutator`。`,` 区切り |
-| `--ignore-methods NAMES` | この呼び出しの中を変異させない method 名。例 `ConfigureAwait`。`,` 区切り |
+| `--ignore-methods NAMES` | 呼び出しとその引数を変異させない method 名。例 `LogInformation`。`,` 区切り。呼び出しの受信側は変異させる。`await` する呼び出しの連なりは、すべての呼び出しを指定したときだけ外す。`WaitAsync` だけの指定では `await SaveAsync(x).WaitAsync(token)` は外れない |
 | `--validate-survivors` | `review` 専用。共有 worker で生存した mutant を新規プロセスで再検証する。`strict` の生存は証明付き共有実行か新規プロセスで確かめるので、揺れを確かめるには `--recheck` を使う |
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
-| `--with-baseline` | 同じ出力先で入力・実行条件が一致する確定判定を再利用する。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
+| `--with-baseline` | 同じ出力先の前回の走行の確定判定を、入力・実行条件が一致すれば再利用する。前回は、終えた走行でも止まった走行でもよい。単体の source build で判定した変異も含む。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
 | `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
-| `--omit-ignored GLOBS` | 単体ソースの判定で、ビルドとテストが読まない Git の無視対象を、再生成の根拠を求めずに省く。現在の directory 相対の glob で、`**` は任意の数の区画、`*` は一つの区画の中に合い、`,` で区切る。無視対象自身か祖先が合えば省く。宣言の真偽は確かめない。`reference` でも指定できる。例 `.devenv,.direnv,node_modules,reports,**/bin,**/obj` |
+| `--omit-ignored GLOBS` | 単体ソースの判定で、ビルドとテストが読まない Git の無視対象を宣言する。ビルドの生成先と道具の出力先は宣言しなくてよい。現在の directory 相対の glob で、`**` は任意の数の区画、`*` は一つの区画の中に合い、`,` で区切る。無視対象自身か祖先が合えば省く。宣言の真偽は確かめない。`reference` でも指定できる。例 `.devenv,.direnv,node_modules,reports` |
 | `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
 | `--detection-matrix` | 最初の失敗で打ち切らず全失敗を記録し、過去の verdict は継承しない |
 | `--evidence` | `run.evidencePath` が指す報告内の directory に worker ごとの要求・応答・停止理由を JSON Lines で保存する。ローカル path とテスト ID を含むため共有前に内容を確認する |
-| `--keep-work` | strict の成功後も binlog、計装した DLL、テストホストの出力を残す。通常は報告、そこから参照する証跡、再利用可能なコンパイル入力だけが残る。失敗時は診断用の保存先を表示する。review、差分、再開対象、証跡を指定した走行では中間物を保持する |
+| `--keep-work` | 終えた走行の binlog、計装した DLL、テストホストの出力も残す。通常は報告と、そこから参照する証跡と、判定の保存だけが残る。失敗した走行と未判定の変異が残った走行は中間物を残し、その場所を表示する。再開対象と証跡を指定した走行は常に中間物を残す |
 
 再利用は、installed runtime を固定し、捕捉した compilation、テスト出力、実行環境だけで判定が決まるテストに限って使う。
 実行時に読む fixture は test 出力へ含め、それ以外の file、network、時刻に依存するテストでは `--with-baseline` を付けず毎回判定する。
@@ -108,14 +108,15 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 
 `mutation html --report <output>/reports/mutation-report.json > report.html` は、テストを再実行せず、ブラウザでオフラインで開ける HTML を生成する。
 
-`engine: source` の変異はソースを一か所だけ書き換え、利用側もビルドし直して判定する。`sourceEvidence` は報告ディレクトリから個別のテスト結果への相対パスである。被覆を計測していない経路では `coveredBy` を出さない。
+`engine: source` の変異はソースを一か所だけ書き換え、変わる assembly を利用側まで作り直して判定する。`sourceEvidence` は報告ディレクトリから個別のテスト結果への相対パスである。被覆を計測していない経路では `coveredBy` を出さない。
 全候補が単体ビルドを必要とし、MTP の TRX 拡張が 2.2.3 または 2.5.1 なら、worker はテストの UID を発見するだけで終了する。配備済みのテストを別プロセスで実行し、発見済みの全 UID の成功を確認する。一件でも欠けるか失敗すれば、変異ビルドを始めず理由を報告する。
 
 隔離した作業領域には、指定した Git の root にある追跡ファイルと無視されていない未追跡ファイルを複写する。
-無視対象は複写せず、指定の出力先に置く既知の `reference` 報告ファイルか、MSBuild が評価した生成先で元の隔離ビルドが再生成したパスかを確認する。
-`bin` や `obj` に置かれただけの fixture は生成物とみなさない。
-根拠のない無視対象があれば、パスを示して判定を拒む。
-秘密でない fixture は無視対象から外し、ビルドとテストが読まない無視対象は `--omit-ignored` で宣言し (例 `.devenv,node_modules,**/bin,**/obj`)、それ以外の無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
+無視対象は複写しない。
+そのうち、MSBuild が評価した生成先、プロジェクトのディレクトリにある `bin`・`obj`・`TestResults`、`--output` で指定した出力先、`.mutation-output` という名前のディレクトリは、clean と clone で失われる場所なので宣言なしで省く。生成先に手で置いた fixture も複写されない。
+それ以外の無視対象があれば、パスを示して判定を拒む。
+`--output` の下の追跡していないファイルは、無視対象でなくても複写しない。
+秘密でない fixture は無視対象から外し、ビルドとテストが読まない無視対象は `--omit-ignored` で宣言し (例 `.devenv,node_modules`)、それ以外の無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
 宣言した glob は利用者の申告として根拠を確かめずに省くので、テストが読むパスを宣言すると判定を誤り得る。
 宣言は `reference/result.json` の `omittedIgnored` に残り、`--with-baseline` の同一性にも入る。
 宣言に合わない無視された directory の中に合うパスがあり得るときは中身を一件ずつ確かめるので、拒否の診断はその中のパスを示すことがある。
@@ -127,19 +128,28 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 別の作業木も必要なら `--root`、MTP で特定のテストだけを再現するなら `--test-uid` を指定する。
 `--test-uid` に渡すのは走行レポートの MTP `runtimeId` であり、表示名でも、文字列 UID から TRX が作った GUID でもない。対応する TRX 拡張は 2.2.3 と 2.5.1。元版と変異版の双方で、結果の識別子が要求した集合と一致しなければ判定しない。
 
-`killedBy` と `coveredBy` は runner のテスト ID で、`testFiles` に表示名との対応がある。
+`killedBy` と `coveredBy` は runner のテスト ID で、`testFiles` に表示名との対応がある。変異が増やしたテストが検出したときは、そのテストも `runtimeId` を付けずに `testFiles` に載る。
 `coveredBy` は不活性な基準実行で観測した被覆である。`strict` の一括対照で到達したが個々のテストには帰属できない場合、空配列ではなく項目自体を省く。
 `--detection-matrix` では `plannedTestIds` が要求したテスト、`notRunTestIds` が結果を得られなかったテスト、`testsCompleted` が完了した件数を表す。
 
 二つの報告は、走行が全 mutant の判定を確定したかを示す `run` を持つ。
 `state` は、全対象が判定に至り全 mutant の判定が確定していれば `completed`、そうでなければ `interrupted`、`failed`、`unjudged` のいずれかである(この順に優先する)。
 `interrupted` は取り消しを受けた走行、`failed` は取り消し以外の理由(build、対象の特定、生成、基準実行の失敗)で判定に至らなかった対象がある走行、`unjudged` は判定のない mutant が残った走行である。
-`complete` は `completed` のときだけ真で、`unjudged` は判定のない mutant の件数、`unjudgedBy` はその理由別の内訳(`notRun`、`interrupted`、`contendedTimeout`、`runnerFailure`)、`interruptedTargets` は取り消しで止まった対象の名前、`failedTargets` は判定に至る前に失敗した対象の名前、`unbuiltTargets` は変異を作りえないので build から外した対象とその理由（`reason` が `no-changed-source` か `outside-mutate-scope`）である。
+`complete` は `completed` のときだけ真で、`unjudged` は判定のない mutant の件数、`unjudgedBy` はその理由別の内訳(`notRun`、`interrupted`、`contendedTimeout`、`runnerFailure`、`unstable`、`inputsChanged`)、`interruptedTargets` は取り消しで止まった対象の名前、`failedTargets` は判定に至る前に失敗した対象の名前(`failureReasons` がそれぞれの失敗の種類と詳細を持つ)、`emptyTargets` は変異が一件も無いまま判定に至った対象である。
+変異 0 件は合格を意味しないので、`emptyTargets` の項目は build したかどうかの `built` と理由の `reason` を持つ。
+`no-changed-source` と `outside-mutate-scope` は build から外した対象、`no-impact` は `--since` の基点から何も変わっていない対象、`no-mutant-on-changed-lines` は変更行に変異できる箇所が無い対象、`no-mutable-code` は `--mutate`、`--ignore-operators`、`--ignore-methods` を適用した範囲に変異できる箇所が無い対象である。
 判定のない mutant は status が `Pending` で、`statusReason` を持つ。
+`CompileError` の mutant の `statusReason` は、build を失敗させた診断を示す。
 検出にも未検出にも数えないので、mutation score の母数に入らない。
 
+走行の間は、検査している project の build や clean をしない。
+走行は、変異ごとに判定を確定する前に、配備済みのテスト出力の内容を始めたときの内容と照合する。ソースから build する変異では、ソースと参照も照合する。
+置き換わる前に確定した判定は残し、それより後の変異は `Pending` として `unjudgedBy.inputsChanged` に数え、置き換わったファイルの名前を理由に書く。最初の判定より前に置き換わった対象は `InputsChanged` で失敗する。
+変異を生成した後のソースの編集は、一括コンパイルした変異の判定に影響しない。同じ内容での書き直しは置き換わりに数えない。
+ファイルの変更を終えてから `run` をやり直す。
+
 判定方針の第2版（`run.scorePolicyVersion`）では、元の DLL と変異を全て不活性にした DLL で、同じテストが成功することを前提とする。
-基準実行が失敗した対象にはスコアを付けず、終了コードを 1 とする。
+どちらかで一件でもテストが成功しなければ、その対象は失敗とし、単体の source build で判定する変異も含めて一件も判定せず、終了コードを 1 とする。変異のもとでの失敗を、元からの失敗と見分けられないためである。成功しなかったテストの名前は `failureReasons` に書く。
 応答の欠落と、どのテストが落ちたか分からない失敗は検出の根拠にせず、該当する変異は `Pending` として `unjudgedBy.runnerFailure` に数え、終了コードを 3 とする。
 応答を返さず終了した worker は、変異のない同じテストが新規 process で全て成功し、変異の下でテスト列を半分ずつ走らせて落とすテストを一件に絞れたときだけ、そのテストによる `Killed` とする。絞れなければ `Pending` として `unjudgedBy.runnerFailure` に数える。
 落とすテストを特定せずに worker の異常終了を検出に数えた旧版のスコアとは合算しない。
@@ -158,13 +168,14 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 信号を受けたときに実行していた mutant と、取りかからなかった mutant は `Pending` で、`statusReason` がどちらかを示す。
 判定に至らなかった対象は `run.interruptedTargets` に載る。
 二度目の信号は、process を直ちに終える。
+最初の信号から 1 秒以内に届いた信号は、同じ要求とみなす。`timeout` のように、一度の停止を子 process とその group へ二重に送る監視があるためである。
 build と mutant の生成は、取り消しの要求を受けても終えるまで走る。
 
 走行を `--checkpoint` 付きで始めると、ビルド後に `checkpoint token:` が表示される。中断したら、同じ出力先と引数で `--checkpoint` を `--resume TOKEN` に置き換える。使用中・終了済み・不明なトークン、引数や捕捉した入力の不一致は拒む。入力を捕捉する前の中断には使えない。
 
 `resume: fresh-recheck` は、走行の識別子は保つが、判定は継承しないという意味である。外部ファイルや時刻が以前と同じだとは証明できない。`strict` では対照とテスト名簿を取り直し、確定済みだった変異も再判定する。各試行の途中記録は `<output>/work/continuations/<token>/attempt-*/work/` に分けて残す。
 
-`review` で中断した場合は、同じ出力先で `--mode review --with-baseline` を指定すると、入力が一致した一括コンパイル経路の確定判定を継承し、残りを検査する。`--detection-matrix` と単体ソース経路を要する対象では判定を継承しない。
+確定した判定を活かして続けるには `--with-baseline` を使う。どの走行も判定が確定するたびに保存するので、`--checkpoint` を付けずに始めた走行が中断や強制終了で止まっても、同じ command に `--with-baseline` を足せば確定済みの判定を継承して残りを検査する。`strict` では継承した判定の 1 割を実行し直す。`--checkpoint`・`--resume` とは併用できず、`--detection-matrix` の走行は判定を継承しない。
 
 | `run` の終了コード | 意味 |
 |---|---|
@@ -176,9 +187,11 @@ build と mutant の生成は、取り消しの要求を受けても終えるま
 
 テストが予算の時間を超えた mutant は、すぐには検出に数えない。
 予算は基準実行の所要時間から決めた固定の値(被覆するテストの 2 倍に 2 秒と、猶予 5 秒)なので、基準より忙しい機でも超える。
-超えた後、mutant のない同じテストを新規 process で走らせる。その対照の実行も予算に収まらなければ、30 秒、60 秒、120 秒、240 秒と間を空けて走らせ直すので、7.5 分のうちに去る負荷は判定を左右しない。
-どの対照の実行も収まらなければ、`Timeout` でなく `Pending` にして `unjudgedBy.contendedTimeout` へ数える。
-収まれば mutant を新規 process でもう一度実行し、終われば再実行の判定を採り、二度目も超えたときだけ `Timeout` とする。
+超えた後、mutant のない同じテストを新規 process で走らせ、今の機での所要時間を測り直す。その所要時間から予算を作り直して mutant を新規 process でもう一度実行し、終われば再実行の判定を採り、二度目も超えたときだけ `Timeout` とする。
+対照の実行が、最初の予算の 5 倍と 5 分の長い方までに終わらなければ、`Timeout` でなく `Pending` にして `unjudgedBy.contendedTimeout` へ数える。
+Linux では、mutant のある状態でテストを走らせる process に常駐メモリの上限も課す。上限は、mutant のない全テストの実行で測った最大の 2 倍に 1 GiB を足した値で、process と動いている子 process のそれぞれの最大を足して数える。際限なくメモリを確保する mutant をこの上限で止める。
+上限は 250 ms ごとに確かめるもので、メモリを予約しない。機の空きが上限より少なければ、kernel が先に process を止めることがある。
+上限を超えた後は同じ手順で確かめ、二度目も超えたときだけ `Timeout` とし、超えた上限を `statusReason` に書く。
 probe 回数の上限は時間によらないので、`Timeout` のままである。
 Stryker.NET、StrykerJS、PIT は固定の期限のままで、忙しい機には人が大きくする定数で対処する。
 
@@ -203,7 +216,7 @@ compiler 入力に含まれない file も、外部 import や実行時の fixtu
 `--changed-lines` では、`Compile` item にも project の置き場の下にも、消えずに残る変わった `.cs` が無い対象を、`no-changed-source` として build から外す。
 `--mutate` では、どの `Compile` item も glob に入らない対象を、`outside-mutate-scope` として build から外す。
 両方を指定したときは、両方の条件を満たす対象だけを残す。
-外した対象は、変異を持たない対象として報告の `run.unbuiltTargets` と console 要約に残り、`run.selection` の項目は対象とテストの project の評価した `Compile` item から作る。
+外した対象は、変異を持たない対象として報告の `run.emptyTargets` と console 要約に残り、`run.selection` の項目は対象とテストの project の評価した `Compile` item から作る。
 評価に失敗した対象は外さず、今と同じに build する。
 全対象を外したときは何も build せず、変異の無い走行と同じに終わる。
 選別は対象ごとに報告する。
@@ -249,21 +262,17 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 ## 開発
 
 検証は、目的で分けた devenv の入口で行う。
-各入口は一走行の上限を `devenv.nix` の入口のコマンドに持つ。
-上限は終わらない走行と資源の占有を止めるためだけの値で、時間の目標にせず、上限に達した走行は取り消して合格にしない。
+どの入口も、出力が 1800 秒途切れた走行を止める。固定の上限は、他の作業と重なって遅いだけの走行を落とすので、全体の時間の上限は置かない。
 
-- `devenv shell verify`(作業中の確認、上限 690 秒)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
+- `devenv shell verify`(作業中の確認)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
   build は関数の認知的複雑度(SonarAnalyzer の S3776、上限 15)も判定する。
-- `devenv shell verify-push`(受入、上限 7200 秒、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、3 つのテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
-  未 commit の変更を含めない `HEAD` の commit を、受入専用の worktree(既定は `$DEVENV_STATE/accept/mutation-dotnet`、走行をまたいで使い回し、隣に `devenv.lock` で固定した typemodeling-dotnet の写しを置く)で受け入れるので、走行の間も作業木で作業を続けられる。
+- `devenv shell verify-push`(受入、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、対応するテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
+  未 commit の変更を含めない `HEAD` の commit を、受入専用の clone(既定は `$DEVENV_STATE/accept/mutation-dotnet`、走行をまたいで使い回し、隣に typemodeling-dotnet の最新の release の clone を置く)で受け入れるので、走行の間も作業木で作業を続けられる。
   自身のエンジンへの mutation testing は実行しない。
-- `devenv shell mutation-select`(分析、上限 30 分、作業の終わりに一度)は、前回完了した分析の commit(記録が無ければ upstream との merge-base、どちらも無ければ既定 branch まで遡らず導入時点の HEAD)を比較元にして、`run --since <比較元> --changed-lines --mode review --with-baseline` でエンジンの変わった行を分析し、`changed-lines --since <比較元>` で判定する。
-  導入時点の HEAD を比較元にした走行は、それより前の source を選択型の分析の対象外として `.mutation-output/select/selection.json` に記録する。全量が要る問いは `mutation-full` を使う。
-  `changed-lines` の生の終了 status(変わった行に未検出があれば 2)は、分析の不成立と上限での停止から分けて残す。
-  比較元、参考の記録としての変わった file、変異した file、未分析の範囲(変わった file の変わっていない行、変異した file の依存先と逆依存と、ほかの変更入力の影響。[#1](https://github.com/YukiIto1999/mutation-dotnet/issues/1) が未対応)と生の終了 status を `.mutation-output/select/` へ残し、差分の取得の失敗、変更なし、変異 0 件、上限での停止を区別して報告する。
-  分析ごとに、生の報告と、未検出 mutant ごとに `changed-lines` が未検出として出したかと後から書く原因と重大度の欄を持つ `undetected.json` を、`.mutation-output/select/runs/` へ上書きせずに残す。
-  全量の分析ではない。
-- `devenv shell mutation-full '<問い>'`(分析、上限 5 時間、全量で答える問いがあるときだけ)は、作業木に差分の無い commit でエンジン全量の mutation testing を実行し、問い、commit、生の終了 status を `.mutation-output/full/` へ残し、前回の分析に無かった失敗と未検出 mutant を追跡外の作業台帳 `work/backlog.md` へ追記する。
+- `devenv shell -- mutation-select [比較元] [エンジンの引数…]`(分析、作業の終わり)は、比較元から `HEAD` の commit までに変わったエンジンの行に重なる mutant を、分析専用の clone(`$DEVENV_STATE/analysis/mutation-dotnet`)で `run --since <比較元> --changed-lines --mode review --with-baseline` で判定する。
+  比較元の既定は `origin/develop` との分岐点である。未検出の mutant は `.mutation-output/select/undetected.txt`、報告は `.mutation-output/select/reports/` に残す。
+  続く引数はエンジンへ渡すので、大きな変更は `--mutate 'domain/**'` のように分けて調べられる。
+  途中で止まった走行は確定した判定を残し、同じ commit で起動し直すと続きから判定する。未検出があっても終了 status は 0 である。
 
 エンジンの mutation testing は分析であり、受入と別の走行で低い優先度(`nice -n 19`)で走らせ、commit、push、統合、リリースの合否を決めない。
 
@@ -274,7 +283,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 [docs/](docs/README.md) は、保守者向けの追跡対象の文書を置く。
 内容は、アーキテクチャ、制約、性能の測定手順、標準からの逸脱であり、日本語で書き、現在の source と test を投影する。
 
-`work/` は、計画、調査、実験、下書き、mutation の分析の作業台帳のような、追跡されない作業記録を置く。
+`work/` は、計画、調査、実験、下書きのような、追跡されない作業記録を置く。
 `work/` はそれを作った checkout にだけ存在し、追跡対象の文書は `work/` の内容に依存しない。
 
 ## 制約事項

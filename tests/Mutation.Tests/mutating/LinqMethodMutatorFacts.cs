@@ -107,7 +107,7 @@ public sealed class LinqMethodMutatorFacts
             .IsEquivalentTo(["Take", "Last<T>", "FirstOrDefault<T>", "SingleOrDefault"]);
         foreach (var swap in swaps)
         {
-            var edit = ((SourceRendering.Rendered)SourceEdits.Render(swap, swap.Target.SyntaxTree)).Patch;
+            var edit = ((SourceRendering.Rendered)SourceEdits.Render(swap)).Patch;
             var site = swap.ReportTarget.Span;
             await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
                 .IsEqualTo(source[..site.Start] + swap.ReplacementText + source[site.End..]);
@@ -116,7 +116,7 @@ public sealed class LinqMethodMutatorFacts
         var policy = new MutationPolicy(MutationScope.FromPatterns([]), null,
             new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.Ordinal) { "First" });
         var allowed = Snippet.Collect(source, policy).Where(c => c.OperatorName == "LinqMethodMutator");
-        await Assert.That(allowed.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo(["SingleOrDefault"]);
+        await Assert.That(allowed.Select(c => c.ReplacementText).ToArray()).IsEquivalentTo(["Take", "SingleOrDefault"]);
     }
 
     /// <summary>活性化した変異でも受信側を一度だけ評価する条件付きアクセスの短絡</summary>

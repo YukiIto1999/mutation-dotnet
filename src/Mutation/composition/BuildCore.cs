@@ -22,14 +22,13 @@ public static class BuildCore
         var snapshots = new Snapshots();
         var mutantSource = new MutationSource(
             new PrepareTarget(new BinlogBuilds(), new TargetLocations()),
-            new GenerateMutants(new MutationCompilation(), new ChangeSets()),
+            new GenerateMutants(new MutationCompilation(), new ChangedLinesFromGit()),
             new Fingerprints(),
             new ProjectEvaluations()
         );
         return new MutationApi(
             new RunMutationTesting(
                 mutantSource,
-                new VerifyMutants(workerRuns, snapshots),
                 workerRuns,
                 snapshots,
                 new VerificationReports(),
@@ -49,20 +48,29 @@ public static class BuildCore
             return null;
         }
 
-        var available = CandidateCollector.AvailableOperators;
-        return names.Count == 0 || names.Any(name => !available.Any(op => string.Equals(op.Name, name, StringComparison.OrdinalIgnoreCase)))
-            ? $"--operators には次の演算子名を指定してください: {string.Join(", ", available.Select(op => op.Name))}"
-            : null;
+        var available = CandidateCollector.AvailableOperators.Select(op => op.Name).ToArray();
+        var unknown = names.Except(available, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (names.Count > 0 && unknown.Length == 0)
+        {
+            return null;
+        }
+
+        var problem = unknown.Length == 0 ? "--operators に演算子名がありません。" : $"--operators の {string.Join(", ", unknown)} は登録されていない演算子名です。";
+        return $"{problem}指定できる演算子名: {string.Join(", ", available)}";
     }
 
     /// <summary>solution のテスト project と、それが直接参照する solution 内の非テスト project の組</summary>
     /// <param name="solution">`.sln` か `.slnx` の path</param>
+    /// <param name="configuration">build 構成の名前</param>
+    /// <param name="frameworks">検査する target framework の指定。空なら、テスト project が一つだけ持つ target framework</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>対象 project とテスト project の絶対 path の組の列か、解決できない理由</returns>
-    public static Task<(IReadOnlyList<(string Project, string TestProject)> Pairs, string? Error)> SolutionTargetsAsync(
+    /// <returns>対象の列か、解決できない理由</returns>
+    public static Task<Result<IReadOnlyList<TargetProjects>, PipelineFailure>> SolutionTargetsAsync(
         string solution,
+        string configuration,
+        IReadOnlyList<string> frameworks,
         CancellationToken cancellation
-    ) => SolutionTargets.ResolveAsync(solution, cancellation);
+    ) => SolutionTargets.ResolveAsync(solution, configuration, frameworks, cancellation);
 
     /// <summary>同じ出力先にある明示的な走行の再開記録の占有</summary>
     /// <param name="request">再開の指定を除いた実効引数</param>

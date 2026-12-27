@@ -11,9 +11,8 @@ public sealed partial class IsolationRuns
         {
             null => null,
             { InitFailure: { } initFailure } => initFailure,
-            { Exchange: { DeadlineExpired: false, Response: WorkerResponse.RunCompleted completed } } =>
-                RunEvidence.ControlFailure(completed, requested),
-            _ when VerdictInterpretation.Settle(attempt.Exchange, attempt.WorkerExited)
+            { Exchange.Completed: { } completed } => RunEvidence.ControlFailure(completed, requested),
+            _ when VerdictInterpretation.Unobserved(attempt.Exchange, attempt.WorkerExited)
                 is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } => failure,
             _ => null,
         };
@@ -24,11 +23,13 @@ public sealed partial class IsolationRuns
     /// <param name="TotalMs">起動から応答までの所要時間</param>
     /// <param name="RunMs">run 指示を送ってから応答までの所要時間</param>
     /// <param name="InitFailure">worker を開けなかったときの理由。開けたなら不在</param>
+    /// <param name="PeakBytes">run を終えた worker の常駐メモリの最大。測れなければ不在</param>
     private sealed record Attempt(
         WorkerExchange Exchange,
         bool WorkerExited,
         double TotalMs,
         double RunMs,
-        UnjudgedCause.RunnerFailure? InitFailure
+        UnjudgedCause.RunnerFailure? InitFailure,
+        long? PeakBytes = null
     );
 }

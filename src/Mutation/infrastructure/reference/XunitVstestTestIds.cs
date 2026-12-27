@@ -49,7 +49,7 @@ internal static class XunitVstestTestIds
     /// <returns>TRX の識別子に対応する入力 UID の位置か対応を証明できない失敗。導出を確認していない出力では不在</returns>
     public static Result<Dictionary<string, int>, ReferenceFailure>? Map(string testAssembly, IReadOnlyList<string> uids)
     {
-        if (ExecutorUri(Path.GetDirectoryName(testAssembly) ?? ".") is not { } executor)
+        if (ExecutorUri(Path.GetDirectoryName(testAssembly)!) is not { } executor)
         {
             return null;
         }

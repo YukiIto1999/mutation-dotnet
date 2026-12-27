@@ -21,12 +21,13 @@ public sealed class PatternOperatorFacts
                 bool E(int v) => v is 1 or 2;
                 bool F(object o) => o is string;
                 bool G(object o) => o is not string;
+                bool H(int v) => v is> 0;
             }
             """;
         var negations = Snippet.Collect(source).Where(c => c.OperatorName == "IsPatternNegationMutator").ToArray();
 
         await Assert.That(negations.Select(c => c.ReplacementText).ToArray())
-            .IsEquivalentTo(["o is not null", "o is null", "v is not > 3", "v is not (1 or 2)", "o is not string", "o is string"]);
+            .IsEquivalentTo(["o is not null", "o is null", "v is not > 3", "v is not (1 or 2)", "o is not string", "o is string", "v is not > 0"]);
         await Assert.That(CandidatePatch.Source(negations[3]).Contains("bool E(int v) => v is not (1 or 2);", StringComparison.Ordinal))
             .IsTrue();
         await Assert.That(negations.Where(c => !CandidatePatch.ReparsesIdentically(c)).Select(c => c.ReplacementText).ToArray())
@@ -202,7 +203,7 @@ public sealed class PatternOperatorFacts
         await Assert.That(CandidatePatch.ReparsesIdentically(candidate)).IsTrue();
         var (tree, model) = Snippet.Parse(source);
         var test = (await tree.GetRootAsync()).DescendantNodes().OfType<MethodDeclarationSyntax>().Single().ExpressionBody!.Expression;
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(new IsPatternNegationMutator().Candidates(test, model).Single(), tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(new IsPatternNegationMutator().Candidates(test, model).Single())).Patch;
         await Assert.That(source[..patch.Start] + patch.Text + source[(patch.Start + patch.Length)..])
             .IsEqualTo(source.Replace("shape is Shape.Circle", "shape is not Shape.Circle", StringComparison.Ordinal));
         var (assembly, _) = Snippet.EmitWithSchemata(source);

@@ -48,29 +48,20 @@ public interface IReferenceBuilds
         CancellationToken cancellation
     );
 
-    /// <summary>対象を compile した build の csc と同じ Roslyn を読み込んだ検査器での、各変異の編集の compile の失敗の確認</summary>
+    /// <summary>対象を compile した build の csc と同じ Roslyn を読み込んだ検査器での、各変異の編集の compile の失敗の確認と、受け入れた変異の assembly の書き出し</summary>
     /// <remarks>
     /// 作業領域を作らず、記録された引数から組み立てた compilation の中で編集を当てる。拒否を確定できなかった変異は通常の基準経路で確かめる。
+    /// 対象の参照用の形が変わる変異では、テストの実行に届く利用側の csc も同じ仕方で作り直し、その拒否も compile の失敗とする。
+    /// csc の後で中間の assembly を書き換えうる task があるか、作り直しを全て追えなければ、assembly を書かずに理由を返す。
     /// 検査器は全ての変異を調べ終えたら止める
     /// </remarks>
-    /// <param name="binlogPath">対象を compile した build の binlog</param>
-    /// <param name="sut">対象の csc の呼出し</param>
+    /// <param name="subject">対象を compile した build と配備済みのテスト</param>
     /// <param name="mutants">source の編集で表せる変異</param>
-    /// <param name="emitDirectory">受け入れた変異の assembly を、変異の連番の名前の下位 directory に書く directory。書かせなければ不在</param>
-    /// <param name="probed">検査器が変異一件を調べ終えるたびに呼ぶ通知先。検査器を使えず全件を同じ理由で確定できないときは呼ばない</param>
+    /// <param name="emitDirectory">受け入れた変異で変わる assembly を、変異の連番の名前の下位 directory に書く directory</param>
+    /// <param name="probed">検査器が変異一件を調べ終えるたびに、その変異と結果を渡す通知先。検査器を使えず全件を同じ理由で確定できないときは呼ばない</param>
     /// <param name="timeout">検査器の応答一つを待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>mutants と同じ順の、拒否、受け入れ、確定できない理由のいずれか</returns>
-    Task<IReadOnlyList<CompilerBranch>> ProbeAsync(
-        string binlogPath, CscInvocation sut, IReadOnlyList<Mutant> mutants, string? emitDirectory, Action probed, TimeSpan timeout, CancellationToken cancellation);
-
-    /// <summary>csc の後で対象の中間 assembly を書き換えうる task の検出</summary>
-    /// <remarks>
-    /// 対象 project の csc より後に始まった task のうち、読むか写すだけと知られた task 以外が中間 assembly の path を受け取れば、
-    /// IL の書き換えや署名の疑いとする。binlog を読めないか csc の記録を見つけられなければ、疑いと同じに扱う
-    /// </remarks>
-    /// <param name="binlogPath">対象を compile した build の binlog</param>
-    /// <param name="sut">対象の csc の呼出し</param>
-    /// <returns>書き換えの疑いか判定できない理由。疑いが無ければ不在</returns>
-    string? AssemblyRewrite(string binlogPath, CscInvocation sut);
+    /// <returns>mutants と同じ順の結果</returns>
+    Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
+        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout, CancellationToken cancellation);
 }

@@ -20,12 +20,6 @@ public sealed class BinaryPatternMutator : IMutationOperator
             return [];
         }
 
-        // 式の置換単位は三項演算子で包むため、変数を宣言する pattern を含めば対象外
-        if (context is ExpressionSyntax expression && MutationContexts.HasExpressionHazard(expression))
-        {
-            return [];
-        }
-
         var patternIndex = PatternSites.IndexOf(context, pattern);
         var replacementKind = pattern.IsKind(SyntaxKind.OrPattern) ? SyntaxKind.AndPattern : SyntaxKind.OrPattern;
         var replacement = Swap(pattern, replacementKind);

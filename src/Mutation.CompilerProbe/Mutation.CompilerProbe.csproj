@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- .NET 10 の runtime が無い機械でも起動する。csc が新しい runtime を求めるときは CompilerProbeClient が csc の設定で起動する -->
+    <RollForward>Major</RollForward>
     <!-- 検査器は単独の package にせず、CLI の tool package の compiler/ に入る -->
     <IsPackable>false</IsPackable>
     <!-- 常に dotnet host が assembly を開いて起動する。apphost は要らない -->
@@ -14,16 +16,17 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Mutation/infrastructure/reference/probe/*.cs" LinkBase="protocol" />
+    <Compile Include="../Mutation/infrastructure/roslyn/CompilerInputs.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorOptions.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorExecution.cs" LinkBase="roslyn" />
     <!-- analyzer の読み込みと拒否の検査は、CLI の候補の振り分けと同じ実装を使う -->
     <Compile Include="../Mutation/infrastructure/roslyn/TargetAnalyzers.cs" LinkBase="roslyn" />
-    <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmission*.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmission.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmissionChecks.cs" LinkBase="roslyn" />
+    <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmissionType.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/AdmissionReach.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/EditScope.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/CompilerSuppression.cs" LinkBase="roslyn" />
-    <Compile Include="../Mutation/infrastructure/roslyn/EditedGeneratorInputs.cs" LinkBase="roslyn" />
-    <Compile Include="../Mutation/infrastructure/roslyn/LoadedTarget.cs" LinkBase="roslyn" />
   </ItemGroup>
 
   <!--

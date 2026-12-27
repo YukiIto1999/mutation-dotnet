@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Mutation.Infrastructure.Dotnet;
+using Mutation.Infrastructure.Processes;
 using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Reference;
@@ -10,9 +11,6 @@ namespace Mutation.Infrastructure.Reference;
 /// <remarks>応答を期限までに受け取れなければ process を止め、以後の要求には答えない</remarks>
 internal sealed class CompilerProbeClient : IDisposable
 {
-    /// <summary>失敗の説明に残す標準エラーの末尾の文字数</summary>
-    private const int TailLength = 2000;
-
     /// <summary>入力を閉じてから終わりを待つ時間</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
 
@@ -20,7 +18,7 @@ internal sealed class CompilerProbeClient : IDisposable
     private readonly Process process;
 
     /// <summary>標準エラーの末尾</summary>
-    private readonly StringBuilder errors = new();
+    private readonly OutputTail errors = new(2000);
 
     /// <summary>止めた後か</summary>
     private bool stopped;
@@ -29,25 +27,19 @@ internal sealed class CompilerProbeClient : IDisposable
     private CompilerProbeClient(Process process)
     {
         this.process = process;
-        process.ErrorDataReceived += (_, line) =>
-        {
-            lock (errors)
-            {
-                errors.AppendLine(line.Data);
-                if (errors.Length > TailLength * 2)
-                {
-                    errors.Remove(0, errors.Length - TailLength);
-                }
-            }
-        };
+        process.ErrorDataReceived += (_, line) => errors.Append(line.Data);
         process.BeginErrorReadLine();
     }
 
     /// <summary>検査器の起動</summary>
+    /// <remarks>
+    /// Roslyn と、csc が読む analyzer と generator は、csc を動かした runtime 向けに作られている。csc の求める runtime が検査器自身の runtime より新しければ、csc の設定で起動する。
+    /// csc の設定は server GC を選ぶ。検査器は要求を一件ずつ処理するので、core ごとの heap を持たせない
+    /// </remarks>
     /// <param name="probe">検査器の assembly の絶対 path</param>
-    /// <param name="compilerDirectory">読み込ませる Roslyn を置いた directory</param>
+    /// <param name="compiler">記録された csc の dll の絶対 path。同じ directory の Roslyn を読み込ませる</param>
     /// <returns>起動した検査器。起動できなければ不在</returns>
-    internal static CompilerProbeClient? Start(string probe, string compilerDirectory)
+    internal static CompilerProbeClient? Start(string probe, string compiler)
     {
         var start = new ProcessStartInfo(DotnetHost.Resolve())
         {
@@ -59,10 +51,13 @@ internal sealed class CompilerProbeClient : IDisposable
             StandardOutputEncoding = Encoding.UTF8,
         };
         start.ArgumentList.Add("exec");
+        start.ArgumentList.Add("--runtimeconfig");
+        start.ArgumentList.Add(RuntimeConfigs.Newer(Path.ChangeExtension(probe, ".runtimeconfig.json"), Path.ChangeExtension(compiler, ".runtimeconfig.json")));
         start.ArgumentList.Add(probe);
-        start.ArgumentList.Add(compilerDirectory);
+        start.ArgumentList.Add(Path.GetDirectoryName(compiler)!);
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
+        start.Environment.TryAdd("DOTNET_gcServer", "0");
         RuntimeFiles.Suppress(start);
         try
         {
@@ -92,7 +87,7 @@ internal sealed class CompilerProbeClient : IDisposable
             await process.StandardInput.FlushAsync(cancellation).ConfigureAwait(false);
             var line = await process.StandardOutput.ReadLineAsync(cancellation).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
             return line is null
-                ? Stop($"検査器が応答せずに終わった: {Tail()}")
+                ? Stop($"検査器が応答せずに終わった: {errors.Read()}")
                 : JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json) ?? Stop("検査器の応答が空");
         }
         catch (TimeoutException)
@@ -105,7 +100,7 @@ internal sealed class CompilerProbeClient : IDisposable
         }
         catch (Exception failure) when (failure is IOException or JsonException or InvalidOperationException)
         {
-            return Stop($"検査器と通信できない: {failure.Message} {Tail()}");
+            return Stop($"検査器と通信できない: {failure.Message} {errors.Read()}");
         }
     }
 
@@ -150,16 +145,6 @@ internal sealed class CompilerProbeClient : IDisposable
         catch (InvalidOperationException)
         {
             // 既に終わっている
-        }
-    }
-
-    /// <summary>標準エラーの末尾</summary>
-    private string Tail()
-    {
-        lock (errors)
-        {
-            var text = errors.ToString();
-            return text.Length <= TailLength ? text : text[^TailLength..];
         }
     }
 }

@@ -11,18 +11,33 @@ public abstract record PipelineFailure
     {
     }
 
+    /// <summary>solution から、対象とテストの project の組を求められなかった</summary>
+    /// <param name="SolutionPath">solution の絶対 path</param>
+    /// <param name="Reason">求められなかった理由</param>
+    public sealed record SolutionUnresolved(string SolutionPath, string Reason) : PipelineFailure;
+
+    /// <summary>project を MSBuild で評価できなかった</summary>
+    /// <param name="ProjectPath">project の絶対 path</param>
+    /// <param name="Detail">MSBuild の出力の末尾</param>
+    public sealed record ProjectUnevaluated(string ProjectPath, string Detail) : PipelineFailure;
+
     /// <summary>対象の初回 build が失敗した</summary>
     /// <param name="Detail">build 出力の末尾</param>
     public sealed record BuildFailed(string Detail) : PipelineFailure;
 
-    /// <summary>binlog から対象 project のコンパイル引数を見つけられなかった</summary>
-    /// <param name="ProjectPath">探した project の path</param>
+    /// <summary>成功した build の binlog を、build の記録として使えなかった</summary>
+    /// <param name="BinlogPath">読もうとした binlog の path</param>
+    /// <param name="Reason">使えなかった理由</param>
+    public sealed record BuildRecordUnreadable(string BinlogPath, string Reason) : PipelineFailure;
+
+    /// <summary>build が、必要な project を一度も compile しなかった</summary>
+    /// <param name="ProjectPath">compile の記録が無い project の path</param>
     public sealed record CompilerArgumentsNotFound(string ProjectPath) : PipelineFailure;
 
     /// <summary>テスト project の target framework を一つに決められなかった</summary>
     /// <param name="TestProjectPath">テスト project の絶対 path</param>
-    /// <param name="Requested">指定された target framework。不在なら指定がなく、build が複数の target framework を持っていた</param>
-    /// <param name="Built">build がテスト project に評価した target framework の列。読み取れなければ空</param>
+    /// <param name="Requested">指定された target framework。不在なら指定がなく、テスト project が複数の target framework を持っていた</param>
+    /// <param name="Built">テスト project を評価した target framework の列。読み取れなければ空</param>
     public sealed record TargetFrameworkUnresolved(string TestProjectPath, string? Requested, IReadOnlyList<string> Built)
         : PipelineFailure;
 
@@ -59,6 +74,10 @@ public abstract record PipelineFailure
     /// <param name="ReportPath">読もうとした報告の path</param>
     /// <param name="Reason">読めなかった理由</param>
     public sealed record ReportUnreadable(string ReportPath, string Reason) : PipelineFailure;
+
+    /// <summary>判定を始める前に、走行が前提にした入力の内容が置き換わった</summary>
+    /// <param name="Paths">内容が置き換わったか、読めなくなった file の絶対 path</param>
+    public sealed record InputsChanged(IReadOnlyList<string> Paths) : PipelineFailure;
 
     /// <summary>取り消しを受けて止まり、この対象は判定に至らなかった</summary>
     public sealed record Interrupted : PipelineFailure;

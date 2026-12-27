@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Mutation.Domain;
 
 namespace Mutation.Tests;
@@ -6,7 +5,8 @@ namespace Mutation.Tests;
 /// <summary>worker が指示を受けた記録に基づいて経過と期限切れを再現する時計</summary>
 /// <remarks>
 /// 応答の内容、読み取り、process の停止は本物の通信を通す。台本に待ちがなければ worker の応答が届くまで期限を進めない
-/// 所要時間は回数を付けたキーを先に引き、無ければ回数のないキーを引く。測り直す前の待ちは記録だけして待たない
+/// 所要時間は回数を付けたキーを先に引き、無ければ回数のないキーを引く。期限を超える所要時間は、期限の分だけ時計を進めて期限切れにする
+/// baseline の指示は batch-baseline のキーで引く
 /// </remarks>
 internal sealed class ScriptedTiming(
     Func<Task<List<WorkerCall>>> journal,
@@ -17,16 +17,6 @@ internal sealed class ScriptedTiming(
 
     /// <inheritdoc />
     public override TimeProvider Clock => clock;
-
-    /// <summary>測り直す前に求められた待ちの記録</summary>
-    public ConcurrentQueue<TimeSpan> Pauses { get; } = new();
-
-    /// <inheritdoc />
-    public override Task<bool> PauseAsync(TimeSpan delay, CancellationToken cancellation)
-    {
-        Pauses.Enqueue(delay);
-        return Task.FromResult(true);
-    }
 
     /// <inheritdoc />
     public override async Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
@@ -41,8 +31,9 @@ internal sealed class ScriptedTiming(
             cancellation.ThrowIfCancellationRequested();
             if (await ObservedRunAsync(processId, sequence) is { } key)
             {
-                if (Elapsed(key) == ScriptedWorkerRun.NeverAnswers)
+                if (Elapsed(key) is var needed && (needed == ScriptedWorkerRun.NeverAnswers || needed > timeout.TotalMilliseconds))
                 {
+                    clock.Advance((long)timeout.TotalMilliseconds);
                     throw new TimeoutException();
                 }
                 break;
@@ -64,12 +55,22 @@ internal sealed class ScriptedTiming(
         elapsedByRun!.TryGetValue(ScriptedWorkerRun.Nth(run.Key, run.Occurrence), out var nth) ? nth
         : elapsedByRun.GetValueOrDefault(run.Key);
 
-    /// <summary>指示が記録されたら、run の実行形と変異連番と、同じ組の run のうち何回目かで台本に対応づける</summary>
+    /// <summary>指示が記録されたら、run の実行形と変異連番と、同じ組の run のうち何回目かで台本に対応づける。baseline は batch-baseline のキーに対応づける</summary>
     private async Task<(string Key, int Occurrence)?> ObservedRunAsync(int processId, int sequence)
     {
         var calls = await journal();
-        if (calls.Where(call => call.Pid == processId).ElementAtOrDefault(sequence - 1) is not
-            { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed)
+        var received = calls.Where(call => call.Pid == processId).ElementAtOrDefault(sequence - 1);
+        if (received is { Request: WorkerCall.BaselineRequest })
+        {
+            return (ScriptedWorkerRun.BatchBaselineKey, 1);
+        }
+
+        if (received is { Request: "step" })
+        {
+            return ($"step:{received.MutantId}:{string.Join(',', received.TestIds)}", 1);
+        }
+
+        if (received is not { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed)
         {
             return null;
         }
@@ -80,7 +81,7 @@ internal sealed class ScriptedTiming(
     }
 
     /// <summary>台本の所要時間だけを加える単調時計</summary>
-    private sealed class LogicalClock : TimeProvider
+    internal sealed class LogicalClock : TimeProvider
     {
         private long timestamp;
 
@@ -88,6 +89,6 @@ internal sealed class ScriptedTiming(
 
         public override long GetTimestamp() => Interlocked.Read(ref timestamp);
 
-        public void Advance(int milliseconds) => Interlocked.Add(ref timestamp, milliseconds);
+        public void Advance(long milliseconds) => Interlocked.Add(ref timestamp, milliseconds);
     }
 }

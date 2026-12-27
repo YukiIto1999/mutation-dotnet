@@ -21,23 +21,20 @@ public static class RunEvidence
     /// <param name="workerExited">応答を得た後に worker が終了していたか</param>
     /// <param name="expectation">run に求めたテストと、判定の解釈に要る run の条件</param>
     /// <returns>
-    /// 期限切れは TimedOut の候補。probe 上限到達だけでは時間切れを確定しない。裏付けのある検出はテストの識別子を持つ Killed、生存は Survived、
+    /// 期限か常駐メモリの上限の超過は TimedOut の候補。probe 上限到達だけでは時間切れを確定しない。裏付けのある検出はテストの識別子を持つ Killed、生存は Survived、
     /// 基準実行でも新規 host でも到達しなかった生存は、計画が許すときだけ NoCoverage。それ以外は runner の失敗の未判定
     /// </returns>
     public static MutantVerdict Judge(WorkerExchange exchange, bool workerExited, RunExpectation expectation)
     {
-        var settled = VerdictInterpretation.Settle(exchange, workerExited);
-        if (exchange.DeadlineExpired || exchange.Response is not WorkerResponse.RunCompleted completed)
+        if (exchange.Completed is not { } completed)
         {
-            return settled is MutantVerdict.Killed
-                ? Unwitnessed("the worker stopped without reporting which requested test failed")
-                : settled;
+            return VerdictInterpretation.Unobserved(exchange, workerExited);
         }
 
         if (completed.MutatedRoster is { } mutated)
         {
             var verdict = Judge(exchange with { Response = completed with { MutatedRoster = null } }, workerExited, expectation with { Requested = mutated });
-            return verdict is MutantVerdict.Killed killed ? new MutantVerdict.Killed(Witness(killed.KillerTest, expectation.Requested, mutated)) : verdict;
+            return verdict is MutantVerdict.Killed killed ? Witness(killed with { KillerName = completed.KillerTest }, expectation.Requested, mutated) : verdict;
         }
 
         if (Ambiguity(expectation.Requested) is { } ambiguity)
@@ -55,7 +52,7 @@ public static class RunEvidence
             WorkerContract.OutcomeSurvived => Survival(completed, expectation),
             WorkerContract.OutcomeKilled => Detection(completed, expectation),
             WorkerContract.OutcomeHitLimit => Unwitnessed("the probe budget is not a confirmed timeout"),
-            _ => settled,
+            var unknown => Unwitnessed($"the worker reported an unknown run outcome '{unknown}'"),
         };
     }
 
@@ -175,20 +172,20 @@ public static class RunEvidence
             : null;
     }
 
-    /// <summary>変異後の名簿で失敗したテストの、要求した名簿での検出テストの識別子</summary>
-    /// <param name="failed">変異後の名簿で最初に失敗したテストの識別子</param>
+    /// <summary>変異後の名簿での検出の、要求した名簿での検出への写像</summary>
+    /// <param name="killed">変異後の名簿で最初に失敗したテストによる検出</param>
     /// <param name="requested">run に求めた無変異の名簿の識別子</param>
     /// <param name="mutated">変異の下で発見した名簿の識別子</param>
-    /// <returns>要求した名簿にあれば失敗したテスト、なければ変異後の名簿から消えた最初の要求したテスト、それも無ければ失敗したテスト</returns>
-    private static string Witness(string failed, IReadOnlyList<string> requested, IReadOnlyList<string> mutated)
+    /// <returns>要求した名簿にあれば失敗したテスト、なければ変異後の名簿から消えた最初の要求したテスト、それも無ければ失敗したテストの表示名を添えた検出</returns>
+    private static MutantVerdict.Killed Witness(MutantVerdict.Killed killed, IReadOnlyList<string> requested, IReadOnlyList<string> mutated)
     {
-        if (requested.Contains(failed, StringComparer.Ordinal))
+        if (requested.Contains(killed.KillerTest, StringComparer.Ordinal))
         {
-            return failed;
+            return new MutantVerdict.Killed(killed.KillerTest);
         }
 
         var present = mutated.ToHashSet(StringComparer.Ordinal);
-        return requested.FirstOrDefault(id => !present.Contains(id)) ?? failed;
+        return requested.FirstOrDefault(id => !present.Contains(id)) is { } vanished ? new MutantVerdict.Killed(vanished) : killed;
     }
 
     /// <summary>裏付けの無い run の、判定を確かめられなかった未判定</summary>

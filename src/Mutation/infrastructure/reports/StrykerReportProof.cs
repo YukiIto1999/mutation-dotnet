@@ -18,7 +18,11 @@ public static partial class StrykerReport
         private readonly bool strict = result.ExecutionPolicy?.StartsWith("strict", StringComparison.Ordinal) == true;
 
         /// <summary>対象ごとの、変異を最初に判定した実行の記録</summary>
-        private readonly Dictionary<TargetResult, Dictionary<MutantId, MutantTiming>> first = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<TargetResult, Dictionary<MutantId, MutantTiming>> first = result.Completed.ToDictionary(
+            target => target,
+            target => target.MutantTimings.GroupBy(entry => entry.MutantId).ToDictionary(group => group.Key, group => group.First()),
+            (IEqualityComparer<TargetResult>)ReferenceEqualityComparer.Instance
+        );
 
         /// <summary>判定を確かめた方法の名前。判定に実行が要らなかったか、確かめていなければ不在</summary>
         /// <param name="target">対象の確定結果</param>
@@ -27,6 +31,11 @@ public static partial class StrykerReport
         /// <returns>方法の名前か不在</returns>
         public string? Of(TargetResult target, Mutant mutant, MutantVerdict verdict)
         {
+            if (target.InheritedMutantIds?.Contains(mutant.Id) == true)
+            {
+                return "inherited";
+            }
+
             if (target.ProbeMutantIds?.Contains(mutant.Id) == true)
             {
                 return "probe";
@@ -37,17 +46,10 @@ public static partial class StrykerReport
                 return "source";
             }
 
-            if (!first.TryGetValue(target, out var timings))
-            {
-                timings = target.MutantTimings.GroupBy(entry => entry.MutantId).ToDictionary(group => group.Key, group => group.First());
-                first[target] = timings;
-            }
-
-            return (verdict, timings.GetValueOrDefault(mutant.Id)) switch
+            return (verdict, first[target].GetValueOrDefault(mutant.Id)) switch
             {
                 (MutantVerdict.CompileError, _) => "compiler",
                 (MutantVerdict.NoCoverage, null) => "coverage",
-                (MutantVerdict.Killed or MutantVerdict.Survived or MutantVerdict.TimedOut, null) => "inherited",
                 (_, { Isolated: true }) => "isolated",
                 (_, not null) => strict ? "walk" : "shared",
                 _ => null,

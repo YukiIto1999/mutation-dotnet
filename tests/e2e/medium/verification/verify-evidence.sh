@@ -4,7 +4,8 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cli=${MUTATION_CLI_DLL:-"$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"}
 fixture="$repo/tests/performance/redesign/workloads/oracle"
-if [[ $# == 0 ]]; then root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT; else root="$(realpath -m "$1")"; fi
+source "$repo/tests/e2e/medium/scratch.sh"
+if [[ $# == 0 ]]; then root="$(mktemp -d)"; discard_on_success "$root"; else root="$(realpath -m "$1")"; fi
 mkdir -p "$root/Oracle.Target" "$root/Oracle.Target.Tests"
 cp "$fixture/Directory.Build.props" "$root/"
 printf '<Project/>\n' > "$root/Directory.Packages.props"
@@ -68,7 +69,7 @@ for scenario in normal review original-fail crash; do
       ;;
   esac
   evidence="$out/reports/$(jq -er .run.evidencePath "$report")"
-  jq -se 'any(.[]; .request.cmd == "init" and .request.original == true) and any(.[]; .response.kind == "opened" and .response.target.mvid and .response.tests.mvid)' "$evidence"/*/*.jsonl >/dev/null
+  jq -se 'any(.[]; .request.cmd == "init" and (.request | has("instruction") and .instruction == null)) and any(.[]; .response.kind == "opened" and .response.target.mvid and .response.tests.mvid)' "$evidence"/*/*.jsonl >/dev/null
   if [[ "$scenario" == crash ]]; then jq -se 'any(.[]; .stop == "end-of-stream" or .stop == "broken-pipe")' "$evidence"/*/*.jsonl >/dev/null; fi
   echo "PASS $scenario exit=$status statuses=$(jq -c '[.files[].mutants[].status]' "$report")"
 done
@@ -82,8 +83,10 @@ strict=(dotnet "$cli" run --project "$root/Oracle.Target/Oracle.Target.csproj"
 MUTATION_FIXTURE=normal "${strict[@]}"
 jq -e '.run.complete and (.run.evidencePath == null) and ([.files[].mutants[]] | length == 4)' "$out/reports/mutation-report.json" >/dev/null
 for path in "${sentinels[@]}"; do grep -Fxq 'not engine-owned' "$out/$path"; done
-diff -u <(printf '%s\n' "${sentinels[@]}" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
-        <(find "$out" -type f ! -path "$out/work/compiler-captures/*.json" -printf '%P\n' | sort)
+saved=$(cd "$out" && find selections -name snapshot.json)
+[[ $(jq '[.files[][]] | length' "$out/$saved") == 4 ]]
+diff -u <(printf '%s\n' "${sentinels[@]}" "$saved" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
+        <(find "$out" -type f -printf '%P\n' | sort)
 [[ $(find "$out" -maxdepth 1 -type d -name 'run-*' -printf '%f\n') == run-previous ]]
 dotnet "$cli" html --report "$out/reports/mutation-report.json" > "$out.html"
 grep -qi '<html' "$out.html"
@@ -104,6 +107,6 @@ unpublished=$(sed -n 's/^診断用の作業先: //p' "$out.report.log")
 [[ "$unpublished" == "$out/run-"* && "$unpublished" != "$failed" ]]
 [[ -s "$unpublished/work/build.binlog" && -s "$unpublished/mutated/Oracle.Target/Oracle.Target.dll" ]]
 [[ -s "$failed/work/build.binlog" && -d "$out/reports/timings.json" ]]
-echo 'PASS strict success reclaims only its own work; baseline and report failures retain distinct diagnostics'
+echo 'PASS a completed run keeps its verdicts and reclaims only its own work; baseline and report failures retain distinct diagnostics'
 
 bash "$repo/tests/e2e/medium/verification/verify-roster.sh" "$root/out/changed-roster"

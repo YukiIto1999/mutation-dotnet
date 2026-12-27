@@ -32,7 +32,9 @@ public sealed partial class CompilationFingerprintFacts
                 ["analyzer"] = Path.Combine(root, "analyzers", "Generator.dll"),
                 ["additional-file"] = Path.Combine(root, "src", "data.txt"),
                 ["analyzer-config"] = Path.Combine(root, ".editorconfig"),
-                ["resource"] = Path.Combine(root, "src", "strings.bin"),
+                // 引数の区切りの「,」を名前に含む file を、MSBuild は引用符で囲んで渡す
+                ["resource"] = Path.Combine(root, "src", "strings,en.bin"),
+                ["embedded"] = Path.Combine(root, "src", "embedded.txt"),
                 ["test-assembly"] = Path.Combine(root, "tests", "bin", "Tests.dll"),
                 ["test-support-file"] = Path.Combine(root, "tests", "bin", "config.json"),
                 ["test-nested-support-file"] = Path.Combine(root, "tests", "bin", "data", "sample.txt"),
@@ -42,6 +44,12 @@ public sealed partial class CompilationFingerprintFacts
                 ["worker-runtimeconfig"] = Path.Combine(root, "worker", "Mutation.Worker.runtimeconfig.json"),
                 ["worker-deps"] = Path.Combine(root, "worker", "Mutation.Worker.deps.json"),
                 ["worker-dependency"] = Path.Combine(root, "worker", "Dependency.dll"),
+                ["project"] = Path.Combine(root, "src", "Target.csproj"),
+                ["test-project"] = Path.Combine(root, "tests", "Tests.csproj"),
+                ["test-source"] = Path.Combine(root, "tests", "Checks.cs"),
+                ["upstream-project"] = Path.Combine(root, "lib", "Lib.csproj"),
+                ["upstream-source"] = Path.Combine(root, "lib", "Lib.cs"),
+                ["upstream-config"] = Path.Combine(root, "lib", ".globalconfig"),
             };
             ownedDirectory = outputInsideTests
                 ? Path.Combine(root, "tests", "bin", "engine-output")
@@ -53,20 +61,43 @@ public sealed partial class CompilationFingerprintFacts
             }
         }
 
-        /// <summary>閉包の同一性と全体の指紋の計算。走行共通の部分の捕捉からやり直す</summary>
+        /// <summary>再利用の同一性の計算。走行共通の部分の捕捉からやり直す</summary>
         public ReuseIdentity? Compute(
             ReuseSettings? settings = null,
             string? extraArgument = null,
             ChangedLines? changes = null,
             string selection = "",
-            string? outputDirectory = null
-        )
-        {
-            var worker = new WorkerHost(inputs["worker-host"], inputs["worker-assembly"]);
-            return CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker) is { } run
-                ? CompilationFingerprint.Compute(run, Invocation(extraArgument), inputs["test-assembly"], changes, selection)
+            string? outputDirectory = null,
+            TargetGraph? graph = null,
+            WorkerHost? worker = null
+        ) =>
+            CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker ?? Worker()) is { } run
+                ? CompilationFingerprint.Compute(
+                    run, Invocation(extraArgument), graph ?? Graph(), inputs["test-assembly"], changes, selection, InputClosure.HashOf)
                 : null;
-        }
+
+        /// <summary>この環境の worker の実体</summary>
+        /// <param name="relativeHost">host 実行体を、現在の directory からの相対 path で示すか</param>
+        /// <param name="relativeAssembly">worker assembly を、現在の directory からの相対 path で示すか</param>
+        /// <returns>指定の形で同じ file を指す worker</returns>
+        public WorkerHost Worker(bool relativeHost = false, bool relativeAssembly = false) =>
+            new(Shown(inputs["worker-host"], relativeHost), Shown(inputs["worker-assembly"], relativeAssembly));
+
+        /// <summary>入力の名前の実 file の絶対 path</summary>
+        /// <param name="input">入力の名前</param>
+        /// <returns>絶対 path</returns>
+        public string PathOf(string input) => inputs[input];
+
+        /// <summary>対象とテストと上流の project 一つの入力を持つ graph</summary>
+        /// <param name="unbuilt">compile の記録の無い参照先を持たせるか</param>
+        /// <returns>この環境の file を指す graph</returns>
+        public TargetGraph Graph(bool unbuilt = false) =>
+            new(
+                new ProjectInputs(inputs["project"], [inputs["source"], inputs["other-source"]], [inputs["reference"]]),
+                new ProjectInputs(inputs["test-project"], [inputs["test-source"]], []),
+                [new ProjectInputs(inputs["upstream-project"], [inputs["upstream-source"]], [inputs["upstream-config"]])],
+                unbuilt ? [Path.Combine(root, "native", "Native.vcxproj")] : []
+            );
 
         /// <summary>入力の file の内容の変更。worker-added-file は worker assembly の directory への file の追加</summary>
         public void Change(string input)
@@ -126,6 +157,9 @@ public sealed partial class CompilationFingerprintFacts
         /// <inheritdoc />
         public void Dispose() => Directory.Delete(root, recursive: true);
 
+        /// <summary>絶対 path か、それを現在の directory からの相対で示した path</summary>
+        private static string Shown(string path, bool relative) => relative ? Path.GetRelativePath(Environment.CurrentDirectory, path) : path;
+
         /// <summary>この環境の csc 呼び出し</summary>
         private CscInvocation Invocation(string? extraArgument)
         {
@@ -135,7 +169,7 @@ public sealed partial class CompilationFingerprintFacts
                 $"/analyzer:{inputs["analyzer"]}",
                 $"/additionalfile:{inputs["additional-file"]}",
                 $"/analyzerconfig:{inputs["analyzer-config"]}",
-                $"/resource:{inputs["resource"]},Target.strings",
+                $"/resource:\"{inputs["resource"]}\",Target.strings",
                 "/out:obj/Target.dll",
             };
             if (extraArgument is not null)

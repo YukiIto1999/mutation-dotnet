@@ -1,8 +1,11 @@
+using Microsoft.Build.Framework;
 using Mutation.Infrastructure.Reference;
 using TUnit.Core;
+using BinaryLogger = Microsoft.Build.Logging.StructuredLogger.BinaryLogger;
 using Build = Microsoft.Build.Logging.StructuredLogger.Build;
 using BuildError = Microsoft.Build.Logging.StructuredLogger.BuildError;
 using Error = Microsoft.Build.Logging.StructuredLogger.Error;
+using EventArgsDispatcher = Microsoft.Build.Logging.StructuredLogger.EventArgsDispatcher;
 using Folder = Microsoft.Build.Logging.StructuredLogger.Folder;
 using LoggedTask = Microsoft.Build.Logging.StructuredLogger.Task;
 using Project = Microsoft.Build.Logging.StructuredLogger.Project;
@@ -54,6 +57,7 @@ public sealed class ReferenceCompilerErrorsFacts
     [Arguments("CS2001", "CSC", 0)]
     [Arguments("MSB6006", CompilerTargets, 277)]
     [Arguments("CS0016", "Target.csproj", 0)]
+    [Arguments("CS0016", "Policy.cs", 0)]
     public async Task Diagnostics_without_a_compiled_source_line_are_infrastructure(string code, string file, int line)
     {
         var failed = Recorded(false, CommandLine, new Error { Code = code, File = file, LineNumber = line, Text = "external" });
@@ -87,6 +91,18 @@ public sealed class ReferenceCompilerErrorsFacts
         await Assert.That(ReferenceCompilerErrors.Unattributable(failed, Recorded(true, CommandLine))).Contains(ProjectFile);
     }
 
+    /// <summary>対照の csc 以外の task が同じ引数の列を記録していても、対照の csc と一致したことにしない</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Only_compiler_tasks_of_the_control_confirm_the_arguments()
+    {
+        var withoutReference = CommandLine.Replace(" /reference:/packs/System.Runtime.dll", "", StringComparison.Ordinal);
+        var control = Recorded(true, CommandLine);
+        control.Children.OfType<Project>().Single().AddChild(new LoggedTask { Name = "Exec", CommandLineArguments = withoutReference });
+
+        await Assert.That(ReferenceCompilerErrors.Unattributable(Recorded(false, withoutReference, Located("CS0246")), control)).Contains(ProjectFile);
+    }
+
     /// <summary>対照が成功していなければ、source の行の診断でも source の拒否にしない</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -110,6 +126,17 @@ public sealed class ReferenceCompilerErrorsFacts
         failed.Children.OfType<Project>().Single().AddChild(task);
 
         await Assert.That(ReferenceCompilerErrors.Unattributable(failed, Recorded(true, CommandLine))).Contains("FIXTURE1");
+    }
+
+    /// <summary>どの task の下にも無い error は、source の行を指していても source の拒否にしない</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Errors_outside_any_task_are_infrastructure()
+    {
+        var failed = Recorded(false, CommandLine);
+        failed.Children.OfType<Project>().Single().AddChild(Located("NETSDK1045"));
+
+        await Assert.That(ReferenceCompilerErrors.Unattributable(failed, Recorded(true, CommandLine))).Contains("NETSDK1045");
     }
 
     /// <summary>MSBuild の error が無く、StructuredLogger の失敗の要約だけがある build は source の拒否にしない</summary>
@@ -138,6 +165,55 @@ public sealed class ReferenceCompilerErrorsFacts
         var missing = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.binlog");
 
         await Assert.That(ReferenceCompilerErrors.Unattributable(missing, null)).IsNotNull();
+    }
+
+    /// <summary>並べて判定する変異の build の binlog を同時に読んでも、別の binlog の project が混ざらないこと</summary>
+    /// <remarks>読み取りの重なりは小さい binlog を多く読むほど起きるので、大きい binlog を少なく読む形にしない</remarks>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Binlogs_read_in_parallel_keep_their_own_projects()
+    {
+        const int logs = 8;
+        const int reads = 1024;
+        var root = Directory.CreateTempSubdirectory("parallel-binlogs");
+        try
+        {
+            var binlogs = Enumerable.Range(0, logs).Select(log => Path.Combine(root.FullName, $"{log}.binlog")).ToArray();
+            for (var log = 0; log < logs; log++)
+            {
+                Record(binlogs[log], ProjectOf(log));
+            }
+
+            var read = new string[reads];
+            Parallel.For(0, reads, new ParallelOptions { MaxDegreeOfParallelism = 16 }, at =>
+            {
+                var names = new List<string>();
+                ReferenceCompilerErrors.Read(binlogs[at % logs])!.VisitAllChildren<Project>(project => names.Add(project.ProjectFile));
+                read[at] = string.Join(';', names);
+            });
+
+            var mixed = Enumerable.Range(0, reads).Where(at => read[at] != ProjectOf(at % logs)).Select(at => $"{ProjectOf(at % logs)} <- {read[at]}");
+            await Assert.That(string.Join('\n', mixed)).IsEmpty();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+
+        static string ProjectOf(int log) => $"/{log}/p.csproj";
+
+        static void Record(string binlog, string project)
+        {
+            var source = new EventArgsDispatcher();
+            var logger = new BinaryLogger { Parameters = $"{binlog};ProjectImports=None;OmitInitialInfo" };
+            logger.Initialize(source);
+            source.Dispatch(new ProjectStartedEventArgs("start", "", project, "Build", Array.Empty<object>(), Array.Empty<object>())
+            {
+                BuildEventContext = new BuildEventContext(0, 1, 1, 1, 1, BuildEventContext.InvalidTargetId, BuildEventContext.InvalidTaskId),
+            });
+            source.Dispatch(new BuildFinishedEventArgs("done", null, true));
+            logger.Shutdown();
+        }
     }
 
     /// <summary>source の行を指す error</summary>

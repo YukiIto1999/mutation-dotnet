@@ -69,9 +69,8 @@ public sealed class InitializerMutator : IMutationOperator
             apply,
             nameof(InitializerMutator),
             replacement.NormalizeWhitespace().ToString(),
-            MutationContexts.IsStaticContext(expression),
-            SourceOnlyReason: sourceOnly
-        );
+            MutationContexts.IsStaticContext(expression)
+        ) { SourceOnlyReason = sourceOnly };
     }
 
     /// <summary>宣言で型が決まる一次元配列の空でない初期化子の識別</summary>

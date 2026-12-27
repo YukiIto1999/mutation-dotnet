@@ -49,6 +49,10 @@ public abstract record NativeTestCompletion
     /// <param name="Seconds">期限の秒数</param>
     public sealed record TimedOut(double Seconds) : NativeTestCompletion;
 
+    /// <summary>process 木の常駐メモリの上限を超えて止めた</summary>
+    /// <param name="LimitBytes">超えた上限</param>
+    public sealed record MemoryExceeded(long LimitBytes) : NativeTestCompletion;
+
     /// <summary>取り消しを受けて止めた</summary>
     public sealed record Cancelled : NativeTestCompletion;
 }
@@ -69,4 +73,8 @@ public sealed record NativeTestRun(
     string? ReportPath,
     string OutputTail,
     double ElapsedMs
-);
+)
+{
+    /// <summary>process が子 process まで含めて使った常駐メモリの最大。測れなければ不在</summary>
+    public long? PeakBytes { get; init; }
+}

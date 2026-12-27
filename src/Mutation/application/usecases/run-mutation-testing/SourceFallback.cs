@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Mutation.Domain;
 
@@ -7,7 +7,7 @@ namespace Mutation.Application;
 /// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
 /// <remarks>
 /// 先に、対象を compile した build の csc と同じ compiler の検査器で、作業領域を作らずに編集の compile の失敗を確かめ、受け入れた変異の assembly を書かせる。
-/// 参照用の形が元と同じ assembly は、配備済みのテスト出力の対象 assembly を差し替えて全テストを実行して判定する。
+/// 変異で変わる全ての assembly を検査器が書けた変異は、配備済みのテスト出力のそれらを差し替えて全テストを実行して判定する。
 /// 残った対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、各候補は同じ作業領域で編集を当てた増分 build で判定する
 /// </remarks>
 internal static partial class SourceFallback
@@ -25,41 +25,40 @@ internal static partial class SourceFallback
     internal static TimeSpan Timeout(PipelineSession session) =>
         session.BuildElapsed * BuildMultiple is var scaled && scaled > MinimumTimeout ? scaled : MinimumTimeout;
 
-    /// <summary>単体の検査結果と実行記録の合流。高速経路で確定した変異は実行し直さない</summary>
+    /// <summary>単体の source での候補の判定と、対象結果への合流</summary>
     /// <param name="engine">基準経路。使えなければ不在</param>
     /// <param name="workerRuns">差し替えたテスト出力を実行する worker の起動</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
-    /// <param name="fast">単体検査前の対象結果</param>
-    /// <param name="artifact">高速経路の生成成果</param>
-    /// <param name="baseline">観測済みの元の全テスト。無ければ差し替えずに増分 build で判定する</param>
-    /// <returns>単体検査を合流した対象結果</returns>
+    /// <param name="state">これまでの判定を持つ対象結果</param>
+    /// <param name="candidates">この回で判定する一件以上の候補</param>
+    /// <param name="baseline">全件が成功した元の全テストの観測</param>
+    /// <param name="record">確定した判定の追記先。複数の lane から呼ぶ</param>
+    /// <returns>候補の判定を足した対象結果</returns>
     public static async Task<TargetResult> CompleteAsync(
-        ReplayReference? engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, TargetResult fast, MutatedArtifact artifact, BaselineProfile? baseline)
+        ReplayReference? engine, IWorkerRuns workerRuns, PipelineSession session, PreparedTarget target, TargetResult state, Mutant[] candidates,
+        BaselineProfile baseline, Action<MutantId, MutantVerdict> record)
     {
-        if (!artifact.RequiresSourceReplay)
-        {
-            return fast;
-        }
-
-        var total = Stopwatch.StartNew();
         var batch = $"source/{Guid.NewGuid():N}";
-        Mutant[] candidates = artifact.CompileErrorIds.Count == 0 ? [.. artifact.SourceOnly]
-            : [.. artifact.Mutants.Where(mutant => artifact.CompileErrorIds.Contains(mutant.Id)).Concat(artifact.SourceOnly)];
         var emit = Path.Combine(session.Layout.WorkDirectory, "emit", Guid.NewGuid().ToString("N"));
         try
         {
-            var probed = await ProbeAsync(engine, session, target, candidates, emit).ConfigureAwait(false);
+            var probed = await ProbeAsync(engine, session, target, candidates, emit, record).ConfigureAwait(false);
             var compiled = candidates
-                .Select(mutant => (Mutant: mutant, Assembly: probed.GetValueOrDefault(mutant.Id) is CompilerBranch.Compiled { Output: { ReferenceUnchanged: true } output } ? output : null))
-                .Where(pair => pair.Assembly is not null)
-                .Select(pair => (pair.Mutant, pair.Assembly!))
+                .Select(mutant => (Mutant: mutant, Branch: probed.GetValueOrDefault(mutant.Id) as ProbeOutcome.Emitted))
+                .Where(pair => pair.Branch is not null)
+                .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
                 .ToArray();
-            var (context, absence) = engine is not null && compiled.Length > 0 ? SwapReady(engine, target, baseline) : (null, null);
-            var swapped = context is null ? new Dictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>()
-                : await SwapAsync(engine!, workerRuns, session, target, context, compiled, batch).ConfigureAwait(false);
+            IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped =
+                ReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)>.Empty;
+            string? absence = null;
+            if (compiled.Length > 0)
+            {
+                (swapped, absence) = await SwapAsync(Swapping(engine!, workerRuns, session, target, baseline, batch), compiled, record).ConfigureAwait(false);
+            }
+
             session.Progress(Routed(session, candidates, probed, swapped, absence));
-            return await JoinAsync(engine, session, target, fast, artifact, candidates, probed, swapped, batch, total).ConfigureAwait(false);
+            return await JoinAsync(engine, session, target, state, candidates, baseline.Tests, probed, swapped, batch, record).ConfigureAwait(false);
         }
         finally
         {
@@ -70,14 +69,14 @@ internal static partial class SourceFallback
         }
     }
 
-    /// <summary>単体検査の一つの段の、終えた件数の進行の通知。総数の 20 分の 1 ごとと最後の一件で伝える</summary>
+    /// <summary>単体検査の一つの段の、終えた件数の進行の間引いた通知</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="total">この段で扱う候補の件数</param>
     /// <param name="describe">終えた件数と総数からの出来事</param>
     private sealed class StageProgress(PipelineSession session, int total, Func<int, int, RunProgress> describe)
     {
-        /// <summary>進行を通知する間隔</summary>
-        private readonly int reportEvery = Math.Max(1, total / 20);
+        /// <summary>終えた件数を伝える間引き</summary>
+        private readonly ProgressCadence cadence = new(total, TimeProvider.System);
         /// <summary>終えた件数</summary>
         private int done;
 
@@ -85,7 +84,7 @@ internal static partial class SourceFallback
         public void Step()
         {
             var count = Interlocked.Increment(ref done);
-            if (count % reportEvery == 0 || count == total)
+            if (cadence.Due(count))
             {
                 session.Progress(describe(count, total));
             }
@@ -96,14 +95,14 @@ internal static partial class SourceFallback
     private static string Relative(PipelineSession session, string path) =>
         Path.GetRelativePath(session.Layout.ReportsDirectory, path).Replace(Path.DirectorySeparatorChar, '/');
 
-    /// <summary>対象外でない鍵付きの候補があれば、それらが共有する元の build の遅延の持ち主</summary>
+    /// <summary>対象外でない鍵付きの候補が共有する元の build の遅延の持ち主。該当する候補が無ければ元の build を開かない</summary>
     /// <param name="engine">基準経路。使えなければ不在</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
     /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>候補群か、基準経路なし・候補なしで不在</returns>
+    /// <returns>候補群か、基準経路なしで不在</returns>
     private static SourceCohort? Share(ReplayReference? engine, PipelineSession session, PreparedTarget target, IEnumerable<Mutant> candidates, string batch, IReadOnlyList<TestCaseInfo> observed)
     {
         if (engine is null)
@@ -111,7 +110,7 @@ internal static partial class SourceFallback
             return null;
         }
 
-        var members = new List<ReferenceRequest>();
+        var members = new List<CohortMember>();
         var positions = new Dictionary<MutantId, int>();
         foreach (var mutant in candidates)
         {
@@ -120,18 +119,15 @@ internal static partial class SourceFallback
                 continue;
             }
             positions.Add(mutant.Id, members.Count);
-            members.Add(Request(session, batch, target, mutant, key, observed));
-        }
-        if (members.Count == 0)
-        {
-            return null;
+            var (report, intermediates) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
+            members.Add(new CohortMember(key, mutant.FilePath, mutant.OperatorName, report, intermediates));
         }
 
         var (output, diagnostics) = Placement(session, batch, "baseline");
         var request = new ReferenceRequest(target.Request, [], null, output, null, [], Timeout(session), false)
         {
             DiagnosticOutput = diagnostics, ObservedTests = observed, ReferencedProjects = target.ReferencedProjects,
-            OmittedIgnored = session.Request.Execution.OmittedIgnored, RosterSelection = RosterSelection(session, observed),
+            OutputRoot = session.Request.OutputDirectory, OmittedIgnored = session.Request.Execution.OmittedIgnored, RosterSelection = RosterSelection(session, observed),
         };
         return new SourceCohort(engine, request, members, positions);
     }
@@ -150,22 +146,6 @@ internal static partial class SourceFallback
         );
     }
 
-    /// <summary>変異の文書と演算子に絞った単体の基準経路の入力</summary>
-    private static ReferenceRequest Request(PipelineSession session, string batch, PreparedTarget target, Mutant mutant, string key, IReadOnlyList<TestCaseInfo> observed)
-    {
-        var (output, diagnostics) = Placement(session, batch, mutant.Id.Value.ToString(CultureInfo.InvariantCulture));
-        return new ReferenceRequest(target.Request, [], null, output, key, [], Timeout(session), false)
-        {
-            Operators = [mutant.OperatorName],
-            SelectedDocument = mutant.FilePath,
-            DiagnosticOutput = diagnostics,
-            ObservedTests = observed,
-            ReferencedProjects = target.ReferencedProjects,
-            OmittedIgnored = session.Request.Execution.OmittedIgnored,
-            RosterSelection = RosterSelection(session, observed),
-        };
-    }
-
     /// <summary>trait で除いたテストがあるときに、単体の実行を元の名簿に絞る識別子。除外が無ければ不在で全件を走らせる</summary>
     private static string[]? RosterSelection(PipelineSession session, IReadOnlyList<TestCaseInfo> observed) =>
         session.Request.Execution.ExcludedTestTraits.IsEmpty ? null : [.. observed.Select(test => test.Id).OfType<string>()];
@@ -174,16 +154,14 @@ internal static partial class SourceFallback
     internal static bool Excluded(PipelineSession session, Mutant mutant) =>
         session.Request.Execution.ExcludeStatic && mutant.InStaticContext;
 
-    /// <summary>単体の source から変異の build を作り、元の build と独立した実行の結果を採る</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
-    /// <param name="shared">review の候補群が共有する元の build。候補群に入らない変異と strict では元の build を変異ごとにやり直す</param>
+    /// <summary>単体の source から変異の build を作り、共有した元の build と比べた判定</summary>
+    /// <param name="shared">元の build を共有する候補群。基準経路が無いか、再現できる候補が無ければ不在</param>
     /// <param name="session">実行で共有する文脈</param>
-    /// <param name="target">準備済みの対象</param>
     /// <param name="mutant">判定する変異</param>
-    /// <param name="batch">対象の単体検査を記録する相対 path</param>
     /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
+    /// <returns>判定と、build とテストまで進んだ場合の観測</returns>
     private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
-        ReplayReference? engine, SourceCohort? shared, PipelineSession session, PreparedTarget target, Mutant mutant, string batch, IReadOnlyList<TestCaseInfo> observed)
+        SourceCohort? shared, PipelineSession session, Mutant mutant, IReadOnlyList<TestCaseInfo> observed)
     {
         if (session.Cancellation.IsCancellationRequested)
         {
@@ -193,39 +171,33 @@ internal static partial class SourceFallback
         {
             return (new MutantVerdict.Ignored(), null);
         }
-        if (engine is null || mutant.ReferenceKey is not { } key)
+        if (shared is null || !shared.TryGetPosition(mutant.Id, out var index))
         {
             return (Unknown("単体の source でこの変異を再現できない"), null);
         }
 
-        var result = shared is not null && shared.TryGetPosition(mutant.Id, out var index)
-            ? await shared.JudgeAsync(index, session.Cancellation).ConfigureAwait(false)
-            : await engine.ExecuteAsync(Request(session, batch, target, mutant, key, observed), _ => { }, session.Cancellation).ConfigureAwait(false);
+        var result = await shared.JudgeAsync(index, session.Cancellation).ConfigureAwait(false);
         if (session.Cancellation.IsCancellationRequested)
         {
             return (new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()), null);
         }
-        if (result.IsFailed(out var failed, out var value))
-        {
-            return (Unknown($"{failed.Failure.Stage}: {failed.Failure.Detail}"), null);
-        }
-        if (value is not ReferenceOutcome.Judged { Observation: { } observation } judged)
-        {
-            return (Unknown("単体実行の観測が無い"), null);
-        }
-        return (Convert(observation.Verdict, observed, judged.RosterPositions), judged);
+
+        return result.IsFailed(out var failed, out var judged)
+            ? (Unknown($"{failed.Failure.Stage}: {failed.Failure.Detail}"), null)
+            : (Convert(judged.Verdict, observed, judged.RosterPositions), judged);
     }
 
     /// <summary>TRX 識別子の報告用名前空間。配備済みのテストの元の名簿と、元の名簿に対応しない単体結果が使う</summary>
     internal static string ReportId(string id) => $"reference/trx/{id}";
 
-    /// <summary>単体結果の、根拠を保った互換判定への写像</summary>
+    /// <summary>単体結果の、根拠を保った互換判定への写像。変異で増えたテストは元の名簿に無いので、TRX の識別子のまま記す</summary>
     private static MutantVerdict Convert(ReferenceVerdict verdict, IReadOnlyList<TestCaseInfo> observed, IReadOnlyDictionary<string, int>? positions) => verdict switch
     {
-        ReferenceVerdict.Killed killed => new MutantVerdict.Killed(positions is null
-            ? ReportId(killed.By[0].TestId) : observed[positions[killed.By[0].TestId]].Id!),
+        ReferenceVerdict.Killed killed when positions is not null && positions.TryGetValue(killed.By[0].TestId, out var position) =>
+            new MutantVerdict.Killed(observed[position].Id!),
+        ReferenceVerdict.Killed killed => new MutantVerdict.Killed(ReportId(killed.By[0].TestId)) { KillerName = killed.By[0].Name },
         ReferenceVerdict.Survived => new MutantVerdict.Survived(),
-        ReferenceVerdict.CompileError => new MutantVerdict.CompileError(),
+        ReferenceVerdict.CompileError rejected => new MutantVerdict.CompileError(rejected.Detail),
         ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
     };
 
@@ -247,7 +219,7 @@ internal static partial class SourceFallback
             {
                 index = new TestIndex(tests.Count);
                 roster.Add(original.TestId, index);
-                tests.Add(new TestCaseInfo(index, original.Name, 0, true, ReportId(original.TestId)) { NativeId = original.TestId });
+                tests.Add(new TestCaseInfo(index, original.Name, 0, ReportId(original.TestId)) { NativeId = original.TestId });
             }
             planned.Add(index);
             switch (after?.GetValueOrDefault(original.TestId)?.Outcome)

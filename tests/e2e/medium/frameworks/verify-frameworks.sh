@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 同一 target を 4 つのテスト基盤で検査し、判定が一致し、実行した変異を全て証明付き共有実行で判定することを確かめる
+# 直列の対照が、並列の対照で測った所要時間の合計の短い test class から、class の中は短い単位から、一度で採れることも確かめる
+# class の順に走らせない TUnit では、短い単位から採れることを確かめる
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +12,7 @@ mkdir -p "$output_root"
 
 # 証明付き共有実行を確かめる走行の回数の上限
 # 機が混んで直列の対照や walk の一歩が期限を超えると、製品は証明をあきらめて変異を新規 process に回す (判定は同じ)
-# その回り道は報告に理由を残さないので、どの回でも回るときだけ失敗にする。状態の変化のように決まって回る原因は全ての回で回る
+# その回り道だけを見分けられないので、どの回でも回るときだけ失敗にし、回るたびに製品の挙げた理由を出す。状態の変化のように決まって回る原因は全ての回で回る
 walk_attempts=3
 
 declare -A counts
@@ -23,14 +25,24 @@ for framework in Nunit Mstest Tunit Xunit; do
     dotnet "$cli" run \
       --project "$fixture_dir/Frameworks.Target/Frameworks.Target.csproj" \
       --test-project "$fixture_dir/Frameworks.$framework.Tests/Frameworks.$framework.Tests.csproj" \
-      --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue 2; }
+      --evidence --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue 2; }
     # 実行した変異が新規 process に回らないこと。TUnit は engine が書き換える登録の型を状態に含めると全て回る
     isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
     [ "$isolated" != 0 ] || break
     echo "$framework の実行した変異のうち $isolated 件が証明付き共有実行で判定されていない ($attempt/$walk_attempts 回目)"
+    grep -E '^(理由 \(|直列の対照を使えず)' "$output_root/$framework.log" || true
   done
   counts[$framework]=$(jq -c '{m:.counters.mutants,k:(.counters.byStatus.Killed//0),s:(.counters.byStatus.Survived//0),n:(.counters.byStatus.NoCoverage//0),c:(.counters.byStatus.CompileError//0)}' "$out/reports/timings.json")
   echo "$framework: ${counts[$framework]}"
+  evidence="$out/reports/$(jq -er .run.evidencePath "$out/reports/mutation-report.json")"
+  names=$(jq -c '[.testFiles[].tests[] | {(.runtimeId): .name}] | add' "$out/reports/mutation-report.json")
+  jq -ne --argjson names "$names" --arg framework "$framework" '
+    [inputs | . + {worker: input_filename}] | group_by([.worker, .seq]) | map(add | select(.request.cmd == "serial-control"))
+    | length == 1 and .[0].response.kind == "serial-controlled" and any(.[0].request.costsMs[]; . > 0)
+      and (.[0] | ([.request.testIds, .request.costsMs] | transpose | map({(.[0]): .[1]}) | add) as $costs
+        | [.response.units[] | {ms: (map($costs[.]) | add), calc: ($framework != "Tunit" and ($names[.[0]] | test("(^|[.])Add_")))}]
+        | length > 1 and map(.ms) == (group_by(.calc) | map(map(.ms) | sort) | sort_by(add) | add))' "$evidence"/*/*.jsonl >/dev/null ||
+    { echo "FAIL $framework の直列の対照が、所要時間の短い class と単位の順に一度で採れていない"; fail=1; }
   [ "$isolated" = 0 ] || { echo "FAIL $framework の実行した変異のうち $isolated 件が、$walk_attempts 回とも証明付き共有実行で判定されていない"; fail=1; }
 done
 

@@ -9,6 +9,9 @@ internal static class RunStateReport
     /// <summary>runner の失敗の理由を報告へ残す長さの上限</summary>
     private const int MaxDetailLength = 200;
 
+    /// <summary>置き換わった入力の path を一件の理由に並べる件数の上限</summary>
+    private const int MaxListedPaths = 3;
+
     /// <summary>走行の状態と、判定を確定できなかった変異の内訳の記述</summary>
     /// <param name="result">実行全体の確定結果</param>
     /// <returns>mutation-report.json と timings.json の run の欄</returns>
@@ -21,12 +24,7 @@ internal static class RunStateReport
             executionPolicy = result.ExecutionPolicy,
             detectionMatrixRequested = result.DetectionMatrixRequested,
             evidencePath = result.EvidencePath,
-            failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure => failure.Failure switch
-            {
-                PipelineFailure.WorkerFailed worker => Summary(worker.Reason),
-                PipelineFailure.NativeBaselineFailed native => Summary(native.Reason),
-                _ => failure.Failure.GetType().Name,
-            }),
+            failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure => Reason(failure.Failure)),
             state = result.State,
             complete = result.IsComplete,
             unjudged = causes.Length,
@@ -38,6 +36,7 @@ internal static class RunStateReport
                 runnerFailure = causes.OfType<UnjudgedCause.RunnerFailure>().Count(),
                 suitesIncomplete = causes.OfType<UnjudgedCause.SuitesIncomplete>().Count(),
                 unstable = causes.OfType<UnjudgedCause.Unstable>().Count(),
+                inputsChanged = causes.OfType<UnjudgedCause.InputsChanged>().Count(),
             },
             interruptedTargets = result
                 .Failures.Where(failure => failure.Failure is PipelineFailure.Interrupted)
@@ -49,8 +48,8 @@ internal static class RunStateReport
                 .ToArray(),
             incompleteSuites = result.IncompleteSuites.Select(suite => suite.Name).ToArray(),
             incompleteSuiteMatrices = result.IncompleteSuiteMatrices.Select(target => target.Name).ToArray(),
-            unbuiltTargets = result.Completed.Where(target => target.Unbuilt is not null)
-                .Select(target => new { target = target.Name, reason = target.Unbuilt!.Name })
+            emptyTargets = result.Completed.Where(target => target.Empty is not null)
+                .Select(target => new { target = target.Name, reason = target.Empty!.Name, built = target.Unbuilt is null })
                 .ToArray(),
             selection = result
                 .Completed.SelectMany(target => target.Suites.Count > 0 ? target.Suites : [target])
@@ -74,6 +73,38 @@ internal static class RunStateReport
     private static object[] Reasons(IReadOnlyList<ImpactReason> reasons) =>
         [.. reasons.Select(reason => new { relation = reason.Relation.Name, paths = reason.Paths })];
 
+    /// <summary>対象が判定に至らなかった理由の、種類の名前と詳細の記述</summary>
+    /// <param name="failure">対象を中断した失敗</param>
+    /// <returns>failureReasons に書く文。種類の名前は timings.json の対象の reason と同じ</returns>
+    private static string Reason(PipelineFailure failure)
+    {
+        var detail = failure switch
+        {
+            PipelineFailure.SolutionUnresolved solution => $"{solution.SolutionPath}: {solution.Reason}",
+            PipelineFailure.ProjectUnevaluated project => $"{project.ProjectPath}: {project.Detail}",
+            PipelineFailure.BuildFailed failed => failed.Detail,
+            PipelineFailure.BuildRecordUnreadable unreadable => $"{unreadable.BinlogPath}: {unreadable.Reason}",
+            PipelineFailure.CompilerArgumentsNotFound notFound => notFound.ProjectPath,
+            PipelineFailure.TargetFrameworkUnresolved framework =>
+                $"{framework.TestProjectPath} (requested: {framework.Requested ?? "none"}; available: {string.Join(", ", framework.Built)})",
+            PipelineFailure.CompilationUnresolved compilation => $"{compilation.ProjectPath}: {compilation.Reason}",
+            PipelineFailure.TargetsConflict conflict => conflict.Reason,
+            PipelineFailure.CompileFailed compile => compile.Diagnostics,
+            PipelineFailure.WorkerFailed worker => worker.Reason,
+            PipelineFailure.NativeBaselineFailed native => native.Reason,
+            PipelineFailure.SinceUnavailable since => since.Reason,
+            PipelineFailure.NoTestsFound noTests => noTests.TestAssembly,
+            PipelineFailure.InputsChanged changed => Listed(changed.Paths),
+            PipelineFailure.ContinuationUnavailable continuation => continuation.Reason,
+            PipelineFailure.ReportUnreadable report => $"{report.ReportPath}: {report.Reason}",
+            PipelineFailure.ReportOfFailedRun report => report.ReportPath,
+            PipelineFailure.ReportOfInterruptedRun report => report.ReportPath,
+            PipelineFailure.UnjudgedOnChangedLines unjudged => string.Create(CultureInfo.InvariantCulture, $"{unjudged.Count} mutants"),
+            PipelineFailure.Interrupted => "",
+        };
+        return detail.Trim() is { Length: > 0 } text ? $"{failure.GetType().Name}: {text}" : failure.GetType().Name;
+    }
+
     /// <summary>判定を確定できなかった理由の、報告の statusReason への記述</summary>
     /// <param name="cause">確定できなかった理由</param>
     /// <returns>変異の statusReason に書く英文</returns>
@@ -84,7 +115,7 @@ internal static class RunStateReport
             UnjudgedCause.Interrupted => "Unjudged: the run stopped while this mutant was being tested",
             UnjudgedCause.ContendedTimeout contended => string.Create(
                 CultureInfo.InvariantCulture,
-                $"Unjudged: the tests timed out while the machine was too slow to trust the timeout ({Control(contended)} against a {contended.BudgetMs:F0} ms budget)"
+                $"Unjudged: the tests timed out while the machine was too slow to trust the timeout (an unmutated control run did not finish within {contended.LimitMs:F0} ms)"
             ),
             UnjudgedCause.RunnerFailure failure =>
                 $"Unjudged: the test runner failed, so no test result exists for this mutant; it is not counted as detected ({Summary(failure.Detail)})",
@@ -92,18 +123,20 @@ internal static class RunStateReport
                 $"Unjudged: no test suite detected this mutant and these suites did not judge it: {string.Join(", ", incomplete.Suites)}",
             UnjudgedCause.Unstable unstable =>
                 $"Unjudged: the verdict was not reproducible; it was {unstable.First}, then {unstable.Second} when rechecked in a fresh process with the roster reversed",
+            UnjudgedCause.InputsChanged changed =>
+                $"Unjudged: these inputs were replaced while the run was judging, so the result would not describe the version the run started from: {Listed(changed.Paths)}",
         };
 
-    /// <summary>worker か native runner の失敗の理由の、報告に残す先頭一行への切り詰め。stack trace 全体を変異ごとに書かない</summary>
+    /// <summary>file の列の、先頭の数件と残りの件数での記述</summary>
+    private static string Listed(IReadOnlyList<string> paths) =>
+        paths.Count <= MaxListedPaths
+            ? string.Join(", ", paths)
+            : string.Create(CultureInfo.InvariantCulture, $"{string.Join(", ", paths.Take(MaxListedPaths))} and {paths.Count - MaxListedPaths} more");
+
+    /// <summary>runner の失敗の理由の、変異ごとに残す先頭一行への切り詰め。全文は対象ごとの failureReasons に一度だけ書く</summary>
     private static string Summary(string detail)
     {
         var firstLine = detail.Trim().Split('\n', 2)[0].TrimEnd('\r');
         return firstLine.Length <= MaxDetailLength ? firstLine : string.Concat(firstLine.AsSpan(0, MaxDetailLength), "...");
     }
-
-    /// <summary>対照の実行の結果の記述</summary>
-    private static string Control(UnjudgedCause.ContendedTimeout contended) =>
-        contended.ControlMs is { } ms
-            ? string.Create(CultureInfo.InvariantCulture, $"an unmutated control run took {ms:F0} ms")
-            : "an unmutated control run did not finish";
 }

@@ -7,8 +7,9 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../../.." && pwd)"
 fixture_source="$repo_root/tests/e2e/medium/verification"
 source "$repo_root/tests/e2e/medium/contention.sh"
+source "$repo_root/tests/e2e/medium/scratch.sh"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+discard_on_success "$work"
 
 fail=0
 check() {

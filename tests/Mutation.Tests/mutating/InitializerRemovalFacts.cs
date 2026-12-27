@@ -93,7 +93,7 @@ public sealed partial class InitializerRemovalFacts
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
         var rewritten = SchemataRewriter.Rewrite(await tree.GetRootAsync(), numbered, new HashSet<int>());
         var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject")));
         var results = Inspect(compilation, assembly =>
         {
             var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
@@ -205,7 +205,7 @@ public sealed partial class InitializerRemovalFacts
     /// <returns>編集後のソースのコンパイル</returns>
     private static Compilation Edit(SyntaxTree tree, SemanticModel model, MutationCandidate candidate)
     {
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var original = tree.GetText().ToString();
         return model.Compilation.ReplaceSyntaxTree(tree, CSharpSyntaxTree.ParseText(original[..patch.Start] + patch.Text + original[patch.End..]));
     }

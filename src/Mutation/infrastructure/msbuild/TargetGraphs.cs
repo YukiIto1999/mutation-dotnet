@@ -1,45 +1,30 @@
-using ProjectReferenceGraph = Microsoft.Build.Logging.StructuredLogger.ProjectReferenceGraph;
 using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Msbuild;
 
 /// <summary>MSBuild の project 参照と compiler 入力からの対象依存関係の導出</summary>
-/// <remarks>参照関係の解釈は StructuredLogger が所有し、assembly 名や出力 directory の推測で代用しない</remarks>
+/// <remarks>参照関係は MSBuild の評価の ProjectReference から読み、assembly 名や出力 directory の推測で代用しない</remarks>
 internal static class TargetGraphs
 {
     /// <summary>対象とテストと、それらが参照する project の入力の組み立て</summary>
     /// <param name="sut">対象 project の csc 呼び出し</param>
     /// <param name="test">テスト project の csc 呼び出し</param>
-    /// <param name="build">build に含まれた全 project の csc 呼び出し</param>
-    /// <param name="references">MSBuild の評価から読み取った project 参照</param>
-    /// <param name="uncapturedProjects">同じ path の別評価の compile では補えない欠落を持つ project の絶対 path</param>
-    /// <returns>対象とテストと参照する project の入力</returns>
+    /// <param name="compiled">build に含まれた全 project の csc 呼び出し</param>
+    /// <param name="references">project の絶対 path ごとの、直接参照する project の絶対 path</param>
+    /// <returns>対象とテストと参照する project の入力。C# でない project のように csc の記録を持たない参照先は、入力の不明な project として残る</returns>
     public static TargetGraph Build(
         CscInvocation sut,
         CscInvocation test,
-        IEnumerable<CscInvocation> build,
-        ProjectReferenceGraph references,
-        IReadOnlySet<string> uncapturedProjects
+        IReadOnlyList<CscInvocation> compiled,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> references
     )
     {
-        var all = build.ToArray();
         var referenced = ReferencedProjects(references, sut.ProjectFile, test.ProjectFile);
-        var upstream = all
-            .Where(invocation => referenced.Contains(invocation.ProjectFile))
-            .Select(Inputs)
-            .ToArray();
-        foreach (var invocation in all.Where(invocation => !uncapturedProjects.Contains(invocation.ProjectFile)))
-        {
-            referenced.Remove(invocation.ProjectFile);
-        }
-
-        return new TargetGraph(
-            Inputs(sut),
-            Inputs(test),
-            upstream,
-            [.. referenced.Order(StringComparer.Ordinal)]
-        );
+        ProjectInputs[] upstream = [.. compiled.Where(invocation => referenced.Contains(invocation.ProjectFile)).Select(Inputs)];
+        referenced.ExceptWith(compiled.Select(invocation => invocation.ProjectFile));
+        return new TargetGraph(Inputs(sut), Inputs(test), upstream, [.. referenced]);
     }
 
     /// <summary>project の変更判定用入力の抽出</summary>
@@ -47,35 +32,32 @@ internal static class TargetGraphs
     /// <returns>ソースとそれ以外の生成入力</returns>
     private static ProjectInputs Inputs(CscInvocation invocation)
     {
-        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile) ?? ".";
+        var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
         var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
-        var sources = arguments.SourceFiles.Select(file => Path.GetFullPath(file.Path)).ToHashSet(StringComparer.Ordinal);
-        var others = InputClosure
-            .CompileInputs(arguments, invocation.Arguments, baseDirectory)
-            .Where(path => !sources.Contains(path))
-            .ToArray();
-        return new ProjectInputs(invocation.ProjectFile, [.. sources.Order(StringComparer.Ordinal)], others);
+        return new ProjectInputs(
+            invocation.ProjectFile,
+            [.. CompilerInputs.Sources(arguments, baseDirectory)],
+            [.. CompilerInputs.References(arguments, baseDirectory), .. CompilerInputs.Auxiliary(arguments, baseDirectory)]
+        ) { Arguments = invocation.Arguments };
     }
 
     /// <summary>対象とテストから辿れる推移的な project 参照の列挙</summary>
-    /// <param name="references">MSBuild の project graph</param>
+    /// <param name="references">project ごとの直接の参照</param>
     /// <param name="sut">対象 project の絶対 path</param>
     /// <param name="test">テスト project の絶対 path</param>
     /// <returns>対象とテスト自身を除く参照先 project の絶対 path</returns>
-    private static HashSet<string> ReferencedProjects(ProjectReferenceGraph references, string sut, string test)
+    private static HashSet<string> ReferencedProjects(IReadOnlyDictionary<string, IReadOnlySet<string>> references, string sut, string test)
     {
         var visited = new HashSet<string>(RecordedBuild.Paths);
         var pending = new Stack<string>([sut, test]);
         while (pending.TryPop(out var path))
         {
-            if (!visited.Add(path) || references.Graph.TryFindVertex(path) is not { } vertex)
+            if (visited.Add(path) && references.TryGetValue(path, out var direct))
             {
-                continue;
-            }
-
-            foreach (var reference in vertex.Outgoing)
-            {
-                pending.Push(Path.GetFullPath(reference.Value));
+                foreach (var reference in direct)
+                {
+                    pending.Push(reference);
+                }
             }
         }
 

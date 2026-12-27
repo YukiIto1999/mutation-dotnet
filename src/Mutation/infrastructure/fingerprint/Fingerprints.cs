@@ -11,12 +11,18 @@ public sealed class Fingerprints : IFingerprints
         CompilationFingerprint.Capture(settings, outputDirectory, worker);
 
     /// <inheritdoc />
-    public ReuseIdentity? Compute(
-        RunClosure run,
+    public TargetInputs Observe(
+        RunClosure? run,
         CscInvocation invocation,
+        TargetGraph graph,
         string testAssemblyPath,
         ChangedLines? changes,
-        string selection,
-        TargetGraph? checkpointGraph = null
-    ) => CompilationFingerprint.Compute(run, invocation, testAssemblyPath, changes, selection, checkpointGraph);
+        string selection
+    )
+    {
+        var watch = InputWatch.Capture(graph, testAssemblyPath);
+        return new TargetInputs(
+            run is null ? null : CompilationFingerprint.Compute(run, invocation, graph, testAssemblyPath, changes, selection, watch.Hashes()),
+            watch);
+    }
 }

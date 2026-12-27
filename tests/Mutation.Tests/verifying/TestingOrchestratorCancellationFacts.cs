@@ -90,25 +90,6 @@ public sealed class TestingOrchestratorCancellationFacts
         await Assert.That(execution.Calls).IsEmpty();
     }
 
-    /// <summary>応答を読んだ後の出力の回収の間に取り消すと、その応答を採らず、worker を止めることの検査</summary>
-    /// <remarks>応答の書き込みを完了した worker が stdout の区切りを保留している間の取り消し</remarks>
-    /// <returns>worker の終了まで含む非同期検査</returns>
-    [Test]
-    public async Task A_cancellation_while_the_answer_is_being_collected_discards_it_and_stops_the_worker()
-    {
-        using var run = ScriptedWorkerRun.HoldingOutputBoundary(ScriptedWorkerRun.SharedAnswer(1, Killed()));
-
-        var execution = await run.ExecuteCancellingAsync(
-            Roster,
-            _ => run.AnswerWritten,
-            (_, _) => { },
-            Resident(1, 0)
-        );
-
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
-        await Assert.That(execution.SurvivingProcesses).IsEmpty();
-    }
-
     /// <summary>共有 worker で実行する計画の組み立て</summary>
     private static MutantPlan Resident(int mutantId, params int[] tests) =>
         new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));

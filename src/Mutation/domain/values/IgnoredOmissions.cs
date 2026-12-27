@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Mutation.Domain;
 
-/// <summary>build とテストが読まないと利用者が宣言した、再生成の根拠なしに基準経路の作業領域から省く Git の無視対象の glob の集合</summary>
-/// <remarks>宣言の真偽を engine は確かめない。宣言に合わない無視対象は従来どおり再生成の根拠を求める</remarks>
+/// <summary>build とテストが読まないと利用者が宣言した、基準経路の作業領域から省く Git の無視対象の glob の集合</summary>
+/// <remarks>宣言の真偽を engine は確かめない。宣言に合わない無視対象は、build の生成先か道具の出力先になければ拒む</remarks>
 public sealed class IgnoredOmissions
 {
     /// <summary>宣言の無い既定の集合</summary>
@@ -39,7 +39,7 @@ public sealed class IgnoredOmissions
     /// <summary>相対 glob の列の、基点に対する絶対 path の glob への解決</summary>
     /// <param name="patterns">基点からの相対 glob の列</param>
     /// <param name="baseDirectory">glob の基点の絶対 path</param>
-    /// <returns>解決した集合。列が空なら <see cref="None"/></returns>
+    /// <returns>解決した集合。列が空なら何も省かない集合</returns>
     /// <exception cref="ArgumentException">空か絶対 path の glob を含む列を渡したときに送出</exception>
     public static IgnoredOmissions From(IReadOnlyList<string> patterns, string baseDirectory)
     {
@@ -48,14 +48,12 @@ public sealed class IgnoredOmissions
             throw new ArgumentException(problem, nameof(patterns));
         }
 
-        return patterns.Count == 0
-            ? None
-            : new([.. patterns.Select(pattern => Resolve(pattern, baseDirectory)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+        return new([.. patterns.Select(pattern => Resolve(pattern, baseDirectory)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
     }
 
     /// <summary>path かその祖先の directory が宣言に合うか</summary>
     /// <param name="path">Git が示した無視対象かその中の絶対 path</param>
-    /// <returns>再生成の根拠なしに省いてよければ真</returns>
+    /// <returns>宣言に合えば真</returns>
     public bool Omits(string path)
     {
         if (matchers.Length == 0)

@@ -23,32 +23,36 @@ internal sealed partial class SourceAdmission
     /// <summary>まとめた検査の結論</summary>
     private enum BatchVerdict
     {
-        /// <summary>schemata で実行してよい</summary>
+        /// <summary>範囲の検査を通った</summary>
         Admitted,
 
-        /// <summary>SDK ビルドへ回す</summary>
+        /// <summary>build を失敗させる診断が範囲に出る</summary>
         Rejected,
 
         /// <summary>まとめた検査では決められず、一件ずつ検査する</summary>
         Undecided,
     }
 
-    /// <summary>複数の単体編集それぞれを SDK ビルドへ回すべきか</summary>
-    /// <remarks>まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。元版が SDK と一致しなければ全て回す</remarks>
+    /// <summary>複数の単体編集それぞれの実行経路</summary>
+    /// <remarks>
+    /// まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。
+    /// analyzer を読み込めないか、元版の型か member を compiler が解決できなければ、拒否とも言えないので全て SDK ビルドへ回す
+    /// </remarks>
     /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>編集ごとの、SDK ビルドへ回すなら真</returns>
-    internal async Task<bool[]> RequireSourceAsync(IReadOnlyList<(SyntaxTree Original, SyntaxTree Edited)> edits, CancellationToken cancellation)
+    /// <returns>編集ごとの実行経路</returns>
+    internal async Task<SourceRoute[]> RouteAsync(IReadOnlyList<(SyntaxTree Original, SyntaxTree Edited)> edits, CancellationToken cancellation)
     {
-        var requires = new bool[edits.Count];
+        var routes = new SourceRoute[edits.Count];
         if (Failed)
         {
-            Array.Fill(requires, true);
-            return requires;
+            Array.Fill(routes, SourceRoute.Build);
+            return routes;
         }
 
-        var (reached, baseline) = Start(cancellation);
-        var scopes = await reached.ConfigureAwait(false);
+        var requires = new bool[edits.Count];
+        var resolution = UnresolvedAsync(cancellation);
+        var scopes = await ReachAsync(cancellation).ConfigureAwait(false);
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellation };
         var candidates = new Batched?[edits.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
@@ -62,22 +66,23 @@ internal sealed partial class SourceAdmission
         await SettleWideAsync(wide, requires, single, scopes, parallel).ConfigureAwait(false);
         await Parallel.ForEachAsync(single, parallel, async (i, token) =>
             requires[i] = await RejectionAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false) is not null).ConfigureAwait(false);
-        if (await baseline.ConfigureAwait(false) || Failed)
+        if (await resolution.ConfigureAwait(false) || Failed)
         {
-            Array.Fill(requires, true);
-            return requires;
+            Array.Fill(routes, SourceRoute.Build);
+            return routes;
         }
 
-        if (generatorInputs is { } inputs)
+        await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
         {
-            await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count).Where(i => !requires[i]), parallel, (i, token) =>
+            routes[i] = (requires[i], GeneratorInputs) switch
             {
-                requires[i] = inputs.RequiresSource(edits[i].Original, edits[i].Edited, token);
-                return ValueTask.CompletedTask;
-            }).ConfigureAwait(false);
-        }
-
-        return requires;
+                (true, _) => SourceRoute.Rejected,
+                (_, { } inputs) when inputs.RequiresSource(edits[i].Original, edits[i].Edited, token) => SourceRoute.Build,
+                _ => SourceRoute.Schemata,
+            };
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+        return routes;
     }
 
     /// <summary>まとめられる編集の範囲の検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>
@@ -104,8 +109,7 @@ internal sealed partial class SourceAdmission
     {
         var scope = EditScope.Of(original, edited, cancellation);
         if (scope is not { Member: { } member, Change: { } change }) return null;
-        string? type = null;
-        if (!reach.Type.IsEmpty && (type = OutermostType(original, OriginalSpan(member, change), cancellation)) is null) return null;
+        var type = reach.Type.IsEmpty ? null : Name(Enclosing(ordinary.GetSemanticModel(original), OriginalSpan(member, change), cancellation));
         var suppressing = HasSuppressible(original, cancellation);
         if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null, suppressing, type);
         return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched, suppressing, type) : null;
@@ -215,7 +219,7 @@ internal sealed partial class SourceAdmission
             foreach (var (edit, position) in ordered)
             {
                 spans[position] = new TextSpan(edit.Member.Start + shift, edit.Member.Length);
-                shift += (edit.Change.NewText?.Length ?? 0) - edit.Change.Span.Length;
+                shift += edit.Change.NewText!.Length - edit.Change.Span.Length;
                 if (!text.ToString(spans[position]).Equals(edit.Edited.GetText(cancellation).ToString(edit.Member), StringComparison.Ordinal)) return null;
             }
 
@@ -230,24 +234,23 @@ internal sealed partial class SourceAdmission
     /// <summary>member の範囲の compiler の診断による結論。抑止器で外し得る Error だけなら、文書単位の抑止の検査か一件ずつの検査に回す</summary>
     private BatchVerdict CompilerVerdict(SemanticModel model, TextSpan span, CancellationToken cancellation)
     {
-        var verdict = BatchVerdict.Admitted;
-        foreach (var diagnostic in model.GetDiagnostics(span, cancellation))
-        {
-            if (diagnostic.IsSuppressed || diagnostic.Severity != DiagnosticSeverity.Error) continue;
-            if (diagnostic.DefaultSeverity == DiagnosticSeverity.Error || !CanSuppress(diagnostic.Id)) return BatchVerdict.Rejected;
-            verdict = BatchVerdict.Undecided;
-        }
-
-        return verdict;
+        if (CompilerRejection(model.GetDiagnostics(span, cancellation), out var suppressibleFound) is not null) return BatchVerdict.Rejected;
+        return suppressibleFound ? BatchVerdict.Undecided : BatchVerdict.Admitted;
     }
 
     /// <summary>member の範囲の analyzer の診断による結論。ビルドを失敗させる診断が範囲の外にあれば一件ずつの検査に回す</summary>
     private BatchVerdict AnalyzerVerdict(IEnumerable<Diagnostic> diagnostics, SyntaxTree tree, TextSpan span)
     {
         if (Volatile.Read(ref analyzerFailed) != 0) return BatchVerdict.Rejected;
-        var failing = diagnostics.Where(d => !d.IsSuppressed && (d.Severity == DiagnosticSeverity.Error || d.Id is "AD0001" or "AD0002")).ToArray();
-        if (failing.Length == 0) return BatchVerdict.Admitted;
-        return failing.All(d => d.Location.SourceTree == tree && span.Contains(d.Location.SourceSpan)) ? BatchVerdict.Rejected : BatchVerdict.Undecided;
+        var verdict = BatchVerdict.Admitted;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (!IsFailure(diagnostic)) continue;
+            if (diagnostic.Location.SourceTree != tree || !span.Contains(diagnostic.Location.SourceSpan)) return BatchVerdict.Undecided;
+            verdict = BatchVerdict.Rejected;
+        }
+
+        return verdict;
     }
 
     /// <summary>まとめて検査する編集</summary>
@@ -258,7 +261,7 @@ internal sealed partial class SourceAdmission
     /// <param name="Member">編集を含む member の編集後の範囲。始まりは元の文書と同じ</param>
     /// <param name="Touched">全体検査の要る編集が診断を変え得る型。全体検査の要らない編集では不在</param>
     /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり、文書単位の抑止の検査が要るか</param>
-    /// <param name="Type">編集を含む最も外側の型の文書注釈 ID。型の範囲の検査が無ければ不在</param>
+    /// <param name="Type">編集を含む最も外側の型の名前。型の範囲の検査が無ければ不在</param>
     private sealed record Batched(
         int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched, bool Suppressible, string? Type);
 }

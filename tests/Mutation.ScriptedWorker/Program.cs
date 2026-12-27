@@ -1,41 +1,46 @@
-using System.IO.Pipes;
+using System.Diagnostics;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Mutation.Protocol;
 using Mutation.ScriptedWorker;
 
-// 本物の worker と同じ引数・一行 JSON・実 stdout の目印で往復し、応答だけを台本から返す
+// 本物の worker と同じ引数・一行 JSON で往復し、応答だけを台本から返す
 var serializer = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-using var requests = new AnonymousPipeClientStream(PipeDirection.In, ArgumentAfter("--request-handle"));
-using var responses = new AnonymousPipeClientStream(PipeDirection.Out, ArgumentAfter("--response-handle"));
-using var reader = new StreamReader(requests, new UTF8Encoding(false));
-using var writer = new StreamWriter(responses, new UTF8Encoding(false)) { AutoFlush = true };
-var results = ArgumentAfter("--results-directory");
-var behavior = ScriptedBehavior.Load(results);
+using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+await socket.ConnectAsync(new UnixDomainSocketEndPoint(ArgumentAfter("--channel")));
+using var stream = new NetworkStream(socket);
+using var reader = new StreamReader(stream, new UTF8Encoding(false));
+using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+var behavior = ScriptedBehavior.Load(ArgumentAfter("--results-directory"));
 // 検査が path を渡したときだけ、正常に終わった印を書く。本物の worker で動くテストのコードが ProcessExit に置く後始末の代わり
 if (Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_EXIT_MARKER") is { Length: > 0 } exitMarker)
 {
     AppDomain.CurrentDomain.ProcessExit += (_, _) => File.WriteAllText(exitMarker, "");
 }
-var sequence = 0;
+// 検査が path を渡したときだけ、worker の出力を引き継いで worker より長く残る process を起動して識別子を書く。テストのコードが起動したまま残す daemon の代わり
+if (Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_DAEMON") is { Length: > 0 } daemonId)
+{
+    using var daemon = Process.Start("/bin/sh", ["-c", "exec sleep 600"]);
+    await File.WriteAllTextAsync(daemonId, $"{daemon.Id}");
+}
+// 検査が量を渡したときだけ、応える前に stdout と stderr の両方へその文字数を書く。多く書くテストの代わり
+if (int.TryParse(Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_NOISE"), out var noise))
+{
+    await Console.Out.WriteLineAsync(new string('o', noise));
+    await Console.Error.WriteLineAsync(new string('e', noise));
+}
 while (await reader.ReadLineAsync() is { } line)
 {
-    sequence++;
     var request = JsonSerializer.Deserialize<WorkerRequest>(line, serializer);
     var response = await behavior.AnswerAsync(request);
-    await writer.WriteLineAsync(JsonSerializer.Serialize(response, serializer));
-    if (request is WorkerRequest.Run && File.Exists(Path.Combine(results, "hold-output-boundary")))
+    foreach (var progress in behavior.TakeProgress())
     {
-        await File.WriteAllTextAsync(Path.Combine(results, "response-written"), "");
-        await Task.Delay(Timeout.InfiniteTimeSpan);
-    }
-    foreach (var output in behavior.TakeLateOutput())
-    {
-        await Task.Delay(ScriptedBehavior.LateOutputGapMs);
-        await Console.Out.WriteLineAsync(output);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(progress, serializer));
     }
 
-    await Console.Out.WriteLineAsync($"{WorkerContract.OutputSentinel} {sequence}");
+    behavior.CrashAfterProgress();
+    await writer.WriteLineAsync(JsonSerializer.Serialize(response, serializer));
     if (request is WorkerRequest.Shutdown)
     {
         break;

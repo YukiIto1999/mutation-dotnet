@@ -32,21 +32,25 @@ public static class MutationContexts
         return false;
     }
 
-    /// <summary>三項演算子の schemata で包むと壊れる式(変数宣言、stackalloc、ref、`?.` の連鎖から切り離される member binding)かの判定</summary>
+    /// <summary>三項演算子の schemata で包むと壊れる式(外へ見える変数の宣言、stackalloc、ref、`?.` の連鎖から切り離される member binding)かの判定</summary>
+    /// <remarks>lambda の本体は式ごと複製しても外と束縛を分け合わないので、中を調べない</remarks>
     /// <param name="expression">変異候補の対象式</param>
     /// <returns>式を包むか複製すると束縛を壊すなら真</returns>
     public static bool HasExpressionHazard(ExpressionSyntax expression) =>
         expression
-            .DescendantNodesAndSelf()
-            .Any(n =>
-                n
-                    is DeclarationExpressionSyntax
-                        or SingleVariableDesignationSyntax
-                        or StackAllocArrayCreationExpressionSyntax
+            .DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax)
+            .Any(node =>
+                node
+                    is StackAllocArrayCreationExpressionSyntax
                         or ImplicitStackAllocArrayCreationExpressionSyntax
                         or RefExpressionSyntax
-                || IsDetachedConditionalBinding(expression, n)
+                || (node is SingleVariableDesignationSyntax && !IsScopedToArm(expression, node))
+                || IsDetachedConditionalBinding(expression, node)
             );
+
+    /// <summary>対象式の中の switch 式の腕だけで見える変数かの判定</summary>
+    private static bool IsScopedToArm(ExpressionSyntax expression, SyntaxNode designation) =>
+        designation.Ancestors().TakeWhile(ancestor => ancestor != expression).OfType<SwitchExpressionArmSyntax>().Any();
 
     /// <summary>`?.` 連鎖の member binding を対象式の外に持つ式かの判定</summary>
     private static bool IsDetachedConditionalBinding(ExpressionSyntax expression, SyntaxNode node)
@@ -56,16 +60,11 @@ public static class MutationContexts
             return false;
         }
 
-        for (var ancestor = node.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        for (var current = node; current != expression; current = current.Parent!)
         {
-            if (ancestor is ConditionalAccessExpressionSyntax)
+            if (current.Parent is ConditionalAccessExpressionSyntax access && access.WhenNotNull == current)
             {
                 return false;
-            }
-
-            if (ancestor == expression)
-            {
-                return true;
             }
         }
 

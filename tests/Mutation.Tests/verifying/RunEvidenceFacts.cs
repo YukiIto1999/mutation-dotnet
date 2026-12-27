@@ -108,19 +108,43 @@ public sealed class RunEvidenceFacts
             Completed(WorkerContract.OutcomeSurvived, failed: [], completed: ["a"]),
             Expect() with { Requested = ["a", "a"] }
         );
-        var silent = RunEvidence.Judge(new WorkerExchange(null, []), workerExited: true, Expect());
+        var silent = RunEvidence.Judge(new WorkerExchange(null), workerExited: true, Expect());
 
         await Assert.That(new[] { hitLimit, ambiguous, silent }.All(v => v is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }))
             .IsTrue();
     }
 
-    /// <summary>期限を超えた run は 応答にかかわらず期限切れになること</summary>
+    /// <summary>worker が約束していない結末の値は、全テストの完了が揃っていても 値を示す未判定になること</summary>
+    [Test]
+    public async Task An_unknown_outcome_is_unjudged_and_named()
+    {
+        var verdict = Judge(Completed("surviveed", failed: [], completed: ["a", "b"]), Expect());
+
+        await Assert.That(verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure { Detail: var detail } }
+            && detail.Contains("surviveed", StringComparison.Ordinal)).IsTrue();
+    }
+
+    /// <summary>変異で名簿が空になれば、失敗がなくても生存の証拠にならないこと</summary>
+    [Test]
+    public async Task A_mutant_that_empties_the_roster_has_no_witness_for_survival()
+    {
+        var completed = Completed(WorkerContract.OutcomeSurvived, [], []) with { MutatedRoster = [] };
+
+        var verdict = Judge(completed, Expect());
+
+        var detail = verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+        await Assert.That(detail).Contains("no test was requested");
+    }
+
+    /// <summary>期限か常駐メモリの上限を超えて止めた run は、crash でなく上限の超過になること</summary>
     [Test]
     public async Task An_expired_deadline_is_a_timeout()
     {
-        var verdict = RunEvidence.Judge(new WorkerExchange(null, [], DeadlineExpired: true), workerExited: false, Expect());
+        var verdict = RunEvidence.Judge(new WorkerExchange(null, new Overrun.Deadline()), workerExited: false, Expect());
 
         await Assert.That(verdict).IsEqualTo(new MutantVerdict.TimedOut());
+        await Assert.That(RunEvidence.Judge(new WorkerExchange(null, new Overrun.Memory(2L << 30)), workerExited: true, Expect()))
+            .IsEqualTo(new MutantVerdict.TimedOut(MemoryJudgement.Describe(2L << 30)));
     }
 
     /// <summary>対照の run が 要求した全テストをちょうど一度ずつ成功させたときだけ runner の失敗にならないこと</summary>
@@ -160,15 +184,26 @@ public sealed class RunEvidenceFacts
         await Assert.That(Describe(verdict)).IsEqualTo(expected);
     }
 
-    /// <summary>テストが増えただけの名簿で 増えたテストが失敗した検出は そのテストの識別子で記すこと</summary>
+    /// <summary>変異が幾つものテストを別の識別子に変えた検出は 要求した順で最初に消えたテストで記すこと</summary>
+    [Test]
+    public async Task A_failure_after_several_tests_vanished_names_the_first_requested_one()
+    {
+        var response = Completed(WorkerContract.OutcomeKilled, ["b'"], ["a'", "b'"]) with { MutatedRoster = ["a'", "b'"] };
+
+        var verdict = Judge(response, Expect());
+
+        await Assert.That(verdict).IsEqualTo(new MutantVerdict.Killed("a"));
+    }
+
+    /// <summary>テストが増えただけの名簿で 増えたテストが失敗した検出は 要求した名簿に無いそのテストの識別子と表示名で記すこと</summary>
     [Test]
     public async Task A_failure_of_a_test_the_mutant_added_names_that_test()
     {
-        var response = Completed(WorkerContract.OutcomeKilled, ["c"], ["a", "b", "c"]) with { MutatedRoster = ["a", "b", "c"] };
+        var response = Completed(WorkerContract.OutcomeKilled, ["c"], ["a", "b", "c"]) with { MutatedRoster = ["a", "b", "c"], KillerTest = "Calc.Added" };
 
         var verdict = Judge(response, Expect() with { AllFailures = true });
 
-        await Assert.That(verdict).IsEqualTo(new MutantVerdict.Killed("c"));
+        await Assert.That(verdict).IsEqualTo(new MutantVerdict.Killed("c") { KillerName = "Calc.Added" });
     }
 
     /// <summary>二件を要求した、最初の失敗で打ち切る run の条件</summary>
@@ -180,7 +215,7 @@ public sealed class RunEvidenceFacts
 
     /// <summary>応答を得て worker が生きている run の判定</summary>
     private static MutantVerdict Judge(WorkerResponse.RunCompleted response, RunExpectation expectation) =>
-        RunEvidence.Judge(new WorkerExchange(response, []), workerExited: false, expectation);
+        RunEvidence.Judge(new WorkerExchange(response), workerExited: false, expectation);
 
     /// <summary>判定の比較用の記述</summary>
     private static string Describe(MutantVerdict verdict) =>

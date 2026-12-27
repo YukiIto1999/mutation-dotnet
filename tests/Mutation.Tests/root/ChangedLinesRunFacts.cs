@@ -14,7 +14,7 @@ public sealed partial class ChangedLinesGateFacts
     [Test, Category(Tiers.Medium)]
     public async Task Run_generates_only_changed_line_mutants_and_retains_the_gate()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         var baseRef = await CommitFixtureAsync(repo);
         var options = new RunRequest([FixtureTarget(repo)], new MutationSelection([], baseRef, true, [], []), new ExecutionSettings(2, false, false, false), repo.PathOf("out/lines"), true);
         var result = await RunAsync(options);
@@ -39,18 +39,18 @@ public sealed partial class ChangedLinesGateFacts
     [Test, Category(Tiers.Medium)]
     public async Task Baseline_run_resolves_a_moved_or_deleted_base_again()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         const string upstream = "refs/remotes/origin/main";
-        await repo.SetRefAsync(upstream, await CommitFixtureAsync(repo));
+        repo.SetRef(upstream, await CommitFixtureAsync(repo));
         var options = new RunRequest([FixtureTarget(repo)], new MutationSelection([], "origin/main", true, [], []), new ExecutionSettings(2, false, false, false), repo.PathOf("out/lines"), true);
         var first = await RunAsync(options);
         await Assert.That(first.Completed.Single().Mutants.Select(m => m.Span.Line).ToArray()).IsEquivalentTo([11]);
 
-        await repo.SetRefAsync(upstream, await repo.CommitAllAsync());
+        repo.SetRef(upstream, repo.CommitAll());
         var moved = await RunAsync(options);
         await Assert.That(moved.Completed.Single().Mutants).IsEmpty();
 
-        await repo.DeleteRefAsync(upstream);
+        repo.DeleteRef(upstream);
         var deleted = await RunAsync(options);
         await Assert.That(deleted.Completed).IsEmpty();
         await Assert.That(deleted.Failures.Single().Failure is PipelineFailure.SinceUnavailable).IsTrue();
@@ -60,7 +60,7 @@ public sealed partial class ChangedLinesGateFacts
     [Test, Category(Tiers.Medium)]
     public async Task Since_runs_keep_the_whole_run_snapshot_reusable()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         var baseRef = await CommitFixtureAsync(repo);
         var whole = new RunRequest([FixtureTarget(repo)], new MutationSelection([], null, false, [], []), new ExecutionSettings(2, false, false, false, VerificationMode.Review), repo.PathOf("out/shared"), true);
         var first = await RunAsync(whole);
@@ -87,9 +87,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test, Category(Tiers.Medium)]
     public async Task A_test_only_change_selects_the_whole_scope_and_the_explicit_subset_reports_it_unanalysed()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await WriteFixtureAsync(repo);
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await File.AppendAllTextAsync(repo.PathOf("src/Fixture.Target.Tests/CalculatorTests.cs"), "\n// a test changed\n");
         var options = new RunRequest([FixtureTarget(repo)], new MutationSelection([], baseRef, false, [], []), new ExecutionSettings(2, false, false, false), repo.PathOf("out/test-only"), false);
 
@@ -112,10 +112,10 @@ public sealed partial class ChangedLinesGateFacts
     [Test, Category(Tiers.Medium)]
     public async Task Unknown_inputs_configuration_and_removed_files_select_the_whole_scope()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await WriteFixtureAsync(repo);
         await repo.WriteAsync("src/Fixture.Target/Spare.cs", "namespace Fixture.Target;\n\ninternal static class Spare\n{\n}\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         var options = new RunRequest([FixtureTarget(repo)], new MutationSelection([], baseRef, false, [], []), new ExecutionSettings(2, false, false, false), repo.PathOf("out/unknown"), false);
 
         await repo.WriteAsync("docs/guide.md", "documentation only\n");
@@ -147,7 +147,7 @@ public sealed partial class ChangedLinesGateFacts
     [Test, Category(Tiers.Medium)]
     public async Task A_change_in_a_referenced_project_selects_the_whole_scope_and_is_left_unanalysed_by_the_subset()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await WriteFixtureAsync(repo);
         await repo.WriteAsync("src/Fixture.Lib/Fixture.Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n");
         await repo.WriteAsync("src/Fixture.Lib/Lib.cs", "namespace Fixture.Lib;\n\npublic static class Lib\n{\n    public const int Offset = 1;\n}\n");
@@ -155,7 +155,7 @@ public sealed partial class ChangedLinesGateFacts
             "src/Fixture.Target/Fixture.Target.csproj",
             "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <ProjectReference Include=\"../Fixture.Lib/Fixture.Lib.csproj\" />\n  </ItemGroup>\n</Project>\n"
         );
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await File.AppendAllTextAsync(repo.PathOf("src/Fixture.Lib/Lib.cs"), "\n// the library changed\n");
         var options = new RunRequest([FixtureTarget(repo)], new MutationSelection([], baseRef, false, [], []), new ExecutionSettings(2, false, false, false), repo.PathOf("out/dependency"), false);
 
@@ -175,7 +175,7 @@ public sealed partial class ChangedLinesGateFacts
     private static async Task<string> CommitFixtureAsync(TempRepository repo)
     {
         await WriteFixtureAsync(repo);
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         var calculator = repo.PathOf("src/Fixture.Target/Calculator.cs");
         var source = await File.ReadAllLinesAsync(calculator);
         source[10] += " // changed";

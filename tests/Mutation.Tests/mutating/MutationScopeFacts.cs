@@ -46,4 +46,14 @@ public sealed class MutationScopeFacts
         await Assert.That(scope.Includes("composition/MapperA.cs")).IsTrue();
         await Assert.That(scope.Includes("composition/nested/MapperB.cs")).IsFalse();
     }
+
+    /// <summary>`?` が directory 区切り以外の一文字にだけ合うこと</summary>
+    [Test]
+    public async Task Question_mark_matches_exactly_one_character_within_a_directory()
+    {
+        var scope = MutationScope.FromPatterns(["a?b.cs"]);
+        await Assert.That(scope.Includes("axb.cs")).IsTrue();
+        await Assert.That(scope.Includes("ab.cs")).IsFalse();
+        await Assert.That(scope.Includes("a/b.cs")).IsFalse();
+    }
 }

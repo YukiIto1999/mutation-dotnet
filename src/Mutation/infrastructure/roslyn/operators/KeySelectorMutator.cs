@@ -126,17 +126,16 @@ public sealed class KeySelectorMutator : IMutationOperator
         type switch
         {
             ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(constraint => DeclaredOn(constraint, owner)),
-            INamedTypeSymbol named => Lineage(named).Concat(named.AllInterfaces)
+            _ => Lineage(type).Concat(type.AllInterfaces)
                 .Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, owner)),
-            _ => false,
         };
 
     /// <summary>型自体から最上位の基底型までの列</summary>
     /// <param name="type">起点の型</param>
     /// <returns>起点を先頭にした基底型の連鎖</returns>
-    private static IEnumerable<INamedTypeSymbol> Lineage(INamedTypeSymbol type)
+    private static IEnumerable<ITypeSymbol> Lineage(ITypeSymbol type)
     {
-        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
         {
             yield return current;
         }

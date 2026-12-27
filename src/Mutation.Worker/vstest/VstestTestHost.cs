@@ -32,10 +32,7 @@ public sealed partial class VstestTestHost : ITestHost
     /// <summary>テスト assembly の絶対 path</summary>
     private readonly string testAssembly;
 
-    /// <summary>切替コードのない元の assembly を使う対照か</summary>
-    private readonly bool original;
-
-    /// <summary>証明付き共有実行の単位の実行。VSTest の単位は test class</summary>
+    /// <summary>証明付き共有実行の単位の実行</summary>
     private readonly UnitWalk units;
 
     // adapter の executor は Cancel 後に再利用できないため、実行のたびに作り直す
@@ -45,8 +42,7 @@ public sealed partial class VstestTestHost : ITestHost
         IReadOnlyList<string> order,
         Dictionary<string, TestCase> byId,
         string testAssembly,
-        WalkState walk,
-        bool original
+        WalkState walk
     )
     {
         this.accessor = accessor;
@@ -54,7 +50,6 @@ public sealed partial class VstestTestHost : ITestHost
         this.order = order;
         this.byId = byId;
         this.testAssembly = testAssembly;
-        this.original = original;
         units = new UnitWalk(accessor, walk, (ids, _, starting) => Unit(ids, starting));
     }
 
@@ -74,7 +69,7 @@ public sealed partial class VstestTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="adapterPath">adapter assembly の絶対 path</param>
-    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static VstestTestHost Open(
@@ -82,12 +77,12 @@ public sealed partial class VstestTestHost : ITestHost
         string mutatedDirectory,
         string targetAssemblyName,
         string adapterPath,
-        bool original,
+        string? instruction,
         IReadOnlyList<ExcludedTrait> exclusion
     )
     {
         var mutatedAssembly = HostEnvironment.Prepare(testAssembly, mutatedDirectory, targetAssemblyName);
-        var accessor = SwitchAccessor.Bind(mutatedAssembly, original);
+        var accessor = SwitchAccessor.Bind(mutatedAssembly, instruction);
         var adapter = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(adapterPath);
         var discoverer = Instantiate<ITestDiscoverer>(adapter);
         var sink = new VstestSession.CaseSink();
@@ -95,7 +90,7 @@ public sealed partial class VstestTestHost : ITestHost
         var (order, byId, excluded) = TestSelection.Index(
             sink.Cases, Id, testCase => testCase.Traits.Select(trait => KeyValuePair.Create(trait.Name, trait.Value)), exclusion);
         var walk = new WalkState(() => new StateFingerprint(testAssembly, targetAssemblyName));
-        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk, original)
+        return new VstestTestHost(accessor, () => Instantiate<ITestExecutor>(adapter), order, byId, testAssembly, walk)
         {
             Excluded = excluded,
         };
@@ -114,13 +109,6 @@ public sealed partial class VstestTestHost : ITestHost
         if (TestSelection.Problem(testIds, byId.ContainsKey) is { } problem)
         {
             return new WorkerResponse.Failed(problem);
-        }
-
-        if (request.RecordOrder)
-        {
-            return request.AttributeCoverage
-                ? units.Baseline(ClassUnits(testIds), id => byId[id].DisplayName, Shared(testIds))
-                : new WorkerResponse.Failed("the execution order is recorded only by a serial control that attributes coverage");
         }
 
         accessor.StartCoverage();
@@ -154,19 +142,11 @@ public sealed partial class VstestTestHost : ITestHost
 
         var stopwatch = Stopwatch.StartNew();
         var cases = Cases(request.TestIds);
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(request.MutantId, request.HitLimit ?? long.MaxValue);
-        }
-
+        accessor.BeginRun(request);
         var observation = new RunObservation(request.TestIds);
         Execute(cases, new VstestRunRecorder(accessor, observation));
         var reached = accessor.TakeReached();
-        if (!HostEnvironment.IsPreactivated)
-        {
-            accessor.Activate(-1, long.MaxValue);
-        }
-
+        accessor.EndRun();
         return RunOutcomes.Settle(observation, stopwatch.Elapsed.TotalMilliseconds, reached);
     }
 

@@ -45,7 +45,7 @@ public sealed class CopyOmissionMutatorFacts
         var lines = (await tree.GetTextAsync()).Lines;
         foreach (var copy in copies)
         {
-            var edit = ((SourceRendering.Rendered)SourceEdits.Render(copy, tree)).Patch;
+            var edit = ((SourceRendering.Rendered)SourceEdits.Render(copy)).Patch;
             var patched = Projection[..edit.Start] + edit.Text + Projection[edit.End..];
             var line = lines.GetLineFromPosition(copy.ReportTarget.SpanStart).SpanIncludingLineBreak;
             await Assert.That(patched).IsEqualTo(Projection.Remove(line.Start, line.Length));
@@ -66,7 +66,7 @@ public sealed class CopyOmissionMutatorFacts
         await Assert.That(candidates.Count).IsEqualTo(2);
         var rewritten = SchemataRewriter.Rewrite(root, candidates.Select((candidate, index) => (index, candidate)).ToArray(), new HashSet<int>());
         var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Reply")));
         var values = Inspect(compilation, assembly =>
         {
             var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
@@ -101,6 +101,18 @@ public sealed class CopyOmissionMutatorFacts
         await Assert.That(Candidates(tree, model)).IsEmpty();
     }
 
+    /// <summary>転記の中にあるコメントは残し、同じグループの他の転記だけを省くこと</summary>
+    [Test]
+    public async Task An_omission_never_erases_a_comment_inside_the_assignment()
+    {
+        const string source = "class C { public int A, B; C Copy(C x) => new C { A = /* keep */ x.A, B = x.B }; }";
+        var (tree, model) = Snippet.Parse(source);
+        var candidate = Candidates(tree, model).Single();
+        await Assert.That(candidate.ReportTarget.ToString()).IsEqualTo("B = x.B");
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
+        await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..]).Contains("A = /* keep */ x.A");
+    }
+
     /// <summary>必須プロパティや任意の処理を伴うアクセスの省略禁止</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -128,7 +140,7 @@ public sealed class CopyOmissionMutatorFacts
             """;
         var (tree, model) = Snippet.Parse(source);
         var candidate = Candidates(tree, model).Single();
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
             .IsEqualTo(source.Replace("Safe = input.Safe, ", "", StringComparison.Ordinal));
     }
@@ -141,7 +153,6 @@ public sealed class CopyOmissionMutatorFacts
         await Assert.That(CandidateCollector.OperatorsFor(null).Any(op => op is CopyOmissionMutator)).IsFalse();
         await Assert.That(CandidateCollector.OperatorsFor(["copyomissionmutator"]).Single() is CopyOmissionMutator).IsTrue();
         await Assert.That(BuildCore.OperatorSelectionError(["copyomissionmutator"])).IsNull();
-        await Assert.That(BuildCore.OperatorSelectionError(["typo"])).IsNotNull();
     }
 
     /// <summary>断片から転記漏れ演算子が生成する全候補</summary>

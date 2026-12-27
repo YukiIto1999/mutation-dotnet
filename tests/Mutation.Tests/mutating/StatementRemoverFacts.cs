@@ -115,7 +115,7 @@ public sealed class StatementRemoverFacts
         var (id, candidate) = candidates
             .Select((candidate, id) => (id, candidate))
             .Single(pair => pair.candidate.OperatorName == nameof(StatementRemover) && pair.candidate.Target.ToString() == original);
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var edited = Source[..patch.Start] + patch.Text + Source[patch.End..];
         await Assert.That(edited).IsEqualTo(Source.Replace(before, after, StringComparison.Ordinal));
         await Assert.That(Snippet.Inspect(model.Compilation, item => Run(item, witness))).IsEqualTo(baseline);
@@ -125,6 +125,15 @@ public sealed class StatementRemoverFacts
         await Assert.That(Run(assembly, witness)).IsEqualTo(baseline);
         assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
         await Assert.That(Run(assembly, witness)).IsEqualTo(mutated);
+    }
+
+    /// <summary>do の末尾の return は、落とすと条件を再評価して繰り返し得る場合だけ取り除くこと</summary>
+    [Test]
+    public async Task Only_a_repeating_do_loop_has_work_after_its_final_return()
+    {
+        const string source = "class C { void Once() { do { return; } while (1 > 2); } void Repeat(int n) { do { return; } while (--n > 0); } }";
+        var candidate = Snippet.Collect(source).Single(c => c.OperatorName == nameof(StatementRemover));
+        await Assert.That(candidate.ReportTarget.SpanStart).IsEqualTo(source.LastIndexOf("return;", StringComparison.Ordinal));
     }
 
     /// <summary>制御フローを壊すか観測可能な継続がない文の除去の抑止</summary>
@@ -207,19 +216,11 @@ public sealed class StatementRemoverFacts
     private static async Task<IReadOnlyList<MutationCandidate>> TopLevelCandidates(string source)
     {
         var tree = CSharpSyntaxTree.ParseText(source);
-        var compilation = CSharpCompilation.Create(
-            "TopLevelJump",
-            [tree],
-            Snippet.References,
-            new CSharpCompilationOptions(OutputKind.ConsoleApplication)
-        );
+        var options = new CSharpCompilationOptions(OutputKind.ConsoleApplication);
+        var compilation = CSharpCompilation.Create("TopLevelJump", [tree], Snippet.References, options);
         var sourceOnly = new List<MutationCandidate>();
         var candidates = CandidateCollector.Collect(
-            await tree.GetRootAsync(),
-            compilation.GetSemanticModel(tree),
-            CandidateCollector.DefaultOperators,
-            MutationPolicy.Everything,
-            sourceOnly
+            await tree.GetRootAsync(), compilation.GetSemanticModel(tree), CandidateCollector.DefaultOperators, MutationPolicy.Everything, sourceOnly
         );
         return [.. candidates, .. sourceOnly];
     }

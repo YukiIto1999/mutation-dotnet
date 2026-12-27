@@ -4,9 +4,10 @@ namespace Mutation.Domain;
 
 /// <summary>元の build と単体変異の build の、新規 process での実行結果の突き合わせ</summary>
 /// <remarks>
-/// 検出の根拠は元で成功したテストの失敗。元にないテストが加わった実行は対象外
-/// 未検出は、元のテストが全て成功し、変異でも同じ識別子の同じテストが全て成功して正常に終わったときだけ確定する。
-/// それ以外(元の失敗、識別子の欠落や追加、異常な終了、期限切れ、取り消し)は理由付きで未判定にする
+/// 検出の根拠は、元のテストが全て成功し、変異の下で実行したテストの一件以上が失敗したこと。
+/// 未検出は、変異の下で実行したテストが全て成功して正常に終わったときだけ確定する。
+/// data source の列挙を通る変異は、テストの識別子を変えるか、テストを増減させる。名簿の変化そのものは検出に数えず、変異後の名簿の結末で判定する。
+/// それ以外(元の失敗、テストの無い実行、成功でも失敗でもない結末、異常な終了、期限と常駐メモリの上限の超過、取り消し)は理由付きで未判定にする
 /// </remarks>
 public static class ReferenceJudgement
 {
@@ -17,7 +18,7 @@ public static class ReferenceJudgement
     /// <param name="baseline">元の build の実行</param>
     /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
     /// <returns>未判定の理由か不在</returns>
-    public static ReferenceVerdict.Unjudged? BaselineProblem(NativeTestRun baseline, IReadOnlyCollection<string>? expected)
+    public static ReferenceVerdict.Unjudged? BaselineProblem(NativeTestRun baseline, IReadOnlySet<string>? expected)
     {
         if (Interrupted(baseline, "baseline") is { } interrupted)
         {
@@ -57,7 +58,7 @@ public static class ReferenceJudgement
     /// <param name="mutant">変異の build の実行</param>
     /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
     /// <returns>判定</returns>
-    public static ReferenceVerdict Judge(NativeTestRun baseline, NativeTestRun mutant, IReadOnlyCollection<string>? expected)
+    public static ReferenceVerdict Judge(NativeTestRun baseline, NativeTestRun mutant, IReadOnlySet<string>? expected)
     {
         if (BaselineProblem(baseline, expected) is { } problem)
         {
@@ -79,52 +80,49 @@ public static class ReferenceJudgement
             return Unjudged("mutant-abnormal-outcome", "変異のテストの記録に中断や異常終了がある");
         }
 
-        var before = baseline.Results.ToDictionary(r => r.TestId, StringComparer.Ordinal);
+        var failed = mutant.Results.Where(r => r.Outcome == NativeTestOutcome.Failed).ToArray();
         if (mutant.Completion is not NativeTestCompletion.TestsFailed)
         {
-            return Survival(mutant, before);
+            return failed.Length > 0
+                ? Unjudged("mutant-inconsistent", $"終了コード {mutant.ExitCode} とテストの失敗の記録が食い違う")
+                : Survival(mutant);
         }
 
-        List<NativeTestResult>? killers = null;
-        foreach (var result in mutant.Results)
-        {
-            if (!before.ContainsKey(result.TestId))
-            {
-                return Unjudged("roster-mismatch", $"元の実行にないテスト: {result.Name} [{result.TestId}]");
-            }
-            if (result.Outcome == NativeTestOutcome.Failed)
-            {
-                (killers ??= []).Add(result);
-            }
-        }
-        return killers is not null
-            ? new ReferenceVerdict.Killed(killers)
-            : Unjudged("failure-not-attributable", "変異で失敗したテストが元の build で成功したテストに無い");
+        return failed.Length > 0
+            ? new ReferenceVerdict.Killed(Witnesses(baseline, mutant, failed))
+            : Unjudged("failure-not-attributable", "変異の実行は失敗で終わったが、失敗したテストの記録が無い");
     }
 
-    /// <summary>正常に終わった変異の実行の、未検出の確定か未判定</summary>
-    private static ReferenceVerdict Survival(
-        NativeTestRun mutant,
-        Dictionary<string, NativeTestResult> before
-    )
+    /// <summary>失敗の無い変異の実行の、未検出の確定か未判定</summary>
+    private static ReferenceVerdict Survival(NativeTestRun mutant)
     {
-        if (mutant.Results.Any(r => r.Outcome == NativeTestOutcome.Failed))
+        if (mutant.Results.Count == 0)
         {
-            return Unjudged("mutant-inconsistent", $"終了コード {mutant.ExitCode} とテストの失敗の記録が食い違う");
+            return Unjudged("mutant-no-test", "変異の下で実行されたテストが無い");
         }
 
-        var after = mutant.Results.ToDictionary(r => r.TestId, StringComparer.Ordinal);
-        var missing = before.Values.Where(r => !after.ContainsKey(r.TestId)).ToArray();
-        var added = after.Values.Where(r => !before.ContainsKey(r.TestId)).ToArray();
-        if (missing.Length > 0 || added.Length > 0)
-        {
-            return Unjudged("roster-mismatch", $"欠けたテスト: {Names(missing)} / 増えたテスト: {Names(added)}");
-        }
-
-        var changed = after.Values.Where(r => before[r.TestId].Outcome != r.Outcome).ToArray();
+        var changed = mutant.Results.Where(r => r.Outcome != NativeTestOutcome.Passed).ToArray();
         return changed.Length > 0
             ? Unjudged("outcome-changed", $"結末が元と変わったテスト: {Names(changed)}")
-            : new ReferenceVerdict.Survived(after.Values.Count(r => r.Outcome == NativeTestOutcome.Passed));
+            : new ReferenceVerdict.Survived(mutant.Results.Count);
+    }
+
+    /// <summary>失敗した変異の実行の、検出したテストとして記すテスト</summary>
+    /// <param name="baseline">元の build の実行</param>
+    /// <param name="mutant">変異の build の実行</param>
+    /// <param name="failed">変異の下で失敗したテスト</param>
+    /// <returns>失敗したテストのうち元の名簿にあるもの。無ければ元の名簿から消えた最初のテスト、それも無ければ失敗したテスト</returns>
+    private static NativeTestResult[] Witnesses(NativeTestRun baseline, NativeTestRun mutant, NativeTestResult[] failed)
+    {
+        var before = baseline.Results.Select(r => r.TestId).ToHashSet(StringComparer.Ordinal);
+        var known = failed.Where(r => before.Contains(r.TestId)).ToArray();
+        if (known.Length > 0)
+        {
+            return known;
+        }
+
+        var after = mutant.Results.Select(r => r.TestId).ToHashSet(StringComparer.Ordinal);
+        return baseline.Results.FirstOrDefault(r => !after.Contains(r.TestId)) is { } vanished ? [vanished] : failed;
     }
 
     /// <summary>止めたか異常に終わった実行と、識別子が重複した記録の未判定。正常に終わっていれば不在</summary>
@@ -136,6 +134,10 @@ public static class ReferenceJudgement
                 $"{phase}-timeout",
                 string.Create(CultureInfo.InvariantCulture, $"{timedOut.Seconds} 秒の期限を超えて止めた")
             ),
+            NativeTestCompletion.MemoryExceeded exceeded => Unjudged(
+                $"{phase}-memory",
+                string.Create(CultureInfo.InvariantCulture, $"常駐メモリの上限 {exceeded.LimitBytes >> 20} MiB を超えて止めた")
+            ),
             NativeTestCompletion.Cancelled => Unjudged("cancelled", "取り消しを受けて止めた"),
             NativeTestCompletion.Passed or NativeTestCompletion.TestsFailed
                 when run.Results.DistinctBy(r => r.TestId, StringComparer.Ordinal).Count() != run.Results.Count =>
@@ -145,17 +147,12 @@ public static class ReferenceJudgement
         };
 
     /// <summary>記録した識別子の集合が指定と一致するか</summary>
-    private static bool Records(NativeTestRun run, IReadOnlyCollection<string> expected) =>
+    private static bool Records(NativeTestRun run, IReadOnlySet<string> expected) =>
         run.Results.Count == expected.Count && run.Results.All(r => expected.Contains(r.TestId));
 
     /// <summary>テストの名前の先頭からの列挙</summary>
     private static string Names(NativeTestResult[] results)
     {
-        if (results.Length == 0)
-        {
-            return "なし";
-        }
-
         var shown = string.Join(", ", results.Take(NamesShown).Select(r => $"{r.Name} [{r.TestId}]"));
         return results.Length > NamesShown ? $"{shown} ほか {results.Length - NamesShown} 件" : shown;
     }

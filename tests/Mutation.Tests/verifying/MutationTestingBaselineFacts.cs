@@ -41,23 +41,31 @@ public sealed class MutationTestingBaselineFacts
 
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         await Assert.That(pipeline.Consulted.Count > 0).IsEqualTo(rebuilds);
-        await Assert.That(pipeline.Inherited > 0).IsEqualTo(inherits);
+        await Assert.That(pipeline.Inherited.Count > 0).IsEqualTo(inherits);
+        await Assert.That(pipeline.Inherited.All(query => query.Identity == new ReuseIdentity("closure:Only", "fingerprint:Only", "replay:Only"))).IsTrue();
     }
 
-    /// <summary>strict の基準実行が 指定した worker 数にかかわらず一つの worker で発見の順を保ち review は指定の数を使うこと</summary>
+    /// <summary>
+    /// strict の基準実行が 指定した worker 数にかかわらず一つの worker で発見の順を保ち review は指定の数を使うこと。
+    /// 被覆を直列に辿るのは検出行列を求めない走行だけで、strict の走行だけが worker を strict で起動すること
+    /// </summary>
     /// <param name="mode">検査の方式</param>
+    /// <param name="detectionMatrix">検出行列を求める指定</param>
     /// <param name="expected">基準実行が受ける worker 数</param>
     /// <returns>走行まで含む非同期検査</returns>
     [Test]
-    [Arguments(VerificationMode.Strict, 1)]
-    [Arguments(VerificationMode.Review, 4)]
-    public async Task The_strict_baseline_runs_in_one_worker_and_review_uses_the_requested_lanes(VerificationMode mode, int expected)
+    [Arguments(VerificationMode.Strict, false, 1)]
+    [Arguments(VerificationMode.Review, false, 4)]
+    [Arguments(VerificationMode.Review, true, 4)]
+    public async Task The_strict_baseline_runs_in_one_worker_and_review_uses_the_requested_lanes(VerificationMode mode, bool detectionMatrix, int expected)
     {
         var pipeline = new FakePipeline("Only");
 
-        await RunAsync(pipeline, withBaseline: false, new ExecutionSettings(4, false, false, false, mode));
+        var run = await RunAsync(pipeline, withBaseline: false, new ExecutionSettings(4, false, false, detectionMatrix, mode));
 
-        await Assert.That(pipeline.ObservedConcurrency.Single()).IsEqualTo(expected);
+        await Assert.That(run.IsFailed(out _, out _)).IsFalse();
+        await Assert.That(pipeline.Observations.Single()).IsEqualTo((expected, !detectionMatrix));
+        await Assert.That(pipeline.Launches.Select(launch => launch.Strict).Distinct()).IsEquivalentTo([mode == VerificationMode.Strict]);
     }
 
     /// <summary>変異を一件も生成しなかった対象では、判定に使う観測が無いので基準実行を求めず、対象は完了として残ること</summary>

@@ -1,30 +1,30 @@
 using Mutation.Composition;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Cli.Commands;
 
 public static partial class RunCommand
 {
-    /// <summary>--solution か --project と --test-project からの、対象とテスト project の並び</summary>
-    /// <param name="project">--project の値</param>
-    /// <param name="testProject">--test-project の値</param>
+    /// <summary>対象の指定の組み合わせが成り立たない理由。成り立てば不在</summary>
+    /// <param name="projects">--project の値</param>
+    /// <param name="tests">--test-project の値</param>
     /// <param name="solution">--solution の値</param>
-    /// <returns>同じ位置で組になる対象とテスト project の列か、組を作れない理由</returns>
-    private static async Task<(string[] Projects, string[] Tests, string? Error)> PairsAsync(string[]? project, string[]? testProject, string? solution)
-    {
-        if (solution is null)
+    private static string? TargetsError(string[] projects, string[] tests, string? solution) =>
+        (solution is null, projects.Length, tests.Length) switch
         {
-            return (project ?? [], testProject ?? [], null);
-        }
+            (false, 0, 0) => null,
+            (false, _, _) => "--solution は --project・--test-project と併用できません。",
+            (true, > 0, > 0) when projects.Length == 1 || projects.Length == tests.Length => null,
+            _ => $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {projects.Length} 件、test-project {tests.Length} 件)",
+        };
 
-        if (project is { Length: > 0 } || testProject is { Length: > 0 })
-        {
-            return ([], [], "--solution は --project・--test-project と併用できません。");
-        }
-
-        var (pairs, error) = await BuildCore.SolutionTargetsAsync(solution, CancellationToken.None).ConfigureAwait(false);
-        return error is not null ? ([], [], error) : ([.. pairs.Select(pair => pair.Project)], [.. pairs.Select(pair => pair.TestProject)], null);
-    }
+    /// <summary>--solution か、--project と --test-project からの、検査する対象の列</summary>
+    private static async Task<Result<IReadOnlyList<TargetProjects>, PipelineFailure>> TargetsAsync(
+        string[] projects, string[] tests, string? solution, string configuration, string[] frameworks, CancellationToken cancellation) =>
+        solution is null
+            ? Result.Succeeded<IReadOnlyList<TargetProjects>>(Targets(projects, tests, configuration, frameworks))
+            : await BuildCore.SolutionTargetsAsync(solution, configuration, frameworks, cancellation).ConfigureAwait(false);
 
     /// <summary>一つの対象と複数 suite、または一対一の対象と suite を、選ばれた各 framework で検査する指定</summary>
     private static TargetProjects[] Targets(string[] projects, string[] tests, string configuration, string[] frameworks)

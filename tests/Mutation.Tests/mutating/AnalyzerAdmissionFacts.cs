@@ -5,12 +5,13 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>呼ばれない private method を compilation の終わりに Error で報告する analyzer</summary>
+    /// <summary>呼ばれず nameof でも指されない、公開でない method を compilation の終わりに Error で報告する analyzer</summary>
     private const string UnusedMethodRule = """
         using System.Collections.Concurrent;
         using System.Collections.Immutable;
         using System.Linq;
         using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.CSharp;
         using Microsoft.CodeAnalysis.Diagnostics;
         using Microsoft.CodeAnalysis.Operations;
         [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -22,10 +23,14 @@ public sealed partial class GeneratorExecutionFacts
             {
                 var used = new ConcurrentDictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
                 s.RegisterOperationAction(o => used[((IInvocationOperation)o.Operation).TargetMethod.OriginalDefinition] = true, OperationKind.Invocation);
+                s.RegisterSyntaxNodeAction(n =>
+                {
+                    foreach (var named in n.SemanticModel.GetSymbolInfo(n.Node).CandidateSymbols) used[named.OriginalDefinition] = true;
+                }, SyntaxKind.IdentifierName);
                 s.RegisterCompilationEndAction(e =>
                 {
                     foreach (var m in e.Compilation.GetSymbolsWithName(_ => true, SymbolFilter.Member).OfType<IMethodSymbol>())
-                        if (m.DeclaredAccessibility == Accessibility.Private && m.MethodKind == MethodKind.Ordinary && !used.ContainsKey(m))
+                        if (m.DeclaredAccessibility is Accessibility.Private or Accessibility.Internal && m.MethodKind == MethodKind.Ordinary && !used.ContainsKey(m))
                             e.ReportDiagnostic(Diagnostic.Create(Rule, m.Locations[0]));
                 });
             });
@@ -51,7 +56,7 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
-    /// <summary>減算を含む文書の先頭に Error を報告する semantic model の analyzer</summary>
+    /// <summary>減算を含む文書の先頭に Error を報告し、型の誤りがあると失敗する semantic model の analyzer</summary>
     private const string DocumentRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;
@@ -63,13 +68,15 @@ public sealed partial class GeneratorExecutionFacts
             public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
             public override void Initialize(AnalysisContext c) => c.RegisterSemanticModelAction(m =>
             {
+                if (System.Linq.Enumerable.Any(m.SemanticModel.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error))
+                    throw new System.InvalidOperationException("invalid model");
                 if (m.SemanticModel.SyntaxTree.ToString().Contains(" - "))
                     m.ReportDiagnostic(Diagnostic.Create(Rule, Location.Create(m.SemanticModel.SyntaxTree, new Microsoft.CodeAnalysis.Text.TextSpan(0, 1))));
             });
         }
         """;
 
-    /// <summary>減算の位置に Error を報告する member 範囲の analyzer</summary>
+    /// <summary>減算の位置に Error を、除算の位置に警告を報告する member 範囲の analyzer</summary>
     private const string SubtractionRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;
@@ -79,10 +86,12 @@ public sealed partial class GeneratorExecutionFacts
         public sealed class Minus : DiagnosticAnalyzer
         {
             private static readonly DiagnosticDescriptor Rule = new("MINUS1", "minus", "minus", "Use", DiagnosticSeverity.Error, true);
-            public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
+            private static readonly DiagnosticDescriptor Note = new("DIV1", "divide", "divide", "Use", DiagnosticSeverity.Warning, true);
+            public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule, Note];
             public override void Initialize(AnalysisContext c) => c.RegisterOperationAction(o =>
             {
                 if (((IBinaryOperation)o.Operation).OperatorKind == BinaryOperatorKind.Subtract) o.ReportDiagnostic(Diagnostic.Create(Rule, o.Operation.Syntax.GetLocation()));
+                if (((IBinaryOperation)o.Operation).OperatorKind == BinaryOperatorKind.Divide) o.ReportDiagnostic(Diagnostic.Create(Note, o.Operation.Syntax.GetLocation()));
             }, OperationKind.Binary);
         }
         """;

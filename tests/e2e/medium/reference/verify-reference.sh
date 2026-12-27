@@ -8,8 +8,9 @@ output=$(realpath -m "${1:-$here/.mutation-output}")
 mkdir -p "$output"
 # 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
 child_timeout=1800
+source "$repo/tests/e2e/medium/scratch.sh"
 fixture=$(mktemp -d)
-trap 'rm -rf -- "$fixture"' EXIT
+discard_on_success "$fixture"
 mkdir -p "$fixture"/{Inputs,Target,Consumer,Tests,Analyzer}
 git -C "$fixture" init -q
 
@@ -30,9 +31,11 @@ cat > "$fixture/Inputs/Target.props" <<'EOF'
 </Project>
 EOF
 printf '%s\n' 'public static class Operands { public const int StartingValue = 9; }' > "$fixture/Inputs/Operands.cs"
+# csc の後に中間 assembly を受け取る task があるので、run の const の編集も assembly を差し替えずに増分 build で判定する
 cat > "$fixture/Target/Target.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../Inputs/Target.props" />
+  <Target Name="StampAssembly" AfterTargets="CoreCompile"><Exec Command="echo @(IntermediateAssembly->'%(FullPath)')" /></Target>
 </Project>
 EOF
 cat > "$fixture/Target/Functions.cs" <<'EOF'
@@ -180,10 +183,10 @@ snapshots=("$output/hybrid"/selections/*/work/"$target"/snapshot.json)
 [[ ${#snapshots[@]} == 1 && -f "${snapshots[0]}" ]]
 snapshot=${snapshots[0]}
 jq -e --arg target "$target" --arg key "$const_key" --slurpfile report "$report" '
-  [.files[].mutants[]] as $saved |
+  [.files[][]] as $saved |
   [.tests[].id] as $ids |
   [$report[0].files[].mutants[]] as $reported |
-  .compilationFingerprint == null and .closureIdentity == null and
+  (.compilationFingerprint | type) == "string" and (.closureIdentity | type) == "string" and
   ($ids | sort) == ([$report[0].testFiles[$target].tests[].id] | sort) and
   ($saved | map({referenceKey, status}) | sort_by(.referenceKey, .status)) ==
     ($reported | map({referenceKey, status}) | sort_by(.referenceKey, .status)) and
@@ -206,21 +209,19 @@ done
 [[ -z $(find "$compact" -type f \( -name '*.binlog' -o -name '*.dll' -o -name '*.html' \) -print -quit) ]]
 echo 'ok: compact source replay retains the referenced JSON and native TRX reports'
 
+failing=$(mktemp -d "$output/worker-baseline-fails-XXXXXXXX")
 status=0
 MUTATION_REFERENCE_FAIL_WORKER=1 dotnet "$cli" run \
   --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
-  --output "$output/worker-baseline-fails" --ignore-operators MethodBodyNullifier \
-  >"$output/worker-baseline-fails.log" 2>&1 || status=$?
-[[ $status == 1 ]] || { cat "$output/worker-baseline-fails.log"; exit 1; }
-jq -e --arg target "$target" --arg const "$const_key" --arg runtime "$runtime_key" '
-  [.files[].mutants[]] as $mutants |
-  .run.state == "failed" and .run.complete == false and
-  (.run.failureReasons[$target] | contains("baseline did not pass")) and
-  ($mutants | any(.referenceKey == $runtime and .engine == "schemata" and .status == "Pending" and
-    (.statusReason | contains("baseline did not pass")))) and
-  ($mutants | any(.referenceKey == $const and .engine == "source" and .status == "Killed"))
-' "$output/worker-baseline-fails/reports/mutation-report.json" >/dev/null
-echo 'ok: native fallback still judges the const when the worker baseline fails'
+  --output "$failing" --ignore-operators MethodBodyNullifier \
+  >"$failing.log" 2>&1 || status=$?
+[[ $status == 1 ]] || { cat "$failing.log"; exit 1; }
+jq -e --arg target "$target" '
+  .run.state == "failed" and .run.complete == false and .files == {} and
+  (.run.failureReasons[$target] | contains("baseline did not pass"))
+' "$failing/reports/mutation-report.json" >/dev/null
+[[ -z $(find "$failing" -path '*/reference/*' -name '*.trx' -print -quit) ]]
+echo 'ok: a failed worker baseline ends the target before any source replay'
 
 invoke warm-list 0 --list
 jq -e --arg key "$unused_key" 'any(.candidates[]; .key == $key)' "$output/warm-list/reference/candidates.json" >/dev/null
@@ -240,9 +241,12 @@ grep -Fq -- '--omit-ignored' "$output/ignored-absolute/stderr"
 rm -- "$fixture/Tests/Data/fixture.txt"
 rmdir -- "$fixture/Tests/Data"
 
+# 生成先に手で置いた file、別の構成の生成物、テストの結果、build しない project と消した project の残り、作業木の中の道具の出力先は宣言なしで省く。
 printf 'fixture\n' > "$fixture/Tests/bin/Debug/net10.0/fixture.txt"
-invoke ignored-output 1 --mutant "$unused_key"
-grep -Fq "(inputs): Git の無視対象 'Tests/bin/Debug/net10.0/fixture.txt'" "$output/ignored-output/stderr"
-[[ ! -e "$output/ignored-output/reference/result.json" ]]
-echo 'ok: warm SDK outputs reproduced; ignored source and output-only fixtures refuse judgement unless declared omitted'
-printf '%s\n' 'ok: const consumer rebuilt, runtime mutant killed, crash and existing failure unjudged, UID and stale key rejected'
+mkdir -p "$fixture/Tests/bin/Release/net8.0" "$fixture/Tests/TestResults" "$fixture/Unbuilt/bin/Debug" "$fixture/Removed/obj" "$fixture/.mutation-output/reports"
+touch "$fixture/Tests/bin/Release/net8.0/Stale.dll" "$fixture/Tests/TestResults/run.trx" "$fixture/Unbuilt/Unbuilt.csproj" "$fixture/Unbuilt/bin/Debug/Unbuilt.dll" \
+  "$fixture/Removed/obj/project.assets.json" "$fixture/.mutation-output/reports/mutation-report.json"
+printf 'TestResults/\n.mutation-output/\n' >> "$fixture/.gitignore"
+invoke ignored-output 2 --mutant "$unused_key"
+jq -e '.verdict.status == "Survived" and .target.omittedIgnored == []' "$output/ignored-output/reference/result.json" >/dev/null
+echo 'ok: build and tool outputs are left out without a declaration; other ignored fixtures refuse judgement unless declared omitted'

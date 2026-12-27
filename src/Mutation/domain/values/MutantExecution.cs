@@ -19,7 +19,7 @@ public abstract record MutantExecution
 
     /// <summary>隔離 process だけで確定させる実行形への写像</summary>
     /// <returns>隔離面のテスト列と予算を持つ実行形</returns>
-    public Isolated ToIsolated()
+    public virtual Isolated ToIsolated()
     {
         var (order, budget) = IsolatedSlice;
         return new Isolated(order, budget);
@@ -42,11 +42,20 @@ public abstract record MutantExecution
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
     public sealed record Isolated(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
     {
+        /// <summary>先に別の新規 process で走らせる、変異を検出しそうなテストだけの短い実行形。検出だけを採り、検出しなければ全体を走らせる。先に試さなければ不在</summary>
+        public Isolated? Likely { get; init; }
+
+        /// <summary>後に全体の実行が控える、検出だけを採る部分か。変異が名簿を変えて求めたテストが消えれば、変異後の名簿を代わりに走らせずに終える</summary>
+        public bool Partial { get; init; }
+
         /// <inheritdoc />
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (TestOrder, BudgetMs);
 
         /// <inheritdoc />
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (TestOrder, BudgetMs);
+
+        /// <inheritdoc />
+        public override Isolated ToIsolated() => this;
     }
 
     /// <summary>直列の対照の順をたどる常駐 process で、元の実行と同じ事前状態から被覆テストを走らせる実行形</summary>
@@ -63,5 +72,8 @@ public abstract record MutantExecution
 
         /// <inheritdoc />
         public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
+
+        /// <inheritdoc />
+        public override Isolated ToIsolated() => Fallback;
     }
 }

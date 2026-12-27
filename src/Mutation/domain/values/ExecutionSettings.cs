@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>実行と判定の制御</summary>
@@ -42,16 +41,10 @@ public sealed record ExecutionSettings(
     /// <summary>基準実行に使う worker 数。strict は発見の順を一つの host で保つため 1</summary>
     public int BaselineConcurrency => Mode == VerificationMode.Strict ? 1 : Concurrency;
 
-    /// <summary>判定の継承でなく再開の照合に使う入力指紋の捕捉</summary>
-    internal bool CaptureCheckpointInputs { get; init; }
-
-    /// <summary>strict で前回の判定を継承するための入力指紋の捕捉。継承した判定の一部を実行し直して照合する</summary>
-    public bool CaptureReuseInputs { get; init; }
-
     /// <summary>実行で判定した変異を、全名簿を逆の順に並べた新規 process で判定し直し、判定が揺れた変異を未判定にするか</summary>
     public bool Recheck { get; init; }
 
-    /// <summary>単体の source の判定で、再生成の根拠なしに作業領域から省く Git の無視対象の宣言</summary>
+    /// <summary>単体の source の判定で作業領域から省く Git の無視対象の宣言</summary>
     /// <remarks>判定の根拠にする入力を変えるので再利用の同一性に含める</remarks>
     public IgnoredOmissions OmittedIgnored { get; init; } = IgnoredOmissions.None;
 

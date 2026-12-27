@@ -4,7 +4,8 @@ set -euo pipefail
 fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$fixture/../../../.." && pwd)"
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
-if [[ $# == 0 ]]; then root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT; else root="$(realpath -m "$1")"; fi
+source "$repo/tests/e2e/medium/scratch.sh"
+if [[ $# == 0 ]]; then root="$(mktemp -d)"; discard_on_success "$root"; else root="$(realpath -m "$1")"; fi
 
 for scenario in original-fail shared-pass; do
   out="$root/$scenario"; status=0
@@ -17,7 +18,7 @@ for scenario in original-fail shared-pass; do
   if [[ "$scenario" == original-fail ]]; then
     test "$status" = 1
     jq -se '
-      any(.[]; .request.cmd == "init" and .request.original)
+      any(.[]; .request.cmd == "init" and (.request | has("instruction") and .instruction == null))
       and ([.[] | select(.request.cmd == "baseline") | .request] | length == 1
         and .[0].attributeCoverage == false and (.[0].testIds | length) == 2)
       and all(.[]; .request.cmd != "run")
@@ -39,10 +40,10 @@ for scenario in original-fail shared-pass; do
       and $controls[0].testIds == $controls[1].testIds
       and ([.[] | select(.response.kind == "baselined" and .response.batchMs != null) | .response] | length == 2
         and all(.[]; .batchMs > 0 and all(.tests[]; .status == "passed" and .hits == [] and .staticHits == [])))
-      and ([$requests[] | select(.recordOrder)] | length) == 1
-      and any(.[]; .response.kind == "baselined" and (.response.walkUnits | length) == 1 and (.response.walkUnits[0] | length) == 2)
+      and ([.[] | select(.request.cmd == "serial-control")] | length) == 1
+      and ([.[] | select(.response.kind == "serial-controlled") | .response.units | map(length)]) == [[2]]
       and any($workers[];
-        any(.[]; .request.cmd == "init" and .request.original == false)
+        any(.[]; .request.cmd == "init" and .request.instruction != null)
         and any(.[]; .response.kind == "baselined" and .response.batchMs != null and (.response.ambient
           | index($reached) != null and index($unreached) == null)))
       and any(.[]; .request.cmd == "step" and .request.mutantId == $reached and (.request.testIds | length) == 2)

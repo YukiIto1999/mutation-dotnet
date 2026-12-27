@@ -4,7 +4,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 frameworks="$repo/tests/e2e/medium/frameworks"
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 out=$(realpath -m "${1:-$root/out}")
 source "$repo/tests/e2e/medium/contention.sh"
 
@@ -78,7 +79,8 @@ public class Suite {
 CS
 roster_run "$out/explicit" --ignore-operators MethodBodyNullifier --mode strict --detection-matrix
 [[ $rc == 1 ]]
-jq -e '.run.state=="failed" and .run.failureReasons=={"Frameworks.Target":"NoTestsFound"}' "$out/explicit/reports/mutation-report.json" >/dev/null
+jq -e '.run.state=="failed" and (.run.failureReasons | keys)==["Frameworks.Target"]
+  and (.run.failureReasons["Frameworks.Target"] | test("^NoTestsFound: .*Frameworks\\.Tunit\\.Tests\\.dll$"))' "$out/explicit/reports/mutation-report.json" >/dev/null
 echo 'ok: a suite of explicit tests alone has no tests to run'
 
 export ROSTER_TRACE="$root/trace-mixed"

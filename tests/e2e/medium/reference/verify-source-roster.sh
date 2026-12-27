@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# 元と単体ビルドのテスト数が同じでも別のテストなら生存にしない
+# 単体ビルドの元のテストが配備済みの元のテストと別なら判定せず、一致すれば検出したテストを元の UID で報告する
+# 対象は csc の後に中間 assembly を受け取る task を持つので、assembly を差し替えずに単体ビルドで判定する
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli=$(realpath "${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}")
-work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+work=$(mktemp -d); discard_on_success "$work"
 out=$(realpath -m "${1:-$work/output}"); mkdir -p "$out"
 input=$work/input; mkdir -p "$input"; git -C "$input" init -q
 printf 'bin/\nobj/\n' > "$input/.gitignore"
 base="$repo/tests/e2e/medium/frameworks"
 for p in Frameworks.Target Frameworks.Tunit.Tests; do mkdir "$input/$p"; cp "$base/$p/$p.csproj" "$input/$p/"; done
 cp "$base/Directory.Build.props" "$input/"
+stamp='<Target Name="StampAssembly" AfterTargets="CoreCompile"><Exec Command="echo @(IntermediateAssembly)" \/><\/Target>'
+sed "s/<\/Project>/$stamp<\/Project>/" "$base/Frameworks.Target/Frameworks.Target.csproj" > "$input/Frameworks.Target/Frameworks.Target.csproj"
+grep -q StampAssembly "$input/Frameworks.Target/Frameworks.Target.csproj"
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project><PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory).git')"><DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants></PropertyGroup></Project>
 XML
@@ -44,6 +49,11 @@ run() {
   printf '%s\n' "$status" > "$dest/exit"
   [[ $status == "$expected" ]] || { cat "$dest/"{stdout,stderr} >&2; return 1; }
 }
+# 単体ビルドの記録の置き場。配備済みのテストの対照の分は除く。置き場ごと無ければ、単体ビルドは一件も始まっていない
+source_builds() {
+  local records="$out/$1/run/reports/source"
+  [[ ! -d $records ]] || find "$records" -mindepth 2 -maxdepth 2 ! -name original
+}
 for scenario in different different-source; do
   scope='Calc*.cs'
   if [[ $scenario == different-source ]]; then scope=Calc.cs; fi
@@ -69,7 +79,7 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]|select(.engine=="s
 jq -e '[.baseline.results[].name]==["RequiresLimit"] and [.mutant.results[]|select(.outcome=="Failed")|.testId]==[.baseline.results[].testId]' "$(dirname "$report")/$row" >/dev/null
 printf '%s\n' 'ok: equally large but different native and worker rosters stayed pending; matching roster identified the killer'
 
-# 元からある UID の失敗があっても変異側で別のテストが増えた走行は同一名簿の検出行列にならない
+# 変異側で別のテストが増えても、元からある UID の失敗を検出とし、元の名簿の行列は完了する
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project>
   <PropertyGroup>
@@ -86,14 +96,14 @@ public class Extra
 }
 #endif
 CS
-run expanded 3
+run expanded 0
 report="$out/expanded/run/reports/mutation-report.json"
 row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|
-  select(.status=="Pending" and (.matrixComplete!=true) and .killedBy==[])|.sourceEvidence' "$report")
-jq -e '.verdict.reason=="roster-mismatch" and [.baseline.results[].name]==["RequiresLimit"] and
+  select(.status=="Killed" and .matrixComplete and (.killedBy|length)==1)|.sourceEvidence' "$report")
+jq -e '[.verdict.killedBy[].name]==["RequiresLimit"] and [.baseline.results[].name]==["RequiresLimit"] and
   (.baseline.results[0].testId as $original | [.mutant.results[]|select(.outcome=="Failed")|.testId]==[$original]) and
   [.mutant.results[]|select(.outcome=="Passed")|.name]==["AdditionalCase"]' "$(dirname "$report")/$row" >/dev/null
-printf '%s\n' 'ok: a known failure with an additional native test did not establish a complete kill'
+printf '%s\n' 'ok: a known failure killed the mutant although the mutant added a passing test'
 
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project />
@@ -138,6 +148,7 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]] as $mutants |
   .run.complete and ($tests|map(.name)|sort)==["OutsideWorker","ReadsOther","RequiresLimit"] and
   ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete) and
   all($mutants[]; . as $m | any($tests[]; .id==$m.killedBy[0] and (.name=="RequiresLimit" or .name=="ReadsOther")))' "$report" >/dev/null
+[[ -n $(source_builds native-control) ]]
 # 切替 DLL を使う対象は従来どおり worker の元の対照を通し、その失敗を隠さない
 run worker-control 1
 jq -e '.run.state=="failed" and (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("original baseline did not pass")))' \
@@ -162,7 +173,7 @@ for row in $(jq -r '.files[].mutants[].sourceEvidence' "$report"); do
   jq -e '.verdict.reason=="deployed-baseline-mismatch" and (.mutant|not) and [.baseline.results[].name]==["SameName"]' "$(dirname "$report")/$row" >/dev/null
 done
 
-# 配備済みの元のテストが失敗すれば、単体ビルドの元のテストが通るとしても単体ビルドを始めず、全候補を未判定にして対象の失敗を残す
+# 配備済みの元のテストが失敗すれば、単体ビルドの元のテストが通るとしても単体ビルドを始めず、対象の失敗として終える
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
 public class Checks { [Test] public async Task SameName() => await Assert.That(Calc.Limit + OtherConstant.Expected).IsEqualTo(15); }
 #if WITH_WORKTREE
@@ -171,12 +182,10 @@ public class DeployedOnly { [Test] public async Task FailsInDeployment() => awai
 CS
 run deployed-failure 1 Calc.cs
 report="$out/deployed-failure/run/reports/mutation-report.json"
-jq -e '.run.state=="failed" and (.run.complete|not) and .run.unjudgedBy.runnerFailure==2 and
-  (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("baseline-failures") and contains("FailsInDeployment"))) and
-  ([.files[].mutants[]]|length==2 and all(.[]; .engine=="source" and .status=="Pending" and .killedBy==[] and .sourceEvidence==null and
-    (.statusReason|contains("deployed original baseline"))))' "$report" >/dev/null
-[[ -z $(find "$out/deployed-failure/run/reports/source" -mindepth 2 -maxdepth 2 ! -name original -print -quit) ]]
-printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original left every source mutant pending without source builds'
+jq -e '.run.state=="failed" and (.run.complete|not) and .files=={} and
+  (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("FailsInDeployment")))' "$report" >/dev/null
+[[ -z $(source_builds deployed-failure) ]]
+printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original ended the target without source builds'
 
 # 名簿は通常起動と同じく Explicit を除くので、通常起動の単体ビルドで Explicit だけが検出する変異は Survived になる
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'

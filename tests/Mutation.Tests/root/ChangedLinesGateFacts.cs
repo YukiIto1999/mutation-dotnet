@@ -13,9 +13,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Rewritten_and_untracked_lines_select_their_undetected_mutants()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\ntwo\nthree\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "one\nchanged\nthree\n");
         await repo.WriteAsync("src/sub/New.cs", "fresh\n");
         var report = await repo.WriteReportAsync(
@@ -37,14 +37,14 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Since_selects_changed_and_untracked_files_from_a_subdirectory()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\n");
         await repo.WriteAsync("src/sub/Same.cs", "same\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "two\n");
         await repo.WriteAsync("src/sub/New.cs", "fresh\n");
 
-        var resolved = new ChangeSets().Resolve(Path.Combine(repo.Root, "src", "sub"), baseRef);
+        var resolved = new ChangedLinesFromGit().Resolve(Path.Combine(repo.Root, "src", "sub"), baseRef);
 
         await Assert.That(resolved.IsFailed(out _, out var changes)).IsFalse();
         var files = changes!.Files;
@@ -56,9 +56,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Shifted_hunks_select_new_side_lines_not_old_coordinates()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "first\nremoved\nthird\nfourth\nfifth\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "inserted\nfirst\nthird\nfourth\nchanged\nfifth\n");
         var report = await repo.WriteReportAsync(
             ("src/A.cs", "inserted", 1, "Survived"),
@@ -78,12 +78,12 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Moved_files_count_every_line_as_changed()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/Kept.cs", NumberedLines("kept"));
         await repo.WriteAsync("src/Edited.cs", NumberedLines("edited"));
-        var baseRef = await repo.CommitAllAsync();
-        await repo.MoveAsync("src/Kept.cs", "src/moved/Kept.cs");
-        await repo.MoveAsync("src/Edited.cs", "src/moved/Edited.cs");
+        var baseRef = repo.CommitAll();
+        repo.Move("src/Kept.cs", "src/moved/Kept.cs");
+        repo.Move("src/Edited.cs", "src/moved/Edited.cs");
         await repo.WriteAsync("src/moved/Edited.cs", NumberedLines("edited").Replace("edited 2\n", "rewritten 2\n"));
         var report = await repo.WriteReportAsync(
             ("src/moved/Kept.cs", "kept", 9, "Survived"),
@@ -101,9 +101,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Unknown_base_ref_fails_instead_of_passing()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\n");
-        await repo.CommitAllAsync();
+        repo.CommitAll();
         var report = await repo.WriteReportAsync(("src/A.cs", "A:1", 1, "Survived"));
 
         var outcome = BuildCore.Create().ChangedLines.Execute(report, "no-such-ref");
@@ -119,9 +119,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Git_option_is_not_accepted_as_a_base_ref()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\n");
-        await repo.CommitAllAsync();
+        repo.CommitAll();
         var report = await repo.WriteReportAsync(("src/A.cs", "A:1", 1, "Survived"));
 
         var outcome = BuildCore.Create().ChangedLines.Execute(report, "--cached");
@@ -134,7 +134,7 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Missing_report_is_unreadable()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
 
         var outcome = BuildCore.Create().ChangedLines.Execute(repo.PathOf("missing.json"), "HEAD");
 
@@ -146,9 +146,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Pending_mutant_on_a_changed_line_is_not_a_pass()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\ntwo\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "one\nchanged\n");
         var report = await repo.WriteReportAsync(("src/A.cs", "A:2", 2, "Pending"), ("src/A.cs", "A:1", 1, "Survived"));
 
@@ -162,9 +162,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Pending_only_changed_lines_keep_the_unanalysed_scope_in_the_failure()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\ntwo\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "one\nchanged\n");
         var report = await repo.WriteReportLeavingTestsUnanalysedAsync(("src/A.cs", "A:2", 2, "Pending"), ("src/A.cs", "A:1", 1, "Survived"));
 
@@ -178,9 +178,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Report_written_for_a_failed_run_is_not_a_pass()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\ntwo\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "one\nchanged\n");
         var report = WriteRunReport(
             repo,
@@ -197,9 +197,9 @@ public sealed partial class ChangedLinesGateFacts
     [Test]
     public async Task Report_written_for_a_complete_run_without_mutants_is_a_pass()
     {
-        using var repo = await TempRepository.CreateAsync();
+        var repo = CreateRepository();
         await repo.WriteAsync("src/A.cs", "one\ntwo\n");
-        var baseRef = await repo.CommitAllAsync();
+        var baseRef = repo.CommitAll();
         await repo.WriteAsync("src/A.cs", "one\nchanged\n");
         var empty = new TargetResult(
             "T",

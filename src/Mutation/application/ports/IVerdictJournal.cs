@@ -11,6 +11,10 @@ public interface IVerdictJournal : IDisposable
     /// <param name="verdict">確定した判定</param>
     void Append(MutantId id, MutantVerdict verdict);
 
+    /// <summary>追記した判定を捨てた、記録の始め直し</summary>
+    /// <param name="checkpoint">始め直す時点で信用できる判定を持つ、保存する内容</param>
+    void Restart(SnapshotSaveRequest checkpoint);
+
     /// <summary>実行全体の最終の判定の保存と、追記した記録の取り除き</summary>
     /// <param name="final">保存する最終の内容</param>
     void Commit(SnapshotSaveRequest final);

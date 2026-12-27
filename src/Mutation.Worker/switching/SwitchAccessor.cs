@@ -1,4 +1,5 @@
 using System.Reflection;
+using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
@@ -38,10 +39,21 @@ public sealed class SwitchAccessor
     /// <summary>切替クラスが持つ変異の総数。変異の連番はこれより小さい。元の assembly では 0</summary>
     internal int MutantCount => mutantCount();
 
+    /// <summary>起動時の指示でこの assembly の変異が活性化済みなら、その連番。対照なら負</summary>
+    internal int? Preactivated { get; }
+
     /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
     /// <param name="type">MutantSwitch の型</param>
-    private SwitchAccessor(Type type)
+    /// <param name="instruction">起動時に従ったはずの指示</param>
+    private SwitchAccessor(Type type, string instruction)
     {
+        var instructed = Bind<Func<string>>(type, "Instructed")();
+        if (instructed != instruction)
+        {
+            throw new InvalidOperationException(
+                $"{type.Assembly.Location} の切替クラスへの起動時の指示は「{instruction}」のはずなのに、「{instructed}」に従っている");
+        }
+
         activate = Bind<Action<int, long>>(type, "Activate");
         startCoverage = Bind<Action>(type, "StartCoverage");
         drainHits = Bind<Func<int[]>>(type, "DrainHits");
@@ -51,6 +63,7 @@ public sealed class SwitchAccessor
         takeReached = Bind<Func<bool>>(type, "TakeReached");
         mutantCount = Bind<Func<int>>(type, "MutantCount");
         ObserveHits = type.GetMethod("ObserveHits", BindingFlags.Public | BindingFlags.Static)?.CreateDelegate<Action<Action<int, bool>?>>();
+        Preactivated = InjectionContract.Activated(instruction);
     }
 
     /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>
@@ -70,31 +83,52 @@ public sealed class SwitchAccessor
     /// <remarks>
     /// 切替クラスのない assembly を受け入れるのは、元の assembly の対照を明示した場合に限る。通常の起動で切替クラスがなければ、被覆を空と見せずに失敗させる
     /// 対照を明示したのに切替クラスがあれば、変異 assembly を対照と取り違えているので失敗させる
+    /// 切替クラスが指示に従っていなければ、活性化していない変異の実行を生存と見せずに失敗させる
     /// </remarks>
     /// <param name="loadedAssembly">差し替え対象として読み込んだ assembly</param>
-    /// <param name="original">切替コードのない元の assembly を使う対照か</param>
+    /// <param name="instruction">切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
     /// <returns>切替クラスへの操作。元の assembly の対照では何も観測しない操作</returns>
-    public static SwitchAccessor Bind(Assembly loadedAssembly, bool original)
+    public static SwitchAccessor Bind(Assembly loadedAssembly, string? instruction)
     {
         var type = loadedAssembly.GetType(SwitchTypeName);
         if (type is null)
         {
-            return original
+            return instruction is null
                 ? new SwitchAccessor()
                 : throw new InvalidOperationException($"{loadedAssembly.FullName} に MutantSwitch がない");
         }
 
-        return original
+        return instruction is null
             ? throw new InvalidOperationException(
                 $"元の assembly の対照を求めたのに、MutantSwitch を含む {loadedAssembly.Location} を読み込んだ"
             )
-            : new SwitchAccessor(type);
+            : new SwitchAccessor(type, instruction);
     }
 
     /// <summary>指定した変異の活性化と probe 上限の設定</summary>
     /// <param name="mutantId">活性化する変異の連番。負なら全て不活性</param>
     /// <param name="hitLimit">probe 呼び出し回数の上限</param>
     public void Activate(int mutantId, long hitLimit) => activate(mutantId, hitLimit);
+
+    /// <summary>要求した変異での実行の始まり。起動時に活性化済みなら、対象の状態をそのまま使う</summary>
+    /// <param name="request">変異の実行の要求</param>
+    internal void BeginRun(WorkerRequest.Run request)
+    {
+        if (Preactivated is not { } active)
+        {
+            activate(request.MutantId, request.HitLimit ?? long.MaxValue);
+        }
+        else if (active != request.MutantId)
+        {
+            throw new InvalidOperationException($"変異 {active} を活性化して起動した worker に、変異 {request.MutantId} の実行を求めた");
+        }
+    }
+
+    /// <summary>要求した変異での実行の終わり。共有する worker では全ての変異を不活性に戻す</summary>
+    internal void EndRun()
+    {
+        if (Preactivated is null) activate(-1, long.MaxValue);
+    }
 
     /// <summary>被覆収集モードへの切替</summary>
     public void StartCoverage() => startCoverage();

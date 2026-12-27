@@ -65,7 +65,6 @@ public static class SarifReport
                 },
             },
         };
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? ".");
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
     }
 

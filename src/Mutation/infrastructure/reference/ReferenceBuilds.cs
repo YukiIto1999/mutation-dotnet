@@ -1,6 +1,7 @@
 using Mutation.Application;
 using Mutation.Domain;
 using Mutation.Infrastructure.Msbuild;
+using Mutation.Infrastructure.Processes;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
@@ -24,8 +25,11 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             return Result.Failed(failed);
         }
 
-        var selected = BinlogCompilations.Select(binlog, projects);
-        if (selected.IsFailed(out var failure, out var pair))
+        if (BinlogCompilations.Read(binlog).IsFailed(out var unreadable, out var build))
+        {
+            return Result.Failed(new ReferenceFailure("locate", unreadable.Failure.ToString()));
+        }
+        if (TargetSelection.Select(build.Compilations, build.Frameworks, projects).IsFailed(out var failure, out var pair))
         {
             return Result.Failed(new ReferenceFailure("locate", failure.Failure.ToString()));
         }
@@ -67,14 +71,14 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
     {
         Directory.CreateDirectory(evidenceDirectory);
         File.Delete(binlog);
-        var directory = Path.GetDirectoryName(projects.TestProjectPath) ?? ".";
+        var directory = Path.GetDirectoryName(projects.TestProjectPath)!;
         var entry = projects.TargetFramework is null
             ? projects.TestProjectPath
             : await BuildEntries.WriteAsync([projects], evidenceDirectory).ConfigureAwait(false);
         var exit = await ChildProcesses
-            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, timeout, cancellation)
+            .RunDotnetAsync(BuildArguments(entry, projects.Configuration, binlog), directory, new RunLimits(timeout), cancellation)
             .ConfigureAwait(false);
-        var rejected = exit is { ExitCode: 1, TimedOut: false, Cancelled: false };
+        var rejected = exit is { ExitCode: 1, Overrun: null, Cancelled: false };
         var unattributed = rejected ? ReferenceCompilerErrors.Unattributable(binlog, control) : null;
         var stage = rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
         return Failure(exit, stage, unattributed);
@@ -106,7 +110,7 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         exit switch
         {
             { Cancelled: true } => new ReferenceFailure("cancelled", "取り消しを受けて止めた"),
-            { TimedOut: true } => new ReferenceFailure($"{stage}-timeout", $"期限を超えて止めた: {exit.OutputTail}"),
+            { Overrun: not null } => new ReferenceFailure($"{stage}-timeout", $"期限を超えて止めた: {exit.OutputTail}"),
             { StartFailure: { } reason } => new ReferenceFailure($"{stage}-start", reason),
             { ExitCode: 0 } => null,
             _ when unattributed is not null =>

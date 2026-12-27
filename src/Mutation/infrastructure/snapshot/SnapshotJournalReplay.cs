@@ -29,22 +29,21 @@ internal static class SnapshotJournalReplay
             return null;
         }
 
-        var mutants = document.Files.ToDictionary(pair => pair.Key, pair => pair.Value.Mutants.ToArray(), StringComparer.Ordinal);
+        var mutants = document.Files.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray(), StringComparer.Ordinal);
         foreach (var entry in lines.Skip(1).Select(Parse<JournalEntry>).OfType<JournalEntry>())
         {
             if (mutants.TryGetValue(entry.File, out var file) && entry.Index >= 0 && entry.Index < file.Length)
             {
-                file[entry.Index] = file[entry.Index] with { Status = entry.Status, KilledBy = entry.KilledBy };
+                file[entry.Index] = file[entry.Index] with
+                {
+                    Status = entry.Status, KilledBy = entry.KilledBy, KillerName = entry.KillerName, Detail = entry.Detail,
+                };
             }
         }
 
         return document with
         {
-            Files = document.Files.ToDictionary(
-                pair => pair.Key,
-                pair => pair.Value with { Mutants = mutants[pair.Key] },
-                StringComparer.Ordinal
-            ),
+            Files = mutants.ToDictionary(pair => pair.Key, IReadOnlyList<SnapshotMutant> (pair) => pair.Value, StringComparer.Ordinal),
         };
     }
 

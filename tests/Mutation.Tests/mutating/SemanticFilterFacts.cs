@@ -64,6 +64,15 @@ public sealed class SemanticFilterFacts
         await Assert.That(candidates.Any(candidate => candidate.ReplacementText is "true" or "false")).IsFalse();
     }
 
+    /// <summary>外側の if の直下にある、変数を宣言する条件も否定できること</summary>
+    [Test]
+    public async Task An_embedded_pattern_condition_can_be_negated()
+    {
+        const string source = "class C { int M(bool check, object o) { if (check) if (o is string s) return 1; return 0; } }";
+        var negation = Snippet.Collect(source).Single(c => c.OperatorName == nameof(ConditionMutator) && c.ReportTarget.ToString() == "o is string s");
+        await Assert.That(negation.ReplacementText).IsEqualTo("!(o is string s)");
+    }
+
     /// <summary>否定で pattern 変数の確定代入を壊す条件の抑止</summary>
     [Test]
     public async Task Pattern_variable_negation_is_dropped_when_body_uses_the_variable()
@@ -178,6 +187,8 @@ public sealed class SemanticFilterFacts
                 string? C1() => Read() ?? Read();
                 string? D() => this.P ?? this.P;
                 string? E() => Read() ?? P;
+                string? ReadOther() => field;
+                string? F() => Read() ?? ReadOther();
                 string? Capture(int n, [System.Runtime.CompilerServices.CallerArgumentExpression("n")] string? text = null) => text;
                 string? Spelling() => Capture(1 +2) ?? Capture(1+ 2);
             }
@@ -185,7 +196,7 @@ public sealed class SemanticFilterFacts
         var reversals = Snippet.Collect(source)
             .Where(c => c.OperatorName == nameof(NullCoalesceMutator) && c.ReplacementText.Contains("??", StringComparison.Ordinal))
             .Select(c => c.Target.ToString()).ToArray();
-        await Assert.That(reversals).IsEquivalentTo(["Read() ?? P", "Capture(1 +2) ?? Capture(1+ 2)"]);
+        await Assert.That(reversals).IsEquivalentTo(["Read() ?? P", "Read() ?? ReadOther()", "Capture(1 +2) ?? Capture(1+ 2)"]);
     }
 
     /// <summary>out 引数を持つ呼び出し文に対する除去の抑止</summary>

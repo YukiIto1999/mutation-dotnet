@@ -31,10 +31,16 @@ public sealed partial class WorkerClient
         catch (Exception error) when (IsEvidenceFileFailure(error))
         {
             Kill();
-            return new WorkerExchange(null, output.Take()) { EvidenceFailure = DescribeEvidenceFailure("open", error) };
+            return new WorkerExchange(null) { EvidenceFailure = DescribeEvidenceFailure("open", error) };
         }
 
-        // worker の終了時まで writer を持つと判定後に閉じる失敗が起こり得るため交換ごとの所有
+        return await ExchangeAndCloseAsync(request, timeout, writer, cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>判定の前にこの交換専用の証跡を閉じる。書き込みと終了の両方が失敗したら先の失敗を伝える</summary>
+    internal async Task<WorkerExchange> ExchangeAndCloseAsync(
+        WorkerRequest request, TimeSpan timeout, StreamWriter writer, CancellationToken cancellation)
+    {
         WorkerExchange exchange;
         string? closeFailure = null;
         try
@@ -59,7 +65,7 @@ public sealed partial class WorkerClient
         }
 
         return closeFailure is not null && exchange.EvidenceFailure is null
-            ? new WorkerExchange(null, exchange.Output) { EvidenceFailure = closeFailure }
+            ? new WorkerExchange(null) { EvidenceFailure = closeFailure }
             : exchange;
     }
 
@@ -67,7 +73,7 @@ public sealed partial class WorkerClient
     /// <param name="writer">この交換だけが所有する書き込み口</param>
     /// <param name="seq">交換の連番</param>
     /// <param name="accepted">応答行を解釈できたか</param>
-    /// <param name="line">専用 pipe から読んだ応答行</param>
+    /// <param name="line">worker から読んだ応答行</param>
     /// <param name="stop">応答が無い場合の既知の停止理由</param>
     /// <returns>記録できなかった理由または成功なら不在</returns>
     private Task<string?> WriteOutcomeAsync(StreamWriter writer, int seq, bool accepted, string? line, string? stop)

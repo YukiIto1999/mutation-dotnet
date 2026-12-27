@@ -98,7 +98,7 @@ public sealed class BaselineLedgerFacts
         InvalidOperationException? ordinary = null;
         try
         {
-            SwitchAccessor.Bind(plain, original: false);
+            SwitchAccessor.Bind(plain, instruction: "");
         }
         catch (InvalidOperationException exception)
         {
@@ -106,9 +106,9 @@ public sealed class BaselineLedgerFacts
         }
 
         await Assert.That(ordinary).IsNotNull();
-        await Assert.That(SwitchAccessor.Bind(plain, original: true).TakeReached()).IsFalse();
+        await Assert.That(SwitchAccessor.Bind(plain, instruction: null).TakeReached()).IsFalse();
     }
 
     /// <summary>元の assembly の対照に使う、何も観測しない切替への操作</summary>
-    private static SwitchAccessor Inert() => SwitchAccessor.Bind(typeof(object).Assembly, original: true);
+    private static SwitchAccessor Inert() => SwitchAccessor.Bind(typeof(object).Assembly, instruction: null);
 }

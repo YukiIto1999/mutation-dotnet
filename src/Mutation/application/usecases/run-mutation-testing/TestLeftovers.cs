@@ -1,0 +1,70 @@
+namespace Mutation.Application;
+
+/// <summary>テストのコードが書いた場所の除去</summary>
+/// <remarks>
+/// 変異したテストは途中で失敗するか殺されるので、権限を外した directory や、外を指す link を残すことがある。
+/// <see cref="Directory.Delete(string, bool)"/> は権限を外された directory で失敗するので、テストが書ける場所はここで消す
+/// </remarks>
+public static class TestLeftovers
+{
+    /// <summary>種類を問わない、path にあるものの除去。directory の権限が外されていても消し、link は辿らずに link だけを消す</summary>
+    /// <param name="path">消すものの絶対 path。何も無くてもよい</param>
+    public static void Discard(string path)
+    {
+        if (Entry(path) is { } entry)
+        {
+            Discard(entry);
+        }
+    }
+
+    /// <summary>種類を問わない、path にあるものの除去の試み</summary>
+    /// <param name="path">消すものの絶対 path。何も無くてもよい</param>
+    /// <returns>消せなかった理由。消せたか、何も無ければ不在</returns>
+    public static string? TryDiscard(string path)
+    {
+        try
+        {
+            Discard(path);
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // テストの残した process が書き続けていることと、別の利用者の file が置かれていることがある
+            return error.Message;
+        }
+    }
+
+    /// <summary>種類を問わない、一つのものの除去</summary>
+    /// <param name="entry">消すもの</param>
+    internal static void Discard(FileSystemInfo entry)
+    {
+        if (entry is DirectoryInfo { LinkTarget: null } directory)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                directory.UnixFileMode |= UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            }
+
+            foreach (var inner in directory.EnumerateFileSystemInfos())
+            {
+                Discard(inner);
+            }
+        }
+
+        entry.Delete();
+    }
+
+    /// <summary>path にあるもの。指す先の無い link も見つける</summary>
+    /// <param name="path">調べる絶対 path</param>
+    /// <returns>あるもの。何も無ければ不在</returns>
+    internal static FileSystemInfo? Entry(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            return new DirectoryInfo(path);
+        }
+
+        var file = new FileInfo(path);
+        return file.Exists || file.LinkTarget is not null ? file : null;
+    }
+}

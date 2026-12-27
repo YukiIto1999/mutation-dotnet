@@ -8,7 +8,7 @@ namespace Mutation.Infrastructure.Workers;
 public static class BaselineMapping
 {
     /// <summary>観測結果への連番の付与と、被覆表と static hit の帰属の組み立て</summary>
-    /// <param name="observed">全 worker のテスト結果を連ねた列</param>
+    /// <param name="observed">全 worker のテスト結果を連ねた、全件が成功した列</param>
     /// <param name="ambient">個々のテストには帰属させない観測で得た変異の連番</param>
     /// <param name="batchMs">一括対照の所要時間。分担観測では不在</param>
     /// <returns>被覆とテストの素性</returns>
@@ -22,12 +22,12 @@ public static class BaselineMapping
         var ambientSet = ambient.Select(id => new MutantId(id)).ToHashSet();
         foreach (var (result, index) in observed.Select((r, i) => (r, new TestIndex(i))))
         {
-            tests.Add(new TestCaseInfo(index, result.Name, result.Ms, result.Passed, result.Id) { Failure = result.Failure });
+            tests.Add(new TestCaseInfo(index, result.Name, result.Ms, result.Id));
             testIds.Add(result.Id);
             probeCounts.Add(result.ProbeCount);
             Attribute(testsByMutant, result.Hits, index);
-            Attribute(staticTestsByMutant, result.StaticHits ?? [], index);
-            ambientSet.UnionWith((result.StaticHits ?? []).Select(id => new MutantId(id)));
+            Attribute(staticTestsByMutant, result.StaticHits, index);
+            ambientSet.UnionWith(result.StaticHits.Select(id => new MutantId(id)));
         }
 
         var coverage = new CoverageMap(
@@ -35,7 +35,7 @@ public static class BaselineMapping
             ambientSet,
             staticTestsByMutant.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TestIndex>)pair.Value)
         ) { UnknownMutants = batchMs.HasValue ? ambientSet : null };
-        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage, batchMs);
+        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage, batchMs ?? tests.Sum(test => test.BaselineMs));
     }
 
     /// <summary>観測された変異の、そのテスト連番への帰属</summary>

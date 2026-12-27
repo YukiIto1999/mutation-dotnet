@@ -18,7 +18,7 @@ public sealed class MutationSourceFacts
         using var fixture = new PreparedProjectFixture();
         var source = new MutationSource(
             new PrepareTarget(fixture, fixture),
-            new GenerateMutants(new MutationCompilation(), new ChangeSets()),
+            new GenerateMutants(new MutationCompilation(), new ChangedLinesFromGit()),
             new Fingerprints(),
             fixture
         );
@@ -71,7 +71,7 @@ public sealed class MutationSourceFacts
 
     /// <summary>build と評価と差分だけを置き換えた、二つの対象の入力</summary>
     /// <remarks>一方の対象の production と、もう一方の対象のテストだけが変わっている</remarks>
-    private sealed class TwoTargetFixture : IBinlogBuilds, ILocateTargets, IProjectEvaluations, IChangeSets
+    private sealed class TwoTargetFixture : IBinlogBuilds, ILocateTargets, IProjectEvaluations, IChangedLines
     {
         /// <summary>production の変わった対象</summary>
         public TargetProjects Changed { get; } = new(Path.GetFullPath("/repo/A/A.csproj"), Path.GetFullPath("/repo/A.Tests/A.Tests.csproj"), "Debug");
@@ -96,7 +96,7 @@ public sealed class MutationSourceFacts
             Task.FromResult<IReadOnlyList<IReadOnlyList<string>?>>([.. projects.Select(project => (IReadOnlyList<string>?)Items[project])]);
 
         /// <inheritdoc />
-        public Result<ChangedLines, PipelineFailure> Resolve(string projectDirectory, string sinceRef) =>
+        public Result<ChangedLines, PipelineFailure> Resolve(string directory, string sinceRef) =>
             Result.Succeeded(new ChangedLines(new Dictionary<string, IReadOnlyList<LineRange>>(StringComparer.Ordinal)
             {
                 [Path.GetFullPath("/repo/A/A.cs")] = [new LineRange(1, 1)],
@@ -111,17 +111,8 @@ public sealed class MutationSourceFacts
         }
 
         /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RefreshAsync(
-            IReadOnlyList<TargetProjects> projects, string workDirectory, IReadOnlyList<ProjectRefresh> refresh, CancellationToken cancellation
-        ) => throw new InvalidOperationException("完全な compile 記録に補完は不要");
-
-        /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RebuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation) =>
-            throw new InvalidOperationException("完全な compile 記録に再 build は不要");
-
-        /// <inheritdoc />
-        public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null) =>
-            new(Locate, [], true);
+        public Result<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>, PipelineFailure> Locate(string binlogPath, IReadOnlyList<TargetProjects> projects) =>
+            Result.Succeeded<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>>([.. projects.Select(Locate)]);
 
         private Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects)
         {
@@ -158,17 +149,8 @@ public sealed class MutationSourceFacts
             Task.FromResult<Result<string, PipelineFailure>>(Result.Succeeded("prepared.binlog"));
 
         /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RefreshAsync(
-            IReadOnlyList<TargetProjects> projects, string workDirectory, IReadOnlyList<ProjectRefresh> refresh, CancellationToken cancellation
-        ) => throw new InvalidOperationException("完全な compile 記録に補完は不要");
-
-        /// <inheritdoc />
-        public Task<Result<string, PipelineFailure>> RebuildAsync(IReadOnlyList<TargetProjects> projects, string workDirectory, CancellationToken cancellation) =>
-            throw new InvalidOperationException("完全な compile 記録に再 build は不要");
-
-        /// <inheritdoc />
-        public BuildInspection FromBuild(string binlogPath, string workDirectory, IReadOnlyList<ProjectRefresh>? required = null) =>
-            new(Locate, [], true);
+        public Result<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>, PipelineFailure> Locate(string binlogPath, IReadOnlyList<TargetProjects> projects) =>
+            Result.Succeeded<IReadOnlyList<Result<LocatedTarget, PipelineFailure>>>([.. projects.Select(Locate)]);
 
         private Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects)
         {

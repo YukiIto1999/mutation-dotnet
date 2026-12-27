@@ -45,15 +45,9 @@ public sealed class StringEmptyMutator : IMutationOperator
     private static bool IsEmptyField(ExpressionSyntax expression, SemanticModel model) =>
         model.GetSymbolInfo(expression).Symbol is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String };
 
-    /// <summary>member access か修飾名の右側にある名前かの判定</summary>
+    /// <summary>member access 全体で既に扱う右側の名前かの判定</summary>
     private static bool IsMemberName(ExpressionSyntax expression) =>
-        expression.Parent switch
-        {
-            MemberAccessExpressionSyntax access => access.Name == expression,
-            QualifiedNameSyntax qualified => qualified.Right == expression,
-            MemberBindingExpressionSyntax => true,
-            _ => false,
-        };
+        expression.Parent is MemberAccessExpressionSyntax access && access.Name == expression;
 
     /// <summary>string.Empty を LiteralMutator と同じ空でない文字列へ置き換える候補</summary>
     private static IEnumerable<MutationCandidate> Filled(ExpressionSyntax expression, SemanticModel model)
@@ -109,9 +103,8 @@ public sealed class StringEmptyMutator : IMutationOperator
                     _ => replacement,
                     nameof(StringEmptyMutator),
                     replacement.ToString(),
-                    inStatic,
-                    SourceOnlyReason: sourceOnlyReason
-                );
+                    inStatic
+                ) { SourceOnlyReason = sourceOnlyReason };
             }
         }
     }

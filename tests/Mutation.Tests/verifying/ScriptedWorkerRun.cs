@@ -26,9 +26,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>Mutation.ScriptedWorker と共有する応答前の待ちの台本の file 名</summary>
     private const string DelayFileName = "delays.json";
 
-    /// <summary>Mutation.ScriptedWorker と共有する、応答の後に書く出力の台本の file 名</summary>
-    private const string OutputFileName = "outputs.json";
-
     /// <summary>台本の待ちに指定する、殺されるまで応えない値</summary>
     public const int NeverAnswers = -1;
 
@@ -40,12 +37,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
 
     /// <summary>Mutation.ScriptedWorker と共有する受信記録の file 名</summary>
     private const string JournalFileName = "journal.log";
-
-    /// <summary>終了を命じた worker の process が消えるのを待つ上限</summary>
-    private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(10);
-
-    /// <summary>取り消す時点に至るまで worker の指示を待つ上限</summary>
-    private static readonly TimeSpan ReachPatience = TimeSpan.FromSeconds(60);
 
     /// <summary>process の消滅を見る間隔</summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
@@ -74,8 +65,13 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
             Path.Combine(directory, "Scripted.Tests.dll"),
             directory,
             "Scripted.Target",
-            directory
-        );
+            directory,
+            SwitchAddress: "scripted"
+        )
+        {
+            // 台本が期限切れを決めない限り、機の混み具合で応答が遅れても期限切れにしない
+            Timing = new ScriptedTiming(ReadJournalAsync),
+        };
     }
 
     /// <summary>応答の前に待つ指示を持つ台本。待ちのキーは SharedKey などで作る</summary>
@@ -94,35 +90,9 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     {
         var silent = elapsedByRun.Where(entry => entry.Value == NeverAnswers).ToDictionary();
         var run = new ScriptedWorkerRun(silent, script) { Deadlines = deadlines };
-        run.timing = new ScriptedTiming(run.ReadJournalAsync, elapsedByRun);
-        run.launch = run.launch with { Timing = run.timing };
+        run.launch = run.launch with { Timing = new ScriptedTiming(run.ReadJournalAsync, elapsedByRun) };
         return run;
     }
-
-    /// <summary>run の応答の後で完了の目印の前に、worker が実 stdout へ書く行を持つ台本</summary>
-    /// <param name="lateOutput">台本のキーから、応答の後に書く行への対応</param>
-    /// <param name="script">指示のキーに対する応答の台本</param>
-    /// <returns>出力の台本を書いた検査環境</returns>
-    public static ScriptedWorkerRun WithLateOutput(
-        IReadOnlyDictionary<string, string[]> lateOutput,
-        params (string Key, WorkerResponse Answer)[] script
-    )
-    {
-        var run = new ScriptedWorkerRun(script);
-        File.WriteAllText(Path.Combine(run.directory, OutputFileName), JsonSerializer.Serialize(lateOutput, Serializer));
-        return run;
-    }
-
-    /// <summary>run の応答を専用 pipe に書いた位置で stdout の完了を保留した worker</summary>
-    public static ScriptedWorkerRun HoldingOutputBoundary(params (string Key, WorkerResponse Answer)[] script)
-    {
-        var run = new ScriptedWorkerRun(script);
-        File.WriteAllText(Path.Combine(run.directory, "hold-output-boundary"), "");
-        return run;
-    }
-
-    /// <summary>stdout の完了を保留した worker が応答を書いた印</summary>
-    public bool AnswerWritten => File.Exists(Path.Combine(directory, "response-written"));
 
     /// <summary>起動情報に載せたテスト assembly の path</summary>
     /// <value>worker の初期化へ渡すテスト実行体の path</value>
@@ -142,7 +112,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         CancellationToken cancellation
     )
     {
-        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: false, Deadlines, lanes: 1);
+        using var isolations = new IsolationRuns(launch, roster, detectionMatrix: false, Deadlines, lanes: 1, Admission());
         var outcome = await isolations.RunAsync(plan, cancellation);
         return (outcome, await ReadJournalAsync());
     }
@@ -161,12 +131,12 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     )
     {
         using var cancellation = new CancellationTokenSource();
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1);
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1, Admission());
         var running = orchestrator.ExecuteAsync(plans, new ExecutionControl(settled, cancellation.Token));
         await CancelWhenAsync(cancellation, reached);
         var result = await running;
         var calls = await ReadJournalAsync();
-        return new ScriptedExecution(result, calls, await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray()));
+        return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
     }
 
     /// <summary>実行の前に取り消し済みの token を渡した、変異実行と worker の終了の観測</summary>
@@ -177,10 +147,10 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1);
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: 1, Admission());
         var result = await orchestrator.ExecuteAsync(plans, new ExecutionControl((_, _) => { }, cancellation.Token));
         var calls = await ReadJournalAsync();
-        return new ScriptedExecution(result, calls, await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray()));
+        return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
     }
 
     /// <summary>worker が指示を受けた時点で取り消す、基準観測の収集と worker の終了の観測</summary>
@@ -194,7 +164,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         await CancelWhenAsync(cancellation, reached);
         var outcome = await running;
         var calls = await ReadJournalAsync();
-        return new ScriptedBaseline(outcome, calls, await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray()));
+        return new ScriptedBaseline(outcome, calls, await StillRunningAsync(calls));
     }
 
     /// <summary>一本の lane での変異実行と worker の終了の観測</summary>
@@ -230,11 +200,10 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <returns>判定と操作の記録および終了後の process の状態</returns>
     public async Task<ScriptedExecution> ExecuteWalkAsync(TestRoster roster, WalkBasis walk, int walkers, params MutantPlan[] plans)
     {
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: walkers) { Walk = walk };
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix: false, Deadlines, concurrency: walkers, Admission()) { Walk = walk };
         var result = await orchestrator.ExecuteAsync(plans, ExecutionControl.None);
         var calls = await ReadJournalAsync();
-        var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
-        return new ScriptedExecution(result, calls, surviving);
+        return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
     }
 
     /// <summary>基準観測の収集と worker の終了の観測</summary>
@@ -242,34 +211,33 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <returns>基準観測の収集結果と操作の記録および終了後の process の状態</returns>
     public async Task<ScriptedBaseline> BaselineAsync(int concurrency)
     {
-        var untimed = launch with { Timing = new ScriptedTiming(ReadJournalAsync) };
-        var outcome = await BaselineExecution.RunAsync(untimed, concurrency, attributeCoverage: true, CancellationToken.None);
+        var outcome = await BaselineExecution.RunAsync(launch, concurrency, attributeCoverage: true, CancellationToken.None);
         var calls = await ReadJournalAsync();
-        var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
-        return new ScriptedBaseline(outcome, calls, surviving);
+        return new ScriptedBaseline(outcome, calls, await StillRunningAsync(calls));
     }
 
     /// <inheritdoc />
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    /// <summary>一本の lane での変異実行と記録と process の状態の回収</summary>
+    /// <summary>変異実行と記録と process の状態の回収</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="detectionMatrix">変異ごとに全失敗の記録を求めるか</param>
     /// <param name="control">実行に添える通知先</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
+    /// <param name="lanes">同時に走らせる worker 数</param>
     /// <returns>判定と操作の記録および終了後の process の状態</returns>
     private async Task<ScriptedExecution> RunAsync(
         TestRoster roster,
         bool detectionMatrix,
         ExecutionControl control,
-        MutantPlan[] plans
+        MutantPlan[] plans,
+        int lanes = 1
     )
     {
-        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix, Deadlines, concurrency: 1);
+        using var orchestrator = new TestingOrchestrator(launch, roster, _ => { }, detectionMatrix, Deadlines, concurrency: lanes, Admission());
         var result = await orchestrator.ExecuteAsync(plans, control);
         var calls = await ReadJournalAsync();
-        var surviving = await StillRunningAsync(calls.Select(call => call.Pid).Distinct().ToArray());
-        return new ScriptedExecution(result, calls, surviving);
+        return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
     }
 
     /// <summary>worker 群が残した記録の読み込み</summary>
@@ -296,7 +264,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         var waited = Stopwatch.StartNew();
         while (!reached(await ReadJournalAsync()))
         {
-            if (waited.Elapsed > ReachPatience)
+            if (waited.Elapsed > Patience.Limit)
             {
                 await cancellation.CancelAsync();
                 throw new TimeoutException("worker が条件の指示を受けなかった");
@@ -308,14 +276,14 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         await cancellation.CancelAsync();
     }
 
-    /// <summary>終了猶予を過ぎても存続する worker の特定</summary>
-    /// <param name="pids">終了を確かめる worker の process id の列</param>
-    /// <returns>終了猶予を過ぎても存続する process id の列</returns>
-    private static async Task<List<int>> StillRunningAsync(int[] pids)
+    /// <summary>待ちの上限を過ぎても存続する worker の特定</summary>
+    /// <param name="calls">終了を確かめる worker が受けた指示の記録</param>
+    /// <returns>待ちの上限を過ぎても存続する process id の列</returns>
+    private static async Task<List<int>> StillRunningAsync(List<WorkerCall> calls)
     {
-        var running = pids.Where(IsRunning).ToList();
+        var running = calls.Select(call => call.Pid).Distinct().Where(IsRunning).ToList();
         var waited = Stopwatch.StartNew();
-        while (running.Count > 0 && waited.Elapsed < ExitGrace)
+        while (running.Count > 0 && waited.Elapsed < Patience.Limit)
         {
             await Task.Delay(PollInterval);
             running = running.Where(IsRunning).ToList();
@@ -327,7 +295,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>worker process の残存の判定</summary>
     /// <param name="pid">状態を確かめる process の id</param>
     /// <returns>実行中なら真</returns>
-    private static bool IsRunning(int pid)
+    internal static bool IsRunning(int pid)
     {
         try
         {

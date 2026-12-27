@@ -1,179 +1,290 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.Loader;
-using System.Text.RegularExpressions;
 
 namespace Mutation.Worker;
 
-/// <summary>一つの根から辿れる object graph の構造による hash</summary>
+/// <summary>object の中身を誰の状態とみなすか</summary>
+public enum StateOwner
+{
+    /// <summary>対象とテスト</summary>
+    Program,
+
+    /// <summary>第三者の library</summary>
+    Library,
+}
+
+/// <summary>一つの根から辿れる状態の hash を、状態の持ち主で分けたもの</summary>
+/// <param name="Program">対象とテストの状態の hash</param>
+/// <param name="Library">第三者の library の状態の hash</param>
+public readonly record struct RootHash(ulong Program, ulong Library);
+
+/// <summary>static field の値と、それを持つ assembly の側</summary>
+/// <param name="Value">static field の値</param>
+/// <param name="Owner">static field を持つ assembly の側</param>
+public readonly record struct GraphRoot(object? Value, StateOwner Owner);
+
+/// <summary>全ての根から辿れる object graph の構造による hash</summary>
 /// <remarks>
 /// 同じ process の中の照合にだけ使うので、識別子に当たる object は identity の hash で表す
-/// 二度目に辿り着いた object は辿った順の番号で表し、graph の形を hash に含める
-/// 辿る object の数に上限を設け、超えたら上限に達したことだけを hash に残す
+/// object の中身は、型を定義した側の状態とみなす。collection のような標準の型と配列と文字列は、辿り着いた側ごとに一度ずつ読み、その側の状態とみなす。library の cache が抱えているかどうかで、対象とテストの状態の読み方が変わらないためである
+/// 対象とテストの根から library の object を通らずに辿れるものを先に全て辿るので、その番号は library の状態によらない
+/// 参照は、最初に辿り着いた根とその中の順の番号で表すので、根をまたぐ共有も hash に現れる。番号は側ごとに振る
+/// library の根が、別の library の根の先に読んだ object を指すときは、番号の代わりに同一性で表す。cache が伸びるたびに、それと object を共有するだけの根まで変わったことにしないためである。対象とテストの根では、共有する object を等価なものへ作り直すテストを変化とみなさないように、番号のまま表す
+/// library の側の番号は cache が伸び縮みするだけでずれるので、対象とテストの hash には混ぜない。両方の側から辿り着いた object の番号の対応は、library の hash に混ぜる
 /// </remarks>
-internal sealed class GraphHash
+/// <param name="ownerOf">型を定義した側。辿り着いた側の状態とみなす型では不在</param>
+public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
 {
-    /// <summary>一つの根で辿る object の上限</summary>
+    /// <summary>その持ち主の状態を何も持たない根の hash</summary>
+    public const ulong Nothing = StateHash.Offset;
+
+    /// <summary>一回の採取で辿る object の上限</summary>
     private const int NodeBudget = 2_000_000;
 
-    /// <summary>型ごとの instance field の控え</summary>
-    private readonly Dictionary<Type, FieldInfo[]> fields = [];
+    /// <summary>型ごとの扱い</summary>
+    private readonly Dictionary<Type, Shape> shapes = [];
 
-    /// <summary>辿った object と辿った順の番号</summary>
-    private readonly Dictionary<object, int> seen = new(ReferenceEqualityComparer.Instance);
+    /// <summary>辿った object</summary>
+    private readonly VisitedObjects visited = new();
 
-    /// <summary>これから辿る object</summary>
-    private readonly Stack<object?> pending = new();
+    /// <summary>対象とテストの状態</summary>
+    private readonly Lane program = new();
 
-    /// <summary>一つの根の値の hash</summary>
-    /// <param name="root">static field の値</param>
-    /// <returns>graph の構造の hash</returns>
-    internal ulong Of(object? root)
+    /// <summary>第三者の library の状態</summary>
+    private readonly Lane library = new();
+
+    /// <summary>今読んでいる object の中身を読む側</summary>
+    private Lane? lane;
+
+    /// <summary>今読んでいる object に最初に辿り着いた根の位置</summary>
+    private int root;
+
+    /// <summary>上限を超えて辿り終えられなかった採取の数</summary>
+    private ulong unfinished;
+
+    /// <summary>全ての根の hash</summary>
+    /// <remarks>辿る object が上限を超えたら、残りの状態が変わったかを確かめられないので、毎回違う hash にして対象とテストの状態の変化とみなす</remarks>
+    /// <param name="roots">static field の値。前の採取と同じ位置は同じ field を指す</param>
+    /// <returns>根ごとの、持ち主で分けた hash</returns>
+    public RootHash[] Take(IReadOnlyList<GraphRoot> roots)
     {
-        var hash = StateHash.Offset;
-        seen.Clear();
-        pending.Clear();
-        pending.Push(root);
-        while (pending.TryPop(out var item))
+        program.Begin(roots.Count);
+        library.Begin(roots.Count);
+        var complete = Drain(roots, StateOwner.Program, program) && Drain(library) && Drain(roots, StateOwner.Library, library);
+        if (!complete)
         {
-            if (seen.Count > NodeBudget)
+            Mix(program, ++unfinished);
+        }
+
+        visited.Clear();
+        var hashes = new RootHash[roots.Count];
+        for (var i = 0; i < hashes.Length; i++)
+        {
+            hashes[i] = new RootHash(program.Of(i).Hash, library.Of(i).Hash);
+        }
+
+        return hashes;
+    }
+
+    /// <summary>一方の側の根を一つずつ、もう一方の側の中身を後に残して辿る</summary>
+    /// <returns>上限の中で辿り終えたか</returns>
+    private bool Drain(IReadOnlyList<GraphRoot> roots, StateOwner owner, Lane from)
+    {
+        for (var i = 0; i < roots.Count; i++)
+        {
+            if (roots[i].Owner != owner)
             {
-                return StateHash.Mix(hash, 0xdeadbeef);
-            }
-
-            hash = Visit(hash, item);
-        }
-
-        return hash;
-    }
-
-    /// <summary>一つの object を hash に混ぜ、辿る先を積む</summary>
-    private ulong Visit(ulong hash, object? item)
-    {
-        if (item is null)
-        {
-            return StateHash.Mix(hash, 1);
-        }
-
-        if (seen.TryGetValue(item, out var order))
-        {
-            return StateHash.Mix(hash, 0x5000_0000UL + (ulong)order);
-        }
-
-        seen[item] = seen.Count;
-        var type = item.GetType();
-        hash = StateHash.Mix(hash, (ulong)type.TypeHandle.Value);
-        return item switch
-        {
-            string text => StateHash.MixBytes(hash, MemoryMarshal.AsBytes(text.AsSpan())),
-            _ when Opaque(item) => StateHash.Mix(hash, (ulong)RuntimeHelpers.GetHashCode(item)),
-            Task task => StateHash.Mix(StateHash.Mix(hash, (ulong)RuntimeHelpers.GetHashCode(task)), (ulong)task.Status),
-            Delegate callback => Delegates(hash, callback),
-            Array array => Elements(hash, array),
-            _ when type.IsPrimitive || type.IsEnum => StateHash.Mix(hash, Bits(item)),
-            _ => Members(hash, item, type),
-        };
-    }
-
-    /// <summary>中身ではなく同一性で表す object か。実行基盤の資源と反映の情報と、正規表現</summary>
-    /// <remarks>正規表現は作った後に意味が変わらず、照合のたびに書き換わるのは作業用の runner の cache だけなので、別の instance への差し替えだけを変化とみなす</remarks>
-    private static bool Opaque(object item) =>
-        item is Type or MemberInfo or Assembly or Module or ParameterInfo or Thread or SafeHandle or WaitHandle or ExecutionContext
-            or SynchronizationContext or TaskScheduler or CultureInfo or System.Text.Encoding or TimeZoneInfo or WeakReference
-            or StringComparer or AssemblyLoadContext or Regex
-        || item.GetType().FullName is { } name
-            && (name.StartsWith("System.Runtime.CompilerServices.ConditionalWeakTable", StringComparison.Ordinal)
-                || name.StartsWith("System.Reflection.", StringComparison.Ordinal)
-                || name.StartsWith("System.RuntimeType", StringComparison.Ordinal));
-
-    /// <summary>delegate の呼び出し先と捕捉した object</summary>
-    private ulong Delegates(ulong hash, Delegate callback)
-    {
-        foreach (var part in callback.GetInvocationList())
-        {
-            hash = StateHash.Mix(hash, ((ulong)(uint)part.Method.MetadataToken << 32) ^ (ulong)RuntimeHelpers.GetHashCode(part.Method.Module));
-            pending.Push(part.Target);
-        }
-
-        return hash;
-    }
-
-    /// <summary>配列の長さと要素。数値の配列はバイト列で混ぜる</summary>
-    private ulong Elements(ulong hash, Array array)
-    {
-        hash = StateHash.Mix(hash, (ulong)array.Length);
-        var element = array.GetType().GetElementType()!;
-        if (element.IsPrimitive)
-        {
-            return StateHash.MixBytes(hash, MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(array), Buffer.ByteLength(array)));
-        }
-
-        foreach (var item in array)
-        {
-            pending.Push(item);
-        }
-
-        return hash;
-    }
-
-    /// <summary>instance field の値。数値はその場で混ぜ、object は積む</summary>
-    private ulong Members(ulong hash, object item, Type type)
-    {
-        foreach (var field in FieldsOf(type))
-        {
-            var value = field.GetValue(item);
-            if (value is not null && (value.GetType().IsPrimitive || value.GetType().IsEnum))
-            {
-                hash = StateHash.Mix(hash, Bits(value));
                 continue;
             }
 
-            pending.Push(value);
+            lane = from;
+            root = i;
+            Reference(roots[i].Value, this);
+            if (!Drain(from))
+            {
+                return false;
+            }
         }
 
-        return hash;
+        return true;
     }
 
-    /// <summary>基底まで含めた instance field。pointer と ref struct の field は読めないので外す</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "テストが書き換え得る非公開の状態を読むことが指紋の目的で、値は hash にするだけで書き換えない")]
-    private FieldInfo[] FieldsOf(Type type)
+    /// <summary>積んだ object の中身の読み取り。library の中身から対象とテストの object に辿り着けば、その中身を先に読む</summary>
+    /// <param name="until">積んだものを読み終えたら止まる側</param>
+    /// <returns>上限の中で読み終えたか</returns>
+    private bool Drain(Lane until)
     {
-        if (fields.TryGetValue(type, out var cached))
+        while (program.Pending.Count > 0 || until.Pending.Count > 0)
         {
-            return cached;
+            if (visited.Count > NodeBudget)
+            {
+                program.Pending.Clear();
+                library.Pending.Clear();
+                return false;
+            }
+
+            lane = program.Pending.Count > 0 ? program : until;
+            (var item, var shape, root) = lane.Pending.Pop();
+            shape.Read!(item, this);
         }
 
-        var list = new List<FieldInfo>();
-        for (var current = type; current is not null && current != typeof(object); current = current.BaseType)
-        {
-            list.AddRange(current.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Where(field => !field.FieldType.IsPointer && !field.FieldType.IsByRefLike));
-        }
-
-        return fields[type] = [.. list];
+        return true;
     }
 
-    /// <summary>数値と列挙値のビット列</summary>
-    private static ulong Bits(object value) => value switch
+    /// <summary>数値と列挙値の混ぜ合わせ。生成した読み取りから呼ぶ</summary>
+    /// <param name="value">値のビット列</param>
+    /// <param name="graph">混ぜる先</param>
+    internal static void Scalar(ulong value, GraphHash graph) => graph.Mix(graph.lane!, value);
+
+    /// <summary>参照の混ぜ合わせ。中身を持つ object は後で読むために積む。生成した読み取りから呼ぶ</summary>
+    /// <param name="item">参照先</param>
+    /// <param name="graph">混ぜる先</param>
+    internal static void Reference(object? item, GraphHash graph)
     {
-        bool flag => flag ? 1UL : 0UL,
-        char character => character,
-        float single => BitConverter.SingleToUInt32Bits(single),
-        double number => BitConverter.DoubleToUInt64Bits(number),
-        nint pointer => (ulong)pointer,
-        nuint pointer => pointer,
-        ulong number => number,
-        long number => (ulong)number,
-        uint number => number,
-        int number => (ulong)number,
-        ushort number => number,
-        short number => (ulong)number,
-        byte number => number,
-        sbyte number => (ulong)number,
-        _ => (ulong)value.GetHashCode(),
-    };
+        if (item is null)
+        {
+            Scalar(1, graph);
+        }
+        else
+        {
+            graph.Reach(item, graph.lane!);
+        }
+    }
+
+    /// <summary>配列の次元ごとの長さの混ぜ合わせ。生成した読み取りから呼ぶ</summary>
+    /// <param name="array">配列</param>
+    /// <param name="graph">混ぜる先</param>
+    internal static void Lengths(Array array, GraphHash graph)
+    {
+        for (var dimension = 0; dimension < array.Rank; dimension++)
+        {
+            Scalar((ulong)array.GetLength(dimension), graph);
+        }
+    }
+
+    /// <summary>object の型と、同一性か番号の混ぜ合わせ</summary>
+    private void Reach(object item, Lane from)
+    {
+        var type = item.GetType();
+        if (!shapes.TryGetValue(type, out var shape))
+        {
+            shapes[type] = shape = ShapeOf(type);
+        }
+
+        Mix(from, (ulong)type.TypeHandle.Value);
+        switch (shape.Form)
+        {
+            case Form.Identity:
+                Mix(from, (ulong)RuntimeHelpers.GetHashCode(item));
+                break;
+            case Form.Task:
+                Mix(from, (ulong)RuntimeHelpers.GetHashCode(item));
+                Mix(from, (ulong)((Task)item).Status);
+                break;
+            case Form.Callback:
+                Callback((Delegate)item);
+                break;
+            default:
+                Number(item, shape, from);
+                break;
+        }
+    }
+
+    /// <summary>object の番号の混ぜ合わせ。中身を読む側がまだ読んでいなければ、その側で読む</summary>
+    /// <remarks>持ち主の決まった object に別の側から初めて辿り着けば、持ち主の側の番号もその場で振る。library の中身から辿り着いた対象とテストの object どうしの参照も、対象とテストの hash に現れる</remarks>
+    private void Number(object item, Shape shape, Lane from)
+    {
+        ref var entry = ref visited.Visit(item);
+        ref var number = ref NumberOf(ref entry, from);
+        var arrived = number == 0;
+        if (arrived)
+        {
+            number = Next(from);
+        }
+
+        Mix(from, from == library && number >> 32 != (ulong)root ? (ulong)RuntimeHelpers.GetHashCode(item) : number);
+        var to = shape.Owner is { } owner ? LaneOf(owner) : from;
+        var opened = arrived && to == from;
+        if (to != from && NumberOf(ref entry, to) == 0)
+        {
+            NumberOf(ref entry, to) = Next(to);
+            Mix(to, (ulong)item.GetType().TypeHandle.Value);
+            opened = true;
+        }
+
+        if (arrived && NumberOf(ref entry, from == program ? library : program) is not 0 and var other)
+        {
+            Mix(library, other);
+        }
+
+        if (!opened)
+        {
+            return;
+        }
+
+        if (item is string text)
+        {
+            ref var hash = ref to.Of(root).Hash;
+            hash = StateHash.MixString(hash, text);
+        }
+        else
+        {
+            to.Pending.Push((item, shape, root));
+        }
+    }
+
+    /// <summary>今の根の hash への値の混ぜ合わせ</summary>
+    private void Mix(Lane to, ulong value)
+    {
+        ref var hash = ref to.Of(root).Hash;
+        hash = StateHash.Mix(hash, value);
+    }
+
+    /// <summary>今の根から辿り着いた、次の object の番号</summary>
+    private ulong Next(Lane from) => ((ulong)(uint)root << 32) | (uint)++from.Of(root).Count;
+
+    /// <summary>一方の側での番号の置き場所</summary>
+    private ref ulong NumberOf(ref VisitedObjects.Entry entry, Lane side)
+    {
+        if (side == program)
+        {
+            return ref entry.Program;
+        }
+
+        return ref entry.Library;
+    }
+
+    /// <summary>持ち主の側</summary>
+    private Lane LaneOf(StateOwner owner) => owner == StateOwner.Program ? program : library;
+
+    /// <summary>一方の持ち主の状態の走査</summary>
+    private sealed class Lane
+    {
+        /// <summary>根ごとの経過</summary>
+        private Progress[] roots = [];
+
+        /// <summary>これから中身を読む object と、最初に辿り着いた根の位置</summary>
+        internal Stack<(object Item, Shape Shape, int Root)> Pending { get; } = new();
+
+        /// <summary>採取の始まり</summary>
+        /// <param name="count">根の数</param>
+        internal void Begin(int count)
+        {
+            roots = new Progress[count];
+            Array.Fill(roots, new Progress { Hash = Nothing });
+        }
+
+        /// <summary>一つの根の経過</summary>
+        /// <param name="root">根の位置</param>
+        internal ref Progress Of(int root) => ref roots[root];
+    }
+
+    /// <summary>一つの根の、一方の持ち主の状態の経過</summary>
+    private struct Progress
+    {
+        /// <summary>これまでに混ぜた hash</summary>
+        internal ulong Hash;
+
+        /// <summary>これまでに番号を振った object の数</summary>
+        internal int Count;
+    }
 }

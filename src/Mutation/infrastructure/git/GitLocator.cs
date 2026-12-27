@@ -28,15 +28,16 @@ public static class GitLocator
         "GIT_COMMON_DIR",
     ];
 
-    /// <summary>git 実行 file の絶対 path</summary>
-    public static string Executable { get; } = Resolve();
+    /// <summary>PATH が示す git 実行 file の絶対 path。無ければ不在</summary>
+    public static string? Executable { get; } = Resolve();
 
     /// <summary>作業 directory を含む repository を読む git の、標準出力と標準エラーを呼び出し側が読む起動情報</summary>
+    /// <param name="executable">git 実行 file の絶対 path</param>
     /// <param name="workingDirectory">git を起動する directory</param>
     /// <returns>repository の位置を決める環境変数を外した起動情報</returns>
-    public static ProcessStartInfo StartInfo(string workingDirectory) =>
+    public static ProcessStartInfo StartInfo(string executable, string workingDirectory) =>
         WithoutRepositoryLocation(
-            new ProcessStartInfo(Executable)
+            new ProcessStartInfo(executable)
             {
                 WorkingDirectory = workingDirectory,
                 RedirectStandardOutput = true,
@@ -58,13 +59,12 @@ public static class GitLocator
     }
 
     /// <summary>PATH からの実行 file の解決</summary>
-    private static string Resolve()
+    private static string? Resolve()
     {
         var fileName = OperatingSystem.IsWindows() ? "git.exe" : "git";
         var candidates = (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(directory => Path.Combine(directory, fileName));
-        return candidates.FirstOrDefault(File.Exists)
-            ?? throw new InvalidOperationException("PATH から git を見つけられない");
+        return candidates.FirstOrDefault(File.Exists);
     }
 }

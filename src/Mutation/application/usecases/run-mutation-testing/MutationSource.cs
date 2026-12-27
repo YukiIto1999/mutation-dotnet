@@ -25,13 +25,12 @@ public sealed partial class MutationSource(
     )
     {
         var selection = layout.Selection;
-        var captures = execution.Mode == VerificationMode.Review || execution.CaptureCheckpointInputs || execution.CaptureReuseInputs;
-        var unbuilt = await UnbuiltAsync(targets, selection, captures, cancellation).ConfigureAwait(false);
+        var unbuilt = await UnbuiltAsync(targets, selection, cancellation).ConfigureAwait(false);
         TargetProjects[] kept = [.. targets.Where((_, index) => !unbuilt[index].HasValue)];
         IReadOnlyList<Result<PreparedProject, PipelineFailure>> projectResults = [];
         if (kept.Length > 0)
         {
-            var located = await prepareTarget.ExecuteAsync(kept, layout.WorkDirectory, layout.CaptureWorkDirectory, cancellation).ConfigureAwait(false);
+            var located = await prepareTarget.ExecuteAsync(kept, layout.WorkDirectory, cancellation).ConfigureAwait(false);
             if (located.IsFailed(out var failure, out var builtResults))
             {
                 return failure;
@@ -40,17 +39,15 @@ public sealed partial class MutationSource(
             projectResults = builtResults;
         }
 
-        var run = captures
-            ? fingerprints.Capture(
-                new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
-                {
-                    OmittedIgnored = execution.OmittedIgnored.Patterns,
-                    ExcludedTestTraits = execution.ExcludedTestTraits.Patterns,
-                },
-                layout.WorkDirectory,
-                host
-            )
-            : null;
+        var run = fingerprints.Capture(
+            new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
+            {
+                OmittedIgnored = execution.OmittedIgnored.Patterns,
+                ExcludedTestTraits = execution.ExcludedTestTraits.Patterns,
+            },
+            layout.WorkDirectory,
+            host
+        );
         var results = new List<Result<PreparedTarget, PipelineFailure>>(targets.Count);
         var built = 0;
         for (var index = 0; index < targets.Count; index++)
@@ -66,7 +63,7 @@ public sealed partial class MutationSource(
     /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="run">走行で共通の入力指紋の部分</param>
-    /// <param name="execution">実行時の被覆の用途と再開記録の要求</param>
+    /// <param name="execution">実行時の被覆の用途を決める設定</param>
     /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
@@ -88,16 +85,13 @@ public sealed partial class MutationSource(
         }
 
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
-        var capturedGraph = execution.CaptureCheckpointInputs ? value.Graph : null;
-        var identity = run is null
-            ? null
-            : fingerprints.Compute(run, value.Sut, value.TestAssembly, changes, impact?.Key ?? "", capturedGraph);
+        var inputs = fingerprints.Observe(run, value.Sut, value.Graph, value.TestAssembly, changes, impact?.Key ?? "");
         return Result.Succeeded<PreparedTarget>(
             new PreparedMutation(
                 target,
                 value.TestAssembly,
                 Path.GetFileNameWithoutExtension(value.Sut.OutputPath),
-                identity,
+                inputs.Identity,
                 impact?.Selection,
                 generateMutants,
                 value.Sut,
@@ -107,7 +101,7 @@ public sealed partial class MutationSource(
                 execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
             )
             {
-                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath,
+                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath, Inputs = inputs.Watch,
                 ReferencedProjects = [.. value.Graph.Upstream.Select(project => project.ProjectFile), .. value.Graph.UnbuiltProjects],
             }
         );

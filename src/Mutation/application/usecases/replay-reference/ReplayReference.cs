@@ -42,7 +42,8 @@ public sealed partial class ReplayReference(
             request.Roots,
             request.Scratch,
             request.CopiedProjects,
-            request.OmittedIgnored
+            request.OmittedIgnored,
+            request.OutputRoot
         );
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -100,10 +101,9 @@ public sealed partial class ReplayReference(
             );
         }
 
-        var matches = candidates.Where(c => c.Key == key).Take(2).ToArray();
-        if (matches is not [var mutant])
+        if (candidates.FirstOrDefault(c => c.Key == key) is not { } mutant)
         {
-            return Result.Failed(new ReferenceFailure("select", $"鍵 {key} の候補が現在の source で一意に決まらない"));
+            return Result.Failed(new ReferenceFailure("select", $"鍵 {key} の候補が現在の source に無い"));
         }
 
         var judgement = new ReferenceTrial(request, layout, projects, mutant, baseline.Launch, baseline.BinlogPath);
@@ -118,7 +118,7 @@ public sealed partial class ReplayReference(
     )
     {
         var request = judgement.Request;
-        IReadOnlyCollection<string>? expected = null;
+        IReadOnlySet<string>? expected = null;
         if (request.TestUids.Count > 0)
         {
             if (!judgement.Launch.SelectsByUid)
@@ -133,23 +133,27 @@ public sealed partial class ReplayReference(
                 return unmapped;
             }
 
-            expected = ids.Keys;
+            expected = ids.Keys.ToHashSet(StringComparer.Ordinal);
         }
 
         progress("元の build のテストを新規 process で実行");
-        var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", cancellation).ConfigureAwait(false);
+        var baseline = await RunTestsAsync(request, judgement.Launch, "baseline", null, cancellation).ConfigureAwait(false);
         var result = BaselineProblem(tests, request.ObservedTests, judgement.Launch, baseline, expected, out var positions) is { } problem
             ? judgement.Recorded(baseline, null, null, problem)
             : await MutateAsync(judgement, baseline, expected, progress, incremental: false, cancellation).ConfigureAwait(false);
         var path = reports.WriteResult(request.Output, result);
-        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result.Verdict, path) { Observation = result, RosterPositions = positions });
+        return Result.Succeeded<ReferenceOutcome>(new ReferenceOutcome.Judged(result, path) { RosterPositions = positions });
     }
 
     /// <summary>原本を写し直した作業領域への変異の適用、build、テストの実行と判定</summary>
+    /// <remarks>
+    /// 識別子で絞った実行では、変異で消えたテストは黙って実行から外れ、増えたテストは実行されない。
+    /// どちらも結果に現れないので、変異の実行が元と同じ識別子の組を記録したときだけ判定する
+    /// </remarks>
     private async Task<ReferenceResult> MutateAsync(
         ReferenceTrial judgement,
         NativeTestRun baseline,
-        IReadOnlyCollection<string>? expected,
+        IReadOnlySet<string>? expected,
         Action<string> progress,
         bool incremental,
         CancellationToken cancellation
@@ -187,10 +191,13 @@ public sealed partial class ReplayReference(
         }
 
         progress("変異の build のテストを新規 process で実行");
+        var memoryLimitBytes = MemoryJudgement.Limit(baseline.PeakBytes);
         var run = incremental
-            ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", cancellation).ConfigureAwait(false)
-            : await RunTestsAsync(judgement.Request, launch, "mutant", cancellation).ConfigureAwait(false);
-        return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, expected));
+            ? await RunSettledAsync(judgement.Request, judgement.Layout, launch, "mutant", memoryLimitBytes, cancellation).ConfigureAwait(false)
+            : await RunTestsAsync(judgement.Request, launch, "mutant", memoryLimitBytes, cancellation).ConfigureAwait(false);
+        var selected = expected
+            ?? (judgement.Request.RosterSelection is null ? null : baseline.Results.Select(test => test.TestId).ToHashSet(StringComparer.Ordinal));
+        return judgement.Recorded(baseline, run, null, ReferenceJudgement.Judge(baseline, run, selected));
     }
 
     /// <summary>元の build を済ませた作業領域の文書に編集を当てた増分 build と、文書の書き戻し</summary>

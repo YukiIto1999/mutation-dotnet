@@ -6,7 +6,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>一回の実行呼び出しに閉じた判定の集計</summary>
 /// <param name="total">実行する変異計画の件数</param>
 /// <param name="progress">進行を伝える通知先</param>
-/// <param name="settled">判定が確定するたびに呼ぶ通知先</param>
+/// <param name="settled">判定が確定するか取り下げられるたびに呼ぶ通知先</param>
 public sealed class RunTally(int total, Action<RunProgress> progress, Action<MutantId, MutantVerdict> settled)
 {
     /// <summary>確定した判定の集まり</summary>
@@ -14,9 +14,11 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
     /// <summary>変異ごとの検出行列の行の集まり</summary>
     private readonly ConcurrentDictionary<MutantId, DetectionRow> detections = [];
     /// <summary>変異ごとの実行の記録</summary>
-    private readonly ConcurrentBag<MutantTiming> timings = [];
-    /// <summary>進行を通知する間隔</summary>
-    private readonly int reportEvery = Math.Max(1, total / 20);
+    private readonly ConcurrentDictionary<MutantId, MutantTiming> timings = [];
+    /// <summary>判定に至らず別の実行に引き継いだ変異の、それまでに費やした時間とテストの数</summary>
+    private readonly ConcurrentDictionary<MutantId, (double ElapsedMs, int ExecutedTests)> carried = [];
+    /// <summary>確定した件数を伝える間引き</summary>
+    private readonly ProgressCadence cadence = new(total, TimeProvider.System);
     /// <summary>確定した件数</summary>
     private int completed;
     /// <summary>worker を作り直した回数</summary>
@@ -44,17 +46,35 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
             detections[plan.MutantId] = detection;
         }
 
-        timings.Add(new MutantTiming(plan.MutantId, elapsedMs, executedTests, isolated));
+        carried.TryRemove(plan.MutantId, out var before);
+        timings[plan.MutantId] = new MutantTiming(plan.MutantId, before.ElapsedMs + elapsedMs, before.ExecutedTests + executedTests, isolated);
         if (verdict is not MutantVerdict.Unjudged)
         {
             settled(plan.MutantId, verdict);
         }
 
         var done = Interlocked.Increment(ref completed);
-        if (done % reportEvery == 0 || done == total)
+        if (cadence.Due(done))
         {
             progress(new RunProgress.VerdictProgress(done, total));
         }
+    }
+
+    /// <summary>変異の別の実行への引き継ぎ。確定した判定があれば取り下げ、もう一度検査するまで未判定に戻す</summary>
+    /// <param name="plan">引き継ぐ変異計画</param>
+    /// <param name="elapsedMs">ここまでにこの変異に費やした時間。次の記録に足す</param>
+    /// <param name="executedTests">ここまでにこの変異で実行を始めたテスト数。次の記録に足す</param>
+    public void Withdraw(MutantPlan plan, double elapsedMs, int executedTests)
+    {
+        carried[plan.MutantId] = (elapsedMs, executedTests);
+        if (!verdicts.TryRemove(plan.MutantId, out _))
+        {
+            return;
+        }
+
+        timings.TryRemove(plan.MutantId, out _);
+        settled(plan.MutantId, new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        Interlocked.Decrement(ref completed);
     }
 
     /// <summary>判定を確定できなかった変異の記録。確定した件数にも、確定の通知にも数えない</summary>
@@ -78,5 +98,5 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
 
     /// <summary>ここまでの記録の集計</summary>
     /// <returns>この呼び出し分の判定と記録</returns>
-    public OrchestrationResult Result() => new(verdicts, timings.ToArray(), restarts, detections);
+    public OrchestrationResult Result() => new(verdicts, [.. timings.Values], restarts, detections);
 }

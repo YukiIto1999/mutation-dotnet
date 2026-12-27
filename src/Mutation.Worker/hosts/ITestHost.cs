@@ -26,9 +26,13 @@ public interface ITestHost : IDisposable
     /// <returns>検査の結末。テストを特定できないときと、失敗がなく全テストの成功も観測できないときは失敗</returns>
     WorkerResponse Run(WorkerRequest.Run request);
 
-    /// <summary>一つのテストを今の process の状態から実行し、前後の状態を照合する</summary>
-    /// <param name="request">テストと変異と照合の指定</param>
-    /// <returns>実行と照合の結果。一件ずつの実行と照合を持たないホストでは失敗</returns>
-    WorkerResponse Step(WorkerRequest.Step request) =>
-        new WorkerResponse.Failed("this test host does not run single tests with state observation");
+    /// <summary>全テストを証明付き共有実行の単位ごとに一回ずつ直列に走らせる無変異対照の実行</summary>
+    /// <param name="request">対象テストと、単位を並べる所要時間</param>
+    /// <returns>全テストの結果と単位を走らせた順。どれかの単位で全テストの成功を観測できなければ失敗</returns>
+    WorkerResponse SerialControl(WorkerRequest.SerialControl request);
+
+    /// <summary>一つの単位のテストを今の process の状態から実行し、前後の状態を照合する</summary>
+    /// <param name="request">単位のテストと変異と照合の指定</param>
+    /// <returns>実行と照合の結果。走らせられないときは失敗</returns>
+    WorkerResponse Step(WorkerRequest.Step request);
 }

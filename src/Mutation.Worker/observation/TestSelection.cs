@@ -23,7 +23,7 @@ public static class TestSelection
         var excluded = 0;
         foreach (var test in discovered)
         {
-            if (ExcludedTrait.Excludes(exclusion, traits(test)))
+            if (Excludes(exclusion, traits(test)))
             {
                 excluded++;
             }
@@ -75,6 +75,16 @@ public static class TestSelection
 
         return (order, byId);
     }
+
+    /// <summary>テストの trait のどれかが条件のどれかに一致するか</summary>
+    /// <param name="exclusion">除外の条件の列。空なら何も除かない</param>
+    /// <param name="traits">テスト基盤が報告したテストの trait の key と value の列</param>
+    /// <returns>名簿から除くテストなら真</returns>
+    private static bool Excludes(IReadOnlyList<ExcludedTrait> exclusion, IEnumerable<KeyValuePair<string, string>> traits) =>
+        exclusion.Count > 0
+        && traits.Any(trait => exclusion.Any(condition =>
+            string.Equals(condition.Key, trait.Key, StringComparison.Ordinal)
+            && (condition.Value is null || string.Equals(condition.Value, trait.Value, StringComparison.Ordinal))));
 
     /// <summary>要求されたテスト列が、空でも重複でも未知でもないことの検査</summary>
     /// <param name="requested">要求されたテストの一意識別子の列</param>

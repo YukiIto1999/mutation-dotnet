@@ -1,0 +1,103 @@
+using System.Diagnostics;
+using Mutation.Domain;
+using Mutation.Infrastructure.Processes;
+using TUnit.Core;
+
+namespace Mutation.Tests;
+
+/// <summary>子 process を起動する前の取り消しと、監視が自ら停止しなかった終わり方の扱いの検査</summary>
+public sealed class ChildProcessesSupervisorFacts
+{
+    /// <summary>監視の引数から終了コードの file の path を探す、root の中の command。監視の引数はこの command の文も含むので、絶対 path の行だけを選ぶ</summary>
+    private const string FindExitFile = """tr '\0' '\n' <"/proc/$PPID/cmdline" | grep '^/.*/mutation-child-exit-'""";
+
+    /// <summary>走行の前に取り消されていれば、起動できない作業 directory でも起動を試みず、取り消しとして終わること</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_run_cancelled_before_start_does_not_start_the_child()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        var missing = Path.Combine(Path.GetTempPath(), $"mutation-absent-{Guid.NewGuid():N}");
+
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", "exit 0"], missing, new RunLimits(Patience.Limit), null, cancellation.Token);
+
+        await Assert.That(exit.Cancelled).IsTrue();
+        await Assert.That(exit.StartFailure).IsNull();
+        await Assert.That(exit.ExitCode).IsNull();
+    }
+
+    /// <summary>監視が専用 group の停止でなく外からの signal で終われば、終了コードの file に値があっても group の停止を確かめられない失敗にすること</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_supervisor_ended_by_another_signal_does_not_report_the_exit_file()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("mutation-signalled-supervisor-");
+        // root は終了コードの file へ 0 を書けたときだけ、監視を SIGTERM で止める
+        const string host = $"""
+            exit_file=$({FindExitFile})
+            printf '0\n' >"$exit_file" && kill -TERM "$PPID"
+            """;
+        try
+        {
+            var clock = new ManualClock();
+            var run = ChildProcesses.RunAsync(["/bin/sh", "-c", host], directory.FullName, new RunLimits(Patience.Limit), null, CancellationToken.None,
+                clock: clock);
+            await Task.WhenAny(run, clock.ExpireAsync(ChildProcesses.DrainGrace));
+
+            var exit = await run;
+            await Assert.That(exit.ExitCode).IsNull();
+            await Assert.That(exit.StartFailure).IsNotNull();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>制御 pipe を閉じた後に監視が専用 group ごと止まったときだけ、停止を確かめたことにすること</summary>
+    /// <param name="ending">制御 pipe が閉じた後の監視の終わり方</param>
+    /// <param name="confirmed">停止を確かめたか</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("kill -KILL $$", true)]
+    [Arguments("exit 125", false)]
+    public async Task A_stop_is_confirmed_only_when_the_supervisor_was_killed_with_its_group(string ending, bool confirmed)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var start = new ProcessStartInfo("/bin/sh")
+        {
+            ArgumentList = { "-c", $"read _; {ending}" }, UseShellExecute = false, RedirectStandardInput = true,
+        };
+        using var supervisor = Process.Start(start)!;
+
+        await Assert.That(await LinuxChildProcess.StopAsync(supervisor, supervisor.StandardInput, Patience.Limit)).IsEqualTo(confirmed);
+    }
+
+    /// <summary>監視が終了コードを書いた file は、終了コードを読んだ後に残らないこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task The_exit_file_is_deleted_after_the_run()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", FindExitFile], Path.GetTempPath(), new RunLimits(Patience.Limit), null,
+            CancellationToken.None);
+
+        await Assert.That(exit.ExitCode).IsEqualTo(0);
+        await Assert.That(Path.GetFileName(exit.OutputTail.TrimEnd())).StartsWith("mutation-child-exit-");
+        await Assert.That(File.Exists(exit.OutputTail.TrimEnd())).IsFalse();
+    }
+}

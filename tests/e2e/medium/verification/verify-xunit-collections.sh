@@ -4,7 +4,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
 fixture=$repo/tests/performance/redesign/workloads/oracle
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 out=$(realpath -m "${1:-$root/out}"); mkdir -p "$out" "$root/Oracle.Target" "$root/Oracle.Target.Tests"
 cp "$fixture/Directory.Build.props" "$root/"; printf '<Project/>\n' >"$root/Directory.Packages.props"
 for p in Oracle.Target Oracle.Target.Tests; do cp "$fixture/$p/$p.csproj" "$root/$p/"; done
@@ -35,6 +36,9 @@ for parallel in true false; do
     if [[ $parallel == true ]]; then
         [[ $native == 0 && $public == 0 ]]
         jq -e '([.testFiles[].tests[]] | INDEX(.id)) as $t | .run.complete and ([.files[].mutants[]] | length==1 and (.[0] | .matrixComplete and .testsCompleted==2 and .notRunTestIds==[] and .status=="Killed" and (.killedBy | map($t[.].name))==["FirstCollection.Adds"]))' "$out/$parallel/reports/mutation-report.json" >/dev/null
+        # 一件ずつ順に走らせる対照では互いを待つテストが通らないので、共有の実行で証明せず、全名簿の新規 process で判定する
+        dotnet "$cli" run --project "$sut" --test-project "$suite" --mode strict --recheck --ignore-operators MethodBodyNullifier --output "$out/ordered" >"$out/public-ordered.log" 2>&1
+        jq -e '([.testFiles[].tests[]] | INDEX(.id)) as $t | .run.complete and ([.files[].mutants[]] | length==1 and (.[0] | .status=="Killed" and .proof=="isolated" and (.killedBy | map($t[.].name))==["FirstCollection.Adds"]))' "$out/ordered/reports/mutation-report.json" >/dev/null
         printf '%s\n' "${original/a + b/a - b}" >Oracle.Target/Calculator.cs
         edited=0; dotnet test "$suite" --logger "trx;LogFileName=$out/edited.trx" >"$out/edited.log" 2>&1 || edited=$?
         [[ $edited == 1 ]]; printf '%s\n' "$original" >Oracle.Target/Calculator.cs

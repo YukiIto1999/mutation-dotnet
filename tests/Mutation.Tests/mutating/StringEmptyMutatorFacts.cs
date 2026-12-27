@@ -53,7 +53,7 @@ public sealed class StringEmptyMutatorFacts
         var (id, candidate) = candidates
             .Select((candidate, id) => (id, candidate))
             .Single(pair => pair.candidate.OperatorName == nameof(StringEmptyMutator) && pair.candidate.ReplacementText == replacement);
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var edited = Source[..patch.Start] + patch.Text + Source[patch.End..];
         await Assert.That(Snippet.Inspect(model.Compilation, item => Run(item, witness, input))).IsEqualTo(baseline);
         await Assert.That(Snippet.Inspect(Snippet.Parse(edited).Model.Compilation, item => Run(item, witness, input))).IsEqualTo(mutated);

@@ -87,8 +87,8 @@ public sealed class BaselineExecutionFacts
         var baseline = profile ?? throw new InvalidOperationException("The baseline observation was not returned.");
         var planned = MutantScheduler.Plan([mutant], baseline, new ExecutionSettings(Concurrency, false, false, false, VerificationMode.Review), new Dictionary<MutantId, string>());
         var (order, budget) = planned.Plans.Single().Execution.ResidentSlice;
-        await Assert.That(order.Select(profile.Roster.Id).SequenceEqual(["suite-02", "suite-05", "suite-11", "suite-14"])).IsTrue();
-        await Assert.That(budget).IsEqualTo(2256d);
+        await Assert.That(order.Select(profile.Roster.Id).SequenceEqual(["suite-02", "suite-05", "suite-08", "suite-11", "suite-14"])).IsTrue();
+        await Assert.That(budget).IsEqualTo(2320d);
         await Assert.That(HitLimits.For(profile.Roster, order)).IsEqualTo(319600L);
 
         await Assert.That(CoveringIds(profile, SharedMutant))
@@ -109,6 +109,24 @@ public sealed class BaselineExecutionFacts
             .IsEquivalentTo([StaticMutant, StaticOnlyMutant, AmbientOfFirstTest, AmbientOfSecondTest]);
 
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
+    }
+
+    /// <summary>どの shard のテストが成功しなくても、その名前を全て挙げた失敗になり、観測を返さないことの検査</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task Failed_tests_of_every_shard_fail_the_baseline_by_name()
+    {
+        using var run = new ScriptedWorkerRun(
+            [
+                ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(AllIds())),
+                .. BaselineScript(Enumerable.Range(0, TestCount), FailedTests),
+            ]
+        );
+
+        var execution = await run.BaselineAsync(Concurrency);
+
+        await Assert.That(WorkerFailureReason(execution))
+            .StartsWith("inactive baseline did not pass 3 of 16 tests: Calc.Case03, Calc.Case08, Calc.Case13\n");
     }
 
     /// <summary>一つの shard の収集失敗を他の成功で隠さないことの検査</summary>
@@ -163,6 +181,7 @@ public sealed class BaselineExecutionFacts
         await Assert.That(execution.BaselineRuns()).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
+
     /// <summary>同数の別テストを返す worker による被覆の誤帰属の拒否</summary>
     [Test]
     public async Task An_unrequested_test_cannot_replace_a_missing_baseline_result()
@@ -174,7 +193,6 @@ public sealed class BaselineExecutionFacts
         var execution = await run.BaselineAsync(SingleLane);
         await Assert.That(execution.Outcome.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.WorkerFailed).IsTrue();
     }
-
 
     /// <summary>baseline の途中で取り消すと、worker を止め、完了した基準観測を返さないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -289,15 +307,18 @@ public sealed class BaselineExecutionFacts
 
     /// <summary>台本の worker が返すテスト観測の組み立て</summary>
     /// <param name="test">0 起点のテスト連番</param>
+    /// <param name="passed">無変異で成功したか</param>
     /// <returns>実行状態と被覆を含むテスト一件の観測</returns>
-    private static WorkerTestResult Observation(int test) =>
-        new(IdOf(test), NameOf(test), DurationOf(test), !FailedTests.Contains(test), HitsOf(test), ProbeCountOf(test), StaticHitsOf(test));
+    private static WorkerTestResult Observation(int test, bool passed = true) =>
+        new(IdOf(test), NameOf(test), DurationOf(test), passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed,
+            HitsOf(test), ProbeCountOf(test), StaticHitsOf(test));
 
     /// <summary>テストごとの基準観測の台本の組み立て</summary>
     /// <param name="tests">観測を用意する 0 起点のテスト連番</param>
+    /// <param name="failed">成功しなかったと答えるテスト連番</param>
     /// <returns>テスト識別子ごとの観測応答</returns>
-    private static IEnumerable<(string Key, WorkerResponse Answer)> BaselineScript(IEnumerable<int> tests) =>
-        tests.Select(test => ScriptedWorkerRun.BaselineAnswer(Observation(test), AmbientOf(test)));
+    private static IEnumerable<(string Key, WorkerResponse Answer)> BaselineScript(IEnumerable<int> tests, params int[] failed) =>
+        tests.Select(test => ScriptedWorkerRun.BaselineAnswer(Observation(test, !failed.Contains(test)), AmbientOf(test)));
 
     /// <summary>変異を被覆するテスト識別子の昇順の列の取得</summary>
     /// <param name="profile">収集済みの被覆と名簿</param>

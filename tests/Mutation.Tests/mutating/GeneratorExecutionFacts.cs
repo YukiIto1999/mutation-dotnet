@@ -123,12 +123,16 @@ public sealed partial class GeneratorExecutionFacts
                     private static readonly DiagnosticDescriptor Descriptor = new("EDIT1001", "operator", "subtraction", "Edit",
                         DiagnosticSeverity.Warning, true);
                     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Descriptor];
-                    public override void Initialize(AnalysisContext c) => c.RegisterSyntaxTreeAction(t =>
+                    public override void Initialize(AnalysisContext c)
                     {
-                        if (t.Options.AdditionalFiles.Single().GetText(t.CancellationToken).ToString() == "subtract"
-                            && t.Tree.GetText().ToString().Contains(" - "))
-                            t.ReportDiagnostic(Diagnostic.Create(Descriptor, t.Tree.GetRoot().GetLocation()));
-                    });
+                        c.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+                        c.RegisterSyntaxTreeAction(t =>
+                        {
+                            if (t.Options.AdditionalFiles.Single().GetText(t.CancellationToken).ToString() == "subtract"
+                                && t.Tree.GetText().ToString().Contains(" - "))
+                                t.ReportDiagnostic(Diagnostic.Create(Descriptor, t.Tree.GetRoot().GetLocation()));
+                        });
+                    }
                 }
                 """;
             var root = directory.FullName;
@@ -150,6 +154,10 @@ public sealed partial class GeneratorExecutionFacts
             var refused = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
             await Assert.That(refused.SourceOnly.Single().ReferenceKey).IsEqualTo(key);
             await Assert.That(refused.Mutants).IsEmpty();
+            await File.WriteAllTextAsync(config, "root = true\n[*.cs]\ngenerated_code = true\ndotnet_diagnostic.EDIT1001.severity = error\n");
+            var generated = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
+            await Assert.That(generated.Mutants.Single().ReferenceKey).IsEqualTo(key);
+            await Assert.That(generated.SourceOnly).IsEmpty();
         }
         finally
         {

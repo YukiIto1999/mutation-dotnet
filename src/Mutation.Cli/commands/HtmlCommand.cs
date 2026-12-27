@@ -40,6 +40,14 @@ public static class HtmlCommand
                     Field(writer, failure.Name, failure.Value.GetString());
                 }
             }
+
+            if (run.TryGetProperty("emptyTargets", out var empties))
+            {
+                foreach (var empty in empties.EnumerateArray())
+                {
+                    Field(writer, empty.GetProperty("target").GetString()!, $"no mutants: {empty.GetProperty("reason").GetString()}");
+                }
+            }
         }
 
         var any = false;

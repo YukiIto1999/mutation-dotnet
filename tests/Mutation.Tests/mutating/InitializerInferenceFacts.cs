@@ -38,7 +38,7 @@ public sealed partial class InitializerRemovalFacts
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
         var rewritten = SchemataRewriter.Rewrite(await tree.GetRootAsync(), numbered, new HashSet<int>());
         var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject")));
         var observed = Inspect(compilation, assembly =>
         {
             var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
@@ -49,5 +49,23 @@ public sealed partial class InitializerRemovalFacts
             return (baseline, observe());
         });
         await Assert.That(observed).IsEqualTo((2221, 2220));
+    }
+
+    /// <summary>戻り値の型が宣言で決まる return の生成式は schemata に織り込み、本体から戻り値の型を推論する lambda の return は単体の source で検査すること</summary>
+    /// <param name="member">生成式を返す member の宣言</param>
+    /// <param name="woven">schemata に織り込むか</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("Box Make() { return new Box { Value = 1 }; }", true)]
+    [Arguments("int Read() { return Local().Value; Box Local() { return new Box { Value = 1 }; } }", true)]
+    [Arguments("Box Made { get { return new Box { Value = 1 }; } }", true)]
+    [Arguments("static object Infer<T>(System.Func<T> make) => make()!; object Read() => Infer(() => { return new Box { Value = 1 }; });", false)]
+    public async Task A_returned_object_is_woven_only_when_a_declaration_fixes_its_type(string member, bool woven)
+    {
+        var (tree, model) = Snippet.Parse($"class Box {{ public int Value; }} class Subject {{ {member} }}");
+        var sourceOnly = new List<MutationCandidate>();
+        var candidates = Collect(tree, model, sourceOnly);
+
+        await Assert.That((candidates.Count, sourceOnly.Count)).IsEqualTo(woven ? (1, 0) : (0, 1));
     }
 }

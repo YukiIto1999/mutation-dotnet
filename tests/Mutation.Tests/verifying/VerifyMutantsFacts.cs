@@ -5,11 +5,11 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>判定の確定の workflow が 実行前に決まる判定と実行の判定を合わせることと 生存の再検証と 検査の方式の違いの検査</summary>
+/// <summary>一対象の workflow が 実行前に決まる判定と実行の判定を合わせることと 生存の再検証と 検査の方式の違いの検査</summary>
 public sealed partial class VerifyMutantsFacts
 {
-    /// <summary>review で 無効化 即時の未被覆 static 除外の判定が 実行した変異の判定と並ぶこと</summary>
-    /// <remarks>連番 0 は static で除外 1 は無効化 2 は被覆されて検出 3 は被覆されない</remarks>
+    /// <summary>review で 即時の未被覆と static 除外の判定が 実行した変異の判定と並び 一括の compile で無効化した変異は単体の source での判定に回すこと</summary>
+    /// <remarks>連番 0 は static で除外 1 は無効化 2 は被覆されて検出 3 は被覆されない。この環境に基準経路は無いので 1 は未判定に留まる</remarks>
     [Test]
     public async Task Mutants_settled_before_execution_keep_their_verdicts_beside_the_executed_ones_in_review()
     {
@@ -22,16 +22,14 @@ public sealed partial class VerifyMutantsFacts
             Baseline = FakePipeline.ProfileOf([covered]),
         };
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(
-            Request(pipeline, FakePipeline.Review with { ExcludeStatic = true })
-        );
+        var result = await pipeline.JudgeAsync(FakePipeline.Review with { ExcludeStatic = true });
 
         await Assert.That(result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray())
             .IsEquivalentTo(
                 new MutantVerdict[]
                 {
                     new MutantVerdict.Ignored(),
-                    new MutantVerdict.CompileError(),
+                    NotReplayable,
                     new MutantVerdict.Killed(FakePipeline.TestName),
                     new MutantVerdict.NoCoverage(),
                 },
@@ -50,10 +48,8 @@ public sealed partial class VerifyMutantsFacts
             OnPriorKillers = mutants => mutants.ToDictionary(m => m.Id, _ => "test-0"),
         };
 
-        await new VerifyMutants(pipeline, pipeline).ExecuteAsync(
-            Request(pipeline, new ExecutionSettings(1, false, false, false, VerificationMode.Review, PriorKillersFirst: true))
-        );
-        await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, FakePipeline.Review));
+        await pipeline.JudgeAsync(new ExecutionSettings(1, false, false, false, VerificationMode.Review, PriorKillersFirst: true));
+        await pipeline.JudgeAsync(FakePipeline.Review);
 
         await Assert.That(pipeline.PriorKillersRead).IsEqualTo(1);
     }
@@ -65,7 +61,7 @@ public sealed partial class VerifyMutantsFacts
     {
         var pipeline = SurvivorsPipeline();
 
-        await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Validating));
+        await pipeline.JudgeAsync(Validating);
 
         await Assert.That(pipeline.Executed.Count).IsEqualTo(2);
         await Assert.That(pipeline.Executed[1].Select(plan => plan.MutantId.Value).ToArray()).IsEquivalentTo([1, 2]);
@@ -79,7 +75,7 @@ public sealed partial class VerifyMutantsFacts
     {
         var pipeline = SurvivorsPipeline();
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Validating));
+        var result = await pipeline.JudgeAsync(Validating);
 
         await Assert.That(result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray())
             .IsEquivalentTo(
@@ -102,52 +98,18 @@ public sealed partial class VerifyMutantsFacts
         {
             Mutants = [mutant],
             Baseline = new BaselineProfile(
-                [new(new(0), "writer", 1, true), new(new(1), "broken", 1, false), new(new(2), "reader", 5, true)],
-                new TestRoster(["writer", "broken", "reader"], [1, 1, 1]),
-                FakePipeline.ProfileOf([mutant]).Coverage),
+                [new(new(0), "writer", 1), new(new(1), "reader", 5)],
+                new TestRoster(["writer", "reader"], [1, 1]),
+                FakePipeline.ProfileOf([mutant]).Coverage, 7),
             OnExecute = plans => FakePipeline.Verdicts(plans, RunStatefulTests),
         };
 
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(Request(pipeline, Validating));
+        var result = await pipeline.JudgeAsync(Validating);
 
         await Assert.That(result.Verdicts[mutant.Id]).IsEqualTo(new MutantVerdict.Killed("reader"));
     }
 
-    /// <summary>review で 前回の保存が今回と食い違う判定を持っていても、今回の除外、無効化、未被覆の分類が優先され、継承は実行する変異にだけ届くこと</summary>
-    /// <remarks>連番 0 は static で除外、1 は無効化、2 は被覆されて継承、3 は被覆されない。前回の保存は全件を Killed と記す</remarks>
-    [Test]
-    public async Task Current_classification_takes_precedence_over_a_stale_inherited_verdict()
-    {
-        var excluded = FakePipeline.MutantOf(0) with { InStaticContext = true };
-        var covered = FakePipeline.MutantOf(2);
-        var pipeline = new FakePipeline("Target")
-        {
-            Mutants = [excluded, FakePipeline.MutantOf(1), covered, FakePipeline.MutantOf(3)],
-            CompileErrors = new HashSet<MutantId> { new(1) },
-            Baseline = FakePipeline.ProfileOf([covered]),
-            OnInherit = mutants => mutants.ToDictionary(m => m.Id, _ => (MutantVerdict)new MutantVerdict.Killed("stale")),
-        };
-        var progress = new List<RunProgress>();
-
-        var result = await new VerifyMutants(pipeline, pipeline).ExecuteAsync(
-            BaselineRequest(pipeline, FakePipeline.Review with { ExcludeStatic = true }, progress.Add)
-        );
-
-        await Assert.That(result.Verdicts.OrderBy(pair => pair.Key.Value).Select(pair => pair.Value).ToArray())
-            .IsEquivalentTo(
-                new MutantVerdict[]
-                {
-                    new MutantVerdict.Ignored(),
-                    new MutantVerdict.CompileError(),
-                    new MutantVerdict.Killed("stale"),
-                    new MutantVerdict.NoCoverage(),
-                },
-                CollectionOrdering.Matching
-            );
-        await Assert.That(pipeline.Executed.Single()).IsEmpty();
-        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(1);
-    }
-
+    /// <summary>被覆外の検査で、共有値を書くテストと共有値を読むテストを計画の順に辿った判定</summary>
     private static MutantVerdict RunStatefulTests(MutantPlan plan)
     {
         var written = false;
@@ -156,8 +118,7 @@ public sealed partial class VerifyMutantsFacts
             switch (index)
             {
                 case 0: written = true; break;
-                case 1: return new MutantVerdict.Killed("broken");
-                case 2 when written: return new MutantVerdict.Killed("reader");
+                case 1 when written: return new MutantVerdict.Killed("reader");
             }
         }
         return new MutantVerdict.Survived();
@@ -186,42 +147,7 @@ public sealed partial class VerifyMutantsFacts
             _ => new MutantVerdict.Survived(),
         };
 
-    /// <summary>この環境の変異の判定確定の入力。前回の保存は使わない</summary>
-    private static VerificationRequest Request(FakePipeline pipeline, ExecutionSettings execution) =>
-        new(
-            pipeline.Mutants,
-            pipeline.CompileErrors,
-            pipeline.Baseline,
-            new WorkerLaunchPlan(new WorkerHost("host", "worker.dll"), "tests.dll", "/mutated", "Target", "/results"),
-            execution,
-            WithBaseline: false,
-            Identity: null,
-            MutatedAssemblyPath: "/mutated/Target.dll",
-            SnapshotPath: "/work/snapshot.json",
-            _ => { },
-            CancellationToken.None
-        );
-
-    /// <summary>前回の保存から継承を求める判定確定の入力の、再利用の同一性</summary>
-    private static readonly ReuseIdentity BaselineIdentity = new("closure-x", "fingerprint-x");
-
-    /// <summary>この環境の変異の判定確定の入力。前回の保存から継承を求める</summary>
-    private static VerificationRequest BaselineRequest(
-        FakePipeline pipeline,
-        ExecutionSettings execution,
-        Action<RunProgress> progress
-    ) =>
-        new(
-            pipeline.Mutants,
-            pipeline.CompileErrors,
-            pipeline.Baseline,
-            new WorkerLaunchPlan(new WorkerHost("host", "worker.dll"), "tests.dll", "/mutated", "Target", "/results"),
-            execution,
-            WithBaseline: true,
-            Identity: BaselineIdentity,
-            MutatedAssemblyPath: "/mutated/Target.dll",
-            SnapshotPath: "/work/snapshot.json",
-            progress,
-            CancellationToken.None
-        );
+    /// <summary>基準経路の無い環境で、単体の source に回した変異が留まる未判定</summary>
+    private static MutantVerdict NotReplayable { get; } =
+        new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("単体の source でこの変異を再現できない"));
 }

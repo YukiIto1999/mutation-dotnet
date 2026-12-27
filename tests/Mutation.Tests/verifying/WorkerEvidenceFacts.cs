@@ -21,7 +21,7 @@ public sealed class WorkerEvidenceFacts
     public async Task An_invalid_evidence_directory_returns_a_baseline_failure_without_poisoning_the_next_target()
     {
         using var first = new ScriptedWorkerRun();
-        var passed = new WorkerTestResult(TestId, TestId, 1, true, [], 0, Status: WorkerContract.StatusPassed);
+        var passed = new WorkerTestResult(TestId, TestId, 1, WorkerContract.StatusPassed, [], 0, []);
         using var next = new ScriptedWorkerRun(
             ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered([TestId])),
             ("batch-baseline", new WorkerResponse.Baselined([passed], [], 1)),
@@ -54,8 +54,8 @@ public sealed class WorkerEvidenceFacts
         );
         var evidence = Path.Combine(run.Launch.ResultsDirectory, "evidence");
         var roster = new TestRoster([TestId], [10]);
-        var baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestId, 1, true, TestId)], roster,
-            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null));
+        var baseline = new BaselineProfile([new TestCaseInfo(new TestIndex(0), TestId, 1, TestId)], roster,
+            new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), 1);
         TestIndex[] order = [new(0)];
         MutantPlan[] plans =
         [

@@ -39,6 +39,22 @@ public sealed partial class GeneratorExecutionFacts
     public Task Changed_generator_output_requires_the_ordinary_edit_even_with_analyzers_skipped() =>
         CheckPolicyAsync(EditedGenerator, "/skipanalyzers+", "");
 
+    /// <summary>単体編集で生成文書が一つ増えるとき、その編集だけを SDK で検査すること</summary>
+    [Test]
+    public Task Adding_a_generated_document_requires_the_ordinary_edit() =>
+        CheckPolicyAsync("""
+            using System.Linq;
+            using Microsoft.CodeAnalysis;
+            [Generator] public sealed class Gen : IIncrementalGenerator
+            {
+                public void Initialize(IncrementalGeneratorInitializationContext context) =>
+                    context.RegisterSourceOutput(context.CompilationProvider, (outcome, c) =>
+                    {
+                        if (c.SyntaxTrees.First().ToString().Contains(" - ")) outcome.AddSource("Extra.cs", "class Extra { }");
+                    });
+            }
+            """, "/skipanalyzers+", "");
+
     /// <summary>同じ位置のコンパイラ診断を単体編集の意味に従って抑止する場合の振り分け</summary>
     [Test]
     public Task The_same_original_warning_is_reevaluated_by_the_suppressor_on_each_edit() =>

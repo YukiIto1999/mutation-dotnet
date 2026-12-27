@@ -21,7 +21,7 @@ public sealed class SourceReferenceFacts
         var candidate = root.DescendantNodes()
             .SelectMany(node => CandidateCollector.DefaultOperators.SelectMany(op => op.Candidates(node, model)))
             .Single(c => c is MutationCandidate.ExpressionSwap swap && swap.ReplacementText == "9 - 1");
-        var rendering = (SourceRendering.Rendered)SourceEdits.Render(candidate, tree);
+        var rendering = (SourceRendering.Rendered)SourceEdits.Render(candidate);
         var patch = rendering.Patch;
         var replaced = source[..patch.Start] + patch.Text + source[patch.End..];
         var compiled = model.Compilation.ReplaceSyntaxTree(tree, CSharpSyntaxTree.ParseText(replaced));
@@ -43,7 +43,7 @@ public sealed class SourceReferenceFacts
         var candidate = root.DescendantNodes()
             .SelectMany(node => unary.Candidates(node, model))
             .Single();
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
         await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("!F", "F", StringComparison.Ordinal));
     }
@@ -57,7 +57,7 @@ public sealed class SourceReferenceFacts
         var root = await tree.GetRootAsync();
         var remover = new Mutation.Infrastructure.Roslyn.Operators.StatementRemover();
         var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model)).Single();
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
         await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("M();\n", "", StringComparison.Ordinal));
     }
@@ -72,7 +72,7 @@ public sealed class SourceReferenceFacts
         var remover = new Mutation.Infrastructure.Roslyn.Operators.StatementRemover();
         var candidate = root.DescendantNodes().SelectMany(node => remover.Candidates(node, model))
             .Single(c => c.Target.ToString() == "G(false);");
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
 
         await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..])
             .IsEqualTo(source.Replace("G(false);", "{}", StringComparison.Ordinal));
@@ -87,7 +87,7 @@ public sealed class SourceReferenceFacts
         var root = await tree.GetRootAsync();
         var operand = root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BinaryExpressionSyntax>().Single().Left;
         var candidate = new MutationCandidate.ExpressionSwap(operand, _ => SyntaxFactory.ParseExpression("a + b"), "Sum", "a + b", false);
-        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var patch = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         await Assert.That(source[..patch.Start] + patch.Text + source[patch.End..]).IsEqualTo(source.Replace("a * c", "(a + b) * c", StringComparison.Ordinal));
     }
 
@@ -115,8 +115,8 @@ public sealed class SourceReferenceFacts
         var applied = SourcePatches.Apply(bytes, hash, patch);
         var changed = SourcePatches.Apply(bytes, "wrong hash", patch);
         byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(before.Replace('+', '-'))];
-        await Assert.That(applied.Failure).IsNull();
-        await Assert.That(applied.Mutated.AsSpan().SequenceEqual(expected)).IsTrue();
-        await Assert.That(changed.Mutated).IsNull();
+        await Assert.That(applied.IsFailed(out _, out var mutated)).IsFalse();
+        await Assert.That(mutated.AsSpan().SequenceEqual(expected)).IsTrue();
+        await Assert.That(changed.IsFailed(out _, out _)).IsTrue();
     }
 }

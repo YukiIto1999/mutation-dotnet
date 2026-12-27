@@ -33,25 +33,13 @@ internal sealed record TargetAnalyzers(
             return new TargetAnalyzers([], [], options, null);
         }
 
-        try
-        {
-            return Resolve(arguments, options, new GeneratorExecution.PathAnalyzerAssemblyLoader(context));
-        }
-        catch (Exception failure) when (failure is IOException or BadImageFormatException or UnauthorizedAccessException)
-        {
-            return new TargetAnalyzers([], [], options, $"analyzer を読めない: {failure.Message}");
-        }
+        return Resolve(arguments, options, new GeneratorExecution.PathAnalyzerAssemblyLoader(context));
     }
 
     /// <summary>参照ごとの analyzer と generator の取り出し</summary>
+    /// <remarks>読み込みの失敗を Roslyn は例外でなく、未解決の参照か AnalyzerLoadFailed で知らせる</remarks>
     private static TargetAnalyzers Resolve(CSharpCommandLineArguments arguments, AnalyzerOptions options, IAnalyzerAssemblyLoader loader)
     {
-        var references = arguments.ResolveAnalyzerReferences(loader).ToArray();
-        if (references.Length != arguments.AnalyzerReferences.Length)
-        {
-            return new TargetAnalyzers([], [], options, "analyzer 参照の一部を解決できない");
-        }
-
         var analyzers = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
         var generators = ImmutableArray.CreateBuilder<ISourceGenerator>();
         string? failure = null;
@@ -63,7 +51,7 @@ internal sealed record TargetAnalyzers(
             }
         }
 
-        foreach (var reference in references)
+        foreach (var reference in arguments.ResolveAnalyzerReferences(loader))
         {
             if (reference is not AnalyzerFileReference file)
             {

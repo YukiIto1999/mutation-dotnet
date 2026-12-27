@@ -25,8 +25,7 @@ public sealed class MethodBodyNullifier : IMutationOperator
             yield break;
         }
 
-        var guard = GuardFor(symbol, body);
-        if (guard is null)
+        if (GuardFor(symbol, body, model) is not { } guard || AlreadyReturns(symbol, body, guard, model))
         {
             yield break;
         }
@@ -35,13 +34,13 @@ public sealed class MethodBodyNullifier : IMutationOperator
             body,
             guard,
             nameof(MethodBodyNullifier),
-            guard.NormalizeWhitespace().ToString(),
+            guard.ToString(),
             MutationContexts.IsStaticContext(body)
-        );
+        ) { Rephrase = () => Rephrasings.GuardedBody(body, guard, symbol.IsAsync) };
     }
 
     /// <summary>戻り値の型に応じた先頭 return の生成。作れなければ不在</summary>
-    private static StatementSyntax? GuardFor(IMethodSymbol symbol, BlockSyntax body)
+    private static StatementSyntax? GuardFor(IMethodSymbol symbol, BlockSyntax body, SemanticModel model)
     {
         var blocked =
             symbol.ReturnsByRef
@@ -55,16 +54,70 @@ public sealed class MethodBodyNullifier : IMutationOperator
 
         if (IsIterator(body))
         {
-            return SyntaxFactory.YieldStatement(SyntaxKind.YieldBreakStatement);
+            return SyntaxFactory.ParseStatement("yield break;");
         }
 
         if (symbol.ReturnsVoid || IsAsyncBareTask(symbol))
         {
-            return SyntaxFactory.ReturnStatement();
+            return SyntaxFactory.ParseStatement("return;");
         }
 
-        return SyntaxFactory.ReturnStatement(SyntaxFactory.LiteralExpression(SyntaxKind.DefaultLiteralExpression));
+        return EmptyReturn(symbol, body, model) ?? SyntaxFactory.ParseStatement("return default;");
     }
+
+    /// <summary>null を返せない文字列か collection を返す member の、空の値を返す return。当たらなければ不在</summary>
+    /// <remarks>null を許さないと宣言した戻り値に null を返す変異は、型の検査が既に咎めるので、テストの不足を示さない</remarks>
+    private static StatementSyntax? EmptyReturn(IMethodSymbol symbol, BlockSyntax body, SemanticModel model)
+    {
+        var returned = Returned(symbol);
+        if (returned is not { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated })
+        {
+            return null;
+        }
+
+        if (returned.SpecialType == SpecialType.System_String)
+        {
+            return SyntaxFactory.ParseStatement("return \"\";");
+        }
+
+        if (returned.SpecialType != SpecialType.System_Collections_IEnumerable
+            && !returned.AllInterfaces.Any(static type => type.SpecialType == SpecialType.System_Collections_IEnumerable))
+        {
+            return null;
+        }
+
+        var empty = SyntaxFactory.ParseStatement("return [];");
+        return InPlaceBinding.IsValid(model, body, SyntaxFactory.Block(empty)) ? empty : null;
+    }
+
+    /// <summary>return 文が返す値の型。async の member では task の結果の型</summary>
+    private static ITypeSymbol Returned(IMethodSymbol symbol) =>
+        symbol is { IsAsync: true, ReturnType: INamedTypeSymbol { TypeArguments: [var result] } } ? result : symbol.ReturnType;
+
+    /// <summary>本体が、挿す return と同じ値を返すだけで、挿しても振る舞いが変わらないかの判定</summary>
+    private static bool AlreadyReturns(IMethodSymbol symbol, BlockSyntax body, StatementSyntax guard, SemanticModel model)
+    {
+        if (body.Statements[0] is not ReturnStatementSyntax { Expression: { } value } || guard is not ReturnStatementSyntax { Expression: { } inserted })
+        {
+            return false;
+        }
+
+        var constant = model.GetConstantValue(value);
+        return inserted switch
+        {
+            LiteralExpressionSyntax { RawKind: (int)SyntaxKind.StringLiteralExpression } =>
+                constant is { HasValue: true, Value: "" } || model.GetSymbolInfo(value).Symbol is IFieldSymbol { Name: nameof(string.Empty), ContainingType.SpecialType: SpecialType.System_String },
+            CollectionExpressionSyntax => value is CollectionExpressionSyntax { Elements.Count: 0 }
+                or InvocationExpressionSyntax { ArgumentList.Arguments.Count: 0, Expression: MemberAccessExpressionSyntax { Name: GenericNameSyntax { Identifier.ValueText: "Empty" } } },
+            _ => value.IsKind(SyntaxKind.DefaultLiteralExpression) || (constant.HasValue && IsDefault(constant.Value, Returned(symbol))),
+        };
+    }
+
+    /// <summary>定数が型の既定値かの判定</summary>
+    private static bool IsDefault(object? constant, ITypeSymbol type) =>
+        constant is null
+        || (type is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T }
+            && constant is ValueType && constant.Equals(Activator.CreateInstance(constant.GetType())));
 
     /// <summary>async の Task / ValueTask かの判定</summary>
     private static bool IsAsyncBareTask(IMethodSymbol symbol) =>

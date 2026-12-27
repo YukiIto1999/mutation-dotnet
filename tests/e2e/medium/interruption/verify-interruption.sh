@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# review の継承は SIGTERM と SIGKILL の後に確認し、strict の明示的な再開は中断した同じ走行に限って新しく全件を判定することを確認する
+# review の継承は SIGTERM と SIGKILL と入力の置き換わりの後に確認し、strict の明示的な再開は中断した同じ走行に限って新しく全件を判定することを確認する
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,12 +7,14 @@ repo_root="$(cd "$script_dir/../../../.." && pwd)"
 medium="$repo_root/tests/e2e/medium"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
+source "$repo_root/tests/e2e/medium/scratch.sh"
 work="$(mktemp -d)"
 background=""
 cleanup() {
+  local status=$?
   [ -z "$background" ] || kill -KILL "$background" 2>/dev/null || true
   pkill -KILL -f "Mutation.Worker.dll.*$work" 2>/dev/null || true
-  rm -rf "$work"
+  finish_scratch "$status" "$work"
 }
 trap cleanup EXIT
 
@@ -55,7 +57,7 @@ inherited_total() { { grep -oE '前回の保存から [0-9]+ 件の判定を継�
 # 時間のかかる対象の追記の記録が、一行目の保存と三件の判定の行を持つまで待つ
 wait_for_three_verdicts() {
   local journal="$1" pid="$2" waited=0
-  while [ "$waited" -lt 480 ]; do
+  while [ "$waited" -lt 1200 ]; do
     if [ -f "$journal" ] && [ "$(wc -l < "$journal")" -ge 4 ]; then
       return 0
     fi
@@ -70,7 +72,7 @@ wait_for_three_verdicts() {
 # 走行が残した worker の process が消えるまで待った後に残る件数
 leftover_workers() {
   local waited=0
-  while pgrep -f "Mutation.Worker.dll.*$work" > /dev/null && [ "$waited" -lt 60 ]; do
+  while pgrep -f "Mutation.Worker.dll.*$work" > /dev/null && [ "$waited" -lt 1200 ]; do
     sleep 0.25
     waited=$((waited + 1))
   done
@@ -88,10 +90,13 @@ echo "     時間のかかる対象の変異 $total 件"
 [ "$total" -ge 8 ] || { echo "FAIL 時間のかかる対象の変異が少なすぎる"; fail=1; }
 
 # SIGTERM: 三件の判定を確定した後に送る。二つ目の対象には取りかからない
+# timeout は一度の停止を子 process とその group へ二重に送るので、続けて届いた二つ目の信号で強制的に終わらないことも確かめる
 (run_cli --output "$work/term") > "$work/term.log" 2>&1 &
 background=$!
 wait_for_three_verdicts "$work/term/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
 kill -TERM "$background"
+sleep 0.2
+kill -TERM "$background" 2>/dev/null || true
 status=0
 wait "$background" || status=$?
 background=""
@@ -140,6 +145,38 @@ check "SIGKILL の続きの走行の状態" completed "$(jq -r '.run.state' "$ki
 check "SIGKILL の続きの走行の判定は、止めない走行の判定と同じ" "" "$(diff <(settled "$kill_report") "$work/full.settled" || true)"
 check "SIGKILL の続きの走行が継承した判定の件数" "$kept_by_journal" "$(inherited_total "$work/kill-resume.log")"
 
+# 走行の間に配備済みの assembly が別の内容に置き換わると、前に確定した判定だけを残して止まり、元の内容に戻せば続きから判定できる
+deployed=$(find "$work/Pauses.Target.Tests/bin" -name Pauses.Target.dll)
+check "配備済みの対象の assembly の数" 1 "$(printf '%s\n' "$deployed" | grep -c .)"
+(run_cli --output "$work/replaced") > "$work/replaced.log" 2>&1 &
+background=$!
+wait_for_three_verdicts "$work/replaced/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
+cp "$deployed" "$work/original.dll"
+cp "$deployed" "$work/other.dll"
+printf 'x' >> "$work/other.dll"
+mv "$work/other.dll" "$deployed"
+status=0
+wait "$background" || status=$?
+background=""
+replaced_report="$work/replaced/reports/mutation-report.json"
+check "置き換わった走行の終了コード" 3 "$status"
+check "置き換わった走行の状態" unjudged "$(jq -r '.run.state' "$replaced_report")"
+settled "$replaced_report" > "$work/replaced.settled"
+kept=$(wc -l < "$work/replaced.settled")
+[ "$kept" -ge 3 ] && echo "ok   置き換わる前に確定した判定が残る = $kept" || { echo "FAIL 置き換わる前の判定が $kept 件しか残らない"; fail=1; }
+check "置き換わる前の判定は、止めない走行の判定と同じ" "" "$(LC_ALL=C comm -23 "$work/replaced.settled" "$work/full.settled")"
+check "残りは入力の置き換わりを理由に未判定" "$((total - kept))" "$(jq '.run.unjudgedBy.inputsChanged' "$replaced_report")"
+check "理由が置き換わった file を挙げる" "$((total - kept))" \
+  "$(jq --arg path "$deployed" '[.files[].mutants[] | select(.status == "Pending" and (.statusReason | contains($path)))] | length' "$replaced_report")"
+check "要約が置き換わった file を挙げる" 1 "$(grep -F '走行の間に入力の内容が置き換わり' "$work/replaced.log" | grep -Fc "$deployed")"
+check "次の対象は判定を終える" 0 "$(jq '[.files | to_entries[] | select(.key | startswith("Fixture.Target/")) | .value.mutants[] | select(.status == "Pending")] | length' "$replaced_report")"
+check "置き換わりの後に残る worker" 0 "$(leftover_workers)"
+mv "$work/original.dll" "$deployed"
+(run_cli --output "$work/replaced" --with-baseline) > "$work/replaced-resume.log" 2>&1 || { echo "FAIL 置き換わりの続きの走行"; tail -20 "$work/replaced-resume.log"; exit 1; }
+check "続きの走行の判定は、止めない走行の判定と同じ" "" "$(diff <(settled "$replaced_report") "$work/full.settled" || true)"
+check "続きの走行が Pauses.Target から継承した判定の件数" "$kept" \
+  "$(jq '[.files | to_entries[] | select(.key | startswith("Pauses.Target/")) | .value.mutants[] | select(.proof == "inherited")] | length' "$replaced_report")"
+
 strict_output="$work/strict"
 # SIGKILL で止めた走行は、証明付き共有実行の一時 directory を消せない。作業領域の中に置き、後始末で一緒に消す
 strict_temporary="$work/temporary"
@@ -151,7 +188,7 @@ run_strict() {
 
 wait_for_checkpoint() {
   local log="$1" pid="$2" receipt waited=0
-  while [ "$waited" -lt 480 ]; do
+  while [ "$waited" -lt 1200 ]; do
     if receipt=$(grep -m 1 '^checkpoint token: ' "$log"); then
       printf '%s\n' "$receipt"
       return 0

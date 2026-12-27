@@ -71,7 +71,7 @@ internal static class RunTargets
             var members = stem.Select(index => targets[index]).ToArray();
             var byTest = members.Select(target => Stem(target.TestProjectPath)).Distinct(StringComparer.Ordinal).Skip(1).Any();
             var byFramework = members
-                .Select(target => target.TargetFramework ?? "")
+                .Select(target => target.TargetFramework)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Skip(1)
                 .Any();

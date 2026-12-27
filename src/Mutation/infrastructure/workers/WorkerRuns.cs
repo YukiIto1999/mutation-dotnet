@@ -20,8 +20,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     public async Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation)
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
-        var original = launch with { Original = true, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
-        return await BaselineExecution.DiscoverAsync(WithPipes(original, pipes), cancellation).ConfigureAwait(false);
+        return await BaselineExecution.DiscoverAsync(Deployed(WithPipes(launch, pipes)), cancellation).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -35,8 +34,7 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
         launch = WithPipes(launch, pipes);
-        var original = launch with { MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)!, Original = true };
-        var control = await ObservePassingAsync(original, concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
+        var control = await BaselineExecution.RunAsync(Deployed(launch), concurrency, attributeCoverage: false, cancellation).ConfigureAwait(false);
         if (launch.Original)
         {
             return control;
@@ -47,75 +45,30 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
             return originalFailure;
         }
 
-        var coverage = await ObservePassingAsync(launch, concurrency, mode == VerificationMode.Review, cancellation, originalProfile.Roster.Ids)
+        var coverage = await BaselineExecution.RunAsync(launch, concurrency, mode == VerificationMode.Review, cancellation, originalProfile.Roster.Ids)
             .ConfigureAwait(false);
         if (coverage.IsFailed(out var inactiveFailure, out var inactiveProfile))
         {
             return inactiveFailure;
         }
 
+        var profile = inactiveProfile with { HostPeakBytes = MemoryJudgement.Peak(originalProfile.HostPeakBytes, inactiveProfile.HostPeakBytes) };
         if (mode != VerificationMode.Strict || !walk)
         {
-            return Result.Succeeded(inactiveProfile);
+            return Result.Succeeded(profile);
         }
 
-        var observed = await BaselineExecution.ObserveWalkAsync(launch, inactiveProfile.Roster, cancellation).ConfigureAwait(false);
+        var observed = await BaselineExecution.ObserveWalkAsync(launch, profile, cancellation).ConfigureAwait(false);
         return Result.Succeeded(observed.IsFailed(out var absence, out var basis)
-            ? inactiveProfile with { WalkAbsence = absence.Failure }
-            : inactiveProfile with { Walk = basis });
-    }
-
-    /// <summary>無変異で全テストの成功を確認できた基準観測</summary>
-    /// <param name="launch">元の成果物か全変異が不活性な成果物の起動情報</param>
-    /// <param name="concurrency">テストごとの被覆観測に使える worker 数</param>
-    /// <param name="attributeCoverage">review の選択用にテストごとの被覆を集める指定</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <param name="originalOrder">不活性対照では元の成果物で成功した名簿の順序</param>
-    /// <returns>全テストが成功した観測。不成立では理由付きの失敗</returns>
-    private static async Task<Result<BaselineProfile, PipelineFailure>> ObservePassingAsync(
-        WorkerLaunchPlan launch, int concurrency, bool attributeCoverage, CancellationToken cancellation,
-        IReadOnlyList<string>? originalOrder = null)
-    {
-        var observed = await BaselineExecution.RunAsync(launch, concurrency, attributeCoverage, cancellation, originalOrder)
-            .ConfigureAwait(false);
-        if (observed.IsFailed(out var failure, out var baseline))
-        {
-            return failure;
-        }
-
-        return FailedBaseline(baseline, launch.Original) is { } reason
-            ? Result.Failed<PipelineFailure>(new PipelineFailure.WorkerFailed(reason))
-            : Result.Succeeded(baseline);
-    }
-
-    /// <summary>失敗の記述を添えて並べる、成功しなかったテストの件数の上限</summary>
-    private const int ListedFailures = 3;
-
-    /// <summary>全テストが成功しなかった基準観測の、落ちたテストと失敗の記述を含む理由</summary>
-    /// <param name="baseline">基準観測の結果</param>
-    /// <param name="original">元の成果物の対照か。偽なら全変異が不活性な成果物の対照</param>
-    /// <returns>成功しなかったテストの名前と失敗の記述。全テストが成功したときは不在</returns>
-    internal static string? FailedBaseline(BaselineProfile baseline, bool original)
-    {
-        var failed = baseline.Tests.Where(test => !test.BaselinePassed).ToList();
-        if (failed.Count == 0)
-        {
-            return null;
-        }
-
-        var phase = original ? "original" : "inactive";
-        var listed = failed.Take(ListedFailures).Select(test =>
-            $"{baseline.Roster.Id(test.Index)} ({test.DisplayName}): {test.Failure ?? "the runner reported no failure text"}");
-        var rest = failed.Count > ListedFailures ? $"\n(and {failed.Count - ListedFailures} more tests did not pass)" : "";
-        return $"{phase} baseline did not pass {failed.Count} of {baseline.Tests.Count} tests:\n{string.Join("\n", listed)}{rest}";
+            ? profile with { WalkAbsence = absence.Failure }
+            : profile with { Walk = basis });
     }
 
     /// <inheritdoc />
-    public async Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, IReadOnlyList<string> ids, double budgetMs, CancellationToken cancellation)
+    public async Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation)
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
-        var original = WithPipes(launch, pipes) with { Original = true, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
-        return await BaselineExecution.RunSuiteAsync(original, ids, RunDeadlines.Standard.For(budgetMs), cancellation).ConfigureAwait(false);
+        return await BaselineExecution.RunSuiteAsync(Deployed(WithPipes(launch, pipes)), RunDeadlines.Standard.For(budgetMs), cancellation).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -130,8 +83,9 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     )
     {
         using var pipes = MtpPipeDirectory.CreateIfNeeded(launch.TestRunner);
-        launch = WithPipes(launch, pipes);
-        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard, concurrency) { Walk = baseline.Walk };
+        launch = WithPipes(launch, pipes) with { MemoryLimitBytes = MemoryJudgement.Limit(baseline.HostPeakBytes) };
+        using var orchestrator = new TestingOrchestrator(launch, baseline.Roster, progress, detectionMatrix, RunDeadlines.Standard, concurrency,
+            new MemoryAdmission(baseline.HostPeakBytes)) { Walk = baseline.Walk };
         return await orchestrator.ExecuteAsync(plans, control).ConfigureAwait(false);
     }
 
@@ -141,4 +95,10 @@ public sealed class WorkerRuns(WorkerHost host) : IWorkerRuns
     /// <returns>worker の子孫まで同じ通信先を使う起動条件</returns>
     private static WorkerLaunchPlan WithPipes(WorkerLaunchPlan launch, MtpPipeDirectory? pipes) =>
         pipes is null ? launch : launch with { Host = launch.Host with { PipeEnvironment = pipes.EnvironmentEntry } };
+
+    /// <summary>ビルドが配置した元の成果物をそのまま動かす対照の起動条件</summary>
+    /// <param name="launch">変異 assembly を指す起動条件</param>
+    /// <returns>切替コードを持たない成果物を指す起動条件</returns>
+    private static WorkerLaunchPlan Deployed(WorkerLaunchPlan launch) =>
+        launch with { SwitchAddress = null, MutatedDirectory = Path.GetDirectoryName(launch.TestAssemblyPath)! };
 }

@@ -1,0 +1,62 @@
+using System.Collections.Immutable;
+using Mutation.Domain;
+
+namespace Mutation.Application;
+
+internal sealed partial class TargetRun
+{
+    /// <summary>前回の保存から継承する判定。継承を求めない走行では空</summary>
+    /// <remarks>
+    /// 今回の計画が実行を求めた変異と、単体の source の変異だけが継承する。
+    /// 未被覆は、今回の観測でも到達を見ていない変異だけが継承する
+    /// </remarks>
+    private IReadOnlyDictionary<MutantId, MutantVerdict> Inherited(Judging judging, SchedulingOutcome schedule)
+    {
+        if (!judging.Session.Request.InheritanceRequested)
+        {
+            return ImmutableDictionary<MutantId, MutantVerdict>.Empty;
+        }
+
+        var replayed = judging.Replayed.Where(mutant => !SourceFallback.Excluded(judging.Session, mutant)).Select(mutant => mutant.Id).ToHashSet();
+        var unreached = schedule.Plans.ToDictionary(plan => plan.MutantId, plan => plan.NoCoverageIfUnreached);
+        return snapshots
+            .Inherit(new InheritanceQuery(
+                judging.Layout.SnapshotPath,
+                judging.Target.Identity,
+                [.. judging.Artifact.Mutants, .. judging.Artifact.SourceOnly],
+                ReuseBasis(judging)) { SourceReplayed = replayed })
+            .Where(pair => replayed.Contains(pair.Key)
+                || (unreached.TryGetValue(pair.Key, out var unobserved) && (unobserved || pair.Value is not MutantVerdict.NoCoverage)))
+            .ToDictionary();
+    }
+
+    /// <summary>保存と継承で変異ごとの被覆テストを照らし合わせる基準実行</summary>
+    /// <remarks>strict の不活性対照はテストごとの被覆を採らないので、直列の対照の被覆を使う</remarks>
+    private static BaselineProfile ReuseBasis(Judging judging) =>
+        judging is { Session.Request.Execution.Mode: VerificationMode.Strict, Baseline: { Walk: { } walk } baseline }
+            ? new BaselineProfile(baseline.Tests, baseline.Roster, walk.Coverage, baseline.SuiteMs) { Walk = walk }
+            : judging.Baseline;
+
+    /// <summary>利用者の取り消しか入力の置き換わりで、判定が途中で止まったか</summary>
+    private static bool Stopped(PipelineSession session, TargetResult judged) =>
+        session.Cancellation.IsCancellationRequested
+        || judged.Verdicts.Values.Any(verdict => verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.InputsChanged });
+
+    /// <summary>実行しなかった変異と、確かめ直せなかった標本への、継承した判定の書き入れ</summary>
+    /// <remarks>途中で止まった走行の標本は未判定のまま残し、照合を終えていないことを報告に残す</remarks>
+    private static TargetResult WithInherited(TargetResult judged, IReadOnlyDictionary<MutantId, MutantVerdict> inherited, bool stopped)
+    {
+        var verdicts = new Dictionary<MutantId, MutantVerdict>(judged.Verdicts);
+        var ids = new HashSet<MutantId>();
+        foreach (var (id, verdict) in inherited)
+        {
+            if (!judged.Verdicts.TryGetValue(id, out var fresh) || (!stopped && fresh is MutantVerdict.Unjudged))
+            {
+                verdicts[id] = verdict;
+                ids.Add(id);
+            }
+        }
+
+        return judged with { Verdicts = verdicts, InheritedMutantIds = ids };
+    }
+}

@@ -39,7 +39,7 @@ public sealed partial class IgnoredInputsFacts
                 ),
                 .. Evaluated(2, Target, ("OutputPath", @"bin\Release\net10.0\"), ("IntermediateOutputPath", @"obj\Release\net10.0\")),
                 .. Evaluated(3, external, ("OutputPath", "../../workspace/Target/leak/")),
-                .. Evaluated(4, escaping, ("OutputPath", "../../escaped/"), ("BaseOutputPath", "  ")),
+                .. Evaluated(4, escaping, ("OutputPath", "../../escaped/"), ("BaseOutputPath", "  "), ("ArtifactsPath", "./")),
                 Started(5, Path.Combine(Workspace, "Unfinished", "Unfinished.csproj")),
                 Finished(6, Path.Combine(Workspace, "Unstarted", "Unstarted.csproj"), ("OutputPath", "bin/")),
             ],
@@ -73,14 +73,28 @@ public sealed partial class IgnoredInputsFacts
         await Assert.That(error.Message).IsNotEmpty();
     }
 
-    /// <summary>一つの評価に同じ生成先の property が二つある binlog の拒否</summary>
+    /// <summary>評価の終わりの記録の中身を読めない binlog は、終端まで揃っていても、その評価を飛ばさずに拒むこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_binlog_with_an_unreadable_evaluation_is_refused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Read(
+                [.. Evaluated(1, Target, ("OutputPath", "fixture/")), .. Evaluated(2, Target, ("OutputPath", "bin/"))],
+                binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Damaged(binlog)))
+        );
+
+        await Assert.That(error.Message).IsNotEmpty();
+    }
+
+    /// <summary>一つの評価に同じ生成先の property が二つある binlog は、後に正しい評価が続いても拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_duplicated_output_property_is_refused()
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
             Read(
-                Evaluated(1, Target, ("OutputPath", "bin/"), ("OUTPUTPATH", "fixture/")),
+                [.. Evaluated(1, Target, ("OutputPath", "bin/"), ("OUTPUTPATH", "fixture/")), .. Evaluated(2, Target, ("OutputPath", "bin/"))],
                 binlog => IgnoredInputs.EvaluatedOutputs(Workspace, binlog)
             )
         );
@@ -101,6 +115,21 @@ public sealed partial class IgnoredInputsFacts
         );
 
         await Assert.That(error.Message).Contains("評価 1 の終了");
+    }
+
+    /// <summary>終端の前で切れた binlog は、読めた範囲に重複があっても、読み切れないことを理由に拒むこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_cut_binlog_is_refused_as_unreadable_before_any_ambiguity()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Read(
+                [.. Evaluated(1, Target, ("OutputPath", "bin/")), Finished(1, Target, ("OutputPath", "fixture/"))],
+                binlog => IgnoredInputs.EvaluatedOutputs(Workspace, Truncated(binlog, 1))
+            )
+        );
+
+        await Assert.That(error.Message).DoesNotContain("評価 1 の終了");
     }
 
     /// <summary>一時 directory に記録した binlog の読み取り</summary>
@@ -135,7 +164,37 @@ public sealed partial class IgnoredInputsFacts
     /// <param name="binlog">完全な binlog</param>
     /// <param name="dropped">展開した記録の末尾から除く byte 数</param>
     /// <returns>同じ directory に置いた切れた binlog の path</returns>
-    private static string Truncated(string binlog, int dropped)
+    private static string Truncated(string binlog, int dropped) => Rewritten(binlog, records => records[..^dropped]);
+
+    /// <summary>最初の評価の終わりの記録の、長さを保って中身だけを壊した binlog の写し</summary>
+    /// <param name="binlog">完全な binlog</param>
+    /// <returns>同じ directory に置いた壊れた binlog の path</returns>
+    private static string Damaged(string binlog) =>
+        Rewritten(binlog, records =>
+        {
+            // 記録の列は、形式の版と読める最も古い版の後に、種類、長さ、中身の順で並ぶ
+            const int evaluationFinished = 15;
+            using var reader = new BinaryReader(new MemoryStream(records));
+            reader.BaseStream.Position = 2 * sizeof(int);
+            while (true)
+            {
+                var kind = reader.Read7BitEncodedInt();
+                var length = reader.Read7BitEncodedInt();
+                if (kind == evaluationFinished)
+                {
+                    records.AsSpan((int)reader.BaseStream.Position, length).Fill(byte.MaxValue);
+                    return records;
+                }
+
+                reader.BaseStream.Position += length;
+            }
+        });
+
+    /// <summary>展開した記録の列を書き換えた binlog の写し</summary>
+    /// <param name="binlog">完全な binlog</param>
+    /// <param name="rewrite">展開した記録の列の書き換え</param>
+    /// <returns>同じ directory に置いた写しの path</returns>
+    private static string Rewritten(string binlog, Func<byte[], byte[]> rewrite)
     {
         using var expanded = new MemoryStream();
         using (var source = new GZipStream(File.OpenRead(binlog), CompressionMode.Decompress))
@@ -143,10 +202,10 @@ public sealed partial class IgnoredInputsFacts
             source.CopyTo(expanded);
         }
 
-        var truncated = Path.Combine(Path.GetDirectoryName(binlog)!, "truncated.binlog");
-        using var target = new GZipStream(File.Create(truncated), CompressionLevel.Optimal);
-        target.Write(expanded.GetBuffer(), 0, (int)expanded.Length - dropped);
-        return truncated;
+        var rewritten = Path.Combine(Path.GetDirectoryName(binlog)!, "rewritten.binlog");
+        using var target = new GZipStream(File.Create(rewritten), CompressionLevel.Optimal);
+        target.Write(rewrite(expanded.ToArray()));
+        return rewritten;
     }
 
     /// <summary>開始と終了が揃った一件の評価</summary>

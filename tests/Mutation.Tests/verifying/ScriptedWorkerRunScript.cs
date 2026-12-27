@@ -9,12 +9,6 @@ internal sealed partial class ScriptedWorkerRun
     /// <summary>Mutation.ScriptedWorker と共有する、応答せずに process を終える run の台本の file 名</summary>
     private const string CrashFileName = "crashes.json";
 
-    /// <summary>台本で所要時間を与える時計。実時間で走る実行では不在</summary>
-    private ScriptedTiming? timing;
-
-    /// <summary>測り直す前に求められた待ちの列。台本の時計を使う実行だけが記録する</summary>
-    public TimeSpan[] Pauses => timing?.Pauses.ToArray() ?? [];
-
     /// <summary>テストが test host ごと落とすように、run の応答を返さず process を終える台本</summary>
     /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
     /// <param name="script">指示のキーに対する応答の台本</param>
@@ -42,6 +36,9 @@ internal sealed partial class ScriptedWorkerRun
     /// <returns>台本の時計のキー</returns>
     public static string Nth(string key, int occurrence) => $"{key}#{occurrence}";
 
+    /// <summary>被覆の帰属を求めない一括の baseline に答える台本のキー。待ちと所要時間の台本も同じキーで引く</summary>
+    public const string BatchBaselineKey = "batch-baseline";
+
     /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
     /// <param name="mutantId">変異の連番</param>
     /// <param name="answer">返す応答</param>
@@ -55,6 +52,14 @@ internal sealed partial class ScriptedWorkerRun
     /// <returns>台本の一件</returns>
     public static (string Key, WorkerResponse Answer) IsolatedAnswer(int mutantId, WorkerResponse answer) =>
         ($"{WorkerCall.IsolatedMode}:{mutantId}", answer);
+
+    /// <summary>隔離 process が、この列のテストだけを求めた run に返す応答の台本の一件。列を問わない応答より優先する</summary>
+    /// <param name="mutantId">変異の連番。負なら変異のない対照</param>
+    /// <param name="testIds">求められるテストの識別子をコンマで繋いだ列</param>
+    /// <param name="answer">返す応答</param>
+    /// <returns>台本の一件</returns>
+    public static (string Key, WorkerResponse Answer) SubsetAnswer(int mutantId, string testIds, WorkerResponse answer) =>
+        ($"{IsolatedKey(mutantId)}:{testIds}", answer);
 
     /// <summary>discover に返す応答の台本の一件</summary>
     /// <param name="answer">不正な種類も指定できる discover の応答</param>

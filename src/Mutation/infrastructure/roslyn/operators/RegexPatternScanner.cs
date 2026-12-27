@@ -4,6 +4,7 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 
 /// <summary>.NET の正規表現の pattern を先頭から読み、変異の対象の構成要素ごとに書き換えた pattern を集める走査</summary>
 /// <remarks>
+/// 構築できる pattern だけを読む。閉じ忘れや範囲外の escape は構築の検査が除いている
 /// 文字クラスの減算や後方参照を保った要素ごとの置換を証明できない構文は対象外
 /// comment と条件分岐と x または n の inline option も対象外
 /// </remarks>
@@ -13,7 +14,6 @@ internal sealed partial class RegexPatternScanner
     private readonly bool capturesNumberedGroups;
     private readonly List<string> variants = [];
     private int position;
-    private int depth;
 
     private RegexPatternScanner(string pattern, bool capturesNumberedGroups)
     {
@@ -22,7 +22,7 @@ internal sealed partial class RegexPatternScanner
     }
 
     /// <summary>pattern の全構成要素の書き換えの列挙</summary>
-    /// <param name="pattern">元の pattern</param>
+    /// <param name="pattern">構築できる元の pattern</param>
     /// <param name="capturesNumberedGroups">名前のない括弧が捕捉するか。ExplicitCapture なら偽</param>
     /// <returns>書き換えた pattern の列。扱わない構文を含めば不在</returns>
     internal static IReadOnlyList<string>? Variants(string pattern, bool capturesNumberedGroups)
@@ -36,7 +36,7 @@ internal sealed partial class RegexPatternScanner
             }
         }
 
-        return scanner.depth == 0 ? scanner.variants : null;
+        return scanner.variants;
     }
 
     private bool ScanNext() =>
@@ -45,7 +45,6 @@ internal sealed partial class RegexPatternScanner
             '\\' => ScanEscape(),
             '[' => ScanClass(),
             '(' => ScanGroup(),
-            ')' => Close(),
             '^' or '$' => Anchor(1),
             '*' => Quantify(1, 0, null, exact: false),
             '+' => Quantify(1, 1, null, exact: false),
@@ -66,15 +65,9 @@ internal sealed partial class RegexPatternScanner
         return AdvanceTo(position + length);
     }
 
-    private bool Close()
-    {
-        depth--;
-        return depth >= 0 && AdvanceTo(position + 1);
-    }
-
     private bool ScanEscape()
     {
-        if (RegexEscapes.Length(pattern, position, inClass: false) is not { } length)
+        if (RegexEscapes.Length(pattern, position) is not { } length)
         {
             return false;
         }

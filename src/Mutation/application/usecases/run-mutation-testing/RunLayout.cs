@@ -7,20 +7,22 @@ namespace Mutation.Application;
 /// <param name="Selection">対象ごとの中間物の置き場を、差分運用の実行と全量の実行、および生成する変異を絞る指定ごとに分けるための、変異対象の選別の指定</param>
 public sealed record RunLayout(string OutputDirectory, MutationSelection Selection)
 {
+    /// <summary>出力先を指定しない走行が報告と中間物を置く directory の名前</summary>
+    public const string DefaultDirectory = ".mutation-output";
+
     /// <summary>報告から、この一回の走行の worker 証跡を辿る相対 path</summary>
     public string? EvidencePath { get; init; }
 
     /// <summary>別の試行の中間物と判定記録を保持する走行の再開記録</summary>
     internal IRunCheckpoint? Checkpoint { get; init; }
 
-    /// <summary>今回専用の中間物の置き場</summary>
+    /// <summary>今回専用の中間物の置き場。次の走行が読む判定の保存は、ここには置かない</summary>
     internal string? ScratchDirectory { get; init; }
 
-    /// <summary>同じ出力先の次の build に引き継ぐ compiler 入力の記録の親 directory</summary>
-    public string CaptureWorkDirectory => Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
-
     /// <summary>対象間で共有する build の中間物の置き場</summary>
-    public string WorkDirectory => ScratchDirectory is { } scratch ? Path.Combine(scratch, "work") : CaptureWorkDirectory;
+    public string WorkDirectory => ScratchDirectory is { } scratch
+        ? Path.Combine(scratch, "work")
+        : Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
 
     /// <summary>報告の置き場。対象をまたいで一つ</summary>
     public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");
@@ -28,17 +30,18 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <summary>対象一件の置き場の取り出し</summary>
     /// <param name="targetName">対象 project の名前</param>
     /// <returns>対象ごとに分かれた置き場の取り決め</returns>
-    public TargetLayout For(string targetName) => new(TargetRoot, targetName);
+    public TargetLayout For(string targetName) => new(Checkpoint?.AttemptDirectory ?? ScratchDirectory ?? KeptRoot, targetName)
+    {
+        SavedDirectory = Checkpoint?.AttemptDirectory ?? KeptRoot,
+    };
 
-    /// <summary>対象ごとの中間物の root</summary>
+    /// <summary>走行の後も残す、対象ごとの置き場の root</summary>
     /// <remarks>
     /// 差分運用の実行が全量の実行の保存と変異 assembly を上書きしないよう、別の root に置く。
     /// 生成する変異を絞る指定の実行も、指定ごとの root に置き、指定を切り替えるたびに互いの再利用を失わないようにする
     /// </remarks>
-    private string TargetRoot =>
-        Checkpoint?.AttemptDirectory
-        ?? ScratchDirectory
-        ?? SelectionRoot(string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
+    private string KeptRoot =>
+        SelectionRoot(string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
 
     private string SelectionRoot(string root) =>
         Selection.GenerationKey is { } key ? Path.Combine(root, "selections", key) : root;
@@ -49,6 +52,9 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
 /// <param name="TargetName">対象 project の名前</param>
 public sealed record TargetLayout(string OutputDirectory, string TargetName)
 {
+    /// <summary>判定の保存を置く root。中間物を捨てる走行でも、次の走行が継承できる場所にする</summary>
+    public string SavedDirectory { get; init; } = OutputDirectory;
+
     /// <summary>対象の中間物の置き場</summary>
     public string WorkDirectory => Path.Combine(OutputDirectory, "work", TargetName);
 
@@ -59,11 +65,5 @@ public sealed record TargetLayout(string OutputDirectory, string TargetName)
     public string TestResultsDirectory => Path.Combine(WorkDirectory, "test-results");
 
     /// <summary>継承元の保存 file の置き場</summary>
-    public string SnapshotPath => Path.Combine(WorkDirectory, "snapshot.json");
-
-    /// <summary>元の出力 file 名に対応する変異 assembly の path</summary>
-    /// <param name="originalOutputPath">対象 project の元の出力 path</param>
-    /// <returns>変異 assembly の絶対 path</returns>
-    public string MutatedAssemblyPath(string originalOutputPath) =>
-        Path.Combine(MutatedDirectory, Path.GetFileName(originalOutputPath));
+    public string SnapshotPath => Path.Combine(SavedDirectory, "work", TargetName, "snapshot.json");
 }

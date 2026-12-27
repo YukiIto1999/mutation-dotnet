@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 同じ UID の従来行を通しても、変異を読み込むと theory の行が増える場合は生存と断定できない。
-# run は変異後の名簿の全行を新規 process で走らせ、増えた行の失敗で検出する。基準経路は同じ UID の行だけを照合し、増えた行の失敗を帰属させない。
+# run も基準経路も、変異後の名簿の全行を新規 process で走らせ、増えた行の失敗で検出する。
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 fixture="$repo/tests/performance/redesign/workloads/oracle"
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 output=$(realpath -m "${1:-$root/out}")
 cp "$fixture/Directory.Build.props" "$root/"; printf 'bin/\nobj/\n' >"$root/.gitignore"; git -C "$root" init -q
 for project in Oracle.Target Oracle.Target.Tests; do mkdir "$root/$project"; cp "$fixture/$project/$project.csproj" "$root/$project/"; done
@@ -29,6 +30,7 @@ jq -e '[.files[].mutants[]] | length==1 and .[0].status=="Killed" and (.[0].kill
 [[ $rc == 0 ]]
 key=$(jq -er '.files[].mutants[].referenceKey' "$report")
 rc=0; dotnet "$cli" reference "${args[@]}" --mutant "$key" --output "$output/reference-run" || rc=$?
-[[ $rc == 3 ]]
-jq -e '.verdict.status=="Unjudged" and (.baseline.results|length)==1 and (.mutant.results|length)==2' "$output/reference-run/reference/result.json" >/dev/null
-echo 'ok: run killed the mutant by the row it added in the mutated roster; native source ran both theory rows without attributing the new failure'
+[[ $rc == 0 ]]
+jq -e '.verdict.status=="Killed" and (.verdict.killedBy | map(.name))==["Suite.Existing_rows_pass(row: 1)"]
+  and (.baseline.results|length)==1 and (.mutant.results|length)==2' "$output/reference-run/reference/result.json" >/dev/null
+echo 'ok: run and native source both killed the mutant by the row it added in the mutated roster'

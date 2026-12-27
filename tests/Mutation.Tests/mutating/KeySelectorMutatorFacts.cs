@@ -38,7 +38,7 @@ public sealed class KeySelectorMutatorFacts
         var (tree, model) = Snippet.Parse(Lookup);
         var candidate = Candidates(tree, model).Single();
         await Assert.That(candidate.ReplacementText).IsEqualTo("x.Key");
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         await Assert.That(edit.Text).IsEqualTo("Key");
         var patched = Lookup[..edit.Start] + edit.Text + Lookup[edit.End..];
         await Assert.That(patched)
@@ -58,7 +58,7 @@ public sealed class KeySelectorMutatorFacts
         await Assert.That(candidates.Count).IsEqualTo(1);
         var rewritten = SchemataRewriter.Rewrite(root, candidates.Select((candidate, index) => (index, candidate)).ToArray(), new HashSet<int>());
         var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count)));
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject")));
         var values = Snippet.Inspect(compilation, assembly =>
         {
             var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
@@ -87,10 +87,24 @@ public sealed class KeySelectorMutatorFacts
         var (tree, model) = Snippet.Parse(source);
         await Assert.That(Errors(model)).IsEmpty();
         var candidate = Candidates(tree, model).Single();
-        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate, tree)).Patch;
+        var edit = ((SourceRendering.Rendered)SourceEdits.Render(candidate)).Patch;
         var member = call.Contains("x.Value.Code", StringComparison.Ordinal) ? "x.Value.Code" : "x.Value.Name";
         await Assert.That(source[..edit.Start] + edit.Text + source[edit.End..])
             .IsEqualTo(source.Replace(member, "x.Key", StringComparison.Ordinal));
+    }
+
+    /// <summary>配列が基底型から継承した Length と整数のキーの取り違え</summary>
+    [Test]
+    public async Task Array_length_can_be_mistaken_for_an_integer_key()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            class C { object Sort(Dictionary<int, string[]> items) => items.OrderBy(x => x.Value.Length); }
+            """;
+        var (tree, model) = Snippet.Parse(source);
+        var candidate = Candidates(tree, model).Single();
+        await Assert.That(CandidatePatch.Source(candidate)).IsEqualTo(source.Replace("x.Value.Length", "x.Key", StringComparison.Ordinal));
     }
 
     /// <summary>キー選択に似ていても同じ型の Value のメンバーを直接返さない呼び出しの排除</summary>
@@ -104,6 +118,7 @@ public sealed class KeySelectorMutatorFacts
     [Arguments("pairs.OrderBy(x => x.Value.Name)")]
     [Arguments("members.ToLookup(x => x.Value.Order)")]
     [Arguments("members.ToLookup(x => x.Value.Alias)")]
+    [Arguments("members.ToLookup(x => x.Value.Reference)")]
     [Arguments("nullableKeys.ToLookup(x => x.Value.Name)")]
     [Arguments("dynamics.ToLookup(x => x.Value.Name)")]
     [Arguments("members.ToLookup<KeyValuePair<string, Member>, object>(x => x.Value.Name)")]
@@ -142,6 +157,7 @@ public sealed class KeySelectorMutatorFacts
         {
             public string Name { get; init; } = "";
             public string Code = "";
+            public ref string Reference => ref Code;
             public string? Alias { get; init; }
             public int Order { get; init; }
             public Label Tag { get; init; }

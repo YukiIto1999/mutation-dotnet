@@ -12,7 +12,8 @@ if [[ ! -v MUTATION_MTP_BWRAP ]]; then
 fi
 [[ $MUTATION_MTP_BWRAP = /* && -f $MUTATION_MTP_BWRAP && -x $MUTATION_MTP_BWRAP ]] || { echo 'MUTATION_MTP_BWRAP must name an executable absolute path' >&2; exit 1; }
 export MUTATION_MTP_BWRAP
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+source "$repo/tests/e2e/medium/scratch.sh"
+root=$(mktemp -d); discard_on_success "$root"
 out=$(realpath -m "${1:-$root/output}")
 mkdir -p "$root/Target" "$root/Tests" "$out"
 git -C "$root" init -q; printf 'bin/\nobj/\n' >"$root/.gitignore"

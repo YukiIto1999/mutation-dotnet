@@ -42,18 +42,21 @@ public static partial class StrykerReport
             projectRoot,
             testFiles = result.Completed.ToDictionary(target => target.Name, target => new
             {
-                tests = target.Tests.Select(test => new
-                {
-                    id = ReportId(target, test.Id ?? test.DisplayName, qualify),
-                    runtimeId = target.Suites.Count == 0 ? test.NativeId ?? test.Id : null,
-                    name = test.DisplayName,
-                }),
+                tests = target.Tests
+                    .Select(test => new ReportedTest(ReportId(target, Uid(test), qualify), target.Suites.Count == 0 ? test.NativeId ?? test.Id : null, test.DisplayName))
+                    .Concat(AddedKillers(target).Select(killed => new ReportedTest(ReportId(target, killed.KillerTest, qualify), null, killed.KillerName ?? killed.KillerTest))),
             }),
             run = RunStateReport.Describe(result),
             files,
         };
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? ".");
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
+    }
+
+    /// <summary>元の名簿に無いテストによる検出。変異で増えたテストだけが失敗した変異で起き、テストごとに最初の一件を返す</summary>
+    private static IEnumerable<MutantVerdict.Killed> AddedKillers(TargetResult target)
+    {
+        var known = target.Tests.Select(Uid).ToHashSet(StringComparer.Ordinal);
+        return target.Mutants.Select(mutant => target.Verdicts[mutant.Id]).OfType<MutantVerdict.Killed>().Where(killed => known.Add(killed.KillerTest));
     }
 
     /// <summary>変異一件の互換 schema での記述。連番は対象名で修飾して一意にする</summary>
@@ -108,7 +111,7 @@ public static partial class StrykerReport
     }
 
     /// <summary>
-    /// 判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
+    /// 判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
     /// compile の検査器が判定できなかった変異では、その理由を続ける
     /// </summary>
     private static string? StatusReason(MutantVerdict verdict, TargetResult target, DetectionRow? row, string? unprobed) =>
@@ -119,11 +122,13 @@ public static partial class StrykerReport
             (var reason, var probe) => $"{reason}; compiler probe unavailable ({probe})",
         };
 
-    /// <summary>判定を確定できなかった理由、なければ検出行列の未実行のテストを名指しする記述</summary>
+    /// <summary>判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする記述</summary>
     private static string? VerdictReason(MutantVerdict verdict, TargetResult target, DetectionRow? row) =>
         verdict switch
         {
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),
+            MutantVerdict.CompileError { Detail: { } detail } => $"Rejected by the build: {detail}",
+            MutantVerdict.TimedOut { Detail: { } detail } => $"Stopped: {detail}",
             _ when row is { MissingSuites.Count: > 0 } =>
                 $"Detection matrix incomplete; missing rows from suites: {string.Join(", ", row.MissingSuites)}",
             _ when row is { MissingFinal: true } => "Detection matrix incomplete; no final response from the isolated run",
@@ -145,7 +150,10 @@ public static partial class StrykerReport
 
     /// <summary>テストの表示名が重なっても実行対象を識別できる報告用の列</summary>
     private static string[] TestIds(TargetResult target, IReadOnlyList<TestIndex> indexes, bool qualify) =>
-        indexes.Select(index => ReportId(target, target.Tests[index.Value].Id ?? target.Tests[index.Value].DisplayName, qualify)).ToArray();
+        indexes.Select(index => ReportId(target, Uid(target.Tests[index.Value]), qualify)).ToArray();
+
+    /// <summary>テストの識別子。識別子を持たない名簿では表示名</summary>
+    private static string Uid(TestCaseInfo test) => test.Id ?? test.DisplayName;
 
     /// <summary>別のテスト project や TFM で同じ runner UID を返しても、報告内の参照が一つのテストを指すための名前</summary>
     private static string ReportId(TargetResult target, string uid, bool qualify) =>
@@ -154,4 +162,10 @@ public static partial class StrykerReport
     /// <summary>対象のテストの素性の並びと一致するテスト連番からの表示名の列</summary>
     private static string[] Names(TargetResult target, IReadOnlyList<TestIndex> indexes) =>
         indexes.Select(index => target.Tests[index.Value].DisplayName).ToArray();
+
+    /// <summary>報告の `testFiles` のテスト一件</summary>
+    /// <param name="Id">`killedBy` などが参照する、報告内で一意の識別子</param>
+    /// <param name="RuntimeId">元の build の runner が返す識別子。suite をまとめた対象と、変異で増えたテストには無い</param>
+    /// <param name="Name">表示名</param>
+    private sealed record ReportedTest(string Id, string? RuntimeId, string Name);
 }

@@ -6,8 +6,9 @@ repo_root="$(cd "$script_dir/../../../.." && pwd)"
 fixture_dir="$repo_root/tests/e2e/medium/verification"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
+source "$repo_root/tests/e2e/medium/scratch.sh"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+discard_on_success "$work"
 mkdir -p "$work/src" "$work/out"
 cp "$fixture_dir/Directory.Build.props" "$work/"
 cp -r "$fixture_dir/Fixture.Target" "$fixture_dir/Fixture.Target.Tests" "$work/src/"
@@ -83,7 +84,7 @@ run_since test-only-lines --changed-lines
 check "変更行の部分集合の範囲" changed-lines "$(scope test-only-lines)"
 check "変更行の部分集合の候補" 0 "$(mutants test-only-lines)"
 check "変更行の部分集合の未分析" test-changed "$(unanalysed test-only-lines)"
-check "変わった source の無い変更行の部分集合は build しない" no-changed-source "$(jq -r '[.run.unbuiltTargets[].reason] | join(",")' "$(report test-only-lines)")"
+check "変わった source の無い変更行の部分集合は build しない" no-changed-source "$(jq -r '[.run.emptyTargets[].reason] | join(",")' "$(report test-only-lines)")"
 gate_status=0
 (cd "$work" && dotnet "$cli" changed-lines --report "$(report test-only-lines)" --since "$base" > "$work/out/gate.out" 2> "$work/out/gate.err") || gate_status=$?
 check "未分析を残した変更行の gate の終了コード" 0 "$gate_status"

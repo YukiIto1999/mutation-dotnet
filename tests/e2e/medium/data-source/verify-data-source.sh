@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# data source の列挙だけが通る変異と TUnit の class hook だけが通る変異を、5 基盤の strict と review で検出することを確かめる
+# data source の列挙だけが通る変異と、class と assembly(か collection)の hook だけが通る変異を、5 基盤の strict と review で検出することを確かめる
+# 前のテストが fixture の object に残した値で後のテストだけが失敗する変異も、fixture の寿命を分けずに検出することを確かめる
+# hook の値を確かめるテストは class の最初に置かず、hook を起こしたテストだけを被覆とみなす誤りが未検出として現れるようにする
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,14 +9,6 @@ repo_root="$(cd "$fixture_dir/../../../.." && pwd)"
 output_root="${1:-$fixture_dir/.mutation-output}"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 mkdir -p "$output_root"
-
-# 変異の元の式と、それを検出するはずの基盤。class hook は TUnit だけが持つ
-expected() {
-  case "$1" in
-    Tunit) printf '%s\n' "1 + 2" "40 + 2" ;;
-    *) printf '%s\n' "1 + 2" ;;
-  esac
-}
 
 fail=0
 for framework in Mstest Nunit Xunit2 Xunit3 Tunit; do
@@ -27,14 +21,18 @@ for framework in Mstest Nunit Xunit2 Xunit3 Tunit; do
       --test-project "$fixture_dir/DataSource.$framework.Tests/DataSource.$framework.Tests.csproj" \
       --mode "$mode" "${extra[@]}" --operators BinaryOperatorMutator \
       --output "$out" > "$out.log" 2>&1 || { echo "FAIL $framework $mode run"; tail -5 "$out.log"; fail=1; continue; }
-    while IFS= read -r original; do
+    # 一つの変異が、その値を確かめるテストだけで検出されること。ほかのテストの検出は、hook の失敗などの別の理由を示す
+    while IFS='|' read -r original killer; do
       found=$(jq -r --arg o "$original" \
-        '[.files[].mutants[] | select(.original == $o)] | map(if .status == "Killed" and (.killedBy | length) > 0 then "Killed" else .status end) | join(",")' \
+        '([.testFiles[].tests[] | { key: .id, value: .name }] | from_entries) as $names
+          | [.files[].mutants[] | select(.original == $o)
+              | [.status] + [.killedBy[]? | ($names[.] // "unknown:\(.)") | sub("\\(.*$"; "") | sub("\\s+$"; "") | sub("^.*\\."; "")] | join(" ")]
+          | join(",")' \
         "$out/reports/mutation-report.json")
-      [ "$found" = Killed ] || { echo "FAIL $framework $mode の $original の変異が検出されない ($found)"; fail=1; }
-    done < <(expected "$framework")
+      [ "$found" = "Killed $killer" ] || { echo "FAIL $framework $mode の $original の変異が $killer で検出されない ($found)"; fail=1; }
+    done <<< $'1 + 2|Seed_is_three\n40 + 2|Gate_is_42\n50 + 2|Shared_is_52\n60 - 60|Drift_stays_zero'
   done
 done
 
-[ "$fail" = 0 ] && echo "ok   data source と class hook だけが通る変異を 5 基盤の strict と review で検出"
+[ "$fail" = 0 ] && echo "ok   data source と hook だけが通る変異を 5 基盤の strict と review で検出"
 exit "$fail"

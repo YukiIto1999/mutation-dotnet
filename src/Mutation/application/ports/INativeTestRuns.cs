@@ -11,7 +11,7 @@ public interface INativeTestRuns
     /// <param name="uids">実行するテストの識別子。空なら全件</param>
     /// <param name="resultsDirectory">テスト基盤が結果 file を書く directory</param>
     /// <param name="publishedDirectory">VSTest の TRX の公開先。未指定時は実行先に全件を保存。MTP の server mode の実行は結果 file を書かないので使わない</param>
-    /// <param name="timeout">process の期限</param>
+    /// <param name="limits">process を止める上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>実行の観測</returns>
     Task<NativeTestRun> RunAsync(
@@ -19,7 +19,7 @@ public interface INativeTestRuns
         IReadOnlyList<string> uids,
         string resultsDirectory,
         string? publishedDirectory,
-        TimeSpan timeout,
+        RunLimits limits,
         CancellationToken cancellation
     );
 

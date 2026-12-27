@@ -45,7 +45,7 @@ internal static class WorkspacePaths
             existing = parent;
         }
 
-        return Real(existing) is { } real ? Path.Join(real, Path.GetRelativePath(existing, full)) : null;
+        return Real(existing) is { } real ? Path.GetFullPath(Path.GetRelativePath(existing, full), real) : null;
     }
 
     /// <summary>directory が別の path を含むか(同じ path も含む)</summary>
@@ -94,7 +94,7 @@ internal static class WorkspacePaths
     /// <param name="path">絶対 path</param>
     /// <returns>root 以外は末尾の区切りを持たない path</returns>
     public static string Trimmed(string path) =>
-        path.Length > 1 && path != Path.GetPathRoot(path) ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
+        path != Path.GetPathRoot(path) ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
 
     /// <summary>directory とその祖先の列。存在するものだけ</summary>
     private static IEnumerable<string> Ancestors(string? directory)
@@ -149,7 +149,7 @@ internal static class WorkspacePaths
             return null;
         }
 
-        var target = Path.GetFullPath(info.LinkTarget, Path.GetDirectoryName(path) ?? "/");
+        var target = Path.GetFullPath(info.LinkTarget, Path.GetDirectoryName(path)!);
         return Real(target, depth + 1);
     }
 }

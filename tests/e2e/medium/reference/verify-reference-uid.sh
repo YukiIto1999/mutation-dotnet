@@ -7,8 +7,9 @@ cli=${MUTATION_CLI_DLL:-"$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.d
 output=$(realpath -m "${1:-$here/.mutation-output/uid}")
 # 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
 child_timeout=1800
+source "$repo/tests/e2e/medium/scratch.sh"
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+discard_on_success "$work"
 fixture="$work/mstest"
 mkdir -p "$output" "$fixture"/{Target,Tests}
 git -C "$fixture" init -q

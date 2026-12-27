@@ -10,8 +10,8 @@ public static class StatementContexts
     /// <summary>式の置換候補の、置かれた文脈で compile できる形への正規化</summary>
     /// <param name="candidate">演算子が生成した候補</param>
     /// <param name="model">対象ファイルの意味解析</param>
-    /// <returns>そのまま置ける候補は元のまま。文脈上置けなければ文か本体の候補、表せなければ不在</returns>
-    public static MutationCandidate? Normalize(MutationCandidate candidate, SemanticModel model)
+    /// <returns>そのまま置ける候補は元のまま。文脈上置けなければ文か本体の候補</returns>
+    public static MutationCandidate Normalize(MutationCandidate candidate, SemanticModel model)
     {
         if (candidate is not MutationCandidate.ExpressionSwap swap)
         {

@@ -3,35 +3,30 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>期限の超過を競合による遅れと見なす基準の検査</summary>
+/// <summary>期限を超えた変異の対照を待つ長さと、測り直した予算の検査</summary>
 public sealed class TimeoutJudgementFacts
 {
-    /// <summary>変異のない対照の実行が予算に収まれば、期限の超過を競合のせいにしないこと</summary>
-    /// <param name="controlMs">対照の実行の所要時間</param>
+    /// <summary>対照は、短いテスト列でも一時の停止を越えて待ち、長いテスト列では予算に比例して待つこと</summary>
     /// <param name="budgetMs">変異一件の実行時間予算</param>
+    /// <param name="ceilingMs">対照を待つ長さ</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
-    [Arguments(1_000.0, 4_000.0)]
-    [Arguments(4_000.0, 4_000.0)]
-    public async Task A_control_run_within_the_budget_leaves_the_timeout_unexplained(double controlMs, double budgetMs)
+    [Arguments(7_000.0, 300_000.0)]
+    [Arguments(60_000.0, 300_000.0)]
+    [Arguments(200_000.0, 1_000_000.0)]
+    public async Task A_control_run_is_awaited_longer_than_the_mutant_budget(double budgetMs, double ceilingMs)
     {
-        await Assert.That(TimeoutJudgement.Contention(controlMs, budgetMs)).IsNull();
+        await Assert.That(TimeoutJudgement.ControlCeiling(budgetMs)).IsEqualTo(ceilingMs);
     }
 
-    /// <summary>変異のない対照の実行が予算を超えれば、競合による遅れとして対照の所要時間と予算を残すこと</summary>
+    /// <summary>対照が基準より遅ければその所要時間から予算を作り直し、速くても最初の予算を縮めないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
-    public async Task A_control_run_over_the_budget_is_contention()
+    public async Task The_remeasured_budget_follows_a_slow_control_and_never_shrinks()
     {
-        await Assert.That(TimeoutJudgement.Contention(4_001.0, 4_000.0))
-            .IsEqualTo(new UnjudgedCause.ContendedTimeout(4_001.0, 4_000.0));
-    }
+        var budget = MutantScheduler.TimeBudget(10_000);
 
-    /// <summary>変異のない対照の実行が終わらなければ、競合による遅れとして所要時間を持たずに残すこと</summary>
-    /// <returns>判定を待つ非同期検査</returns>
-    [Test]
-    public async Task A_control_run_that_did_not_finish_is_contention()
-    {
-        await Assert.That(TimeoutJudgement.Contention(null, 4_000.0)).IsEqualTo(new UnjudgedCause.ContendedTimeout(null, 4_000.0));
+        await Assert.That(TimeoutJudgement.Rebudget(budget, 50_000)).IsEqualTo(MutantScheduler.TimeBudget(50_000));
+        await Assert.That(TimeoutJudgement.Rebudget(budget, 1_000)).IsEqualTo(budget);
     }
 }

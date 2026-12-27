@@ -5,7 +5,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>変異の下で run の応答を返さず終了した worker の、変異による検出かの確かめ</summary>
 /// <remarks>
 /// 無限再帰による stack overflow のように、変異が test host の process ごと落とすと、失敗したテストの識別子が返らない
-/// まず変異のない同じテスト列を新規 process で走らせ、全テストが成功しなければ環境の失敗として runner の失敗の未判定にする
+/// まず変異のない同じテスト列を新規 process で走らせ、全テストが成功しなければ環境の失敗として runner の失敗の未判定に、終わらなければ競合の未判定にする
 /// 成功すれば、変異の下でテスト列を半分ずつ新規 process で走らせ、異常終了する側へ絞る。一件まで絞れたら、そのテストの検出とする
 /// 部分の実行が失敗したテストを識別子で示せば、その検出を採る
 /// 両半分のどちらも異常終了しなければ、テストの組み合わせや実行ごとに変わる原因なので、runner の失敗の未判定にする
@@ -22,18 +22,21 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
     /// <returns>異常終了を一件のテストに帰せたならそのテストの検出、部分の実行の検出ならその検出、それ以外は runner の失敗の未判定</returns>
     public async Task<IsolationOutcome> AdjudicateAsync(MutantPlan plan, CancellationToken cancellation)
     {
-        var order = plan.Execution.IsolatedSlice.TestOrder;
-        var control = await isolationRuns.ControlAsync(plan, cancellation).ConfigureAwait(false);
+        var (order, budgetMs) = plan.Execution.IsolatedSlice;
+        var limitMs = TimeoutJudgement.ControlCeiling(budgetMs);
+        var control = await isolationRuns.ControlAsync(order, limitMs, cancellation).ConfigureAwait(false);
         var tally = new Tally(control.ElapsedMs);
-        if (control.Failure is { } failure)
+        if (control.CompletedMs is not { } controlMs)
         {
-            return tally.Unjudged(failure, Unobserved(order));
+            return tally.Unjudged(control.Failure ?? (UnjudgedCause)new UnjudgedCause.ContendedTimeout(limitMs), Unobserved(order));
         }
+
+        var allowance = isolationRuns.Remeasured(budgetMs, controlMs, control.PeakBytes);
 
         IReadOnlyList<TestIndex> suspects = order;
         while (suspects.Count > 1)
         {
-            var (settled, crashing) = await HalveAsync(plan, suspects, tally, cancellation).ConfigureAwait(false);
+            var (settled, crashing) = await HalveAsync(plan, suspects, allowance, tally, cancellation).ConfigureAwait(false);
             if (settled is not null)
             {
                 return settled;
@@ -53,7 +56,7 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
         if (suspects.Count == order.Count)
         {
             // 一件のテスト列は絞り込みで再現を確かめていないので、もう一度走らせる
-            var rerun = tally.Add(await isolationRuns.RunSubsetAsync(plan, suspects, cancellation).ConfigureAwait(false));
+            var rerun = tally.Add(await isolationRuns.RunSubsetAsync(plan, suspects, allowance, cancellation).ConfigureAwait(false));
             if (Settled(rerun, order, tally, cancellation) is { } settled)
             {
                 return settled;
@@ -75,12 +78,14 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
     /// <summary>疑わしいテスト列の前半と後半を、変異の下で順に新規 process で走らせる</summary>
     /// <param name="plan">異常終了した変異計画</param>
     /// <param name="suspects">二件以上の、異常終了を引き起こすテストを含むテスト列</param>
+    /// <param name="allowance">対照の実測から決めた、部分の実行に許す資源</param>
     /// <param name="tally">所要時間と実行テスト数の合計先</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>確かめを終える結果があればその確定結果、無ければ異常終了した側。どちらの半分も異常終了しなければ両方とも不在</returns>
     private async Task<(IsolationOutcome? Settled, IReadOnlyList<TestIndex>? Crashing)> HalveAsync(
         MutantPlan plan,
         IReadOnlyList<TestIndex> suspects,
+        RunAllowance allowance,
         Tally tally,
         CancellationToken cancellation
     )
@@ -89,7 +94,7 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
         var half = suspects.Count / 2;
         foreach (var part in new[] { suspects.Take(half).ToArray(), suspects.Skip(half).ToArray() })
         {
-            var probe = tally.Add(await isolationRuns.RunSubsetAsync(plan, part, cancellation).ConfigureAwait(false));
+            var probe = tally.Add(await isolationRuns.RunSubsetAsync(plan, part, allowance, cancellation).ConfigureAwait(false));
             if (Settled(probe, order, tally, cancellation) is { } settled)
             {
                 return (settled, null);

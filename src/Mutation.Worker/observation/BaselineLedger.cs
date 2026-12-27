@@ -152,11 +152,10 @@ public sealed class BaselineLedger
                     id,
                     entry.Name,
                     entry.Ms,
-                    status == WorkerContract.StatusPassed,
+                    status,
                     entry.Hits?.ToArray() ?? [],
                     entry.ProbeCount,
                     entry.StaticHits?.ToArray() ?? [],
-                    status,
                     status == WorkerContract.StatusFailed ? entry.Failure : null
                 );
             })
