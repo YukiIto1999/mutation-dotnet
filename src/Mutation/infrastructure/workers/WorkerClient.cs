@@ -27,16 +27,13 @@ public sealed partial class WorkerClient : IDisposable
     /// <summary>worker の process の終了の通知。出力を引き継いだ別の process が残っていても届く</summary>
     private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>実 stdout の回収と目印の待ち合わせ</summary>
-    private readonly WorkerOutputBuffer output = new();
-
     /// <summary>要求された走行だけのプロトコル証跡の保存先 directory</summary>
     private readonly string? evidenceDirectory;
 
     /// <summary>初回の要求で決めるこの worker 専用の証跡 file</summary>
     private string? evidencePath;
 
-    /// <summary>送った指示の連番。目印との突き合わせに使う値</summary>
+    /// <summary>送った指示の連番。証跡の要求と応答を対にする値</summary>
     private int sequence;
 
     /// <summary>worker との往復に必要な資源を引き取る構築</summary>
@@ -128,7 +125,7 @@ public sealed partial class WorkerClient : IDisposable
             && await WriteEvidenceAsync(writer, $"{{\"seq\":{seq},\"request\":{json}}}", flush: true).ConfigureAwait(false) is { } writeFailure
         )
         {
-            return new WorkerExchange(null, output.Take()) { EvidenceFailure = writeFailure };
+            return new WorkerExchange(null) { EvidenceFailure = writeFailure };
         }
 
         // 起動を終えて接続するまでの待ちと、要求の送信も応答の期限に含める
@@ -140,7 +137,7 @@ public sealed partial class WorkerClient : IDisposable
 
     /// <summary>途中通知を伴わない worker の最終応答</summary>
     /// <param name="first">要求の送信から応答の一行までの受信</param>
-    /// <param name="seq">要求完了の目印に対応する連番</param>
+    /// <param name="seq">この worker に送った要求の連番</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="writer">証跡を保存する場合の書き込み口</param>
     /// <param name="cancellation">worker を停止する取り消しの要求</param>
@@ -154,25 +151,17 @@ public sealed partial class WorkerClient : IDisposable
         try
         {
             line = await timing.WaitAsync(first, process.Id, seq, timeout, cancellation).ConfigureAwait(false);
-            if (line is not null)
-            {
-                await output.Completion(seq).WaitAsync(TimeSpan.FromSeconds(5), cancellation).ConfigureAwait(false);
-            }
-            else
+            if (line is null)
             {
                 await AwaitExitNoticeAsync().ConfigureAwait(false);
             }
-        }
-        catch (TimeoutException) when (line is not null)
-        {
-            // stdout の区切りがなくても判定の根拠は接続で受けたテスト結果に限る
         }
         catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException)
         {
             (stop, overrun) = await StopAsync(error, cancellation.IsCancellationRequested).ConfigureAwait(false);
         }
 
-        var response = stop is null && line is not null ? Parse(line) : null;
+        var response = line is null ? null : Parse(line);
         if (stop is null && response is null && sampling.Exceeded is { } limit)
         {
             (stop, overrun) = Exceeded(limit);
@@ -182,10 +171,10 @@ public sealed partial class WorkerClient : IDisposable
             && await WriteOutcomeAsync(writer, seq, response is not null, line, stop).ConfigureAwait(false) is { } recordFailure
         )
         {
-            return new WorkerExchange(null, output.Take()) { EvidenceFailure = recordFailure };
+            return new WorkerExchange(null) { EvidenceFailure = recordFailure };
         }
 
-        return new WorkerExchange(response, output.Take(), overrun);
+        return new WorkerExchange(response, overrun);
     }
 
     /// <summary>接続を閉じた worker の終了を、短い上限まで待つ</summary>
@@ -206,7 +195,7 @@ public sealed partial class WorkerClient : IDisposable
     }
 
     /// <summary>応答を得られなかった worker の停止</summary>
-    /// <param name="error">応答または stdout の待機の失敗</param>
+    /// <param name="error">応答の待機の失敗</param>
     /// <param name="cancelled">呼び出し側が取り消したか</param>
     /// <returns>証跡に書く停止の理由と、超えた上限。常駐メモリの上限の見張りが先に止めていれば、期限ではなくその上限</returns>
     private async Task<(string Reason, Overrun? Overrun)> StopAsync(Exception error, bool cancelled)
@@ -242,11 +231,10 @@ public sealed partial class WorkerClient : IDisposable
         }
     }
 
-    /// <summary>stdout / stderr の吸い上げと、接続せずに終わる worker の見張りの開始</summary>
+    /// <summary>stdout / stderr の読み捨てと、接続せずに終わる worker の見張りの開始</summary>
+    /// <remarks>読まなければ、多く書くテストが pipe の空きを待って止まる</remarks>
     private void Observe()
     {
-        process.OutputDataReceived += (_, e) => output.OnLine(e.Data);
-        process.ErrorDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         process.Exited += (_, _) =>

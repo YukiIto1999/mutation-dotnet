@@ -31,7 +31,7 @@ public sealed partial class WorkerClient
         catch (Exception error) when (IsEvidenceFileFailure(error))
         {
             Kill();
-            return new WorkerExchange(null, output.Take()) { EvidenceFailure = DescribeEvidenceFailure("open", error) };
+            return new WorkerExchange(null) { EvidenceFailure = DescribeEvidenceFailure("open", error) };
         }
 
         return await ExchangeAndCloseAsync(request, timeout, writer, cancellation).ConfigureAwait(false);
@@ -65,7 +65,7 @@ public sealed partial class WorkerClient
         }
 
         return closeFailure is not null && exchange.EvidenceFailure is null
-            ? new WorkerExchange(null, exchange.Output) { EvidenceFailure = closeFailure }
+            ? new WorkerExchange(null) { EvidenceFailure = closeFailure }
             : exchange;
     }
 

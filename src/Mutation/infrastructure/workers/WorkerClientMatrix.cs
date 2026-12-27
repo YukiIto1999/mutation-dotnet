@@ -17,7 +17,7 @@ public sealed partial class WorkerClient
         try
         {
             (line, response, recordFailure) = await ReadMatrixFramesAsync(receipts, first, seq, timeout, writer, cancellation).ConfigureAwait(false);
-            if (recordFailure is not null) return new WorkerExchange(null, output.Take()) { EvidenceFailure = recordFailure };
+            if (recordFailure is not null) return new WorkerExchange(null) { EvidenceFailure = recordFailure };
             if (line is null) await AwaitExitNoticeAsync().ConfigureAwait(false);
             if (receipts.Defect is { } defect) throw new InvalidDataException(defect);
             if (line is not null && !FinalMatrixResponse(response, receipts))
@@ -40,8 +40,8 @@ public sealed partial class WorkerClient
         }
 
         if (writer is not null && await WriteOutcomeAsync(writer, seq, stop is null && response is not null, line, stop).ConfigureAwait(false) is { } saveError)
-            return new WorkerExchange(null, output.Take()) { EvidenceFailure = saveError };
-        return new WorkerExchange(response, output.Take(), overrun)
+            return new WorkerExchange(null) { EvidenceFailure = saveError };
+        return new WorkerExchange(response, overrun)
         {
             Interrupted = response is null && !cancellation.IsCancellationRequested && receipts.Count != 0 ? receipts : null,
         };

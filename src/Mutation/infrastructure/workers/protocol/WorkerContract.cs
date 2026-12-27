@@ -23,7 +23,4 @@ public static class WorkerContract
 
     /// <summary>baseline のテスト結果で、要求したのに成功・失敗・skip のどの結果も観測しなかったことを表す値</summary>
     public const string StatusNotRun = "notrun";
-
-    /// <summary>worker が一指示の処理を終えたことを実 stdout に刻む目印</summary>
-    public const string OutputSentinel = "@@mutation-request-done";
 }

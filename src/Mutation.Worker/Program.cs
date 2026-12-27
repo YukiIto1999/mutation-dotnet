@@ -24,9 +24,7 @@ catch (SocketException error)
 using var stream = new NetworkStream(socket);
 using var reader = new StreamReader(stream, new UTF8Encoding(false));
 using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
-var realOut = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-Console.SetOut(Console.Error);
-using var session = new WorkerSession(writer, realOut, resultsDirectory);
+using var session = new WorkerSession(writer, resultsDirectory);
 await session.ServeAsync(reader);
 return 0;
 

@@ -26,9 +26,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>Mutation.ScriptedWorker と共有する応答前の待ちの台本の file 名</summary>
     private const string DelayFileName = "delays.json";
 
-    /// <summary>Mutation.ScriptedWorker と共有する、応答の後に書く出力の台本の file 名</summary>
-    private const string OutputFileName = "outputs.json";
-
     /// <summary>台本の待ちに指定する、殺されるまで応えない値</summary>
     public const int NeverAnswers = -1;
 
@@ -96,31 +93,6 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
         run.launch = run.launch with { Timing = new ScriptedTiming(run.ReadJournalAsync, elapsedByRun) };
         return run;
     }
-
-    /// <summary>run の応答の後で完了の目印の前に、worker が実 stdout へ書く行を持つ台本</summary>
-    /// <param name="lateOutput">台本のキーから、応答の後に書く行への対応</param>
-    /// <param name="script">指示のキーに対する応答の台本</param>
-    /// <returns>出力の台本を書いた検査環境</returns>
-    public static ScriptedWorkerRun WithLateOutput(
-        IReadOnlyDictionary<string, string[]> lateOutput,
-        params (string Key, WorkerResponse Answer)[] script
-    )
-    {
-        var run = new ScriptedWorkerRun(script);
-        File.WriteAllText(Path.Combine(run.directory, OutputFileName), JsonSerializer.Serialize(lateOutput, Serializer));
-        return run;
-    }
-
-    /// <summary>run の応答を CLI へ書いた位置で stdout の完了を保留した worker</summary>
-    public static ScriptedWorkerRun HoldingOutputBoundary(params (string Key, WorkerResponse Answer)[] script)
-    {
-        var run = new ScriptedWorkerRun(script);
-        File.WriteAllText(Path.Combine(run.directory, "hold-output-boundary"), "");
-        return run;
-    }
-
-    /// <summary>stdout の完了を保留した worker が応答を書いた印</summary>
-    public bool AnswerWritten => File.Exists(Path.Combine(directory, "response-written"));
 
     /// <summary>起動情報に載せたテスト assembly の path</summary>
     /// <value>worker の初期化へ渡すテスト実行体の path</value>

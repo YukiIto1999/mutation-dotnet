@@ -108,20 +108,10 @@ public sealed class RunEvidenceFacts
             Completed(WorkerContract.OutcomeSurvived, failed: [], completed: ["a"]),
             Expect() with { Requested = ["a", "a"] }
         );
-        var silent = RunEvidence.Judge(new WorkerExchange(null, []), workerExited: true, Expect());
+        var silent = RunEvidence.Judge(new WorkerExchange(null), workerExited: true, Expect());
 
         await Assert.That(new[] { hitLimit, ambiguous, silent }.All(v => v is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }))
             .IsTrue();
-    }
-
-    /// <summary>端末に失敗らしい出力があっても 識別子の無い検出は未判定のままであること</summary>
-    [Test]
-    public async Task Terminal_output_cannot_supply_a_missing_failure_identity()
-    {
-        var exchange = new WorkerExchange(
-            Completed(WorkerContract.OutcomeKilled, failed: [], completed: ["a", "b"]), ["  failed a (12ms)"]);
-
-        await Assert.That(RunEvidence.Judge(exchange, workerExited: false, Expect()) is MutantVerdict.Unjudged).IsTrue();
     }
 
     /// <summary>worker が約束していない結末の値は、全テストの完了が揃っていても 値を示す未判定になること</summary>
@@ -150,10 +140,10 @@ public sealed class RunEvidenceFacts
     [Test]
     public async Task An_expired_deadline_is_a_timeout()
     {
-        var verdict = RunEvidence.Judge(new WorkerExchange(null, [], new Overrun.Deadline()), workerExited: false, Expect());
+        var verdict = RunEvidence.Judge(new WorkerExchange(null, new Overrun.Deadline()), workerExited: false, Expect());
 
         await Assert.That(verdict).IsEqualTo(new MutantVerdict.TimedOut());
-        await Assert.That(RunEvidence.Judge(new WorkerExchange(null, [], new Overrun.Memory(2L << 30)), workerExited: true, Expect()))
+        await Assert.That(RunEvidence.Judge(new WorkerExchange(null, new Overrun.Memory(2L << 30)), workerExited: true, Expect()))
             .IsEqualTo(new MutantVerdict.TimedOut(MemoryJudgement.Describe(2L << 30)));
     }
 
@@ -225,7 +215,7 @@ public sealed class RunEvidenceFacts
 
     /// <summary>応答を得て worker が生きている run の判定</summary>
     private static MutantVerdict Judge(WorkerResponse.RunCompleted response, RunExpectation expectation) =>
-        RunEvidence.Judge(new WorkerExchange(response, []), workerExited: false, expectation);
+        RunEvidence.Judge(new WorkerExchange(response), workerExited: false, expectation);
 
     /// <summary>判定の比較用の記述</summary>
     private static string Describe(MutantVerdict verdict) =>

@@ -163,9 +163,7 @@ worker の起動と指示の送信は `infrastructure/workers/WorkerClient.cs` �
 CLI と worker は、worker ごとに作る Unix domain socket で一行の JSON を交わす。
 worker の側の端は接続した worker だけが持つので、worker が落ちれば、並んで起動した別の process やテストのコードが残した process が生きていても、CLI は接続の終わりを直ちに観測する (`infrastructure/workers/WorkerChannel.cs`)。
 指示は `infrastructure/workers/protocol/WorkerRequest.cs` が定める `init`、`discover`、`baseline`、`serial-control`、`run`、`step`、`exit` の閉じた直和である。
-worker が一指示を終えたことは、実 stdout に刻む `WorkerContract.OutputSentinel` で CLI へ伝える。
-`WorkerClient` は応答を読んだ後も目印を待ち、その指示の処理中に worker が書いた出力を応答に添える。
-この回収は `tests/Mutation.Tests/verifying/TestingOrchestratorOutputFacts.cs` が固定する。
+判定の根拠はこの接続で受けた応答だけで、worker とテストが stdout と stderr へ書いたものは読み捨てる。
 `infrastructure/workers/protocol/` は CLI 側の `Mutation` と worker の両方が使う契約で、worker は `src/Mutation.Worker/Mutation.Worker.csproj` の `Compile Include` で source を共有する。
 
 worker はテスト assembly の基盤を `src/Mutation.Worker/hosts/HostSelection.cs` で判別し、`ITestHost` の実装を選ぶ。

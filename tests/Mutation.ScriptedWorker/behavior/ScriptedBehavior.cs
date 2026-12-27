@@ -18,7 +18,6 @@ namespace Mutation.ScriptedWorker;
 /// delays.json は同じキーの応答の前に待つ ms で、負なら応えない。run と discover と init と batch-baseline だけが読む。応答を待たせる検査のための台本
 /// serial-control のキーは名簿の順の直列の対照の応答で、所要時間の順を求めた要求では、その所要時間を , で繋いで後ろに : を挟んで添えたキーで引く
 /// init のキーは init:shared と init:isolated で、環境変数で活性化済みの process が isolated を読む。台本にない init は開設の応答
-/// outputs.json は run のキーごとに、応答を書いた後で完了の目印の前に実 stdout へ書く行。応答の後に出る出力を再現する検査のための台本
 /// crashes.json は run のキーごとのテスト識別子の列で、要求したテストがそれを全て含めば応答せずに process を終える。空の列なら常に終える。テストが test host ごと落とす異常終了を再現する台本
 /// exit の指示も journal.log に書く
 /// step のキーは step:{変異の連番}:{識別子} で、不活性の step の連番は -1。台本にない不活性の step は状態を変えない成功、台本にない変異の step は失敗
@@ -32,17 +31,11 @@ internal sealed partial class ScriptedBehavior
     /// <summary>応答の前に待つ時間の台本の file 名</summary>
     private const string DelayFileName = "delays.json";
 
-    /// <summary>応答の後に実 stdout へ書く行の台本の file 名</summary>
-    private const string OutputFileName = "outputs.json";
-
     /// <summary>応答せずに process を終える run の台本の file 名</summary>
     private const string CrashFileName = "crashes.json";
 
     /// <summary>stack overflow で落ちた .NET の process と同じ終了コード</summary>
     private const int CrashExitCode = 134;
-
-    /// <summary>応答を書いてから後続の出力を書くまでの間隔(ms)。応答が先に読まれ、出力の回収が完了の目印の待ち合わせに頼る状況を作る。負荷で取り消しの到着が遅れても、この間に届く長さ</summary>
-    public const int LateOutputGapMs = 1000;
 
     /// <summary>init の応答のキーの接頭辞。環境変数で活性化済みかで shared と isolated が続く</summary>
     private const string InitKeyPrefix = "init";
@@ -59,7 +52,6 @@ internal sealed partial class ScriptedBehavior
     /// <summary>被覆の帰属を求めない一括の baseline に答える台本のキー</summary>
     private const string BatchBaselineKey = "batch-baseline";
 
-
     /// <summary>汚れた process が返す検出のテスト名</summary>
     private const string PollutedKillerTest = "(polluted shared worker)";
 
@@ -75,9 +67,6 @@ internal sealed partial class ScriptedBehavior
     /// <summary>台本のキーから応答の前に待つ ms への対応。負なら応えない</summary>
     private readonly Dictionary<string, int> delaysMs;
 
-    /// <summary>台本のキーから、応答の後に実 stdout へ書く行への対応</summary>
-    private readonly Dictionary<string, string[]> lateOutputs;
-
     /// <summary>run のキーから、要求に全て含まれれば process を終えるテスト識別子の列への対応</summary>
     private readonly Dictionary<string, string[]> crashes;
 
@@ -87,26 +76,20 @@ internal sealed partial class ScriptedBehavior
     /// <summary>検出かつ未到達の応答を返して汚れたか</summary>
     private bool polluted;
 
-    /// <summary>直前の run の応答の後に実 stdout へ書く行</summary>
-    private string[] pendingOutput = [];
-
     /// <summary>独立した実行の台本と記録先の束ね</summary>
     /// <param name="script">指示のキー別の応答</param>
     /// <param name="delaysMs">指示のキー別の応答前の待ち</param>
-    /// <param name="lateOutputs">run のキー別の、応答の後に実 stdout へ書く行</param>
     /// <param name="crashes">run のキー別の、要求に全て含まれれば process を終えるテスト識別子の列</param>
     /// <param name="journalPath">この実行だけが使う記録の path</param>
     private ScriptedBehavior(
         Dictionary<string, WorkerResponse> script,
         Dictionary<string, int> delaysMs,
-        Dictionary<string, string[]> lateOutputs,
         Dictionary<string, string[]> crashes,
         string journalPath
     )
     {
         this.script = script;
         this.delaysMs = delaysMs;
-        this.lateOutputs = lateOutputs;
         this.crashes = crashes;
         this.journalPath = journalPath;
     }
@@ -127,7 +110,6 @@ internal sealed partial class ScriptedBehavior
         return new ScriptedBehavior(
             script,
             delays,
-            Lines(Path.Combine(resultsDirectory, OutputFileName)),
             Lines(Path.Combine(resultsDirectory, CrashFileName)),
             Path.Combine(resultsDirectory, JournalFileName)
         ) { matrix = Matrix(resultsDirectory) };
@@ -173,15 +155,6 @@ internal sealed partial class ScriptedBehavior
     {
         await JournalAsync("exit", NoValue, NoValue, [], NoValue);
         return new WorkerResponse.Done();
-    }
-
-    /// <summary>直前の run の応答の後に実 stdout へ書く行の取り出し。取り出した行は消える形</summary>
-    /// <returns>応答の後で完了の目印の前に書く行</returns>
-    public string[] TakeLateOutput()
-    {
-        var lines = pendingOutput;
-        pendingOutput = [];
-        return lines;
     }
 
     /// <summary>台本に基づくテスト発見の応答</summary>
@@ -248,7 +221,6 @@ internal sealed partial class ScriptedBehavior
         await DelayAsync(key);
         var answer = script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Failed($"台本にない run: {key}");
         polluted = answer is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, Reached: false };
-        pendingOutput = lateOutputs.GetValueOrDefault(key) ?? [];
         return WithRunId(Expanded(answer, run), run);
     }
 

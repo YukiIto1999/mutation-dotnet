@@ -5,15 +5,13 @@ namespace Mutation.Worker;
 
 /// <summary>親 process から一行ずつ届く指示の解釈と、開いたテストホストへの委譲</summary>
 /// <param name="responses">応答を書く口</param>
-/// <param name="sentinels">応答ごとの区切りを書く本来の標準出力</param>
 /// <param name="resultsDirectory">テスト実行体が成果物を書く directory</param>
-internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, string resultsDirectory) : IDisposable
+internal sealed class WorkerSession(TextWriter responses, string resultsDirectory) : IDisposable
 {
     private readonly JsonSerializerOptions serializer = new(JsonSerializerDefaults.Web);
     private ITestHost? host;
     private bool original;
     private bool preactivated;
-    private int sequence;
 
     /// <summary>指示が尽きるか終了の指示を受けるまでの応答</summary>
     /// <param name="requests">指示を読む口</param>
@@ -21,7 +19,6 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
     {
         while (await requests.ReadLineAsync() is { } line)
         {
-            sequence++;
             if (!Handle(line))
             {
                 break;
@@ -91,11 +88,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
         }
     }
 
-    private void Respond(WorkerResponse response)
-    {
-        responses.WriteLine(JsonSerializer.Serialize(response, serializer));
-        sentinels.WriteLine($"{WorkerContract.OutputSentinel} {sequence}");
-    }
+    private void Respond(WorkerResponse response) => responses.WriteLine(JsonSerializer.Serialize(response, serializer));
 
     private ITestHost Host() => host ?? throw new InvalidOperationException("init が先に要る");
 
@@ -122,7 +115,7 @@ internal sealed class WorkerSession(TextWriter responses, TextWriter sentinels, 
         if (run.RequireFullRoster
             && target is PlatformTestHost { SupportsUnfilteredRoster: true } platform)
         {
-            return platform.RunAll(run, batch => responses.WriteLine(JsonSerializer.Serialize<WorkerResponse>(batch, serializer)));
+            return platform.RunAll(run, Respond);
         }
         return preactivated ? PreactivatedRuns.Run(target, run) : target.Run(run);
     }
