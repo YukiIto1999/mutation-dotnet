@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A `--since` revision that cannot be resolved now fails before the build. Until now the run built every target first and reported the failure afterwards.
+
 ### Fixed
 
 - A mutant that exceeds its time budget first and brings the test process down when it is re-run, as endless recursion does on a busy machine, is now narrowed to the test that crashes and reported as `Killed`. Until now it stayed `Pending` under `unjudgedBy.runnerFailure`. A crashing mutant whose narrowed run exceeds the re-measured limits is reported as `Timeout`.

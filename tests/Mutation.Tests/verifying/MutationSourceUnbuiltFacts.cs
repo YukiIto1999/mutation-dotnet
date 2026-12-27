@@ -69,6 +69,25 @@ public sealed class MutationSourceUnbuiltFacts
         await Assert.That(target?.Selection is not null).IsEqualTo(resolvable);
     }
 
+    /// <summary>`--since` の基点を解けない対象は、対象を外す判定を使わない走行でも、build せずに差分の失敗を返すこと</summary>
+    /// <param name="changedLinesOnly">変更行の部分集合だけを求めるか</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task An_unresolvable_base_of_since_fails_before_the_build(bool changedLinesOnly)
+    {
+        var failure = new PipelineFailure.SinceUnavailable("基点 base を解けない");
+        var scene = new Scene(Result.Failed<PipelineFailure>(failure));
+
+        var prepared = await scene.PrepareAsync(
+            new MutationSelection([], "base", changedLinesOnly, [], [])
+        );
+        PipelineFailure? actual = prepared.IsFailed(out var failed, out _) ? failed.Failure : null;
+
+        await Assert.That(actual).IsEqualTo(failure);
+        await Assert.That(scene.Built).IsEqualTo(0);
+    }
+
     /// <summary>決めた差分で準備した、外した対象の同一性</summary>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="changes">差分の解決の結果</param>

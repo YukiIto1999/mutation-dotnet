@@ -91,6 +91,7 @@ public sealed partial class MutationSource(
             return projectFailure;
         }
 
+        // build の間に編集された行も差分に入るよう、build の前の解決を使い回さずに解き直す
         var resolved = generateMutants.ResolveChanges(selection, target.ProjectPath);
         if (resolved.IsFailed(out var changeFailure, out var changes))
         {

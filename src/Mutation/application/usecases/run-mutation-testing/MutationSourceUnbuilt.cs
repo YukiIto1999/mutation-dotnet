@@ -7,10 +7,11 @@ namespace Mutation.Application;
 
 public sealed partial class MutationSource
 {
-    /// <summary>build の前に、変異を一件も作らないと決まった対象の準備結果。build する対象の位置は不在</summary>
+    /// <summary>build の前に、差分を解決できない失敗か、変異を一件も作らないことが決まった対象の準備結果。build する対象の位置は不在</summary>
     /// <remarks>
-    /// 変更行の部分集合か `--mutate` の走行だけが評価を使い、それ以外の走行では全対象を build する
-    /// 評価か build の前の差分の解決に失敗した対象は外さず、build の後の今の扱いに任せる
+    /// 差分運用の基点を解けない対象は、build しても結果が変わらないので、ここで失敗にする
+    /// 変更行の部分集合か `--mutate` の走行だけが評価を使い、それ以外の走行では差分を解けた全対象を build する
+    /// 評価に失敗した対象は外さず build する
     /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
@@ -23,6 +24,7 @@ public sealed partial class MutationSource
     )
     {
         var unbuilt = new Result<PreparedTarget, PipelineFailure>?[targets.Count];
+        var changes = ResolveEach(targets, selection, unbuilt);
         var scope =
             selection.MutatePatterns.Count > 0
                 ? MutationScope.FromPatterns(selection.MutatePatterns)
@@ -32,30 +34,29 @@ public sealed partial class MutationSource
             return unbuilt;
         }
 
+        var resolved = Enumerable
+            .Range(0, targets.Count)
+            .Where(index => !unbuilt[index].HasValue)
+            .ToArray();
         var configuration = targets[0].Configuration;
         var compileItems = await EvaluateAsync(
-                targets.Select(target => target.ProjectPath),
+                resolved.Select(index => targets[index].ProjectPath),
                 configuration,
                 cancellation
             )
             .ConfigureAwait(false);
         var reasons = new UnbuiltReason?[targets.Count];
-        var changes = new ChangedLines?[targets.Count];
-        for (var index = 0; index < targets.Count; index++)
+        foreach (var index in resolved)
         {
-            reasons[index] = Exclusion(
-                targets[index],
-                selection,
-                compileItems,
-                scope,
-                out changes[index]
+            reasons[index] = BuildScope.Exclusion(
+                targets[index].ProjectPath,
+                compileItems[targets[index].ProjectPath],
+                selection.ChangedLinesOnly ? changes[index] : null,
+                scope
             );
         }
 
-        var excluded = Enumerable
-            .Range(0, targets.Count)
-            .Where(index => reasons[index] is not null)
-            .ToArray();
+        var excluded = resolved.Where(index => reasons[index] is not null).ToArray();
         var testItems = selection.SinceRef is { Length: > 0 }
             ? await EvaluateAsync(
                     excluded.Select(index => targets[index].TestProjectPath),
@@ -79,42 +80,31 @@ public sealed partial class MutationSource
         return unbuilt;
     }
 
-    /// <summary>対象一件を build しない理由。変更行の走行で差分を解決できなければ残す</summary>
-    /// <param name="target">対象とテストの project の指定</param>
+    /// <summary>対象ごとの差分の解決。解決できない対象は、その失敗を準備結果に置く</summary>
+    /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="compileItems">project の path から評価した Compile item への対応</param>
-    /// <param name="scope">`--mutate` の範囲。指定しなければ不在</param>
-    /// <param name="changes">変更行の走行で解決した差分。それ以外の走行か解決できなければ不在</param>
-    /// <returns>変異を一件も作らないと決まるなら、その理由</returns>
-    private UnbuiltReason? Exclusion(
-        TargetProjects target,
+    /// <param name="unbuilt">失敗を置く、対象と同じ順の準備結果</param>
+    /// <returns>対象と同じ順の差分。差分運用でないか解決できない対象の位置は不在</returns>
+    private ChangedLines?[] ResolveEach(
+        IReadOnlyList<TargetProjects> targets,
         MutationSelection selection,
-        Dictionary<string, IReadOnlyList<string>?> compileItems,
-        MutationScope? scope,
-        out ChangedLines? changes
+        Result<PreparedTarget, PipelineFailure>?[] unbuilt
     )
     {
-        changes = null;
-        if (selection.ChangedLinesOnly)
+        var changes = new ChangedLines?[targets.Count];
+        for (var index = 0; index < targets.Count; index++)
         {
             if (
                 generateMutants
-                    .ResolveChanges(selection, target.ProjectPath)
-                    .IsFailed(out _, out var resolved) || resolved is null
+                    .ResolveChanges(selection, targets[index].ProjectPath)
+                    .IsFailed(out var failure, out changes[index])
             )
             {
-                return null;
+                unbuilt[index] = failure;
             }
-
-            changes = resolved;
         }
 
-        return BuildScope.Exclusion(
-            target.ProjectPath,
-            compileItems[target.ProjectPath],
-            changes,
-            scope
-        );
+        return changes;
     }
 
     /// <summary>重なりを除いた project の評価の、project の path から Compile item への対応</summary>
@@ -138,27 +128,15 @@ public sealed partial class MutationSource
     /// 候補の範囲は、評価が示す対象とテストの Compile item だけの graph から選ぶ。参照する project の入力は build しないと読めないので、その変更は既知の入力にない file になる
     /// 同一性は再開記録の照合に使い、build しなかった理由と変わった file の並びから作る。生成も検査もしないので、再利用の保存とは照合しない
     /// </remarks>
-    private Result<PreparedTarget, PipelineFailure> Unbuilt(
+    private static Result<PreparedTarget, PipelineFailure> Unbuilt(
         TargetProjects target,
         UnbuiltReason reason,
         IReadOnlyList<string> compileItems,
         Dictionary<string, IReadOnlyList<string>?>? testItems,
-        ChangedLines? resolved,
+        ChangedLines? changes,
         MutationSelection selection
     )
     {
-        var changes = resolved;
-        if (changes is null)
-        {
-            var resolution = generateMutants.ResolveChanges(selection, target.ProjectPath);
-            if (resolution.IsFailed(out var changeFailure, out var later))
-            {
-                return changeFailure;
-            }
-
-            changes = later;
-        }
-
         var graph = new TargetGraph(
             new ProjectInputs(target.ProjectPath, compileItems, []),
             new ProjectInputs(target.TestProjectPath, testItems?[target.TestProjectPath] ?? [], []),

@@ -17,7 +17,8 @@ build の前に、変異を一件も作らないと決まる対象を外す。
 `--since` に `--changed-lines` を併せた走行と `--mutate` を指定した走行だけが、`MutationSource` から `IProjectEvaluations`（`infrastructure/msbuild/ProjectEvaluations.cs`）で production の project の `Compile` item の絶対 path を `dotnet msbuild -getItem` の評価で読み、`domain/services/BuildScope.cs` の `Exclusion` が外す理由（`UnbuiltReason`）を決める。
 `--changed-lines` は、消えていない変更 file のどれも project の `Compile` item でも置き場の下の `.cs` でもない対象を外す。
 `--mutate` は、どの `Compile` item も変異の生成と同じ `MutationScope` に入らない対象を外す。
-評価か差分の解決に失敗した対象は外さず、build の後の今の扱いに任せる。
+評価に失敗した対象は外さずに build する。
+`--since` の差分は、どの走行でも build の前に一度解決し、解決できない対象は build せずに失敗にする。build の間に編集された行も差分に入るよう、build した対象の差分は build の後に解き直す。
 外した対象は、build も生成も検査もしない `PreparedTarget`（`Unbuilt` を持つ）になり、`TargetRun` が変異の無い `TargetResult` を作る。
 保存した判定は読みも書きもしないので、次に build する走行の `--with-baseline` に前回の判定が残る。
 外した対象の `run.selection` は、対象とテストの project の評価した `Compile` item だけの `TargetGraph` から `ChangeImpact` で作る。
