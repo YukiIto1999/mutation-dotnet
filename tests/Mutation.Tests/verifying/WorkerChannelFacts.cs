@@ -53,16 +53,22 @@ public sealed class WorkerChannelFacts
             {
                 File.SetUnixFileMode(refused, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             }
-            var bytes = Encoding.UTF8.GetByteCount(fits);
+            var limit = Encoding.UTF8.GetByteCount(Path.Combine(fits, "s-0123456789ABCDEF"));
 
-            var created = SocketDirectory.Create("s", bytes + 20, [null, "relative", missing, tooLong, .. Refusing(refused), fits, root.FullName]);
+            var created = SocketDirectory.Create("s", limit, [null, "relative", missing, tooLong, .. Refusing(refused), fits, root.FullName]);
 
             await Assert.That(Path.GetDirectoryName(created)).IsEqualTo(fits);
             if (!OperatingSystem.IsWindows())
             {
                 await Assert.That(File.GetUnixFileMode(created)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
-            await Assert.That(() => SocketDirectory.Create("s", bytes, [tooLong, fits])).Throws<IOException>().WithMessageContaining(tooLong);
+            await Assert.That(() => SocketDirectory.Create("s", limit - 1, [tooLong, fits])).Throws<IOException>()
+                .WithMessageContaining($"({limit - 1} byte)").And.WithMessageContaining($"{tooLong}, {fits}");
+            foreach (var place in Refusing(refused))
+            {
+                var error = await Assert.That(() => SocketDirectory.Create("s", limit, [place])).Throws<IOException>();
+                await Assert.That(error?.InnerException).IsNotNull();
+            }
         }
         finally
         {
