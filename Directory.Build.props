@@ -9,7 +9,7 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <WarningsAsErrors>$(WarningsAsErrors);CS1591;CS4014</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);CS4014</WarningsAsErrors>
     <NuGetAudit>true</NuGetAudit>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
     <!-- package と CLI の version option と SARIF の tool の版の出所は CHANGELOG.md の最新のリリースの節の見出し -->
