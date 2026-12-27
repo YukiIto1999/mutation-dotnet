@@ -97,8 +97,6 @@ internal static class AncestorInputs
                 // 祖先の全てを重ねて読む
                 "nuget.config" or ".globalconfig" => false,
                 ".editorconfig" => IsTopmost(file),
-                // 最も近い一つだけを読み、その中から外側を指す構文が無い
-                "global.json" or "Directory.Build.rsp" => true,
                 _ => !MayImportOuter(File.ReadAllText(file), name),
             };
     }
@@ -115,8 +113,11 @@ internal static class AncestorInputs
                 && value.Equals("true", StringComparison.OrdinalIgnoreCase)
             );
 
-    /// <summary>MSBuild が最も近い一つだけを読む file が、同じ名前の外側の file を自分で取り込み得るか</summary>
-    /// <remarks>取り込む file は、上へ探す関数か自分の名前を書かないと指せない。式は評価しないので、注釈の中の名前も取り込みとみなす</remarks>
+    /// <summary>最も近い一つだけが読まれる file が、同じ名前の外側の file を自分で取り込み得るか</summary>
+    /// <remarks>
+    /// 取り込む file は、上へ探す関数か自分の名前を書かないと指せない。応答 file も、`@` に続けて別の応答 file を取り込める。
+    /// 式は評価しないので、注釈の中の名前も取り込みとみなす
+    /// </remarks>
     private static bool MayImportOuter(string text, string name) =>
         text.Contains("FileAbove", StringComparison.OrdinalIgnoreCase)
         || text.Contains("MSBuildThisFile)", StringComparison.OrdinalIgnoreCase)

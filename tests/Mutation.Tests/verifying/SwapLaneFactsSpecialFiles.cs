@@ -37,6 +37,38 @@ public sealed partial class SwapLaneFacts
         });
 
         await Assert.That(Tree(lane.Output)).IsEqualTo(expected);
+
+        // 写しが配備のままでも、内容の照合のために socket や名前付き pipe を開かない
+        await Bounded(() =>
+        {
+            lane.Restore();
+            return lane;
+        });
+    }
+
+    /// <summary>長さ 0 の通常の file も、配備の更新時刻と権限で写ること</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task An_empty_file_keeps_its_time_and_its_mode()
+    {
+        var deployed = Deploy();
+        var marker = Path.Combine(deployed, "marker");
+        await File.WriteAllTextAsync(marker, "");
+        File.SetLastWriteTimeUtc(marker, DateTime.UnixEpoch);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        var lane = new SwapLane(
+            deployed,
+            Path.Combine(root, "lane"),
+            Path.Combine(root, "results")
+        );
+
+        var copied = new FileInfo(Path.Combine(lane.Output, "marker"));
+        await Assert.That(copied.LastWriteTimeUtc).IsEqualTo(DateTime.UnixEpoch);
+        await Assert.That(copied.UnixFileMode).IsEqualTo(new FileInfo(marker).UnixFileMode);
     }
 
     /// <summary>配備の link は、指す先の内容を持つ file として写り、写しの書き換えが指す先に届かないこと</summary>

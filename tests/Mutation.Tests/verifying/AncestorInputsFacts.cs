@@ -54,8 +54,19 @@ public sealed class AncestorInputsFacts
         false
     )]
     [Arguments("Directory.Solution.props", "<Project />", true)]
+    [Arguments(
+        "Directory.Solution.props",
+        "<Project><Import Project=\"../Directory.Solution.props\" /></Project>",
+        false
+    )]
     [Arguments("Directory.Solution.targets", "<Project />", true)]
+    [Arguments(
+        "Directory.Solution.targets",
+        "<Project><Import Project=\"../Directory.Solution.targets\" /></Project>",
+        false
+    )]
     [Arguments("Directory.Build.rsp", "-nologo", true)]
+    [Arguments("Directory.Build.rsp", "@../Directory.Build.rsp", false)]
     [Arguments("global.json", "{}", true)]
     [Arguments("nuget.config", "<configuration />", false)]
     [Arguments(".globalconfig", "is_global = true", false)]
@@ -89,6 +100,37 @@ public sealed class AncestorInputsFacts
         await Assert.That(tree.Mismatch("b", "b/root")).IsEqualTo("");
     }
 
+    /// <summary>作業 directory の祖先のうち、まだ無い directory は設定を持たないものとして比べること</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task Ancestors_that_do_not_exist_yet_hold_no_setting()
+    {
+        using var tree = new Tree();
+        tree.Write("a/root/File.cs", "");
+        tree.Write("b/global.json", "{}");
+
+        await Assert
+            .That(tree.Mismatch(Path.Combine("b", "absent", "deep"), "a/root"))
+            .IsEqualTo("b/global.json");
+    }
+
+    /// <summary>root の設定を読めず、外側を取り込むか決められなければ、例外で終わらずその file を挙げて拒むこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task An_unreadable_setting_in_the_root_is_reported()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var tree = new Tree();
+        var inner = tree.Write("a/root/Directory.Build.props", "<Project />");
+        File.SetUnixFileMode(inner, UnixFileMode.None);
+
+        await Assert.That(tree.Mismatch("b", "a/root")).Contains("a/root/Directory.Build.props");
+    }
+
     /// <summary>root と作業 directory の親を置く一時 directory</summary>
     private sealed class Tree : IDisposable
     {
@@ -96,11 +138,13 @@ public sealed class AncestorInputsFacts
         private readonly string top = Directory.CreateTempSubdirectory("ancestor-inputs").FullName;
 
         /// <summary>file の書き込み。親の directory も作る</summary>
-        public void Write(string relative, string text)
+        /// <returns>書いた file の絶対 path</returns>
+        public string Write(string relative, string text)
         {
             var path = Path.Combine(top, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, text);
+            return path;
         }
 
         /// <summary>食い違いとして挙げられた file の、一時 directory からの相対 path の並び。一致すれば空</summary>
@@ -108,7 +152,6 @@ public sealed class AncestorInputsFacts
         /// <param name="roots">写す root</param>
         public string Mismatch(string scratchParent, params string[] roots)
         {
-            Directory.CreateDirectory(Path.Combine(top, scratchParent));
             var mismatch = AncestorInputs.Mismatch(
                 [.. roots.Select(root => Path.Combine(top, root))],
                 Path.Combine(top, scratchParent, "scratch")
