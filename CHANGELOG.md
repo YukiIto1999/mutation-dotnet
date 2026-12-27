@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-27
+
 ### Changed
 
+- Building the tool from source is accepted next to the latest release of typemodeling-dotnet, v0.7.1 for this version. Until now `devenv.yaml` pinned v0.4.0. A project that builds the tool from its own checkouts should move both together.
 - `--with-baseline` inherits every kind of settled verdict, also in a target where some mutants are judged from a separate source build. Until now a single such mutant kept the whole target from being saved, so nothing of it was ever inherited, and a stopped run of such a target started again from the first mutant. The random tenth that `strict` tests again is drawn from all inherited verdicts, and one disagreement makes it test all of them.
 - Every run saves its verdicts together with the identity of its inputs, so `--with-baseline` can continue any earlier run with the same output directory. Until now a `strict` run without `--with-baseline` left nothing to inherit, even when it was interrupted after hours.
 - A finished run removes its build log, instrumented assembly and test-host output in every mode, not only in `strict`, and also when the score is below `--break-at`. `--keep-work` keeps them. The saved verdicts stay under `work/`, `since/` or `selections/` of the output directory.
