@@ -34,6 +34,31 @@ public sealed class ChildProcessesSupervisorFacts
         await Assert.That(exit.ExitCode).IsNull();
     }
 
+    /// <summary>作業 directory が無くて起動できない子は、取り消しや終了と区別して、起動できない理由を返すこと</summary>
+    /// <returns>検査の完了</returns>
+    [Test]
+    public async Task A_child_that_cannot_start_returns_the_reason()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"mutation-absent-{Guid.NewGuid():N}");
+
+        var exit = await ChildProcesses.RunAsync(
+            ["/bin/sh", "-c", "exit 0"],
+            missing,
+            new RunLimits(Patience.Limit),
+            null,
+            CancellationToken.None
+        );
+
+        await Assert.That(exit.StartFailure).IsNotNull();
+        await Assert.That(exit.StartFailure!).Contains(missing);
+        await Assert
+            .That(exit.StartFailure!.Contains("setsid: ", StringComparison.Ordinal))
+            .IsEqualTo(OperatingSystem.IsLinux());
+        await Assert.That(exit.Cancelled).IsFalse();
+        await Assert.That(exit.ExitCode).IsNull();
+        await Assert.That(exit.OutputTail).IsEmpty();
+    }
+
     /// <summary>監視が専用 group の停止でなく外からの signal で終われば、終了コードの file に値があっても group の停止を確かめられない失敗にすること</summary>
     /// <returns>検査の完了</returns>
     [Test]
