@@ -47,7 +47,8 @@ devenv が .NET SDK と検証入口を管理する。
 | 入口 | 目的 | 実行する時点 | 中身 |
 | --- | --- | --- | --- |
 | `devenv shell verify` | 作業中の確認 | 触れた性質を確かめるとき | 警告 0 の build(S3776 の認知的複雑度 15 を含む)と、`Category("Medium")` の無いユニットテスト |
-| `devenv shell verify-push` | 受入 | 送る候補(`develop` への統合、リリース)に一度 | `verify` の中身、実際の SDK の build を使う `Medium` のユニットテスト、E2E 検証 |
+| `devenv shell verify-push` | 受入 | 送る候補(`develop` への統合、リリース)に一度 | lock file どおりの restore、`scan-dependencies`、`verify` の中身、実際の SDK の build を使う `Medium` のユニットテスト、E2E 検証 |
+| `devenv shell -- scan-dependencies` | 既知の脆弱性の照合 | 依存を変えたとき(`verify-push` が走らせる)とリリースの前 | `packages.lock.json` の依存と OSV の照合 |
 | `devenv shell -- mutation-select [比較元] [engine の引数…]` | 分析 | 作業の終わり、統合の前 | HEAD の commit の、比較元から変わった `src/Mutation` の行に重なる mutant を判定し、未検出を一覧にする |
 
 受入は `verify-push` が決め、送る候補に対して一度走らせ、同じ内容で繰り返さない。
@@ -67,6 +68,11 @@ git が無視する build の出力は前の候補から持ち越すので、消
 E2E の suite は順に、変更によらず全て走らせる。
 suite どうしが build の出力と fixture の作業場所を共有しないことを確かめていないので、並列にも、変更の影響での選択にもしない。
 影響で選ばないので、選択の見逃しを照らす全量回帰は持たない。
+
+依存の既知の脆弱性は、`packages.lock.json` を OSV と照合する `scan-dependencies` だけで判定し、NuGet の audit は使わない。
+依存を変えたときは、`dotnet restore Mutation.slnx` が書き換えた `packages.lock.json` を同じコミットに含める。
+受入は `--locked-mode` で restore するので、依存の宣言と食い違う lock file を受け入れない。
+リリースした版に後から見つかった脆弱性は、毎週の workflow(`.github/workflows/osv-scheduled.yml`)が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
 
 mutation は検出力の分析であり、commit、push、統合、release の合否を決めない。
 分析は受入と取消、終了 status を共有しない別の走行で、受入と作業中の確認より低い優先度(`nice -n 19`)で走らせる。
@@ -98,8 +104,9 @@ S3776 の既存違反は、`docs/conformance-baseline.json` の基線台帳に�
 これらの検証に関わる部分を変えたときは、差分を判定器の変更として挙げる。
 変えた判定器は `judge-diff origin/develop`(`develop` への統合のとき。比較元は送る候補が含まれない統合先の commit)で挙げ、期待値の出所を添えて報告する。
 
-CI は置いていない。
+変更を受け入れる CI は置いていない。
 受入の実行者は作業者で、`verify-push` が受入を決める。
+GitHub Actions で走るのは、リリースした版の脆弱性を調べる毎週の workflow だけで、変更を止めない。
 commit の規約と secret の漏洩の検査は、作業機の global hook(commit-msg、pre-commit)が担う。
 
 ## 文書

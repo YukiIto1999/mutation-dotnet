@@ -10,8 +10,10 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CS4014</WarningsAsErrors>
-    <NuGetAudit>true</NuGetAudit>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
+    <!-- 既知脆弱性の判定は lock file を読む osv-scanner の一つだけ
+         NuGet の audit の無効化（build の警告で判定を並べるため） -->
+    <NuGetAudit>false</NuGetAudit>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- package と CLI の version option と SARIF の tool の版の出所は CHANGELOG.md の最新のリリースの節の見出し -->
     <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)CHANGELOG.md')), '(?m)(?&lt;=^## \[)\d+\.\d+\.\d+(?=\])'))</Version>
   </PropertyGroup>

@@ -137,6 +137,9 @@ let
     scratch=$(mktemp -d)
     export TMPDIR="$scratch"
 
+    # lock file と依存の宣言の食い違いは restore の失敗
+    dotnet restore Mutation.slnx --locked-mode
+    scan-dependencies
     ${verifySteps}
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     bash tests/e2e/medium/verification/verify.sh
@@ -219,9 +222,9 @@ in
 {
   packages = [
     pkgs.dotnet-sdk_10
-    pkgs.just
     pkgs.git
     pkgs.jq
+    pkgs.osv-scanner
   ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
 
   env = {
@@ -235,6 +238,12 @@ in
   # DOTNET_ROOT より優先される、呼び出し元の host の指定を引き継がない
   enterShell = ''
     unset DOTNET_HOST_PATH DOTNET_ROOT_X64 DOTNET_ROOT_ARM64
+  '';
+
+  # lock file の依存と OSV の既知脆弱性の照合
+  # 検出があるときと lock file が無いときは非零の終了
+  scripts.scan-dependencies.exec = ''
+    exec osv-scanner scan source --recursive "$DEVENV_ROOT"
   '';
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う

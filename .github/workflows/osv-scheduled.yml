@@ -1,0 +1,42 @@
+name: Scheduled known-vulnerability scan
+
+# 配布中の版（最新のリリースタグ）の lock file と公開後に増えた既知脆弱性の照合
+# 変更を止めない定期の検査
+# 失敗の通知の返し先は修正した版のリリース
+# 依存を変えた候補とリリースの前の照合は受入の scan-dependencies の担当
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OSV_SCANNER_VERSION: v2.7.1
+      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Scan the latest release
+        run: |
+          tag="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          if [ -z "$tag" ]; then
+            echo "No release tag yet; nothing was scanned." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git checkout --detach "$tag"
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "Scanning $tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/osv-scanner" scan source --recursive .

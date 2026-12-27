@@ -266,9 +266,10 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 
 - `devenv shell verify`(作業中の確認)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
   build は関数の認知的複雑度(SonarAnalyzer の S3776、上限 15)も判定する。
-- `devenv shell verify-push`(受入、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、対応するテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
+- `devenv shell verify-push`(受入、`develop` への統合とリリースの候補ごとに一度)は、コミットした `packages.lock.json` のとおりに restore して既知の脆弱性を照合し、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、対応するテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
   未 commit の変更を含めない `HEAD` の commit を、受入専用の clone(既定は `$DEVENV_STATE/accept/mutation-dotnet`、走行をまたいで使い回し、隣に typemodeling-dotnet の最新の release の clone を置く)で受け入れるので、走行の間も作業木で作業を続けられる。
   自身のエンジンへの mutation testing は実行しない。
+- `devenv shell -- scan-dependencies`(依存を変えたときとリリースの前)は、lock file の依存を OSV のデータベースと照合する。
 - `devenv shell -- mutation-select [比較元] [エンジンの引数…]`(分析、作業の終わり)は、比較元から `HEAD` の commit までに変わったエンジンの行に重なる mutant を、分析専用の clone(`$DEVENV_STATE/analysis/mutation-dotnet`)で `run --since <比較元> --changed-lines --mode review --with-baseline` で判定する。
   比較元の既定は `origin/develop` との分岐点である。未検出の mutant は `.mutation-output/select/undetected.txt`、報告は `.mutation-output/select/reports/` に残す。
   続く引数はエンジンへ渡すので、大きな変更は `--mutate 'domain/**'` のように分けて調べられる。
