@@ -310,7 +310,8 @@ public sealed class BaselineExecutionFacts
     /// <param name="passed">無変異で成功したか</param>
     /// <returns>実行状態と被覆を含むテスト一件の観測</returns>
     private static WorkerTestResult Observation(int test, bool passed = true) =>
-        new(IdOf(test), NameOf(test), DurationOf(test), passed, HitsOf(test), ProbeCountOf(test), StaticHitsOf(test));
+        new(IdOf(test), NameOf(test), DurationOf(test), passed ? WorkerContract.StatusPassed : WorkerContract.StatusFailed,
+            HitsOf(test), ProbeCountOf(test), StaticHitsOf(test));
 
     /// <summary>テストごとの基準観測の台本の組み立て</summary>
     /// <param name="tests">観測を用意する 0 起点のテスト連番</param>

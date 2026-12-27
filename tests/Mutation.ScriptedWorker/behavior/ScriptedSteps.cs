@@ -8,11 +8,8 @@ internal sealed partial class ScriptedBehavior
     /// <summary>step のキーの接頭辞</summary>
     private const string StepKeyPrefix = "step";
 
-    /// <summary>名簿の順の直列の対照に答える台本のキー</summary>
+    /// <summary>名簿の順の直列の対照に答える台本のキー。所要時間の順を求めた要求では、その所要時間を後ろに添える</summary>
     private const string SerialControlKey = "serial-control";
-
-    /// <summary>所要時間の順を求めた直列の対照に答える台本のキー。無ければ名簿の順のキーを引く</summary>
-    private const string CostedSerialControlKey = "serial-control:costed";
 
     /// <summary>先に走らせていない単位を続ける、step のキーの印</summary>
     private const string SkippedMark = "|without:";
@@ -61,8 +58,7 @@ internal sealed partial class ScriptedBehavior
     private async Task<WorkerResponse> SerialControlAsync(WorkerRequest.SerialControl serial)
     {
         await JournalAsync(SerialControlKey, serial.CostsMs is null ? "roster" : "costed", NoValue, serial.TestIds, NoValue);
-        return serial.CostsMs is not null && script.TryGetValue(CostedSerialControlKey, out var costed)
-            ? costed
-            : script.GetValueOrDefault(SerialControlKey) ?? new WorkerResponse.Failed("台本にない serial-control");
+        var key = serial.CostsMs is { } costs ? $"{SerialControlKey}:{string.Join(',', costs)}" : SerialControlKey;
+        return script.GetValueOrDefault(key) ?? new WorkerResponse.Failed($"台本にない直列の対照: {key}");
     }
 }

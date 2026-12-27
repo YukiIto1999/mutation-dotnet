@@ -27,7 +27,7 @@ public static partial class BaselineExecution
         }
 
         using var client = ready.Client;
-        var request = new WorkerRequest.Baseline(ready.Ids, AttributeCoverage: false) { RequireFullRoster = true };
+        var request = new WorkerRequest.Baseline(ready.Ids, AttributeCoverage: false);
         var exchange = await client.SendAsync(request, deadline, cancellation).ConfigureAwait(false);
         if (cancellation.IsCancellationRequested)
         {
@@ -53,14 +53,14 @@ public static partial class BaselineExecution
 
         var peakBytes = client.MeasurePeak();
         await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-        var results = baselined.Tests.Select(test => new NativeTestResult(test.Id, test.Name, Outcome(test.Status), test.Status ?? "")).ToArray();
+        var results = baselined.Tests.Select(test => new NativeTestResult(test.Id, test.Name, Outcome(test.Status), test.Status)).ToArray();
         NativeTestCompletion completion = results.Any(result => result.Outcome == NativeTestOutcome.Failed)
             ? new NativeTestCompletion.TestsFailed(1) : new NativeTestCompletion.Passed();
         return new NativeTestRun(completion, results, null, [], null, "", baselined.BatchMs ?? watch.Elapsed.TotalMilliseconds) { PeakBytes = peakBytes };
     }
 
     /// <summary>worker の状態名から native の結末の分類への写像</summary>
-    private static NativeTestOutcome Outcome(string? status) => status switch
+    private static NativeTestOutcome Outcome(string status) => status switch
     {
         WorkerContract.StatusPassed => NativeTestOutcome.Passed,
         WorkerContract.StatusFailed => NativeTestOutcome.Failed,

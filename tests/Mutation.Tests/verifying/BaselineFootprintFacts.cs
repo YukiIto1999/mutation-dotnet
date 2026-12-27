@@ -28,7 +28,7 @@ public sealed class BaselineFootprintFacts
             [],
             [
                 ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(tests)),
-                .. tests.Select(test => ScriptedWorkerRun.BaselineAnswer(new WorkerTestResult(test, test, 1, true, [], 0, []))),
+                .. tests.Select(test => ScriptedWorkerRun.BaselineAnswer(new WorkerTestResult(test, test, 1, WorkerContract.StatusPassed, [], 0, []))),
             ]);
 
         var execution = await run.BaselineAsync(concurrency: 2);

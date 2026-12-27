@@ -40,14 +40,10 @@ public static partial class BaselineExecution
             allIds = originalOrder;
         }
 
-        var collected = await (attributeCoverage switch
-        {
-            false => ObserveBatchAsync(launch, firstClient, allIds, cancellation),
-            // 元の成果物と同じ名簿を runner 自身の順で走らせる場合だけ、分けずに被覆を採る
-            true when originalOrder is not null && nativeRoster => CollectAsync(
-                launch, firstClient, new WorkerRequest.Baseline(allIds, AttributeCoverage: true) { RequireFullRoster = true }, cancellation),
-            true => ObserveShardsAsync(launch, firstClient, allIds, concurrency, cancellation),
-        }).ConfigureAwait(false);
+        // 被覆は、元の成果物と同じ名簿を runner 自身の順で走らせられなければ、分担した worker で採る
+        var collected = await (attributeCoverage && !nativeRoster
+            ? ObserveShardsAsync(launch, firstClient, allIds, concurrency, cancellation)
+            : CollectAsync(launch, firstClient, new WorkerRequest.Baseline(allIds, attributeCoverage), cancellation)).ConfigureAwait(false);
         if (collected.IsFailed(out var failure, out var observed))
         {
             return failure;
@@ -60,31 +56,6 @@ public static partial class BaselineExecution
             {
                 ExcludedTests = excluded, HostPeakBytes = observed.PeakBytes,
             });
-    }
-
-    /// <summary>要求全体を fixture の寿命を保つ一回の対照で観測</summary>
-    /// <param name="launch">対照の起動情報</param>
-    /// <param name="client">名簿を発見した worker</param>
-    /// <param name="ids">一括実行を求める名簿</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>一括実行での観測。テストへの被覆の帰属を含まない</returns>
-    private static async Task<Result<Collected, PipelineFailure>> ObserveBatchAsync(
-        WorkerLaunchPlan launch, WorkerClient client, IReadOnlyList<string> ids, CancellationToken cancellation)
-    {
-        var request = new WorkerRequest.Baseline(ids, AttributeCoverage: false) { RequireFullRoster = true };
-        var collected = await CollectAsync(launch, client, request, cancellation)
-            .ConfigureAwait(false);
-        if (collected.IsFailed(out var failure, out var observed))
-        {
-            return failure;
-        }
-
-        var batch = observed.Response;
-        return batch.BatchMs is not { } batchMs || !double.IsFinite(batchMs) || batchMs < 0
-            || batch.Tests.Any(test => test.Passed != (test.Status == WorkerContract.StatusPassed)
-                || test.Hits.Count != 0 || test.StaticHits is { Count: > 0 } || test.ProbeCount != 0)
-            ? Failure("baseline response did not provide valid batch control evidence")
-            : collected;
     }
 
     /// <summary>review の実行選択に使うテストごとの被覆の分担観測</summary>
@@ -101,7 +72,7 @@ public static partial class BaselineExecution
         var shards = Shard(allIds, lanes);
         var collections = await Task.WhenAll(
                 shards.Select((shard, index) => CollectAsync(
-                    launch, index == 0 ? firstClient : null, new WorkerRequest.Baseline(shard, AttributeCoverage: true), cancellation))
+                    launch, index == 0 ? firstClient : null, new WorkerRequest.Baseline(shard, AttributeCoverage: true) { Shard = true }, cancellation))
             )
             .ConfigureAwait(false);
         var responses = new List<WorkerResponse.Baselined>(collections.Length);
@@ -163,9 +134,11 @@ public static partial class BaselineExecution
                     ?? (baseline.Response is WorkerResponse.Failed(var error) ? error : "baseline に応答がない"));
             }
 
-            if (request.AttributeCoverage && baselined.BatchMs is not null)
+            if (request.AttributeCoverage == baselined.BatchMs is not null)
             {
-                return Failure("baseline response did not provide the requested per-test coverage attribution");
+                return Failure(request.AttributeCoverage
+                    ? "baseline response did not provide the requested per-test coverage attribution"
+                    : "baseline response did not provide the requested batch control");
             }
 
             if (!MatchesRoster(request, baselined.Tests))
@@ -187,12 +160,12 @@ public static partial class BaselineExecution
     }
 
     /// <summary>基準応答が要求した各テストを一件ずつ含むことの照合</summary>
-    /// <param name="request">要求した列。一括対照では要求順も維持</param>
+    /// <param name="request">要求した列</param>
     /// <param name="tests">観測した結果の列</param>
-    /// <returns>対象の過不足がなく一括対照では要求と同じ列なら真</returns>
+    /// <returns>対象の過不足がなく、名簿の全件を求めたのなら要求と同じ順なら真</returns>
     private static bool MatchesRoster(WorkerRequest.Baseline request, IReadOnlyList<WorkerTestResult> tests)
     {
-        if (request.RequireFullRoster || !request.AttributeCoverage)
+        if (!request.Shard)
         {
             return tests.Select(test => test.Id).SequenceEqual(request.TestIds, StringComparer.Ordinal);
         }

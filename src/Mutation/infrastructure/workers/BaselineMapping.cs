@@ -26,8 +26,8 @@ public static class BaselineMapping
             testIds.Add(result.Id);
             probeCounts.Add(result.ProbeCount);
             Attribute(testsByMutant, result.Hits, index);
-            Attribute(staticTestsByMutant, result.StaticHits ?? [], index);
-            ambientSet.UnionWith((result.StaticHits ?? []).Select(id => new MutantId(id)));
+            Attribute(staticTestsByMutant, result.StaticHits, index);
+            ambientSet.UnionWith(result.StaticHits.Select(id => new MutantId(id)));
         }
 
         var coverage = new CoverageMap(

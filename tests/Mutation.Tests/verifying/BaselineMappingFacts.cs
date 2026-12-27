@@ -16,15 +16,32 @@ public sealed class BaselineMappingFacts
     {
         var outcome = BaselineMapping.Map(
             [
-                new WorkerTestResult("t-a", "A", 10, true, [0, 1], 5, []),
-                new WorkerTestResult("t-b", "B", 20, true, [1], 7, []),
+                new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [0, 1], 5, []),
+                new WorkerTestResult("t-b", "B", 20, WorkerContract.StatusPassed, [1], 7, []),
             ],
             []
         );
         await Assert.That(outcome.Roster.Ids.SequenceEqual(["t-a", "t-b"])).IsTrue();
         await Assert.That(outcome.Roster.ProbeCounts.SequenceEqual([5L, 7L])).IsTrue();
+        await Assert.That(outcome.SuiteMs).IsEqualTo(30);
         await Assert.That(outcome.Coverage.CoveringTests(new MutantId(0)).SequenceEqual([new TestIndex(0)])).IsTrue();
         await Assert.That(outcome.Coverage.CoveringTests(new MutantId(1)).SequenceEqual([new TestIndex(0), new TestIndex(1)])).IsTrue();
+    }
+
+    /// <summary>一括の対照では、通ったテストの分からない変異を区別し、名簿の全件の所要時間に一括の実測を使うこと</summary>
+    [Test]
+    public async Task A_batch_control_keeps_its_own_duration_and_marks_unattributed_mutants()
+    {
+        var outcome = BaselineMapping.Map(
+            [
+                new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [], 0, []),
+                new WorkerTestResult("t-b", "B", 20, WorkerContract.StatusPassed, [], 0, []),
+            ],
+            [9],
+            batchMs: 12
+        );
+        await Assert.That(outcome.SuiteMs).IsEqualTo(12);
+        await Assert.That(outcome.Coverage.UnknownMutants!).IsEquivalentTo([new MutantId(9)]);
     }
 
     /// <summary>static hit が引き起こしたテストへ帰属し、ambient にも数えられること</summary>
@@ -32,7 +49,7 @@ public sealed class BaselineMappingFacts
     public async Task Static_hits_become_triggering_and_ambient()
     {
         var outcome = BaselineMapping.Map(
-            [new WorkerTestResult("t-a", "A", 10, true, [], 1, [3])],
+            [new WorkerTestResult("t-a", "A", 10, WorkerContract.StatusPassed, [], 1, [3])],
             [9]
         );
         await Assert.That(outcome.Coverage.TriggeringTests(new MutantId(3)).SequenceEqual([new TestIndex(0)])).IsTrue();

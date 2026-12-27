@@ -18,10 +18,10 @@ public sealed class BaselineWalkFacts
     /// <summary>名簿を一度ずつ記録した直列の結果</summary>
     private const string AllTests = "C,A,B";
 
-    /// <summary>所要時間の順を求めた直列の対照に答える台本のキー</summary>
-    private const string CostedKey = "serial-control:costed";
+    /// <summary>一括の対照で測った所要時間を名簿の順に添えた、直列の対照に答える台本のキー</summary>
+    private const string CostedKey = "serial-control:3,1,2";
 
-    /// <summary>直列の対照の単位を名簿の連番へ写し、単位の外と共有するテストを保つこと。直列を求めなければ根拠も理由も残さないこと</summary>
+    /// <summary>一括の対照の所要時間を添えて一度だけ直列の対照を採り、その単位を名簿の連番へ写し、単位の外と共有するテストを保つこと。直列を求めなければ根拠も理由も残さないこと</summary>
     /// <param name="walk">直列の対照を求めるか</param>
     /// <param name="units">期待する単位の連番。単位を ; で区切る。根拠が無ければ空</param>
     /// <returns>worker の基準観測を含む非同期検査</returns>
@@ -30,7 +30,7 @@ public sealed class BaselineWalkFacts
     [Arguments(false, "")]
     public async Task Serial_units_become_roster_positions_of_the_control(bool walk, string units)
     {
-        using var run = new ScriptedWorkerRun([.. Baseline, Serial("serial-control", AllTests, ValidUnits)]);
+        using var run = new ScriptedWorkerRun([.. Baseline, Serial(CostedKey, AllTests, ValidUnits)]);
 
         var profile = await ObserveAsync(run, walk);
 
@@ -71,8 +71,8 @@ public sealed class BaselineWalkFacts
         var serial = (WorkerResponse.SerialControlled)Serial("serial-control", AllTests, ValidUnits).Answer;
         WorkerResponse answer = defect switch
         {
-            "failure" => serial with { Tests = [Passed("A"), Passed("B") with { Passed = false, Status = WorkerContract.StatusFailed }, Passed("C")] },
-            "unknown-fixture" => serial with { SharedFixtureTests = ["D"] },
+            "failure" => serial with { Tests = [Passed("A"), Passed("B") with { Status = WorkerContract.StatusFailed }, Passed("C")] },
+            "unknown-fixture" => serial with { SharedFixtureTests = ["C", "D"] },
             _ => new WorkerResponse.Done(),
         };
         using var run = new ScriptedWorkerRun([.. Baseline, ("serial-control", answer)]);
@@ -136,8 +136,13 @@ public sealed class BaselineWalkFacts
     private static string Units(WalkBasis? walk) =>
         walk is null ? "" : string.Join(';', walk.Units.Select(unit => string.Join(',', unit.Select(test => test.Value))));
 
+    /// <summary>テストごとに異なる所要時間</summary>
+    /// <param name="id">テストの識別子</param>
+    /// <returns>ミリ秒単位の所要時間</returns>
+    private static double Cost(string id) => id switch { "A" => 3, "B" => 1, _ => 2 };
+
     /// <summary>成功した一テストの観測</summary>
     /// <param name="id">テストの識別子</param>
     /// <returns>被覆を持たない成功の観測</returns>
-    private static WorkerTestResult Passed(string id) => new(id, id, 1, true, [], 0, Status: WorkerContract.StatusPassed);
+    private static WorkerTestResult Passed(string id) => new(id, id, Cost(id), WorkerContract.StatusPassed, [], 0, []);
 }

@@ -58,7 +58,7 @@ public static partial class BaselineExecution
         {
             return Result.Failed($"直列の結果 {controlled.Tests.Count} 件が名簿 {index.Count} 件と一対一に対応しない");
         }
-        if (controlled.Tests.Any(test => !test.Passed || test.Status != WorkerContract.StatusPassed))
+        if (!controlled.Tests.All(test => test.Passed))
         {
             return Result.Failed("直列の対照で全テストの成功を確認できない");
         }

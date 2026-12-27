@@ -156,8 +156,8 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         peak = Math.Max(peak, insideProbes + outsideProbes);
         ambient.UnionWith(statics);
         ambient.UnionWith(outsideHits);
-        return unit.Select((id, i) => new WorkerTestResult(id, name(id), ms / unit.Count, true, hits, i == 0 ? peak : 0, statics,
-            WorkerContract.StatusPassed)).ToArray();
+        return unit.Select((id, i) => new WorkerTestResult(id, name(id), ms / unit.Count, WorkerContract.StatusPassed, hits, i == 0 ? peak : 0, statics))
+            .ToArray();
     }
 
     /// <summary>照合の指定に従う基準の更新と、基準からの変化</summary>

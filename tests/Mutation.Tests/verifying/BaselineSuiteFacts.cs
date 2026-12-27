@@ -63,20 +63,20 @@ public sealed class BaselineSuiteFacts
         await Assert.That(suite.Results).IsEmpty();
     }
 
-    /// <summary>状態名が抜けたテストは成功の印があっても生存の根拠にならず、報告に状態名を補わないこと</summary>
+    /// <summary>結果を観測できなかったテストは生存の根拠にならず、報告に worker の状態名を残すこと</summary>
     [Test]
-    public async Task A_missing_test_status_cannot_establish_survival()
+    public async Task A_test_without_an_observed_result_cannot_establish_survival()
     {
         var passed = Roster.Select(id => Observed(id, WorkerContract.StatusPassed)).ToArray();
         var original = passed.Select(test => new NativeTestResult(test.Id, test.Name, NativeTestOutcome.Passed, WorkerContract.StatusPassed)).ToArray();
-        passed[1] = passed[1] with { Status = null };
+        passed[1] = passed[1] with { Status = WorkerContract.StatusNotRun };
         using var run = new ScriptedWorkerRun(Discovered, (ScriptedWorkerRun.BatchBaselineKey, new WorkerResponse.Baselined(passed, [], BatchMs)));
 
         var suite = await new WorkerRuns(run.Launch.Host).RunSuiteAsync(run.Launch, BudgetMs, CancellationToken.None);
         var baseline = suite with { Completion = new NativeTestCompletion.Passed(), Results = original };
 
         await Assert.That(suite.Results[1].Outcome).IsEqualTo(NativeTestOutcome.Abnormal);
-        await Assert.That(suite.Results[1].RawOutcome).IsEmpty();
+        await Assert.That(suite.Results[1].RawOutcome).IsEqualTo(WorkerContract.StatusNotRun);
         await Assert.That(ReferenceJudgement.Judge(baseline, suite, null)).IsTypeOf<ReferenceVerdict.Unjudged>();
     }
 
@@ -154,5 +154,5 @@ public sealed class BaselineSuiteFacts
     /// <param name="status">状態名</param>
     /// <returns>被覆を持たない一括実行の観測</returns>
     private static WorkerTestResult Observed(string id, string status) =>
-        new(id, id, 1, status == WorkerContract.StatusPassed, [], 0, Status: status);
+        new(id, id, 1, status, [], 0, []);
 }

@@ -16,7 +16,7 @@ namespace Mutation.ScriptedWorker;
 /// 打ち切り方は全失敗の記録を求めた run が all で最初の失敗で打ち切る run が first
 /// 検出かつ未到達の応答を返した共有 worker は後続の run も失敗させる汚染状態
 /// delays.json は同じキーの応答の前に待つ ms で、負なら応えない。run と discover と init と batch-baseline だけが読む。応答を待たせる検査のための台本
-/// serial-control のキーは名簿の順の直列の対照の応答で、serial-control:costed は所要時間の順を求めた要求で先に引く
+/// serial-control のキーは名簿の順の直列の対照の応答で、所要時間の順を求めた要求では、その所要時間を , で繋いで後ろに : を挟んで添えたキーで引く
 /// init のキーは init:shared と init:isolated で、環境変数で活性化済みの process が isolated を読む。台本にない init は開設の応答
 /// outputs.json は run のキーごとに、応答を書いた後で完了の目印の前に実 stdout へ書く行。応答の後に出る出力を再現する検査のための台本
 /// crashes.json は run のキーごとのテスト識別子の列で、要求したテストがそれを全て含めば応答せずに process を終える。空の列なら常に終える。テストが test host ごと落とす異常終了を再現する台本

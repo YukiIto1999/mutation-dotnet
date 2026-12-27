@@ -49,7 +49,7 @@ public static partial class BaselineExecution
                 return Failure("discovery returned empty or duplicate test identities");
             }
 
-            return Result.Succeeded((client, listed.TestIds, capability.SupportsUnfilteredRoster, listed.Excluded));
+            return Result.Succeeded((client, listed.TestIds, false, listed.Excluded));
         }
 
         client.Dispose();

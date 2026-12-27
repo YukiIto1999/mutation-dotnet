@@ -68,16 +68,15 @@ public sealed class InactiveBaselineRosterFacts
         }
     }
 
-    /// <summary>一括の所要時間とテスト別被覆を混同した対照や、観測でない応答を理由付きで拒むこと</summary>
+    /// <summary>求めたのと違う種類の対照や、観測でない応答を理由付きで拒むこと</summary>
     [Test]
     [Arguments(false, "batch control")]
     [Arguments(true, "per-test coverage")]
     [Arguments(false, "応答がない")]
     public async Task A_baseline_must_supply_the_requested_kind_of_evidence(bool attributeCoverage, string reason)
     {
-        WorkerResponse answer = reason == "応答がない"
-            ? new WorkerResponse.Done()
-            : new WorkerResponse.Baselined([Observed("A", Covered)], [], 2);
+        double? otherKindMs = attributeCoverage ? 2 : null;
+        WorkerResponse answer = reason == "応答がない" ? new WorkerResponse.Done() : new WorkerResponse.Baselined([Observed("A")], [], otherKindMs);
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(["A"])),
             ($"{WorkerCall.BaselineRequest}:A", answer));
@@ -106,5 +105,5 @@ public sealed class InactiveBaselineRosterFacts
     /// <param name="hits">被覆した変異の連番</param>
     /// <returns>成功の観測</returns>
     private static WorkerTestResult Observed(string id, params int[] hits) =>
-        new(id, id, 1, true, hits, hits.Length, Status: WorkerContract.StatusPassed);
+        new(id, id, 1, WorkerContract.StatusPassed, hits, hits.Length, []);
 }
