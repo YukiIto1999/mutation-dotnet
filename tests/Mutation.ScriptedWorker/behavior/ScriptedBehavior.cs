@@ -200,7 +200,12 @@ internal sealed partial class ScriptedBehavior
         return new WorkerResponse.Baselined(
             observations.SelectMany(observed => observed.Tests).ToArray(),
             observations.SelectMany(observed => observed.Ambient).Distinct().ToArray()
-        );
+        )
+        {
+            SessionMs = observations.TrueForAll(observed => observed.SessionMs.HasValue)
+                ? observations.Sum(observed => observed.SessionMs)
+                : null,
+        };
     }
 
     /// <summary>台本が指す待ち。負なら、殺されるまで応えない</summary>
