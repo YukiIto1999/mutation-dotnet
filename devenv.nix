@@ -11,10 +11,14 @@ let
     export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.util-linux ]}:$PATH
     silence=1800
     stopped=
-    trap 'stopped=130' INT TERM HUP
     log=$(mktemp)
+    trap 'stopped=130' INT TERM HUP
     setsid "$@" > "$log" 2>&1 &
     pid=$!
+    # 起動した直後の走行はまだ自分の group を持たないので、group に送れなければ走行の process に送る
+    signal() {
+      kill "-$1" -- "-$pid" 2>/dev/null || kill "-$1" "$pid" 2>/dev/null
+    }
     tail --pid="$pid" -n +1 -s 0.5 -f "$log" &
     viewer=$!
     while [ -z "$stopped" ] && kill -0 "$pid" 2>/dev/null; do
@@ -22,12 +26,12 @@ let
       [ "$(($(date +%s) - $(stat -c %Y "$log")))" -lt "$silence" ] || stopped=124
     done
     if [ -n "$stopped" ]; then
-      kill -TERM -- "-$pid" 2>/dev/null
+      signal TERM
       for _ in $(seq 30); do
-        kill -0 -- "-$pid" 2>/dev/null || break
+        signal 0 || break
         sleep 1
       done
-      kill -KILL -- "-$pid" 2>/dev/null
+      signal KILL
     fi
     status=0
     wait "$pid" 2>/dev/null || status=$?
@@ -187,11 +191,12 @@ let
       base=$(git merge-base origin/develop HEAD)
     fi
     echo "mutation-select: 比較元 $base から変わった行を調べる"
+    # 前の走行の結果を、途中で止まったこの走行の結果と読み違えないよう、build の前に消す。
+    # 止まった走行が診断のために残した中間物は、続きから走るときに要らない
+    rm -rf "$out/reports" "$out/undetected.txt" "$out"/run-*
     dotnet build Mutation.slnx
 
     cli=src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll
-    # 止まった走行が診断のために残した中間物は、続きから走るときに要らない
-    rm -rf "$out/reports" "$out"/run-*
     status=0
     dotnet "$cli" run \
       --project src/Mutation/Mutation.csproj \
@@ -205,7 +210,8 @@ let
     gate=0
     dotnet "$cli" changed-lines --report "$out/reports/mutation-report.json" --since "$base" > "$out/undetected.txt" || gate=$?
     cat "$out/undetected.txt"
-    [ "$gate" -eq 0 ] || [ "$gate" -eq 2 ] || exit "$gate"
+    # 判定できない変異が残った走行では、変わった行の検査も判定できずに 1 を返すので、走行の終了 status を返す
+    [ "$status" -eq 3 ] || [ "$gate" -eq 0 ] || [ "$gate" -eq 2 ] || exit "$gate"
     echo "mutation-select: 未検出の一覧 $out/undetected.txt、報告 $out/reports/"
     exit "$status"
   '';
