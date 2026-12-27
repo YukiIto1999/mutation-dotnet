@@ -14,6 +14,7 @@ CLAUDE.md
 # .NET
 bin/
 obj/
+.coverage-output/
 .mutation-output/
 
 # 性能の比較で走らせる Stryker と、その入力の作業場所

@@ -6,8 +6,10 @@
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="TUnit" />
+    <PackageReference Include="coverlet.MTP" />
     <PackageReference Include="CsCheck" />
+    <PackageReference Include="TUnit.Assertions" />
+    <PackageReference Include="TUnit.Engine" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Mutation/Mutation.csproj" />
