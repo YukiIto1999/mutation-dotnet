@@ -85,7 +85,7 @@ internal sealed partial class SourceAdmission
             var result = await analysis
                 .GetAnalysisResultAsync(model, spans[k], cancellation)
                 .ConfigureAwait(false);
-            verdicts[k] = AnalyzerVerdict(result.GetAllDiagnostics(), model.SyntaxTree, spans[k]);
+            verdicts[k] = AnalyzerVerdict(result.GetAllDiagnostics(), spans[k]);
         }
     }
 
@@ -136,12 +136,9 @@ internal sealed partial class SourceAdmission
         return suppressibleFound ? BatchVerdict.Undecided : BatchVerdict.Admitted;
     }
 
-    /// <summary>member の範囲の analyzer の診断による結論。ビルドを失敗させる診断が範囲の外にあれば一件ずつの検査に回す</summary>
-    private BatchVerdict AnalyzerVerdict(
-        IEnumerable<Diagnostic> diagnostics,
-        SyntaxTree tree,
-        TextSpan span
-    )
+    /// <summary>member の範囲の analyzer の診断による結論。ビルドを失敗させる診断が範囲の外に及べば一件ずつの検査に回す</summary>
+    /// <remarks>Roslyn は範囲と交わらない診断を捨てるので、残るのは member を囲む宣言や文書全体への診断で、同じ組の別の編集が原因のこともある</remarks>
+    private BatchVerdict AnalyzerVerdict(IEnumerable<Diagnostic> diagnostics, TextSpan span)
     {
         if (Volatile.Read(ref analyzerFailed) != 0)
             return BatchVerdict.Rejected;
@@ -150,10 +147,7 @@ internal sealed partial class SourceAdmission
         {
             if (!IsFailure(diagnostic))
                 continue;
-            if (
-                diagnostic.Location.SourceTree != tree
-                || !span.Contains(diagnostic.Location.SourceSpan)
-            )
+            if (!span.Contains(diagnostic.Location.SourceSpan))
                 return BatchVerdict.Undecided;
             verdict = BatchVerdict.Rejected;
         }
