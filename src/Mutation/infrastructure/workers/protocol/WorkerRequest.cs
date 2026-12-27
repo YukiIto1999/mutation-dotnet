@@ -42,11 +42,7 @@ public abstract record WorkerRequest
     /// <param name="TestIds">対象にするテストの一意識別子の列</param>
     /// <param name="AttributeCoverage">review の選択用にテストごとの被覆を収集する指定。偽なら同じ fixture の寿命で要求全体を一括実行</param>
     public sealed record Baseline(IReadOnlyList<string> TestIds, bool AttributeCoverage)
-        : WorkerRequest
-    {
-        /// <summary>TestIds が名簿の全件ではなく、分担して被覆を採る一部である指定。偽なら、発見した名簿が TestIds と一致しなければ失敗</summary>
-        public bool Shard { get; init; }
-    }
+        : WorkerRequest;
 
     /// <summary>証明付き共有実行の根拠にするため、全テストを単位ごとに一回ずつ直列に実行する無変異の対照の指示</summary>
     /// <param name="TestIds">対象にするテストの一意識別子の列。単位の中の要求の順もこの並び</param>

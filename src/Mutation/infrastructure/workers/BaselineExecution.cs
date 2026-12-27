@@ -127,7 +127,7 @@ public static partial class BaselineExecution
         }
     }
 
-    /// <summary>要求した形の被覆か一括の所要時間を持ち、要求した各テストを一件ずつ含む基準応答</summary>
+    /// <summary>要求した形の被覆か一括の所要時間を持ち、要求した各テストを要求の順に一件ずつ含む基準応答</summary>
     /// <param name="request">要求した列と被覆の帰属方法</param>
     /// <param name="baseline">worker の応答</param>
     /// <returns>受け入れた応答。応答が無いか形が要求と違えば理由</returns>
@@ -164,25 +164,14 @@ public static partial class BaselineExecution
             );
     }
 
-    /// <summary>基準応答が要求した各テストを一件ずつ含むことの照合</summary>
+    /// <summary>基準応答が要求した各テストを要求の順に一件ずつ含むことの照合</summary>
     /// <param name="request">要求した列</param>
     /// <param name="tests">観測した結果の列</param>
-    /// <returns>対象の過不足がなく、名簿の全件を求めたのなら要求と同じ順なら真</returns>
+    /// <returns>過不足がなく、要求と同じ順なら真</returns>
     private static bool MatchesRoster(
         WorkerRequest.Baseline request,
         IReadOnlyList<WorkerTestResult> tests
-    )
-    {
-        if (!request.Shard)
-        {
-            return tests
-                .Select(test => test.Id)
-                .SequenceEqual(request.TestIds, StringComparer.Ordinal);
-        }
-
-        var expected = new HashSet<string>(request.TestIds, StringComparer.Ordinal);
-        return tests.Count == expected.Count && tests.All(test => expected.Remove(test.Id));
-    }
+    ) => tests.Select(test => test.Id).SequenceEqual(request.TestIds, StringComparer.Ordinal);
 
     /// <summary>worker 失敗の case の構築</summary>
     private static Failed<PipelineFailure> Failure(string reason) =>

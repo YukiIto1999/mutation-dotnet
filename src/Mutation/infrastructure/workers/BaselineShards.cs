@@ -29,10 +29,7 @@ public static partial class BaselineExecution
                         CollectAsync(
                             launch,
                             index == 0 ? firstClient : null,
-                            new WorkerRequest.Baseline(shard, AttributeCoverage: true)
-                            {
-                                Shard = true,
-                            },
+                            new WorkerRequest.Baseline(shard, AttributeCoverage: true),
                             cancellation
                         )
                 )

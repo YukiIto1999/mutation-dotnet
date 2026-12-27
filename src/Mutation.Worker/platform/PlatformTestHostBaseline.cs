@@ -9,16 +9,10 @@ public sealed partial class PlatformTestHost
     public WorkerResponse Baseline(WorkerRequest.Baseline request)
     {
         var testIds = request.TestIds;
-        if (!request.Shard && NativeBaseline(request) is { } full)
+        if (NativeBaseline(request) is { } full)
             return full;
 
         var byId = Index().ById;
-        if (!request.Shard && byId.Count != testIds.Count)
-        {
-            return new WorkerResponse.Failed(
-                "inactive test roster differs from the original baseline"
-            );
-        }
         if (Refusal(testIds, byId) is { } refusal)
         {
             return refusal;
