@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record ProbeOutcome
 {
     /// <summary>列挙した派生以外の結果を塞ぐ基底の構築</summary>
-    private ProbeOutcome()
-    {
-    }
+    private ProbeOutcome() { }
 
     /// <summary>対象か、テストの実行に届く利用側の csc が編集を拒む</summary>
     /// <param name="Detail">拒否した error の行</param>
@@ -32,11 +30,20 @@ public abstract record ProbeOutcome
 /// <param name="Assembly">書いた assembly の絶対 path</param>
 /// <param name="Symbols">書いた assembly の pdb の絶対 path。元の build が pdb を別の file に書かなければ不在</param>
 /// <param name="Deployed">配備済みのテスト出力のうち、元の build のこの assembly と同じ内容の file の絶対 path。配備していなければ空</param>
-public sealed record CompiledAssembly(string Assembly, string? Symbols, IReadOnlyList<string> Deployed);
+public sealed record CompiledAssembly(
+    string Assembly,
+    string? Symbols,
+    IReadOnlyList<string> Deployed
+);
 
 /// <summary>compiler の検査器にかける build と、その build が対象とテストを compile した記録</summary>
 /// <param name="BinlogPath">対象を compile した build の binlog</param>
 /// <param name="Sut">対象の csc の呼出し</param>
 /// <param name="TestProject">テスト project の絶対 path</param>
 /// <param name="TestAssembly">配備済みのテスト assembly の絶対 path</param>
-public sealed record ProbeSubject(string BinlogPath, CscInvocation Sut, string TestProject, string TestAssembly);
+public sealed record ProbeSubject(
+    string BinlogPath,
+    CscInvocation Sut,
+    string TestProject,
+    string TestAssembly
+);

@@ -21,16 +21,28 @@ public sealed class ChildOutputFacts
             return;
         }
 
-        var script = $"i=0; while [ $i -lt {wanted} ]; do echo \"wanted $i\"; i=$((i+1)); done; i=0; while [ $i -lt {noise} ]; do echo noise-noise-noise-noise; i=$((i+1)); done";
-        var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", script], Path.GetTempPath(), new RunLimits(Patience.Limit), null, CancellationToken.None,
-            line => line.StartsWith("wanted ", StringComparison.Ordinal));
+        var script =
+            $"i=0; while [ $i -lt {wanted} ]; do echo \"wanted $i\"; i=$((i+1)); done; i=0; while [ $i -lt {noise} ]; do echo noise-noise-noise-noise; i=$((i+1)); done";
+        var exit = await ChildProcesses.RunAsync(
+            ["/bin/sh", "-c", script],
+            Path.GetTempPath(),
+            new RunLimits(Patience.Limit),
+            null,
+            CancellationToken.None,
+            line => line.StartsWith("wanted ", StringComparison.Ordinal)
+        );
 
         await Assert.That(exit.ExitCode).IsEqualTo(0);
         await Assert.That(exit.Kept is not null).IsEqualTo(complete);
         if (complete)
         {
             await Assert.That(exit.OutputTail).DoesNotContain("wanted");
-            await Assert.That(exit.Kept!).IsEquivalentTo(["wanted 0", "wanted 1", "wanted 2"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            await Assert
+                .That(exit.Kept!)
+                .IsEquivalentTo(
+                    ["wanted 0", "wanted 1", "wanted 2"],
+                    TUnit.Assertions.Enums.CollectionOrdering.Matching
+                );
         }
     }
 }

@@ -18,7 +18,8 @@ internal static class CompilerProbes
     private const string DllFileName = "Mutation.CompilerProbe.dll";
 
     /// <summary>この CLI に同梱した検査器の assembly の絶対 path</summary>
-    internal static string Assembly => Path.Combine(AppContext.BaseDirectory, DirectoryName, DllFileName);
+    internal static string Assembly =>
+        Path.Combine(AppContext.BaseDirectory, DirectoryName, DllFileName);
 
     /// <summary>検査器の応答からの判定</summary>
     /// <param name="response">編集を調べた応答</param>
@@ -32,12 +33,22 @@ internal static class CompilerProbes
 
         if (response.Errors is [_, ..] errors)
         {
-            return new ProbeOutcome.Rejected(string.Join(Environment.NewLine, errors.Take(5).Select(Describe)));
+            return new ProbeOutcome.Rejected(
+                string.Join(Environment.NewLine, errors.Take(5).Select(Describe))
+            );
         }
 
         return response.Outputs is { } outputs
-            ? new ProbeOutcome.Emitted([.. outputs.Select(output => new CompiledAssembly(output.Assembly, output.Symbols, output.Deployed))])
-            : new ProbeOutcome.Accepted(response.EmitFailure ?? "検査器が変異の assembly を書いていない");
+            ? new ProbeOutcome.Emitted([
+                .. outputs.Select(output => new CompiledAssembly(
+                    output.Assembly,
+                    output.Symbols,
+                    output.Deployed
+                )),
+            ])
+            : new ProbeOutcome.Accepted(
+                response.EmitFailure ?? "検査器が変異の assembly を書いていない"
+            );
     }
 
     /// <summary>csc と同じ形の error の行</summary>

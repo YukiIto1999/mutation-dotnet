@@ -12,7 +12,12 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <param name="replacementText">報告に載せる変異後のコード断片</param>
 /// <param name="inStaticContext">static 初期化文脈にあるか</param>
 [Closed]
-public abstract class MutationCandidate(SyntaxNode target, string operatorName, string replacementText, bool inStaticContext)
+public abstract class MutationCandidate(
+    SyntaxNode target,
+    string operatorName,
+    string replacementText,
+    bool inStaticContext
+)
 {
     /// <summary>変異元となる元の構文木上の node</summary>
     public SyntaxNode Target { get; } = target;

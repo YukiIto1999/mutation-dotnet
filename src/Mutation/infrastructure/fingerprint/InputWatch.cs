@@ -1,6 +1,7 @@
+using System.Text.Json;
 using Mutation.Application;
 using Mutation.Domain;
-using System.Text.Json;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
@@ -12,7 +13,13 @@ namespace Mutation.Infrastructure;
 internal sealed class InputWatch : IInputWatch
 {
     /// <summary>deps.json の library の項目のうち、配備する file を挙げるもの</summary>
-    private static readonly string[] AssetKinds = ["runtime", "native", "resources", "runtimeTargets"];
+    private static readonly string[] AssetKinds =
+    [
+        "runtime",
+        "native",
+        "resources",
+        "runtimeTargets",
+    ];
 
     /// <summary>テスト assembly と、その実行が読み込む配備済みの file</summary>
     private readonly WatchedFile[] deployed;
@@ -34,36 +41,61 @@ internal sealed class InputWatch : IInputWatch
     public static InputWatch Capture(TargetGraph graph, string testAssemblyPath)
     {
         var deployed = Deployed(testAssemblyPath).ToHashSet(StringComparer.Ordinal);
-        return new InputWatch(Observed(deployed), Observed(graph.Inputs.Where(path => !deployed.Contains(path))));
+        return new InputWatch(
+            Observed(deployed),
+            Observed(graph.Inputs.Where(path => !deployed.Contains(path)))
+        );
     }
 
     /// <summary>捕捉した内容からの、file の内容の hash の求め方</summary>
-    /// <returns>file の絶対 path から内容の hash への対応。見張っていない file は今の内容を読む。読めなければ不在</returns>
-    public Func<string, string?> Hashes()
+    /// <returns>file の絶対 path から内容の hash への対応。見張っていない file は今の内容を読む</returns>
+    public Func<string, Result<string, UnverifiedInput>> Hashes()
     {
-        var captured = deployed.Concat(built).ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
-        return path => captured.TryGetValue(path, out var content) ? content : InputClosure.HashOf(path);
+        var captured = deployed
+            .Concat(built)
+            .ToDictionary(file => file.Path, file => file.Content, StringComparer.Ordinal);
+        return path =>
+            captured.TryGetValue(path, out var content) ? content : InputClosure.HashOf(path);
     }
 
     /// <inheritdoc />
     public IReadOnlyList<string> Changed(InputScope scope) =>
-        [.. (scope is InputScope.Deployed ? deployed : deployed.Concat(built)).Where(file => file.IsReplaced()).Select(file => file.Path)];
+        [
+            .. (scope is InputScope.Deployed ? deployed : deployed.Concat(built))
+                .Where(file => file.IsReplaced())
+                .Select(file => file.Path),
+        ];
 
     /// <summary>file ごとの今の内容の捕捉</summary>
-    private static WatchedFile[] Observed(IEnumerable<string> paths) => [.. paths.AsParallel().AsOrdered().Select(path => new WatchedFile(path))];
+    private static WatchedFile[] Observed(IEnumerable<string> paths) =>
+        [.. paths.AsParallel().AsOrdered().Select(path => new WatchedFile(path))];
 
     /// <summary>テスト assembly、その deps.json と runtimeconfig.json、deps.json が挙げて実際に配備されている file</summary>
     private static IEnumerable<string> Deployed(string testAssemblyPath)
     {
         var deps = Path.ChangeExtension(testAssemblyPath, ".deps.json");
-        string[] own = [testAssemblyPath, deps, Path.ChangeExtension(testAssemblyPath, ".runtimeconfig.json")];
+        string[] own =
+        [
+            testAssemblyPath,
+            deps,
+            Path.ChangeExtension(testAssemblyPath, ".runtimeconfig.json"),
+        ];
         try
         {
             var names = AssetNames(deps);
-            return own.Concat(Directory.EnumerateFiles(Path.GetDirectoryName(testAssemblyPath)!, "*", SearchOption.AllDirectories)
-                .Where(path => names.Contains(Path.GetFileName(path))).ToArray());
+            return own.Concat(
+                Directory
+                    .EnumerateFiles(
+                        Path.GetDirectoryName(testAssemblyPath)!,
+                        "*",
+                        SearchOption.AllDirectories
+                    )
+                    .Where(path => names.Contains(Path.GetFileName(path)))
+                    .ToArray()
+            );
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             return own;
         }
@@ -75,9 +107,14 @@ internal sealed class InputWatch : IInputWatch
         using var stream = File.OpenRead(depsPath);
         using var document = JsonDocument.Parse(stream);
         return document.RootElement.TryGetProperty("targets", out var targets)
-            ? targets.EnumerateObject()
+            ? targets
+                .EnumerateObject()
                 .SelectMany(target => target.Value.EnumerateObject())
-                .SelectMany(library => AssetKinds.Select(kind => library.Value.TryGetProperty(kind, out var assets) ? assets : default))
+                .SelectMany(library =>
+                    AssetKinds.Select(kind =>
+                        library.Value.TryGetProperty(kind, out var assets) ? assets : default
+                    )
+                )
                 .Where(assets => assets.ValueKind is JsonValueKind.Object)
                 .SelectMany(assets => assets.EnumerateObject())
                 .Select(asset => Path.GetFileName(asset.Name))
@@ -93,8 +130,8 @@ internal sealed class InputWatch : IInputWatch
         /// <remarks>内容の hash より先に求める。後に求めると、二つの間に置き換わった file の状態を、前の内容のものと取り違える</remarks>
         private volatile FileStamp known = FileStamps.Of(path);
 
-        /// <summary>捕捉したときの内容の hash。読めなかったときは不在</summary>
-        public string? Content { get; } = InputClosure.HashOf(path);
+        /// <summary>捕捉したときの内容の hash か、確かめられなかった理由</summary>
+        public Result<string, UnverifiedInput> Content { get; } = InputClosure.HashOf(path);
 
         /// <summary>file の絶対 path</summary>
         public string Path { get; } = path;

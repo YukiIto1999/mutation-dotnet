@@ -139,7 +139,9 @@ public sealed class RunObservation
     /// <summary>成功も失敗も skip も観測しなかった要求テストの要求順の一意識別子</summary>
     /// <returns>結果のないテスト</returns>
     public IReadOnlyList<string> MissingTestIds() =>
-        requested.Where(id => !passed.Contains(id) && !failedSeen.Contains(id) && !skipped.Contains(id)).ToArray();
+        requested
+            .Where(id => !passed.Contains(id) && !failedSeen.Contains(id) && !skipped.Contains(id))
+            .ToArray();
 
     /// <summary>要求したテストの結果か。要求外のテストの結果は異常として記録する</summary>
     private bool Requested(string testId)

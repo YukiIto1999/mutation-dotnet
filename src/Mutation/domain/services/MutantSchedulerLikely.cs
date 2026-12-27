@@ -6,7 +6,10 @@ public static partial class MutantScheduler
     /// <param name="tests">先に試すテスト</param>
     /// <param name="baselineMs">先に試すテストの、変異のない実行での所要時間</param>
     /// <returns>検出だけを採る実行形</returns>
-    public static MutantExecution.Isolated Trial(IReadOnlyList<TestIndex> tests, double baselineMs) => new(tests, TimeBudget(baselineMs)) { Partial = true };
+    public static MutantExecution.Isolated Trial(
+        IReadOnlyList<TestIndex> tests,
+        double baselineMs
+    ) => new(tests, TimeBudget(baselineMs)) { Partial = true };
 
     /// <summary>新規 process での全件検査の前に試す、変異を検出しそうなテストの選び方</summary>
     /// <remarks>
@@ -40,17 +43,35 @@ public static partial class MutantScheduler
         /// <param name="candidates">検査する変異</param>
         /// <param name="baseline">並列の一括対照の観測</param>
         /// <param name="walk">直列の対照の観測</param>
-        public LikelyTests(IReadOnlyList<Mutant> candidates, BaselineProfile baseline, WalkBasis walk)
+        public LikelyTests(
+            IReadOnlyList<Mutant> candidates,
+            BaselineProfile baseline,
+            WalkBasis walk
+        )
         {
             coverage = walk.Coverage;
-            var durations = baseline.Tests.ToDictionary(test => test.Index, test => test.BaselineMs);
+            var durations = baseline.Tests.ToDictionary(
+                test => test.Index,
+                test => test.BaselineMs
+            );
             units = [.. walk.Units.Select(unit => (unit, unit.Sum(test => durations[test])))];
-            unitOf = walk.Units.SelectMany((unit, position) => unit.Select(test => (test, position))).ToDictionary(pair => pair.test, pair => pair.position);
+            unitOf = walk
+                .Units.SelectMany((unit, position) => unit.Select(test => (test, position)))
+                .ToDictionary(pair => pair.test, pair => pair.position);
             limitMs = baseline.SuiteMs < SuiteFloorMs ? 0 : baseline.SuiteMs * SuiteShare;
-            testsByFile = new(() => candidates.GroupBy(mutant => mutant.FilePath, StringComparer.Ordinal).ToDictionary(
-                group => group.Key,
-                group => group.SelectMany(mutant => coverage.CoveringTests(mutant.Id)).Distinct().ToArray(),
-                StringComparer.Ordinal));
+            testsByFile = new(() =>
+                candidates
+                    .GroupBy(mutant => mutant.FilePath, StringComparer.Ordinal)
+                    .ToDictionary(
+                        group => group.Key,
+                        group =>
+                            group
+                                .SelectMany(mutant => coverage.CoveringTests(mutant.Id))
+                                .Distinct()
+                                .ToArray(),
+                        StringComparer.Ordinal
+                    )
+            );
         }
 
         /// <summary>一変異を先に試す実行形</summary>
@@ -63,7 +84,11 @@ public static partial class MutantScheduler
                 return null;
             }
 
-            IEnumerable<TestIndex> reaching = [.. coverage.CoveringTests(mutant.Id), .. coverage.TriggeringTests(mutant.Id)];
+            IEnumerable<TestIndex> reaching =
+            [
+                .. coverage.CoveringTests(mutant.Id),
+                .. coverage.TriggeringTests(mutant.Id),
+            ];
             if (mutant.InStaticContext || coverage.IsAmbient(mutant.Id))
             {
                 reaching = reaching.Concat(testsByFile.Value[mutant.FilePath]);
@@ -71,7 +96,14 @@ public static partial class MutantScheduler
 
             var chosen = new List<TestIndex>();
             var total = 0.0;
-            foreach (var (tests, ms) in reaching.Select(test => unitOf[test]).Distinct().Order().Select(position => units[position]).OrderBy(unit => unit.Ms))
+            foreach (
+                var (tests, ms) in reaching
+                    .Select(test => unitOf[test])
+                    .Distinct()
+                    .Order()
+                    .Select(position => units[position])
+                    .OrderBy(unit => unit.Ms)
+            )
             {
                 if (total + ms > limitMs)
                 {

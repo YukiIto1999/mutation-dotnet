@@ -54,13 +54,16 @@ public sealed class ProcessStateFacts
     private sealed class Output : IDisposable
     {
         /// <summary>directory の元の権限</summary>
-        private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        private const UnixFileMode OwnerOnly =
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
         /// <summary>戻した状態の更新時刻</summary>
         private static readonly DateTime Settled = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         /// <summary>テスト出力と外の directory を持つ directory</summary>
-        private readonly string scratch = Directory.CreateTempSubdirectory("process-state-facts").FullName;
+        private readonly string scratch = Directory
+            .CreateTempSubdirectory("process-state-facts")
+            .FullName;
 
         /// <summary>テスト出力の directory の観測</summary>
         private readonly ProcessProbe probe;
@@ -75,7 +78,9 @@ public sealed class ProcessStateFacts
             File.WriteAllText(PathOf("inner/data.txt"), "data");
             Link("link", Outside);
             Touch();
-            probe = ProcessState.Probes(PathOf("Tests.dll")).Single(found => found.Name == "<test output directory>");
+            probe = ProcessState
+                .Probes(PathOf("Tests.dll"))
+                .Single(found => found.Name == "<test output directory>");
         }
 
         /// <summary>テスト出力の directory</summary>
@@ -129,7 +134,11 @@ public sealed class ProcessStateFacts
         public void Touch()
         {
             var readable = new EnumerationOptions { AttributesToSkip = 0 };
-            foreach (var entry in new[] { PathOf("inner"), Root }.SelectMany(directory => new DirectoryInfo(directory).EnumerateFileSystemInfos("*", readable)))
+            foreach (
+                var entry in new[] { PathOf("inner"), Root }.SelectMany(directory =>
+                    new DirectoryInfo(directory).EnumerateFileSystemInfos("*", readable)
+                )
+            )
             {
                 entry.LastWriteTimeUtc = Settled;
             }

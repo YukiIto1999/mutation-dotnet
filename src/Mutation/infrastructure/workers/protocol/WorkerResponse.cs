@@ -16,9 +16,7 @@ namespace Mutation.Protocol;
 public abstract record WorkerResponse
 {
     /// <summary>列挙した派生以外の応答を塞ぐ基底の構築</summary>
-    private WorkerResponse()
-    {
-    }
+    private WorkerResponse() { }
 
     /// <summary>指示を処理できなかった応答</summary>
     /// <param name="Error">失敗した理由</param>
@@ -27,7 +25,8 @@ public abstract record WorkerResponse
     /// <summary>init に応えるホストの開設完了</summary>
     /// <param name="Target">読み込んだ差し替え対象 assembly の path と MVID</param>
     /// <param name="Tests">テスト assembly の file の path と MVID</param>
-    public sealed record Opened(AssemblyIdentity? Target = null, AssemblyIdentity? Tests = null) : WorkerResponse
+    public sealed record Opened(AssemblyIdentity? Target = null, AssemblyIdentity? Tests = null)
+        : WorkerResponse
     {
         /// <summary>全件走査の結果を対照の名簿と照合できるホスト</summary>
         public bool SupportsUnfilteredRoster { get; init; }
@@ -45,8 +44,11 @@ public abstract record WorkerResponse
     /// <param name="Tests">観測した全テストの結果</param>
     /// <param name="Ambient">テストに帰属させない観測で得た変異の連番</param>
     /// <param name="BatchMs">対照の一括実行全体で観測した所要時間。テストごとの被覆収集では不在</param>
-    public sealed record Baselined(IReadOnlyList<WorkerTestResult> Tests, IReadOnlyList<int> Ambient, double? BatchMs = null)
-        : WorkerResponse;
+    public sealed record Baselined(
+        IReadOnlyList<WorkerTestResult> Tests,
+        IReadOnlyList<int> Ambient,
+        double? BatchMs = null
+    ) : WorkerResponse;
 
     /// <summary>serial-control に応える、全テストの成功を観測した直列の対照</summary>
     /// <param name="Tests">観測した全テストの結果。被覆は単位の全テストに帰属させる</param>
@@ -105,9 +107,14 @@ public abstract record WorkerResponse
     /// <param name="LibraryChanges">第三者の library の自身の状態だけが変わった根の名前。照合を求めなかった実行では空</param>
     /// <param name="ExecutedTests">実行を始めたテスト数。最初の失敗で打ち切れば単位のテスト数より少ない。数えられないホストでは不在</param>
     public sealed record Stepped(
-        string Outcome, double Ms, bool? Reached, IReadOnlyList<string> FailedTestIds, IReadOnlyList<string> Changes, IReadOnlyList<string> LibraryChanges,
-        int? ExecutedTests)
-        : WorkerResponse;
+        string Outcome,
+        double Ms,
+        bool? Reached,
+        IReadOnlyList<string> FailedTestIds,
+        IReadOnlyList<string> Changes,
+        IReadOnlyList<string> LibraryChanges,
+        int? ExecutedTests
+    ) : WorkerResponse;
 
     /// <summary>照合済みの選別前名簿に属する一通知分の途中結果</summary>
     /// <param name="RunId">要求した隔離実行の識別子</param>
@@ -115,8 +122,13 @@ public abstract record WorkerResponse
     /// <param name="FailedIds">失敗した UID</param>
     /// <param name="Reached">通知受理時までの変異への到達</param>
     /// <param name="Fault">先行する途中結果の帰属を取り消す異常</param>
-    public sealed record MatrixBatch(Guid RunId, IReadOnlyList<string> PassedIds, IReadOnlyList<string> FailedIds,
-        bool? Reached, string? Fault = null) : WorkerResponse;
+    public sealed record MatrixBatch(
+        Guid RunId,
+        IReadOnlyList<string> PassedIds,
+        IReadOnlyList<string> FailedIds,
+        bool? Reached,
+        string? Fault = null
+    ) : WorkerResponse;
 
     /// <summary>exit に応える終了の受理</summary>
     public sealed record Done : WorkerResponse;

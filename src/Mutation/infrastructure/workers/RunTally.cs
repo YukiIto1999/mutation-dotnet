@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using System.Collections.Concurrent;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Workers;
 
@@ -7,20 +7,33 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="total">実行する変異計画の件数</param>
 /// <param name="progress">進行を伝える通知先</param>
 /// <param name="settled">判定が確定するか取り下げられるたびに呼ぶ通知先</param>
-public sealed class RunTally(int total, Action<RunProgress> progress, Action<MutantId, MutantVerdict> settled)
+public sealed class RunTally(
+    int total,
+    Action<RunProgress> progress,
+    Action<MutantId, MutantVerdict> settled
+)
 {
     /// <summary>確定した判定の集まり</summary>
     private readonly ConcurrentDictionary<MutantId, MutantVerdict> verdicts = [];
+
     /// <summary>変異ごとの検出行列の行の集まり</summary>
     private readonly ConcurrentDictionary<MutantId, DetectionRow> detections = [];
+
     /// <summary>変異ごとの実行の記録</summary>
     private readonly ConcurrentDictionary<MutantId, MutantTiming> timings = [];
+
     /// <summary>判定に至らず別の実行に引き継いだ変異の、それまでに費やした時間とテストの数</summary>
-    private readonly ConcurrentDictionary<MutantId, (double ElapsedMs, int ExecutedTests)> carried = [];
+    private readonly ConcurrentDictionary<
+        MutantId,
+        (double ElapsedMs, int ExecutedTests)
+    > carried = [];
+
     /// <summary>確定した件数を伝える間引き</summary>
     private readonly ProgressCadence cadence = new(total, TimeProvider.System);
+
     /// <summary>確定した件数</summary>
     private int completed;
+
     /// <summary>worker を作り直した回数</summary>
     private int restarts;
 
@@ -47,7 +60,12 @@ public sealed class RunTally(int total, Action<RunProgress> progress, Action<Mut
         }
 
         carried.TryRemove(plan.MutantId, out var before);
-        timings[plan.MutantId] = new MutantTiming(plan.MutantId, before.ElapsedMs + elapsedMs, before.ExecutedTests + executedTests, isolated);
+        timings[plan.MutantId] = new MutantTiming(
+            plan.MutantId,
+            before.ElapsedMs + elapsedMs,
+            before.ExecutedTests + executedTests,
+            isolated
+        );
         if (verdict is not MutantVerdict.Unjudged)
         {
             settled(plan.MutantId, verdict);

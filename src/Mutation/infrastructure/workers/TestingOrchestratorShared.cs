@@ -9,14 +9,24 @@ public sealed partial class TestingOrchestrator
 {
     /// <summary>一 lane での、共有実行の計画がなくなるまでの worker の起動と実行</summary>
     /// <remarks>上限を超えた変異の確かめは新規 worker の入場を待つので、共有 worker の枠を返してから始める。持ったまま待つと、lane どうしが互いの枠を待ち合う</remarks>
-    private async Task ShareAsync(ConcurrentQueue<MutantPlan> shared, ConcurrentQueue<MutantPlan> isolated, RunTally tally, CancellationToken cancellation)
+    private async Task ShareAsync(
+        ConcurrentQueue<MutantPlan> shared,
+        ConcurrentQueue<MutantPlan> isolated,
+        RunTally tally,
+        CancellationToken cancellation
+    )
     {
-        while (!cancellation.IsCancellationRequested && !shared.IsEmpty && await admission.EnterAsync(cancellation).ConfigureAwait(false))
+        while (
+            !cancellation.IsCancellationRequested
+            && !shared.IsEmpty
+            && await admission.EnterAsync(cancellation).ConfigureAwait(false)
+        )
         {
             MutantPlan? exceeded;
             try
             {
-                exceeded = await HostAsync(shared, isolated, tally, cancellation).ConfigureAwait(false);
+                exceeded = await HostAsync(shared, isolated, tally, cancellation)
+                    .ConfigureAwait(false);
             }
             finally
             {
@@ -25,14 +35,26 @@ public sealed partial class TestingOrchestrator
 
             if (exceeded is not null)
             {
-                RecordIsolated(exceeded, await adjudication.AdjudicateAsync(exceeded, cancellation).ConfigureAwait(false), tally, cancellation);
+                RecordIsolated(
+                    exceeded,
+                    await adjudication
+                        .AdjudicateAsync(exceeded, cancellation)
+                        .ConfigureAwait(false),
+                    tally,
+                    cancellation
+                );
             }
         }
     }
 
     /// <summary>共有 worker 一つの起動から、計画がなくなるか使い続けられなくなるまでの実行</summary>
     /// <returns>上限を超えた変異。変異による超過かを確かめてから記録する。なければ不在</returns>
-    private async Task<MutantPlan?> HostAsync(ConcurrentQueue<MutantPlan> shared, ConcurrentQueue<MutantPlan> isolated, RunTally tally, CancellationToken cancellation)
+    private async Task<MutantPlan?> HostAsync(
+        ConcurrentQueue<MutantPlan> shared,
+        ConcurrentQueue<MutantPlan> isolated,
+        RunTally tally,
+        CancellationToken cancellation
+    )
     {
         if (!shared.TryDequeue(out var plan))
         {
@@ -40,7 +62,9 @@ public sealed partial class TestingOrchestrator
         }
 
         using var client = await WorkerClient.StartAsync(launch).ConfigureAwait(false);
-        var init = await client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+        var init = await client
+            .SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation)
+            .ConfigureAwait(false);
         if (init.Response is not WorkerResponse.Opened)
         {
             RecordStartFailure(plan, VerdictInterpretation.InitFailure(init), tally, cancellation);
@@ -50,14 +74,22 @@ public sealed partial class TestingOrchestrator
         SharedRun run;
         do
         {
-            run = await RunSharedAsync(client, plan, isolated, tally, cancellation).ConfigureAwait(false);
-        } while (run.Reusable && !cancellation.IsCancellationRequested && shared.TryDequeue(out plan));
+            run = await RunSharedAsync(client, plan, isolated, tally, cancellation)
+                .ConfigureAwait(false);
+        } while (
+            run.Reusable && !cancellation.IsCancellationRequested && shared.TryDequeue(out plan)
+        );
 
         return run.Exceeded;
     }
 
     /// <summary>共有 worker を開けなかった計画の記録。変異は検出に数えず、判定を確かめられなかった未判定にする。取り消しで開けなかったときは結果を採らない</summary>
-    private void RecordStartFailure(MutantPlan plan, UnjudgedCause.RunnerFailure failure, RunTally tally, CancellationToken cancellation)
+    private void RecordStartFailure(
+        MutantPlan plan,
+        UnjudgedCause.RunnerFailure failure,
+        RunTally tally,
+        CancellationToken cancellation
+    )
     {
         if (cancellation.IsCancellationRequested)
         {
@@ -65,7 +97,14 @@ public sealed partial class TestingOrchestrator
             return;
         }
 
-        tally.Record(plan, new MutantVerdict.Unjudged(failure), 0, 0, isolated: false, Row(plan.Execution.ResidentSlice.TestOrder, null));
+        tally.Record(
+            plan,
+            new MutantVerdict.Unjudged(failure),
+            0,
+            0,
+            isolated: false,
+            Row(plan.Execution.ResidentSlice.TestOrder, null)
+        );
     }
 
     /// <summary>共有 worker での一計画の実行と記録と、worker の継続可否の決定</summary>
@@ -85,8 +124,15 @@ public sealed partial class TestingOrchestrator
         var (order, budget) = plan.Execution.ResidentSlice;
         var clock = launch.Timing.Clock;
         var started = clock.GetTimestamp();
-        var request = new WorkerRequest.Run(plan.MutantId.Value, order.Select(roster.Id).ToArray(), HitLimits.For(roster, order), detectionMatrix);
-        var exchange = await client.SendAsync(request, deadlines.For(budget), cancellation).ConfigureAwait(false);
+        var request = new WorkerRequest.Run(
+            plan.MutantId.Value,
+            order.Select(roster.Id).ToArray(),
+            HitLimits.For(roster, order),
+            detectionMatrix
+        );
+        var exchange = await client
+            .SendAsync(request, deadlines.For(budget), cancellation)
+            .ConfigureAwait(false);
         var elapsedMs = clock.GetElapsedTime(started).TotalMilliseconds;
         if (cancellation.IsCancellationRequested)
         {
@@ -94,13 +140,20 @@ public sealed partial class TestingOrchestrator
             return new SharedRun(Reusable: false);
         }
 
-        var settled = RunEvidence.Judge(exchange, client.HasExited, new RunExpectation(request.TestIds, detectionMatrix, false));
+        var settled = RunEvidence.Judge(
+            exchange,
+            client.HasExited,
+            new RunExpectation(request.TestIds, detectionMatrix, false)
+        );
         var reusable = false;
         if (exchange.Completed is { } completed)
         {
             reusable = SettleCompleted(plan, completed, settled, elapsedMs, isolated, tally);
         }
-        else if (exchange is { Response: WorkerResponse.Failed or null, Overrun: null, EvidenceFailure: null })
+        else if (
+            exchange is
+            { Response: WorkerResponse.Failed or null, Overrun: null, EvidenceFailure: null }
+        )
         {
             // 失敗の応答は、活性化の下で data source の列挙が変わり要求したテストが消えたか、process 内に残った状態が実行を壊した疑いがある。
             // 応答の喪失は、変異か process 内に残った状態が worker を落とした疑いがある。
@@ -109,7 +162,14 @@ public sealed partial class TestingOrchestrator
         }
         else if (exchange.Overrun is null)
         {
-            tally.Record(plan, settled, 0, elapsedMs, isolated: false, Row(order, exchange.Response));
+            tally.Record(
+                plan,
+                settled,
+                0,
+                elapsedMs,
+                isolated: false,
+                Row(order, exchange.Response)
+            );
         }
 
         if (!reusable)
@@ -142,7 +202,14 @@ public sealed partial class TestingOrchestrator
             return settled is MutantVerdict.Survived;
         }
 
-        tally.Record(plan, settled, completed.ExecutedTests ?? order.Count, elapsedMs, isolated: false, Row(order, completed));
+        tally.Record(
+            plan,
+            settled,
+            completed.ExecutedTests ?? order.Count,
+            elapsedMs,
+            isolated: false,
+            Row(order, completed)
+        );
         return true;
     }
 

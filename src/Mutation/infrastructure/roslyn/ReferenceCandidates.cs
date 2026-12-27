@@ -17,7 +17,12 @@ public sealed record ReferenceCandidate(
     /// <summary>単体変異の鍵。編集で表せないか文書の識別がなければ不在</summary>
     public string? Key =>
         Document.Sha256 is { } sha256 && Rendering is SourceRendering.Rendered rendered
-            ? ReferenceKeys.Of(Document.RelativePath, sha256, Candidate.OperatorName, rendered.Patch)
+            ? ReferenceKeys.Of(
+                Document.RelativePath,
+                sha256,
+                Candidate.OperatorName,
+                rendered.Patch
+            )
             : null;
 }
 
@@ -47,29 +52,56 @@ public static class ReferenceCandidates
             .SourceTrees.Where(tree => documents.Contains(Path.GetFullPath(tree.FilePath)))
             .AsParallel()
             .AsOrdered()
-            .SelectMany(tree => InDocument(tree, target.OriginalCompilation.GetSemanticModel(tree), projectDirectory, selected))
+            .SelectMany(tree =>
+                InDocument(
+                    tree,
+                    target.OriginalCompilation.GetSemanticModel(tree),
+                    projectDirectory,
+                    selected
+                )
+            )
             .ToList();
     }
 
     /// <summary>一文書の全 node と全演算子からの候補の列挙</summary>
-    private static List<ReferenceCandidate> InDocument(SyntaxTree tree, SemanticModel model, string projectDirectory, IReadOnlyList<IMutationOperator> operators)
+    private static List<ReferenceCandidate> InDocument(
+        SyntaxTree tree,
+        SemanticModel model,
+        string projectDirectory,
+        IReadOnlyList<IMutationOperator> operators
+    )
     {
         var document = SourceDocument.Read(tree, projectDirectory);
-        return tree
-            .GetRoot()
+        return tree.GetRoot()
             .DescendantNodesAndSelf()
             .SelectMany(node => operators.SelectMany(o => o.Candidates(node, model)))
-            .SelectMany(candidate => Forms(candidate, document, CandidateCollector.SchemataExclusion(candidate, model)))
+            .SelectMany(candidate =>
+                Forms(candidate, document, CandidateCollector.SchemataExclusion(candidate, model))
+            )
             .ToList();
     }
 
     /// <summary>候補一件の、演算子の編集と、あれば別の書き方の編集</summary>
-    private static IEnumerable<ReferenceCandidate> Forms(MutationCandidate candidate, SourceDocument document, string? exclusion)
+    private static IEnumerable<ReferenceCandidate> Forms(
+        MutationCandidate candidate,
+        SourceDocument document,
+        string? exclusion
+    )
     {
-        yield return new ReferenceCandidate(candidate, document, exclusion, SourceEdits.Render(candidate));
+        yield return new ReferenceCandidate(
+            candidate,
+            document,
+            exclusion,
+            SourceEdits.Render(candidate)
+        );
         if (SourceEdits.Rephrase(candidate, out _) is { } patch)
         {
-            yield return new ReferenceCandidate(candidate, document, exclusion, new SourceRendering.Rendered(patch));
+            yield return new ReferenceCandidate(
+                candidate,
+                document,
+                exclusion,
+                new SourceRendering.Rendered(patch)
+            );
         }
     }
 }

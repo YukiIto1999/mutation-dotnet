@@ -29,14 +29,10 @@ public abstract class VstestRecorder : IFrameworkHandle
     public abstract void RecordResult(TestResult testResult);
 
     /// <inheritdoc />
-    public void RecordEnd(TestCase testCase, TestOutcome outcome)
-    {
-    }
+    public void RecordEnd(TestCase testCase, TestOutcome outcome) { }
 
     /// <inheritdoc />
-    public void RecordAttachments(IList<AttachmentSet> attachmentSets)
-    {
-    }
+    public void RecordAttachments(IList<AttachmentSet> attachmentSets) { }
 
     /// <inheritdoc />
     public int LaunchProcessWithDebuggerAttached(

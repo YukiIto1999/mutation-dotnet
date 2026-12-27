@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>変異一件の静的な記述</summary>

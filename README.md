@@ -35,7 +35,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
   --output .mutation-output
 ```
 
-To use a locally packed build in another repository, run `dotnet pack src/Mutation.Cli -c Release -o <feed>` in the source checkout. In the consumer, create a local tool manifest (`dotnet new tool-manifest` if none exists), run `dotnet tool install --local mutation-dotnet --add-source <feed> --version 0.6.0-dev`, then `dotnet mutation run --project ... --test-project ...`. The package contains the engine and private `worker/` and `compiler/` payloads; no service is installed.
+To use a locally packed build in another repository, run `dotnet pack src/Mutation.Cli -c Release -o <feed>` in the source checkout. In the consumer, create a local tool manifest (`dotnet new tool-manifest` if none exists), run `dotnet tool install --local mutation-dotnet --source <feed>`, then `dotnet mutation run --project ... --test-project ...`. `--source` replaces every configured package source, so a package of the same name on another feed is never picked up. The package contains the engine and private `worker/` and `compiler/` payloads; no service is installed.
 
 For a repository split into per-module projects, pass the pairs as comma-separated lists. The targets share one build and the reports are merged. A `--changed-lines` or `--mutate` run first evaluates each production project without building it and leaves out of that build the targets that cannot produce a mutant; see [Selecting by change](#selecting-by-change).
 
@@ -61,6 +61,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--concurrency N` | Review worker lanes; defaults to half the logical cores. Up to N + 1 isolated mutant processes run at once: one per lane plus one started ahead. On Linux fewer run at once while the free memory does not hold that many test processes |
 | `--strict-concurrency N` | Strict only. Check N mutants at once (default 1). Use it only when the tests share no fixed files, ports or databases; the engine does not verify this |
 | `--configuration NAME` | Build configuration. Defaults to Debug |
+| `--output DIR` | Directory for the reports, the saved verdicts and the intermediate files. Defaults to `.mutation-output`. It serves one `run` at a time: a second `run` with the same directory stops with exit code 1 before it builds, so give parallel runs a directory each |
 | `--mutate GLOBS` | Globs of files to mutate, relative to the project directory. `!` excludes, `,` separates |
 | `--since REF` | Select candidates from what changed since the given git ref (working tree against `REF`, plus untracked files, deletions and moves). A change that reaches the target selects the whole production scope of that target; a change that reaches nothing selects nothing. See [Selecting by change](#selecting-by-change) |
 | `--changed-lines` | With `--since REF`, an explicit subset: generate only mutants whose reported line range intersects changed lines of changed production files, and record every other relation the change reaches as unanalysed. It is not an impact analysis. A diff failure fails the run; zero generated mutants pass a per-change run |
@@ -80,7 +81,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 | `--evidence` | Write the protocol requests, worker responses and stop reasons to per-worker JSON Lines files under `reports/evidence/`. The `run.evidencePath` value selects this invocation. Includes local paths and test IDs: review before sharing. |
 | `--keep-work` | Keep the build log, instrumented assembly and test-host output of a finished run. Otherwise only the reports, their linked evidence and the saved verdicts remain. A run that failed or left mutants without a verdict keeps its work and prints the directory. Checkpoint and evidence runs always keep their work. |
 
-Reuse assumes that tests depend only on the captured compilation, test output and execution environment, with installed runtimes held fixed. Copy runtime fixture files into test output; omit `--with-baseline` for tests that read uncaptured external files, network state or time. Environment variables and the working directory participate in the identity as a hash, not as stored plaintext. Worker assets and test data, including files under `TestResults`, participate; only the engine-owned work directory is excluded. If that exclusion would hide the test assembly, reuse is disabled.
+Reuse assumes that tests depend only on the captured compilation, test output and execution environment, with installed runtimes held fixed. Copy runtime fixture files into test output; omit `--with-baseline` for tests that read uncaptured external files, network state or time. Environment variables and the working directory participate in the identity as a hash, not as stored plaintext. Variables that only name the session a command was started from, such as `INVOCATION_ID`, `SSH_CONNECTION` and `SHLVL`, are neither passed to the tests nor part of the identity. A run that inherits nothing says whether there was no earlier save, the environment or settings differ, or the sources or tests differ. Worker assets and test data, including files under `TestResults`, participate; only the engine-owned work directory is excluded. If that exclusion would hide the test assembly, reuse is disabled.
 
 ## Reports
 
@@ -96,7 +97,7 @@ Open an offline copy with `mutation html --report <output>/reports/mutation-repo
 If all edits require source builds, `run` skips the inactive host. For an MTP test application the worker only discovers UIDs. The deployed test application then runs outside the worker in server mode and must report every discovered UID exactly once, passing. The unmodified control of the source trials must reproduce those UIDs and names. If the deployed control fails or omits a test, the target fails and no source builds start. Other runners retain the worker control.
 Native runs of MTP applications (the deployed control, source trials and `reference`) start the test application in server mode and read each test's state from its own updates, so the test project needs no TRX extension. VSTest projects still run through `dotnet test --no-build` with the TRX logger.
 
-The isolated copy includes tracked and non-ignored untracked files from the selected Git roots. An ignored path is not copied. It needs no declaration when it lies in an output directory MSBuild evaluated, in the `bin`, `obj` or `TestResults` of a project directory, in the directory given by `--output`, or in a directory named `.mutation-output`: a clean checkout loses those anyway. A fixture placed there by hand is not copied either. For any other ignored path the command lists it and refuses judgement. Untracked files below `--output` are not copied even when they are not ignored. Unignore non-sensitive fixtures; declare ignored paths that the build and tests never read with `--omit-ignored` (for example `.devenv,node_modules`); move other ignored data or reports outside the source roots, or use a clean worktree. The engine takes a declaration on your word: a declared path the tests do read makes the verdict unreliable. `reference/result.json` records them as `omittedIgnored`, and they are part of the `--with-baseline` identity. When an unmatched ignored directory may contain a matching path, its entries are checked one by one, so the refusal can name a path inside it. This check does not sandbox tests or prove independence from files outside the selected roots.
+The isolated copy includes tracked and non-ignored untracked files from the selected Git roots. An ignored path is not copied. It needs no declaration when it lies in an output directory MSBuild evaluated, in the `bin`, `obj` or `TestResults` of a project directory, in the directory given by `--output`, or in a directory named `.mutation-output`: a clean checkout loses those anyway. A fixture placed there by hand is not copied either. For any other ignored path the command lists it and refuses judgement. It also refuses when only the original build reads a setting above the roots, such as `Directory.Build.props`, `nuget.config` or `.editorconfig`; an outer file does not matter when the same file in the root ends the search (`root = true` in `.editorconfig`). Untracked files below `--output` are not copied even when they are not ignored. Unignore non-sensitive fixtures; declare ignored paths that the build and tests never read with `--omit-ignored` (for example `.devenv,node_modules`); move other ignored data or reports outside the source roots, or use a clean worktree. The engine takes a declaration on your word: a declared path the tests do read makes the verdict unreliable. `reference/result.json` records them as `omittedIgnored`, and they are part of the `--with-baseline` identity. When an unmatched ignored directory may contain a matching path, its entries are checked one by one, so the refusal can name a path inside it. This check does not sandbox tests or prove independence from files outside the selected roots.
 
 To replay a candidate, use `dotnet mutation reference --project Target.csproj --test-project Tests.csproj --list`, then replace `--list` with `--mutant '<referenceKey>'`. The key identifies the document bytes and exact edit, not just a line number. `reference/result.json` records the baseline and mutated native results. See `dotnet mutation reference --help` for explicit roots and runner-specific test UID selection.
 For a large project, add `--document path/to/File.cs` to either command. The path is relative to the target project directory, not the shell's working directory. Only candidate enumeration is restricted: the native build, test project and selected test roster are unchanged. Without `--document`, the catalog still covers all copied target source files.
@@ -122,7 +123,7 @@ See [Selecting by change](#selecting-by-change).
 
 `run` handles `SIGINT`, `SIGTERM` and `SIGHUP`. The first signal cancels the run: the running workers are stopped, no further mutant is started, and the verdicts settled so far are written to `mutation-report.json` and `timings.json` with `run.state` set to `interrupted`. The mutant that was being tested when the signal arrived and the mutants that were never started are `Pending` (`statusReason` tells which), and a target that was never reached is listed in `run.interruptedTargets`. A second signal ends the process at once. Signals that arrive within one second of the first count as the same request, because `timeout` and similar supervisors deliver one stop twice. The build and the mutant generation run to their end before a cancellation takes effect.
 
-Start with `--checkpoint` if you may need to resume. Save the `checkpoint token:` printed after build and input capture. After a signal or abrupt process termination, use the same command and output directory, replacing `--checkpoint` with `--resume TOKEN`. A missing or changed input fingerprint, different arguments, an unknown token, or a run that already finished is rejected. A process stopped before input capture does not have a usable token.
+Start with `--checkpoint` if you may need to resume. Save the `checkpoint token:` printed after build and input capture. After a signal or abrupt process termination, use the same command and output directory, replacing `--checkpoint` with `--resume TOKEN`. A missing or changed input fingerprint, different arguments, an unknown token, or a run that still holds the output directory or already finished is rejected. A process stopped before input capture does not have a usable token.
 
 `resume: fresh-recheck` means the run kept its identity, not its verdicts. The tool cannot prove that external state such as clocks, files outside the captured inputs, or services is identical. In `strict`, it runs fresh original and inactive controls, discovers the current test roster, and tests all eligible mutants, including ones previously judged. The interrupted attempt's verdict journal or partial snapshot stays under `<output>/work/continuations/<token>/attempt-*/work/`; each attempt writes to a new directory.
 
@@ -178,38 +179,91 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 | 1 | The report or diff is unreadable, or no changed-line mutant is undetected but a mutant is `Pending` or the reported run failed or was interrupted |
 | 2 | At least one mutant on a changed line is undetected. Each is printed as `path:line:column status mutator: replacement` |
 
-## Development
-
-Verification runs through devenv entries split by purpose. Every entry stops a run whose output has been silent for 1800 seconds; none limits the total time, because a fixed limit fails runs that are only slow on a busy machine:
-
-- `devenv shell verify` (in-progress check) builds the solution with every analyzer warning as an error, including cognitive complexity (SonarAnalyzer S3776, threshold 15), and runs the unit tests.
-- `devenv shell verify-push` (acceptance, once per candidate: a merge into `develop` or a release) runs the same build and unit tests and the end-to-end checks on the fixtures (verdict categories, the supported test frameworks, the changed-line gate, the detection matrix, a run stopped by `SIGTERM` and `SIGKILL`, snapshot reuse and its invalidation, and selection by change). It accepts the `HEAD` commit, without uncommitted changes, in a dedicated clone (`$DEVENV_STATE/accept/mutation-dotnet` by default, reused across runs, next to a clone of the latest typemodeling-dotnet release), so the working tree stays free to edit during the run. It runs no mutation testing on mutation-dotnet's own engine.
-- `devenv shell -- mutation-select [base] [engine arguments…]` (analysis, at the end of a piece of work) judges the mutants on the lines of the engine that changed between the base and the `HEAD` commit, in a clone of its own (`$DEVENV_STATE/analysis/mutation-dotnet`), with `run --since <base> --changed-lines --mode review --with-baseline`. The base defaults to the branch point from `origin/develop`. The undetected mutants go to `.mutation-output/select/undetected.txt` and the reports to `.mutation-output/select/reports/`. Further arguments reach the engine, so a large change can be analysed in parts, for example with `--mutate 'domain/**'`. A run that stops keeps its settled verdicts and continues from them when started again on the same commit. It exits 0 also when mutants survive.
-
-Mutation testing of the engine is analysis: it runs apart from acceptance at low priority (`nice -n 19`) and never decides whether a commit, push, merge, or release goes ahead.
-
-Branch, commit, and release conventions are described in [CONTRIBUTING.md](CONTRIBUTING.md), and released changes in [CHANGELOG.md](CHANGELOG.md).
-
-## Documentation
-
-[docs/](docs/README.md) holds the tracked documents for maintainers: architecture, limitations, the performance measurement procedure, and deviations from the architecture standard. They are written in Japanese and project the current source and tests.
-
-`work/` holds ignored working records such as plans, research, experiments, and drafts. It exists only in a checkout that created it, and no tracked document depends on its contents.
-
 ## Limitations
 
 - Linux is the measured platform; Windows and macOS are not yet verified.
 - In `review`, static or ambient mutants may first run in a shared worker; survivors of this pass are rechecked in a fresh process. In `strict`, such mutants start in a fresh process.
 - More limits, each with its source location, are in [docs/limitations.md](docs/limitations.md).
 
+## Contributing and security
+
+Development conventions are in [CONTRIBUTING.md](CONTRIBUTING.md) (Japanese), and released changes in [CHANGELOG.md](CHANGELOG.md).
+The documents for maintainers (Japanese) are listed in [docs/README.md](docs/README.md).
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in public issues.
+
+### Threat model
+
+mutation-dotnet is not a sandbox: it builds your project and runs your tests, many times and with your permissions, as `dotnet test` does once.
+It holds no secrets of its own. It protects these assets:
+
+- The correctness of the verdicts: which mutants the report calls killed, survived, or undecided.
+- Your source tree and your machine: the files, credentials, and network that a build or a test process can reach.
+- The released source: the commit that each `vX.Y.Z` tag on `main` names.
+
+It assumes these attackers: anyone who can push to this repository or move its tags, a compromised NuGet package that the tool depends on, another user of the same machine, and a project or a report file that you did not write.
+
+| Trust boundary | Path across it | Threat | Treatment |
+|---|---|---|---|
+| This repository to your checkout | You check out a `vX.Y.Z` tag | A moved tag or a pushed commit that the owner did not make | Published tags never move, and a compromised version is withdrawn at once ([CONTRIBUTING](CONTRIBUTING.md), in Japanese); if you need more, pin the commit |
+| NuGet to the tool | Restore resolves the dependencies when you build the tool | A dependency with a known vulnerability or replaced content | Restore checks the content hashes in `packages.lock.json`, `scan-dependencies` compares the lock files with OSV before each release, and a weekly GitHub Actions workflow scans the latest tag with read-only permissions |
+| The project under test to your machine | The tool runs the MSBuild targets, source generators, analyzers, and tests of the project, some of them with mutated code | A project that runs harmful code, or a mutant that makes a test delete or overwrite the wrong files | Accepted for harmful code, because the build and the tests of that project already run with your permissions; run a project you do not trust in a container or a virtual machine. A mutant can skip the check that protects a path, so run tests that delete files or write to shared services only where the loss is acceptable |
+| The test processes to the tool | A worker process reports test results over a Unix domain socket | Another user of the machine who reads or forges results | The socket and the copy of the source tree are created in directories with random names that only you can open |
+| The tool to the programs it starts | It starts `/bin/sh`, and `dotnet`, `git`, and `setsid` as found through `DOTNET_HOST_PATH` and `PATH` | A replaced program on `PATH` | Accepted: whoever controls your `PATH` can already replace `dotnet` itself |
+| A report to its reader | `mutation html` turns a report into a page that shows source text and test names | Markup in them that runs as script in the browser | Every value is HTML-encoded, and the page forbids scripts and external requests with a Content Security Policy |
+| A report to whoever you share it with | Reports hold source fragments, file paths, and test names; `--evidence` also holds requests and responses | Disclosure of source or local paths | Environment variables and the working directory are stored only as hashes; read a report before you share it |
+
+Out of scope, until the distribution or the system properties below change:
+
+- An attacker who already controls your account, SDK, or compiler, because each of them can replace the tool and the tests.
+- Isolation of the tests from the network, services, and files outside the build output, because the tool cannot tell which of them a test needs.
+- Signed tags and reproducible builds, because the tool is used as a source checkout, not as a published binary.
+
 ## Architecture standard
 
-The architecture standard is at `/home/nixos/environment/architecture-standard`.
+The architecture standard is [architecture-standard](https://github.com/YukiIto1999/architecture-standard) (Japanese).
 Conformance is always judged against the current text of the standard.
-Application follows the four rules of application and the usage procedures in the standard's README.
-Decisions are recorded where they live: how in the code, what in the tests, why in commit subjects, and why-not in implementation comments next to the code that owns the decision.
-When a deviation from the standard arises, it is recorded in `docs/exceptions.md` with its reason and withdrawal condition.
+Application follows the section 適用のしかた (how to apply) in the standard's README.
+The current contracts and reader-facing documents start at this README.
+
+### System properties
+
+The values use the vocabulary of the standard's README.
+
+- 利用者: 不特定多数
+- 権限の差: なし
+- UI: ターミナル / GUI
+- ロケール: 一つ
+- 配布: する
+- アクセス元: 同じマシン
+- 呼び出し元: 同じプロセスだけ
+- 実行形態: 都度起動
+- 永続データ: 作り直せる
+- 正本の所在: システム外
+- 保存義務: なし
+- 個人情報: なし
+- 法令や契約の要求: なし
+- 外部の利用者: いる
+- 可用性の合意: なし
+- 同時更新: なし
+- 寿命: 継続する
+- AI モデル: なし
+- 金額: 扱わない
+- 在庫: 扱わない
+
+mutation-dotnet is a command-line tool that is started for one run and distributed as release tags of this public repository.
+The GUI is the offline HTML page that `mutation html` writes.
+The state it works on is the source tree of the target. The reports and the saved verdicts can be recreated by another run, and one run at a time owns an output directory.
+Having no service and no customers to separate, it has no value for 計画停止 and テナント.
+
+### Deviations from the standard
+
+The reasons below were written by a coding agent and have not been confirmed by the owner.
+
+| Default | Replacement | Reason | Review when |
+|---|---|---|---|
+| [ArchUnitNET](https://github.com/TNG/ArchUnitNET) checks the direction of dependencies | The project's own checks in `ArchitectureFacts`, run by `verify` | They read the source through the compiler's semantic model, so they also see `nameof`, constants, and `using` directives that leave no trace in an assembly, and they compare namespaces with directories | ArchUnitNET reads source, or the own checks miss a violation that ArchUnitNET reports |
+| EffectSystem describes side effects | Ports in `application/`, implemented in `infrastructure/`, with `Result` for expected failures and `using` for release | The worker must run on the runtime of the target from .NET 8 on, and EffectSystem targets only .NET 10; the engine alone would leave two styles for the same process handling | EffectSystem targets a runtime the worker supports, or retries and compensation spread beyond the process handling |
 
 ## License
 
-MIT
+[MIT](LICENSE)

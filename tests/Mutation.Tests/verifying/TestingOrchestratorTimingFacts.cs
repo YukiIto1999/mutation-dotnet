@@ -1,6 +1,6 @@
-using Mutation.Protocol;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
+using Mutation.Protocol;
 using TUnit.Assertions.Enums;
 using TUnit.Core;
 
@@ -32,13 +32,21 @@ public sealed class TestingOrchestratorTimingFacts
     public async Task A_shared_run_counts_the_tests_the_worker_started_or_the_planned_tests_when_it_cannot_count()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 1, 1, true)),
-            ScriptedWorkerRun.SharedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, null, 1, true))
+            ScriptedWorkerRun.SharedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 1, 1, true)
+            ),
+            ScriptedWorkerRun.SharedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, null, 1, true)
+            )
         );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1), Resident(2, 0, 1));
 
-        await Assert.That(ExecutedTests(execution)).IsEquivalentTo([1, 2], CollectionOrdering.Matching);
+        await Assert
+            .That(ExecutedTests(execution))
+            .IsEquivalentTo([1, 2], CollectionOrdering.Matching);
     }
 
     /// <summary>隔離の実行の記録が worker の数えた実行数を使い 数えられない worker では計画したテスト数を使うこと</summary>
@@ -47,13 +55,21 @@ public sealed class TestingOrchestratorTimingFacts
     public async Task An_isolated_run_counts_the_tests_the_worker_started_or_the_planned_tests_when_it_cannot_count()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 1, 1, true)),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, null, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 1, 1, true)
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, null, 1, true)
+            )
         );
 
         var execution = await run.ExecuteAsync(Roster, Isolated(1, 0, 1), Isolated(2, 0, 1));
 
-        await Assert.That(ExecutedTests(execution)).IsEquivalentTo([1, 2], CollectionOrdering.Matching);
+        await Assert
+            .That(ExecutedTests(execution))
+            .IsEquivalentTo([1, 2], CollectionOrdering.Matching);
     }
 
     /// <summary>隔離して全失敗を調べた変異の時間に、実際のテスト応答の待ちを含むこと</summary>
@@ -64,7 +80,10 @@ public sealed class TestingOrchestratorTimingFacts
         using var run = ScriptedWorkerRun.WithScriptedTiming(
             new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = IsolatedElapsedMs },
             RunDeadlines.Standard,
-            ScriptedWorkerRun.IsolatedAnswer(1, Recorded(failed: [SubTest], completed: [AddTest, SubTest]))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                Recorded(failed: [SubTest], completed: [AddTest, SubTest])
+            )
         );
 
         var execution = await run.ExecuteDetectionMatrixAsync(Roster, Isolated(1, 0, 1));
@@ -79,21 +98,39 @@ public sealed class TestingOrchestratorTimingFacts
     public async Task A_shared_run_answered_with_a_failure_is_judged_again_in_a_fresh_process()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.Failed("要求したテストの結果がない")),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, SubTest, 2, 1, Reached: true,
-                FailedTestIds: [SubTest], CompletedTestIds: [AddTest, SubTest]))
+            ScriptedWorkerRun.SharedAnswer(
+                1,
+                new WorkerResponse.Failed("要求したテストの結果がない")
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(
+                    WorkerContract.OutcomeKilled,
+                    SubTest,
+                    2,
+                    1,
+                    Reached: true,
+                    FailedTestIds: [SubTest],
+                    CompletedTestIds: [AddTest, SubTest]
+                )
+            )
         );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1));
 
-        await Assert.That(execution.Result.Timings.Single() is { ExecutedTests: 2, Isolated: true }).IsTrue();
+        await Assert
+            .That(execution.Result.Timings.Single() is { ExecutedTests: 2, Isolated: true })
+            .IsTrue();
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(SubTest));
     }
 
     /// <summary>変異ごとの実行の記録の実行数を変異の連番順に並べた列</summary>
     private static int[] ExecutedTests(ScriptedExecution execution) =>
-        execution.Result.Timings.OrderBy(timing => timing.MutantId.Value).Select(timing => timing.ExecutedTests).ToArray();
+        execution
+            .Result.Timings.OrderBy(timing => timing.MutantId.Value)
+            .Select(timing => timing.ExecutedTests)
+            .ToArray();
 
     /// <summary>共有 worker で実行する計画の組み立て</summary>
     private static MutantPlan Resident(int mutantId, params int[] tests) =>
@@ -104,7 +141,8 @@ public sealed class TestingOrchestratorTimingFacts
         new(new MutantId(mutantId), new MutantExecution.Isolated(Order(tests), BudgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
-    private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
+    private static TestIndex[] Order(params int[] tests) =>
+        tests.Select(test => new TestIndex(test)).ToArray();
 
     /// <summary>全失敗を記録した到達済みの run 応答の組み立て</summary>
     private static WorkerResponse.RunCompleted Recorded(string[] failed, string[] completed) =>

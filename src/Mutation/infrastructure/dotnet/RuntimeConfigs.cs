@@ -17,7 +17,10 @@ internal static class RuntimeConfigs
     /// <param name="loaded">その process が読み込む側の設定の path</param>
     /// <returns>loaded の方が新しければ loaded、同じか古いか読めなければ own</returns>
     internal static string Newer(string own, string loaded) =>
-        FrameworkVersion(loaded) is { } required && (FrameworkVersion(own) is not { } current || required.Major > current.Major) ? loaded : own;
+        FrameworkVersion(loaded) is { } required
+        && (FrameworkVersion(own) is not { } current || required.Major > current.Major)
+            ? loaded
+            : own;
 
     /// <summary>設定が求める基本の framework の版。設定が無いか読めないか、framework を持たない配置では不在</summary>
     /// <remarks>host と同じく、注釈を読み飛ばし、末尾の余分な `,` は受け付けない</remarks>
@@ -26,19 +29,39 @@ internal static class RuntimeConfigs
         try
         {
             using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
+            using var document = JsonDocument.Parse(
+                stream,
+                new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip }
+            );
             if (!document.RootElement.TryGetProperty("runtimeOptions", out var options))
             {
                 return null;
             }
 
-            var several = options.TryGetProperty("frameworks", out var list) ? list.EnumerateArray().ToArray() : [];
-            return (options.TryGetProperty("framework", out var single) ? [single, .. several] : several)
-                .Where(framework => framework.TryGetProperty("name", out var name) && name.ValueEquals(BaseFramework))
-                .Select(framework => framework.TryGetProperty("version", out var version) ? Parse(version.GetString()) : null)
+            var several = options.TryGetProperty("frameworks", out var list)
+                ? list.EnumerateArray().ToArray()
+                : [];
+            return (
+                options.TryGetProperty("framework", out var single) ? [single, .. several] : several
+            )
+                .Where(framework =>
+                    framework.TryGetProperty("name", out var name)
+                    && name.ValueEquals(BaseFramework)
+                )
+                .Select(framework =>
+                    framework.TryGetProperty("version", out var version)
+                        ? Parse(version.GetString())
+                        : null
+                )
                 .FirstOrDefault();
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception failure)
+            when (failure
+                    is IOException
+                        or UnauthorizedAccessException
+                        or JsonException
+                        or InvalidOperationException
+            )
         {
             return null;
         }

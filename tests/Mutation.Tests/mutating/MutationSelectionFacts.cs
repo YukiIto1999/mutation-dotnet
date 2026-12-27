@@ -15,7 +15,11 @@ public sealed class MutationSelectionFacts
 
         await Assert.That(unrestricted.GenerationKey).IsNull();
         await Assert.That(first.GenerationKey).IsNotNull();
-        await Assert.That((unrestricted with { Operators = ["C"] }).GenerationKey).IsNotEqualTo(first.GenerationKey);
-        await Assert.That((unrestricted with { Operators = ["B", "A", "B"] }).GenerationKey).IsEqualTo(first.GenerationKey);
+        await Assert
+            .That((unrestricted with { Operators = ["C"] }).GenerationKey)
+            .IsNotEqualTo(first.GenerationKey);
+        await Assert
+            .That((unrestricted with { Operators = ["B", "A", "B"] }).GenerationKey)
+            .IsEqualTo(first.GenerationKey);
     }
 }

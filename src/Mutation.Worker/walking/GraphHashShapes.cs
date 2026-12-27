@@ -12,9 +12,23 @@ public sealed partial class GraphHash
     /// <summary>派生も含めて同一性で表す型</summary>
     private static readonly Type[] OpaqueTypes =
     [
-        typeof(MemberInfo), typeof(Assembly), typeof(Module), typeof(ParameterInfo), typeof(Thread), typeof(SafeHandle), typeof(WaitHandle),
-        typeof(ExecutionContext), typeof(SynchronizationContext), typeof(TaskScheduler), typeof(CultureInfo), typeof(System.Text.Encoding),
-        typeof(TimeZoneInfo), typeof(WeakReference), typeof(StringComparer), typeof(AssemblyLoadContext), typeof(Regex),
+        typeof(MemberInfo),
+        typeof(Assembly),
+        typeof(Module),
+        typeof(ParameterInfo),
+        typeof(Thread),
+        typeof(SafeHandle),
+        typeof(WaitHandle),
+        typeof(ExecutionContext),
+        typeof(SynchronizationContext),
+        typeof(TaskScheduler),
+        typeof(CultureInfo),
+        typeof(System.Text.Encoding),
+        typeof(TimeZoneInfo),
+        typeof(WeakReference),
+        typeof(StringComparer),
+        typeof(AssemblyLoadContext),
+        typeof(Regex),
     ];
 
     /// <summary>delegate の呼び出し先と捕捉した object</summary>
@@ -24,9 +38,13 @@ public sealed partial class GraphHash
         {
             // 実行時に生成した method は metadata を持たないので、method の同一性で表す
             var method = part.Method;
-            Scalar(method.HasMetadataToken()
-                ? ((ulong)(uint)method.MetadataToken << 32) ^ (ulong)RuntimeHelpers.GetHashCode(method.Module)
-                : (ulong)RuntimeHelpers.GetHashCode(method), this);
+            Scalar(
+                method.HasMetadataToken()
+                    ? ((ulong)(uint)method.MetadataToken << 32)
+                        ^ (ulong)RuntimeHelpers.GetHashCode(method.Module)
+                    : (ulong)RuntimeHelpers.GetHashCode(method),
+                this
+            );
             Reference(part.Target, this);
         }
     }
@@ -54,7 +72,10 @@ public sealed partial class GraphHash
             return new Shape(Form.Content, null, null);
         }
 
-        var numbers = type.IsArray && type.GetElementType() is { } element && (element.IsPrimitive || element.IsEnum);
+        var numbers =
+            type.IsArray
+            && type.GetElementType() is { } element
+            && (element.IsPrimitive || element.IsEnum);
         return new Shape(Form.Content, ownerOf(type), numbers ? Numbers : GraphReaders.For(type));
     }
 
@@ -64,18 +85,30 @@ public sealed partial class GraphHash
         var array = (Array)item;
         Lengths(array, graph);
         ref var hash = ref graph.lane!.Of(graph.root).Hash;
-        hash = StateHash.MixBytes(hash, MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(array), Buffer.ByteLength(array)));
+        hash = StateHash.MixBytes(
+            hash,
+            MemoryMarshal.CreateReadOnlySpan(
+                ref MemoryMarshal.GetArrayDataReference(array),
+                Buffer.ByteLength(array)
+            )
+        );
     }
 
     /// <summary>中身ではなく同一性で表す型か。実行基盤の資源と反映の情報と、正規表現。箱に入った値は読むたびに別の object になるので、同一性では表さない</summary>
     /// <remarks>正規表現は作った後に意味が変わらず、照合のたびに書き換わるのは作業用の runner の cache だけなので、別の instance への差し替えだけを変化とみなす</remarks>
     private static bool Opaque(Type type) =>
         !type.IsValueType
-        && (Array.Exists(OpaqueTypes, opaque => opaque.IsAssignableFrom(type))
+        && (
+            Array.Exists(OpaqueTypes, opaque => opaque.IsAssignableFrom(type))
             || type.Namespace is "System.Reflection" or "System.Reflection.Emit"
             || type.FullName is { } name
-                && (name.StartsWith("System.Runtime.CompilerServices.ConditionalWeakTable", StringComparison.Ordinal)
-                    || name.StartsWith("System.RuntimeType", StringComparison.Ordinal)));
+                && (
+                    name.StartsWith(
+                        "System.Runtime.CompilerServices.ConditionalWeakTable",
+                        StringComparison.Ordinal
+                    ) || name.StartsWith("System.RuntimeType", StringComparison.Ordinal)
+                )
+        );
 
     /// <summary>object の表し方</summary>
     private enum Form

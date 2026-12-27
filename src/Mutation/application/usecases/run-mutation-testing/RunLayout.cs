@@ -20,9 +20,10 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     internal string? ScratchDirectory { get; init; }
 
     /// <summary>対象間で共有する build の中間物の置き場</summary>
-    public string WorkDirectory => ScratchDirectory is { } scratch
-        ? Path.Combine(scratch, "work")
-        : Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
+    public string WorkDirectory =>
+        ScratchDirectory is { } scratch
+            ? Path.Combine(scratch, "work")
+            : Checkpoint?.WorkDirectory ?? Path.Combine(OutputDirectory, "work");
 
     /// <summary>報告の置き場。対象をまたいで一つ</summary>
     public string ReportsDirectory => Path.Combine(OutputDirectory, "reports");
@@ -30,10 +31,11 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// <summary>対象一件の置き場の取り出し</summary>
     /// <param name="targetName">対象 project の名前</param>
     /// <returns>対象ごとに分かれた置き場の取り決め</returns>
-    public TargetLayout For(string targetName) => new(Checkpoint?.AttemptDirectory ?? ScratchDirectory ?? KeptRoot, targetName)
-    {
-        SavedDirectory = Checkpoint?.AttemptDirectory ?? KeptRoot,
-    };
+    public TargetLayout For(string targetName) =>
+        new(Checkpoint?.AttemptDirectory ?? ScratchDirectory ?? KeptRoot, targetName)
+        {
+            SavedDirectory = Checkpoint?.AttemptDirectory ?? KeptRoot,
+        };
 
     /// <summary>走行の後も残す、対象ごとの置き場の root</summary>
     /// <remarks>
@@ -41,7 +43,11 @@ public sealed record RunLayout(string OutputDirectory, MutationSelection Selecti
     /// 生成する変異を絞る指定の実行も、指定ごとの root に置き、指定を切り替えるたびに互いの再利用を失わないようにする
     /// </remarks>
     private string KeptRoot =>
-        SelectionRoot(string.IsNullOrEmpty(Selection.SinceRef) ? OutputDirectory : Path.Combine(OutputDirectory, "since"));
+        SelectionRoot(
+            string.IsNullOrEmpty(Selection.SinceRef)
+                ? OutputDirectory
+                : Path.Combine(OutputDirectory, "since")
+        );
 
     private string SelectionRoot(string root) =>
         Selection.GenerationKey is { } key ? Path.Combine(root, "selections", key) : root;

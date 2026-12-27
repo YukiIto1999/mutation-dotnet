@@ -6,19 +6,26 @@ namespace Mutation.Tests;
 
 public sealed partial class CompilationFingerprintFacts
 {
-    /// <summary>worker の host 実行体か worker assembly を相対 path で示すと、起動する実体を確かめられないので同一性を返さないこと</summary>
+    /// <summary>worker の host 実行体か worker assembly を相対 path で示すと、起動する実体を確かめられないので同一性を示せず、その path を返すこと</summary>
     /// <param name="relativeHost">host 実行体を相対 path で示すか</param>
     /// <param name="relativeAssembly">worker assembly を相対 path で示すか</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(true, false)]
     [Arguments(false, true)]
-    public async Task A_worker_named_by_a_relative_path_gives_no_identity(bool relativeHost, bool relativeAssembly)
+    public async Task A_worker_named_by_a_relative_path_gives_no_identity(
+        bool relativeHost,
+        bool relativeAssembly
+    )
     {
         using var project = new ClosureProject();
 
-        await Assert.That(project.Compute()).IsNotNull();
-        await Assert.That(project.Compute(worker: project.Worker(relativeHost, relativeAssembly))).IsNull();
+        var worker = project.Worker(relativeHost, relativeAssembly);
+
+        await Assert.That(project.Compute().UnverifiedPath()).IsNull();
+        await Assert
+            .That(project.Compute(worker: worker).UnverifiedPath())
+            .IsEqualTo(relativeHost ? worker.ExecutablePath : worker.DllPath);
     }
 
     /// <summary>走行共通の記述が、engine と compiler の assembly を内容 hash とともに含むこと</summary>
@@ -27,13 +34,19 @@ public sealed partial class CompilationFingerprintFacts
     [Test]
     [Arguments(typeof(CompilationFingerprint))]
     [Arguments(typeof(SyntaxTree))]
-    public async Task The_toolchain_description_holds_the_content_of_the_engine_assemblies(Type assembly)
+    public async Task The_toolchain_description_holds_the_content_of_the_engine_assemblies(
+        Type assembly
+    )
     {
         using var project = new ClosureProject();
 
-        var description = InputClosure.DescribeToolchain(project.Worker());
+        var description = InputClosure.DescribeToolchain(project.Worker()).Verified();
 
-        await Assert.That(description).Contains(InputClosure.Describe([assembly.Assembly.Location], InputClosure.HashOf)!);
+        await Assert
+            .That(description)
+            .Contains(
+                InputClosure.Describe([assembly.Assembly.Location], InputClosure.HashOf).Verified()
+            );
     }
 
     /// <summary>csc が埋め込む file の内容の変化が、閉包の同一性を変えること</summary>
@@ -43,10 +56,10 @@ public sealed partial class CompilationFingerprintFacts
     {
         using var project = new ClosureProject();
         var embed = $"/embed:{project.PathOf("embedded")}";
-        var before = project.Compute(extraArgument: embed)!;
+        var before = project.Compute(extraArgument: embed).Verified();
 
         project.Change("embedded");
-        var after = project.Compute(extraArgument: embed)!;
+        var after = project.Compute(extraArgument: embed).Verified();
 
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
     }

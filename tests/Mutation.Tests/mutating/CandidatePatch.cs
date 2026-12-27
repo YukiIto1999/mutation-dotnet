@@ -1,6 +1,6 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Tests;
 
@@ -15,8 +15,14 @@ public static class CandidatePatch
         var root = candidate.Target.SyntaxTree.GetRoot();
         return candidate switch
         {
-            MutationCandidate.ExpressionSwap swap => root.ReplaceNode(swap.Expression, swap.Apply(swap.Expression)),
-            MutationCandidate.StatementSwap swap => root.ReplaceNode(swap.Statement, swap.Apply(swap.Statement)),
+            MutationCandidate.ExpressionSwap swap => root.ReplaceNode(
+                swap.Expression,
+                swap.Apply(swap.Expression)
+            ),
+            MutationCandidate.StatementSwap swap => root.ReplaceNode(
+                swap.Statement,
+                swap.Apply(swap.Statement)
+            ),
             _ => throw new ArgumentException("式か文の候補が必要", nameof(candidate)),
         };
     }

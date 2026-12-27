@@ -1,5 +1,6 @@
 using Mutation.Application;
 using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
@@ -7,12 +8,15 @@ namespace Mutation.Infrastructure;
 public sealed class Fingerprints : IFingerprints
 {
     /// <inheritdoc />
-    public RunClosure? Capture(ReuseSettings settings, string outputDirectory, WorkerHost worker) =>
-        CompilationFingerprint.Capture(settings, outputDirectory, worker);
+    public Result<RunClosure, UnverifiedInput> Capture(
+        ReuseSettings settings,
+        string outputDirectory,
+        WorkerHost worker
+    ) => CompilationFingerprint.Capture(settings, outputDirectory, worker);
 
     /// <inheritdoc />
     public TargetInputs Observe(
-        RunClosure? run,
+        Result<RunClosure, UnverifiedInput> run,
         CscInvocation invocation,
         TargetGraph graph,
         string testAssemblyPath,
@@ -22,7 +26,18 @@ public sealed class Fingerprints : IFingerprints
     {
         var watch = InputWatch.Capture(graph, testAssemblyPath);
         return new TargetInputs(
-            run is null ? null : CompilationFingerprint.Compute(run, invocation, graph, testAssemblyPath, changes, selection, watch.Hashes()),
-            watch);
+            run.IsFailed(out var unverified, out var closure)
+                ? unverified
+                : CompilationFingerprint.Compute(
+                    closure,
+                    invocation,
+                    graph,
+                    testAssemblyPath,
+                    changes,
+                    selection,
+                    watch.Hashes()
+                ),
+            watch
+        );
     }
 }

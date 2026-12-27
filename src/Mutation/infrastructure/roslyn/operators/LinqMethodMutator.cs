@@ -1,5 +1,5 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -50,15 +50,16 @@ public sealed class LinqMethodMutator : IMutationOperator
         },
         method =>
             method.ContainingType.Locations.Any(location => location.IsInMetadata)
-            && method.ContainingType is
-            {
-                Name: "Enumerable" or "Queryable",
-                ContainingNamespace:
-                {
-                    Name: "Linq",
-                    ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
-                }
-            },
+            && method.ContainingType
+                is {
+                    Name: "Enumerable" or "Queryable",
+                    ContainingNamespace:
+                    {
+                        Name: "Linq",
+                        ContainingNamespace:
+                        { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
+                    }
+                },
         nameof(LinqMethodMutator)
     );
 

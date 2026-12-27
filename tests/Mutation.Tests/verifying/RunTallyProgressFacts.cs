@@ -14,17 +14,27 @@ public sealed class RunTallyProgressFacts
     {
         const int total = 41;
         var reported = new List<RunProgress.VerdictProgress>();
-        var tally = new RunTally(total, update => reported.Add((RunProgress.VerdictProgress)update), (_, _) => { });
+        var tally = new RunTally(
+            total,
+            update => reported.Add((RunProgress.VerdictProgress)update),
+            (_, _) => { }
+        );
 
         for (var i = 0; i < total; i++)
         {
-            var plan = new MutantPlan(new MutantId(i), new MutantExecution.Isolated([new(0)], 1_000));
+            var plan = new MutantPlan(
+                new MutantId(i),
+                new MutantExecution.Isolated([new(0)], 1_000)
+            );
             tally.Record(plan, new MutantVerdict.Survived(), 1, 1, isolated: true, null);
         }
 
-        await Assert.That(reported.Select(update => update.Done)).IsEquivalentTo(
-            Enumerable.Range(1, total / 2).Select(step => step * 2).Append(total),
-            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(reported.Select(update => update.Done))
+            .IsEquivalentTo(
+                Enumerable.Range(1, total / 2).Select(step => step * 2).Append(total),
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
         await Assert.That(reported.All(update => update.Total == total)).IsTrue();
     }
 }

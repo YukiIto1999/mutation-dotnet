@@ -13,17 +13,23 @@ using var stream = new NetworkStream(socket);
 using var reader = new StreamReader(stream, new UTF8Encoding(false));
 using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
 var behavior = ScriptedBehavior.Load(ArgumentAfter("--results-directory"));
+
 // 検査が path を渡したときだけ、正常に終わった印を書く。本物の worker で動くテストのコードが ProcessExit に置く後始末の代わり
-if (Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_EXIT_MARKER") is { Length: > 0 } exitMarker)
+if (
+    Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_EXIT_MARKER") is
+    { Length: > 0 } exitMarker
+)
 {
     AppDomain.CurrentDomain.ProcessExit += (_, _) => File.WriteAllText(exitMarker, "");
 }
+
 // 検査が path を渡したときだけ、worker の出力を引き継いで worker より長く残る process を起動して識別子を書く。テストのコードが起動したまま残す daemon の代わり
 if (Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_DAEMON") is { Length: > 0 } daemonId)
 {
     using var daemon = Process.Start("/bin/sh", ["-c", "exec sleep 600"]);
     await File.WriteAllTextAsync(daemonId, $"{daemon.Id}");
 }
+
 // 検査が量を渡したときだけ、応える前に stdout と stderr の両方へその文字数を書く。多く書くテストの代わり
 if (int.TryParse(Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_NOISE"), out var noise))
 {

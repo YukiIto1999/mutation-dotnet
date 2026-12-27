@@ -1,8 +1,8 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -33,9 +33,21 @@ public sealed class AssignmentMutator : IMutationOperator
             SyntaxKind.LeftShiftAssignmentExpression,
             SyntaxKind.RightShiftAssignmentExpression,
         ],
-        [SyntaxKind.AndAssignmentExpression] = [SyntaxKind.OrAssignmentExpression, SyntaxKind.ExclusiveOrAssignmentExpression],
-        [SyntaxKind.OrAssignmentExpression] = [SyntaxKind.AndAssignmentExpression, SyntaxKind.ExclusiveOrAssignmentExpression],
-        [SyntaxKind.ExclusiveOrAssignmentExpression] = [SyntaxKind.AndAssignmentExpression, SyntaxKind.OrAssignmentExpression],
+        [SyntaxKind.AndAssignmentExpression] =
+        [
+            SyntaxKind.OrAssignmentExpression,
+            SyntaxKind.ExclusiveOrAssignmentExpression,
+        ],
+        [SyntaxKind.OrAssignmentExpression] =
+        [
+            SyntaxKind.AndAssignmentExpression,
+            SyntaxKind.ExclusiveOrAssignmentExpression,
+        ],
+        [SyntaxKind.ExclusiveOrAssignmentExpression] =
+        [
+            SyntaxKind.AndAssignmentExpression,
+            SyntaxKind.OrAssignmentExpression,
+        ],
     };
 
     /// <inheritdoc />
@@ -53,8 +65,10 @@ public sealed class AssignmentMutator : IMutationOperator
         var builtIn =
             BinaryOperatorMutator.HasPredefinedOperandType(left)
             && BinaryOperatorMutator.HasPredefinedOperandType(right)
-            && model.GetOperation(assignment) is ICompoundAssignmentOperation { OperatorMethod: null };
-        var rightShiftsAreEquivalent = builtIn && BinaryOperatorMutator.RightShiftsAreEquivalent(left);
+            && model.GetOperation(assignment)
+                is ICompoundAssignmentOperation { OperatorMethod: null };
+        var rightShiftsAreEquivalent =
+            builtIn && BinaryOperatorMutator.RightShiftsAreEquivalent(left);
         var inStatic = MutationContexts.IsStaticContext(assignment);
         foreach (var kind in replacements)
         {
@@ -65,7 +79,15 @@ public sealed class AssignmentMutator : IMutationOperator
 
             var replacement = RebuildExpression(assignment, kind);
             string? sourceOnlyReason = null;
-            if (!builtIn && !InPlaceBinding.TryBindExpression(model, assignment, replacement, out sourceOnlyReason))
+            if (
+                !builtIn
+                && !InPlaceBinding.TryBindExpression(
+                    model,
+                    assignment,
+                    replacement,
+                    out sourceOnlyReason
+                )
+            )
             {
                 continue;
             }
@@ -76,7 +98,10 @@ public sealed class AssignmentMutator : IMutationOperator
                 nameof(AssignmentMutator),
                 replacement.NormalizeWhitespace().ToString(),
                 inStatic
-            ) { SourceOnlyReason = sourceOnlyReason };
+            )
+            {
+                SourceOnlyReason = sourceOnlyReason,
+            };
         }
     }
 
@@ -84,7 +109,10 @@ public sealed class AssignmentMutator : IMutationOperator
     /// <param name="visited">訪問済みの元の代入式</param>
     /// <param name="kind">代入の置換先の構文 kind</param>
     /// <returns>代入先も値も複製しない式</returns>
-    private static AssignmentExpressionSyntax RebuildExpression(ExpressionSyntax visited, SyntaxKind kind)
+    private static AssignmentExpressionSyntax RebuildExpression(
+        ExpressionSyntax visited,
+        SyntaxKind kind
+    )
     {
         var current = (AssignmentExpressionSyntax)visited;
         return SyntaxFactory.AssignmentExpression(kind, current.Left, current.Right);
@@ -112,7 +140,11 @@ public sealed class AssignmentMutator : IMutationOperator
 
         if (
             left is null
-            || left.TypeKind is TypeKind.Dynamic or TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Error
+            || left.TypeKind
+                is TypeKind.Dynamic
+                    or TypeKind.Pointer
+                    or TypeKind.FunctionPointer
+                    or TypeKind.Error
             || right?.TypeKind is TypeKind.Dynamic or TypeKind.Error
         )
         {
@@ -120,7 +152,9 @@ public sealed class AssignmentMutator : IMutationOperator
         }
 
         return assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression)
-            || (left.SpecialType != SpecialType.System_String && left.TypeKind != TypeKind.Delegate);
+            || (
+                left.SpecialType != SpecialType.System_String && left.TypeKind != TypeKind.Delegate
+            );
     }
 
     /// <summary>対象の言語版で区別可能なシフトへの置換</summary>
@@ -135,11 +169,11 @@ public sealed class AssignmentMutator : IMutationOperator
     ) =>
         replacementKind switch
         {
-            SyntaxKind.UnsignedRightShiftAssignmentExpression =>
-                !rightShiftsAreEquivalent
-                && ((CSharpParseOptions)assignment.SyntaxTree.Options).LanguageVersion >= LanguageVersion.CSharp11,
-            SyntaxKind.RightShiftAssignmentExpression =>
-                !rightShiftsAreEquivalent || !assignment.IsKind(SyntaxKind.UnsignedRightShiftAssignmentExpression),
+            SyntaxKind.UnsignedRightShiftAssignmentExpression => !rightShiftsAreEquivalent
+                && ((CSharpParseOptions)assignment.SyntaxTree.Options).LanguageVersion
+                    >= LanguageVersion.CSharp11,
+            SyntaxKind.RightShiftAssignmentExpression => !rightShiftsAreEquivalent
+                || !assignment.IsKind(SyntaxKind.UnsignedRightShiftAssignmentExpression),
             _ => true,
         };
 }

@@ -45,7 +45,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
   --output .mutation-output
 ```
 
-ローカルのパッケージを別のリポジトリで使うには、ソース側で `dotnet pack src/Mutation.Cli -c Release -o <feed>` を実行する。利用側に tool manifest がなければ `dotnet new tool-manifest` で作り、`dotnet tool install --local mutation-dotnet --add-source <feed> --version 0.6.0-dev` で導入する。実行コマンドは `dotnet mutation run`。worker と compiler の検査器は同じパッケージに含まれ、常駐サービスは不要である。
+ローカルのパッケージを別のリポジトリで使うには、ソース側で `dotnet pack src/Mutation.Cli -c Release -o <feed>` を実行する。利用側に tool manifest がなければ `dotnet new tool-manifest` で作り、`dotnet tool install --local mutation-dotnet --source <feed>` で導入する。`--source` は設定済みの取得元を全て置き換えるので、別の取得元にある同名のパッケージを取り込まない。実行コマンドは `dotnet mutation run`。worker と compiler の検査器は同じパッケージに含まれ、常駐サービスは不要である。
 
 module ごとに project を分けている場合は、対を `,` 区切りで並べて一度に渡す。
 対象は build を共有し、報告も一つにまとまる。
@@ -74,6 +74,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--concurrency N` | `review` の worker の並列数。既定は論理コア数の半分。変異ごとの隔離プロセスも同時に最大 N + 1 件（lane ごとの一件と、先に起動する一件）。Linux では、テストの process がその数だけ入る空きメモリが無い間は、これより少なく走る |
 | `--strict-concurrency N` | `strict` 専用。同時に検査する変異の数 (既定 1)。テストが固定のファイル・ポート・DB を共有しない場合に限って上げる。engine はこれを確かめない |
 | `--configuration NAME` | build 構成。既定 Debug |
+| `--output DIR` | 報告、判定の保存、中間物を置くディレクトリ。既定は `.mutation-output`。同時に使える `run` は一つで、使用中のディレクトリを指定した `run` はビルドの前に終了コード 1 で止まる。並べて走らせるときは、走行ごとに分ける |
 | `--mutate GLOBS` | 変異対象の glob。project directory 相対、`!` で除外、`,` 区切り |
 | `--since REF` | git の基点から変わったものを候補の選択に使う(作業木と `REF` の差分と、未追跡ファイル、削除、移動)。対象へ届く変更があれば、その対象の production の全範囲を候補にし、何にも届かない変更なら何も選ばない。[変更による選別](#変更による選別)を参照 |
 | `--changed-lines` | `--since REF` とともに指定し、明示した部分集合として、変わった production の変更行に報告範囲が重なる mutant だけを生成し、変更が届くその他の関係は未分析として記録する。影響範囲の分析ではない。差分を取得できなければ失敗し、変更ごとの実行で生成が 0 件なら成功 |
@@ -85,6 +86,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 | `--exclude-static` | `strict` ではソース上の static 初期化文脈の変異を `Ignored` にする。`review` では、テスト外や初期化中に実行された変異も除外する |
 | `--with-baseline` | 同じ出力先の前回の走行の確定判定を、入力・実行条件が一致すれば再利用する。前回は、終えた走行でも止まった走行でもよい。単体の source build で判定した変異も含む。`strict` は対照を毎回実行し、継承した判定から無作為に 1 割 (最低 1 件) を実行し直して、一件でも食い違えば全件を実行する。旧判定方針の結果は継承しない |
 | `--recheck` | 実行で判定した変異を、テストの順を逆にした新規プロセスで判定し直す。検出の有無が揺れた変異は理由付きの Pending にして score から外す |
+| `--exclude-test-trait TRAITS` | 条件に合う trait を持つテストを、基準実行、被覆、変異の検査、単体ソースの判定のどれからも除く。`key` は trait の key に(TUnit の `[Category("Medium")]` の key は `Medium`)、`key=value` は key と値の組に合う(TUnit の `[Property("Size","Large")]`、xUnit の `[Trait("Size","Large")]`、VSTest adapter の trait)。大文字と小文字を区別し、`,` で区切る。除いたテストだけが検出する変異は、そのテスト抜きで判定する。条件は `--with-baseline` の同一性に入り、別の条件で保存した判定は継承しない。VSTest の project の単体ソースの判定はテストを選べないので `Pending` で終わる |
 | `--omit-ignored GLOBS` | 単体ソースの判定で、ビルドとテストが読まない Git の無視対象を宣言する。ビルドの生成先と道具の出力先は宣言しなくてよい。現在の directory 相対の glob で、`**` は任意の数の区画、`*` は一つの区画の中に合い、`,` で区切る。無視対象自身か祖先が合えば省く。宣言の真偽は確かめない。`reference` でも指定できる。例 `.devenv,.direnv,node_modules,reports` |
 | `--checkpoint` | ビルド後に今回の走行の再開用トークンを発行する |
 | `--resume TOKEN` | 中断した走行と引数・入力が一致することを照合し、元の判定を流用せず検査し直す |
@@ -95,6 +97,8 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 再利用は、installed runtime を固定し、捕捉した compilation、テスト出力、実行環境だけで判定が決まるテストに限って使う。
 実行時に読む fixture は test 出力へ含め、それ以外の file、network、時刻に依存するテストでは `--with-baseline` を付けず毎回判定する。
 環境変数と作業 directory は hash として同一性に含め、平文では保存しない。
+`INVOCATION_ID`、`SSH_CONNECTION`、`SHLVL` のように起動した session だけを名指す変数は、テストに渡さず、同一性にも含めない。
+一件も継承できなかった走行は、保存がないのか、環境や設定が違うのか、ソースやテストが違うのかを表示する。
 worker の配備物と、`TestResults` 配下を含むテストの実行時 file は同一性に含め、engine が所有する作業 directory だけを除外する。
 その除外でテスト assembly まで隠れる場合は再利用しない。
 
@@ -115,6 +119,7 @@ console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す�
 無視対象は複写しない。
 そのうち、MSBuild が評価した生成先、プロジェクトのディレクトリにある `bin`・`obj`・`TestResults`、`--output` で指定した出力先、`.mutation-output` という名前のディレクトリは、clean と clone で失われる場所なので宣言なしで省く。生成先に手で置いた fixture も複写されない。
 それ以外の無視対象があれば、パスを示して判定を拒む。
+root より上の directory にある `Directory.Build.props`、`nuget.config`、`.editorconfig` などを元のビルドだけが読む配置でも、パスを示して判定を拒む。root の直下の同じファイルで探索が終わるもの (`.editorconfig` は `root = true`) は、外側に何があってもよい。
 `--output` の下の追跡していないファイルは、無視対象でなくても複写しない。
 秘密でない fixture は無視対象から外し、ビルドとテストが読まない無視対象は `--omit-ignored` で宣言し (例 `.devenv,node_modules`)、それ以外の無視対象や報告は root の外へ移すか、必要な入力だけを含む作業木でやり直す。
 宣言した glob は利用者の申告として根拠を確かめずに省くので、テストが読むパスを宣言すると判定を誤り得る。
@@ -259,33 +264,6 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 | 1 | 報告か差分の読取失敗、または未検出がなくても変更行に `Pending` がある・走行が失敗した・中断した |
 | 2 | 変わった行の mutant に未検出が一件以上。各件を `path:line:column status mutator: replacement` で出力 |
 
-## 開発
-
-検証は、目的で分けた devenv の入口で行う。
-どの入口も、出力が 1800 秒途切れた走行を止める。固定の上限は、他の作業と重なって遅いだけの走行を落とすので、全体の時間の上限は置かない。
-
-- `devenv shell verify`(作業中の確認)は、analyzer の警告をエラー扱いにした build と、ユニットテストを実行する。
-  build は関数の認知的複雑度(SonarAnalyzer の S3776、上限 15)も判定する。
-- `devenv shell verify-push`(受入、`develop` への統合とリリースの候補ごとに一度)は、同じ build とユニットテストと、フィクスチャへの E2E 検証(判定カテゴリ、対応するテスト基盤、変更行の判定、検出行列、`SIGTERM` と `SIGKILL` で止めた走行、保存の再利用とその無効化、変更による選別)を実行する。
-  未 commit の変更を含めない `HEAD` の commit を、受入専用の clone(既定は `$DEVENV_STATE/accept/mutation-dotnet`、走行をまたいで使い回し、隣に typemodeling-dotnet の最新の release の clone を置く)で受け入れるので、走行の間も作業木で作業を続けられる。
-  自身のエンジンへの mutation testing は実行しない。
-- `devenv shell -- mutation-select [比較元] [エンジンの引数…]`(分析、作業の終わり)は、比較元から `HEAD` の commit までに変わったエンジンの行に重なる mutant を、分析専用の clone(`$DEVENV_STATE/analysis/mutation-dotnet`)で `run --since <比較元> --changed-lines --mode review --with-baseline` で判定する。
-  比較元の既定は `origin/develop` との分岐点である。未検出の mutant は `.mutation-output/select/undetected.txt`、報告は `.mutation-output/select/reports/` に残す。
-  続く引数はエンジンへ渡すので、大きな変更は `--mutate 'domain/**'` のように分けて調べられる。
-  途中で止まった走行は確定した判定を残し、同じ commit で起動し直すと続きから判定する。未検出があっても終了 status は 0 である。
-
-エンジンの mutation testing は分析であり、受入と別の走行で低い優先度(`nice -n 19`)で走らせ、commit、push、統合、リリースの合否を決めない。
-
-ブランチ・コミット・リリースの規約は [CONTRIBUTING.md](CONTRIBUTING.md) に、版の記録は [CHANGELOG.md](CHANGELOG.md) にある。
-
-## 文書
-
-[docs/](docs/README.md) は、保守者向けの追跡対象の文書を置く。
-内容は、アーキテクチャ、制約、性能の測定手順、標準からの逸脱であり、日本語で書き、現在の source と test を投影する。
-
-`work/` は、計画、調査、実験、下書きのような、追跡されない作業記録を置く。
-`work/` はそれを作った checkout にだけ存在し、追跡対象の文書は `work/` の内容に依存しない。
-
 ## 制約事項
 
 - 実測済みの platform は Linux であり、Windows と macOS は実測していない。
@@ -294,14 +272,86 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
   `--exclude-static` を指定すると、これらの変異は Ignored として報告する。
 - source の所在つきの制約は [docs/limitations.md](docs/limitations.md) にある。
 
+## 開発とセキュリティ
+
+開発の規則は [CONTRIBUTING.md](CONTRIBUTING.md)、リリースごとの変更は [CHANGELOG.md](CHANGELOG.md)（英語）にある。
+保守者向けの文書の一覧は [docs/README.md](docs/README.md) にある。
+脆弱性は公開の issue に書かず、[SECURITY.md](SECURITY.md#セキュリティポリシー) の方法で報告する。
+
+### 脅威モデル
+
+mutation-dotnet はサンドボックスではない。対象の project のビルドとテストを、`dotnet test` が一度行うのと同じ利用者の権限で、何度も実行する。
+自分の秘密は持たない。
+守るものは次である。
+
+- 判定の正しさ。報告が検出、生存、未確定とする mutant の区別である。
+- 利用者のソースと機械。ビルドとテストのプロセスから届くファイル、資格情報、ネットワークである。
+- 公開したソース。`main` の各 `vX.Y.Z` タグが指すコミットである。
+
+想定する攻撃者は、このリポジトリへプッシュできる者かタグを動かせる者、本体が依存する NuGet のパッケージを侵害した者、同じ機械の別の利用者、利用者が書いていない対象の project と報告のファイルである。
+
+| 信頼の境界 | 越える経路 | 脅威 | 扱い |
+|---|---|---|---|
+| このリポジトリから利用者のチェックアウト | 利用者が `vX.Y.Z` タグをチェックアウトする | 動かしたタグか、所有者が作っていないコミット | 公開したタグは動かさず、侵害した版は直ちに取り下げる（[CONTRIBUTING](CONTRIBUTING.md#公開した版)）。それ以上が要る利用者はコミットで固定する |
+| NuGet から本体 | 本体をビルドするときに restore が依存を解決する | 既知の脆弱性のある依存か、差し替えられた中身 | restore は `packages.lock.json` の内容のハッシュを照合し、`scan-dependencies` がリリースの前に lock file を OSV と照合し、GitHub Actions の毎週の workflow が読み取りだけの権限で最新のタグを照合する |
+| 対象の project から利用者の機械 | 対象の MSBuild の target、source generator、analyzer、テストを、一部は変異させたコードで動かす | 害のあるコードを動かす project か、テストに別のファイルを消させたり上書きさせたりする変異 | 害のあるコードは受け入れる。その project のビルドとテストは、もともと利用者の権限で動くからである。信頼しない project は、コンテナか仮想マシンで走らせる。変異は path を守る検査を外しうるので、ファイルを消すテストと共有のサービスへ書くテストは、失ってよい環境でだけ走らせる |
+| テストのプロセスから本体 | worker のプロセスが Unix domain socket でテストの結果を返す | 結果を読むか偽る、同じ機械の別の利用者 | socket とソースの写しは、所有者だけが開ける、名前が無作為なディレクトリの中に作る |
+| 本体から起動する道具 | `/bin/sh` と、`DOTNET_HOST_PATH` と `PATH` で探した `dotnet`、`git`、`setsid` を起動する | `PATH` 上の差し替えたプログラム | 受け入れる。利用者の `PATH` を書き換えられる者は、`dotnet` 自体を差し替えられる |
+| 報告から読み手 | `mutation html` が、報告のソースの断片とテスト名をページにする | ブラウザでスクリプトとして動く、報告の中のマークアップ | 全ての値を HTML として符号化し、ページの Content Security Policy がスクリプトと外部への要求を禁じる |
+| 報告から共有した相手 | 報告はソースの断片、ファイルの path、テスト名を持ち、`--evidence` は要求と応答も持つ | ソースか手元の path の開示 | 環境変数と作業ディレクトリはハッシュでだけ記録する。共有する前に、報告の中身を読む |
+
+次は範囲外とし、配布の仕方か下のシステムの性質が変わるときに見直す。
+
+- 利用者のアカウント、SDK、compiler を既に握った攻撃者。どれも本体とテストを差し替えられるからである。
+- テストと、ネットワーク、サービス、ビルドの出力の外のファイルとの隔離。どれがテストに要るものかを、本体からは見分けられないからである。
+- 署名したタグと再現できるビルド。公開したバイナリでなく、ソースのチェックアウトで使うからである。
+
 ## アーキテクチャの標準
 
-アーキテクチャの標準は `/home/nixos/environment/architecture-standard` にある。
+アーキテクチャの標準は [architecture-standard](https://github.com/YukiIto1999/architecture-standard) にある。
 準拠の基準は、常に現在の標準本文である。
-適用は、標準の README の適用の4則と利用の手順に従う。
-決定の記録は、現在の実現方法をコード、振る舞いをテスト、変更の理由を commit の件名、採らなかった理由を判断を所有するコードの近くの実装コメントに置く。
-標準からの逸脱が生じたときは、`docs/exceptions.md` に逸脱、理由、撤回条件を記録する。
+適用は、標準の README の「適用のしかた」に従う。
+現在の契約と読者向け文書の入口は、この README にある。
+
+### システムの性質
+
+値は、標準の README の前提の語彙で書く。
+
+- 利用者: 不特定多数
+- 権限の差: なし
+- UI: ターミナル / GUI
+- ロケール: 一つ
+- 配布: する
+- アクセス元: 同じマシン
+- 呼び出し元: 同じプロセスだけ
+- 実行形態: 都度起動
+- 永続データ: 作り直せる
+- 正本の所在: システム外
+- 保存義務: なし
+- 個人情報: なし
+- 法令や契約の要求: なし
+- 外部の利用者: いる
+- 可用性の合意: なし
+- 同時更新: なし
+- 寿命: 継続する
+- AI モデル: なし
+- 金額: 扱わない
+- 在庫: 扱わない
+
+mutation-dotnet は一回の走行ごとに起動するコマンドで、公開リポジトリのリリースタグで配る。
+GUI は、`mutation html` が書くオフラインの HTML のページである。
+扱う状態の正本は対象のソースである。報告と保存した判定は走り直せば作り直せ、一つの出力先は同時に一つの走行だけが使う。
+常駐するサービスと分ける顧客を持たないので、計画停止とテナントの値を持たない。
+
+### 標準からの逸脱
+
+次の理由は coding agent が書いたもので、所有者は確認していない。
+
+| 外した既定 | 代わりに採ったもの | 理由 | 見直しの契機 |
+|---|---|---|---|
+| [ArchUnitNET](https://github.com/TNG/ArchUnitNET) による依存方向の検査 | `verify` が走らせる自作の検査 `ArchitectureFacts` | compiler の意味モデルでソースを読むので、assembly に跡が残らない `nameof`、定数、`using` も見え、名前空間とディレクトリの対応も照合できる | ArchUnitNET がソースを読むようになるか、ArchUnitNET が報告する違反を自作の検査が見落としたとき |
+| EffectSystem による副作用の記述 | `application/` の port と `infrastructure/` の実装。予期した失敗は `Result`、後始末は `using` | worker は .NET 8 以降の対象のランタイムで動く必要があり、EffectSystem は .NET 10 だけを対象にする。エンジンだけで採ると、同じプロセスの扱いに二つの書き方が残る | worker が動くランタイムを EffectSystem が対象にするか、再試行と補償がプロセスの扱いの外へ広がったとき |
 
 ## ライセンス
 
-MIT
+[MIT](LICENSE)

@@ -1,7 +1,7 @@
-using Mutation.Domain;
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Mutation.Domain;
+using Mutation.Infrastructure.Roslyn;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -26,13 +26,31 @@ public sealed class CheckedMutatorFacts
     [Test]
     public async Task Checked_expressions_are_unwrapped_only_where_checking_changes()
     {
-        var removals = Snippet.Collect(Source).Where(c => c.OperatorName == "CheckedMutator").ToArray();
+        var removals = Snippet
+            .Collect(Source)
+            .Where(c => c.OperatorName == "CheckedMutator")
+            .ToArray();
 
-        await Assert.That(removals.Select(c => c.ReplacementText).ToArray())
+        await Assert
+            .That(removals.Select(c => c.ReplacementText).ToArray())
             .IsEquivalentTo(["(a + b)", "((int)value)", "(checked(a + b) * 2)"]);
-        await Assert.That(CandidatePatch.Source(removals[0]).Contains("public static int Add(int a, int b) => (a + b);", StringComparison.Ordinal))
+        await Assert
+            .That(
+                CandidatePatch
+                    .Source(removals[0])
+                    .Contains(
+                        "public static int Add(int a, int b) => (a + b);",
+                        StringComparison.Ordinal
+                    )
+            )
             .IsTrue();
-        await Assert.That(removals.Where(c => !CandidatePatch.ReparsesIdentically(c)).Select(c => c.ReplacementText).ToArray())
+        await Assert
+            .That(
+                removals
+                    .Where(c => !CandidatePatch.ReparsesIdentically(c))
+                    .Select(c => c.ReplacementText)
+                    .ToArray()
+            )
             .IsEmpty();
     }
 
@@ -61,7 +79,8 @@ public sealed class CheckedMutatorFacts
     [Test]
     public async Task Unwrapped_checked_expression_wraps_instead_of_throwing()
     {
-        var id = Snippet.Collect(Source)
+        var id = Snippet
+            .Collect(Source)
             .Select((candidate, index) => (candidate, index))
             .First(pair => pair.candidate.OperatorName == "CheckedMutator")
             .index;
@@ -69,7 +88,9 @@ public sealed class CheckedMutatorFacts
         var control = assembly.GetType("MutationInjected.MutantSwitch")!;
         var add = assembly.GetType("C")!.GetMethod("Add")!;
 
-        var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => add.Invoke(null, [int.MaxValue, 1]));
+        var error = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+            add.Invoke(null, [int.MaxValue, 1])
+        );
         await Assert.That(error.InnerException is OverflowException).IsTrue();
         control.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
         await Assert.That((int)add.Invoke(null, [int.MaxValue, 1])!).IsEqualTo(int.MinValue);

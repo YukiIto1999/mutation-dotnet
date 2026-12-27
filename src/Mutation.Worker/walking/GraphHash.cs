@@ -69,7 +69,10 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
     {
         program.Begin(roots.Count);
         library.Begin(roots.Count);
-        var complete = Drain(roots, StateOwner.Program, program) && Drain(library) && Drain(roots, StateOwner.Library, library);
+        var complete =
+            Drain(roots, StateOwner.Program, program)
+            && Drain(library)
+            && Drain(roots, StateOwner.Library, library);
         if (!complete)
         {
             Mix(program, ++unfinished);
@@ -201,7 +204,12 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
             number = Next(from);
         }
 
-        Mix(from, from == library && number >> 32 != (ulong)root ? (ulong)RuntimeHelpers.GetHashCode(item) : number);
+        Mix(
+            from,
+            from == library && number >> 32 != (ulong)root
+                ? (ulong)RuntimeHelpers.GetHashCode(item)
+                : number
+        );
         var to = shape.Owner is { } owner ? LaneOf(owner) : from;
         var opened = arrived && to == from;
         if (to != from && NumberOf(ref entry, to) == 0)
@@ -211,7 +219,10 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
             opened = true;
         }
 
-        if (arrived && NumberOf(ref entry, from == program ? library : program) is not 0 and var other)
+        if (
+            arrived
+            && NumberOf(ref entry, from == program ? library : program) is not 0 and var other
+        )
         {
             Mix(library, other);
         }

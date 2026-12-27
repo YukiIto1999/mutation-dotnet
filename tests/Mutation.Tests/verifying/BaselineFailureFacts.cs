@@ -12,13 +12,26 @@ public sealed class BaselineFailureFacts
     public async Task The_reason_carries_the_failure_text_of_the_failing_test()
     {
         WorkerTestResult passed = new("t-a", "A", 10, WorkerContract.StatusPassed, [], 0, []);
-        WorkerTestResult failed = new("t-b", "B", 20, WorkerContract.StatusFailed, [], 0, [],
-            "failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()");
+        WorkerTestResult failed = new(
+            "t-b",
+            "B",
+            20,
+            WorkerContract.StatusFailed,
+            [],
+            0,
+            [],
+            "failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()"
+        );
 
-        await Assert.That(BaselineFailure.Describe([passed, failed], original: false)).IsEqualTo(
-            "inactive baseline did not pass 1 of 2 tests: B\n"
-            + "t-b (B): failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()");
-        await Assert.That(BaselineFailure.Describe([passed, failed], original: true)).StartsWith("original baseline did not pass 1 of 2 tests: B\n");
+        await Assert
+            .That(BaselineFailure.Describe([passed, failed], original: false))
+            .IsEqualTo(
+                "inactive baseline did not pass 1 of 2 tests: B\n"
+                    + "t-b (B): failed: Npgsql.PostgresException: 42703: column \"status\" does not exist\nat B.Run()"
+            );
+        await Assert
+            .That(BaselineFailure.Describe([passed, failed], original: true))
+            .StartsWith("original baseline did not pass 1 of 2 tests: B\n");
         await Assert.That(BaselineFailure.Describe([passed], original: true)).IsNull();
     }
 
@@ -30,11 +43,27 @@ public sealed class BaselineFailureFacts
     [Arguments(52, "T49 (and 2 more)\n")]
     public async Task A_long_list_of_failed_tests_is_cut_to_the_first_names(int count, string rest)
     {
-        WorkerTestResult[] failed = [.. Enumerable.Range(0, count).Select(at =>
-            new WorkerTestResult($"t{at}", $"T{at}", 10, WorkerContract.StatusFailed, [], 0, [], at == 1 ? null : $"failure {at}"))];
+        WorkerTestResult[] failed =
+        [
+            .. Enumerable
+                .Range(0, count)
+                .Select(at => new WorkerTestResult(
+                    $"t{at}",
+                    $"T{at}",
+                    10,
+                    WorkerContract.StatusFailed,
+                    [],
+                    0,
+                    [],
+                    at == 1 ? null : $"failure {at}"
+                )),
+        ];
 
-        await Assert.That(BaselineFailure.Describe(failed, original: false)).IsEqualTo(
-            $"inactive baseline did not pass {count} of {count} tests: {string.Join(", ", Enumerable.Range(0, 49).Select(at => $"T{at}"))}, {rest}"
-            + "t0 (T0): failure 0\nt1 (T1): the runner reported no failure text\nt2 (T2): failure 2");
+        await Assert
+            .That(BaselineFailure.Describe(failed, original: false))
+            .IsEqualTo(
+                $"inactive baseline did not pass {count} of {count} tests: {string.Join(", ", Enumerable.Range(0, 49).Select(at => $"T{at}"))}, {rest}"
+                    + "t0 (T0): failure 0\nt1 (T1): the runner reported no failure text\nt2 (T2): failure 2"
+            );
     }
 }

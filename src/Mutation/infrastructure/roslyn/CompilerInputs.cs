@@ -10,22 +10,35 @@ internal static class CompilerInputs
     /// <param name="arguments">解釈した csc の引数</param>
     /// <param name="baseDirectory">相対 path の基準にする project の directory</param>
     /// <returns>役ごとに並べた絶対 path。複数の役で渡した file は重複する</returns>
-    internal static IEnumerable<string> Read(CSharpCommandLineArguments arguments, string baseDirectory) =>
-        Sources(arguments, baseDirectory).Concat(References(arguments, baseDirectory)).Concat(Auxiliary(arguments, baseDirectory));
+    internal static IEnumerable<string> Read(
+        CSharpCommandLineArguments arguments,
+        string baseDirectory
+    ) =>
+        Sources(arguments, baseDirectory)
+            .Concat(References(arguments, baseDirectory))
+            .Concat(Auxiliary(arguments, baseDirectory));
 
     /// <summary>compile するソースの絶対 path</summary>
     /// <param name="arguments">解釈した csc の引数</param>
     /// <param name="baseDirectory">相対 path の基準にする project の directory</param>
     /// <returns>引数の順の絶対 path</returns>
-    internal static IEnumerable<string> Sources(CSharpCommandLineArguments arguments, string baseDirectory) =>
-        Absolute(arguments.SourceFiles.Select(file => file.Path), baseDirectory);
+    internal static IEnumerable<string> Sources(
+        CSharpCommandLineArguments arguments,
+        string baseDirectory
+    ) => Absolute(arguments.SourceFiles.Select(file => file.Path), baseDirectory);
 
     /// <summary>参照する assembly の絶対 path</summary>
     /// <param name="arguments">解釈した csc の引数</param>
     /// <param name="baseDirectory">相対 path の基準にする project の directory</param>
     /// <returns>引数の順の絶対 path</returns>
-    internal static IEnumerable<string> References(CSharpCommandLineArguments arguments, string baseDirectory) =>
-        Absolute(arguments.MetadataReferences.Select(reference => reference.Reference), baseDirectory);
+    internal static IEnumerable<string> References(
+        CSharpCommandLineArguments arguments,
+        string baseDirectory
+    ) =>
+        Absolute(
+            arguments.MetadataReferences.Select(reference => reference.Reference),
+            baseDirectory
+        );
 
     /// <summary>compile するソースと参照する assembly のほかに csc が読む file の絶対 path</summary>
     /// <remarks>
@@ -35,21 +48,31 @@ internal static class CompilerInputs
     /// <param name="arguments">解釈した csc の引数</param>
     /// <param name="baseDirectory">相対 path の基準にする project の directory</param>
     /// <returns>役ごとに並べた絶対 path。複数の役で渡した file は重複する</returns>
-    internal static IEnumerable<string> Auxiliary(CSharpCommandLineArguments arguments, string baseDirectory) =>
+    internal static IEnumerable<string> Auxiliary(
+        CSharpCommandLineArguments arguments,
+        string baseDirectory
+    ) =>
         Absolute(
-        [
-            .. arguments.AdditionalFiles.Select(file => file.Path),
-            .. arguments.AnalyzerConfigPaths,
-            .. arguments.AnalyzerReferences.Select(reference => reference.FilePath),
-            .. arguments.ManifestResourceArguments.Select(resource => resource.FullPath),
-            arguments.Win32ResourceFile,
-            arguments.Win32Icon,
-            arguments.Win32Manifest,
-            arguments.CompilationOptions.CryptoKeyFile,
-        ], baseDirectory)
-            .Concat(Absolute(arguments.EmbeddedFiles.Select(file => file.Path), baseDirectory).Except(Sources(arguments, baseDirectory), StringComparer.Ordinal));
+                [
+                    .. arguments.AdditionalFiles.Select(file => file.Path),
+                    .. arguments.AnalyzerConfigPaths,
+                    .. arguments.AnalyzerReferences.Select(reference => reference.FilePath),
+                    .. arguments.ManifestResourceArguments.Select(resource => resource.FullPath),
+                    arguments.Win32ResourceFile,
+                    arguments.Win32Icon,
+                    arguments.Win32Manifest,
+                    arguments.CompilationOptions.CryptoKeyFile,
+                ],
+                baseDirectory
+            )
+            .Concat(
+                Absolute(arguments.EmbeddedFiles.Select(file => file.Path), baseDirectory)
+                    .Except(Sources(arguments, baseDirectory), StringComparer.Ordinal)
+            );
 
     /// <summary>空でない path の絶対 path</summary>
     private static IEnumerable<string> Absolute(IEnumerable<string?> paths, string baseDirectory) =>
-        paths.Where(path => !string.IsNullOrEmpty(path)).Select(path => Path.GetFullPath(path!, baseDirectory));
+        paths
+            .Where(path => !string.IsNullOrEmpty(path))
+            .Select(path => Path.GetFullPath(path!, baseDirectory));
 }

@@ -26,20 +26,34 @@ internal sealed partial class SourceAdmission : IDisposable
         try
         {
             var config = GeneratorOptions.Read(arguments.AnalyzerConfigPaths);
-            ordinary = ordinary.WithOptions(ordinary.Options.WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions));
+            ordinary = ordinary.WithOptions(
+                ordinary.Options.WithSyntaxTreeOptionsProvider(config?.DiagnosticOptions)
+            );
             var context = new GeneratorExecution.GeneratorLoadContext();
             var loaded = TargetAnalyzers.Load(arguments, config, context);
             return new SourceAdmission(ordinary, loaded)
             {
                 Context = context,
-                GeneratorInputs = loaded.Failure is null && !loaded.Generators.IsEmpty
-                    ? new EditedGeneratorInputs(ordinary, target, loaded.Generators, loaded.Options.AdditionalFiles, config, cancellation)
-                    : null,
+                GeneratorInputs =
+                    loaded.Failure is null && !loaded.Generators.IsEmpty
+                        ? new EditedGeneratorInputs(
+                            ordinary,
+                            target,
+                            loaded.Generators,
+                            loaded.Options.AdditionalFiles,
+                            config,
+                            cancellation
+                        )
+                        : null,
             };
         }
-        catch (Exception failure) when (failure is IOException or BadImageFormatException or UnauthorizedAccessException)
+        catch (Exception failure)
+            when (failure is IOException or BadImageFormatException or UnauthorizedAccessException)
         {
-            return new SourceAdmission(ordinary, new TargetAnalyzers([], [], new AnalyzerOptions([]), failure.Message));
+            return new SourceAdmission(
+                ordinary,
+                new TargetAnalyzers([], [], new AnalyzerOptions([]), failure.Message)
+            );
         }
     }
 
@@ -52,7 +66,20 @@ internal sealed partial class SourceAdmission : IDisposable
     {
         lock (starting)
         {
-            return unresolved ??= Task.Run(() => ordinary.GetDiagnostics(cancellation).Any(d => d is { IsSuppressed: false, Severity: DiagnosticSeverity.Error, DefaultSeverity: DiagnosticSeverity.Error }), cancellation);
+            return unresolved ??= Task.Run(
+                () =>
+                    ordinary
+                        .GetDiagnostics(cancellation)
+                        .Any(d =>
+                            d
+                                is {
+                                    IsSuppressed: false,
+                                    Severity: DiagnosticSeverity.Error,
+                                    DefaultSeverity: DiagnosticSeverity.Error
+                                }
+                        ),
+                cancellation
+            );
         }
     }
 

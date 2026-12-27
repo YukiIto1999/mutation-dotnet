@@ -9,6 +9,7 @@ namespace Mutation.Infrastructure.Snapshot;
 /// <param name="ReplayIdentity">閉包に、テストと参照先の project の入力を加えた同一性。単体の source で判定した変異は、これも一致するときだけ継承する。入力を全て確かめられなかった保存は不在</param>
 /// <param name="SchemaVersion">保存の書式と判定の意味の版。SnapshotStore.SchemaVersion と違う保存は、再構築にも継承にも順序の手がかりにも使わない。この項を持たない前の版の保存は不在</param>
 /// <param name="BaselineTests">Tests の先頭から、元のテストの観測が名簿に持つ件数</param>
+/// <param name="RunIdentity">閉包のうち、走行の全対象で共通の部分の同一性。継承できない理由を伝えるためだけに使う</param>
 public sealed record SnapshotDocument(
     string? CompilationFingerprint,
     IReadOnlyList<SnapshotTest> Tests,
@@ -16,7 +17,8 @@ public sealed record SnapshotDocument(
     string? ClosureIdentity = null,
     string? ReplayIdentity = null,
     int? SchemaVersion = null,
-    int BaselineTests = 0
+    int BaselineTests = 0,
+    string? RunIdentity = null
 );
 
 /// <summary>変異一件の素性と前回の判定</summary>

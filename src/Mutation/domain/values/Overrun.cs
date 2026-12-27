@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record Overrun
 {
     /// <summary>列挙した派生以外の上限を塞ぐ基底の構築</summary>
-    private Overrun()
-    {
-    }
+    private Overrun() { }
 
     /// <summary>実行時間の期限</summary>
     public sealed record Deadline : Overrun;

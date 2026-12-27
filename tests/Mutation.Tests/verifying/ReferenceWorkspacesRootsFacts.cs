@@ -28,10 +28,17 @@ public sealed class ReferenceWorkspacesRootsFacts
         string[] projects = [project];
         switch (shape)
         {
-            case "missing-project": projects = [Path.Combine(repository, "Target", "Missing.csproj")]; break;
-            case "nested-roots": roots = [repository, Path.Combine(repository, "Target")]; break;
+            case "missing-project":
+                projects = [Path.Combine(repository, "Target", "Missing.csproj")];
+                break;
+            case "nested-roots":
+                roots = [repository, Path.Combine(repository, "Target")];
+                break;
             case "linked-root":
-                roots = [Directory.CreateSymbolicLink(Path.Combine(tree.Parent, "alias"), "a").FullName];
+                roots =
+                [
+                    Directory.CreateSymbolicLink(Path.Combine(tree.Parent, "alias"), "a").FullName,
+                ];
                 projects = [];
                 break;
             case "ignored-root":
@@ -39,14 +46,26 @@ public sealed class ReferenceWorkspacesRootsFacts
                 roots = [ignored];
                 projects = [Path.Combine(ignored, "Target.csproj")];
                 break;
-            case "existing-scratch": Directory.CreateDirectory(scratch); break;
-            default: scratch = Path.Combine(repository, "scratch"); break;
+            case "existing-scratch":
+                Directory.CreateDirectory(scratch);
+                break;
+            default:
+                scratch = Path.Combine(repository, "scratch");
+                break;
         }
 
         var workspaces = new ReferenceWorkspaces();
-        var prepared = workspaces.Prepare(roots, scratch, projects, IgnoredOmissions.None, tree.Output);
+        var prepared = workspaces.Prepare(
+            roots,
+            scratch,
+            projects,
+            IgnoredOmissions.None,
+            tree.Output
+        );
 
-        var refused = prepared.IsFailed(out var failed, out var layout) ? failed.Failure.Stage : "prepared";
+        var refused = prepared.IsFailed(out var failed, out var layout)
+            ? failed.Failure.Stage
+            : "prepared";
         if (layout is not null)
         {
             workspaces.Remove(layout);
@@ -68,7 +87,13 @@ public sealed class ReferenceWorkspacesRootsFacts
         var scratch = Path.Combine(tree.Parent, "scratch");
         var workspaces = new ReferenceWorkspaces();
 
-        var prepared = workspaces.Prepare([root], scratch, [Path.Combine(root, "Target.csproj")], IgnoredOmissions.None, output);
+        var prepared = workspaces.Prepare(
+            [root],
+            scratch,
+            [Path.Combine(root, "Target.csproj")],
+            IgnoredOmissions.None,
+            output
+        );
 
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -90,10 +115,19 @@ public sealed class ReferenceWorkspacesRootsFacts
     {
         using var tree = new Tree();
         string[] roots = [tree.Repository("a"), tree.Repository("workspace")];
-        string[] projects = [.. roots.Select(root => Path.Combine(root, "Target", "Target.csproj"))];
+        string[] projects =
+        [
+            .. roots.Select(root => Path.Combine(root, "Target", "Target.csproj")),
+        ];
         var workspaces = new ReferenceWorkspaces();
 
-        var prepared = workspaces.Prepare(roots, null, projects, IgnoredOmissions.None, Path.Combine(roots[1], "Target"));
+        var prepared = workspaces.Prepare(
+            roots,
+            null,
+            projects,
+            IgnoredOmissions.None,
+            Path.Combine(roots[1], "Target")
+        );
 
         if (prepared.IsFailed(out var failed, out var layout))
         {
@@ -101,12 +135,20 @@ public sealed class ReferenceWorkspacesRootsFacts
         }
 
         var materialized = workspaces.Materialize(layout!);
-        var written = File.Exists(Path.Combine(layout!.Workspace, "workspace", "Target", "Target.csproj"));
+        var written = File.Exists(
+            Path.Combine(layout!.Workspace, "workspace", "Target", "Target.csproj")
+        );
         workspaces.Remove(layout);
         await Assert.That(layout.Base).IsEqualTo(tree.Parent);
         await Assert.That(layout.Files).Contains(Path.Combine("a", "Target", "Target.csproj"));
         await Assert.That(layout.OutputRoot).IsNull();
-        await Assert.That(materialized.IsFailed(out var unmaterialized, out _) ? unmaterialized.Failure.Detail : "").IsEmpty();
+        await Assert
+            .That(
+                materialized.IsFailed(out var unmaterialized, out _)
+                    ? unmaterialized.Failure.Detail
+                    : ""
+            )
+            .IsEmpty();
         await Assert.That(written).IsTrue();
     }
 
@@ -114,7 +156,8 @@ public sealed class ReferenceWorkspacesRootsFacts
     private sealed class Tree : IDisposable
     {
         /// <summary>link を解いた親の path</summary>
-        public string Parent { get; } = WorkspacePaths.Real(Directory.CreateTempSubdirectory("reference-roots").FullName)!;
+        public string Parent { get; } =
+            WorkspacePaths.Real(Directory.CreateTempSubdirectory("reference-roots").FullName)!;
 
         /// <summary>root の外の道具の出力先</summary>
         public string Output => Path.Combine(Parent, "output");

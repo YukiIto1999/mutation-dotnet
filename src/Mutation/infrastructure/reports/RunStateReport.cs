@@ -17,14 +17,21 @@ internal static class RunStateReport
     /// <returns>mutation-report.json と timings.json の run の欄</returns>
     public static object Describe(MutationRunResult result)
     {
-        var causes = result.Completed.SelectMany(t => t.Verdicts.Values).OfType<MutantVerdict.Unjudged>().Select(v => v.Cause).ToArray();
+        var causes = result
+            .Completed.SelectMany(t => t.Verdicts.Values)
+            .OfType<MutantVerdict.Unjudged>()
+            .Select(v => v.Cause)
+            .ToArray();
         return new
         {
             scorePolicyVersion = 2,
             executionPolicy = result.ExecutionPolicy,
             detectionMatrixRequested = result.DetectionMatrixRequested,
             evidencePath = result.EvidencePath,
-            failureReasons = result.FailedTargets.ToDictionary(failure => failure.Name, failure => Reason(failure.Failure)),
+            failureReasons = result.FailedTargets.ToDictionary(
+                failure => failure.Name,
+                failure => Reason(failure.Failure)
+            ),
             state = result.State,
             complete = result.IsComplete,
             unjudged = causes.Length,
@@ -43,13 +50,26 @@ internal static class RunStateReport
                 .Select(failure => failure.Name)
                 .ToArray(),
             failedTargets = result.FailedTargets.Select(failure => failure.Name).ToArray(),
-            suiteGroups = result.Completed.Where(target => target.Suites.Count > 0)
-                .Select(target => new { target = target.Name, members = target.Suites.Select(suite => suite.Name).ToArray() })
+            suiteGroups = result
+                .Completed.Where(target => target.Suites.Count > 0)
+                .Select(target => new
+                {
+                    target = target.Name,
+                    members = target.Suites.Select(suite => suite.Name).ToArray(),
+                })
                 .ToArray(),
             incompleteSuites = result.IncompleteSuites.Select(suite => suite.Name).ToArray(),
-            incompleteSuiteMatrices = result.IncompleteSuiteMatrices.Select(target => target.Name).ToArray(),
-            emptyTargets = result.Completed.Where(target => target.Empty is not null)
-                .Select(target => new { target = target.Name, reason = target.Empty!.Name, built = target.Unbuilt is null })
+            incompleteSuiteMatrices = result
+                .IncompleteSuiteMatrices.Select(target => target.Name)
+                .ToArray(),
+            emptyTargets = result
+                .Completed.Where(target => target.Empty is not null)
+                .Select(target => new
+                {
+                    target = target.Name,
+                    reason = target.Empty!.Name,
+                    built = target.Unbuilt is null,
+                })
                 .ToArray(),
             selection = result
                 .Completed.SelectMany(target => target.Suites.Count > 0 ? target.Suites : [target])
@@ -71,7 +91,13 @@ internal static class RunStateReport
 
     /// <summary>変更した file が対象へ届く関係と file の記述</summary>
     private static object[] Reasons(IReadOnlyList<ImpactReason> reasons) =>
-        [.. reasons.Select(reason => new { relation = reason.Relation.Name, paths = reason.Paths })];
+        [
+            .. reasons.Select(reason => new
+            {
+                relation = reason.Relation.Name,
+                paths = reason.Paths,
+            }),
+        ];
 
     /// <summary>対象が判定に至らなかった理由の、種類の名前と詳細の記述</summary>
     /// <param name="failure">対象を中断した失敗</param>
@@ -80,14 +106,18 @@ internal static class RunStateReport
     {
         var detail = failure switch
         {
-            PipelineFailure.SolutionUnresolved solution => $"{solution.SolutionPath}: {solution.Reason}",
-            PipelineFailure.ProjectUnevaluated project => $"{project.ProjectPath}: {project.Detail}",
+            PipelineFailure.SolutionUnresolved solution =>
+                $"{solution.SolutionPath}: {solution.Reason}",
+            PipelineFailure.ProjectUnevaluated project =>
+                $"{project.ProjectPath}: {project.Detail}",
             PipelineFailure.BuildFailed failed => failed.Detail,
-            PipelineFailure.BuildRecordUnreadable unreadable => $"{unreadable.BinlogPath}: {unreadable.Reason}",
+            PipelineFailure.BuildRecordUnreadable unreadable =>
+                $"{unreadable.BinlogPath}: {unreadable.Reason}",
             PipelineFailure.CompilerArgumentsNotFound notFound => notFound.ProjectPath,
             PipelineFailure.TargetFrameworkUnresolved framework =>
                 $"{framework.TestProjectPath} (requested: {framework.Requested ?? "none"}; available: {string.Join(", ", framework.Built)})",
-            PipelineFailure.CompilationUnresolved compilation => $"{compilation.ProjectPath}: {compilation.Reason}",
+            PipelineFailure.CompilationUnresolved compilation =>
+                $"{compilation.ProjectPath}: {compilation.Reason}",
             PipelineFailure.TargetsConflict conflict => conflict.Reason,
             PipelineFailure.CompileFailed compile => compile.Diagnostics,
             PipelineFailure.WorkerFailed worker => worker.Reason,
@@ -95,14 +125,20 @@ internal static class RunStateReport
             PipelineFailure.SinceUnavailable since => since.Reason,
             PipelineFailure.NoTestsFound noTests => noTests.TestAssembly,
             PipelineFailure.InputsChanged changed => Listed(changed.Paths),
+            PipelineFailure.OutputUnavailable output => $"{output.Directory}: {output.Reason}",
             PipelineFailure.ContinuationUnavailable continuation => continuation.Reason,
             PipelineFailure.ReportUnreadable report => $"{report.ReportPath}: {report.Reason}",
             PipelineFailure.ReportOfFailedRun report => report.ReportPath,
             PipelineFailure.ReportOfInterruptedRun report => report.ReportPath,
-            PipelineFailure.UnjudgedOnChangedLines unjudged => string.Create(CultureInfo.InvariantCulture, $"{unjudged.Count} mutants"),
+            PipelineFailure.UnjudgedOnChangedLines unjudged => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{unjudged.Count} mutants"
+            ),
             PipelineFailure.Interrupted => "",
         };
-        return detail.Trim() is { Length: > 0 } text ? $"{failure.GetType().Name}: {text}" : failure.GetType().Name;
+        return detail.Trim() is { Length: > 0 } text
+            ? $"{failure.GetType().Name}: {text}"
+            : failure.GetType().Name;
     }
 
     /// <summary>判定を確定できなかった理由の、報告の statusReason への記述</summary>
@@ -112,7 +148,8 @@ internal static class RunStateReport
         cause switch
         {
             UnjudgedCause.NotRun => "Unjudged: the run stopped before this mutant was tested",
-            UnjudgedCause.Interrupted => "Unjudged: the run stopped while this mutant was being tested",
+            UnjudgedCause.Interrupted =>
+                "Unjudged: the run stopped while this mutant was being tested",
             UnjudgedCause.ContendedTimeout contended => string.Create(
                 CultureInfo.InvariantCulture,
                 $"Unjudged: the tests timed out while the machine was too slow to trust the timeout (an unmutated control run did not finish within {contended.LimitMs:F0} ms)"
@@ -131,12 +168,17 @@ internal static class RunStateReport
     private static string Listed(IReadOnlyList<string> paths) =>
         paths.Count <= MaxListedPaths
             ? string.Join(", ", paths)
-            : string.Create(CultureInfo.InvariantCulture, $"{string.Join(", ", paths.Take(MaxListedPaths))} and {paths.Count - MaxListedPaths} more");
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{string.Join(", ", paths.Take(MaxListedPaths))} and {paths.Count - MaxListedPaths} more"
+            );
 
     /// <summary>runner の失敗の理由の、変異ごとに残す先頭一行への切り詰め。全文は対象ごとの failureReasons に一度だけ書く</summary>
     private static string Summary(string detail)
     {
         var firstLine = detail.Trim().Split('\n', 2)[0].TrimEnd('\r');
-        return firstLine.Length <= MaxDetailLength ? firstLine : string.Concat(firstLine.AsSpan(0, MaxDetailLength), "...");
+        return firstLine.Length <= MaxDetailLength
+            ? firstLine
+            : string.Concat(firstLine.AsSpan(0, MaxDetailLength), "...");
     }
 }

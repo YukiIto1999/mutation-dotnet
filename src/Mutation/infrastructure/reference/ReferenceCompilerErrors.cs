@@ -35,7 +35,9 @@ internal static class ReferenceCompilerErrors
             return reason;
         }
 
-        return Read(control) is { } succeeded ? Changed(invocations, succeeded) : "無変異の対照の binlog を読めない";
+        return Read(control) is { } succeeded
+            ? Changed(invocations, succeeded)
+            : "無変異の対照の binlog を読めない";
     }
 
     /// <summary>読み取った build の error を source の拒否に帰属できない理由</summary>
@@ -43,13 +45,17 @@ internal static class ReferenceCompilerErrors
     /// <param name="control">同じ配置で成功した無変異の build。不在なら compiler の引数を照合しない</param>
     /// <returns>全ての error を帰属できれば不在、できなければ最初に確かめられなかった理由</returns>
     internal static string? Unattributable(Build failed, Build? control) =>
-        Rejecting(failed, out var invocations) ?? (control is null ? null : Changed(invocations, control));
+        Rejecting(failed, out var invocations)
+        ?? (control is null ? null : Changed(invocations, control));
 
     /// <summary>全ての error が csc に渡した source の行を指すことの確認</summary>
     /// <param name="failed">失敗した build</param>
     /// <param name="invocations">error を記録した csc 呼出し</param>
     /// <returns>全ての error を source の行に帰属できれば不在、できなければ最初の理由</returns>
-    private static string? Rejecting(Build failed, out IReadOnlyCollection<CompilerTask> invocations)
+    private static string? Rejecting(
+        Build failed,
+        out IReadOnlyCollection<CompilerTask> invocations
+    )
     {
         var rejecting = new Dictionary<CompilerTask, (string Directory, HashSet<string> Sources)>();
         invocations = rejecting.Keys;
@@ -57,7 +63,9 @@ internal static class ReferenceCompilerErrors
         var errors = failed.FindChildrenRecursive<Error>(error => error is not BuildError);
         return errors.Count == 0
             ? "失敗した build に error の記録が無い"
-            : errors.Select(error => Unattributable(error, rejecting)).FirstOrDefault(reason => reason is not null);
+            : errors
+                .Select(error => Unattributable(error, rejecting))
+                .FirstOrDefault(reason => reason is not null);
     }
 
     /// <summary>error を記録した csc 呼出しが、成功した無変異の対照に同じ project と引数の列で記録されていることの確認</summary>
@@ -71,7 +79,11 @@ internal static class ReferenceCompilerErrors
             return "無変異の対照の build が成功していない";
         }
 
-        var unconfirmed = invocations.Select(task => (task.GetNearestParent<Project>().ProjectFile, task.CommandLineArguments)).ToHashSet();
+        var unconfirmed = invocations
+            .Select(task =>
+                (task.GetNearestParent<Project>().ProjectFile, task.CommandLineArguments)
+            )
+            .ToHashSet();
         control.VisitAllChildren<CompilerTask>(task =>
         {
             if (task.Name == "Csc" && task.GetNearestParent<Project>() is { } project)
@@ -79,14 +91,19 @@ internal static class ReferenceCompilerErrors
                 unconfirmed.Remove((project.ProjectFile, task.CommandLineArguments));
             }
         });
-        return unconfirmed.Count == 0 ? null : $"{unconfirmed.First().ProjectFile} の compiler 呼出しが無変異の対照と異なる";
+        return unconfirmed.Count == 0
+            ? null
+            : $"{unconfirmed.First().ProjectFile} の compiler 呼出しが無変異の対照と異なる";
     }
 
     /// <summary>error 一件を、csc に渡した source の行への診断として帰属できない理由</summary>
     /// <param name="error">MSBuild が記録した error</param>
     /// <param name="rejecting">error を記録した csc と、その source の絶対 path の集合</param>
     /// <returns>帰属できれば不在</returns>
-    private static string? Unattributable(Error error, Dictionary<CompilerTask, (string Directory, HashSet<string> Sources)> rejecting)
+    private static string? Unattributable(
+        Error error,
+        Dictionary<CompilerTask, (string Directory, HashSet<string> Sources)> rejecting
+    )
     {
         if (error.GetNearestParent<CompilerTask>() is not { } task)
         {
@@ -103,7 +120,8 @@ internal static class ReferenceCompilerErrors
             rejecting.Add(task, entry);
         }
 
-        return error.LineNumber > 0
+        return
+            error.LineNumber > 0
             && !string.IsNullOrEmpty(error.File)
             && entry.Sources.Contains(Path.GetFullPath(error.File, entry.Directory))
             ? null
@@ -136,7 +154,8 @@ internal static class ReferenceCompilerErrors
         {
             return BinaryLog.ReadBuild(binlog);
         }
-        catch (Exception error) when (error is IOException or FormatException or InvalidOperationException)
+        catch (Exception error)
+            when (error is IOException or FormatException or InvalidOperationException)
         {
             return null;
         }

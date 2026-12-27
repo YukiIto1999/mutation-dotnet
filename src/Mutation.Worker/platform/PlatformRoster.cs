@@ -10,15 +10,24 @@ public static class PlatformRoster
     /// <param name="run">打ち切りのない一回の走査</param>
     /// <returns>UID から実行時の最終通知への対応</returns>
     /// <exception cref="InvalidOperationException">名簿の不一致または実行基盤の異常</exception>
-    public static Dictionary<string, PlatformEvent> Results(IReadOnlyList<string> expected, PlatformRun run)
+    public static Dictionary<string, PlatformEvent> Results(
+        IReadOnlyList<string> expected,
+        PlatformRun run
+    )
     {
         if (run.Stuck || run.Faults.Count != 0)
         {
-            throw new InvalidOperationException($"incomplete platform run: {string.Join(" / ", run.Faults)}");
+            throw new InvalidOperationException(
+                $"incomplete platform run: {string.Join(" / ", run.Faults)}"
+            );
         }
 
         var roster = expected.ToHashSet(StringComparer.Ordinal);
-        if (roster.Count == 0 || roster.Count != expected.Count || roster.Any(string.IsNullOrWhiteSpace))
+        if (
+            roster.Count == 0
+            || roster.Count != expected.Count
+            || roster.Any(string.IsNullOrWhiteSpace)
+        )
         {
             throw new InvalidOperationException("invalid full test roster");
         }
@@ -31,29 +40,41 @@ public static class PlatformRoster
         }
         if (results.Count != expected.Count)
         {
-            throw new InvalidOperationException($"missing terminal result for baseline roster UID '{expected.First(id => !results.ContainsKey(id))}'");
+            throw new InvalidOperationException(
+                $"missing terminal result for baseline roster UID '{expected.First(id => !results.ContainsKey(id))}'"
+            );
         }
         return results;
     }
 
-    internal static void Record(HashSet<string> roster, Dictionary<string, PlatformEvent> results,
-        ref HashSet<string>? discoveries, PlatformEvent update)
+    internal static void Record(
+        HashSet<string> roster,
+        Dictionary<string, PlatformEvent> results,
+        ref HashSet<string>? discoveries,
+        PlatformEvent update
+    )
     {
         if (!roster.Contains(update.Uid))
         {
-            throw new InvalidOperationException($"unexpected test UID '{update.Uid}' outside the baseline roster");
+            throw new InvalidOperationException(
+                $"unexpected test UID '{update.Uid}' outside the baseline roster"
+            );
         }
         switch (update.State)
         {
             case "discovered" when !(discoveries ??= new(StringComparer.Ordinal)).Add(update.Uid):
-                throw new InvalidOperationException($"duplicate test UID '{update.Uid}' in the platform roster");
+                throw new InvalidOperationException(
+                    $"duplicate test UID '{update.Uid}' in the platform roster"
+                );
             case "discovered" or "in-progress" or "":
                 break;
             case "passed" or "failed" or "timed-out" or "error":
                 AddResult(results, update);
                 break;
             default:
-                throw new InvalidOperationException($"incomplete platform roster: '{update.Uid}' was '{update.State}'");
+                throw new InvalidOperationException(
+                    $"incomplete platform roster: '{update.Uid}' was '{update.State}'"
+                );
         }
     }
 
@@ -64,7 +85,9 @@ public static class PlatformRoster
     {
         if (!results.TryAdd(update.Uid, update))
         {
-            throw new InvalidOperationException($"duplicate terminal result for test UID '{update.Uid}'");
+            throw new InvalidOperationException(
+                $"duplicate terminal result for test UID '{update.Uid}'"
+            );
         }
     }
 }

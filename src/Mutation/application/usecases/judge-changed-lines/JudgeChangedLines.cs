@@ -38,7 +38,11 @@ public sealed class JudgeChangedLines(IRecordedReports reports, IChangedLines ch
     /// それ以外では、判定を確定できなかった変異か、判定に至らなかった対象を残して止まった走行の報告が、合格と言えない理由になる
     /// この道具が走行の状態を書かなかった報告は、止まった走行と見なさない
     /// </remarks>
-    private static PipelineFailure? Indeterminate(string reportPath, RecordedRun? run, ChangedLineVerdicts verdicts)
+    private static PipelineFailure? Indeterminate(
+        string reportPath,
+        RecordedRun? run,
+        ChangedLineVerdicts verdicts
+    )
     {
         if (verdicts.Undetected.Count > 0)
         {
@@ -47,13 +51,22 @@ public sealed class JudgeChangedLines(IRecordedReports reports, IChangedLines ch
 
         if (verdicts.Unjudged.Count > 0)
         {
-            return new PipelineFailure.UnjudgedOnChangedLines(verdicts.Unjudged.Count, verdicts.Unanalysed);
+            return new PipelineFailure.UnjudgedOnChangedLines(
+                verdicts.Unjudged.Count,
+                verdicts.Unanalysed
+            );
         }
 
         return run switch
         {
-            RecordedRun.Failed failed => new PipelineFailure.ReportOfFailedRun(reportPath, failed.Targets),
-            RecordedRun.Interrupted interrupted => new PipelineFailure.ReportOfInterruptedRun(reportPath, interrupted.Targets),
+            RecordedRun.Failed failed => new PipelineFailure.ReportOfFailedRun(
+                reportPath,
+                failed.Targets
+            ),
+            RecordedRun.Interrupted interrupted => new PipelineFailure.ReportOfInterruptedRun(
+                reportPath,
+                interrupted.Targets
+            ),
             RecordedRun.Finished or null => null,
         };
     }

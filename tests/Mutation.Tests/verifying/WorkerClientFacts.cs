@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
@@ -19,7 +18,10 @@ public sealed class WorkerClientFacts
         using var client = await fixture.StartAsync();
         await Fixture.OpenAsync(client);
 
-        var exchange = await client.SendAsync(new WorkerRequest.Discover(), TimeSpan.FromMilliseconds(200));
+        var exchange = await client.SendAsync(
+            new WorkerRequest.Discover(),
+            TimeSpan.FromMilliseconds(200)
+        );
 
         await Assert.That(exchange.Overrun).IsEqualTo(new Overrun.Deadline());
         await Assert.That(fixture.RuntimeLeftovers()).IsEmpty();
@@ -40,51 +42,6 @@ public sealed class WorkerClientFacts
 
         // 片付けの途中の失敗を伝える呼び手は、同じ worker をもう一度解放することがある
         client.Dispose();
-    }
-
-    /// <summary>自分で終わるのを待つ間に際限なく確保し始めた worker も、猶予を使い切る前に上限で止めること</summary>
-    /// <returns>worker の停止まで含む非同期検査</returns>
-    [Test]
-    public async Task A_worker_that_outgrows_its_memory_limit_while_it_exits_is_stopped()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        const long limit = 100;
-        using var fixture = new Fixture();
-        // 読み手のいない FIFO への書き込みが、終わりかけの worker を引き留める
-        using (var fifo = Process.Start("/bin/sh", ["-c", "mkfifo \"$0\"", fixture.ExitMarker]))
-        {
-            await fifo.WaitForExitAsync();
-        }
-        var timing = new ExitWatch();
-        var client = await fixture.StartAsync(fixture.ExitMarker,
-            configure: launch => launch with { Timing = timing, MemoryLimitBytes = limit, Footprint = _ => timing.Waits > 0 ? limit + 1 : 1 });
-        await Fixture.OpenAsync(client);
-
-        client.Dispose();
-
-        await Assert.That(timing.Waits).IsEqualTo(1);
-    }
-
-    /// <summary>応答を書き終えた後に常駐メモリの上限を超えて止めた worker の応答は、上限の超過に置き換えずに採ること</summary>
-    /// <returns>worker の停止まで含む非同期検査</returns>
-    [Test]
-    public async Task An_answer_given_before_the_memory_limit_was_exceeded_is_kept()
-    {
-        const long limit = 100;
-        using var fixture = new Fixture();
-        var timing = new OutgrownAfterAnswer();
-        using var client = await fixture.StartAsync(
-            configure: launch => launch with { Timing = timing, MemoryLimitBytes = limit, Footprint = _ => timing.Answered ? limit + 1 : 1 });
-
-        var exchange = await client.SendAsync(Fixture.Init, Patience.Limit);
-
-        await Assert.That(client.HasExited).IsTrue();
-        await Assert.That(exchange.Response).IsTypeOf<WorkerResponse.Opened>();
-        await Assert.That(exchange.Overrun).IsNull();
     }
 
     /// <summary>テストが stdout と stderr へ pipe に入り切らない量を書いても、読み捨てて応答まで進むこと</summary>
@@ -135,47 +92,8 @@ public sealed class WorkerClientFacts
         public override TimeSpan ExitGrace => Patience.Limit;
     }
 
-    /// <summary>worker が自分で終わるのを待ち始めた回数を数える時計。猶予を使い切って殺した後にも待つので、そのときは 2 になる</summary>
-    private sealed class ExitWatch : WorkerTiming
-    {
-        private int waits;
-
-        /// <summary>終わるのを待ち始めた回数</summary>
-        public int Waits => Volatile.Read(ref waits);
-
-        /// <inheritdoc />
-        public override TimeSpan ExitGrace
-        {
-            get
-            {
-                Interlocked.Increment(ref waits);
-                return Patience.Limit;
-            }
-        }
-    }
-
-    /// <summary>応答を受けた後、上限の見張りが worker を止め終えるまで、応答を渡さない時計</summary>
-    private sealed class OutgrownAfterAnswer : WorkerTiming
-    {
-        private volatile bool answered;
-
-        /// <summary>worker の応答を受けたか</summary>
-        public bool Answered => answered;
-
-        /// <inheritdoc />
-        public override async Task<string?> WaitAsync(
-            Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
-        {
-            var line = await response.WaitAsync(timeout, cancellation);
-            using var worker = Process.GetProcessById(processId);
-            answered = true;
-            await worker.WaitForExitAsync(cancellation).WaitAsync(timeout, cancellation);
-            return line;
-        }
-    }
-
     /// <summary>台本と TMPDIR を置く検査ごとの directory</summary>
-    private sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         /// <summary>台本の worker の assembly 名</summary>
         private const string WorkerAssembly = "Mutation.ScriptedWorker.dll";
@@ -187,10 +105,17 @@ public sealed class WorkerClientFacts
         private const string NoiseVariable = "MUTATION_SCRIPTED_NOISE";
 
         /// <summary>.NET の runtime が TMPDIR に作る file の名前の接頭辞</summary>
-        private static readonly string[] RuntimePrefixes = ["dotnet-diagnostic-", "clr-debug-pipe-"];
+        private static readonly string[] RuntimePrefixes =
+        [
+            "dotnet-diagnostic-",
+            "clr-debug-pipe-",
+        ];
 
         /// <summary>この検査の台本と記録の専用 directory</summary>
-        private readonly string directory = Path.Combine(Path.GetTempPath(), $"mutation-tests-{Guid.NewGuid():N}");
+        private readonly string directory = Path.Combine(
+            Path.GetTempPath(),
+            $"mutation-tests-{Guid.NewGuid():N}"
+        );
 
         /// <summary>worker の TMPDIR</summary>
         private readonly string temporary;
@@ -205,7 +130,13 @@ public sealed class WorkerClientFacts
         }
 
         /// <summary>開設済みと答えさせる最初の要求</summary>
-        public static WorkerRequest Init { get; } = new WorkerRequest.Init("Scripted.Tests.dll", "mutated", "Scripted.Target", Instruction: null);
+        public static WorkerRequest Init { get; } =
+            new WorkerRequest.Init(
+                "Scripted.Tests.dll",
+                "mutated",
+                "Scripted.Target",
+                Instruction: null
+            );
 
         /// <summary>worker が正常に終わったときだけ書かれる印の path</summary>
         public string ExitMarker => Path.Combine(directory, "exited");
@@ -217,8 +148,11 @@ public sealed class WorkerClientFacts
         /// <param name="noise">応える前に stdout と stderr へ書かせる文字数。不在なら書かせない</param>
         /// <returns>起動済みの worker</returns>
         public async Task<WorkerClient> StartAsync(
-            string? exitMarker = null, string assembly = WorkerAssembly, Func<WorkerLaunchPlan, WorkerLaunchPlan>? configure = null,
-            int? noise = null)
+            string? exitMarker = null,
+            string assembly = WorkerAssembly,
+            Func<WorkerLaunchPlan, WorkerLaunchPlan>? configure = null,
+            int? noise = null
+        )
         {
             var environment = new Dictionary<string, string> { ["TMPDIR"] = temporary };
             if (exitMarker is not null)
@@ -232,7 +166,10 @@ public sealed class WorkerClientFacts
             }
 
             var launch = new WorkerLaunchPlan(
-                DefaultWorkerHost.Resolve() with { DllPath = Path.Combine(AppContext.BaseDirectory, assembly) },
+                DefaultWorkerHost.Resolve() with
+                {
+                    DllPath = Path.Combine(AppContext.BaseDirectory, assembly),
+                },
                 Path.Combine(directory, "Scripted.Tests.dll"),
                 directory,
                 "Scripted.Target",
@@ -257,9 +194,12 @@ public sealed class WorkerClientFacts
         /// <summary>worker の TMPDIR に残った .NET の runtime の file の名前</summary>
         /// <returns>診断の socket と debugger の pipe の名前の列</returns>
         public List<string> RuntimeLeftovers() =>
-            Directory.EnumerateFileSystemEntries(temporary)
+            Directory
+                .EnumerateFileSystemEntries(temporary)
                 .Select(path => Path.GetFileName(path))
-                .Where(name => RuntimePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
+                .Where(name =>
+                    RuntimePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal))
+                )
                 .ToList();
 
         /// <inheritdoc />

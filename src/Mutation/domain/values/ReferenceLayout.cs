@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>基準経路の作業領域の配置。元の root 群を相対の位置関係のまま写した複写を持つ</summary>
@@ -33,11 +32,15 @@ public sealed record ReferenceLayout(
     /// <param name="original">元の root の中の絶対 path</param>
     /// <returns>作業領域での絶対 path</returns>
     public string ToWorkspace(string original) =>
-        Path.GetFullPath(Path.Combine(Workspace, Path.GetRelativePath(Base, Path.GetFullPath(original))));
+        Path.GetFullPath(
+            Path.Combine(Workspace, Path.GetRelativePath(Base, Path.GetFullPath(original)))
+        );
 
     /// <summary>作業領域に写した全 file の絶対 path の集合</summary>
     public IReadOnlySet<string> WorkspaceFiles =>
-        Files.Select(file => Path.GetFullPath(Path.Combine(Workspace, file))).ToHashSet(StringComparer.Ordinal);
+        Files
+            .Select(file => Path.GetFullPath(Path.Combine(Workspace, file)))
+            .ToHashSet(StringComparer.Ordinal);
 }
 
 /// <summary>テストを新規 process で実行する、テスト基盤ごとの起動の形</summary>
@@ -55,7 +58,12 @@ public enum NativeRunner
 /// <param name="TestProject">作業領域でのテスト project の絶対 path</param>
 /// <param name="TargetPath">MSBuild が評価したテスト assembly の絶対 path</param>
 /// <param name="Configuration">build 構成の名前</param>
-public sealed record NativeTestLaunch(NativeRunner Runner, string TestProject, string TargetPath, string Configuration)
+public sealed record NativeTestLaunch(
+    NativeRunner Runner,
+    string TestProject,
+    string TargetPath,
+    string Configuration
+)
 {
     /// <summary>一つの framework を選んだ走行で、native VSTest の再実行にも適用する framework</summary>
     public string? TargetFramework { get; init; }

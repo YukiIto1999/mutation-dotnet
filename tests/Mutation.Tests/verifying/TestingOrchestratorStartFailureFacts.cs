@@ -1,6 +1,6 @@
-using Mutation.Protocol;
-using Mutation.Domain;
 using System.Collections.Concurrent;
+using Mutation.Domain;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -26,16 +26,35 @@ public sealed class TestingOrchestratorStartFailureFacts
         using var run = new ScriptedWorkerRun(CannotOpen(ScriptedWorkerRun.SharedInitKey));
         var settled = new ConcurrentQueue<int>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), Resident(1, 0), Resident(2, 1));
+        var execution = await run.ExecuteSettlingAsync(
+            Roster,
+            (id, _) => settled.Enqueue(id.Value),
+            Resident(1, 0),
+            Resident(2, 1)
+        );
 
         await Assert.That(execution.Result.Verdicts.Count).IsEqualTo(2);
         await Assert.That(execution.Result.Verdicts.Values.All(IsRunnerFailure)).IsTrue();
-        await Assert.That(RunnerFailureDetail(execution.Verdict(1))).Contains("the test host did not open");
-        await Assert.That(RunnerFailureDetail(execution.Verdict(2))).Contains("the test host did not open");
+        await Assert
+            .That(RunnerFailureDetail(execution.Verdict(1)))
+            .Contains("the test host did not open");
+        await Assert
+            .That(RunnerFailureDetail(execution.Verdict(2)))
+            .Contains("the test host did not open");
         await Assert.That(settled).IsEmpty();
-        await Assert.That(execution.Result.Timings.Select(timing => (timing.MutantId.Value, timing.ExecutedTests, timing.Isolated)).Order().ToArray())
+        await Assert
+            .That(
+                execution
+                    .Result.Timings.Select(timing =>
+                        (timing.MutantId.Value, timing.ExecutedTests, timing.Isolated)
+                    )
+                    .Order()
+                    .ToArray()
+            )
             .IsEquivalentTo([(1, 0, false), (2, 0, false)]);
-        await Assert.That(execution.Calls.Any(call => call.Request == WorkerCall.RunRequest)).IsFalse();
+        await Assert
+            .That(execution.Calls.Any(call => call.Request == WorkerCall.RunRequest))
+            .IsFalse();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
@@ -49,7 +68,9 @@ public sealed class TestingOrchestratorStartFailureFacts
         var execution = await run.ExecuteDetectionMatrixAsync(Roster, Resident(1, 0, 1));
 
         await Assert.That(execution.Row(1).Failed).IsEmpty();
-        await Assert.That(string.Join(',', execution.Row(1).NotRun.Select(index => index.Value))).IsEqualTo("0,1");
+        await Assert
+            .That(string.Join(',', execution.Row(1).NotRun.Select(index => index.Value)))
+            .IsEqualTo("0,1");
     }
 
     /// <summary>共有の worker を開く間に取り消すと その変異は途中の未判定になり 残りは実行に至らなかった未判定になること</summary>
@@ -58,7 +79,10 @@ public sealed class TestingOrchestratorStartFailureFacts
     public async Task A_cancellation_while_the_shared_worker_opens_leaves_the_mutant_interrupted_and_the_rest_not_run()
     {
         using var run = new ScriptedWorkerRun(
-            new Dictionary<string, int> { [ScriptedWorkerRun.SharedInitKey] = ScriptedWorkerRun.NeverAnswers }
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.SharedInitKey] = ScriptedWorkerRun.NeverAnswers,
+            }
         );
         var settled = new ConcurrentQueue<int>();
 
@@ -70,8 +94,12 @@ public sealed class TestingOrchestratorStartFailureFacts
             Resident(2, 1)
         );
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
-        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        await Assert
+            .That(execution.Verdict(2))
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()));
         await Assert.That(settled).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -81,14 +109,23 @@ public sealed class TestingOrchestratorStartFailureFacts
     [Test]
     public async Task An_isolated_process_that_cannot_be_opened_leaves_the_mutant_unjudged_as_a_runner_failure()
     {
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0, 1), BudgetMs));
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated(Order(0, 1), BudgetMs)
+        );
         using var run = new ScriptedWorkerRun(CannotOpen(ScriptedWorkerRun.IsolatedInitKey));
         var settled = new ConcurrentQueue<int>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), plan);
+        var execution = await run.ExecuteSettlingAsync(
+            Roster,
+            (id, _) => settled.Enqueue(id.Value),
+            plan
+        );
 
         await Assert.That(IsRunnerFailure(execution.Verdict(1))).IsTrue();
-        await Assert.That(RunnerFailureDetail(execution.Verdict(1))).Contains("the test host did not open");
+        await Assert
+            .That(RunnerFailureDetail(execution.Verdict(1)))
+            .Contains("the test host did not open");
         await Assert.That(settled).IsEmpty();
         await Assert.That(execution.Result.Timings.Single().ExecutedTests).IsEqualTo(0);
         await Assert.That(execution.IsolatedRuns()).IsEmpty();
@@ -100,12 +137,22 @@ public sealed class TestingOrchestratorStartFailureFacts
     [Test]
     public async Task An_isolated_run_answered_with_a_failure_is_unjudged_without_a_timeout_examination()
     {
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0), BudgetMs));
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.Failed("the runner lost the run")));
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated(Order(0), BudgetMs)
+        );
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.Failed("the runner lost the run")
+            )
+        );
 
         var execution = await run.ExecuteAsync(Roster, plan);
 
-        await Assert.That(RunnerFailureDetail(execution.Verdict(1))).Contains("the runner lost the run");
+        await Assert
+            .That(RunnerFailureDetail(execution.Verdict(1)))
+            .Contains("the runner lost the run");
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -118,8 +165,20 @@ public sealed class TestingOrchestratorStartFailureFacts
         using var run = new ScriptedWorkerRun(CannotOpen(ScriptedWorkerRun.SharedInitKey));
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0), Resident(2, 1));
-        var target = new TargetResult("T", [], execution.Result.Verdicts, [], TargetTimings.None, [], 0, new Dictionary<MutantId, DetectionRow>());
-        var result = new MutationRunResult([new TargetOutcome.Completed(target)], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        var target = new TargetResult(
+            "T",
+            [],
+            execution.Result.Verdicts,
+            [],
+            TargetTimings.None,
+            [],
+            0,
+            new Dictionary<MutantId, DetectionRow>()
+        );
+        var result = new MutationRunResult(
+            [new TargetOutcome.Completed(target)],
+            new PhaseTimings(0, 0, 0, 0, 0, 0)
+        );
 
         await Assert.That(target.DetectedCount).IsEqualTo(0);
         await Assert.That(target.UndetectedCount).IsEqualTo(0);
@@ -134,16 +193,24 @@ public sealed class TestingOrchestratorStartFailureFacts
     [Test]
     public async Task A_cancelled_isolation_request_is_interrupted_without_starting_a_process()
     {
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0), BudgetMs));
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated(Order(0), BudgetMs)
+        );
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true))
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            )
         );
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
         var (outcome, calls) = await run.IsolateAsync(Roster, plan, cancellation.Token);
 
-        await Assert.That(outcome.Verdict).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+        await Assert
+            .That(outcome.Verdict)
+            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
         await Assert.That(calls).IsEmpty();
     }
 
@@ -153,7 +220,9 @@ public sealed class TestingOrchestratorStartFailureFacts
 
     /// <summary>runner の失敗の未判定が持つ理由。失敗でなければ空</summary>
     private static string RunnerFailureDetail(MutantVerdict verdict) =>
-        verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+        verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure }
+            ? failure.Detail
+            : "";
 
     /// <summary>init に失敗で応える台本の一件</summary>
     private static (string Key, WorkerResponse Answer) CannotOpen(string key) =>
@@ -164,5 +233,6 @@ public sealed class TestingOrchestratorStartFailureFacts
         new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));
 
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
-    private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
+    private static TestIndex[] Order(params int[] tests) =>
+        tests.Select(test => new TestIndex(test)).ToArray();
 }

@@ -33,21 +33,42 @@ public sealed partial class InitializerRemovalFacts
         var sourceOnly = new List<MutationCandidate>();
         var candidates = Collect(tree, model, sourceOnly);
         await Assert.That(sourceOnly.Count).IsEqualTo(0);
-        await Assert.That(candidates.Select(candidate => candidate.ReportTarget.ToString()).ToArray()).IsEquivalentTo(["[1, 2]", "[5]"]);
+        await Assert
+            .That(candidates.Select(candidate => candidate.ReportTarget.ToString()).ToArray())
+            .IsEquivalentTo(["[1, 2]", "[5]"]);
 
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
-        var rewritten = SchemataRewriter.Rewrite(await tree.GetRootAsync(), numbered, new HashSet<int>());
-        var compilation = model.Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject")));
-        var observed = Inspect(compilation, assembly =>
-        {
-            var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
-            var observe = assembly.GetType("Subject")!.GetMethod("Observe")!.CreateDelegate<Func<int>>();
-            activate(-1, long.MaxValue);
-            var baseline = observe();
-            activate(numbered.Single(pair => pair.candidate.ReportTarget.ToString() == "[5]").id, long.MaxValue);
-            return (baseline, observe());
-        });
+        var rewritten = SchemataRewriter.Rewrite(
+            await tree.GetRootAsync(),
+            numbered,
+            new HashSet<int>()
+        );
+        var compilation = model
+            .Compilation.ReplaceSyntaxTree(tree, tree.WithRootAndOptions(rewritten, tree.Options))
+            .AddSyntaxTrees(
+                CSharpSyntaxTree.ParseText(MutantSwitchSource.Render(candidates.Count, "Subject"))
+            );
+        var observed = Inspect(
+            compilation,
+            assembly =>
+            {
+                var activate = assembly
+                    .GetType("MutationInjected.MutantSwitch")!
+                    .GetMethod("Activate")!
+                    .CreateDelegate<Action<int, long>>();
+                var observe = assembly
+                    .GetType("Subject")!
+                    .GetMethod("Observe")!
+                    .CreateDelegate<Func<int>>();
+                activate(-1, long.MaxValue);
+                var baseline = observe();
+                activate(
+                    numbered.Single(pair => pair.candidate.ReportTarget.ToString() == "[5]").id,
+                    long.MaxValue
+                );
+                return (baseline, observe());
+            }
+        );
         await Assert.That(observed).IsEqualTo((2221, 2220));
     }
 
@@ -57,12 +78,23 @@ public sealed partial class InitializerRemovalFacts
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("Box Make() { return new Box { Value = 1 }; }", true)]
-    [Arguments("int Read() { return Local().Value; Box Local() { return new Box { Value = 1 }; } }", true)]
+    [Arguments(
+        "int Read() { return Local().Value; Box Local() { return new Box { Value = 1 }; } }",
+        true
+    )]
     [Arguments("Box Made { get { return new Box { Value = 1 }; } }", true)]
-    [Arguments("static object Infer<T>(System.Func<T> make) => make()!; object Read() => Infer(() => { return new Box { Value = 1 }; });", false)]
-    public async Task A_returned_object_is_woven_only_when_a_declaration_fixes_its_type(string member, bool woven)
+    [Arguments(
+        "static object Infer<T>(System.Func<T> make) => make()!; object Read() => Infer(() => { return new Box { Value = 1 }; });",
+        false
+    )]
+    public async Task A_returned_object_is_woven_only_when_a_declaration_fixes_its_type(
+        string member,
+        bool woven
+    )
     {
-        var (tree, model) = Snippet.Parse($"class Box {{ public int Value; }} class Subject {{ {member} }}");
+        var (tree, model) = Snippet.Parse(
+            $"class Box {{ public int Value; }} class Subject {{ {member} }}"
+        );
         var sourceOnly = new List<MutationCandidate>();
         var candidates = Collect(tree, model, sourceOnly);
 

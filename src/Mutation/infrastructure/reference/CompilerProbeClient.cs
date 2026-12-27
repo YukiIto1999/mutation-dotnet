@@ -52,13 +52,18 @@ internal sealed class CompilerProbeClient : IDisposable
         };
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add("--runtimeconfig");
-        start.ArgumentList.Add(RuntimeConfigs.Newer(Path.ChangeExtension(probe, ".runtimeconfig.json"), Path.ChangeExtension(compiler, ".runtimeconfig.json")));
+        start.ArgumentList.Add(
+            RuntimeConfigs.Newer(
+                Path.ChangeExtension(probe, ".runtimeconfig.json"),
+                Path.ChangeExtension(compiler, ".runtimeconfig.json")
+            )
+        );
         start.ArgumentList.Add(probe);
         start.ArgumentList.Add(Path.GetDirectoryName(compiler)!);
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment.TryAdd("DOTNET_gcServer", "0");
-        RuntimeFiles.Suppress(start);
+        ChildEnvironment.Prepare(start);
         try
         {
             return Process.Start(start) is { } process ? new CompilerProbeClient(process) : null;
@@ -74,7 +79,11 @@ internal sealed class CompilerProbeClient : IDisposable
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>応答。受け取れなければ理由を持つ応答</returns>
-    internal async Task<ProbeResponse> SendAsync(ProbeRequest request, TimeSpan timeout, CancellationToken cancellation)
+    internal async Task<ProbeResponse> SendAsync(
+        ProbeRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    )
     {
         if (stopped)
         {
@@ -83,12 +92,22 @@ internal sealed class CompilerProbeClient : IDisposable
 
         try
         {
-            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request, CompilerProbeContract.Json).AsMemory(), cancellation).ConfigureAwait(false);
+            await process
+                .StandardInput.WriteLineAsync(
+                    JsonSerializer.Serialize(request, CompilerProbeContract.Json).AsMemory(),
+                    cancellation
+                )
+                .ConfigureAwait(false);
             await process.StandardInput.FlushAsync(cancellation).ConfigureAwait(false);
-            var line = await process.StandardOutput.ReadLineAsync(cancellation).AsTask().WaitAsync(timeout, cancellation).ConfigureAwait(false);
+            var line = await process
+                .StandardOutput.ReadLineAsync(cancellation)
+                .AsTask()
+                .WaitAsync(timeout, cancellation)
+                .ConfigureAwait(false);
             return line is null
                 ? Stop($"検査器が応答せずに終わった: {errors.Read()}")
-                : JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json) ?? Stop("検査器の応答が空");
+                : JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)
+                    ?? Stop("検査器の応答が空");
         }
         catch (TimeoutException)
         {
@@ -98,7 +117,8 @@ internal sealed class CompilerProbeClient : IDisposable
         {
             return Stop("取り消しを受けた");
         }
-        catch (Exception failure) when (failure is IOException or JsonException or InvalidOperationException)
+        catch (Exception failure)
+            when (failure is IOException or JsonException or InvalidOperationException)
         {
             return Stop($"検査器と通信できない: {failure.Message} {errors.Read()}");
         }

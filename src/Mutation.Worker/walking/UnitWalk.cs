@@ -15,7 +15,12 @@ namespace Mutation.Worker;
 /// <param name="walk">照合する process の状態の基準</param>
 /// <param name="execute">単位のテストを今の活性化のまま走らせた観測。引数は単位、最初の失敗で打ち切るか、テストの開始ごとの処理</param>
 /// <param name="hooks">発見を process で一度だけするテスト基盤の手段。それ以外のホストでは不在</param>
-internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IReadOnlyList<string>, bool, Action?, RunObservation> execute, UnitHooks? hooks = null)
+internal sealed class UnitWalk(
+    SwitchAccessor accessor,
+    WalkState walk,
+    Func<IReadOnlyList<string>, bool, Action?, RunObservation> execute,
+    UnitHooks? hooks = null
+)
 {
     /// <summary>この process でテスト基盤への実行要求を一度でも出したか</summary>
     private bool started;
@@ -28,7 +33,9 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     {
         if (accessor.Preactivated is not null)
         {
-            return new WorkerResponse.Failed("a preactivated host does not run units with state observation");
+            return new WorkerResponse.Failed(
+                "a preactivated host does not run units with state observation"
+            );
         }
 
         if (TestSelection.Problem(request.TestIds, known) is { } problem)
@@ -40,12 +47,16 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         {
             if (request.MutantId >= 0)
             {
-                return new WorkerResponse.Failed("the reference state was not observed before the mutant step");
+                return new WorkerResponse.Failed(
+                    "the reference state was not observed before the mutant step"
+                );
             }
 
             if (!started && hooks is not null && !hooks.Prime())
             {
-                return new WorkerResponse.Failed("the test platform could not be started without running a test");
+                return new WorkerResponse.Failed(
+                    "the test platform could not be started without running a test"
+                );
             }
 
             walk.Capture();
@@ -66,7 +77,14 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
 
         var delta = Observe(request);
         return new WorkerResponse.Stepped(
-            completed.Outcome, completed.Ms, completed.Reached, completed.FailedTestIds ?? [], delta.Program, delta.Library, completed.ExecutedTests);
+            completed.Outcome,
+            completed.Ms,
+            completed.Reached,
+            completed.FailedTestIds ?? [],
+            delta.Program,
+            delta.Library,
+            completed.ExecutedTests
+        );
     }
 
     /// <summary>単位ごとに一回ずつ直列に走らせた不活性の対照</summary>
@@ -80,17 +98,26 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
     /// <param name="name">一意識別子からテストの表示名への対応</param>
     /// <param name="shared">単位の外の fixture や hook をほかのテストと共有するテスト</param>
     /// <returns>全テストの結果と単位の順。どれかの単位で全テストの成功を観測できなければ失敗</returns>
-    internal WorkerResponse SerialControl(WorkerRequest.SerialControl request, UnitKeys keys, Func<string, string> name, IReadOnlyList<string> shared)
+    internal WorkerResponse SerialControl(
+        WorkerRequest.SerialControl request,
+        UnitKeys keys,
+        Func<string, string> name,
+        IReadOnlyList<string> shared
+    )
     {
         accessor.StartCoverage();
         if (hooks is not null && (hooks.Owner is null || accessor.ObserveHits is null))
         {
-            return new WorkerResponse.Failed("the test platform discovers once per process, but hits outside tests cannot be told apart from test hits");
+            return new WorkerResponse.Failed(
+                "the test platform discovers once per process, but hits outside tests cannot be told apart from test hits"
+            );
         }
 
         if (!started && hooks is not null && !hooks.Prime())
         {
-            return new WorkerResponse.Failed("the test platform could not be started without running a test");
+            return new WorkerResponse.Failed(
+                "the test platform could not be started without running a test"
+            );
         }
 
         started = true;
@@ -106,7 +133,9 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
                 accessor.TakeHitCount();
                 if (Control(unit, name, ambient) is not { } observed)
                 {
-                    return new WorkerResponse.Failed($"the serial control did not pass every test of the unit starting with {unit[0]}");
+                    return new WorkerResponse.Failed(
+                        $"the serial control did not pass every test of the unit starting with {unit[0]}"
+                    );
                 }
 
                 results.AddRange(observed);
@@ -122,7 +151,11 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
 
     /// <summary>一つの単位の不活性の実行と、単位の全テストへの観測の帰属。全テストの成功を観測できなければ不在</summary>
     /// <remarks>テストの持ち主を読める基盤では、テストの外の hit と static 初期化中の hit を、どの単位からも確かめられない到達として ambient に加える</remarks>
-    private WorkerTestResult[]? Control(IReadOnlyList<string> unit, Func<string, string> name, HashSet<int> ambient)
+    private WorkerTestResult[]? Control(
+        IReadOnlyList<string> unit,
+        Func<string, string> name,
+        HashSet<int> ambient
+    )
     {
         long peak = 0;
         var count = accessor.MutantCount;
@@ -130,12 +163,18 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         var outside = new ContextHits(count);
         var owner = hooks?.Owner;
         var observe = owner is null ? null : accessor.ObserveHits;
-        observe?.Invoke((site, inStatic) => (owner!() is null ? outside : inside).Record(site, inStatic));
+        observe?.Invoke(
+            (site, inStatic) => (owner!() is null ? outside : inside).Record(site, inStatic)
+        );
         var stopwatch = Stopwatch.StartNew();
         RunObservation observation;
         try
         {
-            observation = execute(unit, false, () => peak = Math.Max(peak, accessor.TakeHitCount()));
+            observation = execute(
+                unit,
+                false,
+                () => peak = Math.Max(peak, accessor.TakeHitCount())
+            );
         }
         finally
         {
@@ -144,7 +183,10 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
 
         var ms = stopwatch.Elapsed.TotalMilliseconds;
         peak = Math.Max(peak, accessor.TakeHitCount());
-        if (RunOutcomes.Settle(observation, ms, false) is not WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeSurvived })
+        if (
+            RunOutcomes.Settle(observation, ms, false)
+            is not WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeSurvived }
+        )
         {
             return null;
         }
@@ -156,7 +198,18 @@ internal sealed class UnitWalk(SwitchAccessor accessor, WalkState walk, Func<IRe
         peak = Math.Max(peak, insideProbes + outsideProbes);
         ambient.UnionWith(statics);
         ambient.UnionWith(outsideHits);
-        return unit.Select((id, i) => new WorkerTestResult(id, name(id), ms / unit.Count, WorkerContract.StatusPassed, hits, i == 0 ? peak : 0, statics))
+        return unit.Select(
+                (id, i) =>
+                    new WorkerTestResult(
+                        id,
+                        name(id),
+                        ms / unit.Count,
+                        WorkerContract.StatusPassed,
+                        hits,
+                        i == 0 ? peak : 0,
+                        statics
+                    )
+            )
             .ToArray();
     }
 

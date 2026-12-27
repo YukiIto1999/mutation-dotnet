@@ -17,10 +17,18 @@ public sealed class MutationRunResultFacts
     private static TargetResult Crashed(string name) =>
         FakePipeline.RebuiltResult(name, [FakePipeline.MutantOf(0)]) with
         {
-            Verdicts = new Dictionary<MutantId, MutantVerdict> { [new MutantId(0)] = new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure("crash")) },
+            Verdicts = new Dictionary<MutantId, MutantVerdict>
+            {
+                [new MutantId(0)] = new MutantVerdict.Unjudged(
+                    new UnjudgedCause.RunnerFailure("crash")
+                ),
+            },
         };
 
     /// <summary>判定まで到達した対象だけの走行</summary>
     private static MutationRunResult Run(params TargetResult[] targets) =>
-        new([.. targets.Select(target => new TargetOutcome.Completed(target))], new PhaseTimings(0, 0, 0, 0, 0, 0));
+        new(
+            [.. targets.Select(target => new TargetOutcome.Completed(target))],
+            new PhaseTimings(0, 0, 0, 0, 0, 0)
+        );
 }

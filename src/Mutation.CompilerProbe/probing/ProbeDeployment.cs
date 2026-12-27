@@ -30,10 +30,15 @@ internal sealed class ProbeDeployment
     /// <param name="outputs">csc の出力の索引</param>
     internal ProbeDeployment(string testOutput, ProbeOutputs outputs)
     {
-        unrecorded = new Lazy<ILookup<string, string>>(() => Directory.EnumerateFiles(testOutput, "*", SearchOption.AllDirectories)
-            .Where(path => Path.GetExtension(path) is ".dll" or ".exe" && !outputs.Matches(path))
-            .SelectMany(path => References(path).Select(name => (name, path)))
-            .ToLookup(pair => pair.name, pair => pair.path, StringComparer.OrdinalIgnoreCase));
+        unrecorded = new Lazy<ILookup<string, string>>(() =>
+            Directory
+                .EnumerateFiles(testOutput, "*", SearchOption.AllDirectories)
+                .Where(path =>
+                    Path.GetExtension(path) is ".dll" or ".exe" && !outputs.Matches(path)
+                )
+                .SelectMany(path => References(path).Select(name => (name, path)))
+                .ToLookup(pair => pair.name, pair => pair.path, StringComparer.OrdinalIgnoreCase)
+        );
 
         var placed = new HashSet<ProbeCompile>();
         foreach (var path in Directory.EnumerateFiles(testOutput, "*", SearchOption.AllDirectories))
@@ -57,7 +62,10 @@ internal sealed class ProbeDeployment
     /// <param name="compile">記録された csc</param>
     /// <param name="referenceChanged">参照用の形も変わったか</param>
     /// <returns>同じ内容の file の絶対 path。差し替える file の全ては決められなければ、理由</returns>
-    internal (IReadOnlyList<string> Paths, string? Failure) Of(ProbeCompile compile, bool referenceChanged)
+    internal (IReadOnlyList<string> Paths, string? Failure) Of(
+        ProbeCompile compile,
+        bool referenceChanged
+    )
     {
         if (foreign.TryGetValue(Path.GetFileName(compile.Output!), out var unknown))
         {
@@ -69,7 +77,10 @@ internal sealed class ProbeDeployment
             return ([], $"変わる参照 assembly を '{reference}' に配備している");
         }
 
-        return referenceChanged && unrecorded.Value[Path.GetFileNameWithoutExtension(compile.Output!)].FirstOrDefault() is { } consumer
+        return
+            referenceChanged
+            && unrecorded.Value[Path.GetFileNameWithoutExtension(compile.Output!)].FirstOrDefault()
+                is { } consumer
             ? ([], $"csc の記録が無い '{consumer}' が、参照用の形の変わる assembly を参照する")
             : (deployed.GetValueOrDefault(compile) ?? [], null);
     }
@@ -104,7 +115,12 @@ internal sealed class ProbeDeployment
             }
 
             var metadata = image.GetMetadataReader();
-            return [.. metadata.AssemblyReferences.Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name))];
+            return
+            [
+                .. metadata.AssemblyReferences.Select(handle =>
+                    metadata.GetString(metadata.GetAssemblyReference(handle).Name)
+                ),
+            ];
         }
         catch (BadImageFormatException)
         {

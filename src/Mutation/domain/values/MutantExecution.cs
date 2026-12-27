@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record MutantExecution
 {
     /// <summary>列挙した派生以外の実行形を塞ぐ基底の構築</summary>
-    private MutantExecution()
-    {
-    }
+    private MutantExecution() { }
 
     /// <summary>共有ホストで走らせるときのテスト列と実行時間予算</summary>
     public abstract (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice { get; }
@@ -28,19 +26,23 @@ public abstract record MutantExecution
     /// <summary>常駐の共有ホストで判定を確定させる実行形</summary>
     /// <param name="TestOrder">実行するテスト連番。所要時間の短い順で、前回の検出テストを先に回す指定ではそれが先頭</param>
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
-    public sealed record Resident(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
+    public sealed record Resident(IReadOnlyList<TestIndex> TestOrder, double BudgetMs)
+        : MutantExecution
     {
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (TestOrder, BudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice =>
+            (TestOrder, BudgetMs);
 
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (TestOrder, BudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice =>
+            (TestOrder, BudgetMs);
     }
 
     /// <summary>環境変数で事前活性化した新規 process で判定を確定させる実行形</summary>
     /// <param name="TestOrder">実行するテスト連番。strict では発見した全テストの発見の順、review では所要時間の短い順</param>
     /// <param name="BudgetMs">無限走行と判定するまでの実行時間予算</param>
-    public sealed record Isolated(IReadOnlyList<TestIndex> TestOrder, double BudgetMs) : MutantExecution
+    public sealed record Isolated(IReadOnlyList<TestIndex> TestOrder, double BudgetMs)
+        : MutantExecution
     {
         /// <summary>先に別の新規 process で走らせる、変異を検出しそうなテストだけの短い実行形。検出だけを採り、検出しなければ全体を走らせる。先に試さなければ不在</summary>
         public Isolated? Likely { get; init; }
@@ -49,10 +51,12 @@ public abstract record MutantExecution
         public bool Partial { get; init; }
 
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (TestOrder, BudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice =>
+            (TestOrder, BudgetMs);
 
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => (TestOrder, BudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice =>
+            (TestOrder, BudgetMs);
 
         /// <inheritdoc />
         public override Isolated ToIsolated() => this;
@@ -65,13 +69,16 @@ public abstract record MutantExecution
     /// </remarks>
     /// <param name="Observers">直列の対照で変異を通ったテスト。対照で始めた順</param>
     /// <param name="Fallback">証明できなかった場合の新規 process での全件検査</param>
-    public sealed record Certified(IReadOnlyList<TestIndex> Observers, Isolated Fallback) : MutantExecution
+    public sealed record Certified(IReadOnlyList<TestIndex> Observers, Isolated Fallback)
+        : MutantExecution
     {
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice => (Observers, Fallback.BudgetMs);
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) ResidentSlice =>
+            (Observers, Fallback.BudgetMs);
 
         /// <inheritdoc />
-        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice => Fallback.IsolatedSlice;
+        public override (IReadOnlyList<TestIndex> TestOrder, double BudgetMs) IsolatedSlice =>
+            Fallback.IsolatedSlice;
 
         /// <inheritdoc />
         public override Isolated ToIsolated() => Fallback;

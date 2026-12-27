@@ -42,7 +42,8 @@ public static class TestLeftovers
         {
             if (!OperatingSystem.IsWindows())
             {
-                directory.UnixFileMode |= UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                directory.UnixFileMode |=
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
             }
 
             foreach (var inner in directory.EnumerateFileSystemInfos())

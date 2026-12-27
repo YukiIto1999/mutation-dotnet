@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 
 namespace Mutation.Tests;
 
@@ -42,8 +42,6 @@ internal sealed partial class FakePipeline
         public void Commit(SnapshotSaveRequest final) => owner.Saved.Add(final);
 
         /// <inheritdoc />
-        public void Dispose()
-        {
-        }
+        public void Dispose() { }
     }
 }

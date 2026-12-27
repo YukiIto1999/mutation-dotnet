@@ -40,7 +40,8 @@ public sealed partial class ChangedLinesGateFacts
     private sealed class TempRepository
     {
         /// <summary>repository の root の絶対 path</summary>
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), $"mutation-tests-{Guid.NewGuid():N}");
+        public string Root { get; } =
+            Path.Combine(Path.GetTempPath(), $"mutation-tests-{Guid.NewGuid():N}");
 
         /// <summary>root の作成と空の repository としての初期化</summary>
         public void Initialize()
@@ -86,11 +87,14 @@ public sealed partial class ChangedLinesGateFacts
         public void DeleteRef(string reference) => Git("update-ref", "-d", reference);
 
         /// <summary>root を projectRoot にした互換 schema の報告の書き込みと、その path</summary>
-        public Task<string> WriteReportAsync(params (string File, string Id, int Line, string Status)[] mutants) =>
-            WriteRecordedAsync(null, mutants);
+        public Task<string> WriteReportAsync(
+            params (string File, string Id, int Line, string Status)[] mutants
+        ) => WriteRecordedAsync(null, mutants);
 
         /// <summary>`--since --changed-lines` の全対象が判定に至った走行が、テストの変更を未分析として残した報告の書き込みと、その path</summary>
-        public Task<string> WriteReportLeavingTestsUnanalysedAsync(params (string File, string Id, int Line, string Status)[] mutants) =>
+        public Task<string> WriteReportLeavingTestsUnanalysedAsync(
+            params (string File, string Id, int Line, string Status)[] mutants
+        ) =>
             WriteRecordedAsync(
                 new
                 {
@@ -100,7 +104,10 @@ public sealed partial class ChangedLinesGateFacts
                         new
                         {
                             target = "T",
-                            unanalysed = new[] { new { relation = "test-changed", paths = ChangedTestPaths } },
+                            unanalysed = new[]
+                            {
+                                new { relation = "test-changed", paths = ChangedTestPaths },
+                            },
                         },
                     },
                 },
@@ -108,7 +115,10 @@ public sealed partial class ChangedLinesGateFacts
             );
 
         /// <summary>run の欄があれば添えた、root を projectRoot にした互換 schema の報告の書き込みと、その path</summary>
-        private async Task<string> WriteRecordedAsync(object? run, (string File, string Id, int Line, string Status)[] mutants)
+        private async Task<string> WriteRecordedAsync(
+            object? run,
+            (string File, string Id, int Line, string Status)[] mutants
+        )
         {
             var files = mutants
                 .GroupBy(mutant => mutant.File)
@@ -118,22 +128,28 @@ public sealed partial class ChangedLinesGateFacts
                     {
                         language = "cs",
                         source = "",
-                        mutants = group.Select(mutant => new
-                        {
-                            id = mutant.Id,
-                            mutatorName = "LiteralMutator",
-                            replacement = "x",
-                            location = new
+                        mutants = group
+                            .Select(mutant => new
                             {
-                                start = new { line = mutant.Line, column = 1 },
-                                end = new { line = mutant.Line, column = 2 },
-                            },
-                            status = mutant.Status,
-                            killedBy = mutant.Status == "Killed" ? KillerTests : [],
-                        }).ToArray(),
+                                id = mutant.Id,
+                                mutatorName = "LiteralMutator",
+                                replacement = "x",
+                                location = new
+                                {
+                                    start = new { line = mutant.Line, column = 1 },
+                                    end = new { line = mutant.Line, column = 2 },
+                                },
+                                status = mutant.Status,
+                                killedBy = mutant.Status == "Killed" ? KillerTests : [],
+                            })
+                            .ToArray(),
                     }
                 );
-            var report = new Dictionary<string, object> { ["projectRoot"] = Root, ["files"] = files };
+            var report = new Dictionary<string, object>
+            {
+                ["projectRoot"] = Root,
+                ["files"] = files,
+            };
             if (run is not null)
             {
                 report["run"] = run;

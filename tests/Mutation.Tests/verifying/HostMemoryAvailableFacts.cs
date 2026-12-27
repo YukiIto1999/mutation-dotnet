@@ -20,40 +20,79 @@ public sealed class HostMemoryAvailableFacts
     /// <param name="expected">使えるメモリの byte 数。測れなければ不在</param>
     /// <returns>検査の完了</returns>
     [Test]
-    [Arguments(Unified, OneMebibyte, "user.slice/run.scope 1000 900 50;user.slice 9000 900 0", 150L)]
+    [Arguments(
+        Unified,
+        OneMebibyte,
+        "user.slice/run.scope 1000 900 50;user.slice 9000 900 0",
+        150L
+    )]
     [Arguments(Unified, OneMebibyte, "user.slice/run.scope max 900 0;user.slice 1000 900 0", 100L)]
     [Arguments(Unified, OneMebibyte, "user.slice/run.scope 9000 900 0;- 1000 700 0", 300L)]
     [Arguments(Unified, OneMebibyte, "user.slice/run.scope 100 900 50", 0L)]
-    [Arguments(Unified, OneMebibyte, "user.slice/run.scope max 900 0;user.slice 9000/1000 900 20", 120L)]
+    [Arguments(
+        Unified,
+        OneMebibyte,
+        "user.slice/run.scope max 900 0;user.slice 9000/1000 900 20",
+        120L
+    )]
     [Arguments(Unified, OneMebibyte, "user.slice/run.scope 1000/9000 900 0", 100L)]
     [Arguments(Unified, OneMebibyte, "user.slice/run.scope max/1000 900 0", 100L)]
     [Arguments(Unified, OneMebibyte, "user.slice/run.scope 9000000 900 0", 1024L * 1024)]
-    [Arguments(Unified, OneMebibyte, "user.slice/other.scope 1000 900 0;legacy 1000 900 0", 1024L * 1024)]
+    [Arguments(
+        Unified,
+        OneMebibyte,
+        "user.slice/other.scope 1000 900 0;legacy 1000 900 0",
+        1024L * 1024
+    )]
     [Arguments(Unified, "MemTotal: 2048 kB\n", "user.slice/run.scope 1000 900 0", 100L)]
     [Arguments(Unified, "MemTotal: 2048 kB\n", "user.slice/run.scope max 900 0", null)]
     [Arguments("0::/\n", null, "- 1000 900 0", 100L)]
     [Arguments("12:memory:/legacy\n", OneMebibyte, "legacy 1000 900 0;- 1000 900 0", 1024L * 1024)]
     [Arguments(null, null, "- 1000 900 0", null)]
-    public async Task The_available_memory_is_the_tightest_reading(string? membership, string? meminfo, string levels, long? expected)
+    public async Task The_available_memory_is_the_tightest_reading(
+        string? membership,
+        string? meminfo,
+        string levels,
+        long? expected
+    )
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
             var proc = root.CreateSubdirectory("proc");
             var cgroups = root.CreateSubdirectory("cgroup");
-            if (membership is not null) await File.WriteAllTextAsync(Path.Join(proc.CreateSubdirectory("self").FullName, "cgroup"), membership);
-            if (meminfo is not null) await File.WriteAllTextAsync(Path.Join(proc.FullName, "meminfo"), meminfo);
+            if (membership is not null)
+                await File.WriteAllTextAsync(
+                    Path.Join(proc.CreateSubdirectory("self").FullName, "cgroup"),
+                    membership
+                );
+            if (meminfo is not null)
+                await File.WriteAllTextAsync(Path.Join(proc.FullName, "meminfo"), meminfo);
             foreach (var level in levels.Split(';').Select(level => level.Split(' ')))
             {
-                var directory = level[0] == "-" ? cgroups.FullName : cgroups.CreateSubdirectory(level[0]).FullName;
+                var directory =
+                    level[0] == "-"
+                        ? cgroups.FullName
+                        : cgroups.CreateSubdirectory(level[0]).FullName;
                 var limits = level[1].Split('/');
                 await File.WriteAllTextAsync(Path.Join(directory, "memory.max"), $"{limits[0]}\n");
-                await File.WriteAllTextAsync(Path.Join(directory, "memory.high"), $"{(limits.Length > 1 ? limits[1] : "max")}\n");
-                await File.WriteAllTextAsync(Path.Join(directory, "memory.current"), $"{level[2]}\n");
-                await File.WriteAllTextAsync(Path.Join(directory, "memory.stat"), $"anon 800\ninactive_file {level[3]}\n");
+                await File.WriteAllTextAsync(
+                    Path.Join(directory, "memory.high"),
+                    $"{(limits.Length > 1 ? limits[1] : "max")}\n"
+                );
+                await File.WriteAllTextAsync(
+                    Path.Join(directory, "memory.current"),
+                    $"{level[2]}\n"
+                );
+                await File.WriteAllTextAsync(
+                    Path.Join(directory, "memory.stat"),
+                    $"anon 800\ninactive_file {level[3]}\n"
+                );
             }
 
-            await Assert.That(HostMemory.AvailableBytes(proc.FullName, cgroups.FullName)).IsEqualTo(expected);
+            await Assert
+                .That(HostMemory.AvailableBytes(proc.FullName, cgroups.FullName))
+                .IsEqualTo(expected);
         }
         finally
         {

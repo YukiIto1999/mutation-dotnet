@@ -20,7 +20,9 @@ public static class ProcessState
     /// <summary>隠し file を含む、読める限りの全ての下位の directory</summary>
     private static readonly EnumerationOptions Everything = new()
     {
-        RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true,
+        RecurseSubdirectories = true,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = true,
     };
 
     /// <summary>観測の列。どの採取でも同じ順に並ぶ</summary>
@@ -32,14 +34,30 @@ public static class ProcessState
         List<ProcessProbe> probes =
         [
             new("<environment variables>", Variables),
-            new("<current directory>", () => StateHash.MixString(StateHash.Offset, Environment.CurrentDirectory)),
+            new(
+                "<current directory>",
+                () => StateHash.MixString(StateHash.Offset, Environment.CurrentDirectory)
+            ),
             new("<culture>", Cultures),
-            new("<console>", () => StateHash.Mix(StateHash.Mix(StateHash.Offset, Identity(Console.Out)), Identity(Console.Error))),
+            new(
+                "<console>",
+                () =>
+                    StateHash.Mix(
+                        StateHash.Mix(StateHash.Offset, Identity(Console.Out)),
+                        Identity(Console.Error)
+                    )
+            ),
             new("<time zone>", () => StateHash.MixString(StateHash.Offset, TimeZoneInfo.Local.Id)),
-            new("<trace listeners>", () => StateHash.Mix(StateHash.Offset, (ulong)Trace.Listeners.Count)),
+            new(
+                "<trace listeners>",
+                () => StateHash.Mix(StateHash.Offset, (ulong)Trace.Listeners.Count)
+            ),
             new("<test output directory>", () => Listing(output)),
         ];
-        if (Environment.GetEnvironmentVariable(WatchedDirectoryVariable) is { Length: > 0 } temporary)
+        if (
+            Environment.GetEnvironmentVariable(WatchedDirectoryVariable) is
+            { Length: > 0 } temporary
+        )
         {
             probes.Add(new("<temporary directory>", () => Listing(temporary)));
         }
@@ -54,7 +72,10 @@ public static class ProcessState
         var variables = Environment.GetEnvironmentVariables();
         foreach (var key in variables.Keys.Cast<string>().Order(StringComparer.Ordinal))
         {
-            hash = StateHash.MixString(StateHash.MixString(hash, key), variables[key] as string ?? "");
+            hash = StateHash.MixString(
+                StateHash.MixString(hash, key),
+                variables[key] as string ?? ""
+            );
         }
 
         return hash;
@@ -85,16 +106,27 @@ public static class ProcessState
         var root = new DirectoryInfo(directory);
         hash = StateHash.Mix(hash, (ulong)root.UnixFileMode);
         // 読む権限を外された directory は、中を見られなくてもその権限を見る
-        var entries = new FileSystemEnumerable<FileSystemInfo>(directory, static (ref FileSystemEntry entry) => entry.ToFileSystemInfo(), Everything)
+        var entries = new FileSystemEnumerable<FileSystemInfo>(
+            directory,
+            static (ref FileSystemEntry entry) => entry.ToFileSystemInfo(),
+            Everything
+        )
         {
-            ShouldRecursePredicate = static (ref FileSystemEntry entry) => (entry.Attributes & FileAttributes.ReparsePoint) == 0,
+            ShouldRecursePredicate = static (ref FileSystemEntry entry) =>
+                (entry.Attributes & FileAttributes.ReparsePoint) == 0,
         };
         foreach (var entry in entries.OrderBy(entry => entry.FullName, StringComparer.Ordinal))
         {
-            hash = StateHash.Mix(StateHash.MixString(hash, entry.FullName), (ulong)entry.LastWriteTimeUtc.Ticks);
+            hash = StateHash.Mix(
+                StateHash.MixString(hash, entry.FullName),
+                (ulong)entry.LastWriteTimeUtc.Ticks
+            );
             hash = StateHash.Mix(hash, (ulong)entry.UnixFileMode);
             hash = StateHash.Mix(hash, entry is FileInfo file ? (ulong)file.Length : 0);
-            hash = (entry.Attributes & FileAttributes.ReparsePoint) == 0 ? hash : StateHash.MixString(hash, entry.LinkTarget ?? "");
+            hash =
+                (entry.Attributes & FileAttributes.ReparsePoint) == 0
+                    ? hash
+                    : StateHash.MixString(hash, entry.LinkTarget ?? "");
         }
 
         return hash;

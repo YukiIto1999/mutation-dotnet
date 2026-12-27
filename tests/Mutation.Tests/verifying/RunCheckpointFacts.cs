@@ -8,7 +8,7 @@ using TypeModeling.Domain;
 namespace Mutation.Tests;
 
 /// <summary>中断した走行の再開記録が、壊れた記録や別の走行の記録から判定を引き継がないことの検査</summary>
-/// <remarks>占有中の拒否、未知の token、引数と入力の不一致、完了済みの拒否は tests/e2e/medium/interruption/verify-interruption.sh が観測する</remarks>
+/// <remarks>未知の token、引数と入力の不一致、完了済みの拒否は tests/e2e/medium/interruption/verify-interruption.sh が観測する</remarks>
 public sealed class RunCheckpointFacts
 {
     /// <summary>中断した走行が確認した入力の指紋</summary>
@@ -39,15 +39,18 @@ public sealed class RunCheckpointFacts
             if (resumable)
             {
                 await Assert.That(opened.IsFailed(out _, out var checkpoint)).IsFalse();
-                using (checkpoint)
-                {
-                    await Assert.That(checkpoint!.IsResume).IsTrue();
-                    await Assert.That(checkpoint.AcceptInputs([Input])).IsNull();
-                }
+                await Assert.That(checkpoint!.IsResume).IsTrue();
+                await Assert.That(checkpoint.AcceptInputs([Input])).IsNull();
             }
             else
             {
-                await Assert.That(Refusal(opened)).IsEqualTo(Refusal(RunCheckpoint.Open(Request(output), 0, Guid.NewGuid().ToString("N"))));
+                await Assert
+                    .That(Refusal(opened))
+                    .IsEqualTo(
+                        Refusal(
+                            RunCheckpoint.Open(Request(output), 0, Guid.NewGuid().ToString("N"))
+                        )
+                    );
             }
         }
         finally
@@ -76,7 +79,11 @@ public sealed class RunCheckpointFacts
 
             var opened = RunCheckpoint.Open(Request(output), 0, disguised);
 
-            await Assert.That(Refusal(opened)).IsEqualTo(Refusal(RunCheckpoint.Open(Request(output), 0, Guid.NewGuid().ToString("N"))));
+            await Assert
+                .That(Refusal(opened))
+                .IsEqualTo(
+                    Refusal(RunCheckpoint.Open(Request(output), 0, Guid.NewGuid().ToString("N")))
+                );
         }
         finally
         {
@@ -89,20 +96,18 @@ public sealed class RunCheckpointFacts
     /// <returns>再開に使う token</returns>
     private static string Interrupt(string output)
     {
-        if (RunCheckpoint.Open(Request(output), 0, null).IsFailed(out var failure, out var checkpoint))
+        if (
+            RunCheckpoint
+                .Open(Request(output), 0, null)
+                .IsFailed(out var failure, out var checkpoint)
+        )
         {
             throw new InvalidOperationException(failure.Failure.ToString());
         }
 
-        using (checkpoint)
-        {
-            if (checkpoint.AcceptInputs([Input]) is { } rejected)
-            {
-                throw new InvalidOperationException(rejected.ToString());
-            }
-
-            return checkpoint.Token;
-        }
+        return checkpoint.AcceptInputs([Input]) is { } rejected
+            ? throw new InvalidOperationException(rejected.ToString())
+            : checkpoint.Token;
     }
 
     /// <summary>記録の一箇所の破壊</summary>
@@ -138,21 +143,18 @@ public sealed class RunCheckpointFacts
     /// <summary>開けなかった理由。開けたなら不在</summary>
     /// <param name="opened">開いた結果</param>
     /// <returns>開けなかった理由</returns>
-    private static PipelineFailure? Refusal(Result<IRunCheckpoint, PipelineFailure> opened)
-    {
-        if (!opened.IsFailed(out var failure, out var checkpoint))
-        {
-            checkpoint.Dispose();
-            return null;
-        }
-
-        return failure.Failure;
-    }
+    private static PipelineFailure? Refusal(Result<IRunCheckpoint, PipelineFailure> opened) =>
+        opened.IsFailed(out var failure, out _) ? failure.Failure : null;
 
     /// <summary>出力先だけを変えた同じ実効引数</summary>
     /// <param name="output">走行の出力先</param>
     /// <returns>再開の照合に使う引数</returns>
     private static RunRequest Request(string output) =>
-        new([new TargetProjects("/repo/Target.csproj", "/repo/Target.Tests.csproj", "Debug")], new MutationSelection([], null, false, [], []),
-            new ExecutionSettings(1, false, false, false), output, false);
+        new(
+            [new TargetProjects("/repo/Target.csproj", "/repo/Target.Tests.csproj", "Debug")],
+            new MutationSelection([], null, false, [], []),
+            new ExecutionSettings(1, false, false, false),
+            output,
+            false
+        );
 }

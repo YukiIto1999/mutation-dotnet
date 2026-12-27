@@ -31,7 +31,9 @@ public static class GeneratorExecution
         {
             var loader = new PathAnalyzerAssemblyLoader(context);
             var references = arguments.ResolveAnalyzerReferences(loader).ToArray();
-            var generators = references.SelectMany(reference => LoadGenerators(reference)).ToArray();
+            var generators = references
+                .SelectMany(reference => LoadGenerators(reference))
+                .ToArray();
             if (generators.Length == 0)
             {
                 return compilation;
@@ -41,7 +43,12 @@ public static class GeneratorExecution
                 .AdditionalFiles.Select(file => (AdditionalText)new FileAdditionalText(file.Path))
                 .ToArray();
             var options = GeneratorOptions.Read(arguments.AnalyzerConfigPaths);
-            var driver = CSharpGeneratorDriver.Create(generators, additionalTexts, parseOptions, options);
+            var driver = CSharpGeneratorDriver.Create(
+                generators,
+                additionalTexts,
+                parseOptions,
+                options
+            );
             driver.RunGeneratorsAndUpdateCompilation(compilation, out var updated, out _);
             return (CSharpCompilation)updated;
         }
@@ -52,7 +59,9 @@ public static class GeneratorExecution
     }
 
     /// <summary>一つの analyzer 参照からの generator の読込。読めなければ空</summary>
-    private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(AnalyzerReference reference)
+    private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(
+        AnalyzerReference reference
+    )
     {
         try
         {
@@ -91,10 +100,12 @@ public static class GeneratorExecution
         protected override Assembly? Load(AssemblyName assemblyName)
         {
             // Roslyn と framework はホストと型を共有しないと generator の契約型が一致しない
-            if (assemblyName.Name is null
+            if (
+                assemblyName.Name is null
                 || assemblyName.Name is "Microsoft.CodeAnalysis" or "Microsoft.CodeAnalysis.CSharp"
                 || assemblyName.Name.StartsWith("System", StringComparison.Ordinal)
-                || assemblyName.Name == "netstandard")
+                || assemblyName.Name == "netstandard"
+            )
             {
                 return null;
             }
@@ -116,7 +127,8 @@ public static class GeneratorExecution
     }
 
     /// <summary>generator 用の読込文脈へ委譲する loader</summary>
-    internal sealed class PathAnalyzerAssemblyLoader(GeneratorLoadContext context) : IAnalyzerAssemblyLoader
+    internal sealed class PathAnalyzerAssemblyLoader(GeneratorLoadContext context)
+        : IAnalyzerAssemblyLoader
     {
         /// <inheritdoc />
         public void AddDependencyLocation(string fullPath) => context.Remember(fullPath);

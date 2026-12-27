@@ -32,11 +32,34 @@ public static class MutantSwitchSource
     /// <param name="address">この変異 assembly だけの宛先。起動時の指示がこれを宛先にしたときだけ従う</param>
     /// <param name="aggregateCoverageOnly">テスト別の通過回数と初期化区間を区別しない到達観測の指定</param>
     /// <returns>対象コンパイルへ追加する C# ソース</returns>
-    public static string Render(int mutantCount, string address, bool aggregateCoverageOnly = false) =>
-        MutantSwitchTemplate.Source.Replace("__COUNT__", mutantCount.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("__ADDRESSEE__", SymbolDisplay.FormatLiteral(InjectionContract.Addressee + address, quote: true), StringComparison.Ordinal)
-            .Replace("__COVERAGE_OBSERVER__", aggregateCoverageOnly ? "" :
-                "private static volatile global::System.Action<int, bool> observer; public static void ObserveHits(global::System.Action<int, bool> value) { observer = value; }", StringComparison.Ordinal)
-            .Replace("__COVERAGE_PROBE__", aggregateCoverageOnly ? "Mark(hits, id);" :
-                "var observe = observer; if (observe != null) observe(id, staticDepth > 0); else { Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref probeCounts[(global::System.Environment.CurrentManagedThreadId & (ProbeStripes - 1)) * ProbeStride]); }", StringComparison.Ordinal);
+    public static string Render(
+        int mutantCount,
+        string address,
+        bool aggregateCoverageOnly = false
+    ) =>
+        MutantSwitchTemplate
+            .Source.Replace(
+                "__COUNT__",
+                mutantCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                StringComparison.Ordinal
+            )
+            .Replace(
+                "__ADDRESSEE__",
+                SymbolDisplay.FormatLiteral(InjectionContract.Addressee + address, quote: true),
+                StringComparison.Ordinal
+            )
+            .Replace(
+                "__COVERAGE_OBSERVER__",
+                aggregateCoverageOnly
+                    ? ""
+                    : "private static volatile global::System.Action<int, bool> observer; public static void ObserveHits(global::System.Action<int, bool> value) { observer = value; }",
+                StringComparison.Ordinal
+            )
+            .Replace(
+                "__COVERAGE_PROBE__",
+                aggregateCoverageOnly
+                    ? "Mark(hits, id);"
+                    : "var observe = observer; if (observe != null) observe(id, staticDepth > 0); else { Mark(staticDepth > 0 ? staticHits : hits, id); global::System.Threading.Interlocked.Increment(ref probeCounts[(global::System.Environment.CurrentManagedThreadId & (ProbeStripes - 1)) * ProbeStride]); }",
+                StringComparison.Ordinal
+            );
 }

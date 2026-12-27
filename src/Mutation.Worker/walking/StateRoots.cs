@@ -1,7 +1,5 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
@@ -30,12 +28,19 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
     /// <summary>テスト実行の基盤として根から外す assembly の名前の接頭辞</summary>
     private static readonly string[] Infrastructure =
     [
-        "xunit", "Microsoft.TestPlatform", "Microsoft.VisualStudio.TestPlatform", "Microsoft.CodeCoverage",
-        "Microsoft.VisualStudio.CodeCoverage", "Microsoft.Testing.", "testhost", "NuGet.",
+        "xunit",
+        "Microsoft.TestPlatform",
+        "Microsoft.VisualStudio.TestPlatform",
+        "Microsoft.CodeCoverage",
+        "Microsoft.VisualStudio.CodeCoverage",
+        "Microsoft.Testing.",
+        "testhost",
+        "NuGet.",
     ];
 
     /// <summary>テスト assembly を置いた directory</summary>
-    private readonly string directory = Path.GetDirectoryName(Path.GetFullPath(testAssembly)) + Path.DirectorySeparatorChar;
+    private readonly string directory =
+        Path.GetDirectoryName(Path.GetFullPath(testAssembly)) + Path.DirectorySeparatorChar;
 
     /// <summary>変異 assembly、テスト assembly、テストの deps.json が project として載せる assembly の単純名</summary>
     private readonly HashSet<string> program = (DependencyManifest.Read(testAssembly) ?? [])
@@ -66,7 +71,8 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
     /// <returns>型を定義した側。抱える側の状態とみなす型では不在</returns>
     internal StateOwner? OwnerOf(Type type)
     {
-        var defining = type.IsArray && type.GetElementType() is { IsValueType: true } element ? element : type;
+        var defining =
+            type.IsArray && type.GetElementType() is { IsValueType: true } element ? element : type;
         if (defining.IsArray || defining.Assembly.GetName().Name is not { } name)
         {
             return null;
@@ -77,12 +83,19 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
             return StateOwner.Program;
         }
 
-        return !defining.IsValueType && !name.StartsWith("System.", StringComparison.Ordinal) && Deployed(defining.Assembly) ? StateOwner.Library : null;
+        return
+            !defining.IsValueType
+            && !name.StartsWith("System.", StringComparison.Ordinal)
+            && Deployed(defining.Assembly)
+            ? StateOwner.Library
+            : null;
     }
 
     /// <summary>テスト assembly の directory から読み込んだ assembly か</summary>
     private bool Deployed(Assembly assembly) =>
-        !assembly.IsDynamic && assembly.Location.Length > 0 && Path.GetFullPath(assembly.Location).StartsWith(directory, StringComparison.Ordinal);
+        !assembly.IsDynamic
+        && assembly.Location.Length > 0
+        && Path.GetFullPath(assembly.Location).StartsWith(directory, StringComparison.Ordinal);
 
     /// <summary>今読み込まれている assembly の根の全体。前に返した根の位置は変わらない</summary>
     /// <returns>見つけた順の根</returns>
@@ -94,13 +107,22 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
         }
 
         // 型の初期化子が別の assembly を読み込むことがあるので、新しい assembly が無くなるまで繰り返す
-        while (AssemblyLoadContext.Default.Assemblies.Where(scanned.Add).ToArray() is { Length: > 0 } loaded)
+        while (
+            AssemblyLoadContext.Default.Assemblies.Where(scanned.Add).ToArray()
+                is { Length: > 0 } loaded
+        )
         {
-            reachable ??= loaded.FirstOrDefault(a => !a.IsDynamic && a.GetName().Name == targetAssemblyName && a.Location.Length > 0) is { } target
+            reachable ??= loaded.FirstOrDefault(a =>
+                !a.IsDynamic && a.GetName().Name == targetAssemblyName && a.Location.Length > 0
+            )
+                is { } target
                 ? Closure(target.Location)
                 : null;
-            var found = loaded.SelectMany(assembly => Owned(assembly) is { } name ? Of(assembly, name) : []).DistinctBy(root => root.Name)
-                .Where(root => known.Add(root.Name)).ToArray();
+            var found = loaded
+                .SelectMany(assembly => Owned(assembly) is { } name ? Of(assembly, name) : [])
+                .DistinctBy(root => root.Name)
+                .Where(root => known.Add(root.Name))
+                .ToArray();
             foreach (var type in found.Select(root => root.Field.DeclaringType!).Distinct())
             {
                 Initialize(type);
@@ -135,7 +157,13 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
         {
             RuntimeHelpers.RunClassConstructor(type.TypeHandle);
         }
-        catch (Exception failure) when (failure is TypeInitializationException or TypeLoadException or IOException or BadImageFormatException)
+        catch (Exception failure)
+            when (failure
+                    is TypeInitializationException
+                        or TypeLoadException
+                        or IOException
+                        or BadImageFormatException
+            )
         {
             // 元の実行でも、この型を初めて使うテストが同じ失敗を受ける
         }
@@ -184,7 +212,12 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
     /// </remarks>
     private string? Owned(Assembly assembly)
     {
-        if (assembly == typeof(StateRoots).Assembly || assembly.IsDynamic || string.IsNullOrEmpty(assembly.Location) || assembly.GetName().Name is not { } name)
+        if (
+            assembly == typeof(StateRoots).Assembly
+            || assembly.IsDynamic
+            || string.IsNullOrEmpty(assembly.Location)
+            || assembly.GetName().Name is not { } name
+        )
         {
             return null;
         }
@@ -194,7 +227,8 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
             return name;
         }
 
-        return Deployed(assembly)
+        return
+            Deployed(assembly)
             && !Infrastructure.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal))
             ? name
             : null;
@@ -208,82 +242,20 @@ internal sealed class StateRoots(string testAssembly, string targetAssemblyName)
             return [];
         }
 
-        var own = Types(assembly).Where(type => !type.ContainsGenericParameters).SelectMany(type => Statics(type, name, owner));
+        var own = StaticRootFields
+            .Types(assembly)
+            .Where(type => !type.ContainsGenericParameters)
+            .SelectMany(type => StaticRootFields.Statics(type, name, owner));
         return owner == StateOwner.Program ? own.Concat(Instantiated(assembly)) : own;
     }
 
     /// <summary>metadata に現れる閉じた generic 型の根。定義が根を採る assembly のものに限る</summary>
     private IEnumerable<StateRoot> Instantiated(Assembly assembly) =>
-        ClosedTypes(assembly.ManifestModule).SelectMany(type =>
-            Owned(type.Assembly) is { } name && Classify(name) is { } owner ? Statics(type, name, owner) : []);
-
-    /// <summary>一つの閉じた型の根</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "テストが書き換え得る非公開の static field を読むことが指紋の目的で、値は hash にするだけで書き換えない")]
-    private static IEnumerable<StateRoot> Statics(Type type, string name, StateOwner owner)
-    {
-        const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        return CompilerCache(type)
-            ? []
-            : type.GetFields(statics).Where(Stateful).Select(field => new StateRoot($"{name}:{type.FullName}.{field.Name}", field, owner));
-    }
-
-    /// <summary>module の metadata が型の指定として持つ、閉じた generic 型</summary>
-    /// <remarks>型引数が generic の文脈の変数である指定は、文脈が無いので解決できない。読み込めない assembly の型を含む指定も飛ばす</remarks>
-    private static IEnumerable<Type> ClosedTypes(Module module)
-    {
-        int count;
-        using (var stream = File.OpenRead(module.FullyQualifiedName))
-        using (var image = new PEReader(stream))
-        {
-            count = image.GetMetadataReader().GetTableRowCount(TableIndex.TypeSpec);
-        }
-
-        for (var row = 1; row <= count; row++)
-        {
-            if (Resolve(module, MetadataTokens.GetToken(MetadataTokens.TypeSpecificationHandle(row))) is { IsConstructedGenericType: true, ContainsGenericParameters: false } type)
-            {
-                yield return type;
-            }
-        }
-    }
-
-    /// <summary>型の指定の解決。閉じていないか読み込めなければ不在</summary>
-    private static Type? Resolve(Module module, int token)
-    {
-        try
-        {
-            return module.ResolveType(token);
-        }
-        catch (Exception failure) when (failure is BadImageFormatException or ArgumentException or TypeLoadException or IOException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>読める型の全体。読めない型は飛ばす</summary>
-    private static IEnumerable<Type> Types(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException failure)
-        {
-            return failure.Types.OfType<Type>();
-        }
-    }
-
-    /// <summary>意味を持たず遅延で埋まるだけの compiler の cache、変異の切替そのもの、TUnit がテスト assembly に生成したテストの登録の型か</summary>
-    private static bool CompilerCache(Type type) =>
-        type.FullName == "MutationInjected.MutantSwitch"
-        || type.Namespace?.StartsWith("TUnit.Generated", StringComparison.Ordinal) == true
-        || type.Name == "<>O"
-        || type.Name.Contains(">O__", StringComparison.Ordinal)
-        || type.Name.StartsWith("<>o__", StringComparison.Ordinal)
-        || type.Name.StartsWith("<PrivateImplementationDetails>", StringComparison.Ordinal);
-
-    /// <summary>状態を持ち得る static field か。定数、thread ごとの field、lambda の cache、値を読めない pointer は外す</summary>
-    private static bool Stateful(FieldInfo field) =>
-        !field.IsLiteral && GraphReaders.TypeOf(field) is { IsPointer: false, IsFunctionPointer: false } && !field.IsDefined(typeof(ThreadStaticAttribute)) && !field.Name.StartsWith("<>9", StringComparison.Ordinal);
+        StaticRootFields
+            .ClosedTypes(assembly.ManifestModule)
+            .SelectMany(type =>
+                Owned(type.Assembly) is { } name && Classify(name) is { } owner
+                    ? StaticRootFields.Statics(type, name, owner)
+                    : []
+            );
 }

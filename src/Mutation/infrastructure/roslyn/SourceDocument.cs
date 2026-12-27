@@ -16,7 +16,8 @@ public sealed record SourceDocument(SyntaxTree Tree, string RelativePath, string
     /// <returns>文書の識別。byte 列が構文木と食い違えば hash は不在</returns>
     public static SourceDocument Read(SyntaxTree tree, string projectDirectory)
     {
-        var relative = Path.GetRelativePath(projectDirectory, tree.FilePath).Replace(Path.DirectorySeparatorChar, '/');
+        var relative = Path.GetRelativePath(projectDirectory, tree.FilePath)
+            .Replace(Path.DirectorySeparatorChar, '/');
         byte[] bytes;
         try
         {
@@ -33,7 +34,9 @@ public sealed record SourceDocument(SyntaxTree Tree, string RelativePath, string
         return new SourceDocument(
             tree,
             relative,
-            decoded.ContentEquals(tree.GetText()) ? Convert.ToHexStringLower(SHA256.HashData(bytes)) : null
+            decoded.ContentEquals(tree.GetText())
+                ? Convert.ToHexStringLower(SHA256.HashData(bytes))
+                : null
         );
     }
 }

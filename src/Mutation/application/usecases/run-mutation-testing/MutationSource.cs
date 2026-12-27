@@ -16,7 +16,9 @@ public sealed partial class MutationSource(
 ) : IMutantSource
 {
     /// <inheritdoc />
-    public async Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
+    public async Task<
+        Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>
+    > PrepareAsync(
         IReadOnlyList<TargetProjects> targets,
         RunLayout layout,
         ExecutionSettings execution,
@@ -30,7 +32,9 @@ public sealed partial class MutationSource(
         IReadOnlyList<Result<PreparedProject, PipelineFailure>> projectResults = [];
         if (kept.Length > 0)
         {
-            var located = await prepareTarget.ExecuteAsync(kept, layout.WorkDirectory, cancellation).ConfigureAwait(false);
+            var located = await prepareTarget
+                .ExecuteAsync(kept, layout.WorkDirectory, cancellation)
+                .ConfigureAwait(false);
             if (located.IsFailed(out var failure, out var builtResults))
             {
                 return failure;
@@ -40,7 +44,12 @@ public sealed partial class MutationSource(
         }
 
         var run = fingerprints.Capture(
-            new ReuseSettings(selection, execution.ValidateSurvivors, execution.ExcludeStatic, execution.Policy)
+            new ReuseSettings(
+                selection,
+                execution.ValidateSurvivors,
+                execution.ExcludeStatic,
+                execution.Policy
+            )
             {
                 OmittedIgnored = execution.OmittedIgnored.Patterns,
                 ExcludedTestTraits = execution.ExcludedTestTraits.Patterns,
@@ -52,7 +61,11 @@ public sealed partial class MutationSource(
         var built = 0;
         for (var index = 0; index < targets.Count; index++)
         {
-            results.Add(unbuilt[index].HasValue ? unbuilt[index].GetValueOrDefault() : Describe(targets[index], projectResults[built++], selection, run, execution));
+            results.Add(
+                unbuilt[index].HasValue
+                    ? unbuilt[index].GetValueOrDefault()
+                    : Describe(targets[index], projectResults[built++], selection, run, execution)
+            );
         }
 
         return Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(results);
@@ -62,14 +75,14 @@ public sealed partial class MutationSource(
     /// <param name="target">元の対象指定</param>
     /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="run">走行で共通の入力指紋の部分</param>
+    /// <param name="run">走行で共通の入力指紋の部分か、確かめられなかった入力</param>
     /// <param name="execution">実行時の被覆の用途を決める設定</param>
     /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
         TargetProjects target,
         Result<PreparedProject, PipelineFailure> project,
         MutationSelection selection,
-        RunClosure? run,
+        Result<RunClosure, UnverifiedInput> run,
         ExecutionSettings execution
     )
     {
@@ -85,7 +98,14 @@ public sealed partial class MutationSource(
         }
 
         var impact = GenerateMutants.Assess(changes, value.Graph, selection);
-        var inputs = fingerprints.Observe(run, value.Sut, value.Graph, value.TestAssembly, changes, impact?.Key ?? "");
+        var inputs = fingerprints.Observe(
+            run,
+            value.Sut,
+            value.Graph,
+            value.TestAssembly,
+            changes,
+            impact?.Key ?? ""
+        );
         return Result.Succeeded<PreparedTarget>(
             new PreparedMutation(
                 target,
@@ -98,11 +118,19 @@ public sealed partial class MutationSource(
                 selection,
                 changes,
                 impact,
-                execution is { Mode: VerificationMode.Strict, DetectionMatrix: true } && value.TestRunner == NativeRunner.TestingPlatformApplication
+                execution is { Mode: VerificationMode.Strict, DetectionMatrix: true }
+                    && value.TestRunner == NativeRunner.TestingPlatformApplication
             )
             {
-                Subject = value.Sut, TestRunner = value.TestRunner, SubjectBinlog = value.BinlogPath, Inputs = inputs.Watch,
-                ReferencedProjects = [.. value.Graph.Upstream.Select(project => project.ProjectFile), .. value.Graph.UnbuiltProjects],
+                Subject = value.Sut,
+                TestRunner = value.TestRunner,
+                SubjectBinlog = value.BinlogPath,
+                Inputs = inputs.Watch,
+                ReferencedProjects =
+                [
+                    .. value.Graph.Upstream.Select(project => project.ProjectFile),
+                    .. value.Graph.UnbuiltProjects,
+                ],
             }
         );
     }
@@ -123,7 +151,7 @@ public sealed partial class MutationSource(
         TargetProjects Request,
         string TestAssemblyPath,
         string TargetAssemblyName,
-        ReuseIdentity? Identity,
+        Result<ReuseIdentity, UnverifiedInput> Identity,
         CandidateSelection? Selection,
         GenerateMutants Generator,
         CscInvocation Sut,
@@ -134,7 +162,18 @@ public sealed partial class MutationSource(
     ) : PreparedTarget(Request, TestAssemblyPath, TargetAssemblyName, Identity, Selection)
     {
         /// <inheritdoc />
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
-            Generator.ExecuteAsync(Sut, MutationSelection, Changes, Impact, AggregateCoverageOnly, mutatedDirectory, cancellation);
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(
+            string mutatedDirectory,
+            CancellationToken cancellation
+        ) =>
+            Generator.ExecuteAsync(
+                Sut,
+                MutationSelection,
+                Changes,
+                Impact,
+                AggregateCoverageOnly,
+                mutatedDirectory,
+                cancellation
+            );
     }
 }

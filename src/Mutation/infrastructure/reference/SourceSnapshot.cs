@@ -56,7 +56,12 @@ internal sealed class SourceSnapshot
             }
 
             return Result.Succeeded(
-                layout with { Files = snapshot.files, Links = [.. snapshot.links.Select(link => link.Relative)], IgnoredPaths = snapshot.ignored }
+                layout with
+                {
+                    Files = snapshot.files,
+                    Links = [.. snapshot.links.Select(link => link.Relative)],
+                    IgnoredPaths = snapshot.ignored,
+                }
             );
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -78,7 +83,10 @@ internal sealed class SourceSnapshot
 
         foreach (var entry in entries.Files)
         {
-            if (Classify(root, WorkspacePaths.Trimmed(Path.GetFullPath(entry, worktree))) is { } refused)
+            if (
+                Classify(root, WorkspacePaths.Trimmed(Path.GetFullPath(entry, worktree))) is
+                { } refused
+            )
             {
                 return refused;
             }
@@ -98,7 +106,10 @@ internal sealed class SourceSnapshot
             var path = WorkspacePaths.Trimmed(Path.GetFullPath(entry, worktree));
             if (path == worktree || !WorkspacePaths.Contains(worktree, path))
             {
-                return new ReferenceFailure("inputs", $"Git が作業木 {worktree} の外の無視 path を返した: {entry}");
+                return new ReferenceFailure(
+                    "inputs",
+                    $"Git が作業木 {worktree} の外の無視 path を返した: {entry}"
+                );
             }
 
             if (!layout.Omissions.Omits(path))
@@ -116,7 +127,9 @@ internal sealed class SourceSnapshot
     /// <returns>写せない理由か不在</returns>
     private ReferenceFailure? Classify(string root, string source)
     {
-        if (!WorkspacePaths.Contains(root, source) || !IsPlain(root, Path.GetDirectoryName(source)!))
+        if (
+            !WorkspacePaths.Contains(root, source) || !IsPlain(root, Path.GetDirectoryName(source)!)
+        )
         {
             return Refused($"{source} は root {root} の外か、link の directory を通る");
         }
@@ -124,7 +137,10 @@ internal sealed class SourceSnapshot
         var info = new FileInfo(source);
         if (info.LinkTarget is { } target)
         {
-            if (Path.IsPathRooted(target) || !WorkspacePaths.Contains(root, Path.GetFullPath(target, info.DirectoryName!)))
+            if (
+                Path.IsPathRooted(target)
+                || !WorkspacePaths.Contains(root, Path.GetFullPath(target, info.DirectoryName!))
+            )
             {
                 return Refused($"link {source} が root の外か絶対 path の {target} を指す");
             }
@@ -158,7 +174,9 @@ internal sealed class SourceSnapshot
         }
 
         return Directory.EnumerateFileSystemEntries(directory).Any()
-            ? Refused($"{directory} は submodule として追跡されているが、Git の作業木でないので file を列挙できない")
+            ? Refused(
+                $"{directory} は submodule として追跡されているが、Git の作業木でないので file を列挙できない"
+            )
             : null;
     }
 
@@ -178,7 +196,10 @@ internal sealed class SourceSnapshot
             return true;
         }
 
-        if (!IsPlain(root, Path.GetDirectoryName(directory)!) || new DirectoryInfo(directory).LinkTarget is not null)
+        if (
+            !IsPlain(root, Path.GetDirectoryName(directory)!)
+            || new DirectoryInfo(directory).LinkTarget is not null
+        )
         {
             return false;
         }

@@ -14,21 +14,33 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="isolationRuns">隔離 process での実行係</param>
 /// <param name="roster">連番順のテストの名簿</param>
 /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
-internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster roster, bool detectionMatrix)
+internal sealed class CrashAdjudication(
+    IsolationRuns isolationRuns,
+    TestRoster roster,
+    bool detectionMatrix
+)
 {
     /// <summary>異常終了した変異の確かめ</summary>
     /// <param name="plan">隔離 process で異常終了した変異計画。その隔離側のテスト列と予算で確かめる</param>
     /// <param name="cancellation">取り消しの要求。受けたら結果は採られない</param>
     /// <returns>異常終了を一件のテストに帰せたならそのテストの検出、部分の実行の検出ならその検出、それ以外は runner の失敗の未判定</returns>
-    public async Task<IsolationOutcome> AdjudicateAsync(MutantPlan plan, CancellationToken cancellation)
+    public async Task<IsolationOutcome> AdjudicateAsync(
+        MutantPlan plan,
+        CancellationToken cancellation
+    )
     {
         var (order, budgetMs) = plan.Execution.IsolatedSlice;
         var limitMs = TimeoutJudgement.ControlCeiling(budgetMs);
-        var control = await isolationRuns.ControlAsync(order, limitMs, cancellation).ConfigureAwait(false);
+        var control = await isolationRuns
+            .ControlAsync(order, limitMs, cancellation)
+            .ConfigureAwait(false);
         var tally = new Tally(control.ElapsedMs);
         if (control.CompletedMs is not { } controlMs)
         {
-            return tally.Unjudged(control.Failure ?? (UnjudgedCause)new UnjudgedCause.ContendedTimeout(limitMs), Unobserved(order));
+            return tally.Unjudged(
+                control.Failure ?? (UnjudgedCause)new UnjudgedCause.ContendedTimeout(limitMs),
+                Unobserved(order)
+            );
         }
 
         var allowance = isolationRuns.Remeasured(budgetMs, controlMs, control.PeakBytes);
@@ -36,7 +48,14 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
         IReadOnlyList<TestIndex> suspects = order;
         while (suspects.Count > 1)
         {
-            var (settled, crashing) = await HalveAsync(plan, suspects, allowance, tally, cancellation).ConfigureAwait(false);
+            var (settled, crashing) = await HalveAsync(
+                    plan,
+                    suspects,
+                    allowance,
+                    tally,
+                    cancellation
+                )
+                .ConfigureAwait(false);
             if (settled is not null)
             {
                 return settled;
@@ -45,7 +64,9 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
             if (crashing is null)
             {
                 return tally.Unjudged(
-                    new UnjudgedCause.RunnerFailure("the worker exited without a test result under the mutant, but neither half of the tests reproduced the exit"),
+                    new UnjudgedCause.RunnerFailure(
+                        "the worker exited without a test result under the mutant, but neither half of the tests reproduced the exit"
+                    ),
                     Unobserved(order)
                 );
             }
@@ -53,26 +74,55 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
             suspects = crashing;
         }
 
-        if (suspects.Count == order.Count)
+        // 一件のテスト列は絞り込みで再現を確かめていないので、もう一度走らせる
+        if (
+            suspects.Count == order.Count
+            && await ReproduceAsync(plan, suspects, allowance, tally, cancellation)
+                .ConfigureAwait(false)
+                is { } unreproduced
+        )
         {
-            // 一件のテスト列は絞り込みで再現を確かめていないので、もう一度走らせる
-            var rerun = tally.Add(await isolationRuns.RunSubsetAsync(plan, suspects, allowance, cancellation).ConfigureAwait(false));
-            if (Settled(rerun, order, tally, cancellation) is { } settled)
-            {
-                return settled;
-            }
-
-            if (!rerun.WorkerCrashed)
-            {
-                return tally.Unjudged(
-                    new UnjudgedCause.RunnerFailure("the worker exited without a test result under the mutant, but the exit did not reproduce"),
-                    Unobserved(order)
-                );
-            }
+            return unreproduced;
         }
 
         var witness = roster.Id(suspects[0]);
         return tally.Judged(new MutantVerdict.Killed(witness), Row(order, witness));
+    }
+
+    /// <summary>最初から一件のテスト列を変異の下でもう一度走らせ、異常終了が再現しなければ確かめを終える結果</summary>
+    /// <param name="plan">異常終了した変異計画</param>
+    /// <param name="suspects">隔離側のテスト列そのものである一件のテスト列</param>
+    /// <param name="allowance">対照の実測から決めた、部分の実行に許す資源</param>
+    /// <param name="tally">所要時間と実行テスト数の合計先</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>再実行が確かめを終えればその確定結果、異常終了が再現しなければ runner の失敗の未判定、再現すれば不在</returns>
+    private async Task<IsolationOutcome?> ReproduceAsync(
+        MutantPlan plan,
+        IReadOnlyList<TestIndex> suspects,
+        RunAllowance allowance,
+        Tally tally,
+        CancellationToken cancellation
+    )
+    {
+        var order = plan.Execution.IsolatedSlice.TestOrder;
+        var rerun = tally.Add(
+            await isolationRuns
+                .RunSubsetAsync(plan, suspects, allowance, cancellation)
+                .ConfigureAwait(false)
+        );
+        if (Settled(rerun, order, tally, cancellation) is { } settled)
+        {
+            return settled;
+        }
+
+        return rerun.WorkerCrashed
+            ? null
+            : tally.Unjudged(
+                new UnjudgedCause.RunnerFailure(
+                    "the worker exited without a test result under the mutant, but the exit did not reproduce"
+                ),
+                Unobserved(order)
+            );
     }
 
     /// <summary>疑わしいテスト列の前半と後半を、変異の下で順に新規 process で走らせる</summary>
@@ -94,7 +144,11 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
         var half = suspects.Count / 2;
         foreach (var part in new[] { suspects.Take(half).ToArray(), suspects.Skip(half).ToArray() })
         {
-            var probe = tally.Add(await isolationRuns.RunSubsetAsync(plan, part, allowance, cancellation).ConfigureAwait(false));
+            var probe = tally.Add(
+                await isolationRuns
+                    .RunSubsetAsync(plan, part, allowance, cancellation)
+                    .ConfigureAwait(false)
+            );
             if (Settled(probe, order, tally, cancellation) is { } settled)
             {
                 return (settled, null);
@@ -115,18 +169,30 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
     /// <param name="tally">所要時間と実行テスト数の合計</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>取り消しを受けていれば中断の未判定、テストの失敗を示していればその検出、それ以外は不在</returns>
-    private IsolationOutcome? Settled(IsolationOutcome probe, IReadOnlyList<TestIndex> order, Tally tally, CancellationToken cancellation) =>
+    private IsolationOutcome? Settled(
+        IsolationOutcome probe,
+        IReadOnlyList<TestIndex> order,
+        Tally tally,
+        CancellationToken cancellation
+    ) =>
         (cancellation.IsCancellationRequested, probe.Verdict) switch
         {
             (true, _) => tally.Unjudged(new UnjudgedCause.Interrupted(), Unobserved(order)),
-            (false, MutantVerdict.Killed killed) => tally.Judged(killed, Row(order, killed.KillerTest)),
+            (false, MutantVerdict.Killed killed) => tally.Judged(
+                killed,
+                Row(order, killed.KillerTest)
+            ),
             _ => null,
         };
 
     /// <summary>検出を一件のテストに帰した行。そのテストだけが失敗し、他のテストの結果は観測していない</summary>
     private DetectionRow? Row(IReadOnlyList<TestIndex> order, string witness) =>
         detectionMatrix
-            ? new DetectionRow(order, order.Where(test => roster.Id(test) == witness).ToArray(), order.Where(test => roster.Id(test) != witness).ToArray())
+            ? new DetectionRow(
+                order,
+                order.Where(test => roster.Id(test) == witness).ToArray(),
+                order.Where(test => roster.Id(test) != witness).ToArray()
+            )
             : null;
 
     /// <summary>判定できなかった変異の、全テストを未実行とする行</summary>
@@ -154,9 +220,11 @@ internal sealed class CrashAdjudication(IsolationRuns isolationRuns, TestRoster 
         }
 
         /// <summary>検出の確定結果と合計の記録</summary>
-        public IsolationOutcome Judged(MutantVerdict.Killed killed, DetectionRow? row) => new(killed, executed, elapsedMs, row);
+        public IsolationOutcome Judged(MutantVerdict.Killed killed, DetectionRow? row) =>
+            new(killed, executed, elapsedMs, row);
 
         /// <summary>未判定の確定結果と合計の記録</summary>
-        public IsolationOutcome Unjudged(UnjudgedCause cause, DetectionRow? row) => new(new MutantVerdict.Unjudged(cause), executed, elapsedMs, row);
+        public IsolationOutcome Unjudged(UnjudgedCause cause, DetectionRow? row) =>
+            new(new MutantVerdict.Unjudged(cause), executed, elapsedMs, row);
     }
 }

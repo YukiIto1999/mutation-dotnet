@@ -6,9 +6,7 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>一つの単体編集が通常の build で拒否されるかの結論</summary>
 internal abstract record AdmissionVerdict
 {
-    private AdmissionVerdict()
-    {
-    }
+    private AdmissionVerdict() { }
 
     /// <summary>build を失敗させる診断が現れない</summary>
     internal sealed record Admitted : AdmissionVerdict;
@@ -35,20 +33,42 @@ internal sealed partial class SourceAdmission
     /// <param name="edited">一か所を置き換えた文書</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>結論</returns>
-    internal async Task<AdmissionVerdict> JudgeAsync(SyntaxTree original, SyntaxTree edited, CancellationToken cancellation) =>
+    internal async Task<AdmissionVerdict> JudgeAsync(
+        SyntaxTree original,
+        SyntaxTree edited,
+        CancellationToken cancellation
+    ) =>
         Failed
             ? Unreliable()
-            : Concluded(await RejectionAsync(original, edited, await ReachAsync(cancellation).ConfigureAwait(false), cancellation).ConfigureAwait(false));
+            : Concluded(
+                await RejectionAsync(
+                        original,
+                        edited,
+                        await ReachAsync(cancellation).ConfigureAwait(false),
+                        cancellation
+                    )
+                    .ConfigureAwait(false)
+            );
 
     /// <summary>compilation 全体に、build を失敗させ得る全ての analyzer と抑止器をかけた結論</summary>
     /// <remarks>元の compilation と、generator の出力が変わる編集など範囲を絞れない編集に使う</remarks>
     /// <param name="compilation">generator をかけ終えた compilation</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>結論</returns>
-    internal async Task<AdmissionVerdict> JudgeWholeAsync(CSharpCompilation compilation, CancellationToken cancellation) =>
+    internal async Task<AdmissionVerdict> JudgeWholeAsync(
+        CSharpCompilation compilation,
+        CancellationToken cancellation
+    ) =>
         Failed
             ? Unreliable()
-            : Concluded(await RejectionAsync(compilation, (await ReachAsync(cancellation).ConfigureAwait(false)).Checked, cancellation).ConfigureAwait(false));
+            : Concluded(
+                await RejectionAsync(
+                        compilation,
+                        (await ReachAsync(cancellation).ConfigureAwait(false)).Checked,
+                        cancellation
+                    )
+                    .ConfigureAwait(false)
+            );
 
     /// <summary>検査で見つけた診断からの結論。analyzer の例外は csc の結論を言えなくする</summary>
     private AdmissionVerdict Concluded(Diagnostic? rejection)
@@ -58,7 +78,9 @@ internal sealed partial class SourceAdmission
             return Unreliable();
         }
 
-        return rejection is null ? new AdmissionVerdict.Admitted() : new AdmissionVerdict.Rejected(rejection);
+        return rejection is null
+            ? new AdmissionVerdict.Admitted()
+            : new AdmissionVerdict.Rejected(rejection);
     }
 
     /// <summary>読み込みか analyzer の実行の失敗による、決められない結論</summary>

@@ -12,7 +12,10 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangedLi
     /// <param name="selection">変異対象の選別の入力</param>
     /// <param name="projectPath">--since の基点解決に使う対象 project の path</param>
     /// <returns>成功なら変わった行で、差分運用でなければ不在。基点か差分を解けなければ失敗</returns>
-    public Result<ChangedLines?, PipelineFailure> ResolveChanges(MutationSelection selection, string projectPath)
+    public Result<ChangedLines?, PipelineFailure> ResolveChanges(
+        MutationSelection selection,
+        string projectPath
+    )
     {
         ChangedLines? changes = null;
         if (selection.SinceRef is { Length: > 0 } sinceRef)
@@ -45,8 +48,11 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangedLi
     /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
     /// <param name="selection">変異対象の選別の入力</param>
     /// <returns>候補の範囲の選択。差分運用でなければ不在</returns>
-    public static ImpactAssessment? Assess(ChangedLines? changes, TargetGraph graph, MutationSelection selection) =>
-        changes is null ? null : ChangeImpact.Select(changes, graph, selection.ChangedLinesOnly);
+    public static ImpactAssessment? Assess(
+        ChangedLines? changes,
+        TargetGraph graph,
+        MutationSelection selection
+    ) => changes is null ? null : ChangeImpact.Select(changes, graph, selection.ChangedLinesOnly);
 
     /// <summary>選別入力と解決済みの差分と候補の範囲から方針を組み、変異 assembly 一式を生成する遂行</summary>
     /// <param name="sut">対象 project の csc 呼び出し</param>
@@ -73,7 +79,16 @@ public sealed class GenerateMutants(IMutationCompilation compilation, IChangedLi
             selection.IgnoredOperators.ToHashSet(StringComparer.OrdinalIgnoreCase),
             selection.IgnoredMethods.ToHashSet(StringComparer.Ordinal),
             selection.ChangedLinesOnly ? changes : null
-        ) { Operators = selection.Operators };
-        return compilation.CompileAsync(sut, mutatedDirectory, policy, aggregateCoverageOnly, cancellation);
+        )
+        {
+            Operators = selection.Operators,
+        };
+        return compilation.CompileAsync(
+            sut,
+            mutatedDirectory,
+            policy,
+            aggregateCoverageOnly,
+            cancellation
+        );
     }
 }

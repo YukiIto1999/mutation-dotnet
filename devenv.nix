@@ -104,10 +104,11 @@ let
     exit "$status"
   '';
 
-  # analyzer 込みの build と Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
+  # 書式の照合、analyzer 込みの build、Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
   verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
 
+    ${pkgs.lib.getExe pkgs.csharpier} check .
     dotnet build Mutation.slnx
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
   '';
@@ -137,6 +138,9 @@ let
     scratch=$(mktemp -d)
     export TMPDIR="$scratch"
 
+    # lock file と依存の宣言の食い違いは restore の失敗
+    dotnet restore Mutation.slnx --locked-mode
+    scan-dependencies
     ${verifySteps}
     dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
     bash tests/e2e/medium/verification/verify.sh
@@ -215,13 +219,67 @@ let
     echo "mutation-select: 未検出の一覧 $out/undetected.txt、報告 $out/reports/"
     exit "$status"
   '';
+
+  # coverlet.MTP の設定。file で渡すのは、引数で渡すと、テストの process が読み込み済みの assembly を外す既定が効き、
+  # テストから直接参照する計測の対象が全て外れるため
+  coverletConfig = pkgs.writeText "coverlet.testconfig.json" (builtins.toJSON {
+    platformOptions.Coverlet = {
+      include = "[Mutation]*,[Mutation.Cli]*,[Mutation.CompilerProbe]*,[Mutation.Worker]*";
+      excludeByAttribute = "ExcludeFromCodeCoverage,ExcludeFromCodeCoverageAttribute,GeneratedCodeAttribute,CompilerGeneratedAttribute";
+      format = "cobertura";
+    };
+  });
+
+  # カバレッジの分析の中身。Small のテストが実行していない行と、一部の側だけ実行した分岐を一覧にする
+  # Medium のテストと E2E だけが実行する行も一覧に出る。実際の SDK の build と process を要る経路は、そこで確かめている
+  # 計測の後の assembly は書き換わっているので、終わりに元へ戻すのは coverlet が行い、止めた走行の後は build がやり直す
+  coverageSteps = pkgs.writeShellScript "coverage-steps" ''
+    set -euo pipefail
+
+    out=.coverage-output
+    rm -rf "$out"
+    mkdir -p "$out"
+    dotnet build Mutation.slnx
+    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress \
+      --treenode-filter "/*/*/*/*[Category!=Medium]" --results-directory "$out" --coverlet --config-file ${coverletConfig}
+
+    report=$(find "$out" -name 'coverage.cobertura.*xml' -print -quit)
+    if [ -z "$report" ] || ! grep -q '<line ' "$report"; then
+      echo "coverage: Cobertura の報告が無いか、行を一つも持たない" >&2
+      exit 1
+    fi
+
+    # 一行に、file、行、種類(line か branch)、到達(行は 0、分岐は到達した数/全ての数)を tab で区切って書く
+    ${pkgs.gawk}/bin/gawk -v root="$PWD/" '
+      match($0, /<source>([^<]*)<\/source>/, m) { source = m[1] }
+      match($0, /<class [^>]*filename="([^"]*)"/, m) {
+        file = (m[1] ~ /^\// ? m[1] : source m[1])
+        if (index(file, root) == 1) file = substr(file, length(root) + 1)
+      }
+      match($0, /<line [^>]*number="([0-9]+)"[^>]*hits="([0-9]+)"/, m) {
+        key = file "\t" m[1]
+        hits[key] += m[2]
+        if (match($0, /condition-coverage="([0-9.]+)% \(([0-9]+\/[0-9]+)\)"/, c) && (!(key in branch) || c[1] + 0 > best[key])) {
+          best[key] = c[1] + 0
+          branch[key] = c[2]
+        }
+      }
+      END {
+        for (key in hits) {
+          if (hits[key] == 0) print key "\tline\t0"
+          else if ((key in branch) && best[key] < 100) print key "\tbranch\t" branch[key]
+        }
+      }' "$report" | sort -t "$(printf '\t')" -k1,1 -k2,2n > "$out/uncovered"
+    echo "coverage: 実行していない行と一部の側だけ実行した分岐、計 $(wc -l < "$out/uncovered") 件を $out/uncovered に書いた"
+  '';
 in
 {
   packages = [
+    pkgs.csharpier
     pkgs.dotnet-sdk_10
-    pkgs.just
     pkgs.git
     pkgs.jq
+    pkgs.osv-scanner
   ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
 
   env = {
@@ -235,6 +293,20 @@ in
   # DOTNET_ROOT より優先される、呼び出し元の host の指定を引き継がない
   enterShell = ''
     unset DOTNET_HOST_PATH DOTNET_ROOT_X64 DOTNET_ROOT_ARM64
+  '';
+
+  # lock file の依存と OSV の既知脆弱性の照合
+  # 検出があるときと lock file が無いときは非零の終了
+  # lock file は git の一覧から名指しで渡す。directory を走査させると、osv-scanner は repository の外の親の .gitignore まで適用し、
+  # .devenv の下に置く受入の clone では lock file を一つも見つけない
+  scripts.scan-dependencies.exec = ''
+    set -euo pipefail
+    locks=()
+    while IFS= read -r -d "" lock; do
+      locks+=(--lockfile "$DEVENV_ROOT/$lock")
+    done < <(git -C "$DEVENV_ROOT" ls-files -z --cached --others --exclude-standard -- ':(glob)**/packages.lock.json')
+    [ "''${#locks[@]}" -gt 0 ] || { echo "scan-dependencies: packages.lock.json が無い" >&2; exit 1; }
+    exec osv-scanner scan source "''${locks[@]}"
   '';
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う
@@ -265,5 +337,11 @@ in
   # 分析の中身。mutation-select が分析専用の clone の中で、受入と作業中の確認より低い優先度で呼ぶ
   scripts.mutation-select-run.exec = ''
     exec ${whileActive} ${pkgs.coreutils}/bin/nice -n 19 ${mutationSelectSteps} "$@"
+  '';
+
+  # 分析。テストを足す箇所を探す手掛かりで、受入、commit、push、統合を止めない
+  # 作業中の変更にも使えるよう、専用の clone でなく作業木で走らせる
+  scripts.coverage.exec = ''
+    exec ${inOwnScope} analysis -- ${whileActive} ${pkgs.coreutils}/bin/nice -n 19 ${coverageSteps}
   '';
 }

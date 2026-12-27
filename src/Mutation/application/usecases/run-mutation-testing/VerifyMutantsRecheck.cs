@@ -12,10 +12,15 @@ internal sealed partial class VerifyMutants
     /// <param name="request">実行した計画と、その実行に要る入力一式</param>
     /// <param name="executed">一回目の実行の判定</param>
     /// <returns>確かめられなかった判定を未判定に置き換えた判定</returns>
-    private async Task<OrchestrationResult> RecheckAsync(VerificationRequest request, OrchestrationResult executed)
+    private async Task<OrchestrationResult> RecheckAsync(
+        VerificationRequest request,
+        OrchestrationResult executed
+    )
     {
-        var rechecks = request.Plans
-            .Where(plan => Settled(executed.Verdicts.GetValueOrDefault(plan.MutantId)) is not null)
+        var rechecks = request
+            .Plans.Where(plan =>
+                Settled(executed.Verdicts.GetValueOrDefault(plan.MutantId)) is not null
+            )
             .Select(plan => plan with { Execution = Reversed(plan.Execution.ToIsolated()) })
             .ToArray();
         if (rechecks.Length == 0)
@@ -33,20 +38,40 @@ internal sealed partial class VerifyMutants
                     WorkerLimit(request),
                     detectionMatrix: false,
                     _ => { },
-                    new ExecutionControl((id, verdict) => request.Record(id, Concluded(executed.Verdicts[id], verdict)), request.Cancellation)
+                    new ExecutionControl(
+                        (id, verdict) =>
+                            request.Record(id, Concluded(executed.Verdicts[id], verdict)),
+                        request.Cancellation
+                    )
                 )
                 .ConfigureAwait(false);
         var notRun = new MutantVerdict.Unjudged(new UnjudgedCause.NotRun());
         var concluded = rechecks
             .Select(plan => plan.MutantId)
-            .ToDictionary(id => id, id => Concluded(executed.Verdicts[id], second.Verdicts.GetValueOrDefault(id) ?? notRun));
+            .ToDictionary(
+                id => id,
+                id =>
+                    Concluded(
+                        executed.Verdicts[id],
+                        second.Verdicts.GetValueOrDefault(id) ?? notRun
+                    )
+            );
         if (concluded.Values.Count(verdict => !IsUnreached(verdict)) is > 0 and var rechecked)
         {
-            request.Progress(new RunProgress.VerdictsRechecked(
-                rechecked, concluded.Values.Count(verdict => verdict is MutantVerdict.Unjudged && !IsUnreached(verdict))));
+            request.Progress(
+                new RunProgress.VerdictsRechecked(
+                    rechecked,
+                    concluded.Values.Count(verdict =>
+                        verdict is MutantVerdict.Unjudged && !IsUnreached(verdict)
+                    )
+                )
+            );
         }
 
-        return executed.Overlaid(second with { Verdicts = concluded }) with { Detections = executed.Detections };
+        return executed.Overlaid(second with { Verdicts = concluded }) with
+        {
+            Detections = executed.Detections,
+        };
     }
 
     /// <summary>全名簿を逆の順に並べた新規 process での実行形。揺れは全名簿で見るので、一部のテストを先に試さない</summary>
@@ -64,7 +89,8 @@ internal sealed partial class VerifyMutants
 
     /// <summary>走行が止まって、実行に至らなかったか途中で止めた判定か</summary>
     private static bool IsUnreached(MutantVerdict verdict) =>
-        verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted };
+        verdict
+            is MutantVerdict.Unjudged { Cause: UnjudgedCause.NotRun or UnjudgedCause.Interrupted };
 
     /// <summary>二回の判定からの、変異一件の判定。一致すれば一回目の判定、揺れたか確かめられなければ未判定</summary>
     private static MutantVerdict Concluded(MutantVerdict first, MutantVerdict second)
@@ -76,11 +102,17 @@ internal sealed partial class VerifyMutants
 
         if (Settled(second) is not { } detected)
         {
-            return new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure($"the recheck of the {VerdictNames.For(first)} verdict did not settle"));
+            return new MutantVerdict.Unjudged(
+                new UnjudgedCause.RunnerFailure(
+                    $"the recheck of the {VerdictNames.For(first)} verdict did not settle"
+                )
+            );
         }
 
         return detected == Settled(first)
             ? first
-            : new MutantVerdict.Unjudged(new UnjudgedCause.Unstable(VerdictNames.For(first), VerdictNames.For(second)));
+            : new MutantVerdict.Unjudged(
+                new UnjudgedCause.Unstable(VerdictNames.For(first), VerdictNames.For(second))
+            );
     }
 }

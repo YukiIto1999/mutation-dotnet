@@ -16,48 +16,67 @@
     worker の内部を alias で compile に使う参照側も、この参照とは別の ProjectReference を持てる
   -->
   <ItemGroup>
-    <ProjectReference Include="$(MSBuildThisFileDirectory)Mutation.Worker.csproj"
-                      ReferenceOutputAssembly="false"
-                      Private="false"
-                      Targets="Build;GetMutationWorkerPayload"
-                      OutputItemType="MutationWorkerPayload" />
+    <ProjectReference
+      Include="$(MSBuildThisFileDirectory)Mutation.Worker.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      Targets="Build;GetMutationWorkerPayload"
+      OutputItemType="MutationWorkerPayload"
+    />
   </ItemGroup>
 
   <!-- worker の起動に要る file の組。Build の戻り値など組の外の item は除き、欠けた配置は起動できないので build を止める -->
-  <Target Name="ResolveMutationWorkerPayload"
-          DependsOnTargets="ResolveProjectReferences"
-          Returns="@(MutationWorkerPayload)">
+  <Target
+    Name="ResolveMutationWorkerPayload"
+    DependsOnTargets="ResolveProjectReferences"
+    Returns="@(MutationWorkerPayload)"
+  >
     <ItemGroup>
-      <MutationWorkerPayload Remove="@(MutationWorkerPayload)"
-                             Condition="'%(MutationWorkerPayload.MutationWorkerFile)' != 'true'" />
+      <MutationWorkerPayload
+        Remove="@(MutationWorkerPayload)"
+        Condition="'%(MutationWorkerPayload.MutationWorkerFile)' != 'true'"
+      />
       <_MutationWorkerRequired Include="Mutation.Worker.dll;Mutation.Worker.deps.json;Mutation.Worker.runtimeconfig.json" />
       <_MutationWorkerProvided Include="@(MutationWorkerPayload->'%(RelativePath)')" />
-      <_MutationWorkerMissing Include="@(_MutationWorkerRequired)" Exclude="@(_MutationWorkerProvided)" />
+      <_MutationWorkerMissing
+        Include="@(_MutationWorkerRequired)"
+        Exclude="@(_MutationWorkerProvided)"
+      />
     </ItemGroup>
-    <Error Condition="'@(_MutationWorkerMissing)' != ''"
-           Text="worker の配置に必要な file が無い: @(_MutationWorkerMissing)。worker の参照を build せずに組を取ると起きる" />
-    <Error Condition="!Exists('%(MutationWorkerPayload.FullPath)')"
-           Text="worker の file が build されていない: %(MutationWorkerPayload.FullPath)" />
+    <Error
+      Condition="'@(_MutationWorkerMissing)' != ''"
+      Text="worker の配置に必要な file が無い: @(_MutationWorkerMissing)。worker の参照を build せずに組を取ると起きる"
+    />
+    <Error
+      Condition="!Exists('%(MutationWorkerPayload.FullPath)')"
+      Text="worker の file が build されていない: %(MutationWorkerPayload.FullPath)"
+    />
   </Target>
 
   <!-- build の出力への配置。FileWrites に載せ、worker から消えた file は IncrementalClean が出力から消す -->
-  <Target Name="CopyMutationWorkerToOutputDirectory"
-          AfterTargets="CopyFilesToOutputDirectory"
-          DependsOnTargets="ResolveMutationWorkerPayload">
-    <Copy SourceFiles="@(MutationWorkerPayload)"
-          DestinationFiles="@(MutationWorkerPayload->'$(OutDir)$(MutationWorkerDirectoryName)/%(RelativePath)')"
-          SkipUnchangedFiles="$(SkipCopyUnchangedFiles)"
-          OverwriteReadOnlyFiles="$(OverwriteReadOnlyFiles)"
-          Retries="$(CopyRetryCount)"
-          RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)">
+  <Target
+    Name="CopyMutationWorkerToOutputDirectory"
+    AfterTargets="CopyFilesToOutputDirectory"
+    DependsOnTargets="ResolveMutationWorkerPayload"
+  >
+    <Copy
+      SourceFiles="@(MutationWorkerPayload)"
+      DestinationFiles="@(MutationWorkerPayload->'$(OutDir)$(MutationWorkerDirectoryName)/%(RelativePath)')"
+      SkipUnchangedFiles="$(SkipCopyUnchangedFiles)"
+      OverwriteReadOnlyFiles="$(OverwriteReadOnlyFiles)"
+      Retries="$(CopyRetryCount)"
+      RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
+    >
       <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
     </Copy>
   </Target>
 
   <!-- publish の出力への配置。PackAsTool は publish の出力を tool package に入れるので、package にも同じ worker/ が入る -->
-  <Target Name="AddMutationWorkerToPublish"
-          AfterTargets="ComputeResolvedFilesToPublishList"
-          DependsOnTargets="ResolveMutationWorkerPayload">
+  <Target
+    Name="AddMutationWorkerToPublish"
+    AfterTargets="ComputeResolvedFilesToPublishList"
+    DependsOnTargets="ResolveMutationWorkerPayload"
+  >
     <ItemGroup>
       <ResolvedFileToPublish Include="@(MutationWorkerPayload)">
         <RelativePath>$(MutationWorkerDirectoryName)/%(MutationWorkerPayload.RelativePath)</RelativePath>

@@ -13,12 +13,20 @@ public sealed class ProjectEvaluations : IProjectEvaluations
         CancellationToken cancellation
     )
     {
-        var evaluated = await new ProjectQuery(configuration, "Compile").EvaluateAsync(projects, cancellation).ConfigureAwait(false);
+        var evaluated = await new ProjectQuery(configuration, "Compile")
+            .EvaluateAsync(projects, cancellation)
+            .ConfigureAwait(false);
         return
         [
-            .. evaluated.Select(project => project.IsFailed(out _, out var frameworks)
-                ? null
-                : frameworks.SelectMany(framework => framework.Items).Select(item => item.FullPath).Distinct(StringComparer.Ordinal).ToArray()),
+            .. evaluated.Select(project =>
+                project.IsFailed(out _, out var frameworks)
+                    ? null
+                    : frameworks
+                        .SelectMany(framework => framework.Items)
+                        .Select(item => item.FullPath)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToArray()
+            ),
         ];
     }
 }

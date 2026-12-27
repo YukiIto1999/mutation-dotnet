@@ -7,18 +7,31 @@ namespace Mutation.Infrastructure.Workers;
 public static partial class BaselineExecution
 {
     /// <summary>元の worker は発見だけに使い、テストの実行前に閉じる</summary>
-    internal static async Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverAsync(WorkerLaunchPlan launch, CancellationToken cancellation)
+    internal static async Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverAsync(
+        WorkerLaunchPlan launch,
+        CancellationToken cancellation
+    )
     {
         var opened = await OpenAsync(launch, null, cancellation).ConfigureAwait(false);
-        if (opened.IsFailed(out var failure, out var ready)) return failure;
+        if (opened.IsFailed(out var failure, out var ready))
+            return failure;
         using var client = ready.Client;
-        var shutdown = await client.SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), cancellation).ConfigureAwait(false);
-        return shutdown.EvidenceFailure is { } reason ? Failure(reason) : Result.Succeeded(new DiscoveredRoster(ready.Ids, ready.Excluded));
+        var shutdown = await client
+            .SendAsync(new WorkerRequest.Shutdown(), TimeSpan.FromSeconds(10), cancellation)
+            .ConfigureAwait(false);
+        return shutdown.EvidenceFailure is { } reason
+            ? Failure(reason)
+            : Result.Succeeded(new DiscoveredRoster(ready.Ids, ready.Excluded));
     }
 
     /// <summary>対照の名簿を実行時に照合できないホストでの事前発見を伴う起動</summary>
     /// <remarks>名簿を照合できるホストは trait の除外の条件を受けていないので、除いた件数は 0</remarks>
-    private static async Task<Result<(WorkerClient Client, IReadOnlyList<string> Ids, bool NativeRoster, int Excluded), PipelineFailure>> OpenAsync(
+    private static async Task<
+        Result<
+            (WorkerClient Client, IReadOnlyList<string> Ids, bool NativeRoster, int Excluded),
+            PipelineFailure
+        >
+    > OpenAsync(
         WorkerLaunchPlan launch,
         IReadOnlyList<string>? originalOrder,
         CancellationToken cancellation
@@ -42,8 +55,11 @@ public static partial class BaselineExecution
             .ConfigureAwait(false);
         if (discovered.Response is WorkerResponse.Discovered { TestIds.Count: > 0 } listed)
         {
-            if (listed.TestIds.Any(string.IsNullOrWhiteSpace) ||
-                new HashSet<string>(listed.TestIds, StringComparer.Ordinal).Count != listed.TestIds.Count)
+            if (
+                listed.TestIds.Any(string.IsNullOrWhiteSpace)
+                || new HashSet<string>(listed.TestIds, StringComparer.Ordinal).Count
+                    != listed.TestIds.Count
+            )
             {
                 client.Dispose();
                 return Failure("discovery returned empty or duplicate test identities");
@@ -68,12 +84,25 @@ public static partial class BaselineExecution
     /// <param name="launch">被覆を観測するテスト実行体の起動情報</param>
     /// <returns>被覆収集モードで起動済みの worker</returns>
     private static ValueTask<WorkerClient> StartCoverageWorkerAsync(WorkerLaunchPlan launch) =>
-        WorkerClient.StartAsync(launch, WorkerRequests.Environment(launch, InjectionContract.CoverageInstruction));
+        WorkerClient.StartAsync(
+            launch,
+            WorkerRequests.Environment(launch, InjectionContract.CoverageInstruction)
+        );
 
     /// <summary>被覆収集モードで起動した worker の、ホストが全件対照の方式を通知する初期化</summary>
-    private static async Task<Result<WorkerResponse.Opened, PipelineFailure>> InitAsync(WorkerClient client, WorkerLaunchPlan launch, CancellationToken cancellation)
+    private static async Task<Result<WorkerResponse.Opened, PipelineFailure>> InitAsync(
+        WorkerClient client,
+        WorkerLaunchPlan launch,
+        CancellationToken cancellation
+    )
     {
-        var init = await client.SendAsync(WorkerRequests.Init(launch, InjectionContract.CoverageInstruction), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+        var init = await client
+            .SendAsync(
+                WorkerRequests.Init(launch, InjectionContract.CoverageInstruction),
+                TimeSpan.FromMinutes(2),
+                cancellation
+            )
+            .ConfigureAwait(false);
         return init.Response switch
         {
             _ when init.EvidenceFailure is { } evidenceFailure => Failure(evidenceFailure),

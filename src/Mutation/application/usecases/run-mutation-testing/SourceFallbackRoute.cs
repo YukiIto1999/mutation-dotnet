@@ -12,8 +12,15 @@ internal static partial class SourceFallback
     /// <param name="absence">対象を差し替えで判定できない理由。判定できるか、差し替えを試みていなければ不在</param>
     /// <returns>振り分けの出来事。増分 build へ回した候補は理由ごとに数える</returns>
     private static RunProgress.SourceRouted Routed(
-        PipelineSession session, Mutant[] candidates, IReadOnlyDictionary<MutantId, ProbeOutcome> probed,
-        IReadOnlyDictionary<MutantId, (MutantVerdict Verdict, string Report, DetectionRow? Row)> swapped, string? absence)
+        PipelineSession session,
+        Mutant[] candidates,
+        IReadOnlyDictionary<MutantId, ProbeOutcome> probed,
+        IReadOnlyDictionary<
+            MutantId,
+            (MutantVerdict Verdict, string Report, DetectionRow? Row)
+        > swapped,
+        string? absence
+    )
     {
         var rejected = 0;
         var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -37,6 +44,11 @@ internal static partial class SourceFallback
             }
         }
 
-        return new RunProgress.SourceRouted(candidates.Length, rejected, swapped.Count, [.. reasons.Select(pair => (pair.Key, pair.Value))]);
+        return new RunProgress.SourceRouted(
+            candidates.Length,
+            rejected,
+            swapped.Count,
+            [.. reasons.Select(pair => (pair.Key, pair.Value))]
+        );
     }
 }

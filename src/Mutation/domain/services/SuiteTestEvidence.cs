@@ -19,7 +19,10 @@ internal static class SuiteTestEvidence
             if (ids[index] is { } id && suite.Detections.TryGetValue(id, out var row))
             {
                 Append(planned, row.Planned, start);
-                if (!row.MissingFinal && suite.Verdicts.GetValueOrDefault(id) is MutantVerdict.Killed)
+                if (
+                    !row.MissingFinal
+                    && suite.Verdicts.GetValueOrDefault(id) is MutantVerdict.Killed
+                )
                 {
                     Append(failed, row.Failed, start);
                 }
@@ -32,7 +35,10 @@ internal static class SuiteTestEvidence
                 missingFinal |= row.MissingFinal;
                 Append(interrupted, row.InterruptedRuns, start);
             }
-            else if (ids[index] is not { } observed || !NoRowRequired(suite.Verdicts.GetValueOrDefault(observed)))
+            else if (
+                ids[index] is not { } observed
+                || !NoRowRequired(suite.Verdicts.GetValueOrDefault(observed))
+            )
             {
                 missingSuites.Add(suite.Name);
             }
@@ -59,9 +65,11 @@ internal static class SuiteTestEvidence
             var id = target.Mutants[i].Id;
             if (target.Detections.TryGetValue(id, out var row))
             {
-                if (!row.IsComplete) return false;
+                if (!row.IsComplete)
+                    return false;
             }
-            else if (!NoRowRequired(target.Verdicts.GetValueOrDefault(id))) return false;
+            else if (!NoRowRequired(target.Verdicts.GetValueOrDefault(id)))
+                return false;
         }
         return true;
     }
@@ -71,13 +79,26 @@ internal static class SuiteTestEvidence
         verdict is MutantVerdict.NoCoverage or MutantVerdict.Ignored or MutantVerdict.CompileError;
 
     /// <summary>個別 suite の連番を集約後のテスト連番に移した列の追加</summary>
-    private static void Append(List<TestIndex> destination, IReadOnlyList<TestIndex> source, int start) =>
-        destination.AddRange(source.Select(test => new TestIndex(start + test.Value)));
+    private static void Append(
+        List<TestIndex> destination,
+        IReadOnlyList<TestIndex> source,
+        int start
+    ) => destination.AddRange(source.Select(test => new TestIndex(start + test.Value)));
 
-    private static void Append(List<InterruptedMatrixRun> destination, IReadOnlyList<InterruptedMatrixRun> runs, int start)
+    private static void Append(
+        List<InterruptedMatrixRun> destination,
+        IReadOnlyList<InterruptedMatrixRun> runs,
+        int start
+    )
     {
         foreach (var run in runs)
-            destination.Add(new InterruptedMatrixRun(run.RunId, Offset(run.Passed, start), Offset(run.Failed, start)));
+            destination.Add(
+                new InterruptedMatrixRun(
+                    run.RunId,
+                    Offset(run.Passed, start),
+                    Offset(run.Failed, start)
+                )
+            );
     }
 
     /// <summary>名前と識別子を suite で修飾した全テストの通し番号順の列</summary>
@@ -87,17 +108,23 @@ internal static class SuiteTestEvidence
         foreach (var suite in suites)
         {
             var start = tests.Count;
-            tests.AddRange(suite.Tests.Select((test, offset) => test with
-            {
-                Index = new TestIndex(start + offset),
-                DisplayName = $"{suite.Name}: {test.DisplayName}",
-                Id = QualifiedId(suite.Name, test.Id ?? test.DisplayName),
-            }));
+            tests.AddRange(
+                suite.Tests.Select(
+                    (test, offset) =>
+                        test with
+                        {
+                            Index = new TestIndex(start + offset),
+                            DisplayName = $"{suite.Name}: {test.DisplayName}",
+                            Id = QualifiedId(suite.Name, test.Id ?? test.DisplayName),
+                        }
+                )
+            );
         }
 
         return tests;
     }
 
     /// <summary>同じ runner UID を持つ別 suite のテストを区別する報告用 ID</summary>
-    public static string QualifiedId(string suite, string uid) => $"{Uri.EscapeDataString(suite)}/{uid}";
+    public static string QualifiedId(string suite, string uid) =>
+        $"{Uri.EscapeDataString(suite)}/{uid}";
 }

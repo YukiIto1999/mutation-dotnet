@@ -22,13 +22,20 @@ public sealed class RunMutationTestingSourceFacts
 
         var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
 
-        await Assert.That(!result.IsFailed(out _, out var run) && run.Completed.Single().Timings.TestingMs > 0).IsTrue();
+        await Assert
+            .That(
+                !result.IsFailed(out _, out var run) && run.Completed.Single().Timings.TestingMs > 0
+            )
+            .IsTrue();
         await Assert.That(run!.Completed.Single().Coverage).IsEqualTo(fake.Baseline.Coverage);
         var saved = fake.Saved.Single();
         await Assert.That(saved.Baseline.Roster.Ids).IsEquivalentTo(["test-0"]);
-        await Assert.That(saved.AddedTests.Select(test => test.Id)).IsEquivalentTo((string?[])["reference/trx/t-add"]);
+        await Assert
+            .That(saved.AddedTests.Select(test => test.Id))
+            .IsEquivalentTo((string?[])["reference/trx/t-add"]);
         await Assert.That(saved.SourceReplayed.Select(id => id.Value)).IsEquivalentTo([1]);
-        await Assert.That(saved.Mutants.Select(mutant => saved.Verdicts[mutant.Id].GetType().Name))
+        await Assert
+            .That(saved.Mutants.Select(mutant => saved.Verdicts[mutant.Id].GetType().Name))
             .IsEquivalentTo(["Killed", "Survived"], CollectionOrdering.Matching);
     }
 
@@ -41,7 +48,9 @@ public sealed class RunMutationTestingSourceFacts
     {
         var scene = new ReferenceScene();
         scene.Candidates = [scene.Candidate("k1")];
-        var failure = new PipelineFailure.WorkerFailed("original baseline did not pass 1 of 2 tests: B");
+        var failure = new PipelineFailure.WorkerFailed(
+            "original baseline did not pass 1 of 2 tests: B"
+        );
         var fake = new FakePipeline("Target")
         {
             Mutants = [],
@@ -53,7 +62,13 @@ public sealed class RunMutationTestingSourceFacts
 
         var result = await fake.Workflow.ExecuteAsync(fake.Request(), _ => { });
 
-        await Assert.That(!result.IsFailed(out _, out var run) && run.Outcomes.Single() is TargetOutcome.Failed failed && failed.Failure == failure).IsTrue();
+        await Assert
+            .That(
+                !result.IsFailed(out _, out var run)
+                    && run.Outcomes.Single() is TargetOutcome.Failed failed
+                    && failed.Failure == failure
+            )
+            .IsTrue();
         await Assert.That(scene.Builds).IsEmpty();
         await Assert.That(fake.Saved).IsEmpty();
     }
@@ -76,8 +91,16 @@ public sealed class RunMutationTestingSourceFacts
         var result = await fake.JudgeAsync(FakePipeline.Review, progress: progress);
 
         await Assert.That(result.Coverage).IsNull();
-        await Assert.That(progress.Where(reported => reported is RunProgress.ExecutionPlanned or RunProgress.VerdictsInherited)).IsEmpty();
+        await Assert
+            .That(
+                progress.Where(reported =>
+                    reported is RunProgress.ExecutionPlanned or RunProgress.VerdictsInherited
+                )
+            )
+            .IsEmpty();
         await Assert.That(fake.Observed).IsEquivalentTo(["Target"]);
-        await Assert.That(fake.Saved.Single().Mutants.Select(mutant => mutant.Id.Value)).IsEquivalentTo([1]);
+        await Assert
+            .That(fake.Saved.Single().Mutants.Select(mutant => mutant.Id.Value))
+            .IsEquivalentTo([1]);
     }
 }

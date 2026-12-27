@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>無限走行を即断するための probe 呼び出し上限の算出</summary>

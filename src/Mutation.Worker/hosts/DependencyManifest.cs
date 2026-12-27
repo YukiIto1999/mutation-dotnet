@@ -13,7 +13,8 @@ internal static class DependencyManifest
     /// <summary>テスト assembly の隣の deps.json の path</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <returns>deps.json の path。file があるとは限らない</returns>
-    internal static string PathFor(string testAssembly) => Path.ChangeExtension(testAssembly, ".deps.json");
+    internal static string PathFor(string testAssembly) =>
+        Path.ChangeExtension(testAssembly, ".deps.json");
 
     /// <summary>deps.json が載せる library の全体</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
@@ -29,26 +30,44 @@ internal static class DependencyManifest
         using var stream = File.OpenRead(path);
         using var document = JsonDocument.Parse(stream);
         var projects = document.RootElement.TryGetProperty("libraries", out var libraries)
-            ? libraries.EnumerateObject()
-                .Where(library => library.Value.TryGetProperty("type", out var type) && type.ValueEquals("project"))
+            ? libraries
+                .EnumerateObject()
+                .Where(library =>
+                    library.Value.TryGetProperty("type", out var type)
+                    && type.ValueEquals("project")
+                )
                 .Select(library => library.Name)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase)
             : [];
-        return document.RootElement.GetProperty("targets").EnumerateObject()
+        return document
+            .RootElement.GetProperty("targets")
+            .EnumerateObject()
             .SelectMany(target => target.Value.EnumerateObject())
-            .Select(library => new DeclaredLibrary(projects.Contains(library.Name), Assemblies(library.Value)))
+            .Select(library => new DeclaredLibrary(
+                projects.Contains(library.Name),
+                Assemblies(library.Value)
+            ))
             .ToArray();
     }
 
     /// <summary>一つの library の managed assembly の単純名</summary>
     private static string[] Assemblies(JsonElement library)
     {
-        var portable = library.TryGetProperty("runtime", out var runtime) ? runtime.EnumerateObject().Select(asset => asset.Name) : [];
+        var portable = library.TryGetProperty("runtime", out var runtime)
+            ? runtime.EnumerateObject().Select(asset => asset.Name)
+            : [];
         var specific = library.TryGetProperty("runtimeTargets", out var targets)
-            ? targets.EnumerateObject()
-                .Where(asset => asset.Value.TryGetProperty("assetType", out var type) && type.ValueEquals("runtime"))
+            ? targets
+                .EnumerateObject()
+                .Where(asset =>
+                    asset.Value.TryGetProperty("assetType", out var type)
+                    && type.ValueEquals("runtime")
+                )
                 .Select(asset => asset.Name)
             : [];
-        return [.. portable.Concat(specific).Select(name => Path.GetFileNameWithoutExtension(name))];
+        return
+        [
+            .. portable.Concat(specific).Select(name => Path.GetFileNameWithoutExtension(name)),
+        ];
     }
 }

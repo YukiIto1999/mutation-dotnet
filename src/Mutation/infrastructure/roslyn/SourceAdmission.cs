@@ -34,9 +34,13 @@ internal sealed partial class SourceAdmission
         analyzers = loaded.Analyzers;
         options = analyzers.IsEmpty
             ? null
-            : new CompilationWithAnalyzersOptions(loaded.Options,
+            : new CompilationWithAnalyzersOptions(
+                loaded.Options,
                 onAnalyzerException: (_, _, _) => Volatile.Write(ref analyzerFailed, 1),
-                concurrentAnalysis: true, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: false);
+                concurrentAnalysis: true,
+                logAnalyzerExecutionTime: false,
+                reportSuppressedDiagnostics: false
+            );
     }
 
     /// <summary>読み込みか analyzer の実行に失敗し、以後の検査を信頼できないか</summary>
@@ -48,14 +52,23 @@ internal sealed partial class SourceAdmission
     {
         lock (starting)
         {
-            return reach ??= AdmissionReach.ComputeAsync(ordinary, analyzers, options, cancellation);
+            return reach ??= AdmissionReach.ComputeAsync(
+                ordinary,
+                analyzers,
+                options,
+                cancellation
+            );
         }
     }
 
     /// <summary>診断の中でビルドを失敗させる最初の一件。抑止されない Error か analyzer の例外</summary>
-    private static Diagnostic? Failing(IEnumerable<Diagnostic> diagnostics) => diagnostics.FirstOrDefault(IsFailure);
+    private static Diagnostic? Failing(IEnumerable<Diagnostic> diagnostics) =>
+        diagnostics.FirstOrDefault(IsFailure);
 
     /// <summary>抑止されない Error または analyzer の例外か</summary>
     private static bool IsFailure(Diagnostic diagnostic) =>
-        !diagnostic.IsSuppressed && (diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id is "AD0001" or "AD0002");
+        !diagnostic.IsSuppressed
+        && (
+            diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id is "AD0001" or "AD0002"
+        );
 }

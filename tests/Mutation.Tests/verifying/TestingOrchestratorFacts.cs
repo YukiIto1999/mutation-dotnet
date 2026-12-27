@@ -1,5 +1,5 @@
-using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -44,7 +44,13 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
         await Assert.That(execution.Result.Timings.Count).IsEqualTo(2);
-        await Assert.That(execution.Result.Timings.Where(t => t.Isolated).Select(t => t.MutantId.Value).ToArray())
+        await Assert
+            .That(
+                execution
+                    .Result.Timings.Where(t => t.Isolated)
+                    .Select(t => t.MutantId.Value)
+                    .ToArray()
+            )
             .IsEquivalentTo([1]);
         await Assert.That(execution.SharedRun(2).Pid).IsEqualTo(execution.SharedRun(1).Pid);
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
@@ -58,10 +64,14 @@ public sealed class TestingOrchestratorFacts
     [Test]
     [Arguments(false)]
     [Arguments(true)]
-    public async Task Unreached_kill_is_reconfirmed_in_a_fresh_process_and_the_polluted_worker_is_replaced(bool isolatedKills)
+    public async Task Unreached_kill_is_reconfirmed_in_a_fresh_process_and_the_polluted_worker_is_replaced(
+        bool isolatedKills
+    )
     {
         var confirmed = isolatedKills ? Killed(AddTest, reached: true) : Survived(reached: true);
-        MutantVerdict expected = isolatedKills ? new MutantVerdict.Killed(AddTest) : new MutantVerdict.Survived();
+        MutantVerdict expected = isolatedKills
+            ? new MutantVerdict.Killed(AddTest)
+            : new MutantVerdict.Survived();
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.SharedAnswer(1, Killed(AddTest, reached: false)),
             ScriptedWorkerRun.IsolatedAnswer(1, confirmed),
@@ -89,15 +99,22 @@ public sealed class TestingOrchestratorFacts
     [Arguments(WorkerContract.OutcomeKilled, ReachedLabel)]
     [Arguments(WorkerContract.OutcomeSurvived, UnobservedLabel)]
     [Arguments(WorkerContract.OutcomeKilled, UnobservedLabel)]
-    public async Task Only_observed_reachability_can_settle_a_shared_worker_verdict(string outcome, string reachability)
+    public async Task Only_observed_reachability_can_settle_a_shared_worker_verdict(
+        string outcome,
+        string reachability
+    )
     {
         bool? reached = reachability == ReachedLabel ? true : null;
         var killed = outcome == WorkerContract.OutcomeKilled;
         var resident = killed ? Killed(AddTest, reached) : Survived(reached);
         var contrary = killed ? Survived(reached: true) : Killed(SubTest, reached: true);
         var observed = reached is true;
-        MutantVerdict settled = killed ? new MutantVerdict.Killed(AddTest) : new MutantVerdict.Survived();
-        MutantVerdict confirmed = killed ? new MutantVerdict.Survived() : new MutantVerdict.Killed(SubTest);
+        MutantVerdict settled = killed
+            ? new MutantVerdict.Killed(AddTest)
+            : new MutantVerdict.Survived();
+        MutantVerdict confirmed = killed
+            ? new MutantVerdict.Survived()
+            : new MutantVerdict.Killed(SubTest);
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.SharedAnswer(1, resident),
             ScriptedWorkerRun.IsolatedAnswer(1, contrary)
@@ -123,12 +140,24 @@ public sealed class TestingOrchestratorFacts
             ScriptedWorkerRun.IsolatedAnswer(1, Killed(AddTest, reached: true)),
             ScriptedWorkerRun.SharedAnswer(2, Survived(reached: true))
         );
-        var settled = new System.Collections.Concurrent.ConcurrentQueue<(int Id, MutantVerdict Verdict)>();
+        var settled = new System.Collections.Concurrent.ConcurrentQueue<(
+            int Id,
+            MutantVerdict Verdict
+        )>();
 
-        await run.ExecuteSettlingAsync(Roster, (id, verdict) => settled.Enqueue((id.Value, verdict)), Resident(1, 0, 1), Resident(2, 1));
+        await run.ExecuteSettlingAsync(
+            Roster,
+            (id, verdict) => settled.Enqueue((id.Value, verdict)),
+            Resident(1, 0, 1),
+            Resident(2, 1)
+        );
 
-        await Assert.That(settled.OrderBy(pair => pair.Id).ToArray())
-            .IsEquivalentTo([(1, (MutantVerdict)new MutantVerdict.Killed(AddTest)), (2, new MutantVerdict.Survived())]);
+        await Assert
+            .That(settled.OrderBy(pair => pair.Id).ToArray())
+            .IsEquivalentTo([
+                (1, (MutantVerdict)new MutantVerdict.Killed(AddTest)),
+                (2, new MutantVerdict.Survived()),
+            ]);
     }
 
     /// <summary>共有 worker で実行する計画の組み立て</summary>
@@ -141,7 +170,8 @@ public sealed class TestingOrchestratorFacts
     /// <summary>名簿の連番からのテスト列の組み立て</summary>
     /// <param name="tests">名簿の連番</param>
     /// <returns>指定順のテスト連番の列</returns>
-    private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
+    private static TestIndex[] Order(params int[] tests) =>
+        tests.Select(test => new TestIndex(test)).ToArray();
 
     /// <summary>run に求められたテストの識別子の連結</summary>
     /// <param name="call">記録された worker 指示</param>
@@ -160,5 +190,4 @@ public sealed class TestingOrchestratorFacts
     /// <returns>指定した検出元と到達観測を持つ応答</returns>
     private static WorkerResponse.RunCompleted Killed(string killerTest, bool? reached) =>
         new(WorkerContract.OutcomeKilled, killerTest, 1, 1, reached);
-
 }

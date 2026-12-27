@@ -25,16 +25,24 @@ public sealed partial class ReferenceBuilds
 
         if (!File.Exists(CompilerProbes.Assembly))
         {
-            return Unavailable(mutants, $"compiler の検査器が配置に無い: {CompilerProbes.Assembly}");
+            return Unavailable(
+                mutants,
+                $"compiler の検査器が配置に無い: {CompilerProbes.Assembly}"
+            );
         }
 
-        using var client = CompilerProbeClient.Start(CompilerProbes.Assembly, opening.Site.Compiler);
+        using var client = CompilerProbeClient.Start(
+            CompilerProbes.Assembly,
+            opening.Site.Compiler
+        );
         if (client is null)
         {
             return Unavailable(mutants, "compiler の検査器を起動できない");
         }
 
-        var opened = await client.SendAsync(new ProbeRequest(Open: opening.Setup), timeout, cancellation).ConfigureAwait(false);
+        var opened = await client
+            .SendAsync(new ProbeRequest(Open: opening.Setup), timeout, cancellation)
+            .ConfigureAwait(false);
         if (opened.Failure is { } failure)
         {
             return Unavailable(mutants, $"compiler の検査器: {failure}");
@@ -43,10 +51,21 @@ public sealed partial class ReferenceBuilds
         var results = new ProbeOutcome[mutants.Count];
         for (var i = 0; i < mutants.Count; i++)
         {
-            var emit = Path.Combine(emitDirectory, mutants[i].Id.Value.ToString(CultureInfo.InvariantCulture));
+            var emit = Path.Combine(
+                emitDirectory,
+                mutants[i].Id.Value.ToString(CultureInfo.InvariantCulture)
+            );
             results[i] = Edit(opening.Site, mutants[i]).IsFailed(out var unprobeable, out var edit)
                 ? new ProbeOutcome.Unavailable(unprobeable.Failure)
-                : CompilerProbes.Judge(await client.SendAsync(new ProbeRequest(Check: new ProbeCheck(edit, emit)), timeout, cancellation).ConfigureAwait(false));
+                : CompilerProbes.Judge(
+                    await client
+                        .SendAsync(
+                            new ProbeRequest(Check: new ProbeCheck(edit, emit)),
+                            timeout,
+                            cancellation
+                        )
+                        .ConfigureAwait(false)
+                );
             probed(mutants[i], results[i]);
         }
 
@@ -55,7 +74,9 @@ public sealed partial class ReferenceBuilds
 
     /// <summary>検査器に開かせる build の組み立て</summary>
     /// <returns>対象の csc の場所と開く build。場所を特定できなければ理由</returns>
-    private static Result<(CompilerSite Site, ProbeSetup Setup), string> Opening(ProbeSubject subject)
+    private static Result<(CompilerSite Site, ProbeSetup Setup), string> Opening(
+        ProbeSubject subject
+    )
     {
         if (ReferenceCompilerErrors.Read(subject.BinlogPath) is not { } log)
         {
@@ -72,7 +93,15 @@ public sealed partial class ReferenceBuilds
             return missing;
         }
 
-        return ProbeSetups.Read(build, site, subject.TestProject, Path.GetDirectoryName(subject.TestAssembly)!, new AssemblyRewrites(log)) is { } setup
+        return
+            ProbeSetups.Read(
+                build,
+                site,
+                subject.TestProject,
+                Path.GetDirectoryName(subject.TestAssembly)!,
+                new AssemblyRewrites(log)
+            )
+                is { } setup
             ? Result.Succeeded((site, setup))
             : Result.Failed("対象の csc が build の compile の記録に無い");
     }

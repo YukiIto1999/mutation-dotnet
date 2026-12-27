@@ -9,7 +9,10 @@ public sealed class ChangedLines
     /// <summary>ファイルごとの変わった行の範囲からの組み立て</summary>
     /// <param name="ranges">ファイルの絶対 path から、変わった行の範囲の列への対応</param>
     /// <param name="deleted">基点にあって作業木から消えたファイルの絶対 path の集合。<paramref name="ranges"/> にも空の列で含める。なければ空</param>
-    public ChangedLines(IReadOnlyDictionary<string, IReadOnlyList<LineRange>> ranges, IReadOnlySet<string>? deleted = null)
+    public ChangedLines(
+        IReadOnlyDictionary<string, IReadOnlyList<LineRange>> ranges,
+        IReadOnlySet<string>? deleted = null
+    )
     {
         this.ranges = ranges;
         Files = ranges.Keys.ToHashSet(StringComparer.Ordinal);

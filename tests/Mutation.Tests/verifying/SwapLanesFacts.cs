@@ -16,14 +16,22 @@ public sealed class SwapLanesFacts : IDisposable
         var results = Path.Combine(root, "results");
         using (var lanes = new SwapLanes(deployed, results, 2))
         {
-            var parents = await Task.WhenAll(Enumerable.Range(0, lanes.Count).Select(_ => lanes.UseAsync(async lane =>
-            {
-                Directory.CreateDirectory(lane.Results);
-                await Task.Yield();
-                return Path.GetDirectoryName(lane.Output);
-            })));
+            var parents = await Task.WhenAll(
+                Enumerable
+                    .Range(0, lanes.Count)
+                    .Select(_ =>
+                        lanes.UseAsync(async lane =>
+                        {
+                            Directory.CreateDirectory(lane.Results);
+                            await Task.Yield();
+                            return Path.GetDirectoryName(lane.Output);
+                        })
+                    )
+            );
 
-            await Assert.That(parents).IsEquivalentTo([Path.GetDirectoryName(deployed), Path.GetDirectoryName(deployed)]);
+            await Assert
+                .That(parents)
+                .IsEquivalentTo([Path.GetDirectoryName(deployed), Path.GetDirectoryName(deployed)]);
             await Assert.That(Beside(deployed)).Count().IsEqualTo(3);
         }
 
@@ -43,11 +51,20 @@ public sealed class SwapLanesFacts : IDisposable
         Directory.CreateDirectory(abandoned + "-10");
         var name = Path.GetFileName(abandoned);
         await File.WriteAllTextAsync(abandoned + ".lock", $"{name}-0\n{name}-1\n{name}-10\n");
-        string[] kept = [Directory.CreateDirectory(deployed + ".other").FullName, Directory.CreateDirectory(abandoned + "-backup").FullName];
+        string[] kept =
+        [
+            Directory.CreateDirectory(deployed + ".other").FullName,
+            Directory.CreateDirectory(abandoned + "-backup").FullName,
+        ];
 
         using var next = new SwapLanes(deployed, Path.Combine(root, "next"), 1);
 
-        await Assert.That(Beside(deployed).Where(entry => entry.StartsWith(abandoned, StringComparison.Ordinal))).IsEquivalentTo([kept[1]]);
+        await Assert
+            .That(
+                Beside(deployed)
+                    .Where(entry => entry.StartsWith(abandoned, StringComparison.Ordinal))
+            )
+            .IsEquivalentTo([kept[1]]);
         await Assert.That(File.Exists(Path.Combine(output, "Tests.dll"))).IsTrue();
         await Assert.That(Directory.Exists(kept[0])).IsTrue();
         await Assert.That(File.Exists(Path.Combine(deployed, "Tests.dll"))).IsTrue();
@@ -82,8 +99,15 @@ public sealed class SwapLanesFacts : IDisposable
     {
         var deployed = Deploy();
         var record = deployed + ".mutation-0badc0de.lock";
-        string[] named = [Directory.CreateDirectory(deployed + ".mutation-0badc0de-0").FullName, Directory.CreateDirectory(deployed + ".other").FullName];
-        await File.WriteAllLinesAsync(record, named.Select(directory => Path.GetFileName(directory)));
+        string[] named =
+        [
+            Directory.CreateDirectory(deployed + ".mutation-0badc0de-0").FullName,
+            Directory.CreateDirectory(deployed + ".other").FullName,
+        ];
+        await File.WriteAllLinesAsync(
+            record,
+            named.Select(directory => Path.GetFileName(directory))
+        );
 
         new SwapLanes(deployed, Path.Combine(root, "results"), 1).Dispose();
 
@@ -122,12 +146,18 @@ public sealed class SwapLanesFacts : IDisposable
     /// <summary>テストの assembly 一つの配備</summary>
     private string Deploy()
     {
-        var deployed = Directory.CreateDirectory(Path.Combine(root, "bin", "Debug", "net10.0")).FullName;
+        var deployed = Directory
+            .CreateDirectory(Path.Combine(root, "bin", "Debug", "net10.0"))
+            .FullName;
         File.WriteAllText(Path.Combine(deployed, "Tests.dll"), "tests");
         return deployed;
     }
 
     /// <summary>配備の隣にあるもの</summary>
     private static string[] Beside(string deployed) =>
-        [.. Directory.GetFileSystemEntries(Path.GetDirectoryName(deployed)!).Where(entry => entry != deployed)];
+        [
+            .. Directory
+                .GetFileSystemEntries(Path.GetDirectoryName(deployed)!)
+                .Where(entry => entry != deployed),
+        ];
 }

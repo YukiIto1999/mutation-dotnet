@@ -1,8 +1,8 @@
-using Mutation.Domain;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Roslyn;
 
@@ -29,7 +29,8 @@ public static class TargetCompilationLoader
             .ToList();
         var references = arguments
             .MetadataReferences.Select(reference =>
-                (MetadataReference)MetadataReference.CreateFromFile(reference.Reference, reference.Properties)
+                (MetadataReference)
+                    MetadataReference.CreateFromFile(reference.Reference, reference.Properties)
             )
             .ToList();
         var options = arguments
@@ -37,9 +38,23 @@ public static class TargetCompilationLoader
             .WithSpecificDiagnosticOptions(ImmutableDictionary<string, ReportDiagnostic>.Empty)
             .WithConcurrentBuild(true)
             .WithStrongNameProvider(new DesktopStrongNameProvider());
-        var compilation = CSharpCompilation.Create(arguments.CompilationName, sourceTrees, references, options);
+        var compilation = CSharpCompilation.Create(
+            arguments.CompilationName,
+            sourceTrees,
+            references,
+            options
+        );
         compilation = GeneratorExecution.Append(compilation, arguments, parseOptions);
-        return new LoadedTarget(arguments, compilation, sourceTrees, parseOptions, invocation.OutputPath) { AggregateCoverageOnly = aggregateCoverageOnly };
+        return new LoadedTarget(
+            arguments,
+            compilation,
+            sourceTrees,
+            parseOptions,
+            invocation.OutputPath
+        )
+        {
+            AggregateCoverageOnly = aggregateCoverageOnly,
+        };
     }
 
     /// <summary>一 file の読み込みと構文解析</summary>

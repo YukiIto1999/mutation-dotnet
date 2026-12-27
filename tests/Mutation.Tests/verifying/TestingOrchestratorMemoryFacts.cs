@@ -30,17 +30,30 @@ public sealed class TestingOrchestratorMemoryFacts
     [Test]
     [Arguments(6, true)]
     [Arguments(4, false)]
-    public async Task A_mutant_over_the_limit_is_judged_under_the_limit_the_control_measured(int rerunGibibytes, bool detected)
+    public async Task A_mutant_over_the_limit_is_judged_under_the_limit_the_control_measured(
+        int rerunGibibytes,
+        bool detected
+    )
     {
-        using var run = Scripted(rerunGibibytes * Gibibyte, detected
-            ? [ScriptedWorkerRun.SharedKey(1), ScriptedWorkerRun.IsolatedKey(1)]
-            : [ScriptedWorkerRun.SharedKey(1)]);
+        using var run = Scripted(
+            rerunGibibytes * Gibibyte,
+            detected
+                ? [ScriptedWorkerRun.SharedKey(1), ScriptedWorkerRun.IsolatedKey(1)]
+                : [ScriptedWorkerRun.SharedKey(1)]
+        );
 
-        var execution = await run.ExecuteAsync(Roster, new MutantPlan(new MutantId(1), new MutantExecution.Resident([new(0)], BudgetMs)));
+        var execution = await run.ExecuteAsync(
+            Roster,
+            new MutantPlan(new MutantId(1), new MutantExecution.Resident([new(0)], BudgetMs))
+        );
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(detected
-            ? new MutantVerdict.TimedOut(MemoryJudgement.Describe(RemeasuredLimit))
-            : new MutantVerdict.Killed(AddTest));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(
+                detected
+                    ? new MutantVerdict.TimedOut(MemoryJudgement.Describe(RemeasuredLimit))
+                    : new MutantVerdict.Killed(AddTest)
+            );
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,1");
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -51,25 +64,44 @@ public sealed class TestingOrchestratorMemoryFacts
     {
         using var run = Scripted(6 * Gibibyte, [ScriptedWorkerRun.IsolatedKey(1)]);
 
-        var execution = await run.ExecuteAsync(Roster, new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0), new(1)], BudgetMs)));
+        var execution = await run.ExecuteAsync(
+            Roster,
+            new MutantPlan(
+                new MutantId(1),
+                new MutantExecution.Isolated([new(0), new(1)], BudgetMs)
+            )
+        );
 
-        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.TimedOut(MemoryJudgement.Describe(RemeasuredLimit)));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(new MutantVerdict.TimedOut(MemoryJudgement.Describe(RemeasuredLimit)));
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("1,-1,1");
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
     /// <summary>共有の変異の実行が最初の上限を超え、対照が最初の上限より大きく育つ台本</summary>
-    private static ScriptedWorkerRun Scripted(long rerunBytes, IReadOnlyCollection<string> silent) =>
+    private static ScriptedWorkerRun Scripted(
+        long rerunBytes,
+        IReadOnlyCollection<string> silent
+    ) =>
         ScriptedWorkerRun.WithScriptedMemory(
             FirstLimit,
-            call => call switch
-            {
-                { Request: WorkerCall.RunRequest, MutantId: < 0 } => ControlPeak,
-                { Request: WorkerCall.RunRequest, Mode: WorkerCall.SharedMode } => 3 * Gibibyte,
-                { Request: WorkerCall.RunRequest } => rerunBytes,
-                _ => 1,
-            },
+            call =>
+                call switch
+                {
+                    { Request: WorkerCall.RunRequest, MutantId: < 0 } => ControlPeak,
+                    { Request: WorkerCall.RunRequest, Mode: WorkerCall.SharedMode } => 3 * Gibibyte,
+                    { Request: WorkerCall.RunRequest } => rerunBytes,
+                    _ => 1,
+                },
             silent,
-            ScriptedWorkerRun.IsolatedAnswer(-1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)),
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 1, 1, true)));
+            ScriptedWorkerRun.IsolatedAnswer(
+                -1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 1, 1, true)
+            )
+        );
 }

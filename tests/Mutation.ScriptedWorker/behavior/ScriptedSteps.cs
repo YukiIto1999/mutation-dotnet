@@ -25,12 +25,22 @@ internal sealed partial class ScriptedBehavior
     /// <returns>台本の応答。台本にない不活性の実行は状態を変えない成功</returns>
     private async Task<WorkerResponse> StepAsync(WorkerRequest.Step step)
     {
-        await JournalAsync("step", step.Observe ? "observe" : "plain", $"{step.MutantId}", [.. step.TestIds], NoValue);
+        await JournalAsync(
+            "step",
+            step.Observe ? "observe" : "plain",
+            $"{step.MutantId}",
+            [.. step.TestIds],
+            NoValue
+        );
         var unit = string.Join(",", step.TestIds);
         var key = $"{StepKeyPrefix}:{step.MutantId}:{unit}";
         var skipping = $"{key}{SkippedMark}";
-        key = stepped.Select(earlier => $"{key}|after:{earlier}").FirstOrDefault(script.ContainsKey)
-            ?? script.Keys.FirstOrDefault(entry => entry.StartsWith(skipping, StringComparison.Ordinal) && !walked.Contains(entry[skipping.Length..]))
+        key =
+            stepped.Select(earlier => $"{key}|after:{earlier}").FirstOrDefault(script.ContainsKey)
+            ?? script.Keys.FirstOrDefault(entry =>
+                entry.StartsWith(skipping, StringComparison.Ordinal)
+                && !walked.Contains(entry[skipping.Length..])
+            )
             ?? key;
         if (step.MutantId >= 0)
         {
@@ -48,7 +58,15 @@ internal sealed partial class ScriptedBehavior
         }
 
         return step.MutantId < 0
-            ? new WorkerResponse.Stepped(WorkerContract.OutcomeSurvived, 1, false, [], [], [], step.TestIds.Count)
+            ? new WorkerResponse.Stepped(
+                WorkerContract.OutcomeSurvived,
+                1,
+                false,
+                [],
+                [],
+                [],
+                step.TestIds.Count
+            )
             : new WorkerResponse.Failed($"台本にない step: {key}");
     }
 
@@ -57,8 +75,17 @@ internal sealed partial class ScriptedBehavior
     /// <returns>台本の応答。台本に無ければ失敗</returns>
     private async Task<WorkerResponse> SerialControlAsync(WorkerRequest.SerialControl serial)
     {
-        await JournalAsync(SerialControlKey, serial.CostsMs is null ? "roster" : "costed", NoValue, serial.TestIds, NoValue);
-        var key = serial.CostsMs is { } costs ? $"{SerialControlKey}:{string.Join(',', costs)}" : SerialControlKey;
-        return script.GetValueOrDefault(key) ?? new WorkerResponse.Failed($"台本にない直列の対照: {key}");
+        await JournalAsync(
+            SerialControlKey,
+            serial.CostsMs is null ? "roster" : "costed",
+            NoValue,
+            serial.TestIds,
+            NoValue
+        );
+        var key = serial.CostsMs is { } costs
+            ? $"{SerialControlKey}:{string.Join(',', costs)}"
+            : SerialControlKey;
+        return script.GetValueOrDefault(key)
+            ?? new WorkerResponse.Failed($"台本にない直列の対照: {key}");
     }
 }

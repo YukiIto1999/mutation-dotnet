@@ -22,7 +22,12 @@ internal static class TargetGraphs
     )
     {
         var referenced = ReferencedProjects(references, sut.ProjectFile, test.ProjectFile);
-        ProjectInputs[] upstream = [.. compiled.Where(invocation => referenced.Contains(invocation.ProjectFile)).Select(Inputs)];
+        ProjectInputs[] upstream =
+        [
+            .. compiled
+                .Where(invocation => referenced.Contains(invocation.ProjectFile))
+                .Select(Inputs),
+        ];
         referenced.ExceptWith(compiled.Select(invocation => invocation.ProjectFile));
         return new TargetGraph(Inputs(sut), Inputs(test), upstream, [.. referenced]);
     }
@@ -33,12 +38,22 @@ internal static class TargetGraphs
     private static ProjectInputs Inputs(CscInvocation invocation)
     {
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
-        var arguments = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
+        var arguments = CSharpCommandLineParser.Default.Parse(
+            invocation.Arguments,
+            baseDirectory,
+            sdkDirectory: null
+        );
         return new ProjectInputs(
             invocation.ProjectFile,
             [.. CompilerInputs.Sources(arguments, baseDirectory)],
-            [.. CompilerInputs.References(arguments, baseDirectory), .. CompilerInputs.Auxiliary(arguments, baseDirectory)]
-        ) { Arguments = invocation.Arguments };
+            [
+                .. CompilerInputs.References(arguments, baseDirectory),
+                .. CompilerInputs.Auxiliary(arguments, baseDirectory),
+            ]
+        )
+        {
+            Arguments = invocation.Arguments,
+        };
     }
 
     /// <summary>対象とテストから辿れる推移的な project 参照の列挙</summary>
@@ -46,7 +61,11 @@ internal static class TargetGraphs
     /// <param name="sut">対象 project の絶対 path</param>
     /// <param name="test">テスト project の絶対 path</param>
     /// <returns>対象とテスト自身を除く参照先 project の絶対 path</returns>
-    private static HashSet<string> ReferencedProjects(IReadOnlyDictionary<string, IReadOnlySet<string>> references, string sut, string test)
+    private static HashSet<string> ReferencedProjects(
+        IReadOnlyDictionary<string, IReadOnlySet<string>> references,
+        string sut,
+        string test
+    )
     {
         var visited = new HashSet<string>(RecordedBuild.Paths);
         var pending = new Stack<string>([sut, test]);

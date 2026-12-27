@@ -1,6 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
-using TypeModeling.Domain;
+using Mutation.Domain;
 
 namespace Mutation.Tests;
 
@@ -10,7 +9,11 @@ namespace Mutation.Tests;
 /// 対象ごとの準備と継承の照合と生成と基準実行と変異の実行と判定の追記が 何に何回呼ばれたかの記録
 /// 既定の応答は 全変異を名簿の先頭のテストが被覆し 実行した変異を全て検出する
 /// </remarks>
-internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapshots, IVerificationReports
+internal sealed partial class FakePipeline
+    : IMutantSource,
+        IWorkerRuns,
+        ISnapshots,
+        IVerificationReports
 {
     /// <summary>名簿の先頭のテストの表示名</summary>
     public const string TestName = "Calc.Add";
@@ -55,9 +58,6 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <summary>配備済みのテスト実行体の種類。既定は分からない対象</summary>
     public NativeRunner? Deployed { get; init; }
 
-    /// <summary>配備済みのテスト実行体からの、元の名簿の発見。既定は基準実行の観測の名簿</summary>
-    public Func<Result<DiscoveredRoster, PipelineFailure>>? OnDiscover { get; init; }
-
     /// <summary>全対象の準備が持つ入力の見張り。既定は置き換わらない入力</summary>
     public IInputWatch Inputs { get; init; } = UnwatchedInputs.Instance;
 
@@ -71,68 +71,20 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
         init => baseline = value;
     }
 
-    /// <summary>対象の名前から、前回の保存との完全一致で再構築する結果への対応。既定は一致しない</summary>
-    public Func<string, TargetResult?> OnRebuild { get; init; } = _ => null;
-
-    /// <summary>対象の名前から、基準実行の結果への対応。既定は成功</summary>
-    public Func<string, Result<BaselineProfile, PipelineFailure>>? OnObserve { get; init; }
-
-    /// <summary>計画から、実行の結果への対応。既定は計画の全変異を検出</summary>
-    public Func<IReadOnlyList<MutantPlan>, OrchestrationResult>? OnExecute { get; set; }
-
-    /// <summary>計画と、判定の確定を伝える先を持つ実行の制御から、実行の結果への対応。<see cref="OnExecute"/> より優先する</summary>
-    public Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult>? OnControlled { get; set; }
-
-    /// <summary>変異の一覧から、前回の保存から継承する判定への対応。既定は継承なし</summary>
-    public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>>? OnInherit { get; init; }
-
-    /// <summary>変異の一覧から、前回の保存が記す検出テストの表示名への対応。既定は記録なし</summary>
-    public Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, string>>? OnPriorKillers { get; init; }
-
-    /// <summary>前回の検出テストを求められた回数</summary>
-    public int PriorKillersRead { get; private set; }
-
-    /// <summary>基準実行が受けた worker 数と、被覆を直列に辿るかの指定。呼び出しごとに一つ</summary>
-    public List<(int Concurrency, bool Walk)> Observations { get; } = [];
-
     /// <summary>被覆を推定で使い、保存を読める review の、一本の lane で再検証なしの制御</summary>
-    public static ExecutionSettings Review { get; } = new(1, false, false, false, VerificationMode.Review);
-
-    /// <summary>準備が受けた実行の制御と worker の host と置き場。呼び出しごとに一つ</summary>
-    public List<(ExecutionSettings Execution, WorkerHost Host, RunLayout Layout)> Prepared { get; } = [];
-
-    /// <summary>基準実行と変異の実行が受けた起動情報。呼び出しごとに一つ</summary>
-    public List<WorkerLaunchPlan> Launches { get; } = [];
-
-    /// <summary>この環境が worker を起動する host。読むたびに別の値を返すので、走行が一度だけ読んで使い回すかを見分けられる</summary>
-    public WorkerHost Host => new("/host/dotnet", $"/worker-{++HostReads}/Mutation.Worker.dll");
-
-    /// <inheritdoc />
-    public Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation) =>
-        Task.FromResult(OnDiscover is { } behavior ? behavior() : Result.Succeeded(new DiscoveredRoster(Baseline.Roster.Ids, 0)));
-
-    /// <summary>host を読まれた回数</summary>
-    public int HostReads { get; private set; }
-
-    /// <summary>変異を生成した対象の名前</summary>
-    public List<string> Generated { get; } = [];
-
-    /// <summary>前回の保存との照合を求められた対象の名前</summary>
-    public List<string> Consulted { get; } = [];
-
-    /// <summary>基準実行を求められた対象の名前</summary>
-    public List<string> Observed { get; } = [];
-
-    /// <summary>変異の実行を求められた計画の呼び出しごとの列</summary>
-    public List<IReadOnlyList<MutantPlan>> Executed { get; } = [];
-
-    /// <summary>判定の継承が受けた今回の入力と観測。呼び出しごとに一つ</summary>
-    public List<InheritanceQuery> Inherited { get; } = [];
+    public static ExecutionSettings Review { get; } =
+        new(1, false, false, false, VerificationMode.Review);
 
     /// <summary>対象の指定の列</summary>
     /// <returns>対象 project の名前ごとの指定</returns>
     public IReadOnlyList<TargetProjects> TargetRequests() =>
-        names.Select(name => new TargetProjects($"/work/{name}/{name}.csproj", $"/work/{name}/{name}.Tests.csproj", "Debug")).ToArray();
+        names
+            .Select(name => new TargetProjects(
+                $"/work/{name}/{name}.csproj",
+                $"/work/{name}/{name}.Tests.csproj",
+                "Debug"
+            ))
+            .ToArray();
 
     /// <summary>この環境の代役を全ての port に使った workflow</summary>
     public RunMutationTesting Workflow => WorkflowOf(this);
@@ -141,8 +93,10 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <param name="source">変異一式の提供</param>
     /// <param name="written">報告の書き出し。不在ならこの環境</param>
     /// <returns>差し替えた port を使う workflow</returns>
-    public RunMutationTesting WorkflowOf(IMutantSource source, IVerificationReports? written = null) =>
-        new(source, this, Snapshots ?? this, written ?? this, Engine);
+    public RunMutationTesting WorkflowOf(
+        IMutantSource source,
+        IVerificationReports? written = null
+    ) => new(source, this, Snapshots ?? this, written ?? this, Engine);
 
     /// <summary>判定まで進む一対象の走行の、対象の確定結果</summary>
     /// <param name="execution">実行と判定の制御</param>
@@ -151,9 +105,17 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <param name="cancellation">走行の取り消し</param>
     /// <returns>唯一の対象の確定結果</returns>
     public async Task<TargetResult> JudgeAsync(
-        ExecutionSettings execution, bool withBaseline = false, List<RunProgress>? progress = null, CancellationToken cancellation = default)
+        ExecutionSettings execution,
+        bool withBaseline = false,
+        List<RunProgress>? progress = null,
+        CancellationToken cancellation = default
+    )
     {
-        var run = await Workflow.ExecuteAsync(Request(withBaseline, execution), reported => progress?.Add(reported), cancellation);
+        var run = await Workflow.ExecuteAsync(
+            Request(withBaseline, execution),
+            reported => progress?.Add(reported),
+            cancellation
+        );
         return run.IsFailed(out var failure, out var result)
             ? throw new InvalidOperationException(failure.Failure.ToString())
             : result.Completed.Single();
@@ -166,7 +128,15 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
     /// <param name="id">変異の連番</param>
     /// <returns>static 文脈にない変異</returns>
     public static Mutant MutantOf(int id) =>
-        new(new MutantId(id), "BinaryOperatorMutator", "/work/Target.cs", new SourceSpan(1, 30, 1, 35), "a + b", "a - b", false);
+        new(
+            new MutantId(id),
+            "BinaryOperatorMutator",
+            "/work/Target.cs",
+            new SourceSpan(1, 30, 1, 35),
+            "a + b",
+            "a - b",
+            false
+        );
 
     /// <summary>指定の変異を名簿の先頭のテストが被覆する基準実行の観測</summary>
     /// <param name="covered">被覆される変異</param>
@@ -212,127 +182,14 @@ internal sealed partial class FakePipeline : IMutantSource, IWorkerRuns, ISnapsh
             withBaseline
         );
 
-    /// <inheritdoc />
-    public Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
-        IReadOnlyList<TargetProjects> targets,
-        RunLayout layout,
-        ExecutionSettings execution,
-        WorkerHost host,
-        CancellationToken cancellation = default
-    )
-    {
-        Prepared.Add((execution, host, layout));
-        var prepared = targets.Zip(names).Select(pair => PreparedOf(pair.First, pair.Second)).ToList();
-        Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> succeeded =
-            Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(prepared);
-        return Task.FromResult(succeeded);
-    }
-
-    /// <inheritdoc />
-    public Task<Result<BaselineProfile, PipelineFailure>> ObserveAsync(
-        WorkerLaunchPlan launch,
-        int concurrency,
-        VerificationMode mode,
-        bool walk,
-        CancellationToken cancellation
-    )
-    {
-        Launches.Add(launch);
-        Observed.Add(launch.TargetAssemblyName);
-        Observations.Add((concurrency, walk));
-        Result<BaselineProfile, PipelineFailure> observed = OnObserve is { } behavior
-            ? behavior(launch.TargetAssemblyName)
-            : Result.Succeeded(Baseline);
-        return Task.FromResult(observed);
-    }
-
-    /// <inheritdoc />
-    public Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation) =>
-        throw new NotSupportedException();
-
-    /// <inheritdoc />
-    public Task<OrchestrationResult> ExecuteAsync(
-        WorkerLaunchPlan launch,
-        BaselineProfile baseline,
-        IReadOnlyList<MutantPlan> plans,
-        int concurrency,
-        bool detectionMatrix,
-        Action<RunProgress> progress,
-        ExecutionControl control
-    )
-    {
-        Launches.Add(launch);
-        Executed.Add(plans);
-        return Task.FromResult(OnControlled is { } controlled ? controlled(plans, control) : (OnExecute ?? Detecting)(plans));
-    }
-
-    /// <inheritdoc />
-    public TargetResult? TryRebuild(string snapshotPath, ReuseIdentity? identity, string targetName)
-    {
-        Consulted.Add(targetName);
-        return OnRebuild(targetName);
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(InheritanceQuery query)
-    {
-        Inherited.Add(query);
-        return OnInherit is { } behavior ? behavior(query.Mutants) : new Dictionary<MutantId, MutantVerdict>();
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyDictionary<MutantId, string> PriorKillers(string snapshotPath, IReadOnlyList<Mutant> mutants)
-    {
-        PriorKillersRead++;
-        return OnPriorKillers is { } behavior ? behavior(mutants) : new Dictionary<MutantId, string>();
-    }
-
     /// <summary>書き出しを求められた確定結果と、報告内の相対 path の基準と、報告の置き場。呼び出しごとに一つ</summary>
-    public List<(MutationRunResult Result, string ProjectRoot, string ReportsDirectory)> Written { get; } = [];
+    public List<(
+        MutationRunResult Result,
+        string ProjectRoot,
+        string ReportsDirectory
+    )> Written { get; } = [];
 
     /// <inheritdoc />
     public void Write(MutationRunResult result, string projectRoot, string reportsDirectory) =>
         Written.Add((result, projectRoot, reportsDirectory));
-
-    /// <summary>計画した全変異を検出した実行の結果</summary>
-    /// <param name="plans">実行する変異計画の列</param>
-    /// <returns>計画の全変異の判定を持つ結果</returns>
-    public static OrchestrationResult Detecting(IReadOnlyList<MutantPlan> plans) =>
-        Verdicts(plans, _ => new MutantVerdict.Killed(TestName));
-
-    /// <summary>計画ごとの判定を決めた実行の結果</summary>
-    /// <param name="plans">実行する変異計画の列</param>
-    /// <param name="verdict">計画から判定への対応</param>
-    /// <returns>計画の全変異の判定を持つ結果</returns>
-    public static OrchestrationResult Verdicts(IReadOnlyList<MutantPlan> plans, Func<MutantPlan, MutantVerdict> verdict) =>
-        new(plans.ToDictionary(plan => plan.MutantId, verdict), [], 0, new Dictionary<MutantId, DetectionRow>());
-
-    /// <summary>準備に成功した対象一件。再利用の同一性は対象の名前から決まる値</summary>
-    private Result<PreparedTarget, PipelineFailure> PreparedOf(TargetProjects request, string name) =>
-        Result.Succeeded<PreparedTarget>(new FakePreparedTarget(this, request, name) { TestRunner = Deployed, Subject = Subject, Inputs = Inputs });
-
-    /// <summary>この検査環境の対象一件の変異生成</summary>
-    /// <param name="Owner">検査環境</param>
-    /// <param name="Request">対象の指定</param>
-    /// <param name="TargetAssemblyName">対象の名前</param>
-    private sealed record FakePreparedTarget(FakePipeline Owner, TargetProjects Request, string TargetAssemblyName)
-        : PreparedTarget(
-            Request,
-            $"/work/{TargetAssemblyName}/{TargetAssemblyName}.Tests.dll",
-            TargetAssemblyName,
-            Owner.Identity ?? new ReuseIdentity($"closure:{TargetAssemblyName}", $"fingerprint:{TargetAssemblyName}", $"replay:{TargetAssemblyName}"),
-            null
-        )
-    {
-        /// <inheritdoc />
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation)
-        {
-            Owner.Generated.Add(TargetAssemblyName);
-            Owner.OnGenerate();
-            var assembly = Owner.Mutants.Count > 0 ? new MutatedAssembly(Path.Combine(mutatedDirectory, TargetAssemblyName + ".dll"), "address") : null;
-            return Task.FromResult<Result<MutatedArtifact, PipelineFailure>>(Result.Succeeded(
-                new MutatedArtifact(Owner.Mutants, Owner.CompileErrors, assembly, 0, 0) { SourceOnly = Owner.SourceOnly, SchemataFailure = Owner.SchemataFailure }
-            ));
-        }
-    }
 }

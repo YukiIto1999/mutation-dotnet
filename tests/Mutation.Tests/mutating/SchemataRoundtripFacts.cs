@@ -1,7 +1,6 @@
+using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
 using Mutation.Infrastructure.Roslyn;
-using Microsoft.CodeAnalysis.CSharp;
-
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -41,21 +40,25 @@ public sealed class SchemataRoundtripFacts
         for (var id = 0; id < mutantCount; id++)
         {
             control.Activate(id);
-            observed.Add((
-                Invoke<int>(math, "Add", 2, 3),
-                Invoke<bool>(math, "Below", 1, 2),
-                Invoke<bool>(math, "Below", 2, 2),
-                Invoke<bool>(math, "Below", 3, 2)
-            ));
+            observed.Add(
+                (
+                    Invoke<int>(math, "Add", 2, 3),
+                    Invoke<bool>(math, "Below", 1, 2),
+                    Invoke<bool>(math, "Below", 2, 2),
+                    Invoke<bool>(math, "Below", 3, 2)
+                )
+            );
         }
 
         control.Activate(-1);
-        await Assert.That(observed.ToArray()).IsEquivalentTo([
-            (-1, true, false, false),
-            (5, true, true, false),
-            (5, false, true, true),
-            (5, false, false, true),
-        ]);
+        await Assert
+            .That(observed.ToArray())
+            .IsEquivalentTo([
+                (-1, true, false, false),
+                (5, true, true, false),
+                (5, false, true, true),
+                (5, false, false, true),
+            ]);
         await Assert.That(Invoke<int>(math, "Add", 2, 3)).IsEqualTo(5);
     }
 
@@ -96,8 +99,13 @@ public sealed class SchemataRoundtripFacts
     [Test]
     public async Task Concurrent_coverage_retains_bits_across_words_and_counts_every_visit()
     {
-        var methods = string.Join(' ', Enumerable.Range(0, 33).Select(i => $"public static int M{i}(int x) => x + 1;"));
-        var (assembly, count) = Snippet.EmitWithSchemata($"public static class Edges {{ {methods} }}");
+        var methods = string.Join(
+            ' ',
+            Enumerable.Range(0, 33).Select(i => $"public static int M{i}(int x) => x + 1;")
+        );
+        var (assembly, count) = Snippet.EmitWithSchemata(
+            $"public static class Edges {{ {methods} }}"
+        );
         var type = assembly.GetType("MutationInjected.MutantSwitch")!;
         var active = type.GetMethod("IsActive")!.CreateDelegate<Func<int, bool>>();
         var take = type.GetMethod("TakeHitCount")!.CreateDelegate<Func<long>>();
@@ -105,7 +113,12 @@ public sealed class SchemataRoundtripFacts
         control.StartCoverage();
         Parallel.For(0, count * 128, i => active(i % count));
         await Assert.That(count).IsGreaterThan(32);
-        await Assert.That(control.DrainHits()).IsEquivalentTo(Enumerable.Range(0, count).ToArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(control.DrainHits())
+            .IsEquivalentTo(
+                Enumerable.Range(0, count).ToArray(),
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
         await Assert.That(take()).IsEqualTo((long)count * 128);
         await Assert.That(take()).IsEqualTo(0L);
     }
@@ -114,23 +127,34 @@ public sealed class SchemataRoundtripFacts
     [Test]
     public async Task Nested_boolean_mutants_do_not_duplicate_descendant_schemata()
     {
-        var source = "public static class Predicate { public static bool Match(int value) => "
+        var source =
+            "public static class Predicate { public static bool Match(int value) => "
             + string.Join(" || ", Enumerable.Range(0, 12).Select(index => $"value == {index}"))
             + "; }";
         var (tree, model) = Snippet.Parse(source);
         var root = await tree.GetRootAsync();
         var candidates = CandidateCollector.Collect(
-            root, model, CandidateCollector.DefaultOperators, MutationPolicy.Everything);
+            root,
+            model,
+            CandidateCollector.DefaultOperators,
+            MutationPolicy.Everything
+        );
         var numbered = candidates.Select((candidate, id) => (id, candidate)).ToArray();
 
         var rewritten = SchemataRewriter.Rewrite(root, numbered, new HashSet<int>());
 
-        var annotatedIds = rewritten.DescendantNodesAndSelf()
+        var annotatedIds = rewritten
+            .DescendantNodesAndSelf()
             .SelectMany(node => node.GetAnnotations(SchemataRewriter.AnnotationKind))
             .Select(annotation => annotation.Data!)
             .ToArray();
-        await Assert.That(annotatedIds).IsEquivalentTo(
-            numbered.Select(pair => pair.id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        await Assert
+            .That(annotatedIds)
+            .IsEquivalentTo(
+                numbered.Select(pair =>
+                    pair.id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                )
+            );
         var (assembly, count) = Snippet.EmitWithSchemata(source);
         await Assert.That(count).IsEqualTo(candidates.Count);
         var match = assembly.GetType("Predicate")!.GetMethod("Match")!;
@@ -142,7 +166,9 @@ public sealed class SchemataRoundtripFacts
     public async Task Failed_source_dump_preserves_rewritten_text()
     {
         var directory = Path.Combine(
-            Path.GetTempPath(), "mutation-failed-sources-" + Guid.NewGuid().ToString("N"));
+            Path.GetTempPath(),
+            "mutation-failed-sources-" + Guid.NewGuid().ToString("N")
+        );
         try
         {
             const string source = "class C {\n    int Value = 1; // diagnostic location\n}\n";
@@ -150,7 +176,8 @@ public sealed class SchemataRoundtripFacts
 
             SchemataEmission.DumpSources([tree], directory);
 
-            await Assert.That(await File.ReadAllTextAsync(Path.Combine(directory, "C.cs")))
+            await Assert
+                .That(await File.ReadAllTextAsync(Path.Combine(directory, "C.cs")))
                 .IsEqualTo(source);
         }
         finally
@@ -172,7 +199,8 @@ public sealed class SchemataRoundtripFacts
             type = assembly.GetType("MutationInjected.MutantSwitch")!;
         }
 
-        public void Activate(int id) => type.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
+        public void Activate(int id) =>
+            type.GetMethod("Activate")!.Invoke(null, [id, long.MaxValue]);
 
         public void StartCoverage() => type.GetMethod("StartCoverage")!.Invoke(null, []);
 

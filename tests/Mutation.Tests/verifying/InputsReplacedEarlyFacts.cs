@@ -30,7 +30,9 @@ public sealed class InputsReplacedEarlyFacts
 
         _ = await pipeline.Workflow.ExecuteAsync(pipeline.Request(), _ => { });
 
-        await Assert.That(Replaced(pipeline)).IsEquivalentTo(["/work/Target.cs", "/work/Target.cs"]);
+        await Assert
+            .That(Replaced(pipeline))
+            .IsEquivalentTo(["/work/Target.cs", "/work/Target.cs"]);
         await Assert.That(pipeline.Observed).IsEmpty();
     }
 
@@ -39,7 +41,9 @@ public sealed class InputsReplacedEarlyFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task A_target_whose_deployed_file_was_replaced_during_the_baseline_fails(bool passed)
+    public async Task A_target_whose_deployed_file_was_replaced_during_the_baseline_fails(
+        bool passed
+    )
     {
         var inputs = new ReplaceableInputs();
         var pipeline = new FakePipeline("Target")
@@ -76,7 +80,10 @@ public sealed class InputsReplacedEarlyFacts
             },
         };
 
-        _ = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline: true, FakePipeline.Review), _ => { });
+        _ = await pipeline.Workflow.ExecuteAsync(
+            pipeline.Request(withBaseline: true, FakePipeline.Review),
+            _ => { }
+        );
 
         await Assert.That(Replaced(pipeline)).IsEquivalentTo(["/work/Target.cs"]);
         await Assert.That(pipeline.Written.Single().Result.Completed).IsEmpty();
@@ -85,5 +92,9 @@ public sealed class InputsReplacedEarlyFacts
 
     /// <summary>報告した全ての失敗が理由とする、置き換わった file。失敗した対象の順</summary>
     private static IEnumerable<string> Replaced(FakePipeline pipeline) =>
-        pipeline.Written.Single().Result.FailedTargets.SelectMany(failed => ((PipelineFailure.InputsChanged)failed.Failure).Paths);
+        pipeline
+            .Written.Single()
+            .Result.FailedTargets.SelectMany(failed =>
+                ((PipelineFailure.InputsChanged)failed.Failure).Paths
+            );
 }

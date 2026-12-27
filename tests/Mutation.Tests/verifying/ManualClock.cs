@@ -9,7 +9,12 @@ internal sealed class ManualClock : TimeProvider
     private readonly ConcurrentDictionary<TimeSpan, TaskCompletionSource<Action>> waits = [];
 
     /// <inheritdoc />
-    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    public override ITimer CreateTimer(
+        TimerCallback callback,
+        object? state,
+        TimeSpan dueTime,
+        TimeSpan period
+    )
     {
         Wait(dueTime).TrySetResult(() => callback(state));
         return new PendingTimer();
@@ -22,11 +27,17 @@ internal sealed class ManualClock : TimeProvider
     /// <summary>この長さの待ちが始まったか</summary>
     /// <param name="dueTime">待ちの長さ</param>
     /// <returns>待ちが始まっていれば真</returns>
-    internal bool Started(TimeSpan dueTime) => waits.TryGetValue(dueTime, out var wait) && wait.Task.IsCompleted;
+    internal bool Started(TimeSpan dueTime) =>
+        waits.TryGetValue(dueTime, out var wait) && wait.Task.IsCompleted;
 
     /// <summary>この長さの待ちの記録</summary>
     private TaskCompletionSource<Action> Wait(TimeSpan dueTime) =>
-        waits.GetOrAdd(dueTime, _ => new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously));
+        waits.GetOrAdd(
+            dueTime,
+            _ => new TaskCompletionSource<Action>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            )
+        );
 
     /// <summary>自分からは期限の来ない待ち</summary>
     private sealed class PendingTimer : ITimer

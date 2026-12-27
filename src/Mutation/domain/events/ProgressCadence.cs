@@ -32,7 +32,14 @@ public sealed class ProgressCadence(int total, TimeProvider clock)
     {
         lock (gate)
         {
-            if (done <= reported || (done - reported < step && done != total && clock.GetElapsedTime(reportedAt) < Longest))
+            if (
+                done <= reported
+                || (
+                    done - reported < step
+                    && done != total
+                    && clock.GetElapsedTime(reportedAt) < Longest
+                )
+            )
             {
                 return false;
             }

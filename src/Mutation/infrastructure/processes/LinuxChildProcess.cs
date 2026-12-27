@@ -53,7 +53,11 @@ internal static class LinuxChildProcess
 
     private static string FindSetsid()
     {
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        foreach (
+            var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(
+                Path.PathSeparator
+            )
+        )
         {
             if (!Path.IsPathFullyQualified(directory))
             {
@@ -76,7 +80,12 @@ internal static class LinuxChildProcess
     {
         try
         {
-            return int.TryParse(File.ReadAllText(exitFile).AsSpan().TrimEnd('\n'), NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+            return int.TryParse(
+                File.ReadAllText(exitFile).AsSpan().TrimEnd('\n'),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var code
+            )
                 ? code
                 : null;
         }
@@ -95,11 +104,13 @@ internal static class LinuxChildProcess
     public static async Task<bool> StopAsync(Process process, StreamWriter control, TimeSpan grace)
     {
         await control.DisposeAsync().ConfigureAwait(false);
-        return await Task.Factory.StartNew(
-            () => process.WaitForExit(grace) && process.ExitCode == KilledExitCode,
-            CancellationToken.None,
-            TaskCreationOptions.LongRunning,
-            TaskScheduler.Default
-        ).ConfigureAwait(false);
+        return await Task
+            .Factory.StartNew(
+                () => process.WaitForExit(grace) && process.ExitCode == KilledExitCode,
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default
+            )
+            .ConfigureAwait(false);
     }
 }

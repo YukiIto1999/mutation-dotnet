@@ -33,7 +33,9 @@ public sealed class TestingOrchestratorLikelyFacts
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Killed("W.C"));
         await Assert.That(Runs(execution)).IsEqualTo("1:W.C,W.A -1:W.C,W.A 2:W.C,W.A");
-        await Assert.That(execution.Calls.Count(call => call.Request == WorkerCall.InitRequest)).IsEqualTo(3);
+        await Assert
+            .That(execution.Calls.Count(call => call.Request == WorkerCall.InitRequest))
+            .IsEqualTo(3);
     }
 
     /// <summary>変異のない同じ列が失敗すれば、先に試したテストの失敗を検出とせず、全名簿の結果で決めること</summary>
@@ -71,9 +73,15 @@ public sealed class TestingOrchestratorLikelyFacts
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.B"));
         await Assert.That(Runs(execution)).IsEqualTo("1:W.C 1:W.A,W.B,W.C");
-        await Assert.That(execution.IsolatedRuns().Select(call => call.Pid).Distinct().Count()).IsEqualTo(2);
-        await Assert.That(execution.IsolatedRuns().Select(call => call.Partial)).IsEquivalentTo([true, false], CollectionOrdering.Matching);
-        await Assert.That(execution.Result.Timings.Single()).IsEqualTo(new MutantTiming(new MutantId(1), 400, 2, true));
+        await Assert
+            .That(execution.IsolatedRuns().Select(call => call.Pid).Distinct().Count())
+            .IsEqualTo(2);
+        await Assert
+            .That(execution.IsolatedRuns().Select(call => call.Partial))
+            .IsEquivalentTo([true, false], CollectionOrdering.Matching);
+        await Assert
+            .That(execution.Result.Timings.Single())
+            .IsEqualTo(new MutantTiming(new MutantId(1), 400, 2, true));
     }
 
     /// <summary>先に試したテストの期限切れが、変異のない同じ列の実行の後でも再現すれば、全名簿なしに時間切れの検出とすること</summary>
@@ -81,7 +89,10 @@ public sealed class TestingOrchestratorLikelyFacts
     public async Task A_reproduced_timeout_of_the_likely_tests_settles_without_the_whole_roster()
     {
         using var run = ScriptedWorkerRun.WithScriptedTiming(
-            new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+            },
             new RunDeadlines(TimeSpan.Zero),
             ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived())
         );
@@ -94,18 +105,34 @@ public sealed class TestingOrchestratorLikelyFacts
 
     /// <summary>名簿の連番で先に試すテストを指す隔離の計画</summary>
     private static MutantPlan Plan(int mutantId, params int[] likely) =>
-        new(new MutantId(mutantId), new MutantExecution.Isolated([new(0), new(1), new(2)], BudgetMs)
-        {
-            Likely = new MutantExecution.Isolated([.. likely.Select(test => new TestIndex(test))], BudgetMs) { Partial = true },
-        });
+        new(
+            new MutantId(mutantId),
+            new MutantExecution.Isolated([new(0), new(1), new(2)], BudgetMs)
+            {
+                Likely = new MutantExecution.Isolated(
+                    [.. likely.Select(test => new TestIndex(test))],
+                    BudgetMs
+                )
+                {
+                    Partial = true,
+                },
+            }
+        );
 
     /// <summary>隔離 process が受けた run の、変異とテストの列</summary>
     private static string Runs(ScriptedExecution execution) =>
-        string.Join(' ', execution.IsolatedRuns().Select(call => $"{call.MutantId}:{string.Join(',', call.TestIds)}"));
+        string.Join(
+            ' ',
+            execution
+                .IsolatedRuns()
+                .Select(call => $"{call.MutantId}:{string.Join(',', call.TestIds)}")
+        );
 
     /// <summary>一件のテストの失敗の応答</summary>
-    private static WorkerResponse.RunCompleted Killed(string testId) => new(WorkerContract.OutcomeKilled, testId, 1, 1, true);
+    private static WorkerResponse.RunCompleted Killed(string testId) =>
+        new(WorkerContract.OutcomeKilled, testId, 1, 1, true);
 
     /// <summary>求めた全テストの成功の応答</summary>
-    private static WorkerResponse.RunCompleted Survived() => new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
+    private static WorkerResponse.RunCompleted Survived() =>
+        new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

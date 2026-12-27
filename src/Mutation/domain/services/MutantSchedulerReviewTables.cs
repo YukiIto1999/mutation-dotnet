@@ -43,7 +43,9 @@ public static partial class MutantScheduler
             priorKillerByMutant = [];
             foreach (var (mutant, killer) in priorKillers)
             {
-                if (byId.TryGetValue(killer, out var index) || byName.TryGetValue(killer, out index))
+                if (
+                    byId.TryGetValue(killer, out var index) || byName.TryGetValue(killer, out index)
+                )
                 {
                     priorKillerByMutant[mutant] = index;
                 }
@@ -51,24 +53,33 @@ public static partial class MutantScheduler
         }
 
         /// <summary>名簿の一件だけに当たる鍵から、そのテストの連番への対応。前回の検出テストはまず識別子で引き、当たらなければ表示名で引く</summary>
-        private static Dictionary<string, TestIndex> Unique(IEnumerable<(string Key, TestIndex Index)> entries) =>
+        private static Dictionary<string, TestIndex> Unique(
+            IEnumerable<(string Key, TestIndex Index)> entries
+        ) =>
             entries
                 .GroupBy(entry => entry.Key, StringComparer.Ordinal)
                 .Where(group => group.Count() == 1)
-                .ToDictionary(group => group.Key, group => group.Single().Index, StringComparer.Ordinal);
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Single().Index,
+                    StringComparer.Ordinal
+                );
 
         /// <summary>変異を被覆するテスト連番の列。前回の検出テストが被覆に含まれればそれを先頭に、残りは所要時間昇順</summary>
         /// <remarks>前回の検出テストは順序を変えるだけで、被覆しないテストを足すことも、被覆するテストを省くこともしない</remarks>
         public TestIndex[] Covering(Mutant mutant)
         {
             var covering = Ordered(coverage.CoveringTests(mutant.Id));
-            return priorKillerByMutant.TryGetValue(mutant.Id, out var killer) && covering.Contains(killer)
+            return
+                priorKillerByMutant.TryGetValue(mutant.Id, out var killer)
+                && covering.Contains(killer)
                 ? [killer, .. covering.Where(index => index != killer)]
                 : covering;
         }
 
         /// <summary>テスト列に応じた実行時間予算</summary>
-        public double Budget(IReadOnlyList<TestIndex> order) => TimeBudget(order.Sum(i => durationByIndex[i]));
+        public double Budget(IReadOnlyList<TestIndex> order) =>
+            TimeBudget(order.Sum(i => durationByIndex[i]));
 
         /// <summary>static 文脈の変異の実行形。static 初期化を引き起こしたテスト、被覆するテスト、同じファイルの変異を被覆するテストを先に、全テストを走らせる</summary>
         public MutantExecution.Isolated StaticExecution(Mutant mutant, TestIndex[] covering)

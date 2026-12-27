@@ -24,7 +24,11 @@ public static class RunEvidence
     /// 期限か常駐メモリの上限の超過は TimedOut の候補。probe 上限到達だけでは時間切れを確定しない。裏付けのある検出はテストの識別子を持つ Killed、生存は Survived、
     /// 基準実行でも新規 host でも到達しなかった生存は、計画が許すときだけ NoCoverage。それ以外は runner の失敗の未判定
     /// </returns>
-    public static MutantVerdict Judge(WorkerExchange exchange, bool workerExited, RunExpectation expectation)
+    public static MutantVerdict Judge(
+        WorkerExchange exchange,
+        bool workerExited,
+        RunExpectation expectation
+    )
     {
         if (exchange.Completed is not { } completed)
         {
@@ -33,8 +37,27 @@ public static class RunEvidence
 
         if (completed.MutatedRoster is { } mutated)
         {
-            var verdict = Judge(exchange with { Response = completed with { MutatedRoster = null } }, workerExited, expectation with { Requested = mutated });
-            return verdict is MutantVerdict.Killed killed ? Witness(killed with { KillerName = completed.KillerTest }, expectation.Requested, mutated) : verdict;
+            var verdict = Judge(
+                exchange with
+                {
+                    Response = completed with { MutatedRoster = null },
+                },
+                workerExited,
+                expectation with
+                {
+                    Requested = mutated,
+                }
+            );
+            return verdict is MutantVerdict.Killed killed
+                ? Witness(
+                    killed with
+                    {
+                        KillerName = completed.KillerTest,
+                    },
+                    expectation.Requested,
+                    mutated
+                )
+                : verdict;
         }
 
         if (Ambiguity(expectation.Requested) is { } ambiguity)
@@ -42,7 +65,10 @@ public static class RunEvidence
             return Unwitnessed(ambiguity);
         }
 
-        if (completed.Reached is null && completed.Outcome is WorkerContract.OutcomeSurvived or WorkerContract.OutcomeKilled)
+        if (
+            completed.Reached is null
+            && completed.Outcome is WorkerContract.OutcomeSurvived or WorkerContract.OutcomeKilled
+        )
         {
             return Unwitnessed("the worker did not report whether the active mutant was reached");
         }
@@ -51,7 +77,9 @@ public static class RunEvidence
         {
             WorkerContract.OutcomeSurvived => Survival(completed, expectation),
             WorkerContract.OutcomeKilled => Detection(completed, expectation),
-            WorkerContract.OutcomeHitLimit => Unwitnessed("the probe budget is not a confirmed timeout"),
+            WorkerContract.OutcomeHitLimit => Unwitnessed(
+                "the probe budget is not a confirmed timeout"
+            ),
             var unknown => Unwitnessed($"the worker reported an unknown run outcome '{unknown}'"),
         };
     }
@@ -60,14 +88,20 @@ public static class RunEvidence
     /// <param name="completed">全失敗の記録を求めた対照の run の応答</param>
     /// <param name="requested">対照に実行を求めたテストの識別子の列</param>
     /// <returns>全テストが成功したなら不在。そうでなければ、対照が runner の失敗である理由</returns>
-    public static UnjudgedCause.RunnerFailure? ControlFailure(WorkerResponse.RunCompleted completed, IReadOnlyList<string> requested)
+    public static UnjudgedCause.RunnerFailure? ControlFailure(
+        WorkerResponse.RunCompleted completed,
+        IReadOnlyList<string> requested
+    )
     {
         if (Ambiguity(requested) is { } ambiguity)
         {
             return new UnjudgedCause.RunnerFailure(ambiguity);
         }
 
-        if (completed.Outcome != WorkerContract.OutcomeSurvived || completed.FailedTestIds is { Count: > 0 })
+        if (
+            completed.Outcome != WorkerContract.OutcomeSurvived
+            || completed.FailedTestIds is { Count: > 0 }
+        )
         {
             return new UnjudgedCause.RunnerFailure(
                 $"the unmutated control run ended with '{completed.Outcome}' instead of passing every requested test"
@@ -80,7 +114,10 @@ public static class RunEvidence
     }
 
     /// <summary>生存の裏付けの確かめと、基準実行でも新規 host でも到達しなかった変異の未被覆への分類</summary>
-    private static MutantVerdict Survival(WorkerResponse.RunCompleted completed, RunExpectation expectation)
+    private static MutantVerdict Survival(
+        WorkerResponse.RunCompleted completed,
+        RunExpectation expectation
+    )
     {
         if (Observed(completed, expectation.Requested, everyTest: true) is { } defect)
         {
@@ -89,7 +126,9 @@ public static class RunEvidence
 
         if (completed.FailedTestIds is { Count: > 0 } failedIds)
         {
-            return Unwitnessed($"the worker reported survival but {failedIds.Count} requested test(s) failed");
+            return Unwitnessed(
+                $"the worker reported survival but {failedIds.Count} requested test(s) failed"
+            );
         }
 
         return expectation.NoCoverageIfUnreached && completed.Reached == false
@@ -98,21 +137,31 @@ public static class RunEvidence
     }
 
     /// <summary>検出の裏付けの確かめ。失敗したと示されたテストが一件以上あり、変異へ到達しなかったと示されていないこと</summary>
-    private static MutantVerdict Detection(WorkerResponse.RunCompleted completed, RunExpectation expectation)
+    private static MutantVerdict Detection(
+        WorkerResponse.RunCompleted completed,
+        RunExpectation expectation
+    )
     {
-        if (Observed(completed, expectation.Requested, everyTest: expectation.AllFailures) is { } defect)
+        if (
+            Observed(completed, expectation.Requested, everyTest: expectation.AllFailures) is
+            { } defect
+        )
         {
             return Unwitnessed($"the worker reported a detection but {defect}");
         }
 
         if (completed.FailedTestIds is not { Count: > 0 } failedIds)
         {
-            return Unwitnessed("the worker reported a detection without naming a failed requested test");
+            return Unwitnessed(
+                "the worker reported a detection without naming a failed requested test"
+            );
         }
 
         var witness = failedIds[0];
         return completed.Reached == false
-            ? Unwitnessed($"'{witness}' failed although the active mutant was never reached, so the failure is not attributable to it")
+            ? Unwitnessed(
+                $"'{witness}' failed although the active mutant was never reached, so the failure is not attributable to it"
+            )
             : new MutantVerdict.Killed(witness);
     }
 
@@ -120,7 +169,11 @@ public static class RunEvidence
     /// 完了と失敗の識別子の列の裏付けの欠陥の記述。完了は要求したテストに一度ずつ、失敗は完了したテストに一度ずつ帰属すること。
     /// everyTest なら要求した全テストの完了も求める。欠陥が無ければ不在
     /// </summary>
-    private static string? Observed(WorkerResponse.RunCompleted completed, IReadOnlyList<string> requested, bool everyTest)
+    private static string? Observed(
+        WorkerResponse.RunCompleted completed,
+        IReadOnlyList<string> requested,
+        bool everyTest
+    )
     {
         if (completed.CompletedTestIds is not { } done || completed.FailedTestIds is not { } failed)
         {
@@ -156,7 +209,9 @@ public static class RunEvidence
             }
         }
 
-        return everyTest && seen.Count != expected.Count ? $"completed {seen.Count} of {expected.Count} requested tests" : null;
+        return everyTest && seen.Count != expected.Count
+            ? $"completed {seen.Count} of {expected.Count} requested tests"
+            : null;
     }
 
     /// <summary>要求したテストの識別子が重なるか、一件も無いときの記述。観測をテストへ帰属できる名簿なら不在</summary>
@@ -177,7 +232,11 @@ public static class RunEvidence
     /// <param name="requested">run に求めた無変異の名簿の識別子</param>
     /// <param name="mutated">変異の下で発見した名簿の識別子</param>
     /// <returns>要求した名簿にあれば失敗したテスト、なければ変異後の名簿から消えた最初の要求したテスト、それも無ければ失敗したテストの表示名を添えた検出</returns>
-    private static MutantVerdict.Killed Witness(MutantVerdict.Killed killed, IReadOnlyList<string> requested, IReadOnlyList<string> mutated)
+    private static MutantVerdict.Killed Witness(
+        MutantVerdict.Killed killed,
+        IReadOnlyList<string> requested,
+        IReadOnlyList<string> mutated
+    )
     {
         if (requested.Contains(killed.KillerTest, StringComparer.Ordinal))
         {
@@ -185,11 +244,14 @@ public static class RunEvidence
         }
 
         var present = mutated.ToHashSet(StringComparer.Ordinal);
-        return requested.FirstOrDefault(id => !present.Contains(id)) is { } vanished ? new MutantVerdict.Killed(vanished) : killed;
+        return requested.FirstOrDefault(id => !present.Contains(id)) is { } vanished
+            ? new MutantVerdict.Killed(vanished)
+            : killed;
     }
 
     /// <summary>裏付けの無い run の、判定を確かめられなかった未判定</summary>
-    private static MutantVerdict.Unjudged Unwitnessed(string detail) => new(new UnjudgedCause.RunnerFailure(detail));
+    private static MutantVerdict.Unjudged Unwitnessed(string detail) =>
+        new(new UnjudgedCause.RunnerFailure(detail));
 }
 
 /// <summary>run に求めたテストと、応答を判定へ解釈するのに要る run の条件</summary>

@@ -1,5 +1,6 @@
 using Mutation.Application;
 using Mutation.Domain;
+using static Mutation.Tests.InheritingTarget;
 
 namespace Mutation.Tests;
 
@@ -16,7 +17,16 @@ public sealed partial class InheritanceFacts
         var covered = FakePipeline.MutantOf(0);
         var pipeline = new FakePipeline("Target")
         {
-            Mutants = [covered, FakePipeline.MutantOf(1), FakePipeline.MutantOf(2) with { InStaticContext = true }, FakePipeline.MutantOf(4)],
+            Mutants =
+            [
+                covered,
+                FakePipeline.MutantOf(1),
+                FakePipeline.MutantOf(2) with
+                {
+                    InStaticContext = true,
+                },
+                FakePipeline.MutantOf(4),
+            ],
             SourceOnly = [SourceFallbackHarness.Member(3, "k3") with { InStaticContext = true }],
             Engine = new ReplayReference(scene, scene, scene, scene, scene),
             Baseline = FakePipeline.ProfileOf([covered]),
@@ -24,16 +34,34 @@ public sealed partial class InheritanceFacts
         };
         var progress = new List<RunProgress>();
 
-        var result = await pipeline.JudgeAsync(FakePipeline.Review with { ExcludeStatic = true }, withBaseline: true, progress);
+        var result = await pipeline.JudgeAsync(
+            FakePipeline.Review with
+            {
+                ExcludeStatic = true,
+            },
+            withBaseline: true,
+            progress
+        );
 
-        await Assert.That(result.Verdicts).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict>
-        {
-            [new(0)] = new MutantVerdict.Killed("earlier"), [new(1)] = new MutantVerdict.NoCoverage(),
-            [new(2)] = new MutantVerdict.Ignored(), [new(3)] = new MutantVerdict.Ignored(), [new(4)] = new MutantVerdict.NoCoverage(),
-        });
+        await Assert
+            .That(result.Verdicts)
+            .IsEquivalentTo(
+                new Dictionary<MutantId, MutantVerdict>
+                {
+                    [new(0)] = new MutantVerdict.Killed("earlier"),
+                    [new(1)] = new MutantVerdict.NoCoverage(),
+                    [new(2)] = new MutantVerdict.Ignored(),
+                    [new(3)] = new MutantVerdict.Ignored(),
+                    [new(4)] = new MutantVerdict.NoCoverage(),
+                }
+            );
         await Assert.That(result.InheritedMutantIds!.Select(id => id.Value)).IsEquivalentTo([0]);
-        await Assert.That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count).IsEqualTo(1);
-        await Assert.That(progress.OfType<RunProgress.ExecutionPlanned>().Single()).IsEqualTo(new RunProgress.ExecutionPlanned(0, NoCoverage: 2, ExcludedStatic: 1));
+        await Assert
+            .That(progress.OfType<RunProgress.VerdictsInherited>().Single().Count)
+            .IsEqualTo(1);
+        await Assert
+            .That(progress.OfType<RunProgress.ExecutionPlanned>().Single())
+            .IsEqualTo(new RunProgress.ExecutionPlanned(0, NoCoverage: 2, ExcludedStatic: 1));
         await Assert.That(pipeline.Executed).IsEmpty();
     }
 
@@ -42,7 +70,9 @@ public sealed partial class InheritanceFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task An_earlier_no_coverage_is_inherited_only_by_a_mutant_still_unreached(bool reached)
+    public async Task An_earlier_no_coverage_is_inherited_only_by_a_mutant_still_unreached(
+        bool reached
+    )
     {
         var mutants = Enumerable.Range(0, 11).Select(FakePipeline.MutantOf).ToArray();
         var pipeline = new FakePipeline("Target")
@@ -56,7 +86,9 @@ public sealed partial class InheritanceFacts
         var result = await pipeline.JudgeAsync(Strict, withBaseline: true);
 
         await Assert.That(pipeline.Executed.Single().Count).IsEqualTo(reached ? 11 : 2);
-        await Assert.That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.NoCoverage)).IsEqualTo(reached ? 0 : 9);
+        await Assert
+            .That(result.Verdicts.Values.Count(verdict => verdict is MutantVerdict.NoCoverage))
+            .IsEqualTo(reached ? 0 : 9);
     }
 
     /// <summary>strict の継承の照合は、不活性対照でなく直列の対照で観測した被覆を使うこと</summary>
@@ -67,8 +99,12 @@ public sealed partial class InheritanceFacts
 
         await pipeline.JudgeAsync(Strict, withBaseline: true);
 
-        await Assert.That(pipeline.Inherited.Single().Baseline.Coverage).IsEqualTo(pipeline.Baseline.Walk!.Coverage);
-        await Assert.That(pipeline.Saved.Single().Baseline.Coverage).IsEqualTo(pipeline.Baseline.Walk.Coverage);
+        await Assert
+            .That(pipeline.Inherited.Single().Baseline.Coverage)
+            .IsEqualTo(pipeline.Baseline.Walk!.Coverage);
+        await Assert
+            .That(pipeline.Saved.Single().Baseline.Coverage)
+            .IsEqualTo(pipeline.Baseline.Walk.Coverage);
     }
 
     /// <summary>単体の source で判定する変異を持つ対象も前回の判定を継承し、継承した変異のために基準経路を使わず、残りの判定を確定するたびに記録に追記すること</summary>
@@ -79,33 +115,43 @@ public sealed partial class InheritanceFacts
         scene.Candidates = [scene.Candidate("k1"), scene.Candidate("k2")];
         var pipeline = new FakePipeline("Target")
         {
-            SourceOnly = [SourceFallbackHarness.Member(1, "k1"), SourceFallbackHarness.Member(2, "k2")],
+            SourceOnly =
+            [
+                SourceFallbackHarness.Member(1, "k1"),
+                SourceFallbackHarness.Member(2, "k2"),
+            ],
             Engine = new ReplayReference(scene, scene, scene, scene, scene),
             OnInherit = _ => new Dictionary<MutantId, MutantVerdict>
             {
-                [new(0)] = new MutantVerdict.Killed("earlier"), [new(1)] = new MutantVerdict.CompileError("CS0019"),
+                [new(0)] = new MutantVerdict.Killed("earlier"),
+                [new(1)] = new MutantVerdict.CompileError("CS0019"),
             },
         };
 
         var result = await pipeline.JudgeAsync(FakePipeline.Review, withBaseline: true);
 
-        await Assert.That(result.Verdicts).IsEquivalentTo(new Dictionary<MutantId, MutantVerdict>
-        {
-            [new(0)] = new MutantVerdict.Killed("earlier"), [new(1)] = new MutantVerdict.CompileError("CS0019"), [new(2)] = new MutantVerdict.Survived(),
-        });
-        await Assert.That(pipeline.Inherited.Single().SourceReplayed.Select(id => id.Value)).IsEquivalentTo([1, 2]);
+        await Assert
+            .That(result.Verdicts)
+            .IsEquivalentTo(
+                new Dictionary<MutantId, MutantVerdict>
+                {
+                    [new(0)] = new MutantVerdict.Killed("earlier"),
+                    [new(1)] = new MutantVerdict.CompileError("CS0019"),
+                    [new(2)] = new MutantVerdict.Survived(),
+                }
+            );
+        await Assert
+            .That(pipeline.Inherited.Single().SourceReplayed.Select(id => id.Value))
+            .IsEquivalentTo([1, 2]);
         await Assert.That(pipeline.Executed).IsEmpty();
-        await Assert.That(scene.Builds.Select(build => build.Built)).IsEquivalentTo([ReferenceScene.Original, "k2"]);
-        await Assert.That(pipeline.Appended).IsEquivalentTo([(new MutantId(2), (MutantVerdict)new MutantVerdict.Survived())]);
+        await Assert
+            .That(scene.Builds.Select(build => build.Built))
+            .IsEquivalentTo([ReferenceScene.Original, "k2"]);
+        await Assert
+            .That(pipeline.Appended)
+            .IsEquivalentTo([(new MutantId(2), (MutantVerdict)new MutantVerdict.Survived())]);
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
-
-    /// <summary>既定の strict の制御</summary>
-    private static ExecutionSettings Strict { get; } = new(1, ValidateSurvivors: false, ExcludeStatic: false, DetectionMatrix: false);
-
-    /// <summary>全変異に同じ判定を継承させる前回の保存</summary>
-    private static Func<IReadOnlyList<Mutant>, IReadOnlyDictionary<MutantId, MutantVerdict>> All(MutantVerdict verdict) =>
-        mutants => mutants.ToDictionary(mutant => mutant.Id, _ => verdict);
 
     /// <summary>不活性対照は被覆を持たず、直列の対照が指定の変異の被覆を持つ観測</summary>
     /// <param name="reached">直列の対照で名簿の先頭のテストが通った変異</param>
@@ -114,7 +160,15 @@ public sealed partial class InheritanceFacts
         var serial = FakePipeline.ProfileOf(reached);
         return FakePipeline.ProfileOf([]) with
         {
-            Walk = new WalkBasis([[new TestIndex(0)]], serial.Coverage, serial.Roster, serial.Tests, new HashSet<TestIndex>()),
+            Walk = new WalkBasis(
+                [
+                    [new TestIndex(0)],
+                ],
+                serial.Coverage,
+                serial.Roster,
+                serial.Tests,
+                new HashSet<TestIndex>()
+            ),
         };
     }
 }

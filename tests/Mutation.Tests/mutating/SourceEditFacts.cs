@@ -17,26 +17,53 @@ public sealed class SourceEditFacts
         const string source = "partial class C { int Sum() => seed + seed; }";
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var target = SchemataCompilerFacts.Target(source, root);
-        var field = CSharpSyntaxTree.ParseText("partial class C { private int seed = 7; }", target.ParseOptions);
+        var field = CSharpSyntaxTree.ParseText(
+            "partial class C { private int seed = 7; }",
+            target.ParseOptions
+        );
         target = target with
         {
-            Arguments = CSharpCommandLineParser.Default.Parse(["/target:library", "/warnaserror+"], root, sdkDirectory: null),
+            Arguments = CSharpCommandLineParser.Default.Parse(
+                ["/target:library", "/warnaserror+"],
+                root,
+                sdkDirectory: null
+            ),
             OriginalCompilation = target.OriginalCompilation.AddSyntaxTrees(field),
         };
         var tree = target.SourceTrees.Single();
         var text = await tree.GetTextAsync();
-        var first = new TextChange(new TextSpan(source.IndexOf("seed", StringComparison.Ordinal), 4), "0");
-        var last = new TextChange(new TextSpan(source.LastIndexOf("seed", StringComparison.Ordinal), 4), "0");
+        var first = new TextChange(
+            new TextSpan(source.IndexOf("seed", StringComparison.Ordinal), 4),
+            "0"
+        );
+        var last = new TextChange(
+            new TextSpan(source.LastIndexOf("seed", StringComparison.Ordinal), 4),
+            "0"
+        );
         using var checker = SourceAdmission.Open(target, default);
-        var routes = await checker.RouteAsync([(tree, tree.WithChangedText(text.WithChanges(first))), (tree, tree.WithChangedText(text.WithChanges(first, last)))], default);
-        await Assert.That(routes).IsEquivalentTo([SourceRoute.Schemata, SourceRoute.Rejected], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        var routes = await checker.RouteAsync(
+            [
+                (tree, tree.WithChangedText(text.WithChanges(first))),
+                (tree, tree.WithChangedText(text.WithChanges(first, last))),
+            ],
+            default
+        );
+        await Assert
+            .That(routes)
+            .IsEquivalentTo(
+                [SourceRoute.Schemata, SourceRoute.Rejected],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching
+            );
     }
 
     /// <summary>再解析で呼び出しの引数が増えた場合や、警告の抑止対象が変わった場合は、元の候補と同じ構文とはみなさないこと</summary>
     [Test]
     [Arguments("F(a)", "F(a, b)")]
     [Arguments("#pragma warning disable CS8602\nF(a)", "#pragma warning disable CS8603\nF(a)")]
-    public async Task Reparsed_syntax_must_keep_argument_counts_and_compiler_directives(string expected, string reparsed)
+    public async Task Reparsed_syntax_must_keep_argument_counts_and_compiler_directives(
+        string expected,
+        string reparsed
+    )
     {
         var left = await CSharpSyntaxTree.ParseText(reparsed + ";").GetRootAsync();
         var right = await CSharpSyntaxTree.ParseText(expected + ";").GetRootAsync();
@@ -56,14 +83,32 @@ public sealed class SourceEditFacts
     [Arguments("\"ab\"", "\"abab\"", 3, 0, "ab")]
     [Arguments("\"\U0001F600\"", "\"\U0001F601\"", 1, 2, "\U0001F601")]
     [Arguments("\"\U0001F600\"", "\"\U0001FA00\"", 1, 2, "\U0001FA00")]
-    public async Task The_smallest_edit_never_splits_a_surrogate_pair(string original, string replacement, int offset, int length, string text)
+    public async Task The_smallest_edit_never_splits_a_surrogate_pair(
+        string original,
+        string replacement,
+        int offset,
+        int length,
+        string text
+    )
     {
-        var root = await CSharpSyntaxTree.ParseText($"class C {{ string M() => {original}; }}").GetRootAsync();
+        var root = await CSharpSyntaxTree
+            .ParseText($"class C {{ string M() => {original}; }}")
+            .GetRootAsync();
         var literal = root.DescendantNodes().OfType<LiteralExpressionSyntax>().Single();
-        var swap = new MutationCandidate.ExpressionSwap(literal, _ => SyntaxFactory.ParseExpression(replacement), "Swap", replacement, false);
+        var swap = new MutationCandidate.ExpressionSwap(
+            literal,
+            _ => SyntaxFactory.ParseExpression(replacement),
+            "Swap",
+            replacement,
+            false
+        );
 
-        var patch = SourceEdits.Render(swap) is SourceRendering.Rendered rendered ? rendered.Patch : null;
+        var patch = SourceEdits.Render(swap) is SourceRendering.Rendered rendered
+            ? rendered.Patch
+            : null;
 
-        await Assert.That(patch).IsEqualTo(new SourcePatch(literal.SpanStart + offset, length, text));
+        await Assert
+            .That(patch)
+            .IsEqualTo(new SourcePatch(literal.SpanStart + offset, length, text));
     }
 }

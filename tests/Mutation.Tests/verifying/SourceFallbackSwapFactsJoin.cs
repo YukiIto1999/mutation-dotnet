@@ -15,26 +15,53 @@ public sealed partial class SourceFallbackSwapFacts
 
         var result = await stage.CompleteAsync();
 
-        await Assert.That(result.Verdicts[new MutantId(1)]).IsEqualTo(new MutantVerdict.Killed(TestId));
-        await Assert.That(result.Verdicts[new MutantId(2)]).IsEqualTo(new MutantVerdict.CompileError(ProbingBuilds.Rejection));
-        await Assert.That(result.Verdicts[new MutantId(3)])
-            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure($"{Workspaces.Stage}: {Workspaces.Detail}")));
+        await Assert
+            .That(result.Verdicts[new MutantId(1)])
+            .IsEqualTo(new MutantVerdict.Killed(TestId));
+        await Assert
+            .That(result.Verdicts[new MutantId(2)])
+            .IsEqualTo(new MutantVerdict.CompileError(ProbingBuilds.Rejection));
+        await Assert
+            .That(result.Verdicts[new MutantId(3)])
+            .IsEqualTo(
+                new MutantVerdict.Unjudged(
+                    new UnjudgedCause.RunnerFailure($"{Workspaces.Stage}: {Workspaces.Detail}")
+                )
+            );
         await Assert.That(stage.Settled.Select(entry => entry.Id.Value)).IsEquivalentTo([1, 2]);
         var routed = stage.Routed!;
-        await Assert.That((routed.Candidates, routed.Rejected, routed.Swapped)).IsEqualTo((3, 1, 1));
+        await Assert
+            .That((routed.Candidates, routed.Rejected, routed.Swapped))
+            .IsEqualTo((3, 1, 1));
         await Assert.That(routed.Rebuilt).IsEquivalentTo([(ProbingBuilds.Unwritten, 1)]);
-        await Assert.That(stage.Progress.OfType<RunProgress.SourceRebuilt>()).IsEquivalentTo([new RunProgress.SourceRebuilt(1, 1)]);
+        await Assert
+            .That(stage.Progress.OfType<RunProgress.SourceRebuilt>())
+            .IsEquivalentTo([new RunProgress.SourceRebuilt(1, 1)]);
         await Assert.That(result.ProbeMutantIds!.Select(id => id.Value)).IsEquivalentTo([2]);
-        await Assert.That(result.MutantTimings.Where(timing => timing.MutantId.Value < 3))
-            .IsEquivalentTo([new MutantTiming(new MutantId(1), 0, 1, true), new MutantTiming(new MutantId(2), 0, 0, true)]);
+        await Assert
+            .That(result.MutantTimings.Where(timing => timing.MutantId.Value < 3))
+            .IsEquivalentTo([
+                new MutantTiming(new MutantId(1), 0, 1, true),
+                new MutantTiming(new MutantId(2), 0, 0, true),
+            ]);
         var rebuilt = result.MutantTimings.Single(timing => timing.MutantId.Value == 3);
         await Assert.That((rebuilt.ExecutedTests, rebuilt.Isolated)).IsEqualTo((0, true));
-        var batch = Regex.Match(result.SourceEvidence![new MutantId(1)], "^(source/[0-9a-f]{32})/1/result\\.json$", RegexOptions.None, Patience.Limit);
+        var batch = Regex.Match(
+            result.SourceEvidence![new MutantId(1)],
+            "^(source/[0-9a-f]{32})/1/result\\.json$",
+            RegexOptions.None,
+            Patience.Limit
+        );
         await Assert.That(batch.Success).IsTrue();
-        await Assert.That(result.SourceEvidence).IsEquivalentTo(new Dictionary<MutantId, string>
-        {
-            [new MutantId(1)] = $"{batch.Groups[1].Value}/1/result.json", [new MutantId(2)] = $"{batch.Groups[1].Value}/2/probe.json",
-        });
+        await Assert
+            .That(result.SourceEvidence)
+            .IsEquivalentTo(
+                new Dictionary<MutantId, string>
+                {
+                    [new MutantId(1)] = $"{batch.Groups[1].Value}/1/result.json",
+                    [new MutantId(2)] = $"{batch.Groups[1].Value}/2/probe.json",
+                }
+            );
         await Assert.That(Directory.Exists(stage.Builds.EmitDirectory)).IsFalse();
     }
 
@@ -48,8 +75,14 @@ public sealed partial class SourceFallbackSwapFacts
 
         var result = await stage.CompleteAsync();
 
-        await Assert.That(result.Verdicts.Values.Distinct()).IsEquivalentTo(new MutantVerdict[] { new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()) });
-        await Assert.That(stage.Routed!.Rebuilt).IsEquivalentTo([("compiler の検査器にかけていない", 2)]);
+        await Assert
+            .That(result.Verdicts.Values.Distinct())
+            .IsEquivalentTo(
+                new MutantVerdict[] { new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()) }
+            );
+        await Assert
+            .That(stage.Routed!.Rebuilt)
+            .IsEquivalentTo([("compiler の検査器にかけていない", 2)]);
     }
 
     /// <summary>元の全テストの写しでの確認の後に取り消されたら、どの変異も差し替えて実行せず、未実行として返すこと</summary>
@@ -63,8 +96,14 @@ public sealed partial class SourceFallbackSwapFacts
         var result = await stage.CompleteAsync();
 
         await Assert.That(stage.Runs.Seen).IsEquivalentTo([Runs.Original]);
-        await Assert.That(result.Verdicts.Values.Distinct()).IsEquivalentTo(new MutantVerdict[] { new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()) });
-        await Assert.That(stage.Routed!.Rebuilt).IsEquivalentTo([("差し替えの判定が取り消された", 2)]);
+        await Assert
+            .That(result.Verdicts.Values.Distinct())
+            .IsEquivalentTo(
+                new MutantVerdict[] { new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()) }
+            );
+        await Assert
+            .That(stage.Routed!.Rebuilt)
+            .IsEquivalentTo([("差し替えの判定が取り消された", 2)]);
     }
 
     /// <summary>差し替えたテスト出力の実行は、走行の判定の厳密さが strict のときだけ strict の起動にすること</summary>
@@ -79,6 +118,8 @@ public sealed partial class SourceFallbackSwapFacts
 
         await stage.CompleteAsync();
 
-        await Assert.That(stage.Runs.Strict).IsEquivalentTo([mode == VerificationMode.Strict, mode == VerificationMode.Strict]);
+        await Assert
+            .That(stage.Runs.Strict)
+            .IsEquivalentTo([mode == VerificationMode.Strict, mode == VerificationMode.Strict]);
     }
 }

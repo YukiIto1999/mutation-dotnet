@@ -1,7 +1,7 @@
 extern alias mutationWorker;
+using mutationWorker::Mutation.Protocol;
 
 using mutationWorker::Mutation.Worker;
-using mutationWorker::Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -34,7 +34,9 @@ public sealed class RunObservationFacts
         observation.Fail("id-b", "Calc.Sub", hitLimitExceeded: false);
 
         await Assert.That(string.Join(',', observation.FailedTestIds)).IsEqualTo("id-c,id-b");
-        await Assert.That(string.Join(',', observation.CompletedTestIds)).IsEqualTo("id-a,id-c,id-b");
+        await Assert
+            .That(string.Join(',', observation.CompletedTestIds))
+            .IsEqualTo("id-a,id-c,id-b");
     }
 
     /// <summary>全テストの成功を観測した run だけが生存になり、一意識別子の一覧も持つこと</summary>
@@ -47,7 +49,15 @@ public sealed class RunObservationFacts
         observation.Pass("id-b");
         var response = RunOutcomes.Settle(observation, 1, reached: true);
 
-        await Assert.That(response is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeSurvived, KillerTest: null })
+        await Assert
+            .That(
+                response
+                    is WorkerResponse.RunCompleted
+                    {
+                        Outcome: WorkerContract.OutcomeSurvived,
+                        KillerTest: null
+                    }
+            )
             .IsTrue();
         var completed = (WorkerResponse.RunCompleted)response;
         await Assert.That(string.Join(',', completed.CompletedTestIds!)).IsEqualTo("id-a,id-b");
@@ -64,9 +74,19 @@ public sealed class RunObservationFacts
         observation.Fail("id-b", "Calc.Sub(2)", hitLimitExceeded: false);
         var response = RunOutcomes.Settle(observation, 1, reached: true);
 
-        await Assert.That(response is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled, KillerTest: "Calc.Sub(2)" })
+        await Assert
+            .That(
+                response
+                    is WorkerResponse.RunCompleted
+                    {
+                        Outcome: WorkerContract.OutcomeKilled,
+                        KillerTest: "Calc.Sub(2)"
+                    }
+            )
             .IsTrue();
-        await Assert.That(((WorkerResponse.RunCompleted)response).FailedTestIds![0]).IsEqualTo("id-b");
+        await Assert
+            .That(((WorkerResponse.RunCompleted)response).FailedTestIds![0])
+            .IsEqualTo("id-b");
     }
 
     /// <summary>assertion の失敗と runner の障害が同時に届いたときは、帰属を証明できないため検出にしない</summary>
@@ -78,7 +98,12 @@ public sealed class RunObservationFacts
         observation.Fault("adapter aborted");
 
         var response = RunOutcomes.Settle(observation, 1, reached: true);
-        await Assert.That(response is WorkerResponse.Failed { Error: var reason } && reason.Contains("adapter aborted", StringComparison.Ordinal)).IsTrue();
+        await Assert
+            .That(
+                response is WorkerResponse.Failed { Error: var reason }
+                    && reason.Contains("adapter aborted", StringComparison.Ordinal)
+            )
+            .IsTrue();
     }
 
     /// <summary>結果のないテストが残る run は生存でなく失敗の応答になること</summary>
@@ -91,7 +116,11 @@ public sealed class RunObservationFacts
         observation.Start("id-b");
         var response = RunOutcomes.Settle(observation, 1, reached: true);
 
-        await Assert.That(response is WorkerResponse.Failed { Error: var error } && error.Contains("id-b", StringComparison.Ordinal))
+        await Assert
+            .That(
+                response is WorkerResponse.Failed { Error: var error }
+                    && error.Contains("id-b", StringComparison.Ordinal)
+            )
             .IsTrue();
     }
 
@@ -104,7 +133,9 @@ public sealed class RunObservationFacts
         observation.Pass("id-a");
         observation.Skip("id-b");
 
-        await Assert.That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed).IsTrue();
+        await Assert
+            .That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed)
+            .IsTrue();
     }
 
     /// <summary>成功しても skip も観測したテスト(データ行の一部の skip)は成功に数えないこと</summary>
@@ -116,7 +147,9 @@ public sealed class RunObservationFacts
         observation.Pass("id-a");
         observation.Skip("id-a");
 
-        await Assert.That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed).IsTrue();
+        await Assert
+            .That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed)
+            .IsTrue();
     }
 
     /// <summary>テスト結果の外の異常を観測した失敗のない run は生存でなく失敗の応答になること</summary>
@@ -128,7 +161,9 @@ public sealed class RunObservationFacts
         observation.Pass("id-a");
         observation.Fault("ITestClassCleanupFailure: System.Exception: boom");
 
-        await Assert.That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed).IsTrue();
+        await Assert
+            .That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed)
+            .IsTrue();
     }
 
     /// <summary>要求外のテストの失敗は検出に数えず、異常として生存も妨げること</summary>
@@ -141,7 +176,9 @@ public sealed class RunObservationFacts
         observation.Fail("id-x", "Other.Test", hitLimitExceeded: false);
 
         await Assert.That(observation.KillerTest).IsNull();
-        await Assert.That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed).IsTrue();
+        await Assert
+            .That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.Failed)
+            .IsTrue();
     }
 
     /// <summary>失敗の観測があれば、他のテストの結果が欠けても検出になること</summary>
@@ -153,8 +190,12 @@ public sealed class RunObservationFacts
         observation.Fail("id-a", "Calc.Add", hitLimitExceeded: false);
         var response = RunOutcomes.Settle(observation, 1, reached: true);
 
-        await Assert.That(response is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled }).IsTrue();
-        await Assert.That(string.Join(',', ((WorkerResponse.RunCompleted)response).CompletedTestIds!)).IsEqualTo("id-a");
+        await Assert
+            .That(response is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeKilled })
+            .IsTrue();
+        await Assert
+            .That(string.Join(',', ((WorkerResponse.RunCompleted)response).CompletedTestIds!))
+            .IsEqualTo("id-a");
     }
 
     /// <summary>probe 上限超過による最初の失敗が hitlimit になること</summary>
@@ -165,7 +206,11 @@ public sealed class RunObservationFacts
 
         observation.Fail("id-a", "Calc.Loop", hitLimitExceeded: true);
 
-        await Assert.That(RunOutcomes.Settle(observation, 1, reached: true) is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeHitLimit })
+        await Assert
+            .That(
+                RunOutcomes.Settle(observation, 1, reached: true)
+                    is WorkerResponse.RunCompleted { Outcome: WorkerContract.OutcomeHitLimit }
+            )
             .IsTrue();
     }
 }

@@ -1,4 +1,3 @@
-
 using Mutation.Infrastructure.Roslyn.Operators;
 using TUnit.Core;
 
@@ -24,7 +23,10 @@ public sealed class ExpandedOperatorFacts
                 public bool StartsWith(string prefix) => prefix.Length > 0;
             }
             """;
-        var swaps = Snippet.Collect(source).Where(c => c.OperatorName == "StringMethodMutator").ToArray();
+        var swaps = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "StringMethodMutator")
+            .ToArray();
         await Assert.That(swaps.Length).IsEqualTo(1);
         await Assert.That(swaps[0].ReplacementText.Contains("s.EndsWith")).IsTrue();
     }
@@ -66,7 +68,10 @@ public sealed class ExpandedOperatorFacts
                 int[] Implicit() => new[] { 1, 2 };
             }
             """;
-        var inits = Snippet.Collect(source).Where(c => c.OperatorName == "InitializerMutator").ToArray();
+        var inits = Snippet
+            .Collect(source)
+            .Where(c => c.OperatorName == "InitializerMutator")
+            .ToArray();
         await Assert.That(inits.Length).IsEqualTo(3);
         await Assert.That(inits.Any(c => c.ReplacementText.Contains("new[]"))).IsFalse();
     }
@@ -85,14 +90,21 @@ public sealed class ExpandedOperatorFacts
             }
             """;
         var candidates = Snippet.Collect(source);
-        var id = candidates.Select((c, i) => (c, i)).Single(p =>
-            p.c.OperatorName == "StringMethodMutator" && p.c.ReplacementText == "EndsWith").i;
+        var id = candidates
+            .Select((c, i) => (c, i))
+            .Single(p =>
+                p.c.OperatorName == "StringMethodMutator" && p.c.ReplacementText == "EndsWith"
+            )
+            .i;
         var (assembly, _) = Snippet.EmitWithSchemata(source);
         var holder = assembly.GetType("Sample.Holder")!;
         var instance = Activator.CreateInstance(holder)!;
         holder.GetProperty("Name")!.SetValue(instance, "x-ray");
         var check = holder.GetMethod("Check")!;
-        var activate = assembly.GetType("MutationInjected.MutantSwitch")!.GetMethod("Activate")!.CreateDelegate<Action<int, long>>();
+        var activate = assembly
+            .GetType("MutationInjected.MutantSwitch")!
+            .GetMethod("Activate")!
+            .CreateDelegate<Action<int, long>>();
         activate(-1, long.MaxValue);
         await Assert.That((bool)check.Invoke(instance, [instance])!).IsTrue();
         activate(id, long.MaxValue);

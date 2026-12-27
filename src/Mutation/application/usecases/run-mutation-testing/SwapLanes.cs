@@ -47,8 +47,18 @@ internal sealed class SwapLanes : IDisposable
         Sweep(testOutput);
         this.results = results;
         var prefix = testOutput + Marker + Guid.NewGuid().ToString("N")[..IdLength];
-        outputs = [.. Enumerable.Range(0, count).Select(lane => string.Create(CultureInfo.InvariantCulture, $"{prefix}-{lane}"))];
-        occupancy = new FileStream(prefix + LockExtension, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        outputs =
+        [
+            .. Enumerable
+                .Range(0, count)
+                .Select(lane => string.Create(CultureInfo.InvariantCulture, $"{prefix}-{lane}")),
+        ];
+        occupancy = new FileStream(
+            prefix + LockExtension,
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None
+        );
         try
         {
             using (var record = new StreamWriter(occupancy, leaveOpen: true))
@@ -62,7 +72,13 @@ internal sealed class SwapLanes : IDisposable
             occupancy.Flush(flushToDisk: true);
             foreach (var output in outputs)
             {
-                all.Add(new SwapLane(testOutput, output, Path.Combine(results, Path.GetFileName(output))));
+                all.Add(
+                    new SwapLane(
+                        testOutput,
+                        output,
+                        Path.Combine(results, Path.GetFileName(output))
+                    )
+                );
             }
         }
         catch
@@ -116,23 +132,45 @@ internal sealed class SwapLanes : IDisposable
     private static void Sweep(string testOutput)
     {
         var beside = Path.GetDirectoryName(testOutput)!;
-        foreach (var file in Directory.GetFiles(beside).Where(file => IsRecord(Path.GetFileName(file), Path.GetFileName(testOutput) + Marker)))
+        foreach (
+            var file in Directory
+                .GetFiles(beside)
+                .Where(file =>
+                    IsRecord(Path.GetFileName(file), Path.GetFileName(testOutput) + Marker)
+                )
+        )
         {
             FileStream abandoned;
             try
             {
-                abandoned = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                abandoned = new FileStream(
+                    file,
+                    FileMode.Open,
+                    FileAccess.ReadWrite,
+                    FileShare.None
+                );
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
             {
                 // 使用中の写しである。写しの名前は走行ごとに違うので、次の写しとぶつからない
                 continue;
             }
 
             using var record = new StreamReader(abandoned);
-            var names = record.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var names = record
+                .ReadToEnd()
+                .Split(
+                    '\n',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                );
             var lane = Path.GetFileNameWithoutExtension(file) + "-";
-            if (names.All(name => Between(name, lane, "") is { Length: > 0 } number && number.All(char.IsAsciiDigit)))
+            if (
+                names.All(name =>
+                    Between(name, lane, "") is { Length: > 0 } number
+                    && number.All(char.IsAsciiDigit)
+                )
+            )
             {
                 Release(abandoned, names.Select(name => Path.Combine(beside, name)));
             }
@@ -143,11 +181,14 @@ internal sealed class SwapLanes : IDisposable
     /// <param name="name">file の名前</param>
     /// <param name="beginning">走行ごとの識別子の前まで</param>
     private static bool IsRecord(string name, string beginning) =>
-        Between(name, beginning, LockExtension) is { Length: IdLength } id && id.All(char.IsAsciiHexDigitLower);
+        Between(name, beginning, LockExtension) is { Length: IdLength } id
+        && id.All(char.IsAsciiHexDigitLower);
 
     /// <summary>名前から前後を除いた残り。前後が違えば不在</summary>
     private static string? Between(string name, string beginning, string ending) =>
-        name.StartsWith(beginning, StringComparison.Ordinal) && name[beginning.Length..] is var rest && rest.EndsWith(ending, StringComparison.Ordinal)
+        name.StartsWith(beginning, StringComparison.Ordinal)
+        && name[beginning.Length..] is var rest
+        && rest.EndsWith(ending, StringComparison.Ordinal)
             ? rest[..^ending.Length]
             : null;
 

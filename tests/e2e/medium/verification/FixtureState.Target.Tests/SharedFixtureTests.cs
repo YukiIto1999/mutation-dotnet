@@ -18,7 +18,8 @@ public sealed class SharedFixtureTests
     [Test, Order(2)]
     public void CheckCounter()
     {
-        var expected = Environment.GetEnvironmentVariable("MUTATION_FIXTURE_STATE") == "original-fail" ? 0 : 1;
+        var expected =
+            Environment.GetEnvironmentVariable("MUTATION_FIXTURE_STATE") == "original-fail" ? 0 : 1;
         Assert.That(Arithmetic.Identity(counter), Is.EqualTo(expected));
     }
 }

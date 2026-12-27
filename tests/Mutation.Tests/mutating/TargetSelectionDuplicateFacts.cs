@@ -22,18 +22,37 @@ public sealed partial class TargetSelectionFacts
         var second = difference switch
         {
             "output" => first with { Invocation = first.Invocation with { OutputPath = other } },
-            "arguments" => first with { Invocation = first.Invocation with { Arguments = [.. first.Invocation.Arguments, "/define:OTHER"] } },
+            "arguments" => first with
+            {
+                Invocation = first.Invocation with
+                {
+                    Arguments = [.. first.Invocation.Arguments, "/define:OTHER"],
+                },
+            },
             "runner" => first with { TestRunner = NativeRunner.Vstest },
             "target path" => first with { TargetPath = other },
             _ => first with { TargetRefPath = other },
         };
 
-        var selected = TargetSelection.Select([sut, first, second], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            [sut, first, second],
+            Frameworks(["net10.0"], ["net10.0"]),
+            Projects(null)
+        );
 
-        await Assert.That(selected.IsFailed(out var failed, out _)
-            && failed.Failure is PipelineFailure.CompilationUnresolved { ProjectPath: var path, Reason: var reason }
-            && path == Tests
-            && reason.Contains("2 通り", StringComparison.Ordinal)).IsTrue();
+        await Assert
+            .That(
+                selected.IsFailed(out var failed, out _)
+                    && failed.Failure
+                        is PipelineFailure.CompilationUnresolved
+                        {
+                            ProjectPath: var path,
+                            Reason: var reason
+                        }
+                    && path == Tests
+                    && reason.Contains("2 通り", StringComparison.Ordinal)
+            )
+            .IsTrue();
     }
 
     /// <summary>引数と出力が同じ compile の重複は一つに数えること</summary>
@@ -42,9 +61,16 @@ public sealed partial class TargetSelectionFacts
     {
         var sut = SutCompilation("net10.0");
         var test = TestCompilation("net10.0", sut);
-        var duplicate = test with { Invocation = test.Invocation with { Arguments = [.. test.Invocation.Arguments] } };
+        var duplicate = test with
+        {
+            Invocation = test.Invocation with { Arguments = [.. test.Invocation.Arguments] },
+        };
 
-        var selected = TargetSelection.Select([sut, test, duplicate], Frameworks(["net10.0"], ["net10.0"]), Projects(null));
+        var selected = TargetSelection.Select(
+            [sut, test, duplicate],
+            Frameworks(["net10.0"], ["net10.0"]),
+            Projects(null)
+        );
 
         await Assert.That(selected.IsFailed(out _, out _)).IsFalse();
     }

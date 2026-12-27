@@ -7,7 +7,11 @@ namespace Mutation.Worker;
 /// <param name="accessor">変異 assembly の切替クラスへの操作</param>
 /// <param name="observation">観測を記録する先</param>
 /// <param name="failFast">最初の失敗で実行を打ち切るか</param>
-public sealed class MutantRunSink(SwitchAccessor accessor, RunObservation observation, bool failFast) : IMessageSink
+public sealed class MutantRunSink(
+    SwitchAccessor accessor,
+    RunObservation observation,
+    bool failFast
+) : IMessageSink
 {
     /// <summary>assembly 実行の完了を伝える合図</summary>
     /// <remarks>打ち切りを求めた後も assembly の終了まで待ち、後片付けが次の変異の実行と重ならないようにする</remarks>
@@ -29,7 +33,9 @@ public sealed class MutantRunSink(SwitchAccessor accessor, RunObservation observ
                 observation.Fail(
                     failed.TestCase.UniqueID,
                     failed.Test.DisplayName,
-                    failed.Messages.Any(m => m.Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal))
+                    failed.Messages.Any(m =>
+                        m.Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
+                    )
                 );
                 // 偽を返すと xunit は以降のテストに取りかからず、assembly の終了を送る
                 return !failFast;

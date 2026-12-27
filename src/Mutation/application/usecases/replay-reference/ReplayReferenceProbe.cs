@@ -13,16 +13,24 @@ public sealed partial class ReplayReference
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>mutants と同じ順の結果</returns>
     internal Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-        ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout, CancellationToken cancellation) =>
-        builds.ProbeAsync(subject, mutants, emitDirectory, probed, timeout, cancellation);
+        ProbeSubject subject,
+        IReadOnlyList<Mutant> mutants,
+        string emitDirectory,
+        Action<Mutant, ProbeOutcome> probed,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    ) => builds.ProbeAsync(subject, mutants, emitDirectory, probed, timeout, cancellation);
 
     /// <summary>compile の検査器が拒否を確定した変異の記録の書き出し</summary>
     /// <param name="outputDirectory">出力 directory</param>
     /// <param name="mutant">変異</param>
     /// <param name="rejected">検査器の拒否</param>
     /// <returns>書き出した file の path</returns>
-    internal string WriteProbe(string outputDirectory, Mutant mutant, ProbeOutcome.Rejected rejected) =>
-        reports.WriteProbe(outputDirectory, mutant, rejected.Detail);
+    internal string WriteProbe(
+        string outputDirectory,
+        Mutant mutant,
+        ProbeOutcome.Rejected rejected
+    ) => reports.WriteProbe(outputDirectory, mutant, rejected.Detail);
 
     /// <summary>配備済みのテスト出力の assembly を差し替えて判定した変異の記録の書き出し</summary>
     /// <param name="outputDirectory">出力 directory</param>
@@ -31,6 +39,11 @@ public sealed partial class ReplayReference
     /// <param name="run">差し替えたテスト出力での全テストの実行</param>
     /// <param name="verdict">判定</param>
     /// <returns>書き出した file の path</returns>
-    internal string WriteSwap(string outputDirectory, Mutant mutant, IReadOnlyList<CompiledAssembly> assemblies, NativeTestRun run, ReferenceVerdict verdict) =>
-        reports.WriteSwap(outputDirectory, mutant, assemblies, run, verdict);
+    internal string WriteSwap(
+        string outputDirectory,
+        Mutant mutant,
+        IReadOnlyList<CompiledAssembly> assemblies,
+        NativeTestRun run,
+        ReferenceVerdict verdict
+    ) => reports.WriteSwap(outputDirectory, mutant, assemblies, run, verdict);
 }

@@ -14,8 +14,10 @@ public static class FailureLines
     public static string Describe(PipelineFailure failure) =>
         failure switch
         {
-            PipelineFailure.SolutionUnresolved solution => $"{solution.SolutionPath} から対象を決められない: {solution.Reason}",
-            PipelineFailure.ProjectUnevaluated project => $"{project.ProjectPath} を MSBuild で評価できない:\n{project.Detail}",
+            PipelineFailure.SolutionUnresolved solution =>
+                $"{solution.SolutionPath} から対象を決められない: {solution.Reason}",
+            PipelineFailure.ProjectUnevaluated project =>
+                $"{project.ProjectPath} を MSBuild で評価できない:\n{project.Detail}",
             PipelineFailure.BuildFailed failed => $"dotnet build が失敗した:\n{failed.Detail}",
             PipelineFailure.BuildRecordUnreadable unreadable =>
                 $"build の記録 {unreadable.BinlogPath} を使えない: {unreadable.Reason}",
@@ -24,18 +26,27 @@ public static class FailureLines
             PipelineFailure.TargetFrameworkUnresolved unresolved => Framework(unresolved),
             PipelineFailure.CompilationUnresolved compilation =>
                 $"{compilation.ProjectPath} の compile を一つに決められない: {compilation.Reason}",
-            PipelineFailure.TargetsConflict conflict => $"対象の指定が一回の走行として成り立たない: {conflict.Reason}",
-            PipelineFailure.CompileFailed compileFailed => $"変異コンパイルが失敗した:\n{compileFailed.Diagnostics}",
-            PipelineFailure.WorkerFailed workerFailed => $"テスト worker が失敗した: {workerFailed.Reason}",
-            PipelineFailure.NativeBaselineFailed native => $"配備済みの元のテストの native 実行を基準に使えない: {native.Reason}",
-            PipelineFailure.SinceUnavailable since => $"--since の差分を解決できない: {since.Reason}",
-            PipelineFailure.NoTestsFound noTests => $"{noTests.TestAssembly} からテストが見つからない",
+            PipelineFailure.TargetsConflict conflict =>
+                $"対象の指定が一回の走行として成り立たない: {conflict.Reason}",
+            PipelineFailure.CompileFailed compileFailed =>
+                $"変異コンパイルが失敗した:\n{compileFailed.Diagnostics}",
+            PipelineFailure.WorkerFailed workerFailed =>
+                $"テスト worker が失敗した: {workerFailed.Reason}",
+            PipelineFailure.NativeBaselineFailed native =>
+                $"配備済みの元のテストの native 実行を基準に使えない: {native.Reason}",
+            PipelineFailure.SinceUnavailable since =>
+                $"--since の差分を解決できない: {since.Reason}",
+            PipelineFailure.NoTestsFound noTests =>
+                $"{noTests.TestAssembly} からテストが見つからない",
             PipelineFailure.ReportUnreadable unreadable =>
                 $"{unreadable.ReportPath} を変異検査の報告として読めない: {unreadable.Reason}",
             PipelineFailure.InputsChanged changed =>
                 $"走行の間に入力の内容が置き換わり、結果がどの版のものか決められない: {Listed(changed.Paths)}。入力の変更を終えてから `run` をやり直す",
             PipelineFailure.Interrupted => "取り消しを受けて止まった",
-            PipelineFailure.ContinuationUnavailable unavailable => $"走行の再開記録を使用できません: {unavailable.Reason}",
+            PipelineFailure.OutputUnavailable output =>
+                $"出力先 {output.Directory} を占有できない: {output.Reason} 同じ出力先を使う走行の終わりを待つか、`--output` で別の出力先を指定する",
+            PipelineFailure.ContinuationUnavailable unavailable =>
+                $"走行の再開記録を使用できません: {unavailable.Reason}",
             PipelineFailure.UnjudgedOnChangedLines unjudged => Unjudged(unjudged),
             PipelineFailure.ReportOfFailedRun failedRun =>
                 $"{failedRun.ReportPath} は判定に至らなかった対象を残して失敗した走行の報告で、変わった行の合否の根拠にならない{Targets(failedRun.Targets)}。失敗の原因を直して `run` をやり直す",
@@ -49,7 +60,9 @@ public static class FailureLines
     internal static string Listed(IReadOnlyList<string> paths)
     {
         var named = string.Join(", ", paths.Take(MaxListedPaths));
-        return paths.Count <= MaxListedPaths ? named : $"{named} ほか {paths.Count - MaxListedPaths} 件";
+        return paths.Count <= MaxListedPaths
+            ? named
+            : $"{named} ほか {paths.Count - MaxListedPaths} 件";
     }
 
     /// <summary>変わった行の判定を確定できなかった失敗の説明。未分析の影響範囲があれば、判定がそれを含まないことも添える</summary>
@@ -65,9 +78,10 @@ public static class FailureLines
     /// <summary>テスト project の target framework を決められなかった失敗の説明。評価した target framework と選び方を添える</summary>
     private static string Framework(PipelineFailure.TargetFrameworkUnresolved unresolved)
     {
-        var built = unresolved.Built.Count == 0
-            ? "target framework を読み取れない"
-            : $"評価した target framework: {string.Join(", ", unresolved.Built)}";
+        var built =
+            unresolved.Built.Count == 0
+                ? "target framework を読み取れない"
+                : $"評価した target framework: {string.Join(", ", unresolved.Built)}";
         return unresolved.Requested is { } requested
             ? $"{unresolved.TestProjectPath} は --framework {requested} を持たない({built})"
             : $"{unresolved.TestProjectPath} は複数の target framework を持つ。--framework で選ぶ({built})";

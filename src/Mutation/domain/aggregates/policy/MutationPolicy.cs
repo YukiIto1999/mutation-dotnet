@@ -1,6 +1,3 @@
-
-
-
 namespace Mutation.Domain;
 
 /// <summary>どこを変異させるかを一手に決める選別方針</summary>
@@ -66,7 +63,8 @@ public sealed class MutationPolicy
     /// <param name="relativePath">project directory からの相対 path</param>
     /// <returns>含めるなら真</returns>
     public bool IncludesFile(string absolutePath, string relativePath) =>
-        scope.Includes(relativePath) && (changedFiles is null || changedFiles.Contains(Path.GetFullPath(absolutePath)));
+        scope.Includes(relativePath)
+        && (changedFiles is null || changedFiles.Contains(Path.GetFullPath(absolutePath)));
 
     /// <summary>変更行を持つ方針での候補報告範囲の重なり判定</summary>
     /// <param name="absolutePath">ファイルの絶対 path</param>

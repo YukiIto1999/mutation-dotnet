@@ -23,16 +23,19 @@ public enum NativeTestOutcome
 /// <param name="Name">表示名</param>
 /// <param name="Outcome">結末の分類</param>
 /// <param name="RawOutcome">記録された結末の名前</param>
-public sealed record NativeTestResult(string TestId, string Name, NativeTestOutcome Outcome, string RawOutcome);
+public sealed record NativeTestResult(
+    string TestId,
+    string Name,
+    NativeTestOutcome Outcome,
+    string RawOutcome
+);
 
 /// <summary>テスト process の終わり方</summary>
 [Closed]
 public abstract record NativeTestCompletion
 {
     /// <summary>列挙した派生以外の終わり方を塞ぐ基底の構築</summary>
-    private NativeTestCompletion()
-    {
-    }
+    private NativeTestCompletion() { }
 
     /// <summary>全テストの成功を示す終了コードで終わった</summary>
     public sealed record Passed : NativeTestCompletion;

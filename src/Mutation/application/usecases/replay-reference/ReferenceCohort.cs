@@ -9,13 +9,23 @@ namespace Mutation.Application;
 /// <param name="OperatorName">変異を作った演算子の名前</param>
 /// <param name="Output">判定の報告を書く出力 directory</param>
 /// <param name="DiagnosticOutput">報告が参照しない中間物の置き場。不在なら出力 directory の下</param>
-internal sealed record CohortMember(string Key, string Document, string OperatorName, string Output, string? DiagnosticOutput);
+internal sealed record CohortMember(
+    string Key,
+    string Document,
+    string OperatorName,
+    string Output,
+    string? DiagnosticOutput
+);
 
 /// <summary>候補群が共有する、元の build の全テストの新規 process での実行</summary>
 /// <param name="Run">元の build の全テストの実行</param>
 /// <param name="Problem">判定の基準に使えない理由。使えるなら不在</param>
 /// <param name="RosterPositions">元の名簿が一対一に一致した場合の、結果の識別子から元の名簿の位置への対応</param>
-internal sealed record CohortOriginal(NativeTestRun Run, ReferenceVerdict.Unjudged? Problem, IReadOnlyDictionary<string, int>? RosterPositions);
+internal sealed record CohortOriginal(
+    NativeTestRun Run,
+    ReferenceVerdict.Unjudged? Problem,
+    IReadOnlyDictionary<string, int>? RosterPositions
+);
 
 /// <summary>集約走行で、同じ対象の単体ソース候補群が共有する元の build、候補の選択、元の全テストの実行</summary>
 /// <remarks>
@@ -50,7 +60,18 @@ internal sealed class ReferenceCohort(
     /// <param name="mutant">選んだ候補</param>
     /// <returns>共有の入力の出力先だけを変異ごとに置き換えた文脈</returns>
     public ReferenceTrial Trial(CohortMember member, ReferenceMutant mutant) =>
-        new(request with { Output = member.Output, DiagnosticOutput = member.DiagnosticOutput }, layout, projects, mutant, build.Launch, build.BinlogPath);
+        new(
+            request with
+            {
+                Output = member.Output,
+                DiagnosticOutput = member.DiagnosticOutput,
+            },
+            layout,
+            projects,
+            mutant,
+            build.Launch,
+            build.BinlogPath
+        );
 
     /// <summary>作業 directory の除去</summary>
     public void Dispose() => workspaces.Remove(layout);

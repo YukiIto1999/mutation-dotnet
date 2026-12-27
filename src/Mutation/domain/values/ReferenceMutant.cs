@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>基準経路が単体の source 編集として実行できる変異候補一件</summary>

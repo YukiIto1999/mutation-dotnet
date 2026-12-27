@@ -1,14 +1,16 @@
-using Mutation.Domain;
-using Microsoft.CodeAnalysis.CSharp;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
+using Mutation.Domain;
+using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
 /// <summary>mutant の判定を決める入力の閉包の、内容 hash での記述</summary>
 /// <remarks>
-/// 読めない入力が一つでもあれば、閉包の同一性は示せないので記述を返さない。呼び出し側は、その結果を再利用の根拠にしない
+/// 確かめられない入力が一つでもあれば、閉包の同一性は示せないので、記述でなくその入力を返す。呼び出し側は、その結果を再利用の根拠にしない
+/// 内容を持たない socket、名前付き pipe、指す先の無い link は、名指しした入力なら確かめられないものとし、directory の中にあるだけなら種類か指す先を記述に入れる
 /// test project の外の file、network、時刻は閉包に入れない
 /// </remarks>
 internal static class InputClosure
@@ -20,17 +22,31 @@ internal static class InputClosure
     /// </remarks>
     /// <param name="testAssemblyPath">test assembly の絶対 path</param>
     /// <param name="ownedDirectory">engine 自身が成果物を書く directory の絶対 path</param>
-    /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
-    /// <returns>path と内容 hash の列の記述。directory か file を読めなければ不在</returns>
-    public static string? TestClosure(string testAssemblyPath, string ownedDirectory, Func<string, string?> hashOf)
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
+    /// <returns>path と内容 hash の列の記述か、確かめられなかった directory か file</returns>
+    public static Result<string, UnverifiedInput> TestClosure(
+        string testAssemblyPath,
+        string ownedDirectory,
+        Func<string, Result<string, UnverifiedInput>> hashOf
+    )
     {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(testAssemblyPath));
-        if (directory is null || IsUnder(ownedDirectory, testAssemblyPath) || FilesUnder(directory) is not { } files)
+        if (IsUnder(ownedDirectory, testAssemblyPath))
         {
-            return null;
+            return Result.Failed(
+                new UnverifiedInput(
+                    testAssemblyPath,
+                    $"engine が成果物を書く {ownedDirectory} の中にある"
+                )
+            );
         }
 
-        return Describe(files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal), hashOf);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(testAssemblyPath))!;
+        return FilesUnder(directory).IsFailed(out var unverified, out var files)
+            ? unverified
+            : Describe(
+                files.Where(path => !IsUnder(ownedDirectory, path)).Order(StringComparer.Ordinal),
+                path => ContentOf(path, hashOf)
+            );
     }
 
     /// <summary>engine と compiler と binlog の解釈の assembly、worker の実体、runtime の版の記述</summary>
@@ -40,8 +56,8 @@ internal static class InputClosure
     /// 既定の worker は engine と別の worker/ に置くので、worker の directory は engine の依存を含まない。compile の入力を binlog から読む StructuredLogger と、engine が結果の型に使う TypeModeling は engine 側の assembly として名指しで含める
     /// </remarks>
     /// <param name="worker">worker を起動する host 実行体と worker assembly の所在</param>
-    /// <returns>runtime の版と、実体の path と内容 hash の列の記述。一つでも読めなければ不在</returns>
-    public static string? DescribeToolchain(WorkerHost worker)
+    /// <returns>runtime の版と、実体の path と内容 hash の列の記述か、確かめられなかった実体</returns>
+    public static Result<string, UnverifiedInput> DescribeToolchain(WorkerHost worker)
     {
         string[] assemblies =
         [
@@ -51,68 +67,107 @@ internal static class InputClosure
             typeof(Microsoft.Build.Logging.StructuredLogger.BinaryLog).Assembly.Location,
             typeof(TypeModeling.Domain.Result).Assembly.Location,
         ];
-        var workerDirectory = Path.GetDirectoryName(worker.DllPath);
-        if (
-            !Path.IsPathRooted(worker.ExecutablePath)
-            || !Path.IsPathRooted(worker.DllPath)
-            || workerDirectory is null
-            || !File.Exists(worker.DllPath)
-            || assemblies.Any(string.IsNullOrEmpty)
-            || FilesUnder(workerDirectory) is not { } deployed
-        )
+        string[] named = [worker.ExecutablePath, worker.DllPath, .. assemblies];
+        if (Array.Find(named, path => !Path.IsPathRooted(path)) is { } unrooted)
         {
-            return null;
+            return Result.Failed(
+                new UnverifiedInput(unrooted, "絶対 path でなく、起動する実体を決められない")
+            );
         }
 
-        var files = new[] { worker.ExecutablePath }
-            .Concat(assemblies)
-            .Concat(deployed)
-            .Select(Path.GetFullPath)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal);
-        return Describe(files, HashOf) is { } described
-            ? $"{RuntimeInformation.FrameworkDescription}\n{RuntimeInformation.RuntimeIdentifier}\n{RuntimeInformation.OSDescription}\n{described}"
-            : null;
+        if (
+            Describe(named, HashOf).IsFailed(out var unverified, out var engine)
+            || FilesUnder(Path.GetDirectoryName(worker.DllPath)!)
+                .IsFailed(out unverified, out var deployed)
+            || Describe(deployed.Order(StringComparer.Ordinal), path => ContentOf(path, HashOf))
+                .IsFailed(out unverified, out var workerFiles)
+        )
+        {
+            return unverified;
+        }
+
+        return Result.Succeeded(
+            string.Join(
+                '\n',
+                RuntimeInformation.FrameworkDescription,
+                RuntimeInformation.RuntimeIdentifier,
+                RuntimeInformation.OSDescription,
+                engine + workerFiles
+            )
+        );
     }
 
     /// <summary>file の path と内容 hash の一行ずつの記述</summary>
     /// <param name="paths">記述する file の絶対 path</param>
-    /// <param name="hashOf">file の絶対 path から内容の hash への対応。読めなければ不在</param>
-    /// <returns>記述。一つでも読めなければ不在</returns>
-    public static string? Describe(IEnumerable<string> paths, Func<string, string?> hashOf)
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
+    /// <returns>記述か、最初に確かめられなかった file</returns>
+    public static Result<string, UnverifiedInput> Describe(
+        IEnumerable<string> paths,
+        Func<string, Result<string, UnverifiedInput>> hashOf
+    )
     {
         var builder = new StringBuilder();
         foreach (var path in paths)
         {
-            if (hashOf(path) is not { } hash)
+            if (hashOf(path).IsFailed(out var unverified, out var hash))
             {
-                return null;
+                return unverified;
             }
 
             builder.Append(path).Append(':').Append(hash).Append('\n');
         }
 
-        return builder.ToString();
+        return Result.Succeeded(builder.ToString());
     }
 
     /// <summary>文字列の SHA-256 の 16 進表記</summary>
     /// <param name="text">hash する文字列</param>
     /// <returns>16 進の hash</returns>
-    public static string Sha256Of(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    public static string Sha256Of(string text) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     /// <summary>directory の下の全 file の絶対 path</summary>
     /// <param name="directory">列挙する directory の絶対 path</param>
-    /// <returns>順不同の絶対 path の列。directory が無いか、列挙を読めなければ不在</returns>
-    private static string[]? FilesUnder(string directory)
+    /// <returns>順不同の絶対 path の列か、列挙できなかった directory</returns>
+    private static Result<string[], UnverifiedInput> FilesUnder(string directory)
     {
         try
         {
-            return [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)];
+            return Result.Succeeded(
+                Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+            );
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return Result.Failed(new UnverifiedInput(directory, exception.Message));
         }
+    }
+
+    /// <summary>directory の中にあるだけの file の、内容の hash か、内容を持たないものの種類か指す先</summary>
+    /// <remarks>テストが残した socket や指す先の無い link は、どの test から見ても読める内容を持たない。それを理由に、他の全ての入力が同じ対象の同一性を失わせない</remarks>
+    /// <param name="path">列挙した file の絶対 path</param>
+    /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
+    /// <returns>内容を見分ける記述か、内容があるのに確かめられなかった file</returns>
+    private static Result<string, UnverifiedInput> ContentOf(
+        string path,
+        Func<string, Result<string, UnverifiedInput>> hashOf
+    )
+    {
+        var content = hashOf(path);
+        if (!content.IsFailed(out _, out _))
+        {
+            return content;
+        }
+
+        if (FileStamps.SpecialKind(path) is { } kind)
+        {
+            return Result.Succeeded($"special:{kind}");
+        }
+
+        return
+            FileStamps.Of(path) == FileStamp.Missing && new FileInfo(path).LinkTarget is { } target
+            ? Result.Succeeded($"link:{target}")
+            : content;
     }
 
     /// <summary>path が directory の下にあるか。directory 自身や、名前の似た別の directory は含めない</summary>
@@ -124,19 +179,26 @@ internal static class InputClosure
             && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
-    /// <summary>file 内容の SHA-256。読めなければ不在</summary>
+    /// <summary>file 内容の SHA-256</summary>
     /// <param name="path">file の path</param>
-    /// <returns>16 進の hash</returns>
-    internal static string? HashOf(string path)
+    /// <returns>16 進の hash か、読めなかった理由。通常の file でないものは、開くと止まり得るので開かずに失敗とする</returns>
+    internal static Result<string, UnverifiedInput> HashOf(string path)
     {
+        if (FileStamps.SpecialKind(path) is { } kind)
+        {
+            return Result.Failed(
+                new UnverifiedInput(path, $"通常の file でなく {kind} で、内容を読めない")
+            );
+        }
+
         try
         {
             using var stream = File.OpenRead(path);
-            return Convert.ToHexString(SHA256.HashData(stream));
+            return Result.Succeeded(Convert.ToHexString(SHA256.HashData(stream)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return Result.Failed(new UnverifiedInput(path, exception.Message));
         }
     }
 }

@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>schemata コンパイルの成果</summary>

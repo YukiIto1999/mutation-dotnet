@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Infrastructure.Roslyn;
@@ -33,86 +32,66 @@ internal sealed partial class SourceAdmission
         Undecided,
     }
 
-    /// <summary>複数の単体編集それぞれの実行経路</summary>
-    /// <remarks>
-    /// まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。
-    /// analyzer を読み込めないか、元版の型か member を compiler が解決できなければ、拒否とも言えないので全て SDK ビルドへ回す
-    /// </remarks>
-    /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
-    /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>編集ごとの実行経路</returns>
-    internal async Task<SourceRoute[]> RouteAsync(IReadOnlyList<(SyntaxTree Original, SyntaxTree Edited)> edits, CancellationToken cancellation)
-    {
-        var routes = new SourceRoute[edits.Count];
-        if (Failed)
-        {
-            Array.Fill(routes, SourceRoute.Build);
-            return routes;
-        }
-
-        var requires = new bool[edits.Count];
-        var resolution = UnresolvedAsync(cancellation);
-        var scopes = await ReachAsync(cancellation).ConfigureAwait(false);
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellation };
-        var candidates = new Batched?[edits.Count];
-        await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
-        {
-            candidates[i] = Batchable(i, edits[i].Original, edits[i].Edited, scopes, token);
-            return ValueTask.CompletedTask;
-        }).ConfigureAwait(false);
-
-        var single = new ConcurrentQueue<int>(Enumerable.Range(0, edits.Count).Where(i => candidates[i] is null));
-        var wide = await CheckBatchesAsync(candidates.OfType<Batched>(), requires, single, scopes, parallel).ConfigureAwait(false);
-        await SettleWideAsync(wide, requires, single, scopes, parallel).ConfigureAwait(false);
-        await Parallel.ForEachAsync(single, parallel, async (i, token) =>
-            requires[i] = await RejectionAsync(edits[i].Original, edits[i].Edited, scopes, token).ConfigureAwait(false) is not null).ConfigureAwait(false);
-        if (await resolution.ConfigureAwait(false) || Failed)
-        {
-            Array.Fill(routes, SourceRoute.Build);
-            return routes;
-        }
-
-        await Parallel.ForEachAsync(Enumerable.Range(0, edits.Count), parallel, (i, token) =>
-        {
-            routes[i] = (requires[i], GeneratorInputs) switch
-            {
-                (true, _) => SourceRoute.Rejected,
-                (_, { } inputs) when inputs.RequiresSource(edits[i].Original, edits[i].Edited, token) => SourceRoute.Build,
-                _ => SourceRoute.Schemata,
-            };
-            return ValueTask.CompletedTask;
-        }).ConfigureAwait(false);
-        return routes;
-    }
-
     /// <summary>まとめられる編集の範囲の検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>
     /// <returns>範囲の検査を通り、全体検査の要る編集</returns>
-    private async Task<IReadOnlyCollection<Batched>> CheckBatchesAsync(IEnumerable<Batched> batched, bool[] requires, ConcurrentQueue<int> single,
-        AdmissionReach reach, ParallelOptions parallel)
+    private async Task<IReadOnlyCollection<Batched>> CheckBatchesAsync(
+        IEnumerable<Batched> batched,
+        bool[] requires,
+        ConcurrentQueue<int> single,
+        AdmissionReach reach,
+        ParallelOptions parallel
+    )
     {
         var wide = new ConcurrentQueue<Batched>();
-        await Parallel.ForEachAsync(Rounds(batched, !reach.Document.IsEmpty), parallel, async (batch, token) =>
-        {
-            var verdicts = await CheckBatchAsync(batch, reach, token).ConfigureAwait(false);
-            for (var k = 0; k < batch.Length; k++)
-            {
-                if (verdicts[k] == BatchVerdict.Undecided) single.Enqueue(batch[k].Index);
-                else if (verdicts[k] == BatchVerdict.Rejected) requires[batch[k].Index] = true;
-                else if (batch[k].Touched is not null) wide.Enqueue(batch[k]);
-            }
-        }).ConfigureAwait(false);
+        await Parallel
+            .ForEachAsync(
+                Rounds(batched, !reach.Document.IsEmpty),
+                parallel,
+                async (batch, token) =>
+                {
+                    var verdicts = await CheckBatchAsync(batch, reach, token).ConfigureAwait(false);
+                    for (var k = 0; k < batch.Length; k++)
+                    {
+                        if (verdicts[k] == BatchVerdict.Undecided)
+                            single.Enqueue(batch[k].Index);
+                        else if (verdicts[k] == BatchVerdict.Rejected)
+                            requires[batch[k].Index] = true;
+                        else if (batch[k].Touched is not null)
+                            wide.Enqueue(batch[k]);
+                    }
+                }
+            )
+            .ConfigureAwait(false);
         return wide;
     }
 
     /// <summary>まとめて検査してよい編集か。よければその記録</summary>
-    private Batched? Batchable(int index, SyntaxTree original, SyntaxTree edited, AdmissionReach reach, CancellationToken cancellation)
+    private Batched? Batchable(
+        int index,
+        SyntaxTree original,
+        SyntaxTree edited,
+        AdmissionReach reach,
+        CancellationToken cancellation
+    )
     {
         var scope = EditScope.Of(original, edited, cancellation);
-        if (scope is not { Member: { } member, Change: { } change }) return null;
-        var type = reach.Type.IsEmpty ? null : Name(Enclosing(ordinary.GetSemanticModel(original), OriginalSpan(member, change), cancellation));
+        if (scope is not { Member: { } member, Change: { } change })
+            return null;
+        var type = reach.Type.IsEmpty
+            ? null
+            : Name(
+                Enclosing(
+                    ordinary.GetSemanticModel(original),
+                    OriginalSpan(member, change),
+                    cancellation
+                )
+            );
         var suppressing = HasSuppressible(original, cancellation);
-        if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty)) return new Batched(index, original, edited, change, member, null, suppressing, type);
-        return Touched(original, edited, member, change, cancellation) is { } touched ? new Batched(index, original, edited, change, member, touched, suppressing, type) : null;
+        if (!scope.RemovesReferences || (!reach.CompilerWide && reach.Whole.IsEmpty))
+            return new Batched(index, original, edited, change, member, null, suppressing, type);
+        return Touched(original, edited, member, change, cancellation) is { } touched
+            ? new Batched(index, original, edited, change, member, touched, suppressing, type)
+            : null;
     }
 
     /// <summary>member か文書ごとに一つずつ、型の範囲の検査があれば最も外側の型ごとにも一つずつ編集を選び、一つの組を上限の数までに分けた組の列</summary>
@@ -129,7 +108,10 @@ internal sealed partial class SourceAdmission
             var rest = new List<Batched>();
             foreach (var edit in pending)
             {
-                var slot = (edit.Original, perDocument || edit.Suppressible ? 0 : edit.Member.Start);
+                var slot = (
+                    edit.Original,
+                    perDocument || edit.Suppressible ? 0 : edit.Member.Start
+                );
                 if (slots.Contains(slot) || (edit.Type is { } type && !types.Add(type)))
                 {
                     rest.Add(edit);
@@ -149,78 +131,39 @@ internal sealed partial class SourceAdmission
         }
     }
 
-    /// <summary>一つの組の編集を全て入れた compilation での、各 member の範囲の検査</summary>
-    private async Task<BatchVerdict[]> CheckBatchAsync(Batched[] batch, AdmissionReach reach, CancellationToken cancellation)
-    {
-        var verdicts = new BatchVerdict[batch.Length];
-        if (Combine(batch, cancellation) is not var (modified, trees, spans))
-        {
-            Array.Fill(verdicts, BatchVerdict.Undecided);
-            return verdicts;
-        }
-
-        var models = trees.ToDictionary(pair => pair.Key, pair => modified.GetSemanticModel(pair.Value));
-        for (var k = 0; k < batch.Length; k++)
-        {
-            verdicts[k] = CompilerVerdict(models[batch[k].Original], spans[k], cancellation);
-        }
-
-        await SuppressionVerdictsAsync(modified, trees, batch, verdicts, reach, cancellation).ConfigureAwait(false);
-        if (!reach.Member.IsEmpty)
-        {
-            var analysis = modified.WithAnalyzers(reach.Member, options!);
-            for (var k = 0; k < batch.Length; k++)
-            {
-                if (verdicts[k] != BatchVerdict.Admitted) continue;
-                var model = models[batch[k].Original];
-                var result = await analysis.GetAnalysisResultAsync(model, spans[k], cancellation).ConfigureAwait(false);
-                verdicts[k] = AnalyzerVerdict(result.GetAllDiagnostics(), model.SyntaxTree, spans[k]);
-            }
-        }
-
-        if (!reach.Document.IsEmpty)
-        {
-            await DocumentVerdictsAsync(modified, trees, batch, verdicts, reach, cancellation).ConfigureAwait(false);
-        }
-
-        if (!reach.Type.IsEmpty)
-        {
-            await TypeVerdictsAsync(modified.WithAnalyzers(reach.Type, options!), trees, spans, batch, verdicts, cancellation).ConfigureAwait(false);
-        }
-
-        return verdicts;
-    }
-
-    /// <summary>範囲の検査を通った編集ごとの、編集を含む最も外側の型の全ての宣言の検査。組には一つの型に一編集しかないので、型の宣言の診断はその編集のもの</summary>
-    private async Task TypeVerdictsAsync(CompilationWithAnalyzers analysis, Dictionary<SyntaxTree, SyntaxTree> trees, TextSpan[] spans, Batched[] batch,
-        BatchVerdict[] verdicts, CancellationToken cancellation)
-    {
-        for (var k = 0; k < batch.Length; k++)
-        {
-            if (verdicts[k] == BatchVerdict.Admitted
-                && (await TypeRejectionAsync(analysis, trees[batch[k].Original], spans[k], cancellation).ConfigureAwait(false) is not null || Volatile.Read(ref analyzerFailed) != 0))
-            {
-                verdicts[k] = BatchVerdict.Rejected;
-            }
-        }
-    }
-
     /// <summary>組の編集を文書ごとにまとめて適用した compilation と、各編集の member の範囲。範囲を対応付けられなければ不在</summary>
-    private (CSharpCompilation Modified, Dictionary<SyntaxTree, SyntaxTree> Trees, TextSpan[] Spans)? Combine(Batched[] batch, CancellationToken cancellation)
+    private (
+        CSharpCompilation Modified,
+        Dictionary<SyntaxTree, SyntaxTree> Trees,
+        TextSpan[] Spans
+    )? Combine(Batched[] batch, CancellationToken cancellation)
     {
         var modified = ordinary;
         var trees = new Dictionary<SyntaxTree, SyntaxTree>();
         var spans = new TextSpan[batch.Length];
-        foreach (var document in batch.Select((edit, k) => (Edit: edit, Position: k)).GroupBy(pair => pair.Edit.Original))
+        foreach (
+            var document in batch
+                .Select((edit, k) => (Edit: edit, Position: k))
+                .GroupBy(pair => pair.Edit.Original)
+        )
         {
             var ordered = document.OrderBy(pair => pair.Edit.Change.Span.Start).ToArray();
-            var text = document.Key.GetText(cancellation).WithChanges(ordered.Select(pair => pair.Edit.Change));
+            var text = document
+                .Key.GetText(cancellation)
+                .WithChanges(ordered.Select(pair => pair.Edit.Change));
             var shift = 0;
             foreach (var (edit, position) in ordered)
             {
                 spans[position] = new TextSpan(edit.Member.Start + shift, edit.Member.Length);
                 shift += edit.Change.NewText!.Length - edit.Change.Span.Length;
-                if (!text.ToString(spans[position]).Equals(edit.Edited.GetText(cancellation).ToString(edit.Member), StringComparison.Ordinal)) return null;
+                if (
+                    !text.ToString(spans[position])
+                        .Equals(
+                            edit.Edited.GetText(cancellation).ToString(edit.Member),
+                            StringComparison.Ordinal
+                        )
+                )
+                    return null;
             }
 
             var combined = document.Key.WithChangedText(text);
@@ -229,28 +172,6 @@ internal sealed partial class SourceAdmission
         }
 
         return (modified, trees, spans);
-    }
-
-    /// <summary>member の範囲の compiler の診断による結論。抑止器で外し得る Error だけなら、文書単位の抑止の検査か一件ずつの検査に回す</summary>
-    private BatchVerdict CompilerVerdict(SemanticModel model, TextSpan span, CancellationToken cancellation)
-    {
-        if (CompilerRejection(model.GetDiagnostics(span, cancellation), out var suppressibleFound) is not null) return BatchVerdict.Rejected;
-        return suppressibleFound ? BatchVerdict.Undecided : BatchVerdict.Admitted;
-    }
-
-    /// <summary>member の範囲の analyzer の診断による結論。ビルドを失敗させる診断が範囲の外にあれば一件ずつの検査に回す</summary>
-    private BatchVerdict AnalyzerVerdict(IEnumerable<Diagnostic> diagnostics, SyntaxTree tree, TextSpan span)
-    {
-        if (Volatile.Read(ref analyzerFailed) != 0) return BatchVerdict.Rejected;
-        var verdict = BatchVerdict.Admitted;
-        foreach (var diagnostic in diagnostics)
-        {
-            if (!IsFailure(diagnostic)) continue;
-            if (diagnostic.Location.SourceTree != tree || !span.Contains(diagnostic.Location.SourceSpan)) return BatchVerdict.Undecided;
-            verdict = BatchVerdict.Rejected;
-        }
-
-        return verdict;
     }
 
     /// <summary>まとめて検査する編集</summary>
@@ -263,5 +184,13 @@ internal sealed partial class SourceAdmission
     /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり、文書単位の抑止の検査が要るか</param>
     /// <param name="Type">編集を含む最も外側の型の名前。型の範囲の検査が無ければ不在</param>
     private sealed record Batched(
-        int Index, SyntaxTree Original, SyntaxTree Edited, TextChange Change, TextSpan Member, HashSet<string>? Touched, bool Suppressible, string? Type);
+        int Index,
+        SyntaxTree Original,
+        SyntaxTree Edited,
+        TextChange Change,
+        TextSpan Member,
+        HashSet<string>? Touched,
+        bool Suppressible,
+        string? Type
+    );
 }

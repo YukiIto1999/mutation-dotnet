@@ -1,7 +1,6 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-
+using Mutation.Infrastructure.Roslyn;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -18,7 +17,10 @@ public sealed class MutationContextsFacts
     public async Task A_conditional_binding_requires_its_receiver(string expression)
     {
         var (tree, _) = Snippet.Parse($"class C {{ object Read(string text) => {expression}; }}");
-        var access = (await tree.GetRootAsync()).DescendantNodes().OfType<ConditionalAccessExpressionSyntax>().First();
+        var access = (await tree.GetRootAsync())
+            .DescendantNodes()
+            .OfType<ConditionalAccessExpressionSyntax>()
+            .First();
         await Assert.That(MutationContexts.HasExpressionHazard(access)).IsFalse();
         await Assert.That(MutationContexts.HasExpressionHazard(access.WhenNotNull)).IsTrue();
     }
@@ -34,7 +36,9 @@ public sealed class MutationContextsFacts
     [Test]
     public async Task Static_constructor_bodies_are_static_context()
     {
-        await Assert.That(IsStatic("class C { static int n; static C() { n = 1 + 2; } }", "1 + 2")).IsTrue();
+        await Assert
+            .That(IsStatic("class C { static int n; static C() { n = 1 + 2; } }", "1 + 2"))
+            .IsTrue();
     }
 
     /// <summary>instance method 本体の非 static 判定</summary>

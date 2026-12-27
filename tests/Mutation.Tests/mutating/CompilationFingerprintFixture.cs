@@ -1,5 +1,6 @@
 using Mutation.Domain;
 using Mutation.Infrastructure;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -9,7 +10,9 @@ public sealed partial class CompilationFingerprintFacts
     private sealed class ClosureProject : IDisposable
     {
         /// <summary>この環境の一時 directory</summary>
-        private readonly string root = Directory.CreateTempSubdirectory("mutation-closure-facts").FullName;
+        private readonly string root = Directory
+            .CreateTempSubdirectory("mutation-closure-facts")
+            .FullName;
 
         /// <summary>入力の名前から実 file の絶対 path への対応</summary>
         private readonly Dictionary<string, string> inputs;
@@ -37,11 +40,27 @@ public sealed partial class CompilationFingerprintFacts
                 ["embedded"] = Path.Combine(root, "src", "embedded.txt"),
                 ["test-assembly"] = Path.Combine(root, "tests", "bin", "Tests.dll"),
                 ["test-support-file"] = Path.Combine(root, "tests", "bin", "config.json"),
-                ["test-nested-support-file"] = Path.Combine(root, "tests", "bin", "data", "sample.txt"),
-                ["test-results-data"] = Path.Combine(root, "tests", "bin", "TestResults", "data.json"),
+                ["test-nested-support-file"] = Path.Combine(
+                    root,
+                    "tests",
+                    "bin",
+                    "data",
+                    "sample.txt"
+                ),
+                ["test-results-data"] = Path.Combine(
+                    root,
+                    "tests",
+                    "bin",
+                    "TestResults",
+                    "data.json"
+                ),
                 ["worker-host"] = Path.Combine(root, "host", "dotnet"),
                 ["worker-assembly"] = Path.Combine(root, "worker", "Mutation.Worker.dll"),
-                ["worker-runtimeconfig"] = Path.Combine(root, "worker", "Mutation.Worker.runtimeconfig.json"),
+                ["worker-runtimeconfig"] = Path.Combine(
+                    root,
+                    "worker",
+                    "Mutation.Worker.runtimeconfig.json"
+                ),
                 ["worker-deps"] = Path.Combine(root, "worker", "Mutation.Worker.deps.json"),
                 ["worker-dependency"] = Path.Combine(root, "worker", "Dependency.dll"),
                 ["project"] = Path.Combine(root, "src", "Target.csproj"),
@@ -62,7 +81,7 @@ public sealed partial class CompilationFingerprintFacts
         }
 
         /// <summary>再利用の同一性の計算。走行共通の部分の捕捉からやり直す</summary>
-        public ReuseIdentity? Compute(
+        public Result<ReuseIdentity, UnverifiedInput> Compute(
             ReuseSettings? settings = null,
             string? extraArgument = null,
             ChangedLines? changes = null,
@@ -71,17 +90,33 @@ public sealed partial class CompilationFingerprintFacts
             TargetGraph? graph = null,
             WorkerHost? worker = null
         ) =>
-            CompilationFingerprint.Capture(settings ?? Baseline, outputDirectory ?? ownedDirectory, worker ?? Worker()) is { } run
-                ? CompilationFingerprint.Compute(
-                    run, Invocation(extraArgument), graph ?? Graph(), inputs["test-assembly"], changes, selection, InputClosure.HashOf)
-                : null;
+            CompilationFingerprint
+                .Capture(
+                    settings ?? Baseline,
+                    outputDirectory ?? ownedDirectory,
+                    worker ?? Worker()
+                )
+                .IsFailed(out var unverified, out var run)
+                ? unverified
+                : CompilationFingerprint.Compute(
+                    run,
+                    Invocation(extraArgument),
+                    graph ?? Graph(),
+                    inputs["test-assembly"],
+                    changes,
+                    selection,
+                    InputClosure.HashOf
+                );
 
         /// <summary>この環境の worker の実体</summary>
         /// <param name="relativeHost">host 実行体を、現在の directory からの相対 path で示すか</param>
         /// <param name="relativeAssembly">worker assembly を、現在の directory からの相対 path で示すか</param>
         /// <returns>指定の形で同じ file を指す worker</returns>
         public WorkerHost Worker(bool relativeHost = false, bool relativeAssembly = false) =>
-            new(Shown(inputs["worker-host"], relativeHost), Shown(inputs["worker-assembly"], relativeAssembly));
+            new(
+                Shown(inputs["worker-host"], relativeHost),
+                Shown(inputs["worker-assembly"], relativeAssembly)
+            );
 
         /// <summary>入力の名前の実 file の絶対 path</summary>
         /// <param name="input">入力の名前</param>
@@ -93,9 +128,19 @@ public sealed partial class CompilationFingerprintFacts
         /// <returns>この環境の file を指す graph</returns>
         public TargetGraph Graph(bool unbuilt = false) =>
             new(
-                new ProjectInputs(inputs["project"], [inputs["source"], inputs["other-source"]], [inputs["reference"]]),
+                new ProjectInputs(
+                    inputs["project"],
+                    [inputs["source"], inputs["other-source"]],
+                    [inputs["reference"]]
+                ),
                 new ProjectInputs(inputs["test-project"], [inputs["test-source"]], []),
-                [new ProjectInputs(inputs["upstream-project"], [inputs["upstream-source"]], [inputs["upstream-config"]])],
+                [
+                    new ProjectInputs(
+                        inputs["upstream-project"],
+                        [inputs["upstream-source"]],
+                        [inputs["upstream-config"]]
+                    ),
+                ],
                 unbuilt ? [Path.Combine(root, "native", "Native.vcxproj")] : []
             );
 
@@ -104,7 +149,10 @@ public sealed partial class CompilationFingerprintFacts
         {
             if (input == "worker-added-file")
             {
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(inputs["worker-assembly"])!, "Added.dll"), "added");
+                File.WriteAllText(
+                    Path.Combine(Path.GetDirectoryName(inputs["worker-assembly"])!, "Added.dll"),
+                    "added"
+                );
                 return;
             }
 
@@ -117,10 +165,16 @@ public sealed partial class CompilationFingerprintFacts
             switch (input)
             {
                 case "test-directory":
-                    Directory.Delete(Path.GetDirectoryName(inputs["test-assembly"])!, recursive: true);
+                    Directory.Delete(
+                        Path.GetDirectoryName(inputs["test-assembly"])!,
+                        recursive: true
+                    );
                     break;
                 case "worker-directory":
-                    Directory.Delete(Path.GetDirectoryName(inputs["worker-assembly"])!, recursive: true);
+                    Directory.Delete(
+                        Path.GetDirectoryName(inputs["worker-assembly"])!,
+                        recursive: true
+                    );
                     break;
                 default:
                     File.Delete(inputs[input]);
@@ -145,10 +199,15 @@ public sealed partial class CompilationFingerprintFacts
         }
 
         /// <summary>csc の引数にも、テストの出力の directory にも現れない file の追加</summary>
-        public void WriteUnrelatedFile() => File.WriteAllText(Path.Combine(root, "src", "README.md"), "unrelated");
+        public void WriteUnrelatedFile() =>
+            File.WriteAllText(Path.Combine(root, "src", "README.md"), "unrelated");
 
         /// <summary>テスト project の directory にあり、テストの出力の directory の外にある source の追加</summary>
-        public void WriteTestProjectSource() => File.WriteAllText(Path.Combine(root, "tests", "CalculatorTests.cs"), "class CalculatorTests;");
+        public void WriteTestProjectSource() =>
+            File.WriteAllText(
+                Path.Combine(root, "tests", "CalculatorTests.cs"),
+                "class CalculatorTests;"
+            );
 
         /// <summary>一つの入力の変わった行の範囲</summary>
         public ChangedLines Changes(string input, LineRange range) =>
@@ -158,7 +217,8 @@ public sealed partial class CompilationFingerprintFacts
         public void Dispose() => Directory.Delete(root, recursive: true);
 
         /// <summary>絶対 path か、それを現在の directory からの相対で示した path</summary>
-        private static string Shown(string path, bool relative) => relative ? Path.GetRelativePath(Environment.CurrentDirectory, path) : path;
+        private static string Shown(string path, bool relative) =>
+            relative ? Path.GetRelativePath(Environment.CurrentDirectory, path) : path;
 
         /// <summary>この環境の csc 呼び出し</summary>
         private CscInvocation Invocation(string? extraArgument)
@@ -179,7 +239,11 @@ public sealed partial class CompilationFingerprintFacts
 
             arguments.Add(inputs["source"]);
             arguments.Add(inputs["other-source"]);
-            return new CscInvocation(Path.Combine(root, "src", "Target.csproj"), arguments, Path.Combine(root, "src", "obj", "Target.dll"));
+            return new CscInvocation(
+                Path.Combine(root, "src", "Target.csproj"),
+                arguments,
+                Path.Combine(root, "src", "obj", "Target.dll")
+            );
         }
     }
 }

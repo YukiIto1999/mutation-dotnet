@@ -27,7 +27,12 @@ internal sealed class WalkWorker : IDisposable
     private double controlMs;
 
     /// <summary>起動した worker と一時 directory の組の構築</summary>
-    private WalkWorker(WorkerClient client, DirectoryInfo scratch, WalkBasis basis, RunDeadlines deadlines)
+    private WalkWorker(
+        WorkerClient client,
+        DirectoryInfo scratch,
+        WalkBasis basis,
+        RunDeadlines deadlines
+    )
     {
         this.client = client;
         this.scratch = scratch;
@@ -45,17 +50,30 @@ internal sealed class WalkWorker : IDisposable
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>初期化の済んだ worker。開けなければ不在</returns>
     internal static async Task<WalkWorker?> OpenAsync(
-        WorkerLaunchPlan launch, WalkBasis basis, RunDeadlines deadlines, CancellationToken cancellation)
+        WorkerLaunchPlan launch,
+        WalkBasis basis,
+        RunDeadlines deadlines,
+        CancellationToken cancellation
+    )
     {
         var scratch = Directory.CreateTempSubdirectory("mutation-walk-");
         var temporary = scratch.CreateSubdirectory("tmp").FullName;
         var runner = scratch.CreateSubdirectory("runner").FullName;
         var environment = new Dictionary<string, string>
         {
-            ["TMPDIR"] = temporary, ["MUTATION_WALK_WATCH"] = temporary, ["MUTATION_RUNNER_DIRECTORY"] = runner,
+            ["TMPDIR"] = temporary,
+            ["MUTATION_WALK_WATCH"] = temporary,
+            ["MUTATION_RUNNER_DIRECTORY"] = runner,
         };
-        var worker = new WalkWorker(await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false), scratch, basis, deadlines);
-        var init = await worker.client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation).ConfigureAwait(false);
+        var worker = new WalkWorker(
+            await WorkerClient.StartAsync(launch, environment).ConfigureAwait(false),
+            scratch,
+            basis,
+            deadlines
+        );
+        var init = await worker
+            .client.SendAsync(WorkerRequests.Init(launch), TimeSpan.FromMinutes(2), cancellation)
+            .ConfigureAwait(false);
         if (init is { EvidenceFailure: null, Response: WorkerResponse.Opened })
         {
             return worker;
@@ -70,12 +88,24 @@ internal sealed class WalkWorker : IDisposable
     /// <param name="observe">実行の前後の状態を照合するか</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>全テストが成功した一歩か、成功を確かめられない理由</returns>
-    internal async Task<Result<WorkerResponse.Stepped, string>> InertAsync(int position, bool observe, CancellationToken cancellation)
+    internal async Task<Result<WorkerResponse.Stepped, string>> InertAsync(
+        int position,
+        bool observe,
+        CancellationToken cancellation
+    )
     {
         var ids = basis.Ids(position);
         var limit = deadlines.For(TimeoutJudgement.ControlCeiling(Budget(position)));
-        var exchange = await client.SendAsync(new WorkerRequest.Step(ids, Observe: observe), limit, cancellation).ConfigureAwait(false);
-        if (exchange is { EvidenceFailure: null, Response: WorkerResponse.Stepped { Outcome: WorkerContract.OutcomeSurvived } passed })
+        var exchange = await client
+            .SendAsync(new WorkerRequest.Step(ids, Observe: observe), limit, cancellation)
+            .ConfigureAwait(false);
+        if (
+            exchange is
+            {
+                EvidenceFailure: null,
+                Response: WorkerResponse.Stepped { Outcome: WorkerContract.OutcomeSurvived } passed
+            }
+        )
         {
             controlMs = passed.Ms;
             return Result.Succeeded(passed);
@@ -83,9 +113,12 @@ internal sealed class WalkWorker : IDisposable
 
         return exchange switch
         {
-            { EvidenceFailure: null, Response: WorkerResponse.Stepped stepped } =>
-                Result.Failed($"the unmutated run of {Name(stepped.FailedTestIds.Append(ids[0]).First(ids.Contains))} failed"),
-            _ => Result.Failed($"the unmutated run of {Name(ids[0])} gave no result: {Lost(exchange)}"),
+            { EvidenceFailure: null, Response: WorkerResponse.Stepped stepped } => Result.Failed(
+                $"the unmutated run of {Name(stepped.FailedTestIds.Append(ids[0]).First(ids.Contains))} failed"
+            ),
+            _ => Result.Failed(
+                $"the unmutated run of {Name(ids[0])} gave no result: {Lost(exchange)}"
+            ),
         };
     }
 
@@ -94,13 +127,24 @@ internal sealed class WalkWorker : IDisposable
     /// <param name="mutant">活性化する変異の連番</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>worker が返した一歩か、応答を得られなかった理由</returns>
-    internal async Task<Result<WorkerResponse.Stepped, string>> ActivatedAsync(int position, MutantId mutant, CancellationToken cancellation)
+    internal async Task<Result<WorkerResponse.Stepped, string>> ActivatedAsync(
+        int position,
+        MutantId mutant,
+        CancellationToken cancellation
+    )
     {
         Activated = true;
-        var request = new WorkerRequest.Step(basis.Ids(position), mutant.Value, HitLimits.For(basis.Roster, basis.Units[position]), Observe: true);
+        var request = new WorkerRequest.Step(
+            basis.Ids(position),
+            mutant.Value,
+            HitLimits.For(basis.Roster, basis.Units[position]),
+            Observe: true
+        );
         var limit = deadlines.For(TimeoutJudgement.Rebudget(Budget(position), controlMs));
         var exchange = await client.SendAsync(request, limit, cancellation).ConfigureAwait(false);
-        return exchange is { EvidenceFailure: null, Response: WorkerResponse.Stepped stepped } ? Result.Succeeded(stepped) : Result.Failed(Lost(exchange));
+        return exchange is { EvidenceFailure: null, Response: WorkerResponse.Stepped stepped }
+            ? Result.Succeeded(stepped)
+            : Result.Failed(Lost(exchange));
     }
 
     /// <inheritdoc />
@@ -116,15 +160,18 @@ internal sealed class WalkWorker : IDisposable
     private double Budget(int position) => MutantScheduler.TimeBudget(basis.CostMs(position));
 
     /// <summary>人が読むテストの名前</summary>
-    private string Name(string id) => basis.Tests.First(test => basis.Roster.Id(test.Index) == id).DisplayName;
+    private string Name(string id) =>
+        basis.Tests.First(test => basis.Roster.Id(test.Index) == id).DisplayName;
 
     /// <summary>一歩の応答を得られなかった理由</summary>
-    private static string Lost(WorkerExchange exchange) => exchange switch
-    {
-        { EvidenceFailure: { } failure } => failure,
-        { Overrun: Overrun.Deadline } => "the test exceeded its time budget",
-        { Overrun: Overrun.Memory exceeded } => MemoryJudgement.Describe(exceeded.LimitBytes),
-        { Response: WorkerResponse.Failed failed } => $"the worker failed the step: {failed.Error}",
-        _ => "the worker gave no answer to the step",
-    };
+    private static string Lost(WorkerExchange exchange) =>
+        exchange switch
+        {
+            { EvidenceFailure: { } failure } => failure,
+            { Overrun: Overrun.Deadline } => "the test exceeded its time budget",
+            { Overrun: Overrun.Memory exceeded } => MemoryJudgement.Describe(exceeded.LimitBytes),
+            { Response: WorkerResponse.Failed failed } =>
+                $"the worker failed the step: {failed.Error}",
+            _ => "the worker gave no answer to the step",
+        };
 }

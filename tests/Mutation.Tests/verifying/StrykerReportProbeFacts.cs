@@ -25,11 +25,21 @@ public sealed class StrykerReportProbeFacts
         };
 
         var target = WrittenReports.Target("T", verdicts);
-        var mutants = WrittenReports.Mutants(target with { SourceMutantIds = target.Verdicts.Keys.ToHashSet(), ProbeUnavailable = unavailable });
+        var mutants = WrittenReports.Mutants(
+            target with
+            {
+                SourceMutantIds = target.Verdicts.Keys.ToHashSet(),
+                ProbeUnavailable = unavailable,
+            }
+        );
 
-        await Assert.That(mutants[0].GetProperty("statusReason").GetString())
-            .IsEqualTo("Compiler probe unavailable, judged by the SDK build (compiler の検査器: 開けない)");
-        await Assert.That(mutants[1].GetProperty("statusReason").GetString()!)
+        await Assert
+            .That(mutants[0].GetProperty("statusReason").GetString())
+            .IsEqualTo(
+                "Compiler probe unavailable, judged by the SDK build (compiler の検査器: 開けない)"
+            );
+        await Assert
+            .That(mutants[1].GetProperty("statusReason").GetString()!)
             .EndsWith("; compiler probe unavailable (compiler の検査器: 開けない)");
         await Assert.That(mutants[2].TryGetProperty("statusReason", out _)).IsFalse();
     }

@@ -38,22 +38,27 @@ public sealed partial class ReplayReference
         try
         {
             var projects = InWorkspace(request.Projects, layout);
-            var built = await BuildOriginalAsync(request, layout, projects, cancellation).ConfigureAwait(false);
+            var built = await BuildOriginalAsync(request, layout, projects, cancellation)
+                .ConfigureAwait(false);
             if (built.IsFailed(out var unbuilt, out var baseline))
             {
                 return unbuilt;
             }
 
             var selected = SelectMembers(layout, baseline, members);
-            CohortOriginal? original = null;
-            if (selected.Any(selection => !selection.IsFailed(out _, out _)))
-            {
-                var run = await RunSettledAsync(request, layout, baseline.Launch, "baseline", null, cancellation).ConfigureAwait(false);
-                var problem = BaselineProblem(tests, request.ObservedTests, baseline.Launch, run, null, out var positions);
-                original = new CohortOriginal(run, problem, positions);
-            }
-
-            opened = new ReferenceCohort(workspaces, request, layout, projects, baseline, selected, original);
+            var original = selected.Any(selection => !selection.IsFailed(out _, out _))
+                ? await RunOriginalAsync(request, layout, baseline.Launch, cancellation)
+                    .ConfigureAwait(false)
+                : null;
+            opened = new ReferenceCohort(
+                workspaces,
+                request,
+                layout,
+                projects,
+                baseline,
+                selected,
+                original
+            );
             return Result.Succeeded(opened);
         }
         finally
@@ -63,6 +68,32 @@ public sealed partial class ReplayReference
                 workspaces.Remove(layout);
             }
         }
+    }
+
+    /// <summary>候補群が共有する作業領域での元の build の全テストの実行と、判定の基準としての検証</summary>
+    /// <param name="request">共有する元の build とテストの入力</param>
+    /// <param name="layout">候補群が所有する作業領域の配置</param>
+    /// <param name="launch">元の build のテストの起動の特定</param>
+    /// <param name="cancellation">取り消しの要求</param>
+    /// <returns>元の全テストの実行と、基準に使えない理由、元の名簿への対応</returns>
+    private async Task<CohortOriginal> RunOriginalAsync(
+        ReferenceRequest request,
+        ReferenceLayout layout,
+        NativeTestLaunch launch,
+        CancellationToken cancellation
+    )
+    {
+        var run = await RunSettledAsync(request, layout, launch, "baseline", null, cancellation)
+            .ConfigureAwait(false);
+        var problem = BaselineProblem(
+            tests,
+            request.ObservedTests,
+            launch,
+            run,
+            null,
+            out var positions
+        );
+        return new CohortOriginal(run, problem, positions);
     }
 
     /// <summary>候補群の一件の変異の判定と書き出し</summary>
@@ -89,75 +120,28 @@ public sealed partial class ReplayReference
             return unselected;
         }
 
-        var original = cohort.Original ?? throw new InvalidOperationException("選べた候補があるのに元のテストを実行していない");
+        var original =
+            cohort.Original
+            ?? throw new InvalidOperationException(
+                "選べた候補があるのに元のテストを実行していない"
+            );
         var judgement = cohort.Trial(member, mutant);
         var result = original.Problem is { } problem
             ? judgement.Recorded(original.Run, null, null, problem)
-            : await MutateAsync(judgement, original.Run, null, _ => { }, incremental: true, cancellation).ConfigureAwait(false);
-        return Result.Succeeded(new ReferenceOutcome.Judged(result, reports.WriteResult(member.Output, result)) { RosterPositions = original.RosterPositions });
-    }
-
-    /// <summary>元の build の compile から、選んだ文書と演算子の和について一度だけ列挙した候補による各変異の選択</summary>
-    /// <param name="layout">作業領域の配置</param>
-    /// <param name="baseline">元の build の成果</param>
-    /// <param name="members">候補群</param>
-    /// <returns>members と同じ順の、選んだ候補か、その変異だけの選択の失敗</returns>
-    private Result<ReferenceMutant, ReferenceFailure>[] SelectMembers(
-        ReferenceLayout layout,
-        ReferenceBuild baseline,
-        IReadOnlyList<CohortMember> members
-    )
-    {
-        var copied = members.Select(member => CopiedDocument(layout, member.Document)).ToArray();
-        var documents = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var document in copied)
-        {
-            if (!document.IsFailed(out _, out var path))
+            : await MutateAsync(
+                    judgement,
+                    original.Run,
+                    null,
+                    _ => { },
+                    incremental: true,
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        return Result.Succeeded(
+            new ReferenceOutcome.Judged(result, reports.WriteResult(member.Output, result))
             {
-                documents.Add(path);
+                RosterPositions = original.RosterPositions,
             }
-        }
-
-        var operators = members.Select(member => member.OperatorName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        IReadOnlyList<ReferenceMutant> candidates = documents.Count == 0 ? [] : mutants.Enumerate(baseline.Sut, documents, operators);
-        var keyed = new Dictionary<string, ReferenceMutant>(StringComparer.Ordinal);
-        foreach (var candidate in candidates)
-        {
-            if (candidate.Key is { } key)
-            {
-                keyed.TryAdd(key, candidate);
-            }
-        }
-
-        var selected = new Result<ReferenceMutant, ReferenceFailure>[members.Count];
-        for (var i = 0; i < members.Count; i++)
-        {
-            var member = members[i];
-            if (copied[i].IsFailed(out var uncopied, out var path))
-            {
-                selected[i] = uncopied;
-                continue;
-            }
-
-            selected[i] = keyed.GetValueOrDefault(member.Key) is { } mutant
-                && mutant.DocumentPath == path
-                && StringComparer.OrdinalIgnoreCase.Equals(member.OperatorName, mutant.OperatorName)
-                ? Result.Succeeded(mutant)
-                : Result.Failed(new ReferenceFailure("select", $"鍵 {member.Key} の候補が現在の source に無い"));
-        }
-
-        return selected;
-    }
-
-    /// <summary>集約走行で選ばれた文書の作業領域での絶対 path</summary>
-    /// <param name="layout">作業領域の配置</param>
-    /// <param name="document">元の文書の絶対 path</param>
-    /// <returns>写した通常の file の作業領域での path か、複写していない選択の失敗</returns>
-    private static Result<string, ReferenceFailure> CopiedDocument(ReferenceLayout layout, string document)
-    {
-        var relative = Path.GetRelativePath(layout.Base, document);
-        return layout.Files.Contains(relative, StringComparer.Ordinal)
-            ? Result.Succeeded(layout.ToWorkspace(document))
-            : Result.Failed(new ReferenceFailure("select", $"単体変異の文書を作業領域に複写できていない: {relative}"));
+        );
     }
 }

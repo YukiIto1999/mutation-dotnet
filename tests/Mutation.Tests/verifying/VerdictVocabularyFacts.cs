@@ -1,4 +1,3 @@
-
 using Mutation.Domain;
 using TUnit.Core;
 
@@ -25,7 +24,11 @@ public sealed class VerdictVocabularyFacts
         ];
         foreach (var verdict in verdicts)
         {
-            var restored = VerdictNames.Restore(VerdictNames.For(verdict), "t", detail: VerdictNames.Detail(verdict));
+            var restored = VerdictNames.Restore(
+                VerdictNames.For(verdict),
+                "t",
+                detail: VerdictNames.Detail(verdict)
+            );
             await Assert.That(restored).IsEqualTo(verdict);
         }
     }
@@ -44,7 +47,8 @@ public sealed class VerdictVocabularyFacts
             new MutantVerdict.Ignored(),
             new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
         ];
-        await Assert.That(string.Join(' ', verdicts.Select(VerdictNames.For)))
+        await Assert
+            .That(string.Join(' ', verdicts.Select(VerdictNames.For)))
             .IsEqualTo("Killed Survived Timeout NoCoverage CompileError Ignored Pending");
     }
 
@@ -53,7 +57,9 @@ public sealed class VerdictVocabularyFacts
     public async Task Unbuilt_reasons_have_their_recorded_names()
     {
         await Assert.That(new UnbuiltReason.NoChangedSource().Name).IsEqualTo("no-changed-source");
-        await Assert.That(new UnbuiltReason.OutsideMutateScope().Name).IsEqualTo("outside-mutate-scope");
+        await Assert
+            .That(new UnbuiltReason.OutsideMutateScope().Name)
+            .IsEqualTo("outside-mutate-scope");
     }
 
     /// <summary>未知の状態名が Ignored へ縮退すること</summary>
@@ -67,7 +73,12 @@ public sealed class VerdictVocabularyFacts
     [Test]
     public async Task Killed_without_killer_gets_a_placeholder()
     {
-        await Assert.That(VerdictNames.Restore("Killed", null) is MutantVerdict.Killed { KillerTest: "(baseline)" }).IsTrue();
+        await Assert
+            .That(
+                VerdictNames.Restore("Killed", null)
+                    is MutantVerdict.Killed { KillerTest: "(baseline)" }
+            )
+            .IsTrue();
     }
 
     /// <summary>probe 上限がテスト列の最大 probe 数に比例すること</summary>
@@ -75,7 +86,9 @@ public sealed class VerdictVocabularyFacts
     public async Task Hit_limit_scales_with_probe_counts()
     {
         var roster = new TestRoster(["a", "b"], [10, 100]);
-        await Assert.That(HitLimits.For(roster, [new TestIndex(0), new TestIndex(1)])).IsEqualTo((100L * 200) + 100_000);
+        await Assert
+            .That(HitLimits.For(roster, [new TestIndex(0), new TestIndex(1)]))
+            .IsEqualTo((100L * 200) + 100_000);
         await Assert.That(HitLimits.For(roster, [])).IsEqualTo(100_000L);
     }
 }

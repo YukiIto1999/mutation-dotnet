@@ -37,6 +37,8 @@ public sealed class GitPathQuotingFacts
     [Test]
     public async Task Octal_bytes_decode_as_utf8_between_plain_text()
     {
-        await Assert.That(GitPathQuoting.Unquote("\"b/x\\303\\244y\\tz.cs\"")).IsEqualTo("b/x\u00e4y\tz.cs");
+        await Assert
+            .That(GitPathQuoting.Unquote("\"b/x\\303\\244y\\tz.cs\""))
+            .IsEqualTo("b/x\u00e4y\tz.cs");
     }
 }

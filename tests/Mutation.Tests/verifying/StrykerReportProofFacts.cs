@@ -19,7 +19,10 @@ public sealed class StrykerReportProofFacts
     [Arguments("strict", "walk")]
     [Arguments("strict+recheck", "walk")]
     [Arguments("review", "shared")]
-    public async Task Each_mutant_names_how_its_verdict_was_established(string policy, string shared)
+    public async Task Each_mutant_names_how_its_verdict_was_established(
+        string policy,
+        string shared
+    )
     {
         MutantVerdict[] verdicts =
         [
@@ -38,11 +41,19 @@ public sealed class StrykerReportProofFacts
             new(new MutantId(5), 40, 3, Isolated: true),
         ];
 
-        var mutants = Written(verdicts, timings, policy, sourceMutant: new MutantId(5), inherited: new MutantId(2));
+        var mutants = Written(
+            verdicts,
+            timings,
+            policy,
+            sourceMutant: new MutantId(5),
+            inherited: new MutantId(2)
+        );
 
-        await Assert.That(string.Join(',', mutants.Select(m => m.GetProperty("proof").GetString())))
+        await Assert
+            .That(string.Join(',', mutants.Select(m => m.GetProperty("proof").GetString())))
             .IsEqualTo($"{shared},isolated,inherited,coverage,compiler,source");
-        await Assert.That(string.Join(',', mutants.Select(m => m.GetProperty("engine").GetString())))
+        await Assert
+            .That(string.Join(',', mutants.Select(m => m.GetProperty("engine").GetString())))
             .IsEqualTo("schemata,schemata,schemata,schemata,schemata,source");
     }
 
@@ -61,10 +72,13 @@ public sealed class StrykerReportProofFacts
 
         var mutants = Written(verdicts, [], "strict", sourceMutant: new MutantId(0));
 
-        await Assert.That(mutants[0].GetProperty("statusReason").GetString())
+        await Assert
+            .That(mutants[0].GetProperty("statusReason").GetString())
             .IsEqualTo("Rejected by the build: A.cs(3,5): error CS0162: Unreachable code detected");
         await Assert.That(mutants[1].TryGetProperty("statusReason", out _)).IsFalse();
-        await Assert.That(mutants[2].GetProperty("statusReason").GetString()).Contains("the test process used more than 2048 MiB of memory");
+        await Assert
+            .That(mutants[2].GetProperty("statusReason").GetString())
+            .Contains("the test process used more than 2048 MiB of memory");
         await Assert.That(mutants[3].TryGetProperty("statusReason", out _)).IsFalse();
     }
 
@@ -76,11 +90,18 @@ public sealed class StrykerReportProofFacts
     /// <param name="inherited">前回の保存から継承した変異</param>
     /// <returns>書き出した報告の変異の列</returns>
     private static JsonElement[] Written(
-        MutantVerdict[] verdicts, MutantTiming[] timings, string policy, MutantId sourceMutant, params MutantId[] inherited) =>
+        MutantVerdict[] verdicts,
+        MutantTiming[] timings,
+        string policy,
+        MutantId sourceMutant,
+        params MutantId[] inherited
+    ) =>
         WrittenReports.Mutants(
             WrittenReports.Target("T", verdicts) with
             {
-                MutantTimings = timings, SourceMutantIds = new HashSet<MutantId> { sourceMutant }, InheritedMutantIds = inherited.ToHashSet(),
+                MutantTimings = timings,
+                SourceMutantIds = new HashSet<MutantId> { sourceMutant },
+                InheritedMutantIds = inherited.ToHashSet(),
             },
             policy
         );

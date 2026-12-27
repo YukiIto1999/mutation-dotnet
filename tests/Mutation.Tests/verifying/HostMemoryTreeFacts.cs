@@ -18,10 +18,12 @@ public sealed class HostMemoryTreeFacts
     private const string Child = """sh -c "$1" & wait""";
 
     /// <summary>32 MB の文字列を抱えたまま眠る孫の台本。末尾の : で sleep への置き換えを避け、抱えた文字列を残す</summary>
-    private const string Holding = """x=$(head -c 32000000 /dev/zero | tr '\000' a); echo ready; sleep 600; :""";
+    private const string Holding =
+        """x=$(head -c 32000000 /dev/zero | tr '\000' a); echo ready; sleep 600; :""";
 
     /// <summary>32 MB の文字列を手放してから眠る孫の台本</summary>
-    private const string Released = """x=$(head -c 32000000 /dev/zero | tr '\000' a); x=; echo ready; sleep 600; :""";
+    private const string Released =
+        """x=$(head -c 32000000 /dev/zero | tr '\000' a); x=; echo ready; sleep 600; :""";
 
     /// <summary>別の thread にも現れる子を一度だけ数え、読めない子と消えた task は他の観測を失わせないこと</summary>
     [Test]
@@ -35,8 +37,13 @@ public sealed class HostMemoryTreeFacts
             await File.WriteAllTextAsync(Path.Join(proc.FullName, "1/status"), Status(peakKib: 5));
             await File.WriteAllTextAsync(Path.Join(first.FullName, "children"), "3 4 ");
             await File.WriteAllTextAsync(Path.Join(second.FullName, "children"), "3 ");
-            await File.WriteAllTextAsync(Path.Join(proc.CreateSubdirectory("3").FullName, "status"), Status(peakKib: 7));
-            using var locked = File.Create(Path.Join(proc.CreateSubdirectory("4").FullName, "status"));
+            await File.WriteAllTextAsync(
+                Path.Join(proc.CreateSubdirectory("3").FullName, "status"),
+                Status(peakKib: 7)
+            );
+            using var locked = File.Create(
+                Path.Join(proc.CreateSubdirectory("4").FullName, "status")
+            );
 
             await Assert.That(HostMemory.TreePeakBytes(1, proc.FullName)).IsEqualTo(12L * 1024);
             await Assert.That(HostMemory.TreePeakBytes(4, proc.FullName)).IsNull();
@@ -48,7 +55,8 @@ public sealed class HostMemoryTreeFacts
     }
 
     /// <summary>/proc の status の、最大と今の値を含む一部。今の値は最大より小さい</summary>
-    private static string Status(int peakKib) => $"Name:\tsh\nVmPeak:\t    900 kB\nVmHWM:\t      {peakKib} kB\nVmRSS:\t      1 kB\nThreads:\t2\n";
+    private static string Status(int peakKib) =>
+        $"Name:\tsh\nVmPeak:\t    900 kB\nVmHWM:\t      {peakKib} kB\nVmRSS:\t      1 kB\nThreads:\t2\n";
 
     /// <summary>根の常駐メモリの最大に、子の先の孫が確保した分まで足し、測る前に手放した分も数えること</summary>
     /// <param name="grandchild">確保して合図してから眠る孫の台本</param>
@@ -65,7 +73,9 @@ public sealed class HostMemoryTreeFacts
 
         var start = new ProcessStartInfo("/bin/sh")
         {
-            ArgumentList = { "-c", Root, "sh", Child, grandchild }, UseShellExecute = false, RedirectStandardOutput = true,
+            ArgumentList = { "-c", Root, "sh", Child, grandchild },
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
         };
         using var root = Process.Start(start)!;
         try

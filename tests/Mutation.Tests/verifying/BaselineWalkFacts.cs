@@ -30,12 +30,17 @@ public sealed class BaselineWalkFacts
     [Arguments(false, "")]
     public async Task Serial_units_become_roster_positions_of_the_control(bool walk, string units)
     {
-        using var run = new ScriptedWorkerRun([.. Baseline, Serial(CostedKey, AllTests, ValidUnits)]);
+        using var run = new ScriptedWorkerRun([
+            .. Baseline,
+            Serial(CostedKey, AllTests, ValidUnits),
+        ]);
 
         var profile = await ObserveAsync(run, walk);
 
         await Assert.That(Units(profile.Walk)).IsEqualTo(units);
-        await Assert.That(profile.Walk?.SharedFixture.Select(test => test.Value).Single() ?? -1).IsEqualTo(walk ? 2 : -1);
+        await Assert
+            .That(profile.Walk?.SharedFixture.Select(test => test.Value).Single() ?? -1)
+            .IsEqualTo(walk ? 2 : -1);
         await Assert.That(profile.WalkAbsence).IsNull();
     }
 
@@ -51,9 +56,15 @@ public sealed class BaselineWalkFacts
     [Arguments("A,B,C", "A,B")]
     [Arguments("A,B,C", "A,A;B")]
     [Arguments("A,B,C", "A,B;D")]
-    public async Task Serial_answers_that_do_not_cover_the_roster_once_leave_a_reason_instead_of_a_walk(string tests, string units)
+    public async Task Serial_answers_that_do_not_cover_the_roster_once_leave_a_reason_instead_of_a_walk(
+        string tests,
+        string units
+    )
     {
-        using var run = new ScriptedWorkerRun([.. Baseline, Serial("serial-control", tests, units)]);
+        using var run = new ScriptedWorkerRun([
+            .. Baseline,
+            Serial("serial-control", tests, units),
+        ]);
 
         var profile = await ObserveAsync(run, walk: true);
 
@@ -66,12 +77,27 @@ public sealed class BaselineWalkFacts
     [Arguments("wrong-response", "直列の対照に応答がない")]
     [Arguments("failure", "成功")]
     [Arguments("unknown-fixture", "fixture")]
-    public async Task A_serial_control_without_valid_evidence_cannot_certify_a_walk(string defect, string reason)
+    public async Task A_serial_control_without_valid_evidence_cannot_certify_a_walk(
+        string defect,
+        string reason
+    )
     {
-        var serial = (WorkerResponse.SerialControlled)Serial("serial-control", AllTests, ValidUnits).Answer;
+        var serial = (WorkerResponse.SerialControlled)
+            Serial("serial-control", AllTests, ValidUnits).Answer;
         WorkerResponse answer = defect switch
         {
-            "failure" => serial with { Tests = [Passed("A"), Passed("B") with { Status = WorkerContract.StatusFailed }, Passed("C")] },
+            "failure" => serial with
+            {
+                Tests =
+                [
+                    Passed("A"),
+                    Passed("B") with
+                    {
+                        Status = WorkerContract.StatusFailed,
+                    },
+                    Passed("C"),
+                ],
+            },
             "unknown-fixture" => serial with { SharedFixtureTests = ["C", "D"] },
             _ => new WorkerResponse.Done(),
         };
@@ -89,10 +115,16 @@ public sealed class BaselineWalkFacts
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task An_order_dependent_failure_is_retried_once_in_roster_order(bool rosterOrderPasses)
+    public async Task An_order_dependent_failure_is_retried_once_in_roster_order(
+        bool rosterOrderPasses
+    )
     {
         (string Key, WorkerResponse Answer)[] serial = rosterOrderPasses
-            ? [(CostedKey, new WorkerResponse.Failed("order dependent")), Serial("serial-control", AllTests, ValidUnits)]
+            ?
+            [
+                (CostedKey, new WorkerResponse.Failed("order dependent")),
+                Serial("serial-control", AllTests, ValidUnits),
+            ]
             : [(CostedKey, new WorkerResponse.Failed("order dependent"))];
         using var run = new ScriptedWorkerRun([.. Baseline, .. serial]);
 
@@ -104,10 +136,13 @@ public sealed class BaselineWalkFacts
 
     /// <summary>発見と、全テストが成功する一括の対照の台本</summary>
     private static (string Key, WorkerResponse Answer)[] Baseline =>
-    [
-        ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(Roster)),
-        (ScriptedWorkerRun.BatchBaselineKey, new WorkerResponse.Baselined([.. Roster.Select(Passed)], [], 3)),
-    ];
+        [
+            ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(Roster)),
+            (
+                ScriptedWorkerRun.BatchBaselineKey,
+                new WorkerResponse.Baselined([.. Roster.Select(Passed)], [], 3)
+            ),
+        ];
 
     /// <summary>strict の基準観測</summary>
     /// <param name="run">台本の worker</param>
@@ -115,8 +150,16 @@ public sealed class BaselineWalkFacts
     /// <returns>成功した基準観測</returns>
     private static async Task<BaselineProfile> ObserveAsync(ScriptedWorkerRun run, bool walk)
     {
-        var observed = await new WorkerRuns(run.Launch.Host).ObserveAsync(run.Launch, 1, VerificationMode.Strict, walk, CancellationToken.None);
-        return observed.IsFailed(out var failure, out var profile) ? throw new InvalidOperationException($"{failure}") : profile;
+        var observed = await new WorkerRuns(run.Launch.Host).ObserveAsync(
+            run.Launch,
+            1,
+            VerificationMode.Strict,
+            walk,
+            CancellationToken.None
+        );
+        return observed.IsFailed(out var failure, out var profile)
+            ? throw new InvalidOperationException($"{failure}")
+            : profile;
     }
 
     /// <summary>直列の対照の答え</summary>
@@ -124,25 +167,53 @@ public sealed class BaselineWalkFacts
     /// <param name="tests">結果に並べるテスト</param>
     /// <param name="units">単位。単位を ; で区切る</param>
     /// <returns>単位の外と C を共有する直列の対照の台本の一件</returns>
-    private static (string Key, WorkerResponse Answer) Serial(string key, string tests, string units) =>
-        (key, new WorkerResponse.SerialControlled(
-            [.. tests.Split(',').Select(Passed)], [],
-            [.. units.Split(';').Select(unit => (IReadOnlyList<string>)unit.Split(',', StringSplitOptions.RemoveEmptyEntries))],
-            [Roster[2]]));
+    private static (string Key, WorkerResponse Answer) Serial(
+        string key,
+        string tests,
+        string units
+    ) =>
+        (
+            key,
+            new WorkerResponse.SerialControlled(
+                [.. tests.Split(',').Select(Passed)],
+                [],
+                [
+                    .. units
+                        .Split(';')
+                        .Select(unit =>
+                            (IReadOnlyList<string>)
+                                unit.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        ),
+                ],
+                [Roster[2]]
+            )
+        );
 
     /// <summary>根拠の単位を連番で書いた文字列</summary>
     /// <param name="walk">根拠。無ければ空</param>
     /// <returns>単位を ; で、単位の中を , で区切った連番</returns>
     private static string Units(WalkBasis? walk) =>
-        walk is null ? "" : string.Join(';', walk.Units.Select(unit => string.Join(',', unit.Select(test => test.Value))));
+        walk is null
+            ? ""
+            : string.Join(
+                ';',
+                walk.Units.Select(unit => string.Join(',', unit.Select(test => test.Value)))
+            );
 
     /// <summary>テストごとに異なる所要時間</summary>
     /// <param name="id">テストの識別子</param>
     /// <returns>ミリ秒単位の所要時間</returns>
-    private static double Cost(string id) => id switch { "A" => 3, "B" => 1, _ => 2 };
+    private static double Cost(string id) =>
+        id switch
+        {
+            "A" => 3,
+            "B" => 1,
+            _ => 2,
+        };
 
     /// <summary>成功した一テストの観測</summary>
     /// <param name="id">テストの識別子</param>
     /// <returns>被覆を持たない成功の観測</returns>
-    private static WorkerTestResult Passed(string id) => new(id, id, Cost(id), WorkerContract.StatusPassed, [], 0, []);
+    private static WorkerTestResult Passed(string id) =>
+        new(id, id, Cost(id), WorkerContract.StatusPassed, [], 0, []);
 }

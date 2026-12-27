@@ -31,7 +31,8 @@ public sealed record ReferenceRequest(
     public IReadOnlyList<string> ReferencedProjects { get; init; } = [];
 
     /// <summary>作業領域へ写す project。対象、テスト、参照先の順</summary>
-    internal IReadOnlyList<string> CopiedProjects => [Projects.ProjectPath, Projects.TestProjectPath, .. ReferencedProjects];
+    internal IReadOnlyList<string> CopiedProjects =>
+        [Projects.ProjectPath, Projects.TestProjectPath, .. ReferencedProjects];
 
     /// <summary>集約走行で報告が参照しない中間物の置き場</summary>
     internal string? DiagnosticOutput { get; init; }
@@ -58,7 +59,11 @@ public sealed record ReferenceRequest(
 /// <param name="Projects">元の対象とテストの project</param>
 /// <param name="Layout">作業領域の配置</param>
 /// <param name="Candidates">文書順と演算子順の候補</param>
-public sealed record ReferenceCatalog(TargetProjects Projects, ReferenceLayout Layout, IReadOnlyList<ReferenceMutant> Candidates);
+public sealed record ReferenceCatalog(
+    TargetProjects Projects,
+    ReferenceLayout Layout,
+    IReadOnlyList<ReferenceMutant> Candidates
+);
 
 /// <summary>単体変異一件の判定と、その根拠の観測</summary>
 /// <param name="Projects">元の対象とテストの project</param>
@@ -87,9 +92,7 @@ public sealed record ReferenceResult(
 public abstract record ReferenceOutcome
 {
     /// <summary>列挙した派生以外の結果を塞ぐ基底の構築</summary>
-    private ReferenceOutcome()
-    {
-    }
+    private ReferenceOutcome() { }
 
     /// <summary>候補の一覧を書いた</summary>
     /// <param name="ReportPath">書き出した file の path</param>

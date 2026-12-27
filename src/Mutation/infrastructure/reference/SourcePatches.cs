@@ -13,9 +13,19 @@ public static class SourcePatches
     /// <param name="expectedSha256">候補の列挙時の文書の SHA-256</param>
     /// <param name="patch">同じ文書から作った最小の置換</param>
     /// <returns>編集後の byte 列か、適用できない理由</returns>
-    public static Result<byte[], ReferenceFailure> Apply(byte[] bytes, string expectedSha256, ReferencePatch patch)
+    public static Result<byte[], ReferenceFailure> Apply(
+        byte[] bytes,
+        string expectedSha256,
+        ReferencePatch patch
+    )
     {
-        if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expectedSha256, StringComparison.Ordinal))
+        if (
+            !string.Equals(
+                Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                expectedSha256,
+                StringComparison.Ordinal
+            )
+        )
         {
             return Result.Failed(new ReferenceFailure("apply", "文書の内容が候補の列挙時と異なる"));
         }
@@ -27,10 +37,17 @@ public static class SourcePatches
         var prefix = bytes.AsSpan().StartsWith(preamble) ? preamble : [];
         if (!bytes.AsSpan().SequenceEqual([.. prefix, .. encoding.GetBytes(text.ToString())]))
         {
-            return Result.Failed(new ReferenceFailure("apply", $"文書を {encoding.WebName} で復号して同じ byte 列へ戻せない"));
+            return Result.Failed(
+                new ReferenceFailure(
+                    "apply",
+                    $"文書を {encoding.WebName} で復号して同じ byte 列へ戻せない"
+                )
+            );
         }
 
-        var mutated = text.WithChanges(new TextChange(new TextSpan(patch.Start, patch.Length), patch.Text));
+        var mutated = text.WithChanges(
+            new TextChange(new TextSpan(patch.Start, patch.Length), patch.Text)
+        );
         return Result.Succeeded<byte[]>([.. prefix, .. encoding.GetBytes(mutated.ToString())]);
     }
 }

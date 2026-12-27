@@ -29,11 +29,25 @@ public sealed partial class SourceFallbackSwapFacts
             File.WriteAllText(Path.Combine(Deployed, "plugins", "Consumer.dll"), "consumer");
             Directory.CreateDirectory(Path.Combine(Deployed, "data"));
             File.WriteAllText(Path.Combine(Deployed, "data", "input.txt"), "input");
-            mutants = emitted.Select((_, i) => new Mutant(new MutantId(i + 1), "BinaryOperatorMutator", Path.Combine(root, "Rules.cs"),
-                new SourceSpan(1, 1, 1, 6), "a + b", "a - b", false)
-            {
-                ReferenceKey = $"key-{i + 1}", SourceEdit = new SourcePatch(0, 5, "a - b"), SourceDocumentSha256 = "00",
-            }).ToArray();
+            mutants = emitted
+                .Select(
+                    (_, i) =>
+                        new Mutant(
+                            new MutantId(i + 1),
+                            "BinaryOperatorMutator",
+                            Path.Combine(root, "Rules.cs"),
+                            new SourceSpan(1, 1, 1, 6),
+                            "a + b",
+                            "a - b",
+                            false
+                        )
+                        {
+                            ReferenceKey = $"key-{i + 1}",
+                            SourceEdit = new SourcePatch(0, 5, "a - b"),
+                            SourceDocumentSha256 = "00",
+                        }
+                )
+                .ToArray();
             Builds = new ProbingBuilds(this, emitted);
         }
 
@@ -41,7 +55,8 @@ public sealed partial class SourceFallbackSwapFacts
         public string Deployed => Path.Combine(root, "deployed");
 
         /// <summary>配備済みのテスト出力の隣に残ったもの</summary>
-        public IEnumerable<string> Beside => Directory.EnumerateFileSystemEntries(root, "deployed.mutation-*");
+        public IEnumerable<string> Beside =>
+            Directory.EnumerateFileSystemEntries(root, "deployed.mutation-*");
 
         /// <summary>検査器が作り直した利用側の assembly の中身。利用側が変わらなければ不在</summary>
         public string? Consumer { get; init; }
@@ -79,13 +94,86 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>全変異を単体ソースの候補とした対象の単体検査</summary>
         public Task<TargetResult> CompleteAsync()
         {
-            TestCaseInfo[] tests = [new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, TestId)];
-            var baseline = new BaselineProfile(tests, new TestRoster([.. tests.Select(test => test.Id!)], [.. tests.Select(_ => (long)BatchMs)]),
-                new CoverageMap(new Dictionary<MutantId, IReadOnlyList<TestIndex>>(), new HashSet<MutantId>(), null), BatchMs) { HostPeakBytes = HostPeakBytes };
-            var execution = new ExecutionSettings(1, false, false, false, Mode) { StrictConcurrency = Lanes };
-            var projects = new TargetProjects(Path.Combine(root, "Target.csproj"), Path.Combine(root, "Tests.csproj"), "Debug");
-            var request = new RunRequest([projects], new MutationSelection([], null, false, [], []), execution, Path.Combine(root, "out"), false);
-            var session = new PipelineSession(request, new RunLayout(Path.Combine(root, "out"), request.Selection), new WorkerHost("dotnet", "worker.dll"),
+            TestCaseInfo[] tests =
+            [
+                new TestCaseInfo(new TestIndex(0), "Calc.Add", BatchMs, TestId),
+            ];
+            var projects = new TargetProjects(
+                Path.Combine(root, "Target.csproj"),
+                Path.Combine(root, "Tests.csproj"),
+                "Debug"
+            );
+            var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
+            {
+                Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"),
+                SubjectBinlog = Path.Combine(root, "build.binlog"),
+            };
+            var state = new TargetResult(
+                "Target",
+                mutants,
+                new Dictionary<MutantId, MutantVerdict>(),
+                tests,
+                TargetTimings.None,
+                [],
+                0,
+                new Dictionary<MutantId, DetectionRow>()
+            );
+            var engine = new ReplayReference(
+                Workspaces,
+                Builds,
+                new Unused(),
+                new Unused(),
+                new Reports()
+            );
+            return SourceFallback.CompleteAsync(
+                engine,
+                Runs,
+                Session(projects),
+                target,
+                state,
+                mutants,
+                Baseline(tests),
+                (id, verdict) => Settled.Enqueue((id, verdict))
+            );
+        }
+
+        /// <summary>元の一括実行の所要と常駐メモリを測った、元のテストの基準</summary>
+        private BaselineProfile Baseline(TestCaseInfo[] tests) =>
+            new(
+                tests,
+                new TestRoster(
+                    [.. tests.Select(test => test.Id!)],
+                    [.. tests.Select(_ => (long)BatchMs)]
+                ),
+                new CoverageMap(
+                    new Dictionary<MutantId, IReadOnlyList<TestIndex>>(),
+                    new HashSet<MutantId>(),
+                    null
+                ),
+                BatchMs
+            )
+            {
+                HostPeakBytes = HostPeakBytes,
+            };
+
+        /// <summary>この対象の厳密さと同時検査数で走り、振り分けの一行を Routed に、残りの進行を Progress に分ける走行</summary>
+        private PipelineSession Session(TargetProjects projects)
+        {
+            var execution = new ExecutionSettings(1, false, false, false, Mode)
+            {
+                StrictConcurrency = Lanes,
+            };
+            var request = new RunRequest(
+                [projects],
+                new MutationSelection([], null, false, [], []),
+                execution,
+                Path.Combine(root, "out"),
+                false
+            );
+            return new PipelineSession(
+                request,
+                new RunLayout(Path.Combine(root, "out"), request.Selection),
+                new WorkerHost("dotnet", "worker.dll"),
                 progress =>
                 {
                     if (progress is RunProgress.SourceRouted routed)
@@ -96,16 +184,9 @@ public sealed partial class SourceFallbackSwapFacts
                     {
                         Progress.Enqueue(progress);
                     }
-                }, Cancellation.Token);
-            var target = new Target(projects, Path.Combine(Deployed, "Tests.dll"))
-            {
-                Subject = new CscInvocation(projects.ProjectPath, [], "obj/Target.dll"), SubjectBinlog = Path.Combine(root, "build.binlog"),
-            };
-            var state = new TargetResult("Target", mutants, new Dictionary<MutantId, MutantVerdict>(), tests, TargetTimings.None, [], 0,
-                new Dictionary<MutantId, DetectionRow>());
-            var engine = new ReplayReference(Workspaces, Builds, new Unused(), new Unused(), new Reports());
-            return SourceFallback.CompleteAsync(engine, Runs, session, target, state, mutants, baseline,
-                (id, verdict) => Settled.Enqueue((id, verdict)));
+                },
+                Cancellation.Token
+            );
         }
 
         public void Dispose()
@@ -116,9 +197,12 @@ public sealed partial class SourceFallbackSwapFacts
     }
 
     /// <summary>生成を使わない準備済みの対象</summary>
-    private sealed record Target(TargetProjects Request, string TestAssemblyPath) : PreparedTarget(Request, TestAssemblyPath, "Target", null, null)
+    private sealed record Target(TargetProjects Request, string TestAssemblyPath)
+        : PreparedTarget(Request, TestAssemblyPath, "Target", UnverifiedInputs.Identity, null)
     {
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
-            throw new NotSupportedException();
+        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(
+            string mutatedDirectory,
+            CancellationToken cancellation
+        ) => throw new NotSupportedException();
     }
 }

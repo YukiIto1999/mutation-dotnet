@@ -1,8 +1,8 @@
 extern alias mutationWorker;
+using System.Reflection;
 
 using mutationWorker::Mutation.Protocol;
 using mutationWorker::Mutation.Worker;
-using System.Reflection;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -11,7 +11,8 @@ namespace Mutation.Tests;
 public sealed class InjectionContractFacts
 {
     /// <summary>注入先の、変異を一つ持つソース</summary>
-    private const string Source = "public static class Sample { public static bool Below(int a, int b) => a < b; }";
+    private const string Source =
+        "public static class Sample { public static bool Below(int a, int b) => a < b; }";
 
     /// <summary>活性化の指示だけを、活性化した変異として読むこと</summary>
     /// <param name="instruction">起動時の指示</param>
@@ -48,8 +49,12 @@ public sealed class InjectionContractFacts
         var (followed, ignored) = Pair(instruction);
 
         await Assert.That(() => SwitchAccessor.Bind(followed, instruction)).ThrowsNothing();
-        await Assert.That(() => SwitchAccessor.Bind(ignored, instruction)).Throws<InvalidOperationException>();
-        await Assert.That(() => SwitchAccessor.Bind(followed, InjectionContract.NoInstruction)).Throws<InvalidOperationException>();
+        await Assert
+            .That(() => SwitchAccessor.Bind(ignored, instruction))
+            .Throws<InvalidOperationException>();
+        await Assert
+            .That(() => SwitchAccessor.Bind(followed, InjectionContract.NoInstruction))
+            .Throws<InvalidOperationException>();
     }
 
     /// <summary>同じソースを埋めた二つの assembly を、片方だけを宛先とする指示の下で使った結果</summary>
@@ -60,13 +65,17 @@ public sealed class InjectionContractFacts
         var addressed = Snippet.EmitWithSchemata(Source).Assembly;
         var bystander = Snippet.EmitWithSchemata(Source).Assembly;
         // Snippet は、その都度変わる assembly の名前をそのまま宛先にする
-        StartupSwitch.Under(addressed.GetName().Name!, instruction, () =>
-        {
-            foreach (var assembly in new[] { addressed, bystander })
+        StartupSwitch.Under(
+            addressed.GetName().Name!,
+            instruction,
+            () =>
             {
-                assembly.GetType("Sample")!.GetMethod("Below")!.Invoke(null, [1, 2]);
+                foreach (var assembly in new[] { addressed, bystander })
+                {
+                    assembly.GetType("Sample")!.GetMethod("Below")!.Invoke(null, [1, 2]);
+                }
             }
-        });
+        );
         return (addressed, bystander);
     }
 }

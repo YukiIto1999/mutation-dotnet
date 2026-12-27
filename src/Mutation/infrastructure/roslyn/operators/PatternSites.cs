@@ -1,6 +1,6 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
@@ -12,9 +12,14 @@ internal static class PatternSites
     /// <returns>置換単位。どれにも属さなければ不在</returns>
     internal static SyntaxNode? Context(PatternSyntax pattern)
     {
-        var owner = pattern.Ancestors().FirstOrDefault(node =>
-            node is IsPatternExpressionSyntax or SwitchExpressionArmSyntax or CasePatternSwitchLabelSyntax
-        );
+        var owner = pattern
+            .Ancestors()
+            .FirstOrDefault(node =>
+                node
+                    is IsPatternExpressionSyntax
+                        or SwitchExpressionArmSyntax
+                        or CasePatternSwitchLabelSyntax
+            );
         return owner switch
         {
             IsPatternExpressionSyntax expression => expression,
@@ -58,7 +63,11 @@ internal static class PatternSites
     /// <param name="index">書き換える pattern の位置</param>
     /// <param name="rewrite">pattern から置換後の pattern を作る変換</param>
     /// <returns>書き換えた置換単位</returns>
-    internal static SyntaxNode Rewrite<T>(SyntaxNode context, int index, Func<T, PatternSyntax> rewrite)
+    internal static SyntaxNode Rewrite<T>(
+        SyntaxNode context,
+        int index,
+        Func<T, PatternSyntax> rewrite
+    )
         where T : PatternSyntax
     {
         var current = Own<T>(context).ElementAt(index);

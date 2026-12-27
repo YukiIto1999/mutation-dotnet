@@ -29,7 +29,9 @@ public sealed class ChangedLineVerdictsFacts
 
         var selected = ChangedLineVerdicts.Select(mutants, LineTenOfA);
 
-        await Assert.That(selected.OnChangedLines.Select(m => m.Id).ToArray()).IsEquivalentTo(["on", "spanning"]);
+        await Assert
+            .That(selected.OnChangedLines.Select(m => m.Id).ToArray())
+            .IsEquivalentTo(["on", "spanning"]);
     }
 
     /// <summary>未検出が生存と被覆なしだけで数えられ、検出・時間切れ・コンパイル失敗・除外は入らないこと</summary>
@@ -49,7 +51,9 @@ public sealed class ChangedLineVerdictsFacts
         var selected = ChangedLineVerdicts.Select(mutants, LineTenOfA);
 
         await Assert.That(selected.OnChangedLines.Count).IsEqualTo(6);
-        await Assert.That(selected.Undetected.Select(m => m.Id).ToArray()).IsEquivalentTo(["survived", "no-coverage"]);
+        await Assert
+            .That(selected.Undetected.Select(m => m.Id).ToArray())
+            .IsEquivalentTo(["survived", "no-coverage"]);
     }
 
     /// <summary>変わった行の外で生存した変異が、未検出に数えられないこと</summary>
@@ -74,17 +78,46 @@ public sealed class ChangedLineVerdictsFacts
         RecordedMutant[] mutants =
         [
             Mutant("survived", "/repo/A.cs", 10, 10, new MutantVerdict.Survived()),
-            Mutant("pending", "/repo/A.cs", 10, 10, new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())),
-            Mutant("elsewhere", "/repo/A.cs", 50, 50, new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())),
+            Mutant(
+                "pending",
+                "/repo/A.cs",
+                10,
+                10,
+                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+            ),
+            Mutant(
+                "elsewhere",
+                "/repo/A.cs",
+                50,
+                50,
+                new MutantVerdict.Unjudged(new UnjudgedCause.NotRun())
+            ),
         ];
 
         var selected = ChangedLineVerdicts.Select(mutants, LineTenOfA);
 
-        await Assert.That(selected.Undetected.Select(m => m.Id).ToArray()).IsEquivalentTo(["survived"]);
-        await Assert.That(selected.Unjudged.Select(m => m.Id).ToArray()).IsEquivalentTo(["pending"]);
+        await Assert
+            .That(selected.Undetected.Select(m => m.Id).ToArray())
+            .IsEquivalentTo(["survived"]);
+        await Assert
+            .That(selected.Unjudged.Select(m => m.Id).ToArray())
+            .IsEquivalentTo(["pending"]);
     }
 
     /// <summary>行の範囲と確定結果だけを指定した記録済みの変異</summary>
-    private static RecordedMutant Mutant(string id, string path, int line, int endLine, MutantVerdict verdict) =>
-        new(id, Path.GetFullPath(path), new SourceSpan(line, 1, endLine, 2), "BinaryOperatorMutator", "a - b", verdict);
+    private static RecordedMutant Mutant(
+        string id,
+        string path,
+        int line,
+        int endLine,
+        MutantVerdict verdict
+    ) =>
+        new(
+            id,
+            Path.GetFullPath(path),
+            new SourceSpan(line, 1, endLine, 2),
+            "BinaryOperatorMutator",
+            "a - b",
+            verdict
+        );
 }

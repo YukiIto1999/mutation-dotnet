@@ -1,5 +1,5 @@
-using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
 
@@ -11,9 +11,20 @@ public static class DetectionRows
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="response">時間切れや process 終了では不在の run の応答</param>
     /// <returns>全件の記録がない応答では全テストを未実行とする失敗と未実行のテストの記録</returns>
-    public static DetectionRow From(IReadOnlyList<TestIndex> order, TestRoster roster, WorkerResponse? response)
+    public static DetectionRow From(
+        IReadOnlyList<TestIndex> order,
+        TestRoster roster,
+        WorkerResponse? response
+    )
     {
-        if (response is not WorkerResponse.RunCompleted { FailedTestIds: { } failedIds, CompletedTestIds: { } completedIds })
+        if (
+            response
+            is not WorkerResponse.RunCompleted
+            {
+                FailedTestIds: { } failedIds,
+                CompletedTestIds: { } completedIds
+            }
+        )
         {
             return new DetectionRow(order, [], order);
         }

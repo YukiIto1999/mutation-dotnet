@@ -13,7 +13,12 @@ public sealed record CoverageMap(
 )
 {
     /// <summary>どの変異の被覆も持たない対応表</summary>
-    public static CoverageMap None { get; } = new(ReadOnlyDictionary<MutantId, IReadOnlyList<TestIndex>>.Empty, ReadOnlySet<MutantId>.Empty, null);
+    public static CoverageMap None { get; } =
+        new(
+            ReadOnlyDictionary<MutantId, IReadOnlyList<TestIndex>>.Empty,
+            ReadOnlySet<MutantId>.Empty,
+            null
+        );
 
     /// <summary>基準実行で被覆を観測できなかった変異の集合</summary>
     public IReadOnlySet<MutantId>? UnknownMutants { get; init; }
@@ -22,7 +27,9 @@ public sealed record CoverageMap(
     /// <param name="mutantId">対象の変異の連番</param>
     /// <returns>引き起こしたテストの連番。なければ空</returns>
     public IReadOnlyList<TestIndex> TriggeringTests(MutantId mutantId) =>
-        StaticTestsByMutant is { } byMutant && byMutant.TryGetValue(mutantId, out var tests) ? tests : [];
+        StaticTestsByMutant is { } byMutant && byMutant.TryGetValue(mutantId, out var tests)
+            ? tests
+            : [];
 
     /// <summary>変異を被覆するテスト連番の列挙</summary>
     /// <param name="mutantId">対象の変異の連番</param>

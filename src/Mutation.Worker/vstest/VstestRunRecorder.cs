@@ -1,5 +1,5 @@
-using Mutation.Protocol;
 using Microsoft.VisualStudio.TestPlatform.ObjectModel;
+using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
@@ -7,7 +7,8 @@ namespace Mutation.Worker;
 /// <remarks>adapter の Cancel は engine の停止待ちが長く状態も汚すため、最初の失敗の後も全テストの結果を記録する</remarks>
 /// <param name="accessor">変異 assembly の切替クラスへの操作</param>
 /// <param name="observation">観測を記録する先</param>
-public sealed class VstestRunRecorder(SwitchAccessor accessor, RunObservation observation) : VstestRecorder
+public sealed class VstestRunRecorder(SwitchAccessor accessor, RunObservation observation)
+    : VstestRecorder
 {
     /// <inheritdoc />
     public override void RecordStart(TestCase testCase)
@@ -29,8 +30,14 @@ public sealed class VstestRunRecorder(SwitchAccessor accessor, RunObservation ob
                 observation.Fail(
                     testId,
                     testResult.TestCase.DisplayName,
-                    (testResult.ErrorMessage ?? "").Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
-                        || (testResult.ErrorStackTrace ?? "").Contains(InjectionContract.HitLimitMarker, StringComparison.Ordinal)
+                    (testResult.ErrorMessage ?? "").Contains(
+                        InjectionContract.HitLimitMarker,
+                        StringComparison.Ordinal
+                    )
+                        || (testResult.ErrorStackTrace ?? "").Contains(
+                            InjectionContract.HitLimitMarker,
+                            StringComparison.Ordinal
+                        )
                 );
                 break;
             case TestResultKind.Skipped:

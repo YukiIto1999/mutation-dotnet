@@ -16,24 +16,47 @@ public static partial class RunCommand
             (false, 0, 0) => null,
             (false, _, _) => "--solution は --project・--test-project と併用できません。",
             (true, > 0, > 0) when projects.Length == 1 || projects.Length == tests.Length => null,
-            _ => $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {projects.Length} 件、test-project {tests.Length} 件)",
+            _ =>
+                $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {projects.Length} 件、test-project {tests.Length} 件)",
         };
 
     /// <summary>--solution か、--project と --test-project からの、検査する対象の列</summary>
     private static async Task<Result<IReadOnlyList<TargetProjects>, PipelineFailure>> TargetsAsync(
-        string[] projects, string[] tests, string? solution, string configuration, string[] frameworks, CancellationToken cancellation) =>
+        string[] projects,
+        string[] tests,
+        string? solution,
+        string configuration,
+        string[] frameworks,
+        CancellationToken cancellation
+    ) =>
         solution is null
-            ? Result.Succeeded<IReadOnlyList<TargetProjects>>(Targets(projects, tests, configuration, frameworks))
-            : await BuildCore.SolutionTargetsAsync(solution, configuration, frameworks, cancellation).ConfigureAwait(false);
+            ? Result.Succeeded<IReadOnlyList<TargetProjects>>(
+                Targets(projects, tests, configuration, frameworks)
+            )
+            : await BuildCore
+                .SolutionTargetsAsync(solution, configuration, frameworks, cancellation)
+                .ConfigureAwait(false);
 
     /// <summary>一つの対象と複数 suite、または一対一の対象と suite を、選ばれた各 framework で検査する指定</summary>
-    private static TargetProjects[] Targets(string[] projects, string[] tests, string configuration, string[] frameworks)
+    private static TargetProjects[] Targets(
+        string[] projects,
+        string[] tests,
+        string configuration,
+        string[] frameworks
+    )
     {
         string?[] selected = frameworks.Length == 0 ? new string?[1] : frameworks;
         return
         [
-            .. tests.SelectMany((test, index) => selected.Select(tfm =>
-                new TargetProjects(Path.GetFullPath(projects.Length == 1 ? projects[0] : projects[index]), Path.GetFullPath(test), configuration, tfm))),
+            .. tests.SelectMany(
+                (test, index) =>
+                    selected.Select(tfm => new TargetProjects(
+                        Path.GetFullPath(projects.Length == 1 ? projects[0] : projects[index]),
+                        Path.GetFullPath(test),
+                        configuration,
+                        tfm
+                    ))
+            ),
         ];
     }
 }

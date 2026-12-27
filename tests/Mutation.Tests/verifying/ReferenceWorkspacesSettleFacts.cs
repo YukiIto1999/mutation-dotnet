@@ -22,11 +22,22 @@ public sealed class ReferenceWorkspacesSettleFacts
         await File.WriteAllTextAsync(Path.Combine(layout.Workspace, "bin", "state.marker"), "used");
         await File.WriteAllTextAsync(Path.Combine(layout.Workspace, ".cache"), "used");
         Directory.CreateDirectory(Path.Combine(layout.Workspace, "bin", "TestResults", "logs"));
-        await File.WriteAllTextAsync(Path.Combine(layout.Workspace, "bin", "TestResults", "logs", "run.log"), "log");
+        await File.WriteAllTextAsync(
+            Path.Combine(layout.Workspace, "bin", "TestResults", "logs", "run.log"),
+            "log"
+        );
 
         await Assert.That(workspaces.Settle(layout, mark)).IsNull();
-        await Assert.That(Directory.EnumerateFileSystemEntries(layout.Workspace, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-            .IsEquivalentTo([Path.Combine(layout.Workspace, "bin"), Path.Combine(layout.Workspace, "bin", "Target.dll")]);
+        await Assert
+            .That(
+                Directory
+                    .EnumerateFileSystemEntries(layout.Workspace, "*", SearchOption.AllDirectories)
+                    .Order(StringComparer.Ordinal)
+            )
+            .IsEquivalentTo([
+                Path.Combine(layout.Workspace, "bin"),
+                Path.Combine(layout.Workspace, "bin", "Target.dll"),
+            ]);
     }
 
     /// <summary>実行が足した directory の権限を外したままでも消え、足した link は指す先を残して消え、中身の無い directory を消していれば戻ること</summary>
@@ -36,7 +47,9 @@ public sealed class ReferenceWorkspacesSettleFacts
     {
         using var scratch = new Scratch();
         var layout = scratch.Layout;
-        var empty = Directory.CreateDirectory(Path.Combine(layout.Workspace, "obj", "empty")).FullName;
+        var empty = Directory
+            .CreateDirectory(Path.Combine(layout.Workspace, "obj", "empty"))
+            .FullName;
         var outside = Directory.CreateDirectory(Path.Combine(layout.Scratch, "outside")).FullName;
         await File.WriteAllTextAsync(Path.Combine(outside, "kept.txt"), "kept");
         var workspaces = new ReferenceWorkspaces();
@@ -47,8 +60,19 @@ public sealed class ReferenceWorkspacesSettleFacts
         Directory.Delete(empty);
 
         await Assert.That(workspaces.Settle(layout, mark)).IsNull();
-        await Assert.That(Directory.EnumerateFileSystemEntries(layout.Workspace, "*", SearchOption.AllDirectories))
-            .IsEquivalentTo([Path.Combine(layout.Workspace, "bin"), Path.Combine(layout.Workspace, "obj"), empty]);
+        await Assert
+            .That(
+                Directory.EnumerateFileSystemEntries(
+                    layout.Workspace,
+                    "*",
+                    SearchOption.AllDirectories
+                )
+            )
+            .IsEquivalentTo([
+                Path.Combine(layout.Workspace, "bin"),
+                Path.Combine(layout.Workspace, "obj"),
+                empty,
+            ]);
         await Assert.That(File.Exists(Path.Combine(outside, "kept.txt"))).IsTrue();
     }
 
@@ -60,7 +84,10 @@ public sealed class ReferenceWorkspacesSettleFacts
         using var scratch = new Scratch();
         var layout = scratch.Layout;
         var outside = Directory.CreateDirectory(Path.Combine(layout.Scratch, "outside")).FullName;
-        var link = Directory.CreateSymbolicLink(Path.Combine(layout.Workspace, "bin", "link"), outside);
+        var link = Directory.CreateSymbolicLink(
+            Path.Combine(layout.Workspace, "bin", "link"),
+            outside
+        );
         var workspaces = new ReferenceWorkspaces();
         var mark = workspaces.Mark(layout);
 
@@ -84,7 +111,9 @@ public sealed class ReferenceWorkspacesSettleFacts
     {
         using var scratch = new Scratch();
         var layout = scratch.Layout;
-        var cache = Directory.CreateDirectory(Path.Combine(layout.Workspace, "bin", "cache")).FullName;
+        var cache = Directory
+            .CreateDirectory(Path.Combine(layout.Workspace, "bin", "cache"))
+            .FullName;
         var data = Path.Combine(layout.Workspace, "bin", "data.db");
         await File.WriteAllTextAsync(data, "seed");
         File.SetLastWriteTimeUtc(data, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -152,7 +181,9 @@ public sealed class ReferenceWorkspacesSettleFacts
     /// <summary>作業領域の中に、file を持ち全ての権限を外した directory を残す</summary>
     private static void Lock(ReferenceLayout layout)
     {
-        var locked = Directory.CreateDirectory(Path.Combine(layout.Workspace, "bin", "locked")).FullName;
+        var locked = Directory
+            .CreateDirectory(Path.Combine(layout.Workspace, "bin", "locked"))
+            .FullName;
         File.WriteAllText(Path.Combine(locked, "entry.bin"), "used");
         if (!OperatingSystem.IsWindows())
         {
@@ -168,7 +199,15 @@ public sealed class ReferenceWorkspacesSettleFacts
         public Scratch()
         {
             Directory.CreateDirectory(Path.Combine(root, "workspace", "bin"));
-            Layout = new ReferenceLayout(root, Path.Combine(root, "source"), Path.Combine(root, "workspace"), root, [root], [], []);
+            Layout = new ReferenceLayout(
+                root,
+                Path.Combine(root, "source"),
+                Path.Combine(root, "workspace"),
+                root,
+                [root],
+                [],
+                []
+            );
         }
 
         public ReferenceLayout Layout { get; }

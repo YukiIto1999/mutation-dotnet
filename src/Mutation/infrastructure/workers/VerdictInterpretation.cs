@@ -1,4 +1,3 @@
-
 using Mutation.Domain;
 using Mutation.Protocol;
 
@@ -17,8 +16,12 @@ public static class VerdictInterpretation
         {
             { EvidenceFailure: { } failure } => RunnerFailed(failure),
             { Overrun: Overrun.Deadline } => new MutantVerdict.TimedOut(),
-            { Overrun: Overrun.Memory exceeded } => new MutantVerdict.TimedOut(MemoryJudgement.Describe(exceeded.LimitBytes)),
-            { Response: { } response } => RunnerFailed($"the worker answered the run with {Describe(response)}"),
+            { Overrun: Overrun.Memory exceeded } => new MutantVerdict.TimedOut(
+                MemoryJudgement.Describe(exceeded.LimitBytes)
+            ),
+            { Response: { } response } => RunnerFailed(
+                $"the worker answered the run with {Describe(response)}"
+            ),
             _ when workerExited => RunnerFailed("the worker exited before reporting a test result"),
             _ => RunnerFailed("the worker gave no answer to the run"),
         };
@@ -30,10 +33,16 @@ public static class VerdictInterpretation
         init switch
         {
             { EvidenceFailure: { } failure } => new(failure),
-            { Response: WorkerResponse.Failed failed } => new($"the test host did not open: {failed.Error}"),
-            { Response: { } response } => new($"the worker answered init with {Describe(response)}"),
+            { Response: WorkerResponse.Failed failed } => new(
+                $"the test host did not open: {failed.Error}"
+            ),
+            { Response: { } response } => new(
+                $"the worker answered init with {Describe(response)}"
+            ),
             { Overrun: Overrun.Deadline } => new("the test host did not open before its deadline"),
-            { Overrun: Overrun.Memory exceeded } => new($"the test host did not open: {MemoryJudgement.Describe(exceeded.LimitBytes)}"),
+            { Overrun: Overrun.Memory exceeded } => new(
+                $"the test host did not open: {MemoryJudgement.Describe(exceeded.LimitBytes)}"
+            ),
             _ => new("the worker exited before the test host opened"),
         };
 
@@ -43,5 +52,7 @@ public static class VerdictInterpretation
 
     /// <summary>run または init への想定外の応答の記述。失敗の応答は worker が示した理由を使う</summary>
     private static string Describe(WorkerResponse response) =>
-        response is WorkerResponse.Failed failed ? $"a failure: {failed.Error}" : $"an unexpected {response.GetType().Name} response";
+        response is WorkerResponse.Failed failed
+            ? $"a failure: {failed.Error}"
+            : $"an unexpected {response.GetType().Name} response";
 }

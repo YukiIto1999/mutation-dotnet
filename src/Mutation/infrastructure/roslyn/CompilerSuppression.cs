@@ -13,10 +13,13 @@ namespace Mutation.Infrastructure.Roslyn;
 internal static class CompilerSuppression
 {
     /// <summary>Roslyn が文書単位の解析で compiler の診断を流す内部の analyzer。版の違いで見つからなければ不在</summary>
-    private static readonly DiagnosticAnalyzer? Compiler = typeof(CSharpCompilation).Assembly
-        .GetType("Microsoft.CodeAnalysis.Diagnostics.CSharp.CSharpCompilerDiagnosticAnalyzer") is { } type
-        ? Activator.CreateInstance(type, nonPublic: true) as DiagnosticAnalyzer
-        : null;
+    private static readonly DiagnosticAnalyzer? Compiler =
+        typeof(CSharpCompilation).Assembly.GetType(
+            "Microsoft.CodeAnalysis.Diagnostics.CSharp.CSharpCompilerDiagnosticAnalyzer"
+        )
+            is { } type
+            ? Activator.CreateInstance(type, nonPublic: true) as DiagnosticAnalyzer
+            : null;
 
     /// <summary>文書単位で検査できるか。できなければ compilation 全体で検査する</summary>
     internal static bool Available => Compiler is not null;
@@ -36,11 +39,18 @@ internal static class CompilerSuppression
         CancellationToken cancellation
     )
     {
-        var syntax = await modified.WithAnalyzers([Compiler!, .. suppressors], options).GetAnalysisResultAsync(edited, cancellation).ConfigureAwait(false);
+        var syntax = await modified
+            .WithAnalyzers([Compiler!, .. suppressors], options)
+            .GetAnalysisResultAsync(edited, cancellation)
+            .ConfigureAwait(false);
         var (compilation, tree) = Analyzable(modified, edited, cancellation);
-        var semantic = await compilation.WithAnalyzers([Compiler!, .. suppressors], options)
-            .GetAnalysisResultAsync(compilation.GetSemanticModel(tree), null, cancellation).ConfigureAwait(false);
-        return syntax.GetAllDiagnostics().Concat(semantic.GetAllDiagnostics())
+        var semantic = await compilation
+            .WithAnalyzers([Compiler!, .. suppressors], options)
+            .GetAnalysisResultAsync(compilation.GetSemanticModel(tree), null, cancellation)
+            .ConfigureAwait(false);
+        return syntax
+            .GetAllDiagnostics()
+            .Concat(semantic.GetAllDiagnostics())
             .FirstOrDefault(d => !d.IsSuppressed && d.Severity == DiagnosticSeverity.Error);
     }
 
@@ -53,7 +63,11 @@ internal static class CompilerSuppression
     /// <param name="edited">編集後の文書</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>解析に使う compilation と文書</returns>
-    internal static (CSharpCompilation Compilation, SyntaxTree Tree) Analyzable(CSharpCompilation modified, SyntaxTree edited, CancellationToken cancellation)
+    internal static (CSharpCompilation Compilation, SyntaxTree Tree) Analyzable(
+        CSharpCompilation modified,
+        SyntaxTree edited,
+        CancellationToken cancellation
+    )
     {
         if (edited.Options.DocumentationMode != DocumentationMode.None)
         {
@@ -61,7 +75,11 @@ internal static class CompilerSuppression
         }
 
         var parsed = CSharpSyntaxTree.ParseText(
-            edited.GetText(cancellation), ((CSharpParseOptions)edited.Options).WithDocumentationMode(DocumentationMode.Parse), edited.FilePath, cancellation);
+            edited.GetText(cancellation),
+            ((CSharpParseOptions)edited.Options).WithDocumentationMode(DocumentationMode.Parse),
+            edited.FilePath,
+            cancellation
+        );
         return (modified.ReplaceSyntaxTree(edited, parsed), parsed);
     }
 }

@@ -17,9 +17,7 @@ public sealed record CandidateSelection(
 public abstract record SelectionScope
 {
     /// <summary>列挙した派生以外の範囲を塞ぐ基底の構築</summary>
-    private SelectionScope()
-    {
-    }
+    private SelectionScope() { }
 
     /// <summary>報告に書く範囲の名前</summary>
     public abstract string Name { get; }
@@ -56,9 +54,7 @@ public sealed record ImpactReason(ImpactRelation Relation, IReadOnlyList<string>
 public abstract record ImpactRelation
 {
     /// <summary>列挙した派生以外の関係を塞ぐ基底の構築</summary>
-    private ImpactRelation()
-    {
-    }
+    private ImpactRelation() { }
 
     /// <summary>報告に書く関係の名前</summary>
     public abstract string Name { get; }

@@ -21,9 +21,22 @@ public sealed class TrxResultsFacts
     /// <summary>三件の結果と一致する集計の名前と値。VSTest が書く全ての集計</summary>
     private static readonly (string Name, string Value)[] Counters =
     [
-        ("total", "3"), ("executed", "2"), ("passed", "1"), ("failed", "1"), ("error", "0"), ("timeout", "0"), ("aborted", "0"),
-        ("inconclusive", "0"), ("passedButRunAborted", "0"), ("notRunnable", "0"), ("notExecuted", "1"), ("disconnected", "0"),
-        ("warning", "0"), ("completed", "0"), ("inProgress", "0"), ("pending", "0"),
+        ("total", "3"),
+        ("executed", "2"),
+        ("passed", "1"),
+        ("failed", "1"),
+        ("error", "0"),
+        ("timeout", "0"),
+        ("aborted", "0"),
+        ("inconclusive", "0"),
+        ("passedButRunAborted", "0"),
+        ("notRunnable", "0"),
+        ("notExecuted", "1"),
+        ("disconnected", "0"),
+        ("warning", "0"),
+        ("completed", "0"),
+        ("inProgress", "0"),
+        ("pending", "0"),
     ];
 
     /// <summary>集計と一致する記録は、GUID の識別子を小文字の D 形式に揃えて全件を結末の分類つきで返すこと</summary>
@@ -33,11 +46,19 @@ public sealed class TrxResultsFacts
         var report = TrxResults.Parse(XDocument.Parse(Report(ThreeResults)));
 
         await Assert.That(report?.SummaryOutcome).IsEqualTo("Failed");
-        await Assert.That(string.Join(',', report!.Results.Select(result => $"{result.TestId}|{result.Name}|{result.Outcome}|{result.RawOutcome}")))
+        await Assert
+            .That(
+                string.Join(
+                    ',',
+                    report!.Results.Select(result =>
+                        $"{result.TestId}|{result.Name}|{result.Outcome}|{result.RawOutcome}"
+                    )
+                )
+            )
             .IsEqualTo(
                 "5a0e5a6c-0b7b-4c1f-9c76-2b3a1c0d9e11|Calc.Adds|Passed|Passed,"
-                + "9c3d2f10-4a5b-4c6d-8e7f-0a1b2c3d4e5f|Calc.Divides|Failed|Failed,"
-                + "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8|Calc.Skips|Skipped|NotExecuted"
+                    + "9c3d2f10-4a5b-4c6d-8e7f-0a1b2c3d4e5f|Calc.Divides|Failed|Failed,"
+                    + "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8|Calc.Skips|Skipped|NotExecuted"
             );
     }
 
@@ -45,10 +66,15 @@ public sealed class TrxResultsFacts
     [Test]
     [Arguments("", false)]
     [Arguments("""<ResultFiles><ResultFile path="screen.png" /></ResultFiles>""", true)]
-    [Arguments("""<CollectorDataEntries><Collector agentName="host" uri="datacollector://x"><UriAttachments><UriAttachment><A href="host\dump.dmp" /></UriAttachment></UriAttachments></Collector></CollectorDataEntries>""", true)]
+    [Arguments(
+        """<CollectorDataEntries><Collector agentName="host" uri="datacollector://x"><UriAttachments><UriAttachment><A href="host\dump.dmp" /></UriAttachment></UriAttachments></Collector></CollectorDataEntries>""",
+        true
+    )]
     public async Task Attachments_are_noticed(string attachment, bool expected)
     {
-        var report = TrxResults.Parse(XDocument.Parse(Report(ThreeResults, attachment: attachment)));
+        var report = TrxResults.Parse(
+            XDocument.Parse(Report(ThreeResults, attachment: attachment))
+        );
 
         await Assert.That(report?.HasAttachments).IsEqualTo(expected);
     }
@@ -66,18 +92,31 @@ public sealed class TrxResultsFacts
     [Arguments("notRunnable", "1")]
     [Arguments("passedButRunAborted", "1")]
     [Arguments("error", "")]
-    public async Task Mismatched_or_abnormal_counters_make_the_report_untrusted(string counter, string value)
+    public async Task Mismatched_or_abnormal_counters_make_the_report_untrusted(
+        string counter,
+        string value
+    )
     {
-        await Assert.That(TrxResults.Parse(XDocument.Parse(Report(ThreeResults, counter, value)))).IsNull();
+        await Assert
+            .That(TrxResults.Parse(XDocument.Parse(Report(ThreeResults, counter, value))))
+            .IsNull();
     }
 
     /// <summary>識別子のない結果、集計のない記録、走行の要約のない記録は、完全な記録として扱わないこと</summary>
     [Test]
     public async Task Reports_without_ids_counters_or_a_summary_are_untrusted()
     {
-        var withoutId = Report(ThreeResults.Replace("""testId="c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8" """, "", StringComparison.Ordinal));
-        var withoutCounters = $"""<TestRun xmlns="{Namespace}"><Results>{ThreeResults}</Results><ResultSummary outcome="Failed" /></TestRun>""";
-        var withoutSummary = $"""<TestRun xmlns="{Namespace}"><Results>{ThreeResults}</Results></TestRun>""";
+        var withoutId = Report(
+            ThreeResults.Replace(
+                """testId="c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8" """,
+                "",
+                StringComparison.Ordinal
+            )
+        );
+        var withoutCounters =
+            $"""<TestRun xmlns="{Namespace}"><Results>{ThreeResults}</Results><ResultSummary outcome="Failed" /></TestRun>""";
+        var withoutSummary =
+            $"""<TestRun xmlns="{Namespace}"><Results>{ThreeResults}</Results></TestRun>""";
 
         await Assert.That(TrxResults.Parse(XDocument.Parse(withoutId))).IsNull();
         await Assert.That(TrxResults.Parse(XDocument.Parse(withoutCounters))).IsNull();
@@ -93,10 +132,21 @@ public sealed class TrxResultsFacts
         {
             var complete = Write(directory, "complete.trx", Report(ThreeResults));
             var truncated = Write(directory, "truncated.trx", Report(ThreeResults)[..200]);
-            var withDtd = Write(directory, "dtd.trx", Report(ThreeResults).Replace("?>", """?><!DOCTYPE TestRun [<!ENTITY id "x">]>""", StringComparison.Ordinal));
+            var withDtd = Write(
+                directory,
+                "dtd.trx",
+                Report(ThreeResults)
+                    .Replace(
+                        "?>",
+                        """?><!DOCTYPE TestRun [<!ENTITY id "x">]>""",
+                        StringComparison.Ordinal
+                    )
+            );
 
             await Assert.That(TrxResults.Read(complete)?.Results.Count).IsEqualTo(3);
-            await Assert.That(TrxResults.Read(Path.Combine(directory.FullName, "missing.trx"))).IsNull();
+            await Assert
+                .That(TrxResults.Read(Path.Combine(directory.FullName, "missing.trx")))
+                .IsNull();
             await Assert.That(TrxResults.Read(truncated)).IsNull();
             await Assert.That(TrxResults.Read(withDtd)).IsNull();
         }
@@ -112,10 +162,24 @@ public sealed class TrxResultsFacts
     /// <param name="value">置き換える集計の値</param>
     /// <param name="attachment">失敗の結果に付ける添付の要素。空なら付けない</param>
     /// <returns>TRX の文書</returns>
-    private static string Report(string results, string counter = "", string value = "", string attachment = "")
+    private static string Report(
+        string results,
+        string counter = "",
+        string value = "",
+        string attachment = ""
+    )
     {
-        var counters = string.Join(' ', Counters.Select(pair => $"{pair.Name}=\"{(pair.Name == counter ? value : pair.Value)}\""));
-        var withAttachment = results.Replace("<Output>", $"{attachment}<Output>", StringComparison.Ordinal);
+        var counters = string.Join(
+            ' ',
+            Counters.Select(pair =>
+                $"{pair.Name}=\"{(pair.Name == counter ? value : pair.Value)}\""
+            )
+        );
+        var withAttachment = results.Replace(
+            "<Output>",
+            $"{attachment}<Output>",
+            StringComparison.Ordinal
+        );
         return $"""
             <?xml version="1.0" encoding="utf-8"?>
             <TestRun id="3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f" name="host 2026-12-26 08:00:00" xmlns="{Namespace}">

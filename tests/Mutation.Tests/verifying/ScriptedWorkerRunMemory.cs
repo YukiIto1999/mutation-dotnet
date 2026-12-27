@@ -24,8 +24,12 @@ internal sealed partial class ScriptedWorkerRun
         run.launch = run.launch with
         {
             MemoryLimitBytes = limitBytes,
-            Footprint = processId => File.Exists(journal)
-                && File.ReadLines(journal).Select(WorkerCall.Parse).LastOrDefault(call => call.Pid == processId) is { } last
+            Footprint = processId =>
+                File.Exists(journal)
+                && File.ReadLines(journal)
+                    .Select(WorkerCall.Parse)
+                    .LastOrDefault(call => call.Pid == processId)
+                    is { } last
                     ? footprint(last)
                     : null,
         };

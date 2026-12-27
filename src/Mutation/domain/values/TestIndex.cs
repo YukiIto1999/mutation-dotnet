@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>baseline 実行で振ったテストの連番</summary>

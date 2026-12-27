@@ -29,24 +29,32 @@ public sealed partial class BinaryOperatorMutator
             return false;
         }
 
-        if (binary.Kind() == SyntaxKind.AddExpression && (IsStringOrDelegate(left) || IsStringOrDelegate(right)))
+        if (
+            binary.Kind() == SyntaxKind.AddExpression
+            && (IsStringOrDelegate(left) || IsStringOrDelegate(right))
+        )
         {
             return false;
         }
 
-        return !binary.IsKind(SyntaxKind.SubtractExpression) || (!IsDelegate(left) && !IsDelegate(right));
+        return !binary.IsKind(SyntaxKind.SubtractExpression)
+            || (!IsDelegate(left) && !IsDelegate(right));
     }
 
     /// <summary>比較やシフトの変更が定数の束縛へ波及する可能性</summary>
     /// <param name="binary">元の二項式</param>
     /// <param name="model">元の文脈での意味解析</param>
     /// <returns>追加の方向で変異する定数式なら真</returns>
-    private static bool NeedsConstantBindingCheck(BinaryExpressionSyntax binary, SemanticModel model) =>
-        binary.Kind() is SyntaxKind.LessThanExpression
-            or SyntaxKind.GreaterThanExpression
-            or SyntaxKind.LeftShiftExpression
-            or SyntaxKind.RightShiftExpression
-            or SyntaxKind.UnsignedRightShiftExpression
+    private static bool NeedsConstantBindingCheck(
+        BinaryExpressionSyntax binary,
+        SemanticModel model
+    ) =>
+        binary.Kind()
+            is SyntaxKind.LessThanExpression
+                or SyntaxKind.GreaterThanExpression
+                or SyntaxKind.LeftShiftExpression
+                or SyntaxKind.RightShiftExpression
+                or SyntaxKind.UnsignedRightShiftExpression
         && model.GetConstantValue(binary).HasValue;
 
     /// <summary>対象の言語版で区別可能なシフトへの置換</summary>
@@ -61,11 +69,12 @@ public sealed partial class BinaryOperatorMutator
     ) =>
         replacementKind switch
         {
-            SyntaxKind.UnsignedRightShiftExpression =>
-                !RightShiftsAreEquivalent(builtInLeft)
-                && ((CSharpParseOptions)binary.SyntaxTree.Options).LanguageVersion >= LanguageVersion.CSharp11,
-            SyntaxKind.RightShiftExpression =>
-                !binary.IsKind(SyntaxKind.UnsignedRightShiftExpression) || !RightShiftsAreEquivalent(builtInLeft),
+            SyntaxKind.UnsignedRightShiftExpression => !RightShiftsAreEquivalent(builtInLeft)
+                && ((CSharpParseOptions)binary.SyntaxTree.Options).LanguageVersion
+                    >= LanguageVersion.CSharp11,
+            SyntaxKind.RightShiftExpression => !binary.IsKind(
+                SyntaxKind.UnsignedRightShiftExpression
+            ) || !RightShiftsAreEquivalent(builtInLeft),
             _ => true,
         };
 
@@ -73,24 +82,29 @@ public sealed partial class BinaryOperatorMutator
     /// <param name="input">演算に渡す前の左被演算子の型</param>
     /// <returns>左被演算子の値が右シフトで符号拡張されないなら真</returns>
     internal static bool RightShiftsAreEquivalent(ITypeSymbol? input) =>
-        Unwrap(input)?.SpecialType is SpecialType.System_Byte
-            or SpecialType.System_Char
-            or SpecialType.System_UInt16
-            or SpecialType.System_UInt32
-            or SpecialType.System_UInt64
-            or SpecialType.System_UIntPtr;
+        Unwrap(input)?.SpecialType
+            is SpecialType.System_Byte
+                or SpecialType.System_Char
+                or SpecialType.System_UInt16
+                or SpecialType.System_UInt32
+                or SpecialType.System_UInt64
+                or SpecialType.System_UIntPtr;
 
     /// <summary>ユーザー定義の演算子を宣言できない被演算子型の判定</summary>
     /// <param name="operand">暗黙変換を適用する前の型</param>
     /// <returns>組み込み型か列挙型の被演算子なら真</returns>
     internal static bool HasPredefinedOperandType(ITypeSymbol? operand) =>
-        Unwrap(operand) is { } type && (type.SpecialType != SpecialType.None || type.TypeKind == TypeKind.Enum);
+        Unwrap(operand) is { } type
+        && (type.SpecialType != SpecialType.None || type.TypeKind == TypeKind.Enum);
 
     /// <summary>排他的論理和を同型の論理否定に変異させる構文 kind の選択</summary>
     /// <param name="binary">元の排他的論理和</param>
     /// <param name="model">元の文脈での意味解析</param>
     /// <returns>組み込みの反転先と式の型の維持可否。反転先がなければ不在</returns>
-    private static (SyntaxKind Kind, bool TypeInvariant)? XorInversion(BinaryExpressionSyntax binary, SemanticModel model)
+    private static (SyntaxKind Kind, bool TypeInvariant)? XorInversion(
+        BinaryExpressionSyntax binary,
+        SemanticModel model
+    )
     {
         if (model.GetOperation(binary) is not IBinaryOperation { OperatorMethod: null } operation)
         {
@@ -99,11 +113,18 @@ public sealed partial class BinaryOperatorMutator
 
         return Unwrap(operation.Type)?.SpecialType switch
         {
-            SpecialType.System_Boolean when IsBooleanOperand(binary.Left, model) && IsBooleanOperand(binary.Right, model)
-                => (SyntaxKind.EqualsExpression, operation.Type?.SpecialType == SpecialType.System_Boolean),
-            SpecialType.System_Int32 or SpecialType.System_UInt32
-                or SpecialType.System_Int64 or SpecialType.System_UInt64
-                or SpecialType.System_IntPtr or SpecialType.System_UIntPtr => (SyntaxKind.BitwiseNotExpression, true),
+            SpecialType.System_Boolean
+                when IsBooleanOperand(binary.Left, model)
+                    && IsBooleanOperand(binary.Right, model) => (
+                SyntaxKind.EqualsExpression,
+                operation.Type?.SpecialType == SpecialType.System_Boolean
+            ),
+            SpecialType.System_Int32
+            or SpecialType.System_UInt32
+            or SpecialType.System_Int64
+            or SpecialType.System_UInt64
+            or SpecialType.System_IntPtr
+            or SpecialType.System_UIntPtr => (SyntaxKind.BitwiseNotExpression, true),
             _ => null,
         };
     }
@@ -117,13 +138,21 @@ public sealed partial class BinaryOperatorMutator
 
     /// <summary>Nullable を剥がした型の取り出し</summary>
     private static ITypeSymbol? Unwrap(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } named
+        type
+            is INamedTypeSymbol
+            {
+                OriginalDefinition.SpecialType: SpecialType.System_Nullable_T
+            } named
             ? named.TypeArguments[0]
             : type;
 
     /// <summary>算術の入れ替えを許さない operand 型かの判定</summary>
     private static bool IsExcludedOperand(ITypeSymbol type) =>
-        type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Dynamic or TypeKind.Error;
+        type.TypeKind
+            is TypeKind.Pointer
+                or TypeKind.FunctionPointer
+                or TypeKind.Dynamic
+                or TypeKind.Error;
 
     /// <summary>string か delegate かの判定</summary>
     private static bool IsStringOrDelegate(ITypeSymbol type) =>

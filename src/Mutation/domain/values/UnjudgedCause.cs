@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record UnjudgedCause
 {
     /// <summary>列挙した派生以外の理由を塞ぐ基底の構築</summary>
-    private UnjudgedCause()
-    {
-    }
+    private UnjudgedCause() { }
 
     /// <summary>走行が止まるまで、この変異の実行に取りかからなかった</summary>
     public sealed record NotRun : UnjudgedCause;

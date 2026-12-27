@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using TUnit.Core;
 using TypeModeling.Domain;
 
@@ -24,13 +24,25 @@ public sealed class RunMutationTestingCancellationFacts
                 cancellation.Cancel();
                 return Result.Succeeded(profile);
             },
-            OnRebuild = name => name == "Second" ? FakePipeline.RebuiltResult(name, [FakePipeline.MutantOf(0)]) : null,
+            OnRebuild = name =>
+                name == "Second"
+                    ? FakePipeline.RebuiltResult(name, [FakePipeline.MutantOf(0)])
+                    : null,
         };
 
         var outcomes = await RunAsync(pipeline, withBaseline: true, cancellation.Token);
 
         await Assert.That(outcomes[0] is TargetOutcome.Completed).IsTrue();
-        await Assert.That(outcomes[1] is TargetOutcome.Failed { Target: "Second", Failure: PipelineFailure.Interrupted }).IsTrue();
+        await Assert
+            .That(
+                outcomes[1]
+                    is TargetOutcome.Failed
+                    {
+                        Target: "Second",
+                        Failure: PipelineFailure.Interrupted
+                    }
+            )
+            .IsTrue();
         await Assert.That(pipeline.Consulted.ToArray()).IsEquivalentTo(["First"]);
     }
 
@@ -50,7 +62,11 @@ public sealed class RunMutationTestingCancellationFacts
 
         var outcomes = await RunAsync(pipeline, withBaseline: true, cancellation.Token);
 
-        await Assert.That(outcomes.Single() is TargetOutcome.Failed { Failure: PipelineFailure.Interrupted }).IsTrue();
+        await Assert
+            .That(
+                outcomes.Single() is TargetOutcome.Failed { Failure: PipelineFailure.Interrupted }
+            )
+            .IsTrue();
         await Assert.That(pipeline.Generated).IsEmpty();
     }
 
@@ -58,11 +74,24 @@ public sealed class RunMutationTestingCancellationFacts
     [Test]
     public async Task A_baseline_failure_without_a_cancellation_is_the_outcome_of_the_target()
     {
-        var pipeline = new FakePipeline("Only") { OnObserve = _ => Failing("baseline worker did not open") };
+        var pipeline = new FakePipeline("Only")
+        {
+            OnObserve = _ => Failing("baseline worker did not open"),
+        };
 
         var outcomes = await RunAsync(pipeline, withBaseline: false, CancellationToken.None);
 
-        await Assert.That(outcomes.Single() is TargetOutcome.Failed { Failure: PipelineFailure.WorkerFailed { Reason: "baseline worker did not open" } })
+        await Assert
+            .That(
+                outcomes.Single()
+                    is TargetOutcome.Failed
+                    {
+                        Failure: PipelineFailure.WorkerFailed
+                        {
+                            Reason: "baseline worker did not open"
+                        }
+                    }
+            )
             .IsTrue();
         await Assert.That(pipeline.Executed).IsEmpty();
     }
@@ -72,12 +101,16 @@ public sealed class RunMutationTestingCancellationFacts
     [Test]
     [Arguments(false)]
     [Arguments(true)]
-    public async Task A_baseline_stopped_by_the_cancellation_is_an_interruption_of_the_target(bool hasFallback)
+    public async Task A_baseline_stopped_by_the_cancellation_is_an_interruption_of_the_target(
+        bool hasFallback
+    )
     {
         using var cancellation = new CancellationTokenSource();
         var pipeline = new FakePipeline("Only")
         {
-            CompileErrors = hasFallback ? new HashSet<MutantId> { new(0) } : new HashSet<MutantId>(),
+            CompileErrors = hasFallback
+                ? new HashSet<MutantId> { new(0) }
+                : new HashSet<MutantId>(),
             OnObserve = _ =>
             {
                 cancellation.Cancel();
@@ -87,7 +120,11 @@ public sealed class RunMutationTestingCancellationFacts
 
         var outcomes = await RunAsync(pipeline, withBaseline: false, cancellation.Token);
 
-        await Assert.That(outcomes.Single() is TargetOutcome.Failed { Failure: PipelineFailure.Interrupted }).IsTrue();
+        await Assert
+            .That(
+                outcomes.Single() is TargetOutcome.Failed { Failure: PipelineFailure.Interrupted }
+            )
+            .IsTrue();
         await Assert.That(pipeline.Executed).IsEmpty();
         await Assert.That(pipeline.Saved).IsEmpty();
     }
@@ -104,7 +141,11 @@ public sealed class RunMutationTestingCancellationFacts
         CancellationToken cancellation
     )
     {
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(withBaseline, FakePipeline.Review), _ => { }, cancellation);
+        var run = await pipeline.Workflow.ExecuteAsync(
+            pipeline.Request(withBaseline, FakePipeline.Review),
+            _ => { },
+            cancellation
+        );
         await Assert.That(run.IsFailed(out _, out var result)).IsFalse();
         return result!.Outcomes;
     }

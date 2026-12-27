@@ -85,7 +85,7 @@ jq -e '.run.complete and (.run.evidencePath == null) and ([.files[].mutants[]] |
 for path in "${sentinels[@]}"; do grep -Fxq 'not engine-owned' "$out/$path"; done
 saved=$(cd "$out" && find selections -name snapshot.json)
 [[ $(jq '[.files[][]] | length' "$out/$saved") == 4 ]]
-diff -u <(printf '%s\n' "${sentinels[@]}" "$saved" reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
+diff -u <(printf '%s\n' "${sentinels[@]}" "$saved" run.lock reports/{mutation-report.json,mutation-report.sarif,timings.json} | sort) \
         <(find "$out" -type f -printf '%P\n' | sort)
 [[ $(find "$out" -maxdepth 1 -type d -name 'run-*' -printf '%f\n') == run-previous ]]
 dotnet "$cli" html --report "$out/reports/mutation-report.json" > "$out.html"

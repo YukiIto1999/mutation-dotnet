@@ -17,7 +17,11 @@ public static class TestSelection
     /// <param name="exclusion">名簿から除く trait の条件</param>
     /// <returns>除いた後の索引と、除いたテストの件数</returns>
     public static (IReadOnlyList<string> Order, Dictionary<string, T> ById, int Excluded) Index<T>(
-        IEnumerable<T> discovered, Func<T, string> id, Func<T, IEnumerable<KeyValuePair<string, string>>> traits, IReadOnlyList<ExcludedTrait> exclusion)
+        IEnumerable<T> discovered,
+        Func<T, string> id,
+        Func<T, IEnumerable<KeyValuePair<string, string>>> traits,
+        IReadOnlyList<ExcludedTrait> exclusion
+    )
     {
         var kept = new List<T>();
         var excluded = 0;
@@ -43,7 +47,10 @@ public static class TestSelection
     /// <param name="discovered">発見順のテスト</param>
     /// <param name="id">テストの一意識別子の取り出し</param>
     /// <returns>発見順を保った一意識別子の列と、一意識別子からテストへの対応</returns>
-    public static (IReadOnlyList<string> Order, Dictionary<string, T> ById) Index<T>(IEnumerable<T> discovered, Func<T, string> id)
+    public static (IReadOnlyList<string> Order, Dictionary<string, T> ById) Index<T>(
+        IEnumerable<T> discovered,
+        Func<T, string> id
+    )
     {
         var order = new List<string>();
         var byId = new Dictionary<string, T>(StringComparer.Ordinal);
@@ -53,7 +60,9 @@ public static class TestSelection
             var key = id(test);
             if (string.IsNullOrWhiteSpace(key))
             {
-                throw new InvalidOperationException("テスト基盤が一意識別子を持たないテストを報告した");
+                throw new InvalidOperationException(
+                    "テスト基盤が一意識別子を持たないテストを報告した"
+                );
             }
 
             if (byId.TryAdd(key, test))
@@ -80,11 +89,20 @@ public static class TestSelection
     /// <param name="exclusion">除外の条件の列。空なら何も除かない</param>
     /// <param name="traits">テスト基盤が報告したテストの trait の key と value の列</param>
     /// <returns>名簿から除くテストなら真</returns>
-    private static bool Excludes(IReadOnlyList<ExcludedTrait> exclusion, IEnumerable<KeyValuePair<string, string>> traits) =>
+    private static bool Excludes(
+        IReadOnlyList<ExcludedTrait> exclusion,
+        IEnumerable<KeyValuePair<string, string>> traits
+    ) =>
         exclusion.Count > 0
-        && traits.Any(trait => exclusion.Any(condition =>
-            string.Equals(condition.Key, trait.Key, StringComparison.Ordinal)
-            && (condition.Value is null || string.Equals(condition.Value, trait.Value, StringComparison.Ordinal))));
+        && traits.Any(trait =>
+            exclusion.Any(condition =>
+                string.Equals(condition.Key, trait.Key, StringComparison.Ordinal)
+                && (
+                    condition.Value is null
+                    || string.Equals(condition.Value, trait.Value, StringComparison.Ordinal)
+                )
+            )
+        );
 
     /// <summary>要求されたテスト列が、空でも重複でも未知でもないことの検査</summary>
     /// <param name="requested">要求されたテストの一意識別子の列</param>
@@ -108,7 +126,9 @@ public static class TestSelection
         }
 
         var unknown = requested.Where(id => !known(id)).ToArray();
-        return unknown.Length > 0 ? $"指定したテストが発見済みのテストにない: {Sample(unknown)}" : null;
+        return unknown.Length > 0
+            ? $"指定したテストが発見済みのテストにない: {Sample(unknown)}"
+            : null;
     }
 
     /// <summary>理由の文に並べる一意識別子の抜粋</summary>

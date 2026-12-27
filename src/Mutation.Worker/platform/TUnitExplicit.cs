@@ -12,10 +12,17 @@ namespace Mutation.Worker;
 public sealed class TUnitExplicit
 {
     /// <summary>test method を探す範囲。基底の public と protected の method を含む</summary>
-    [SuppressMessage("Major Vulnerability", "S3011:Reflection should not be used to increase accessibility",
-        Justification = "非公開の test method の宣言の属性を読むだけで、member を呼ばない")]
+    [SuppressMessage(
+        "Major Vulnerability",
+        "S3011:Reflection should not be used to increase accessibility",
+        Justification = "非公開の test method の宣言の属性を読むだけで、member を呼ばない"
+    )]
     private const BindingFlags Methods =
-        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+        BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.Instance
+        | BindingFlags.Static
+        | BindingFlags.FlattenHierarchy;
 
     /// <summary>テストを宣言した assembly</summary>
     private readonly Assembly tests;
@@ -36,7 +43,8 @@ public sealed class TUnitExplicit
     /// <param name="tests">テスト assembly</param>
     /// <returns>TUnit のテスト assembly でなければ不在</returns>
     public static TUnitExplicit? Bind(Assembly tests) =>
-        Array.Find(tests.GetReferencedAssemblies(), reference => reference.Name == "TUnit.Core") is { } core
+        Array.Find(tests.GetReferencedAssemblies(), reference => reference.Name == "TUnit.Core")
+            is { } core
         && Assembly.Load(core).GetType("TUnit.Core.ExplicitAttribute") is { } attribute
             ? new TUnitExplicit(tests, attribute)
             : null;
@@ -52,8 +60,14 @@ public sealed class TUnitExplicit
         }
 
         return type.IsDefined(attribute, inherit: true)
-            || (test.Method is { } method
-                && Array.Exists(type.GetMethods(Methods), candidate => candidate.Name == method && candidate.IsDefined(attribute, inherit: false)));
+            || (
+                test.Method is { } method
+                && Array.Exists(
+                    type.GetMethods(Methods),
+                    candidate =>
+                        candidate.Name == method && candidate.IsDefined(attribute, inherit: false)
+                )
+            );
     }
 
     /// <summary>位置の class 名からの型の解決</summary>

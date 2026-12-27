@@ -10,7 +10,14 @@ public sealed record WorkerExchange(WorkerResponse? Response, Overrun? Overrun =
 {
     /// <summary>テストの観測を伴って終わり、上限のうちに証跡まで保存できた run の応答。それ以外は不在</summary>
     internal WorkerResponse.RunCompleted? Completed =>
-        this is { Overrun: null, EvidenceFailure: null, Response: WorkerResponse.RunCompleted completed } ? completed : null;
+        this
+            is {
+                Overrun: null,
+                EvidenceFailure: null,
+                Response: WorkerResponse.RunCompleted completed
+            }
+            ? completed
+            : null;
 
     /// <summary>要求された証跡を保存できなかった理由</summary>
     internal string? EvidenceFailure { get; init; }

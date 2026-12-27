@@ -10,7 +10,9 @@ internal static class PortableStamps
         Read(() =>
         {
             var file = new FileInfo(path);
-            return file.LinkTarget is null ? file : file.ResolveLinkTarget(returnFinalTarget: true) as FileInfo;
+            return file.LinkTarget is null
+                ? file
+                : file.ResolveLinkTarget(returnFinalTarget: true) as FileInfo;
         });
 
     /// <inheritdoc cref="FileStamps.OfEntry" />
@@ -29,7 +31,13 @@ internal static class PortableStamps
             }
 
             var length = entry is FileInfo { LinkTarget: null } file ? file.Length : 0;
-            return new FileStamp(length, entry.LastWriteTimeUtc, entry.LastWriteTimeUtc, 0, entry.LinkTarget);
+            return new FileStamp(
+                length,
+                entry.LastWriteTimeUtc,
+                entry.LastWriteTimeUtc,
+                0,
+                entry.LinkTarget
+            );
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

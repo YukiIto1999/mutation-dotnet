@@ -1,7 +1,7 @@
 extern alias mutationWorker;
+using mutationWorker::Mutation.Protocol;
 
 using mutationWorker::Mutation.Worker;
-using mutationWorker::Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -13,7 +13,12 @@ public sealed class BaselineLedgerFacts
     [Test]
     public async Task Every_requested_test_gets_exactly_one_qualified_result()
     {
-        var ledger = new BaselineLedger(Inert(), ["pass", "fail", "skip", "absent"], id => $"T.{id}", attributeCoverage: true);
+        var ledger = new BaselineLedger(
+            Inert(),
+            ["pass", "fail", "skip", "absent"],
+            id => $"T.{id}",
+            attributeCoverage: true
+        );
 
         ledger.Start("fail");
         ledger.Settle("fail", 3, TestResultKind.Failed);
@@ -25,7 +30,8 @@ public sealed class BaselineLedgerFacts
 
         await Assert.That(response is WorkerResponse.Baselined).IsTrue();
         var tests = ((WorkerResponse.Baselined)response).Tests;
-        await Assert.That(string.Join(',', tests.Select(t => $"{t.Id}:{t.Status}:{t.Passed}")))
+        await Assert
+            .That(string.Join(',', tests.Select(t => $"{t.Id}:{t.Status}:{t.Passed}")))
             .IsEqualTo("pass:passed:True,fail:failed:False,skip:skipped:False,absent:notrun:False");
         await Assert.That(tests[3].Name).IsEqualTo("T.absent");
     }
@@ -39,7 +45,9 @@ public sealed class BaselineLedgerFacts
         ledger.Settle("row", 1, TestResultKind.Failed);
         ledger.Settle("row", 1, TestResultKind.Passed);
 
-        await Assert.That(((WorkerResponse.Baselined)ledger.Response()).Tests[0].Status).IsEqualTo(WorkerContract.StatusFailed);
+        await Assert
+            .That(((WorkerResponse.Baselined)ledger.Response()).Tests[0].Status)
+            .IsEqualTo(WorkerContract.StatusFailed);
     }
 
     /// <summary>失敗したテストの結果に最初の失敗の記述が残り、成功したテストには残らないこと</summary>
@@ -48,13 +56,25 @@ public sealed class BaselineLedgerFacts
     {
         var ledger = new BaselineLedger(Inert(), ["row", "ok"], id => id, attributeCoverage: false);
 
-        ledger.Settle("row", 1, TestResultKind.Failed, "failed: System.InvalidOperationException: first");
-        ledger.Settle("row", 1, TestResultKind.Failed, "failed: System.InvalidOperationException: second");
+        ledger.Settle(
+            "row",
+            1,
+            TestResultKind.Failed,
+            "failed: System.InvalidOperationException: first"
+        );
+        ledger.Settle(
+            "row",
+            1,
+            TestResultKind.Failed,
+            "failed: System.InvalidOperationException: second"
+        );
         ledger.Settle("ok", 1, TestResultKind.Passed);
         ledger.Finish();
 
         var tests = ((WorkerResponse.Baselined)ledger.Response()).Tests;
-        await Assert.That(tests[0].Failure).IsEqualTo("failed: System.InvalidOperationException: first");
+        await Assert
+            .That(tests[0].Failure)
+            .IsEqualTo("failed: System.InvalidOperationException: first");
         await Assert.That(tests[1].Failure).IsNull();
     }
 
@@ -110,5 +130,6 @@ public sealed class BaselineLedgerFacts
     }
 
     /// <summary>元の assembly の対照に使う、何も観測しない切替への操作</summary>
-    private static SwitchAccessor Inert() => SwitchAccessor.Bind(typeof(object).Assembly, instruction: null);
+    private static SwitchAccessor Inert() =>
+        SwitchAccessor.Bind(typeof(object).Assembly, instruction: null);
 }

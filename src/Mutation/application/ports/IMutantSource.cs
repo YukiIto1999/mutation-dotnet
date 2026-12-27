@@ -17,7 +17,9 @@ public interface IMutantSource
     /// <param name="host">この走行が worker を起動する host。同一性へ畳む worker の実体は、この値が指すものである</param>
     /// <param name="cancellation">対象の準備を中断する要求</param>
     /// <returns>成功なら入力と同じ順の対象ごとの準備の結果、失敗なら全対象に及ぶ理由</returns>
-    Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
+    Task<
+        Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>
+    > PrepareAsync(
         IReadOnlyList<TargetProjects> targets,
         RunLayout layout,
         ExecutionSettings execution,
@@ -30,13 +32,13 @@ public interface IMutantSource
 /// <param name="Request">元になった対象の指定</param>
 /// <param name="TestAssemblyPath">テスト assembly の絶対 path</param>
 /// <param name="TargetAssemblyName">差し替え対象 assembly の単純名</param>
-/// <param name="Identity">再利用の同一性。入力を読めなかったときは不在で、不在なら全体の再構築も変異ごとの継承もしない</param>
+/// <param name="Identity">再利用の同一性か、確かめられなかった入力。確かめられなければ、全体の再構築も変異ごとの継承もしない</param>
 /// <param name="Selection">`--since` の実行で、変異候補をどの範囲に選んだかの記録。差分運用でなければ不在</param>
 public abstract record PreparedTarget(
     TargetProjects Request,
     string TestAssemblyPath,
     string TargetAssemblyName,
-    ReuseIdentity? Identity,
+    Result<ReuseIdentity, UnverifiedInput> Identity,
     CandidateSelection? Selection
 )
 {
@@ -62,5 +64,8 @@ public abstract record PreparedTarget(
     /// <param name="mutatedDirectory">変異 assembly を書き出す directory</param>
     /// <param name="cancellation">変異生成を中断する要求</param>
     /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
-    public abstract Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation);
+    public abstract Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(
+        string mutatedDirectory,
+        CancellationToken cancellation
+    );
 }

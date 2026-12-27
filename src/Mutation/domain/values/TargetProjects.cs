@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>変異対象とテストの project の特定</summary>

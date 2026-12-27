@@ -11,7 +11,10 @@ public interface IWorkerRuns
     WorkerHost Host { get; }
 
     /// <summary>元の実行体でテストを実行せずに発見した名簿。native 対照でテストが黙って省略されるのを検出する</summary>
-    Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(WorkerLaunchPlan launch, CancellationToken cancellation);
+    Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverOriginalAsync(
+        WorkerLaunchPlan launch,
+        CancellationToken cancellation
+    );
 
     /// <summary>元の成果物の対照と、変異 assembly を使う場合の不活性対照</summary>
     /// <param name="launch">worker の起動情報。Original は単体ソースだけの対象で元の名簿を観測する指定</param>
@@ -38,7 +41,11 @@ public interface IWorkerRuns
     /// <param name="budgetMs">実行時間予算。応答はこれに標準の猶予を足した上限まで待つ</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>終わり方とテストごとの結果</returns>
-    Task<NativeTestRun> RunSuiteAsync(WorkerLaunchPlan launch, double budgetMs, CancellationToken cancellation);
+    Task<NativeTestRun> RunSuiteAsync(
+        WorkerLaunchPlan launch,
+        double budgetMs,
+        CancellationToken cancellation
+    );
 
     /// <summary>変異計画の実行と判定の集計</summary>
     /// <remarks>取り消しの要求を受けたら、実行中の変異は結果を採らず、残りの変異には取りかからない。計画した全変異の判定を、確定できなかったものは未判定で返す</remarks>
@@ -64,7 +71,10 @@ public interface IWorkerRuns
 /// <summary>変異計画の実行に添える制御</summary>
 /// <param name="Settled">判定が確定するたびに呼ぶ通知先。判定を確定できなかった変異では呼ばない</param>
 /// <param name="Cancellation">取り消しの要求</param>
-public sealed record ExecutionControl(Action<MutantId, MutantVerdict> Settled, CancellationToken Cancellation)
+public sealed record ExecutionControl(
+    Action<MutantId, MutantVerdict> Settled,
+    CancellationToken Cancellation
+)
 {
     /// <summary>通知も取り消しも求めない制御</summary>
     public static ExecutionControl None { get; } = new((_, _) => { }, CancellationToken.None);

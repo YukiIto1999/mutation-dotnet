@@ -31,14 +31,29 @@ public sealed record MutationSelection(
     {
         get
         {
-            if (MutatePatterns.Count == 0 && IgnoredOperators.Count == 0 && IgnoredMethods.Count == 0 && Operators is null)
+            if (
+                MutatePatterns.Count == 0
+                && IgnoredOperators.Count == 0
+                && IgnoredMethods.Count == 0
+                && Operators is null
+            )
             {
                 return null;
             }
 
             var operators = Operators is null ? null : Canonical(Operators);
-            var canonical = JsonSerializer.Serialize(new[] { MutatePatterns, Canonical(IgnoredOperators), Canonical(IgnoredMethods), operators });
-            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))[..16];
+            var canonical = JsonSerializer.Serialize(
+                new[]
+                {
+                    MutatePatterns,
+                    Canonical(IgnoredOperators),
+                    Canonical(IgnoredMethods),
+                    operators,
+                }
+            );
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))[
+                ..16
+            ];
         }
     }
 

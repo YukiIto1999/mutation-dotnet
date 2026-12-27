@@ -26,7 +26,7 @@ check() {
 }
 
 run_cli() {
-  dotnet "$cli" run --mode review \
+  INVOCATION_ID="$1" dotnet "$cli" run --mode review \
     --project "$work/src/Fixture.Target/Fixture.Target.csproj" \
     --test-project "$work/src/Fixture.Target.Tests/Fixture.Target.Tests.csproj" \
     "${baseline[@]}" --output "$work/out" "${@:2}" > "$work/$1.log" 2>&1 \
@@ -34,7 +34,7 @@ run_cli() {
 }
 
 matched() { grep -c '前回の保存と生成入力が完全一致' "$work/$1.log" || true; }
-none_inherited() { grep -c '前回の保存から継承できる判定はない' "$work/$1.log" || true; }
+none_inherited() { grep -c "前回の保存から継承できる判定はない: .*$2.*前回と違う" "$work/$1.log" || true; }
 inherited() { { grep -oE '前回の保存から [0-9]+ 件の判定を継承' "$work/$1.log" || true; } | grep -oE '[0-9]+' | awk '{ s += $1 } END { print s + 0 }'; }
 
 settled() {
@@ -67,7 +67,7 @@ check "再利用した被覆の証拠は最初の走行と同じ" "" "$(diff "$w
 sed -i 's|</PropertyGroup>|  <DefineConstants>$(DefineConstants);REUSE_PROBE</DefineConstants>\n  </PropertyGroup>|' "$work/Directory.Build.props"
 run_cli configured
 check "設定を変えた走行は全体を再利用しない" 0 "$(matched configured)"
-check "設定を変えた走行は判定を継承しない" 1 "$(none_inherited configured)"
+check "設定を変えた走行は判定を継承しない" 1 "$(none_inherited configured ソース)"
 check "設定を変えた走行の継承の件数" 0 "$(inherited configured)"
 check "設定を変えた走行の判定は最初の走行と同じ" "" "$(diff "$work/first.settled" <(settled) || true)"
 
@@ -77,22 +77,22 @@ check "変えた後の同じ入力の保存は再び再利用される" 1 "$(mat
 printf '\n// touched\n' >> "$work/src/Fixture.Target/Configured.cs"
 run_cli other-file
 check "他のファイルを変えた走行は全体を再利用しない" 0 "$(matched other-file)"
-check "他のファイルを変えた走行は判定を継承しない" 1 "$(none_inherited other-file)"
+check "他のファイルを変えた走行は判定を継承しない" 1 "$(none_inherited other-file ソース)"
 check "他のファイルを変えた走行の継承の件数" 0 "$(inherited other-file)"
 
 printf '\n// touched\n' >> "$work/src/Fixture.Target.Tests/CalculatorTests.cs"
 run_cli tests
 check "テストを変えた走行は全体を再利用しない" 0 "$(matched tests)"
-check "テストを変えた走行は判定を継承しない" 1 "$(none_inherited tests)"
+check "テストを変えた走行は判定を継承しない" 1 "$(none_inherited tests ソース)"
 
 run_cli validating --validate-survivors
 check "実行設定を変えた走行は全体を再利用しない" 0 "$(matched validating)"
-check "実行設定を変えた走行は判定を継承しない" 1 "$(none_inherited validating)"
+check "実行設定を変えた走行は判定を継承しない" 1 "$(none_inherited validating 設定)"
 
 # 直前の実行設定を保ち、設定差だけで不一致になる誤検知を避けて環境差を検査する。
 MUTATION_E2E_REUSE_ENV="${MUTATION_E2E_REUSE_ENV-}:changed" run_cli environment --validate-survivors
 check "環境変数を変えた走行は全体を再利用しない" 0 "$(matched environment)"
-check "環境変数を変えた走行は判定を継承しない" 1 "$(none_inherited environment)"
+check "環境変数を変えた走行は判定を継承しない" 1 "$(none_inherited environment 環境変数)"
 check "環境変数を変えた走行の継承の件数" 0 "$(inherited environment)"
 
 exit "$fail"

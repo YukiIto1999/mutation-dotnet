@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using Mutation.Application;
+using Mutation.Domain;
 using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reports;
@@ -17,7 +17,9 @@ public sealed class RecordedReports : IRecordedReports
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return Result.Failed<PipelineFailure>(new PipelineFailure.ReportUnreadable(reportPath, exception.Message));
+            return Result.Failed<PipelineFailure>(
+                new PipelineFailure.ReportUnreadable(reportPath, exception.Message)
+            );
         }
 
         return StrykerReport.Parse(json, reportPath);

@@ -13,8 +13,13 @@ internal static partial class SourceFallback
     /// <param name="record">拒否を確定した変異の判定の追記先</param>
     /// <returns>変異の連番から検査器の結果への対応。基準経路が無いか取り消されていれば空</returns>
     private static async Task<IReadOnlyDictionary<MutantId, ProbeOutcome>> ProbeAsync(
-        ReplayReference? engine, PipelineSession session, PreparedTarget target, IReadOnlyList<Mutant> candidates, string emitDirectory,
-        Action<MutantId, MutantVerdict> record)
+        ReplayReference? engine,
+        PipelineSession session,
+        PreparedTarget target,
+        IReadOnlyList<Mutant> candidates,
+        string emitDirectory,
+        Action<MutantId, MutantVerdict> record
+    )
     {
         var eligible = candidates.Where(mutant => !Excluded(session, mutant)).ToArray();
         if (engine is null || eligible.Length == 0 || session.Cancellation.IsCancellationRequested)
@@ -26,13 +31,9 @@ internal static partial class SourceFallback
         var probeable = new List<Mutant>();
         foreach (var mutant in eligible)
         {
-            if (mutant is not { SourceEdit: not null, SourceDocumentSha256: not null })
+            if (Unprobeable(target, mutant) is { } unavailable)
             {
-                results[mutant.Id] = new ProbeOutcome.Unavailable("source の編集として表せない");
-            }
-            else if (target is not { SubjectBinlog: not null, Subject: not null })
-            {
-                results[mutant.Id] = new ProbeOutcome.Unavailable("対象を compile した csc の記録が無い");
+                results[mutant.Id] = unavailable;
             }
             else
             {
@@ -42,18 +43,20 @@ internal static partial class SourceFallback
 
         if (probeable.Count > 0 && target is { SubjectBinlog: { } binlog, Subject: { } sut })
         {
-            var progress = new StageProgress(session, probeable.Count, (done, total) => new RunProgress.SourceProbed(done, total));
-            void Probed(Mutant mutant, ProbeOutcome outcome)
-            {
-                progress.Step();
-                if (outcome is ProbeOutcome.Rejected rejected)
-                {
-                    record(mutant.Id, new MutantVerdict.CompileError(rejected.Detail));
-                }
-            }
-
-            var outcomes = await engine.ProbeAsync(
-                new ProbeSubject(binlog, sut, target.Request.TestProjectPath, target.TestAssemblyPath), probeable, emitDirectory, Probed, Timeout(session), session.Cancellation)
+            var outcomes = await engine
+                .ProbeAsync(
+                    new ProbeSubject(
+                        binlog,
+                        sut,
+                        target.Request.TestProjectPath,
+                        target.TestAssemblyPath
+                    ),
+                    probeable,
+                    emitDirectory,
+                    Probed(session, probeable.Count, record),
+                    Timeout(session),
+                    session.Cancellation
+                )
                 .ConfigureAwait(false);
             foreach (var (mutant, outcome) in probeable.Zip(outcomes))
             {
@@ -62,5 +65,47 @@ internal static partial class SourceFallback
         }
 
         return results;
+    }
+
+    /// <summary>検査器が変異一件を調べ終えるたびの、進行の通知と、拒否を確定した判定の追記</summary>
+    /// <param name="session">実行で共有する文脈</param>
+    /// <param name="count">検査器にかける候補の件数</param>
+    /// <param name="record">拒否を確定した変異の判定の追記先</param>
+    /// <returns>検査器に渡す通知先</returns>
+    private static Action<Mutant, ProbeOutcome> Probed(
+        PipelineSession session,
+        int count,
+        Action<MutantId, MutantVerdict> record
+    )
+    {
+        var progress = new StageProgress(
+            session,
+            count,
+            (done, total) => new RunProgress.SourceProbed(done, total)
+        );
+        return (mutant, outcome) =>
+        {
+            progress.Step();
+            if (outcome is ProbeOutcome.Rejected rejected)
+            {
+                record(mutant.Id, new MutantVerdict.CompileError(rejected.Detail));
+            }
+        };
+    }
+
+    /// <summary>候補を compile の検査器にかけられない理由。かけられるなら不在</summary>
+    /// <param name="target">準備済みの対象</param>
+    /// <param name="mutant">単体の source で判定する候補</param>
+    /// <returns>source の編集として表せないか、対象の csc の記録が無ければその理由</returns>
+    private static ProbeOutcome.Unavailable? Unprobeable(PreparedTarget target, Mutant mutant)
+    {
+        if (mutant is not { SourceEdit: not null, SourceDocumentSha256: not null })
+        {
+            return new ProbeOutcome.Unavailable("source の編集として表せない");
+        }
+
+        return target is { SubjectBinlog: not null, Subject: not null }
+            ? null
+            : new ProbeOutcome.Unavailable("対象を compile した csc の記録が無い");
     }
 }

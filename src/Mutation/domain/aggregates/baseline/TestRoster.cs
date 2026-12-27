@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>連番順に並んだテストの一意識別子と probe 呼び出し回数の名簿</summary>
@@ -13,7 +11,10 @@ public sealed record TestRoster
     {
         if (ids.Count != probeCounts.Count)
         {
-            throw new ArgumentException($"識別子 {ids.Count} 件と probe 回数 {probeCounts.Count} 件が食い違う", nameof(ids));
+            throw new ArgumentException(
+                $"識別子 {ids.Count} 件と probe 回数 {probeCounts.Count} 件が食い違う",
+                nameof(ids)
+            );
         }
 
         Ids = ids;

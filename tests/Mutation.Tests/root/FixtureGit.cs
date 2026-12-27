@@ -10,7 +10,18 @@ internal static class FixtureGit
     /// <param name="arguments">git の引数</param>
     /// <returns>標準出力。git が失敗すれば例外</returns>
     public static string Run(string root, params string[] arguments) =>
-        GitCommand.Run(root, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", .. arguments]).IsFailed(out var failed, out var output)
+        GitCommand
+            .Run(
+                root,
+                [
+                    "-c",
+                    "user.name=fixture",
+                    "-c",
+                    "user.email=fixture@example.invalid",
+                    .. arguments,
+                ]
+            )
+            .IsFailed(out var failed, out var output)
             ? throw new InvalidOperationException(failed.Failure)
             : output;
 }

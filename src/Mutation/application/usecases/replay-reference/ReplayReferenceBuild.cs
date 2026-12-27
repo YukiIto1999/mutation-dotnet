@@ -9,7 +9,10 @@ public sealed partial class ReplayReference
     /// <param name="layout">複写から除いた無視対象を持つ配置</param>
     /// <param name="failure">元の build の失敗</param>
     /// <returns>複写しなかった無視対象があれば、その案内を添えた元の build の失敗</returns>
-    private static ReferenceFailure OriginalBuildFailure(ReferenceLayout layout, ReferenceFailure failure)
+    private static ReferenceFailure OriginalBuildFailure(
+        ReferenceLayout layout,
+        ReferenceFailure failure
+    )
     {
         if (layout.IgnoredPaths.Count == 0 || failure.Stage == "cancelled")
         {
@@ -19,15 +22,28 @@ public sealed partial class ReplayReference
         var first = Path.GetRelativePath(layout.Base, layout.IgnoredPaths[0]);
         return failure with
         {
-            Detail = $"{failure.Detail}{Environment.NewLine}隔離した作業領域は Git の無視対象 ('{first}' など) を含まない。build が読む file が無視対象にあれば、秘密でないものを Git の無視対象から外す",
+            Detail =
+                $"{failure.Detail}{Environment.NewLine}隔離した作業領域は Git の無視対象 ('{first}' など) を含まない。build が読む file が無視対象にあれば、秘密でないものを Git の無視対象から外す",
         };
     }
 
     /// <summary>原本を写した作業領域での build と、複写しなかった無視対象に入力でありうるものが無いことの確認</summary>
     private async Task<Result<ReferenceBuild, ReferenceFailure>> BuildOriginalAsync(
-        ReferenceRequest request, ReferenceLayout layout, TargetProjects projects, CancellationToken cancellation)
+        ReferenceRequest request,
+        ReferenceLayout layout,
+        TargetProjects projects,
+        CancellationToken cancellation
+    )
     {
-        var built = await MaterializeAndBuildAsync(layout, null, projects, BuildEvidence(request, "baseline"), null, request.Timeout, cancellation)
+        var built = await MaterializeAndBuildAsync(
+                layout,
+                null,
+                projects,
+                BuildEvidence(request, "baseline"),
+                null,
+                request.Timeout,
+                cancellation
+            )
             .ConfigureAwait(false);
         if (built.IsFailed(out var failed, out var baseline))
         {
@@ -78,5 +94,4 @@ public sealed partial class ReplayReference
             .BuildAsync(projects, evidenceDirectory, control, timeout, cancellation)
             .ConfigureAwait(false);
     }
-
 }

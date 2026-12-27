@@ -21,8 +21,20 @@ public sealed partial class ReferenceReports
             span = Span(mutant.Span),
             original = mutant.Original,
             replacement = mutant.Replacement,
-            sourceEdit = mutant.SourceEdit is { } patch ? new { start = patch.Start, length = patch.Length, text = patch.Text } : null,
-            verdict = new { status = "CompileError", stage = Application.IReferenceBuilds.ProbeStage, detail },
+            sourceEdit = mutant.SourceEdit is { } patch
+                ? new
+                {
+                    start = patch.Start,
+                    length = patch.Length,
+                    text = patch.Text,
+                }
+                : null,
+            verdict = new
+            {
+                status = "CompileError",
+                stage = Application.IReferenceBuilds.ProbeStage,
+                detail,
+            },
         };
         return Write(outputDirectory, "probe.json", report);
     }
@@ -31,7 +43,13 @@ public sealed partial class ReferenceReports
     public const string SwapSchema = "mutation-assembly-swap/2";
 
     /// <inheritdoc />
-    public string WriteSwap(string outputDirectory, Mutant mutant, IReadOnlyList<CompiledAssembly> assemblies, NativeTestRun run, ReferenceVerdict verdict)
+    public string WriteSwap(
+        string outputDirectory,
+        Mutant mutant,
+        IReadOnlyList<CompiledAssembly> assemblies,
+        NativeTestRun run,
+        ReferenceVerdict verdict
+    )
     {
         var report = new
         {
@@ -42,7 +60,12 @@ public sealed partial class ReferenceReports
             span = Span(mutant.Span),
             original = mutant.Original,
             replacement = mutant.Replacement,
-            assemblies = assemblies.Select(assembly => new { name = Path.GetFileName(assembly.Assembly), sha256 = Digest(assembly.Assembly), deployed = assembly.Deployed }),
+            assemblies = assemblies.Select(assembly => new
+            {
+                name = Path.GetFileName(assembly.Assembly),
+                sha256 = Digest(assembly.Assembly),
+                deployed = assembly.Deployed,
+            }),
             mutant = Run(run),
             verdict = Verdict(verdict),
         };

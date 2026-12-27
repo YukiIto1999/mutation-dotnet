@@ -29,7 +29,10 @@ internal sealed partial class ScriptedBehavior
     {
         var path = Path.Combine(resultsDirectory, MatrixFileName);
         return File.Exists(path)
-            ? JsonSerializer.Deserialize<Dictionary<string, WorkerResponse.MatrixBatch[]>>(File.ReadAllText(path), Serializer) ?? []
+            ? JsonSerializer.Deserialize<Dictionary<string, WorkerResponse.MatrixBatch[]>>(
+                File.ReadAllText(path),
+                Serializer
+            ) ?? []
             : [];
     }
 
@@ -45,7 +48,12 @@ internal sealed partial class ScriptedBehavior
             return false;
         }
 
-        pendingProgress = [.. batches.Select(batch => batch.RunId == Guid.Empty ? batch with { RunId = id } : batch)];
+        pendingProgress =
+        [
+            .. batches.Select(batch =>
+                batch.RunId == Guid.Empty ? batch with { RunId = id } : batch
+            ),
+        ];
         crashAfterProgress = crashing;
         return true;
     }
@@ -73,7 +81,11 @@ internal sealed partial class ScriptedBehavior
     /// <param name="run">受けた run の指示</param>
     /// <returns>本物の worker と同じく要求の識別子を持つ最終応答</returns>
     private static WorkerResponse WithRunId(WorkerResponse answer, WorkerRequest.Run run) =>
-        answer is WorkerResponse.RunCompleted { MatrixRunId: null } completed && run.MatrixRunId is { } id
-            ? completed with { MatrixRunId = id }
+        answer is WorkerResponse.RunCompleted { MatrixRunId: null } completed
+        && run.MatrixRunId is { } id
+            ? completed with
+            {
+                MatrixRunId = id,
+            }
             : answer;
 }

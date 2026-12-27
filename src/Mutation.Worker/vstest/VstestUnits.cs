@@ -15,7 +15,8 @@ public sealed partial class VstestTestHost
     private const string NunitOrder = "NUnit.Framework.OrderAttribute";
 
     /// <summary>先に走らせるテストを宣言する MSTest の属性の完全名</summary>
-    private const string MstestDependsOn = "Microsoft.VisualStudio.TestTools.UnitTesting.DependsOnAttribute";
+    private const string MstestDependsOn =
+        "Microsoft.VisualStudio.TestTools.UnitTesting.DependsOnAttribute";
 
     /// <inheritdoc />
     public WorkerResponse SerialControl(WorkerRequest.SerialControl request)
@@ -25,24 +26,54 @@ public sealed partial class VstestTestHost
             return new WorkerResponse.Failed(problem);
         }
 
-        var classes = request.TestIds.Distinct(StringComparer.Ordinal).ToDictionary(id => id, id => ClassOf(byId[id].FullyQualifiedName), StringComparer.Ordinal);
+        var classes = request
+            .TestIds.Distinct(StringComparer.Ordinal)
+            .ToDictionary(
+                id => id,
+                id => ClassOf(byId[id].FullyQualifiedName),
+                StringComparer.Ordinal
+            );
         if (Assembly() is not { } assembly || PlatformTestHost.Types(assembly) is not { } types)
         {
-            return units.SerialControl(request, UnitKeys.Fixed(_ => WalkOrder.Whole), id => byId[id].DisplayName, request.TestIds);
+            return units.SerialControl(
+                request,
+                UnitKeys.Fixed(_ => WalkOrder.Whole),
+                id => byId[id].DisplayName,
+                request.TestIds
+            );
         }
 
         var ordered = OrderScopes(types);
-        var lifetimes = new SharedLifetimes(types, assembly.CustomAttributes, DeployedLifetimes.Read(testAssembly));
-        var scopes = classes.Values.Distinct(StringComparer.Ordinal).ToDictionary(
-            name => name,
-            name => (Order: ordered(name).ToArray(), Lifetime: lifetimes.Scopes(assembly.GetType(name.Split('(')[0]), name).ToArray()),
-            StringComparer.Ordinal);
+        var lifetimes = new SharedLifetimes(
+            types,
+            assembly.CustomAttributes,
+            DeployedLifetimes.Read(testAssembly)
+        );
+        var scopes = classes
+            .Values.Distinct(StringComparer.Ordinal)
+            .ToDictionary(
+                name => name,
+                name =>
+                    (
+                        Order: ordered(name).ToArray(),
+                        Lifetime: lifetimes
+                            .Scopes(assembly.GetType(name.Split('(')[0]), name)
+                            .ToArray()
+                    ),
+                StringComparer.Ordinal
+            );
         var keys = UnitKeys.Merged(
             request.TestIds,
             id => scopes[classes[id]].Order.Concat(scopes[classes[id]].Lifetime),
             id => classes[id],
-            [id => classes[id], id => MethodOf(byId[id].FullyQualifiedName)]);
-        return units.SerialControl(request, keys, id => byId[id].DisplayName, [.. request.TestIds.Where(id => lifetimes.Outlive(null, classes[id]))]);
+            [id => classes[id], id => MethodOf(byId[id].FullyQualifiedName)]
+        );
+        return units.SerialControl(
+            request,
+            keys,
+            id => byId[id].DisplayName,
+            [.. request.TestIds.Where(id => lifetimes.Outlive(null, classes[id]))]
+        );
     }
 
     /// <inheritdoc />
@@ -91,7 +122,11 @@ public sealed partial class VstestTestHost
     /// <returns>test class の名前から、その class のテストの属する範囲の名前への対応。引数付きの fixture の括弧から後は除いて引く</returns>
     public static Func<string, IEnumerable<string>> OrderScopes(IReadOnlyCollection<Type> types)
     {
-        var spaces = types.Where(FixtureOrdered).Select(SuiteOf).Distinct(StringComparer.Ordinal).ToArray();
+        var spaces = types
+            .Where(FixtureOrdered)
+            .Select(SuiteOf)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         var links = new List<(string Class, string Scope)>();
         foreach (var type in types)
         {
@@ -99,17 +134,32 @@ public sealed partial class VstestTestHost
             if (type.FullName is { } name && (dependencies.Length > 0 || MethodsOrdered(type)))
             {
                 links.Add((name, name));
-                links.AddRange(dependencies.OfType<Type>().Select(target => target.FullName).OfType<string>().SelectMany(target => new[] { (name, target), (target, target) }));
+                links.AddRange(
+                    dependencies
+                        .OfType<Type>()
+                        .Select(target => target.FullName)
+                        .OfType<string>()
+                        .SelectMany(target => new[] { (name, target), (target, target) })
+                );
             }
         }
 
-        var classes = links.ToLookup(link => link.Class, link => $"class {link.Scope}", StringComparer.Ordinal);
+        var classes = links.ToLookup(
+            link => link.Class,
+            link => $"class {link.Scope}",
+            StringComparer.Ordinal
+        );
         return testClass =>
         {
             var open = testClass.IndexOf('(', StringComparison.Ordinal);
             var bare = open < 0 ? testClass : testClass[..open];
             var space = bare.LastIndexOf('.') is var dot and >= 0 ? bare[..dot] : "";
-            return spaces.Where(scope => scope.Length == 0 || space == scope || space.StartsWith(scope + ".", StringComparison.Ordinal))
+            return spaces
+                .Where(scope =>
+                    scope.Length == 0
+                    || space == scope
+                    || space.StartsWith(scope + ".", StringComparison.Ordinal)
+                )
                 .Select(scope => $"namespace {scope}")
                 .Concat(classes[bare]);
         };
@@ -133,7 +183,11 @@ public sealed partial class VstestTestHost
     private static string SuiteOf(Type type)
     {
         var space = type.Namespace ?? "";
-        if (!WalkOrder.Attributes(type).Any(attribute => WalkOrder.Is(attribute, SharedLifetimes.SetUpFixture)))
+        if (
+            !WalkOrder
+                .Attributes(type)
+                .Any(attribute => WalkOrder.Is(attribute, SharedLifetimes.SetUpFixture))
+        )
         {
             return space;
         }
@@ -145,14 +199,21 @@ public sealed partial class VstestTestHost
     /// <summary>NUnit が fixture の中の順を宣言した method を持つ class か</summary>
     private static bool MethodsOrdered(Type type) =>
         type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
-            .Any(method => method.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, NunitOrder)));
+            .Any(method =>
+                method.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, NunitOrder))
+            );
 
     /// <summary>MSTest の DependsOn を class か method に宣言した class の、宣言ごとの構築子の引数の値。別の class を指すものは型</summary>
     private static IEnumerable<object?> Dependencies(Type type) =>
-        type.CustomAttributes
-            .Concat(type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).SelectMany(method => method.CustomAttributes))
+        type
+            .CustomAttributes.Concat(
+                type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
+                    .SelectMany(method => method.CustomAttributes)
+            )
             .Where(attribute => WalkOrder.Is(attribute, MstestDependsOn))
-            .SelectMany(attribute => attribute.ConstructorArguments.Select(argument => argument.Value).DefaultIfEmpty());
+            .SelectMany(attribute =>
+                attribute.ConstructorArguments.Select(argument => argument.Value).DefaultIfEmpty()
+            );
 
     /// <summary>単位のテストを一回の executor 呼び出しで走らせた観測。adapter は途中で止めないので最初の失敗でも打ち切らない</summary>
     private RunObservation Unit(IReadOnlyList<string> ids, Action? starting)

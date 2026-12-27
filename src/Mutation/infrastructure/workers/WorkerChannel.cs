@@ -17,10 +17,17 @@ internal sealed class WorkerChannel : IDisposable
     private const int MaxDirectoryBytes = 100;
 
     /// <summary>worker の接続を待つ口。directory より先に作り、作れなかったときに消す人のいない directory を残さない</summary>
-    private readonly Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+    private readonly Socket listener = new(
+        AddressFamily.Unix,
+        SocketType.Stream,
+        ProtocolType.Unspecified
+    );
 
     /// <summary>この接続だけが使う directory</summary>
-    private readonly string directory = SocketDirectory.Create("mutation-worker", MaxDirectoryBytes);
+    private readonly string directory = SocketDirectory.Create(
+        "mutation-worker",
+        MaxDirectoryBytes
+    );
 
     /// <summary>worker の接続の受け入れ。接続の前に口を閉じたら不在</summary>
     private readonly Task<Connection?> accepted;
@@ -66,13 +73,18 @@ internal sealed class WorkerChannel : IDisposable
             return null;
         }
 
-        await connection.Stream.WriteAsync(Encoding.UTF8.GetBytes(request + "\n")).ConfigureAwait(false);
+        await connection
+            .Stream.WriteAsync(Encoding.UTF8.GetBytes(request + "\n"))
+            .ConfigureAwait(false);
         return await connection.Responses.ReadLineAsync().ConfigureAwait(false);
     }
 
     /// <summary>応答を一行受けた要求への、次の一行の応答の受信</summary>
     /// <returns>応答の一行。worker が接続を閉じたら不在</returns>
-    public async Task<string?> ReadAsync() => await (await accepted.ConfigureAwait(false))!.Responses.ReadLineAsync().ConfigureAwait(false);
+    public async Task<string?> ReadAsync() =>
+        await (await accepted.ConfigureAwait(false))!
+            .Responses.ReadLineAsync()
+            .ConfigureAwait(false);
 
     /// <summary>これ以上要求が無いことを worker に伝える、送信の向きだけの終端</summary>
     public void CloseRequests()
@@ -107,7 +119,10 @@ internal sealed class WorkerChannel : IDisposable
     {
         try
         {
-            var stream = new NetworkStream(await listener.AcceptAsync().ConfigureAwait(false), ownsSocket: true);
+            var stream = new NetworkStream(
+                await listener.AcceptAsync().ConfigureAwait(false),
+                ownsSocket: true
+            );
             return connected = new Connection(stream, new StreamReader(stream, Encoding.UTF8));
         }
         catch (SocketException) when (abandoned)

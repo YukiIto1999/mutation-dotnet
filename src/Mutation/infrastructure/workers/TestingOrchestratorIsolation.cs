@@ -7,30 +7,50 @@ namespace Mutation.Infrastructure.Workers;
 public sealed partial class TestingOrchestrator
 {
     /// <summary>先に試したテストの列から、変異のない同じ列が新規 process で全て成功したかへの対応。同じ列を試す変異の間で一度だけ走らせる</summary>
-    private readonly ConcurrentDictionary<string, Lazy<Task<bool>>> controls = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<Task<bool>>> controls = new(
+        StringComparer.Ordinal
+    );
 
     /// <summary>隔離 process での一計画の実行と記録</summary>
     /// <remarks>
     /// 検出しそうなテストの指定があれば、別の新規 process でそれだけを先に走らせ、検出すれば確定する。検出しなければ、その実行からは何も採らずに全体を走らせる
     /// next があれば、その worker を最初の実行の間に起動しておく
     /// </remarks>
-    private async Task RunIsolatedAsync(MutantPlan plan, MutantPlan? next, RunTally tally, CancellationToken cancellation)
+    private async Task RunIsolatedAsync(
+        MutantPlan plan,
+        MutantPlan? next,
+        RunTally tally,
+        CancellationToken cancellation
+    )
     {
         if (plan.Execution is not MutantExecution.Isolated { Likely: { } likely })
         {
-            RecordIsolated(plan, await InspectAsync(plan, next, cancellation).ConfigureAwait(false), tally, cancellation);
+            RecordIsolated(
+                plan,
+                await InspectAsync(plan, next, cancellation).ConfigureAwait(false),
+                tally,
+                cancellation
+            );
             return;
         }
 
-        var tried = await InspectAsync(plan with { Execution = likely }, next, cancellation).ConfigureAwait(false);
-        if (cancellation.IsCancellationRequested || await DetectedAsync(tried.Verdict, likely, cancellation).ConfigureAwait(false))
+        var tried = await InspectAsync(plan with { Execution = likely }, next, cancellation)
+            .ConfigureAwait(false);
+        if (
+            cancellation.IsCancellationRequested
+            || await DetectedAsync(tried.Verdict, likely, cancellation).ConfigureAwait(false)
+        )
         {
             RecordIsolated(plan, tried, tally, cancellation);
             return;
         }
 
         var whole = await InspectAsync(plan, null, cancellation).ConfigureAwait(false);
-        whole = whole with { ExecutedTests = tried.ExecutedTests + whole.ExecutedTests, ElapsedMs = tried.ElapsedMs + whole.ElapsedMs };
+        whole = whole with
+        {
+            ExecutedTests = tried.ExecutedTests + whole.ExecutedTests,
+            ElapsedMs = tried.ElapsedMs + whole.ElapsedMs,
+        };
         RecordIsolated(plan, whole, tally, cancellation);
     }
 
@@ -39,22 +59,46 @@ public sealed partial class TestingOrchestrator
     /// 選んだテストから始めて残りを続ける順も全テストの順の一つなので、その先頭での失敗は、変異がなければ同じ先頭が全て成功するときに検出である
     /// timeout の検出は、同じテストの変異のない実行を上限の確かめが済ませている
     /// </remarks>
-    private async Task<bool> DetectedAsync(MutantVerdict verdict, MutantExecution.Isolated likely, CancellationToken cancellation) =>
+    private async Task<bool> DetectedAsync(
+        MutantVerdict verdict,
+        MutantExecution.Isolated likely,
+        CancellationToken cancellation
+    ) =>
         verdict switch
         {
             MutantVerdict.TimedOut => true,
-            MutantVerdict.Killed => await controls.GetOrAdd(
-                string.Join(',', likely.TestOrder.Select(test => test.Value)),
-                _ => new Lazy<Task<bool>>(async () => (await isolationRuns.ControlAsync(
-                    likely.TestOrder, TimeoutJudgement.ControlCeiling(likely.BudgetMs), cancellation).ConfigureAwait(false)).CompletedMs is not null)).Value.ConfigureAwait(false),
+            MutantVerdict.Killed => await controls
+                .GetOrAdd(
+                    string.Join(',', likely.TestOrder.Select(test => test.Value)),
+                    _ => new Lazy<Task<bool>>(async () =>
+                        (
+                            await isolationRuns
+                                .ControlAsync(
+                                    likely.TestOrder,
+                                    TimeoutJudgement.ControlCeiling(likely.BudgetMs),
+                                    cancellation
+                                )
+                                .ConfigureAwait(false)
+                        ).CompletedMs
+                            is not null
+                    )
+                )
+                .Value.ConfigureAwait(false),
             _ => false,
         };
 
     /// <summary>一計画の隔離側のテスト列の、新規 process での検査。上限を超えたら変異による超過かを、応答せず終了したら変異による異常終了かを確かめる</summary>
-    private async Task<IsolationOutcome> InspectAsync(MutantPlan plan, MutantPlan? next, CancellationToken cancellation)
+    private async Task<IsolationOutcome> InspectAsync(
+        MutantPlan plan,
+        MutantPlan? next,
+        CancellationToken cancellation
+    )
     {
         var outcome = await isolationRuns.RunAsync(plan, cancellation, next).ConfigureAwait(false);
-        if ((outcome.Overrun is not null || outcome.WorkerCrashed) && !cancellation.IsCancellationRequested)
+        if (
+            (outcome.Overrun is not null || outcome.WorkerCrashed)
+            && !cancellation.IsCancellationRequested
+        )
         {
             var first = outcome.Detection;
             outcome = outcome.Overrun is not null
@@ -62,7 +106,13 @@ public sealed partial class TestingOrchestrator
                 : await crashes.AdjudicateAsync(plan, cancellation).ConfigureAwait(false);
             if (first is { InterruptedRuns.Count: > 0 } && outcome.Detection is { } last)
             {
-                outcome = outcome with { Detection = last with { InterruptedRuns = [.. first.InterruptedRuns, .. last.InterruptedRuns] } };
+                outcome = outcome with
+                {
+                    Detection = last with
+                    {
+                        InterruptedRuns = [.. first.InterruptedRuns, .. last.InterruptedRuns],
+                    },
+                };
             }
         }
 
@@ -70,7 +120,12 @@ public sealed partial class TestingOrchestrator
     }
 
     /// <summary>隔離側の結果の記録。取り消しを受けたら結果を採らない</summary>
-    private static void RecordIsolated(MutantPlan plan, IsolationOutcome outcome, RunTally tally, CancellationToken cancellation)
+    private static void RecordIsolated(
+        MutantPlan plan,
+        IsolationOutcome outcome,
+        RunTally tally,
+        CancellationToken cancellation
+    )
     {
         if (cancellation.IsCancellationRequested)
         {
@@ -78,6 +133,13 @@ public sealed partial class TestingOrchestrator
             return;
         }
 
-        tally.Record(plan, outcome.Verdict, outcome.ExecutedTests, outcome.ElapsedMs, isolated: true, outcome.Detection);
+        tally.Record(
+            plan,
+            outcome.Verdict,
+            outcome.ExecutedTests,
+            outcome.ElapsedMs,
+            isolated: true,
+            outcome.Detection
+        );
     }
 }

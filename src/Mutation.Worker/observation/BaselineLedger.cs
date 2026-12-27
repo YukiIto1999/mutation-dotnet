@@ -42,7 +42,11 @@ public sealed class BaselineLedger
     {
         this.accessor = accessor;
         this.requested = requested;
-        entries = requested.ToDictionary(id => id, id => new Entry(displayName(id)), StringComparer.Ordinal);
+        entries = requested.ToDictionary(
+            id => id,
+            id => new Entry(displayName(id)),
+            StringComparer.Ordinal
+        );
         batchStarted = attributeCoverage ? null : Stopwatch.GetTimestamp();
     }
 
@@ -142,7 +146,9 @@ public sealed class BaselineLedger
             );
         }
 
-        var batchMs = batchStarted is { } started ? Stopwatch.GetElapsedTime(started).TotalMilliseconds : (double?)null;
+        var batchMs = batchStarted is { } started
+            ? Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            : (double?)null;
         var results = requested
             .Select(id =>
             {
@@ -214,7 +220,7 @@ public sealed class BaselineLedger
         public string Status() =>
             (Failed, Skipped, Incomplete, Passed) switch
             {
-                ( > 0, _, _, _) => WorkerContract.StatusFailed,
+                (> 0, _, _, _) => WorkerContract.StatusFailed,
                 (_, > 0, _, _) => WorkerContract.StatusSkipped,
                 (_, _, true, _) => WorkerContract.StatusNotRun,
                 (_, _, _, > 0) => WorkerContract.StatusPassed,

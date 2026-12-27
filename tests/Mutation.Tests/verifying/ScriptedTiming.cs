@@ -19,7 +19,13 @@ internal sealed class ScriptedTiming(
     public override TimeProvider Clock => clock;
 
     /// <inheritdoc />
-    public override async Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
+    public override async Task<string?> WaitAsync(
+        Task<string?> response,
+        int processId,
+        int sequence,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    )
     {
         if (elapsedByRun is null)
         {
@@ -31,7 +37,13 @@ internal sealed class ScriptedTiming(
             cancellation.ThrowIfCancellationRequested();
             if (await ObservedRunAsync(processId, sequence) is { } key)
             {
-                if (Elapsed(key) is var needed && (needed == ScriptedWorkerRun.NeverAnswers || needed > timeout.TotalMilliseconds))
+                if (
+                    Elapsed(key) is var needed
+                    && (
+                        needed == ScriptedWorkerRun.NeverAnswers
+                        || needed > timeout.TotalMilliseconds
+                    )
+                )
                 {
                     clock.Advance((long)timeout.TotalMilliseconds);
                     throw new TimeoutException();
@@ -43,7 +55,10 @@ internal sealed class ScriptedTiming(
         }
 
         var answer = await response.WaitAsync(cancellation);
-        if (await ObservedRunAsync(processId, sequence) is { } completed && Elapsed(completed) is > 0 and var duration)
+        if (
+            await ObservedRunAsync(processId, sequence) is { } completed
+            && Elapsed(completed) is > 0 and var duration
+        )
         {
             clock.Advance(duration);
         }
@@ -52,8 +67,9 @@ internal sealed class ScriptedTiming(
 
     /// <summary>回数を付けたキーを先に引いた台本の所要時間。どちらも無ければ 0</summary>
     private int Elapsed((string Key, int Occurrence) run) =>
-        elapsedByRun!.TryGetValue(ScriptedWorkerRun.Nth(run.Key, run.Occurrence), out var nth) ? nth
-        : elapsedByRun.GetValueOrDefault(run.Key);
+        elapsedByRun!.TryGetValue(ScriptedWorkerRun.Nth(run.Key, run.Occurrence), out var nth)
+            ? nth
+            : elapsedByRun.GetValueOrDefault(run.Key);
 
     /// <summary>指示が記録されたら、run の実行形と変異連番と、同じ組の run のうち何回目かで台本に対応づける。baseline は batch-baseline のキーに対応づける</summary>
     private async Task<(string Key, int Occurrence)?> ObservedRunAsync(int processId, int sequence)
@@ -70,13 +86,22 @@ internal sealed class ScriptedTiming(
             return ($"step:{received.MutantId}:{string.Join(',', received.TestIds)}", 1);
         }
 
-        if (received is not { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed)
+        if (
+            received
+            is not { Request: WorkerCall.RunRequest, Mode: var mode, MutantId: int id } observed
+        )
         {
             return null;
         }
 
-        var occurrence = calls.TakeWhile(call => !ReferenceEquals(call, observed))
-            .Count(call => call is { Request: WorkerCall.RunRequest } && call.Mode == mode && call.MutantId == id) + 1;
+        var occurrence =
+            calls
+                .TakeWhile(call => !ReferenceEquals(call, observed))
+                .Count(call =>
+                    call is { Request: WorkerCall.RunRequest }
+                    && call.Mode == mode
+                    && call.MutantId == id
+                ) + 1;
         return ($"{mode}:{id}", occurrence);
     }
 

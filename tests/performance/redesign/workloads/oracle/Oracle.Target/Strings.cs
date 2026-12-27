@@ -7,10 +7,14 @@ public static partial class Strings
 {
     public static string Normalize(string input) => input.Trim().ToLowerInvariant();
 
-    public static bool IsCommand(string input) => input.StartsWith("/", StringComparison.Ordinal) && input.Length > 1;
+    public static bool IsCommand(string input) =>
+        input.StartsWith("/", StringComparison.Ordinal) && input.Length > 1;
 
     public static string Initials(string name) =>
-        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => char.ToUpperInvariant(p[0])));
+        string.Concat(
+            name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => char.ToUpperInvariant(p[0]))
+        );
 
     public static bool IsProductCode(string code) => ProductCode().IsMatch(code);
 

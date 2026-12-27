@@ -1,8 +1,8 @@
-using Mutation.Protocol;
-using Mutation.Domain;
-using Mutation.Infrastructure.Workers;
 using System.Collections.Concurrent;
+using Mutation.Domain;
+using Mutation.Protocol;
 using TUnit.Core;
+using static Mutation.Tests.TimeoutScript;
 
 namespace Mutation.Tests;
 
@@ -13,26 +13,11 @@ namespace Mutation.Tests;
 [NotInParallel]
 public sealed class TestingOrchestratorTimeoutFacts
 {
-    /// <summary>名簿の先頭のテスト名</summary>
-    private const string AddTest = "Calc.Add";
-
-    /// <summary>変異一件の実行時間予算。台本の応えない実行がこの期限で殺される</summary>
-    private const double BudgetMs = 300;
-
-    /// <summary>変異のない対照の run を指す連番</summary>
-    private const int ControlId = -1;
-
     /// <summary>台本で変異のない対照が費やす、変異の予算を超えるが待つ長さには収まる時間</summary>
     private const int SlowControlMs = 600;
 
     /// <summary>台本で遅い機の変異が費やす、最初の予算は超えるが、測り直した予算には収まる時間</summary>
     private const int SlowMutantMs = 900;
-
-    /// <summary>二件のテストの名簿</summary>
-    private static readonly TestRoster Roster = new([AddTest, "Calc.Sub"], [10, 10]);
-
-    /// <summary>猶予を持たず、予算がそのまま期限になる設定</summary>
-    private static readonly RunDeadlines BudgetOnly = new(TimeSpan.Zero);
 
     /// <summary>期限を超えても、変異のない対照の実行が終わり、測り直した予算での再実行も期限を超えれば、検出に数える timeout になること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -50,7 +35,11 @@ public sealed class TestingOrchestratorTimeoutFacts
         );
         var settled = new ConcurrentQueue<int>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), Resident(1, 0));
+        var execution = await run.ExecuteSettlingAsync(
+            Roster,
+            (id, _) => settled.Enqueue(id.Value),
+            Resident(1, 0)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.TimedOut());
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1,1");
@@ -90,10 +79,19 @@ public sealed class TestingOrchestratorTimeoutFacts
         using var run = Contended();
         var settled = new ConcurrentQueue<int>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, _) => settled.Enqueue(id.Value), Resident(1, 0));
+        var execution = await run.ExecuteSettlingAsync(
+            Roster,
+            (id, _) => settled.Enqueue(id.Value),
+            Resident(1, 0)
+        );
 
-        await Assert.That(execution.Verdict(1))
-            .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(TimeoutJudgement.ControlCeiling(BudgetMs))));
+        await Assert
+            .That(execution.Verdict(1))
+            .IsEqualTo(
+                new MutantVerdict.Unjudged(
+                    new UnjudgedCause.ContendedTimeout(TimeoutJudgement.ControlCeiling(BudgetMs))
+                )
+            );
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("-1");
         await Assert.That(settled).IsEmpty();
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
@@ -105,17 +103,26 @@ public sealed class TestingOrchestratorTimeoutFacts
     public async Task A_timeout_that_does_not_reproduce_takes_the_verdict_of_the_re_run()
     {
         using var run = Scripted(
-            new Dictionary<string, int> { [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+            },
             BudgetOnly,
             ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
             ScriptedWorkerRun.IsolatedAnswer(1, Killed())
         );
         var settled = new ConcurrentQueue<(int Id, MutantVerdict Verdict)>();
 
-        var execution = await run.ExecuteSettlingAsync(Roster, (id, verdict) => settled.Enqueue((id.Value, verdict)), Resident(1, 0));
+        var execution = await run.ExecuteSettlingAsync(
+            Roster,
+            (id, verdict) => settled.Enqueue((id.Value, verdict)),
+            Resident(1, 0)
+        );
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(AddTest));
-        await Assert.That(settled.ToArray()).IsEquivalentTo([(1, (MutantVerdict)new MutantVerdict.Killed(AddTest))]);
+        await Assert
+            .That(settled.ToArray())
+            .IsEquivalentTo([(1, (MutantVerdict)new MutantVerdict.Killed(AddTest))]);
     }
 
     /// <summary>probe 上限まで走っても新規 process で完走した変異を検出に数えないこと</summary>
@@ -126,7 +133,10 @@ public sealed class TestingOrchestratorTimeoutFacts
         using var run = Scripted(
             [],
             BudgetOnly,
-            ScriptedWorkerRun.SharedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 1, true)),
+            ScriptedWorkerRun.SharedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeHitLimit, null, 1, 1, true)
+            ),
             ScriptedWorkerRun.IsolatedAnswer(1, Survived())
         );
 
@@ -141,9 +151,15 @@ public sealed class TestingOrchestratorTimeoutFacts
     [Test]
     public async Task An_isolated_run_that_times_out_is_examined_the_same_way()
     {
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated(Order(0, 1), BudgetMs));
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated(Order(0, 1), BudgetMs)
+        );
         using var run = Scripted(
-            new Dictionary<string, int> { [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers },
+            new Dictionary<string, int>
+            {
+                [ScriptedWorkerRun.IsolatedKey(1)] = ScriptedWorkerRun.NeverAnswers,
+            },
             BudgetOnly,
             ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived())
         );
@@ -172,7 +188,9 @@ public sealed class TestingOrchestratorTimeoutFacts
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0));
 
-        await Assert.That(execution.Calls.Single(call => call.MutantId == ControlId).AllFailures).IsTrue();
+        await Assert
+            .That(execution.Calls.Single(call => call.MutantId == ControlId).AllFailures)
+            .IsTrue();
     }
 
     /// <summary>競合で判定できなかった変異の所要時間に、対照の実行に費やした時間が入ること</summary>
@@ -197,7 +215,9 @@ public sealed class TestingOrchestratorTimeoutFacts
         var execution = await run.ExecuteDetectionMatrixAsync(Roster, Resident(1, 0, 1));
 
         await Assert.That(execution.Row(1).Failed).IsEmpty();
-        await Assert.That(string.Join(',', execution.Row(1).NotRun.Select(index => index.Value))).IsEqualTo("0,1");
+        await Assert
+            .That(string.Join(',', execution.Row(1).NotRun.Select(index => index.Value)))
+            .IsEqualTo("0,1");
     }
 
     /// <summary>既定の走行では、競合で判定できなかった変異にも検出行列の行を残さないこと</summary>
@@ -211,36 +231,4 @@ public sealed class TestingOrchestratorTimeoutFacts
 
         await Assert.That(execution.Result.Detections).IsEmpty();
     }
-
-    /// <summary>応えない指示と猶予を決めた台本の実行</summary>
-    private static ScriptedWorkerRun Scripted(
-        Dictionary<string, int> delays,
-        RunDeadlines deadlines,
-        params (string Key, WorkerResponse Answer)[] script
-    ) => ScriptedWorkerRun.WithScriptedTiming(delays, deadlines, script);
-
-    /// <summary>期限を超えた共有の実行と、終わらない変異のない対照の実行を持つ台本の実行</summary>
-    private static ScriptedWorkerRun Contended() =>
-        Scripted(
-            new Dictionary<string, int>
-            {
-                [ScriptedWorkerRun.SharedKey(1)] = ScriptedWorkerRun.NeverAnswers,
-                [ScriptedWorkerRun.IsolatedKey(ControlId)] = ScriptedWorkerRun.NeverAnswers,
-            },
-            BudgetOnly,
-            ScriptedWorkerRun.IsolatedAnswer(1, Killed())
-        );
-
-    /// <summary>共有 worker で実行する計画の組み立て</summary>
-    private static MutantPlan Resident(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.Resident(Order(tests), BudgetMs));
-
-    /// <summary>名簿の連番からのテスト列の組み立て</summary>
-    private static TestIndex[] Order(params int[] tests) => tests.Select(test => new TestIndex(test)).ToArray();
-
-    /// <summary>先頭のテストが失敗した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Killed() => new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
-
-    /// <summary>全テストが成功した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Survived() => new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

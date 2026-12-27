@@ -14,7 +14,10 @@ public sealed class TimeoutJudgementFacts
     [Arguments(7_000.0, 300_000.0)]
     [Arguments(60_000.0, 300_000.0)]
     [Arguments(200_000.0, 1_000_000.0)]
-    public async Task A_control_run_is_awaited_longer_than_the_mutant_budget(double budgetMs, double ceilingMs)
+    public async Task A_control_run_is_awaited_longer_than_the_mutant_budget(
+        double budgetMs,
+        double ceilingMs
+    )
     {
         await Assert.That(TimeoutJudgement.ControlCeiling(budgetMs)).IsEqualTo(ceilingMs);
     }
@@ -26,7 +29,9 @@ public sealed class TimeoutJudgementFacts
     {
         var budget = MutantScheduler.TimeBudget(10_000);
 
-        await Assert.That(TimeoutJudgement.Rebudget(budget, 50_000)).IsEqualTo(MutantScheduler.TimeBudget(50_000));
+        await Assert
+            .That(TimeoutJudgement.Rebudget(budget, 50_000))
+            .IsEqualTo(MutantScheduler.TimeBudget(50_000));
         await Assert.That(TimeoutJudgement.Rebudget(budget, 1_000)).IsEqualTo(budget);
     }
 }

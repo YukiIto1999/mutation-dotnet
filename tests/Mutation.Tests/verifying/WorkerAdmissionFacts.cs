@@ -24,9 +24,18 @@ public sealed class WorkerAdmissionFacts
     [Arguments(1, 200L, 100L, true)]
     [Arguments(2, 250L, 100L, false)]
     [Arguments(1, 99L, 100L, false)]
-    public async Task Lanes_overlap_only_with_measured_room(int running, long available, long peak, bool admits)
+    public async Task Lanes_overlap_only_with_measured_room(
+        int running,
+        long available,
+        long peak,
+        bool admits
+    )
     {
-        var verdict = WorkerLanes.Admits(running, available < 0 ? null : available, peak < 0 ? null : peak);
+        var verdict = WorkerLanes.Admits(
+            running,
+            available < 0 ? null : available,
+            peak < 0 ? null : peak
+        );
 
         await Assert.That(verdict).IsEqualTo(admits);
     }
@@ -38,7 +47,10 @@ public sealed class WorkerAdmissionFacts
         using var admission = new MemoryAdmission(100L, () => 150L);
         using var stop = new CancellationTokenSource();
 
-        var entrants = Enumerable.Range(0, 4).Select(_ => admission.EnterAsync(stop.Token)).ToArray();
+        var entrants = Enumerable
+            .Range(0, 4)
+            .Select(_ => admission.EnterAsync(stop.Token))
+            .ToArray();
         try
         {
             var first = await Task.WhenAny(entrants).WaitAsync(Patience.Limit);
@@ -78,10 +90,23 @@ public sealed class WorkerAdmissionFacts
     public async Task A_worker_started_ahead_gives_its_room_to_the_current_mutant()
     {
         using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.IsolatedAnswer(1, new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)),
-            ScriptedWorkerRun.IsolatedAnswer(2, new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
-        using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), detectionMatrix: false, RunDeadlines.Standard, lanes: 1,
-            new MemoryAdmission(1000L, () => 1000L));
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            )
+        );
+        using var isolations = new IsolationRuns(
+            run.Launch,
+            new TestRoster(["W.A"], [1]),
+            detectionMatrix: false,
+            RunDeadlines.Standard,
+            lanes: 1,
+            new MemoryAdmission(1000L, () => 1000L)
+        );
         using var patience = new CancellationTokenSource(Patience.Limit);
         var ahead = Isolated(2);
 
@@ -92,17 +117,29 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(current.Verdict).IsEqualTo(new MutantVerdict.Killed("W.A"));
         await Assert.That(later.Verdict).IsEqualTo(new MutantVerdict.Survived());
 
-        static MutantPlan Isolated(int mutantId) => new(new MutantId(mutantId), new MutantExecution.Isolated([new TestIndex(0)], 30_000));
+        static MutantPlan Isolated(int mutantId) =>
+            new(new MutantId(mutantId), new MutantExecution.Isolated([new TestIndex(0)], 30_000));
     }
 
     /// <summary>メモリを待つ間の取り消しでは検査せず、続く計画が起動できるよう同時実行の枠を返すこと</summary>
     [Test]
     public async Task Cancelled_memory_waits_leave_the_lane_available()
     {
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1,
-            new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            )
+        );
         var admission = new MemoryAdmission(1000L, () => 1000L);
-        using var isolations = new IsolationRuns(run.Launch, new TestRoster(["W.A"], [1]), false, run.Deadlines, 1, admission);
+        using var isolations = new IsolationRuns(
+            run.Launch,
+            new TestRoster(["W.A"], [1]),
+            false,
+            run.Deadlines,
+            1,
+            admission
+        );
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
         await Assert.That(admission.TryEnter()).IsTrue();
         for (var i = 0; i < 2; i++)
@@ -111,7 +148,9 @@ public sealed class WorkerAdmissionFacts
             var waiting = isolations.RunAsync(plan, stop.Token);
             await stop.CancelAsync();
 
-            await Assert.That((await waiting).Verdict).IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
+            await Assert
+                .That((await waiting).Verdict)
+                .IsEqualTo(new MutantVerdict.Unjudged(new UnjudgedCause.Interrupted()));
         }
 
         admission.Exit();
@@ -124,11 +163,24 @@ public sealed class WorkerAdmissionFacts
     [Test]
     public async Task Discarding_a_failed_initialization_releases_its_worker_and_admission()
     {
-        using var run = new ScriptedWorkerRun(ScriptedWorkerRun.IsolatedAnswer(1,
-            new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)));
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            )
+        );
         var timing = new FailedInitialization();
-        using var isolations = new IsolationRuns(run.Launch with { Timing = timing }, new TestRoster(["W.A"], [1]), false,
-            run.Deadlines, 1, new MemoryAdmission(1000L, () => 1000L));
+        using var isolations = new IsolationRuns(
+            run.Launch with
+            {
+                Timing = timing,
+            },
+            new TestRoster(["W.A"], [1]),
+            false,
+            run.Deadlines,
+            1,
+            new MemoryAdmission(1000L, () => 1000L)
+        );
         var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
 
         isolations.Prepare(plan, CancellationToken.None);
@@ -144,10 +196,17 @@ public sealed class WorkerAdmissionFacts
     {
         public int FailedWorker { get; private set; }
 
-        public override async Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation)
+        public override async Task<string?> WaitAsync(
+            Task<string?> response,
+            int processId,
+            int sequence,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
         {
             var answer = await response.WaitAsync(cancellation);
-            if (FailedWorker != 0) return answer;
+            if (FailedWorker != 0)
+                return answer;
 
             FailedWorker = processId;
             throw new InvalidOperationException("initialization interrupted");
@@ -160,7 +219,9 @@ public sealed class WorkerAdmissionFacts
     {
         using var admission = new MemoryAdmission(100L, () => null);
 
-        var admitted = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => admission.EnterAsync(CancellationToken.None)));
+        var admitted = await Task.WhenAll(
+            Enumerable.Range(0, 3).Select(_ => admission.EnterAsync(CancellationToken.None))
+        );
 
         await Assert.That(admitted.All(entered => entered)).IsTrue();
     }

@@ -5,28 +5,45 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>再開記録を占有した走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
-public sealed class RunMutationTestingCheckpointFacts
+/// <summary>再開記録を開いた走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
+public sealed partial class RunMutationTestingCheckpointFacts
 {
-    /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せずに走行を拒むこと</summary>
-    /// <param name="unverifiable">確かめられない理由。prepare は準備の失敗、identity は同一性の不在、replay は参照先の入力の不在</param>
+    /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せず、確かめられない入力を挙げて走行を拒むこと</summary>
+    /// <param name="unverifiable">確かめられない理由。prepare は準備の失敗、identity は対象の入力、replay は参照先の入力</param>
     [Test]
     [Arguments("prepare")]
     [Arguments("identity")]
     [Arguments("replay")]
-    public async Task An_unverifiable_target_refuses_the_checkpoint_before_any_target_runs(string unverifiable)
+    public async Task An_unverifiable_target_refuses_the_checkpoint_before_any_target_runs(
+        string unverifiable
+    )
     {
         var prepareFails = unverifiable == "prepare";
-        var identity = unverifiable == "replay" ? new ReuseIdentity("closure:B", "fingerprint:B", null) : null;
+        var identity =
+            unverifiable == "replay"
+                ? Result.Succeeded(
+                    FakePipeline.IdentityOf("B") with
+                    {
+                        Replay = UnverifiedInputs.Digest(null),
+                    }
+                )
+                : UnverifiedInputs.Identity;
         var fake = new FakePipeline("A", "B");
         var requests = fake.TargetRequests();
         PipelineFailure expected = prepareFails
-            ? new PipelineFailure.CompilationUnresolved(requests[1].ProjectPath, "参照を解決できない")
-            : new PipelineFailure.ContinuationUnavailable("対象の入力の指紋を取得できません");
+            ? new PipelineFailure.CompilationUnresolved(
+                requests[1].ProjectPath,
+                "参照を解決できない"
+            )
+            : new PipelineFailure.ContinuationUnavailable(
+                "対象の入力の指紋を取得できません: /work/input.dll (読めない)"
+            );
         Result<PreparedTarget, PipelineFailure> unverified = prepareFails
             ? Result.Failed<PipelineFailure>(expected)
             : Result.Succeeded<PreparedTarget>(new Unverified(requests[1], identity));
-        Result<PreparedTarget, PipelineFailure> verified = Result.Succeeded<PreparedTarget>(new Unverified(requests[0], new ReuseIdentity("closure:A", "fingerprint:A", "replay:A")));
+        Result<PreparedTarget, PipelineFailure> verified = Result.Succeeded<PreparedTarget>(
+            new Unverified(requests[0], Result.Succeeded(FakePipeline.IdentityOf("A")))
+        );
         var source = new Preparation(verified, unverified);
         var checkpoint = new Checkpoint();
         var progress = new List<RunProgress>();
@@ -46,26 +63,45 @@ public sealed class RunMutationTestingCheckpointFacts
     [Arguments("accepted")]
     [Arguments("refused")]
     [Arguments("unfinished")]
-    public async Task A_checkpoint_is_accepted_with_target_fingerprints_and_finished_after_a_complete_run(string outcome)
+    public async Task A_checkpoint_is_accepted_with_target_fingerprints_and_finished_after_a_complete_run(
+        string outcome
+    )
     {
         var fake = new FakePipeline("A", "B");
-        var refusal = new PipelineFailure.ContinuationUnavailable("入力の指紋が前の試行と一致しません");
+        var refusal = new PipelineFailure.ContinuationUnavailable(
+            "入力の指紋が前の試行と一致しません"
+        );
         var unfinished = new PipelineFailure.ContinuationUnavailable("確定を書けない");
         var checkpoint = new Checkpoint
         {
-            Refusal = outcome == "refused" ? refusal : null, FinishFailure = outcome == "unfinished" ? unfinished : null,
+            Refusal = outcome == "refused" ? refusal : null,
+            FinishFailure = outcome == "unfinished" ? unfinished : null,
         };
         var progress = new List<RunProgress>();
 
-        var result = await fake.Workflow.ExecuteAsync(fake.Request() with { Checkpoint = checkpoint }, progress.Add);
+        var result = await fake.Workflow.ExecuteAsync(
+            fake.Request() with
+            {
+                Checkpoint = checkpoint,
+            },
+            progress.Add
+        );
 
         var accepted = outcome != "refused";
         string[] tokens = accepted ? [checkpoint.Token] : [];
         string[] generated = accepted ? ["A", "B"] : [];
-        PipelineFailure? expected = outcome == "refused" ? refusal : FinishedFailure(outcome, unfinished);
+        PipelineFailure? expected =
+            outcome == "refused" ? refusal : FinishedFailure(outcome, unfinished);
         PipelineFailure? failure = result.IsFailed(out var failed, out _) ? failed.Failure : null;
-        await Assert.That(checkpoint.Accepted.Single()).IsEquivalentTo(["fingerprint:A\nreplay:A", "fingerprint:B\nreplay:B"], CollectionOrdering.Matching);
-        await Assert.That(progress.OfType<RunProgress.CheckpointReady>().Select(ready => ready.Token)).IsEquivalentTo(tokens);
+        await Assert
+            .That(checkpoint.Accepted.Single())
+            .IsEquivalentTo(
+                ["fingerprint:A\nreplay:A", "fingerprint:B\nreplay:B"],
+                CollectionOrdering.Matching
+            );
+        await Assert
+            .That(progress.OfType<RunProgress.CheckpointReady>().Select(ready => ready.Token))
+            .IsEquivalentTo(tokens);
         await Assert.That(fake.Generated).IsEquivalentTo(generated, CollectionOrdering.Matching);
         await Assert.That(checkpoint.Finished).IsEqualTo(accepted ? 1 : 0);
         await Assert.That(failure).IsEqualTo(expected);
@@ -81,13 +117,19 @@ public sealed class RunMutationTestingCheckpointFacts
     [Arguments(false, "none")]
     [Arguments(false, "fresh")]
     [Arguments(false, "resume")]
-    public async Task A_run_that_cannot_start_reports_unless_it_resumes(bool conflict, string checkpoint)
+    public async Task A_run_that_cannot_start_reports_unless_it_resumes(
+        bool conflict,
+        string checkpoint
+    )
     {
         var fake = new FakePipeline("A");
         var request = fake.Request() with
         {
-            Checkpoint = checkpoint == "none" ? null : new Checkpoint { IsResume = checkpoint == "resume" },
-            Targets = conflict ? [.. fake.TargetRequests(), .. fake.TargetRequests()] : fake.TargetRequests(),
+            Checkpoint =
+                checkpoint == "none" ? null : new Checkpoint { IsResume = checkpoint == "resume" },
+            Targets = conflict
+                ? [.. fake.TargetRequests(), .. fake.TargetRequests()]
+                : fake.TargetRequests(),
         };
         Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> failed =
             Result.Failed<PipelineFailure>(new PipelineFailure.BuildFailed("error CS0001"));
@@ -108,12 +150,26 @@ public sealed class RunMutationTestingCheckpointFacts
     /// <param name="mutated">対象の変異 assembly の置き場</param>
     /// <param name="saved">判定の保存先。出力先からの相対か絶対の path</param>
     [Test]
-    [Arguments(true, "/checkpoint/work", "/checkpoint/attempt/mutated/A", "/checkpoint/attempt/work/A/snapshot.json")]
+    [Arguments(
+        true,
+        "/checkpoint/work",
+        "/checkpoint/attempt/mutated/A",
+        "/checkpoint/attempt/work/A/snapshot.json"
+    )]
     [Arguments(false, "/scratch/work", "/scratch/mutated/A", "work/A/snapshot.json")]
-    public async Task A_checkpoint_takes_the_place_of_the_scratch_directory(bool withCheckpoint, string work, string mutated, string saved)
+    public async Task A_checkpoint_takes_the_place_of_the_scratch_directory(
+        bool withCheckpoint,
+        string work,
+        string mutated,
+        string saved
+    )
     {
         var fake = new FakePipeline("A");
-        var request = fake.Request() with { Checkpoint = withCheckpoint ? new Checkpoint() : null, ScratchDirectory = "/scratch" };
+        var request = fake.Request() with
+        {
+            Checkpoint = withCheckpoint ? new Checkpoint() : null,
+            ScratchDirectory = "/scratch",
+        };
 
         var result = await fake.Workflow.ExecuteAsync(request, _ => { });
 
@@ -121,86 +177,15 @@ public sealed class RunMutationTestingCheckpointFacts
         var (_, _, layout) = fake.Prepared.Single();
         await Assert.That(layout.WorkDirectory).IsEqualTo(work);
         await Assert.That(fake.Launches[0].MutatedDirectory).IsEqualTo(mutated);
-        await Assert.That(fake.Saved.Single().SnapshotPath).IsEqualTo(Path.Combine(request.OutputDirectory, saved));
+        await Assert
+            .That(fake.Saved.Single().SnapshotPath)
+            .IsEqualTo(Path.Combine(request.OutputDirectory, saved));
     }
 
     /// <summary>確定に失敗した場合だけの失敗</summary>
     /// <param name="outcome">走行の結末の名前</param>
     /// <param name="unfinished">確定の失敗</param>
     /// <returns>確定に失敗した走行なら、その失敗</returns>
-    private static PipelineFailure? FinishedFailure(string outcome, PipelineFailure unfinished) => outcome == "unfinished" ? unfinished : null;
-
-    /// <summary>入力指紋の受理と確定の結末を決め、呼び出しを記録する再開記録</summary>
-    private sealed class Checkpoint : IRunCheckpoint
-    {
-        /// <inheritdoc/>
-        public string Token => "0123456789abcdef";
-
-        /// <inheritdoc/>
-        public bool IsResume { get; init; }
-
-        /// <inheritdoc/>
-        public string WorkDirectory => "/checkpoint/work";
-
-        /// <inheritdoc/>
-        public string AttemptDirectory => "/checkpoint/attempt";
-
-        /// <summary>指紋の受理の失敗。不在なら受理する</summary>
-        public PipelineFailure? Refusal { get; init; }
-
-        /// <summary>確定の失敗。不在なら確定する</summary>
-        public PipelineFailure? FinishFailure { get; init; }
-
-        /// <summary>受理を求められた指紋の列</summary>
-        public List<IReadOnlyList<string>> Accepted { get; } = [];
-
-        /// <summary>確定を求められた回数</summary>
-        public int Finished { get; private set; }
-
-        /// <inheritdoc/>
-        public PipelineFailure? AcceptInputs(IReadOnlyList<string> inputs)
-        {
-            Accepted.Add(inputs);
-            return Refusal;
-        }
-
-        /// <inheritdoc/>
-        public PipelineFailure? Finish()
-        {
-            Finished++;
-            return FinishFailure;
-        }
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-        }
-    }
-
-    /// <summary>決めた準備の結果を返す変異一式の提供</summary>
-    /// <param name="outcome">全対象の準備の結果</param>
-    private sealed class Preparation(Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure> outcome) : IMutantSource
-    {
-        /// <summary>対象ごとの準備の結果を決めた提供</summary>
-        /// <param name="prepared">入力と同じ順の対象ごとの準備の結果</param>
-        public Preparation(params Result<PreparedTarget, PipelineFailure>[] prepared)
-            : this(Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(prepared))
-        {
-        }
-
-        /// <inheritdoc/>
-        public Task<Result<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>, PipelineFailure>> PrepareAsync(
-            IReadOnlyList<TargetProjects> targets, RunLayout layout, ExecutionSettings execution, WorkerHost host, CancellationToken cancellation = default) =>
-            Task.FromResult(outcome);
-    }
-
-    /// <summary>入力指紋を持つか持たない、生成に進まない準備済みの対象</summary>
-    /// <param name="Request">対象の指定</param>
-    /// <param name="Identity">再利用の同一性。入力を読めなければ不在</param>
-    private sealed record Unverified(TargetProjects Request, ReuseIdentity? Identity) : PreparedTarget(Request, "/work/Tests.dll", "Target", Identity, null)
-    {
-        /// <inheritdoc/>
-        public override Task<Result<MutatedArtifact, PipelineFailure>> GenerateAsync(string mutatedDirectory, CancellationToken cancellation) =>
-            throw new NotSupportedException();
-    }
+    private static PipelineFailure? FinishedFailure(string outcome, PipelineFailure unfinished) =>
+        outcome == "unfinished" ? unfinished : null;
 }

@@ -8,7 +8,11 @@ namespace Mutation.Infrastructure.Msbuild;
 /// <param name="Sut">テストの compile が参照する対象 project の compile</param>
 /// <param name="Test">選んだ target framework のテスト project の compile</param>
 /// <param name="TestAssembly">テストの compile の評価が示す、実行するテスト assembly の絶対 path</param>
-public sealed record SelectedCompilations(RecordedCompilation Sut, RecordedCompilation Test, string TestAssembly);
+public sealed record SelectedCompilations(
+    RecordedCompilation Sut,
+    RecordedCompilation Test,
+    string TestAssembly
+);
 
 /// <summary>binlog の compile の記録からの、対象一件に使う compile の選択</summary>
 /// <remarks>
@@ -40,7 +44,11 @@ public static class TargetSelection
             testFramework,
             compilations.Where(c =>
                 SameFile(c.Invocation.ProjectFile, testPath)
-                && string.Equals(c.TargetFramework, testFramework, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(
+                    c.TargetFramework,
+                    testFramework,
+                    StringComparison.OrdinalIgnoreCase
+                )
             )
         );
         if (test.IsFailed(out var testFailure, out var testCompilation))
@@ -58,10 +66,17 @@ public static class TargetSelection
             );
         }
 
-        if (compilations.Any(c => SameFile(c.TargetPath, testAssembly) && !Equivalent(c, testCompilation)))
+        if (
+            compilations.Any(c =>
+                SameFile(c.TargetPath, testAssembly) && !Equivalent(c, testCompilation)
+            )
+        )
         {
             return Result.Failed<PipelineFailure>(
-                new PipelineFailure.CompilationUnresolved(testPath, $"複数の compile が同じ TargetPath に書き出す: {testAssembly}")
+                new PipelineFailure.CompilationUnresolved(
+                    testPath,
+                    $"複数の compile が同じ TargetPath に書き出す: {testAssembly}"
+                )
             );
         }
 
@@ -71,7 +86,9 @@ public static class TargetSelection
             return sutFailure;
         }
 
-        return Result.Succeeded(new SelectedCompilations(sutCompilation, testCompilation, testAssembly));
+        return Result.Succeeded(
+            new SelectedCompilations(sutCompilation, testCompilation, testAssembly)
+        );
     }
 
     /// <summary>テスト project の target framework の決定。指定があればそれを build が評価したか、なければ評価が一つだけか</summary>
@@ -86,15 +103,22 @@ public static class TargetSelection
             : [];
         if (requested is not null)
         {
-            var match = Array.Find(built, f => string.Equals(f, requested, StringComparison.OrdinalIgnoreCase));
+            var match = Array.Find(
+                built,
+                f => string.Equals(f, requested, StringComparison.OrdinalIgnoreCase)
+            );
             return match is null
-                ? Result.Failed<PipelineFailure>(new PipelineFailure.TargetFrameworkUnresolved(testPath, requested, built))
+                ? Result.Failed<PipelineFailure>(
+                    new PipelineFailure.TargetFrameworkUnresolved(testPath, requested, built)
+                )
                 : Result.Succeeded(match);
         }
 
         return built.Length == 1
             ? Result.Succeeded(built[0])
-            : Result.Failed<PipelineFailure>(new PipelineFailure.TargetFrameworkUnresolved(testPath, null, built));
+            : Result.Failed<PipelineFailure>(
+                new PipelineFailure.TargetFrameworkUnresolved(testPath, null, built)
+            );
     }
 
     /// <summary>テストの compile が参照した出力を持つ、対象 project の compile の選択。テスト自身が対象ならその compile</summary>
@@ -135,7 +159,9 @@ public static class TargetSelection
         var distinct = candidates.Distinct(CompilationComparer.Instance).ToArray();
         return distinct.Length switch
         {
-            0 => Result.Failed<PipelineFailure>(new PipelineFailure.CompilerArgumentsNotFound(projectPath)),
+            0 => Result.Failed<PipelineFailure>(
+                new PipelineFailure.CompilerArgumentsNotFound(projectPath)
+            ),
             1 => Result.Succeeded(distinct[0]),
             _ => Result.Failed<PipelineFailure>(
                 new PipelineFailure.CompilationUnresolved(
@@ -149,13 +175,22 @@ public static class TargetSelection
     /// <summary>project と評価と出力と引数による同じ compile の記録の識別</summary>
     private static bool Equivalent(RecordedCompilation left, RecordedCompilation right) =>
         ReferenceEquals(left, right)
-        || (SameFile(left.Invocation.ProjectFile, right.Invocation.ProjectFile)
-            && string.Equals(left.TargetFramework, right.TargetFramework, StringComparison.OrdinalIgnoreCase)
+        || (
+            SameFile(left.Invocation.ProjectFile, right.Invocation.ProjectFile)
+            && string.Equals(
+                left.TargetFramework,
+                right.TargetFramework,
+                StringComparison.OrdinalIgnoreCase
+            )
             && left.TestRunner == right.TestRunner
             && SameFile(left.TargetPath, right.TargetPath)
             && SameFile(left.TargetRefPath, right.TargetRefPath)
             && SameFile(left.Invocation.OutputPath, right.Invocation.OutputPath)
-            && left.Invocation.Arguments.SequenceEqual(right.Invocation.Arguments, StringComparer.Ordinal));
+            && left.Invocation.Arguments.SequenceEqual(
+                right.Invocation.Arguments,
+                StringComparer.Ordinal
+            )
+        );
 
     /// <summary>compile の出力として参照されうる path。実行時の出力、参照 assembly、csc の /out</summary>
     private static IEnumerable<string> Outputs(RecordedCompilation compilation)
@@ -177,9 +212,15 @@ public static class TargetSelection
     private static HashSet<string> References(CscInvocation invocation)
     {
         var baseDirectory = Path.GetDirectoryName(invocation.ProjectFile)!;
-        var parsed = CSharpCommandLineParser.Default.Parse(invocation.Arguments, baseDirectory, sdkDirectory: null);
+        var parsed = CSharpCommandLineParser.Default.Parse(
+            invocation.Arguments,
+            baseDirectory,
+            sdkDirectory: null
+        );
         return parsed
-            .MetadataReferences.Select(reference => Path.GetFullPath(reference.Reference, baseDirectory))
+            .MetadataReferences.Select(reference =>
+                Path.GetFullPath(reference.Reference, baseDirectory)
+            )
             .ToHashSet(RecordedBuild.Paths);
     }
 

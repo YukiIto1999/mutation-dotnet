@@ -18,7 +18,10 @@ public static class ReferenceJudgement
     /// <param name="baseline">元の build の実行</param>
     /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
     /// <returns>未判定の理由か不在</returns>
-    public static ReferenceVerdict.Unjudged? BaselineProblem(NativeTestRun baseline, IReadOnlySet<string>? expected)
+    public static ReferenceVerdict.Unjudged? BaselineProblem(
+        NativeTestRun baseline,
+        IReadOnlySet<string>? expected
+    )
     {
         if (Interrupted(baseline, "baseline") is { } interrupted)
         {
@@ -29,17 +32,31 @@ public static class ReferenceJudgement
         var exitedPassing = baseline.Completion is NativeTestCompletion.Passed;
         if (exitedPassing == failed)
         {
-            return Unjudged("baseline-inconsistent", $"終了コード {baseline.ExitCode} とテストの失敗の記録が食い違う");
+            return Unjudged(
+                "baseline-inconsistent",
+                $"終了コード {baseline.ExitCode} とテストの失敗の記録が食い違う"
+            );
         }
 
         if (failed)
         {
-            return Unjudged("baseline-failures", Names([.. baseline.Results.Where(result => result.Outcome == NativeTestOutcome.Failed)]));
+            return Unjudged(
+                "baseline-failures",
+                Names([
+                    .. baseline.Results.Where(result => result.Outcome == NativeTestOutcome.Failed),
+                ])
+            );
         }
 
-        if (baseline.Results.Count == 0 || baseline.Results.All(r => r.Outcome != NativeTestOutcome.Passed))
+        if (
+            baseline.Results.Count == 0
+            || baseline.Results.All(r => r.Outcome != NativeTestOutcome.Passed)
+        )
         {
-            return Unjudged("baseline-no-passing-test", "元の build で成功したテストが記録されていない");
+            return Unjudged(
+                "baseline-no-passing-test",
+                "元の build で成功したテストが記録されていない"
+            );
         }
 
         var abnormal = baseline.Results.Where(r => r.Outcome != NativeTestOutcome.Passed).ToArray();
@@ -49,7 +66,10 @@ public static class ReferenceJudgement
         }
 
         return expected is not null && !Records(baseline, expected)
-            ? Unjudged("uid-selection-mismatch", "元の実行が記録したテストが指定した識別子と一致しない")
+            ? Unjudged(
+                "uid-selection-mismatch",
+                "元の実行が記録したテストが指定した識別子と一致しない"
+            )
             : null;
     }
 
@@ -58,7 +78,11 @@ public static class ReferenceJudgement
     /// <param name="mutant">変異の build の実行</param>
     /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
     /// <returns>判定</returns>
-    public static ReferenceVerdict Judge(NativeTestRun baseline, NativeTestRun mutant, IReadOnlySet<string>? expected)
+    public static ReferenceVerdict Judge(
+        NativeTestRun baseline,
+        NativeTestRun mutant,
+        IReadOnlySet<string>? expected
+    )
     {
         if (BaselineProblem(baseline, expected) is { } problem)
         {
@@ -72,7 +96,10 @@ public static class ReferenceJudgement
 
         if (expected is not null && !Records(mutant, expected))
         {
-            return Unjudged("uid-selection-mismatch", "変異の実行が記録したテストが指定した識別子と一致しない");
+            return Unjudged(
+                "uid-selection-mismatch",
+                "変異の実行が記録したテストが指定した識別子と一致しない"
+            );
         }
 
         if (mutant.Results.Any(r => r.Outcome == NativeTestOutcome.Abnormal))
@@ -84,13 +111,19 @@ public static class ReferenceJudgement
         if (mutant.Completion is not NativeTestCompletion.TestsFailed)
         {
             return failed.Length > 0
-                ? Unjudged("mutant-inconsistent", $"終了コード {mutant.ExitCode} とテストの失敗の記録が食い違う")
+                ? Unjudged(
+                    "mutant-inconsistent",
+                    $"終了コード {mutant.ExitCode} とテストの失敗の記録が食い違う"
+                )
                 : Survival(mutant);
         }
 
         return failed.Length > 0
             ? new ReferenceVerdict.Killed(Witnesses(baseline, mutant, failed))
-            : Unjudged("failure-not-attributable", "変異の実行は失敗で終わったが、失敗したテストの記録が無い");
+            : Unjudged(
+                "failure-not-attributable",
+                "変異の実行は失敗で終わったが、失敗したテストの記録が無い"
+            );
     }
 
     /// <summary>失敗の無い変異の実行の、未検出の確定か未判定</summary>
@@ -112,7 +145,11 @@ public static class ReferenceJudgement
     /// <param name="mutant">変異の build の実行</param>
     /// <param name="failed">変異の下で失敗したテスト</param>
     /// <returns>失敗したテストのうち元の名簿にあるもの。無ければ元の名簿から消えた最初のテスト、それも無ければ失敗したテスト</returns>
-    private static NativeTestResult[] Witnesses(NativeTestRun baseline, NativeTestRun mutant, NativeTestResult[] failed)
+    private static NativeTestResult[] Witnesses(
+        NativeTestRun baseline,
+        NativeTestRun mutant,
+        NativeTestResult[] failed
+    )
     {
         var before = baseline.Results.Select(r => r.TestId).ToHashSet(StringComparer.Ordinal);
         var known = failed.Where(r => before.Contains(r.TestId)).ToArray();
@@ -122,26 +159,41 @@ public static class ReferenceJudgement
         }
 
         var after = mutant.Results.Select(r => r.TestId).ToHashSet(StringComparer.Ordinal);
-        return baseline.Results.FirstOrDefault(r => !after.Contains(r.TestId)) is { } vanished ? [vanished] : failed;
+        return baseline.Results.FirstOrDefault(r => !after.Contains(r.TestId)) is { } vanished
+            ? [vanished]
+            : failed;
     }
 
     /// <summary>止めたか異常に終わった実行と、識別子が重複した記録の未判定。正常に終わっていれば不在</summary>
     private static ReferenceVerdict.Unjudged? Interrupted(NativeTestRun run, string phase) =>
         run.Completion switch
         {
-            NativeTestCompletion.Abnormal abnormal => Unjudged($"{phase}-abnormal", abnormal.Detail),
+            NativeTestCompletion.Abnormal abnormal => Unjudged(
+                $"{phase}-abnormal",
+                abnormal.Detail
+            ),
             NativeTestCompletion.TimedOut timedOut => Unjudged(
                 $"{phase}-timeout",
-                string.Create(CultureInfo.InvariantCulture, $"{timedOut.Seconds} 秒の期限を超えて止めた")
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{timedOut.Seconds} 秒の期限を超えて止めた"
+                )
             ),
             NativeTestCompletion.MemoryExceeded exceeded => Unjudged(
                 $"{phase}-memory",
-                string.Create(CultureInfo.InvariantCulture, $"常駐メモリの上限 {exceeded.LimitBytes >> 20} MiB を超えて止めた")
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"常駐メモリの上限 {exceeded.LimitBytes >> 20} MiB を超えて止めた"
+                )
             ),
             NativeTestCompletion.Cancelled => Unjudged("cancelled", "取り消しを受けて止めた"),
-            NativeTestCompletion.Passed or NativeTestCompletion.TestsFailed
-                when run.Results.DistinctBy(r => r.TestId, StringComparer.Ordinal).Count() != run.Results.Count =>
-                Unjudged($"{phase}-duplicate-test-id", "同じ識別子のテストが複数記録された"),
+            NativeTestCompletion.Passed
+            or NativeTestCompletion.TestsFailed
+                when run.Results.DistinctBy(r => r.TestId, StringComparer.Ordinal).Count()
+                    != run.Results.Count => Unjudged(
+                $"{phase}-duplicate-test-id",
+                "同じ識別子のテストが複数記録された"
+            ),
             NativeTestCompletion.Passed => null,
             NativeTestCompletion.TestsFailed => null,
         };
@@ -153,10 +205,16 @@ public static class ReferenceJudgement
     /// <summary>テストの名前の先頭からの列挙</summary>
     private static string Names(NativeTestResult[] results)
     {
-        var shown = string.Join(", ", results.Take(NamesShown).Select(r => $"{r.Name} [{r.TestId}]"));
-        return results.Length > NamesShown ? $"{shown} ほか {results.Length - NamesShown} 件" : shown;
+        var shown = string.Join(
+            ", ",
+            results.Take(NamesShown).Select(r => $"{r.Name} [{r.TestId}]")
+        );
+        return results.Length > NamesShown
+            ? $"{shown} ほか {results.Length - NamesShown} 件"
+            : shown;
     }
 
     /// <summary>未判定の組み立て</summary>
-    private static ReferenceVerdict.Unjudged Unjudged(string reason, string detail) => new(reason, detail);
+    private static ReferenceVerdict.Unjudged Unjudged(string reason, string detail) =>
+        new(reason, detail);
 }

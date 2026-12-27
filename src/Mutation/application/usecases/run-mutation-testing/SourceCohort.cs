@@ -29,12 +29,19 @@ internal sealed class SourceCohort(
     /// <param name="index">候補群での位置</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>判定か、元の build を共有できない失敗か、この変異だけの選択の失敗</returns>
-    public async Task<Result<ReferenceOutcome.Judged, ReferenceFailure>> JudgeAsync(int index, CancellationToken cancellation)
+    public async Task<Result<ReferenceOutcome.Judged, ReferenceFailure>> JudgeAsync(
+        int index,
+        CancellationToken cancellation
+    )
     {
-        opened ??= await engine.OpenCohortAsync(request, members, cancellation).ConfigureAwait(false);
+        opened ??= await engine
+            .OpenCohortAsync(request, members, cancellation)
+            .ConfigureAwait(false);
         return opened.Value.IsFailed(out var failed, out var cohort)
             ? failed
-            : await engine.JudgeInCohortAsync(cohort, index, members[index], cancellation).ConfigureAwait(false);
+            : await engine
+                .JudgeInCohortAsync(cohort, index, members[index], cancellation)
+                .ConfigureAwait(false);
     }
 
     /// <summary>開いた候補群の作業 directory の除去</summary>

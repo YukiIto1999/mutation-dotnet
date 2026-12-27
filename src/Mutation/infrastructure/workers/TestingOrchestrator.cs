@@ -63,7 +63,14 @@ public sealed partial class TestingOrchestrator : IDisposable
         this.deadlines = deadlines;
         this.admission = admission;
         lanes = Math.Max(1, concurrency);
-        isolationRuns = new IsolationRuns(launch, roster, detectionMatrix, deadlines, lanes, admission);
+        isolationRuns = new IsolationRuns(
+            launch,
+            roster,
+            detectionMatrix,
+            deadlines,
+            lanes,
+            admission
+        );
         adjudication = new TimeoutAdjudication(isolationRuns, roster, detectionMatrix);
         crashes = new CrashAdjudication(isolationRuns, roster, detectionMatrix);
     }
@@ -82,10 +89,18 @@ public sealed partial class TestingOrchestrator : IDisposable
     )
     {
         var certified = plans.Where(p => p.Execution is MutantExecution.Certified).ToArray();
-        var shared = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is not (MutantExecution.Isolated or MutantExecution.Certified)));
-        var isolated = new ConcurrentQueue<MutantPlan>(plans.Where(p => p.Execution is MutantExecution.Isolated));
+        var shared = new ConcurrentQueue<MutantPlan>(
+            plans.Where(p =>
+                p.Execution is not (MutantExecution.Isolated or MutantExecution.Certified)
+            )
+        );
+        var isolated = new ConcurrentQueue<MutantPlan>(
+            plans.Where(p => p.Execution is MutantExecution.Isolated)
+        );
         var tally = new RunTally(plans.Count, progress, control.Settled);
-        progress(new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, lanes));
+        progress(
+            new RunProgress.ExecutionStarted(shared.Count + certified.Length, isolated.Count, lanes)
+        );
         var walkers = Admitted(Math.Min(lanes, certified.Length));
         var staging = lanes == 1;
         if (staging && isolated.TryPeek(out var first))
@@ -93,10 +108,16 @@ public sealed partial class TestingOrchestrator : IDisposable
             isolationRuns.Prepare(first, control.Cancellation);
         }
 
-        await WalkAsync(certified, isolated, tally, walkers, control.Cancellation).ConfigureAwait(false);
+        await WalkAsync(certified, isolated, tally, walkers, control.Cancellation)
+            .ConfigureAwait(false);
         var running = Enumerable
             .Range(0, lanes)
-            .Select(_ => Task.Run(() => LaneAsync(shared, isolated, staging, tally, control.Cancellation), CancellationToken.None))
+            .Select(_ =>
+                Task.Run(
+                    () => LaneAsync(shared, isolated, staging, tally, control.Cancellation),
+                    CancellationToken.None
+                )
+            )
             .ToArray();
         await Task.WhenAll(running).ConfigureAwait(false);
         await isolationRuns.DiscardStagedAsync().ConfigureAwait(false);
@@ -129,7 +150,13 @@ public sealed partial class TestingOrchestrator : IDisposable
         await ShareAsync(shared, isolated, tally, cancellation).ConfigureAwait(false);
         while (!cancellation.IsCancellationRequested && isolated.TryDequeue(out var plan))
         {
-            await RunIsolatedAsync(plan, staging && isolated.TryPeek(out var next) ? next : null, tally, cancellation).ConfigureAwait(false);
+            await RunIsolatedAsync(
+                    plan,
+                    staging && isolated.TryPeek(out var next) ? next : null,
+                    tally,
+                    cancellation
+                )
+                .ConfigureAwait(false);
         }
     }
 

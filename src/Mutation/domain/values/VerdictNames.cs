@@ -1,5 +1,3 @@
-
-
 namespace Mutation.Domain;
 
 /// <summary>確定結果と Stryker 互換の状態名との相互変換</summary>
@@ -26,10 +24,18 @@ public static class VerdictNames
     /// <param name="killerName">Killed のときの、変異で増えた検出テストの表示名。元の名簿にあるテストなら不在</param>
     /// <param name="detail">CompileError のときの診断か、Timeout のときの超えた上限の記述。残っていなければ不在</param>
     /// <returns>状態名に対応する確定結果</returns>
-    public static MutantVerdict Restore(string status, string? killerTest, string? killerName = null, string? detail = null) =>
+    public static MutantVerdict Restore(
+        string status,
+        string? killerTest,
+        string? killerName = null,
+        string? detail = null
+    ) =>
         status switch
         {
-            "Killed" => new MutantVerdict.Killed(killerTest ?? "(baseline)") { KillerName = killerName },
+            "Killed" => new MutantVerdict.Killed(killerTest ?? "(baseline)")
+            {
+                KillerName = killerName,
+            },
             "Survived" => new MutantVerdict.Survived(),
             "Timeout" => new MutantVerdict.TimedOut(detail),
             "NoCoverage" => new MutantVerdict.NoCoverage(),

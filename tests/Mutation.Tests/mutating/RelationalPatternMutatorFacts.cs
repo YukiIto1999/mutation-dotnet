@@ -9,8 +9,10 @@ public sealed class RelationalPatternMutatorFacts
     [Test]
     public async Task Switch_expression_relational_patterns_yield_swaps()
     {
-        var source = "class C { bool M(int value) => value switch { 0 => false, > 10 => true, _ => false }; }";
-        var texts = Snippet.Collect(source)
+        var source =
+            "class C { bool M(int value) => value switch { 0 => false, > 10 => true, _ => false }; }";
+        var texts = Snippet
+            .Collect(source)
             .Where(candidate => candidate.OperatorName == "RelationalPatternMutator")
             .Select(candidate => candidate.ReplacementText)
             .Order()
@@ -18,13 +20,15 @@ public sealed class RelationalPatternMutatorFacts
 
         await Assert.That(texts.SequenceEqual(["< 10", ">= 10"])).IsTrue();
     }
+
     /// <summary>先行定数 arm と後続 discard arm を持つ関係 pattern の交換生成</summary>
     [Test]
     public async Task Constant_then_relational_then_discard_switch_yields_swaps()
     {
         var source =
             "public static class C { private const int Ceiling = 10; public static bool M(byte[] raw) => raw.Length switch { 0 => false, > Ceiling => true, _ => false }; }";
-        var texts = Snippet.Collect(source)
+        var texts = Snippet
+            .Collect(source)
             .Where(candidate => candidate.OperatorName == "RelationalPatternMutator")
             .Select(candidate => candidate.ReplacementText)
             .Order()
@@ -32,12 +36,15 @@ public sealed class RelationalPatternMutatorFacts
 
         await Assert.That(texts.SequenceEqual(["< Ceiling", ">= Ceiling"])).IsTrue();
     }
+
     /// <summary>関係 pattern 交換を含む schemata の実行</summary>
     [Test]
     public async Task Relational_pattern_swaps_compile_and_change_matching()
     {
-        var source = "public static class C { public static bool M(int value) => value switch { > 10 => true, _ => false }; }";
-        var indexed = Snippet.Collect(source)
+        var source =
+            "public static class C { public static bool M(int value) => value switch { > 10 => true, _ => false }; }";
+        var indexed = Snippet
+            .Collect(source)
             .Select((candidate, id) => (candidate, id))
             .Where(pair => pair.candidate.OperatorName == "RelationalPatternMutator")
             .ToArray();
@@ -54,12 +61,15 @@ public sealed class RelationalPatternMutatorFacts
             control.GetMethod("Activate")!.Invoke(null, [-1, long.MaxValue]);
         }
     }
+
     /// <summary>switch 文の case pattern に対する交換の実行</summary>
     [Test]
     public async Task Switch_statement_case_patterns_compile_and_change_matching()
     {
-        var source = "public static class C { public static bool M(int value) { switch (value) { case > 10: return true; default: return false; } } }";
-        var indexed = Snippet.Collect(source)
+        var source =
+            "public static class C { public static bool M(int value) { switch (value) { case > 10: return true; default: return false; } } }";
+        var indexed = Snippet
+            .Collect(source)
             .Select((candidate, id) => (candidate, id))
             .Where(pair => pair.candidate.OperatorName == "RelationalPatternMutator")
             .ToArray();
@@ -82,7 +92,8 @@ public sealed class RelationalPatternMutatorFacts
     public async Task Exhaustiveness_preserving_swaps_are_generated()
     {
         var source = "class C { int M(int value) => value switch { < 0 => -1, >= 0 => 1 }; }";
-        var texts = Snippet.Collect(source)
+        var texts = Snippet
+            .Collect(source)
             .Where(candidate => candidate.OperatorName == "RelationalPatternMutator")
             .Select(candidate => candidate.ReplacementText)
             .ToArray();
@@ -96,8 +107,10 @@ public sealed class RelationalPatternMutatorFacts
     [Test]
     public async Task Subsuming_switch_arm_swaps_are_not_generated()
     {
-        var source = "class C { int M(int value) => value switch { > 0 => 1, >= 0 => 2, _ => 3 }; }";
-        var texts = Snippet.Collect(source)
+        var source =
+            "class C { int M(int value) => value switch { > 0 => 1, >= 0 => 2, _ => 3 }; }";
+        var texts = Snippet
+            .Collect(source)
             .Where(candidate => candidate.OperatorName == "RelationalPatternMutator")
             .Select(candidate => candidate.ReplacementText)
             .ToArray();
@@ -110,8 +123,10 @@ public sealed class RelationalPatternMutatorFacts
     [Test]
     public async Task Property_patterns_yield_relational_swaps()
     {
-        var source = "public static class C { public static bool M(int[] values) => values is { Length: > 10 }; }";
-        var indexed = Snippet.Collect(source)
+        var source =
+            "public static class C { public static bool M(int[] values) => values is { Length: > 10 }; }";
+        var indexed = Snippet
+            .Collect(source)
             .Select((candidate, id) => (candidate, id))
             .Where(pair => pair.candidate.OperatorName == "RelationalPatternMutator")
             .ToArray();
@@ -150,9 +165,13 @@ public sealed class RelationalPatternMutatorFacts
                 }
             }
             """;
-        var id = Snippet.Collect(source)
+        var id = Snippet
+            .Collect(source)
             .Select((candidate, index) => (candidate, index))
-            .Single(pair => pair.candidate.OperatorName == "RelationalPatternMutator" && pair.candidate.ReplacementText == ">= 10")
+            .Single(pair =>
+                pair.candidate.OperatorName == "RelationalPatternMutator"
+                && pair.candidate.ReplacementText == ">= 10"
+            )
             .index;
         var (assembly, _) = Snippet.EmitWithSchemata(source);
         var control = assembly.GetType("MutationInjected.MutantSwitch")!;

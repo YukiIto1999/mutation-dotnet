@@ -22,7 +22,14 @@
     <!-- analyzer の読み込みと拒否の検査は、CLI の候補の振り分けと同じ実装を使う -->
     <Compile Include="../Mutation/infrastructure/roslyn/TargetAnalyzers.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmission.cs" LinkBase="roslyn" />
-    <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmissionChecks.cs" LinkBase="roslyn" />
+    <Compile
+      Include="../Mutation/infrastructure/roslyn/SourceAdmissionChecks.cs"
+      LinkBase="roslyn"
+    />
+    <Compile
+      Include="../Mutation/infrastructure/roslyn/SourceAdmissionSuppression.cs"
+      LinkBase="roslyn"
+    />
     <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmissionType.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/AdmissionReach.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/EditScope.cs" LinkBase="roslyn" />
@@ -33,9 +40,11 @@
     参照側の compiler/ へ置く file の組。MutationCompilerProbePayload.targets の ProjectReference が Build の後にこの target を呼ぶ
     publish と同じ ComputeFilesToPublish の結果で、RelativePath は publish の出力での相対 path
   -->
-  <Target Name="GetMutationCompilerProbePayload"
-          DependsOnTargets="ComputeFilesToPublish"
-          Returns="@(_MutationCompilerProbePayload)">
+  <Target
+    Name="GetMutationCompilerProbePayload"
+    DependsOnTargets="ComputeFilesToPublish"
+    Returns="@(_MutationCompilerProbePayload)"
+  >
     <ItemGroup>
       <_MutationCompilerProbePayload Include="@(ResolvedFileToPublish->'%(FullPath)')">
         <MutationCompilerProbeFile>true</MutationCompilerProbeFile>

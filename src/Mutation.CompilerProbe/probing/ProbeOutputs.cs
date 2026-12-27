@@ -29,14 +29,37 @@ internal sealed class ProbeOutputs
     internal ProbeOutputs(IEnumerable<ProbeCompile> compiles)
     {
         ProbeCompile[] writing = [.. compiles.Where(compile => compile.Output is not null)];
-        lengths = writing.SelectMany(compile => new[] { compile.Output, compile.Reference }).OfType<string>().Where(File.Exists)
-            .Select(path => new FileInfo(path).Length).ToHashSet();
+        lengths = writing
+            .SelectMany(compile => new[] { compile.Output, compile.Reference })
+            .OfType<string>()
+            .Where(File.Exists)
+            .Select(path => new FileInfo(path).Length)
+            .ToHashSet();
         byContent = writing
-            .SelectMany(compile => new[] { (compile, path: compile.Output, form: OutputForm.Assembly), (compile, path: compile.Reference, form: OutputForm.Reference) })
-            .Select(output => (output.compile, output.form, digest: output.path is null ? null : Digest(output.path)))
+            .SelectMany(compile =>
+                new[]
+                {
+                    (compile, path: compile.Output, form: OutputForm.Assembly),
+                    (compile, path: compile.Reference, form: OutputForm.Reference),
+                }
+            )
+            .Select(output =>
+                (
+                    output.compile,
+                    output.form,
+                    digest: output.path is null ? null : Digest(output.path)
+                )
+            )
             .Where(output => output.digest is not null)
-            .ToLookup(output => output.digest!, output => (output.compile, output.form), StringComparer.Ordinal);
-        byName = writing.ToLookup(compile => Path.GetFileName(compile.Output!), StringComparer.Ordinal);
+            .ToLookup(
+                output => output.digest!,
+                output => (output.compile, output.form),
+                StringComparer.Ordinal
+            );
+        byName = writing.ToLookup(
+            compile => Path.GetFileName(compile.Output!),
+            StringComparer.Ordinal
+        );
     }
 
     /// <summary>file の内容が、記録された csc の出力と一致するか</summary>
@@ -59,7 +82,13 @@ internal sealed class ProbeOutputs
     {
         if (!links.TryGetValue(consumer, out var known))
         {
-            known = [.. consumer.Inputs.SelectMany(input => Of(input.Path).Select(output => new ProbeLink(input, output.Producer, output.Form)))];
+            known =
+            [
+                .. consumer.Inputs.SelectMany(input =>
+                    Of(input.Path)
+                        .Select(output => new ProbeLink(input, output.Producer, output.Form))
+                ),
+            ];
             links.Add(consumer, known);
         }
 
@@ -75,7 +104,9 @@ internal sealed class ProbeOutputs
         var pending = new Queue<ProbeCompile>(closure);
         while (pending.TryDequeue(out var consumer))
         {
-            foreach (var producer in Links(consumer).Select(link => link.Producer).Where(closure.Add))
+            foreach (
+                var producer in Links(consumer).Select(link => link.Producer).Where(closure.Add)
+            )
             {
                 pending.Enqueue(producer);
             }
@@ -89,7 +120,10 @@ internal sealed class ProbeOutputs
     {
         if (!digests.TryGetValue(path, out var digest))
         {
-            if (new FileInfo(path) is { Exists: true, Length: var length } && lengths.Contains(length))
+            if (
+                new FileInfo(path) is { Exists: true, Length: var length }
+                && lengths.Contains(length)
+            )
             {
                 using var stream = File.OpenRead(path);
                 digest = Convert.ToHexStringLower(SHA256.HashData(stream));

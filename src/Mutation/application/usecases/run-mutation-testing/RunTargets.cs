@@ -2,7 +2,7 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一回の走行に並べた対象の指定の検査と、置き場と報告で対象と suite の組を指す名前の決定</summary>
+/// <summary>一回の走行に並べた対象の指定の検査と、置き場と報告で対象と suite の組を指す名前と、報告の相対 path の基準の決定</summary>
 internal static class RunTargets
 {
     /// <summary>名前の中で対象 project とテスト project と target framework を区切る文字</summary>
@@ -17,7 +17,9 @@ internal static class RunTargets
     /// <returns>成り立たなければその理由、成り立てば不在</returns>
     public static PipelineFailure.TargetsConflict? Conflict(IReadOnlyList<TargetProjects> targets)
     {
-        var illegal = targets.FirstOrDefault(target => target.TargetFramework is { } framework && !FrameworkNames.IsValid(framework));
+        var illegal = targets.FirstOrDefault(target =>
+            target.TargetFramework is { } framework && !FrameworkNames.IsValid(framework)
+        );
         if (illegal is not null)
         {
             return new PipelineFailure.TargetsConflict(
@@ -25,7 +27,10 @@ internal static class RunTargets
             );
         }
 
-        var configurations = targets.Select(target => target.Configuration).Distinct(StringComparer.Ordinal).ToArray();
+        var configurations = targets
+            .Select(target => target.Configuration)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         if (configurations.Length > 1)
         {
             return new PipelineFailure.TargetsConflict(
@@ -34,7 +39,13 @@ internal static class RunTargets
         }
 
         var duplicate = targets
-            .GroupBy(target => (target.ProjectPath, target.TestProjectPath, Framework: target.TargetFramework?.ToUpperInvariant()))
+            .GroupBy(target =>
+                (
+                    target.ProjectPath,
+                    target.TestProjectPath,
+                    Framework: target.TargetFramework?.ToUpperInvariant()
+                )
+            )
             .FirstOrDefault(group => group.Skip(1).Any());
         return duplicate is null
             ? null
@@ -56,7 +67,8 @@ internal static class RunTargets
     /// <remarks>組の名前は、対象の名前からテスト project の file 名を除いた名前。対象の名前や他の組と重なれば連番を付ける</remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <returns>二件以上の対象を持つ組の列。組に入る対象は指定の順</returns>
-    public static SuiteGroup[] Groups(IReadOnlyList<TargetProjects> targets) => Plan(targets).Groups;
+    public static SuiteGroup[] Groups(IReadOnlyList<TargetProjects> targets) =>
+        Plan(targets).Groups;
 
     /// <summary>対象の名前と組の決定</summary>
     private static (string[] Names, SuiteGroup[] Groups) Plan(IReadOnlyList<TargetProjects> targets)
@@ -69,7 +81,11 @@ internal static class RunTargets
         foreach (var stem in stems)
         {
             var members = stem.Select(index => targets[index]).ToArray();
-            var byTest = members.Select(target => Stem(target.TestProjectPath)).Distinct(StringComparer.Ordinal).Skip(1).Any();
+            var byTest = members
+                .Select(target => Stem(target.TestProjectPath))
+                .Distinct(StringComparer.Ordinal)
+                .Skip(1)
+                .Any();
             var byFramework = members
                 .Select(target => target.TargetFramework)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -89,16 +105,24 @@ internal static class RunTargets
             .Select(group => group.ToArray())
             .ToArray();
         var names = Unique([.. proposed, .. suites.Select(group => groupNames[group[0]])]);
-        var groups = suites.Select((group, offset) => new SuiteGroup(names[targets.Count + offset], group)).ToArray();
+        var groups = suites
+            .Select((group, offset) => new SuiteGroup(names[targets.Count + offset], group))
+            .ToArray();
         return (names[..targets.Count], groups);
     }
 
     /// <summary>同じ変異の集合を別々のテスト suite で検査する対象を見分ける鍵</summary>
-    private static (string Project, string Configuration, string? Framework) SuiteKey(TargetProjects target) =>
-        (target.ProjectPath, target.Configuration, target.TargetFramework?.ToUpperInvariant());
+    private static (string Project, string Configuration, string? Framework) SuiteKey(
+        TargetProjects target
+    ) => (target.ProjectPath, target.Configuration, target.TargetFramework?.ToUpperInvariant());
 
     /// <summary>対象 project の file 名に、区別に要るテスト project の file 名と target framework を添えた名前</summary>
-    private static string Qualified(string stem, TargetProjects target, bool byTest, bool byFramework)
+    private static string Qualified(
+        string stem,
+        TargetProjects target,
+        bool byTest,
+        bool byFramework
+    )
     {
         var name = stem;
         if (byTest)
@@ -106,7 +130,11 @@ internal static class RunTargets
             name += Qualifier + Stem(target.TestProjectPath);
         }
 
-        if (byFramework && target.TargetFramework is { } framework && FrameworkNames.IsValid(framework))
+        if (
+            byFramework
+            && target.TargetFramework is { } framework
+            && FrameworkNames.IsValid(framework)
+        )
         {
             name += Qualifier + framework;
         }
@@ -137,4 +165,30 @@ internal static class RunTargets
 
     /// <summary>project file の拡張子を除いた file 名</summary>
     private static string Stem(string projectPath) => Path.GetFileNameWithoutExtension(projectPath);
+
+    /// <summary>報告内の相対 path の基準になる、全対象 project を含む directory</summary>
+    public static string ReportRoot(IReadOnlyList<TargetProjects> targets)
+    {
+        var common = Segments(targets[0]);
+        foreach (var target in targets.Skip(1))
+        {
+            var other = Segments(target);
+            var shared = 0;
+            while (
+                shared < common.Length && shared < other.Length && common[shared] == other[shared]
+            )
+            {
+                shared++;
+            }
+
+            common = common[..shared];
+        }
+
+        var root = string.Join(Path.DirectorySeparatorChar, common);
+        return root.Length == 0 ? Path.DirectorySeparatorChar.ToString() : root;
+    }
+
+    /// <summary>対象 project が居る directory の、区切りで割った要素列</summary>
+    private static string[] Segments(TargetProjects target) =>
+        Path.GetDirectoryName(target.ProjectPath)!.Split(Path.DirectorySeparatorChar);
 }

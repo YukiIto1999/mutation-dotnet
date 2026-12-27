@@ -1,4 +1,3 @@
-
 using Mutation.Domain;
 using Mutation.Protocol;
 
@@ -12,7 +11,11 @@ public static class BaselineMapping
     /// <param name="ambient">個々のテストには帰属させない観測で得た変異の連番</param>
     /// <param name="batchMs">一括対照の所要時間。分担観測では不在</param>
     /// <returns>被覆とテストの素性</returns>
-    public static BaselineProfile Map(IReadOnlyList<WorkerTestResult> observed, IReadOnlyList<int> ambient, double? batchMs = null)
+    public static BaselineProfile Map(
+        IReadOnlyList<WorkerTestResult> observed,
+        IReadOnlyList<int> ambient,
+        double? batchMs = null
+    )
     {
         var tests = new List<TestCaseInfo>();
         var testIds = new List<string>();
@@ -31,15 +34,33 @@ public static class BaselineMapping
         }
 
         var coverage = new CoverageMap(
-            testsByMutant.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TestIndex>)pair.Value),
+            testsByMutant.ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<TestIndex>)pair.Value
+            ),
             ambientSet,
-            staticTestsByMutant.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TestIndex>)pair.Value)
-        ) { UnknownMutants = batchMs.HasValue ? ambientSet : null };
-        return new BaselineProfile(tests, new TestRoster(testIds, probeCounts), coverage, batchMs ?? tests.Sum(test => test.BaselineMs));
+            staticTestsByMutant.ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<TestIndex>)pair.Value
+            )
+        )
+        {
+            UnknownMutants = batchMs.HasValue ? ambientSet : null,
+        };
+        return new BaselineProfile(
+            tests,
+            new TestRoster(testIds, probeCounts),
+            coverage,
+            batchMs ?? tests.Sum(test => test.BaselineMs)
+        );
     }
 
     /// <summary>観測された変異の、そのテスト連番への帰属</summary>
-    private static void Attribute(Dictionary<MutantId, List<TestIndex>> byMutant, IReadOnlyList<int> mutantIds, TestIndex testIndex)
+    private static void Attribute(
+        Dictionary<MutantId, List<TestIndex>> byMutant,
+        IReadOnlyList<int> mutantIds,
+        TestIndex testIndex
+    )
     {
         foreach (var rawId in mutantIds)
         {

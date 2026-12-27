@@ -5,13 +5,21 @@ namespace Mutation.Worker;
 /// <param name="CommonArguments">毎回の実行に付ける引数</param>
 /// <param name="SerialArguments">一つの session の中のテストを直列に走らせる引数。基盤が分からなければ不在</param>
 /// <param name="DiscoversOncePerProcess">テストの発見と data source の列挙を process で一度だけ行い、後の session で使い回す基盤か</param>
-public sealed record PlatformFlavor(IReadOnlyList<string> CommonArguments, IReadOnlyList<string>? SerialArguments, bool DiscoversOncePerProcess = false)
+public sealed record PlatformFlavor(
+    IReadOnlyList<string> CommonArguments,
+    IReadOnlyList<string>? SerialArguments,
+    bool DiscoversOncePerProcess = false
+)
 {
     /// <summary>テスト assembly の directory からの基盤の判別</summary>
     /// <param name="testDirectory">テスト assembly の置き場</param>
     /// <returns>基盤に応じた追加引数。判別できなければ追加なし</returns>
     public static PlatformFlavor Detect(string testDirectory) =>
         File.Exists(Path.Combine(testDirectory, "TUnit.Engine.dll"))
-            ? new PlatformFlavor(["--disable-logo"], ["--maximum-parallel-tests", "1"], DiscoversOncePerProcess: true)
+            ? new PlatformFlavor(
+                ["--disable-logo"],
+                ["--maximum-parallel-tests", "1"],
+                DiscoversOncePerProcess: true
+            )
             : new PlatformFlavor([], null);
 }

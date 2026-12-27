@@ -71,11 +71,16 @@ internal sealed class WorkerSession(TextWriter responses, string resultsDirector
                 request switch
                 {
                     WorkerRequest.Init init => Open(init),
-                    WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover()) { Excluded = Host().Excluded },
+                    WorkerRequest.Discover => new WorkerResponse.Discovered(Host().Discover())
+                    {
+                        Excluded = Host().Excluded,
+                    },
                     WorkerRequest.Baseline baseline => Host().Baseline(baseline),
                     WorkerRequest.Run run => RunMutant(run),
                     WorkerRequest.SerialControl or WorkerRequest.Step when original =>
-                        new WorkerResponse.Failed("元の assembly の対照として開いたホストでは、単位ごとの実行と状態の照合ができない"),
+                        new WorkerResponse.Failed(
+                            "元の assembly の対照として開いたホストでは、単位ごとの実行と状態の照合ができない"
+                        ),
                     WorkerRequest.SerialControl control => Host().SerialControl(control),
                     WorkerRequest.Step step => Host().Step(step),
                     _ => new WorkerResponse.Failed("未知の指示"),
@@ -88,17 +93,28 @@ internal sealed class WorkerSession(TextWriter responses, string resultsDirector
         }
     }
 
-    private void Respond(WorkerResponse response) => responses.WriteLine(JsonSerializer.Serialize(response, serializer));
+    private void Respond(WorkerResponse response) =>
+        responses.WriteLine(JsonSerializer.Serialize(response, serializer));
 
     private ITestHost Host() => host ?? throw new InvalidOperationException("init が先に要る");
 
     private WorkerResponse.Opened Open(WorkerRequest.Init init)
     {
-        host = HostSelection.Open(init.TestAssembly, init.MutatedDirectory, init.TargetAssemblyName, resultsDirectory, init.Instruction,
-            init.ExcludedTraits, init.TestingPlatformApplication);
+        host = HostSelection.Open(
+            init.TestAssembly,
+            init.MutatedDirectory,
+            init.TargetAssemblyName,
+            resultsDirectory,
+            init.Instruction,
+            init.ExcludedTraits,
+            init.TestingPlatformApplication
+        );
         original = init.Instruction is null;
         preactivated = InjectionContract.Activated(init.Instruction) is not null;
-        return new WorkerResponse.Opened(HostEnvironment.Loaded(init.TargetAssemblyName), HostEnvironment.OfFile(init.TestAssembly))
+        return new WorkerResponse.Opened(
+            HostEnvironment.Loaded(init.TargetAssemblyName),
+            HostEnvironment.OfFile(init.TestAssembly)
+        )
         {
             SupportsUnfilteredRoster = host is PlatformTestHost { SupportsUnfilteredRoster: true },
         };
@@ -109,11 +125,15 @@ internal sealed class WorkerSession(TextWriter responses, string resultsDirector
     {
         if (original)
         {
-            return new WorkerResponse.Failed("元の assembly の対照として開いたホストでは変異を実行できない");
+            return new WorkerResponse.Failed(
+                "元の assembly の対照として開いたホストでは変異を実行できない"
+            );
         }
         var target = Host();
-        if (run.RequireFullRoster
-            && target is PlatformTestHost { SupportsUnfilteredRoster: true } platform)
+        if (
+            run.RequireFullRoster
+            && target is PlatformTestHost { SupportsUnfilteredRoster: true } platform
+        )
         {
             return platform.RunAll(run, Respond);
         }

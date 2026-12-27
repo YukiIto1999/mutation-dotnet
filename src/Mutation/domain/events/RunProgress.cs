@@ -7,9 +7,7 @@ namespace Mutation.Domain;
 public abstract record RunProgress
 {
     /// <summary>列挙した派生以外の出来事を塞ぐ基底の構築</summary>
-    private RunProgress()
-    {
-    }
+    private RunProgress() { }
 
     /// <summary>対象の build が終わった</summary>
     /// <param name="Ms">build の所要時間</param>
@@ -19,7 +17,8 @@ public abstract record RunProgress
     /// <param name="Token">同じ走行を再開する識別子</param>
     /// <param name="IsResume">前の試行からの明示的な再開かどうか</param>
     /// <param name="AttemptDirectory">今回の判定記録を置く directory</param>
-    public sealed record CheckpointReady(string Token, bool IsResume, string AttemptDirectory) : RunProgress;
+    public sealed record CheckpointReady(string Token, bool IsResume, string AttemptDirectory)
+        : RunProgress;
 
     /// <summary>対象一件の検査の開始</summary>
     /// <param name="Name">対象 project の名前</param>
@@ -41,13 +40,20 @@ public abstract record RunProgress
     /// <param name="MutateMs">候補収集の所要時間</param>
     /// <param name="CompileMs">コンパイルの所要時間</param>
     /// <param name="WeaveFailure">変異を一つの assembly に織り込めず、全件を単体の source で判定する理由。織り込めたか、織り込む変異が無ければ不在</param>
-    public sealed record MutantsGenerated(int Mutants, int CompileErrors, double MutateMs, double CompileMs, string? WeaveFailure = null) : RunProgress;
+    public sealed record MutantsGenerated(
+        int Mutants,
+        int CompileErrors,
+        double MutateMs,
+        double CompileMs,
+        string? WeaveFailure = null
+    ) : RunProgress;
 
     /// <summary>baseline 実行が終わった</summary>
     /// <param name="Ms">baseline の所要時間</param>
     /// <param name="Tests">成功を観測したテストの件数</param>
     /// <param name="WalkAbsence">strict で直列の対照を使えず全変異を新規 process で検査する理由。使えたか試みていなければ不在</param>
-    public sealed record BaselineCompleted(double Ms, int Tests, string? WalkAbsence = null) : RunProgress
+    public sealed record BaselineCompleted(double Ms, int Tests, string? WalkAbsence = null)
+        : RunProgress
     {
         /// <summary>trait の除外の条件に一致して名簿から除いたテストの件数</summary>
         public int ExcludedByTrait { get; init; }
@@ -57,11 +63,13 @@ public abstract record RunProgress
     /// <param name="Planned">テスト実行にかける変異の件数</param>
     /// <param name="NoCoverage">被覆がなく即確定した変異の件数</param>
     /// <param name="ExcludedStatic">static 除外で対象外にした変異の件数</param>
-    public sealed record ExecutionPlanned(int Planned, int NoCoverage, int ExcludedStatic) : RunProgress;
+    public sealed record ExecutionPlanned(int Planned, int NoCoverage, int ExcludedStatic)
+        : RunProgress;
 
     /// <summary>前回の保存から判定を継承した</summary>
     /// <param name="Count">継承した判定の件数</param>
-    public sealed record VerdictsInherited(int Count) : RunProgress;
+    /// <param name="Gap">入力の同一性が一致せず、一件も継承できなかった理由。一致していれば不在</param>
+    public sealed record VerdictsInherited(int Count, InheritanceGap? Gap) : RunProgress;
 
     /// <summary>継承した判定の一部を実行し直して照合した</summary>
     /// <param name="Audited">実行し直した変異の件数</param>
@@ -77,7 +85,8 @@ public abstract record RunProgress
     /// <param name="SharedCount">共有ホストで実行する変異の件数</param>
     /// <param name="IsolatedCount">隔離 process で実行する変異の件数</param>
     /// <param name="Lanes">同時に走らせる lane 数</param>
-    public sealed record ExecutionStarted(int SharedCount, int IsolatedCount, int Lanes) : RunProgress;
+    public sealed record ExecutionStarted(int SharedCount, int IsolatedCount, int Lanes)
+        : RunProgress;
 
     /// <summary>証明付き共有実行が、直列の対照の順をここまでたどった</summary>
     /// <param name="Percent">たどる仕事の見積もりのうち終えた割合。百分率</param>
@@ -85,14 +94,20 @@ public abstract record RunProgress
 
     /// <summary>証明付き共有実行が終わり、証明できない変異を新規 process での検査に回した</summary>
     /// <param name="Reasons">証明できなかった理由ごとの件数。多い順</param>
-    public sealed record WalkIsolated(IReadOnlyList<(string Reason, int Count)> Reasons) : RunProgress;
+    public sealed record WalkIsolated(IReadOnlyList<(string Reason, int Count)> Reasons)
+        : RunProgress;
 
     /// <summary>単体の source で判定する候補の振り分けが決まり、差し替えでの判定が終わった</summary>
     /// <param name="Candidates">候補の件数</param>
     /// <param name="Rejected">compiler の検査器が拒否し、compile error と確定した件数</param>
     /// <param name="Swapped">配備済みのテスト出力の対象 assembly の差し替えで判定した件数</param>
     /// <param name="Rebuilt">増分 build で判定する候補の、差し替えなかった理由ごとの件数</param>
-    public sealed record SourceRouted(int Candidates, int Rejected, int Swapped, IReadOnlyList<(string Reason, int Count)> Rebuilt) : RunProgress;
+    public sealed record SourceRouted(
+        int Candidates,
+        int Rejected,
+        int Swapped,
+        IReadOnlyList<(string Reason, int Count)> Rebuilt
+    ) : RunProgress;
 
     /// <summary>compiler の検査器で調べ終えた単体の source の候補が増えた</summary>
     /// <param name="Done">調べ終えた候補の件数</param>

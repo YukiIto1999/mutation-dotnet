@@ -41,88 +41,6 @@ public sealed partial class CompilerProbeAnalysisFacts
         }
         """;
 
-    /// <summary>検査用の analyzer と抑止器の source</summary>
-    private const string Analyzers = """
-        using System.Collections.Concurrent;
-        using System.Collections.Immutable;
-        using Microsoft.CodeAnalysis;
-        using Microsoft.CodeAnalysis.CSharp;
-        using Microsoft.CodeAnalysis.CSharp.Syntax;
-        using Microsoft.CodeAnalysis.Diagnostics;
-        using Microsoft.CodeAnalysis.Operations;
-
-        [DiagnosticAnalyzer(LanguageNames.CSharp)]
-        public sealed class MagicAnalyzer : DiagnosticAnalyzer
-        {
-            private static readonly DiagnosticDescriptor Magic = new("SV0001", "magic", "magic number", "test", DiagnosticSeverity.Warning, true);
-            private static readonly DiagnosticDescriptor Unused = new("SV0002", "unused", "unused private method", "test", DiagnosticSeverity.Warning, true,
-                customTags: new[] { WellKnownDiagnosticTags.CompilationEnd });
-
-            public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Magic, Unused);
-
-            public override void Initialize(AnalysisContext context)
-            {
-                context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-                context.EnableConcurrentExecution();
-                context.RegisterSyntaxNodeAction(node =>
-                {
-                    if (node.Node is LiteralExpressionSyntax { Token.ValueText: "43" })
-                    {
-                        throw new System.InvalidOperationException("cannot inspect literal");
-                    }
-                    if (node.Node is LiteralExpressionSyntax { Token.ValueText: "42" })
-                    {
-                        node.ReportDiagnostic(Diagnostic.Create(Magic, node.Node.GetLocation()));
-                    }
-                }, SyntaxKind.NumericLiteralExpression);
-                context.RegisterCompilationStartAction(start =>
-                {
-                    var invoked = new ConcurrentDictionary<IMethodSymbol, bool>(SymbolEqualityComparer.Default);
-                    var methods = new ConcurrentBag<IMethodSymbol>();
-                    start.RegisterOperationAction(operation => invoked.TryAdd(((IInvocationOperation)operation.Operation).TargetMethod.OriginalDefinition, true),
-                        OperationKind.Invocation);
-                    start.RegisterSymbolAction(symbol =>
-                    {
-                        if (symbol.Symbol is IMethodSymbol { DeclaredAccessibility: Accessibility.Private, MethodKind: MethodKind.Ordinary } method)
-                        {
-                            methods.Add(method);
-                        }
-                    }, SymbolKind.Method);
-                    start.RegisterCompilationEndAction(end =>
-                    {
-                        foreach (var method in methods)
-                        {
-                            if (!invoked.ContainsKey(method))
-                            {
-                                end.ReportDiagnostic(Diagnostic.Create(Unused, method.Locations[0]));
-                            }
-                        }
-                    });
-                });
-            }
-        }
-
-        [DiagnosticAnalyzer(LanguageNames.CSharp)]
-        public sealed class QuietSuppressor : DiagnosticSuppressor
-        {
-            private static readonly SuppressionDescriptor Quiet = new("SVS001", "SV0001", "quiet methods may use magic numbers");
-
-            public override ImmutableArray<SuppressionDescriptor> SupportedSuppressions => ImmutableArray.Create(Quiet);
-
-            public override void ReportSuppressions(SuppressionAnalysisContext context)
-            {
-                foreach (var diagnostic in context.ReportedDiagnostics)
-                {
-                    var node = diagnostic.Location.SourceTree?.GetRoot(context.CancellationToken).FindNode(diagnostic.Location.SourceSpan);
-                    if (node?.FirstAncestorOrSelf<MethodDeclarationSyntax>()?.Identifier.ValueText == "Quiet")
-                    {
-                        context.ReportSuppression(Suppression.Create(Quiet, diagnostic));
-                    }
-                }
-            }
-        }
-        """;
-
     /// <summary>compiler が受け入れ analyzer の昇格した警告だけが拒む編集は、検査器が error として返す</summary>
     /// <returns>検査の完了</returns>
     [Test]
@@ -173,7 +91,12 @@ public sealed partial class CompilerProbeAnalysisFacts
     [Test]
     public async Task A_build_that_embeds_sources_in_the_pdb_is_probed()
     {
-        var (opened, edited) = await ProbeAsync("return 1;", "return 42;", "/debug:portable", "/embed");
+        var (opened, edited) = await ProbeAsync(
+            "return 1;",
+            "return 42;",
+            "/debug:portable",
+            "/embed"
+        );
 
         await Assert.That(opened.Failure).IsNull();
         await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0001"]);
@@ -184,7 +107,11 @@ public sealed partial class CompilerProbeAnalysisFacts
     /// <param name="replacement">挿入する text</param>
     /// <param name="extra">csc に足す引数</param>
     /// <returns>開く要求と調べる要求の応答</returns>
-    private static async Task<(ProbeResponse Opened, ProbeResponse Edited)> ProbeAsync(string find, string replacement, params string[] extra)
+    private static async Task<(ProbeResponse Opened, ProbeResponse Edited)> ProbeAsync(
+        string find,
+        string replacement,
+        params string[] extra
+    )
     {
         var directory = Directory.CreateTempSubdirectory("mutation-probe-analysis-");
         try
@@ -194,26 +121,24 @@ public sealed partial class CompilerProbeAnalysisFacts
             await File.WriteAllBytesAsync(source, bytes).ConfigureAwait(false);
             var analyzer = Path.Combine(directory.FullName, "SampleAnalyzers.dll");
             EmitAnalyzers(analyzer);
-            string[] arguments =
-            [
-                "/target:library", "/warnaserror+", "/deterministic+",
-                $"/out:{Path.Combine(directory.FullName, "obj", "Sample.dll")}",
-                $"/analyzer:{analyzer}",
-                .. extra,
-                .. Platform("System.Runtime.dll", "System.Private.CoreLib.dll").Select(reference => $"/reference:{reference}"),
-                source,
-            ];
+            var arguments = CscArguments(directory.FullName, source, analyzer, extra);
             var start = Subject.IndexOf(find, StringComparison.Ordinal);
-            var edit = new ProbeEdit(source, Convert.ToHexStringLower(SHA256.HashData(bytes)), start, find.Length, replacement);
-            var requests = string.Join('\n',
-                JsonSerializer.Serialize(new ProbeRequest(Open: new ProbeSetup(
-                    [new ProbeCompilation(Path.Combine(directory.FullName, "Sample.csproj"), arguments, null, Required: true)], 0, directory.FullName, [])), CompilerProbeContract.Json),
-                JsonSerializer.Serialize(new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(directory.FullName, "emitted"))), CompilerProbeContract.Json));
-            using var input = new StringReader(requests);
+            var edit = new ProbeEdit(
+                source,
+                Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                start,
+                find.Length,
+                replacement
+            );
+            using var input = new StringReader(Requests(directory.FullName, arguments, edit));
             await using var output = new StringWriter();
             await ProbeLoop.RunAsync(input, output, CancellationToken.None).ConfigureAwait(false);
-            var responses = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!)
+            var responses = output
+                .ToString()
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line =>
+                    JsonSerializer.Deserialize<ProbeResponse>(line, CompilerProbeContract.Json)!
+                )
                 .ToArray();
             return (responses[0], responses[1]);
         }
@@ -222,4 +147,60 @@ public sealed partial class CompilerProbeAnalysisFacts
             directory.Delete(recursive: true);
         }
     }
+
+    /// <summary>警告を error に昇格し、検査用の analyzer を読み込む csc の引数</summary>
+    /// <param name="directory">build の作業 directory</param>
+    /// <param name="source">対象の source の path</param>
+    /// <param name="analyzer">検査用の analyzer の assembly の path</param>
+    /// <param name="extra">csc に足す引数</param>
+    /// <returns>csc に渡す引数の列</returns>
+    private static string[] CscArguments(
+        string directory,
+        string source,
+        string analyzer,
+        string[] extra
+    ) =>
+        [
+            "/target:library",
+            "/warnaserror+",
+            "/deterministic+",
+            $"/out:{Path.Combine(directory, "obj", "Sample.dll")}",
+            $"/analyzer:{analyzer}",
+            .. extra,
+            .. Platform("System.Runtime.dll", "System.Private.CoreLib.dll")
+                .Select(reference => $"/reference:{reference}"),
+            source,
+        ];
+
+    /// <summary>検査器を一つの compilation で開き、編集一件を調べる要求の行</summary>
+    /// <param name="directory">build の作業 directory</param>
+    /// <param name="arguments">csc に渡す引数</param>
+    /// <param name="edit">調べる編集</param>
+    /// <returns>改行で区切った開く要求と調べる要求</returns>
+    private static string Requests(string directory, string[] arguments, ProbeEdit edit) =>
+        string.Join(
+            '\n',
+            JsonSerializer.Serialize(
+                new ProbeRequest(
+                    Open: new ProbeSetup(
+                        [
+                            new ProbeCompilation(
+                                Path.Combine(directory, "Sample.csproj"),
+                                arguments,
+                                null,
+                                Required: true
+                            ),
+                        ],
+                        0,
+                        directory,
+                        []
+                    )
+                ),
+                CompilerProbeContract.Json
+            ),
+            JsonSerializer.Serialize(
+                new ProbeRequest(Check: new ProbeCheck(edit, Path.Combine(directory, "emitted"))),
+                CompilerProbeContract.Json
+            )
+        );
 }

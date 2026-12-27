@@ -1,5 +1,5 @@
-using Mutation.Domain;
 using System.Text.Json;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Reports;
 
@@ -40,7 +40,9 @@ public static class TimingsReport
             },
             targets = result.Outcomes.Select(Describe).ToArray(),
             mutants = result
-                .Completed.SelectMany(target => target.MutantTimings.Select(timing => (target, timing)))
+                .Completed.SelectMany(target =>
+                    target.MutantTimings.Select(timing => (target, timing))
+                )
                 .OrderByDescending(pair => pair.timing.ElapsedMs)
                 .Select(pair => new
                 {

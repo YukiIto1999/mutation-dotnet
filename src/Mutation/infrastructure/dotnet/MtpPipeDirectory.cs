@@ -27,9 +27,12 @@ internal sealed class MtpPipeDirectory : IDisposable
     /// <returns>走行終了時に除去する専用 directory</returns>
     public static MtpPipeDirectory? CreateIfNeeded(NativeRunner? runner)
     {
-        if (runner != NativeRunner.TestingPlatformApplication || OperatingSystem.IsWindows()
+        if (
+            runner != NativeRunner.TestingPlatformApplication
+            || OperatingSystem.IsWindows()
             || Environment.GetEnvironmentVariable(EnvironmentVariable) is not null
-            || Encoding.UTF8.GetByteCount(Path.GetTempPath()) <= MaxTempDirectoryBytes)
+            || Encoding.UTF8.GetByteCount(Path.GetTempPath()) <= MaxTempDirectoryBytes
+        )
         {
             return null;
         }

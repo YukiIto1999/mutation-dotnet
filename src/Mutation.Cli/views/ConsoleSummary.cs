@@ -1,6 +1,6 @@
-using Mutation.Domain;
 using System.Globalization;
 using System.Text;
+using Mutation.Domain;
 
 namespace Mutation.Cli;
 
@@ -13,6 +13,22 @@ public static class ConsoleSummary
     public static string Render(MutationRunResult result)
     {
         var builder = new StringBuilder();
+        AppendTargets(builder, result);
+        AppendStatusCounts(builder, result);
+        AppendUnjudgedReasons(builder, result);
+        builder.AppendLine(CultureInfo.InvariantCulture, $"mutation score {Percent(result.Score)}");
+        var t = result.Timings;
+        builder.AppendLine(
+            CultureInfo.InvariantCulture,
+            $"build {t.BuildMs:F0}ms / mutate {t.MutateMs:F0}ms / compile {t.CompileMs:F0}ms"
+                + $" / baseline {t.BaselineMs:F0}ms / testing {t.TestingMs:F0}ms / total {t.TotalMs:F0}ms"
+        );
+        return builder.ToString();
+    }
+
+    /// <summary>対象ごとの帰結の行と、`--since` で選別した対象の選別の行</summary>
+    private static void AppendTargets(StringBuilder builder, MutationRunResult result)
+    {
         foreach (var outcome in result.Outcomes)
         {
             builder.AppendLine(CultureInfo.InvariantCulture, $"{Describe(outcome)}");
@@ -20,18 +36,32 @@ public static class ConsoleSummary
 
         foreach (var target in result.Completed.Where(target => target.Selection is not null))
         {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"選別 {target.Name}: {Selection(target.Selection!)}");
+            builder.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"選別 {target.Name}: {Selection(target.Selection!)}"
+            );
         }
+    }
 
+    /// <summary>判定の状態の名前ごとの件数の行。名前の序数順</summary>
+    private static void AppendStatusCounts(StringBuilder builder, MutationRunResult result)
+    {
         var byStatus = result
             .Completed.SelectMany(t => t.Verdicts.Values)
             .GroupBy(VerdictNames.For)
             .OrderBy(group => group.Key, StringComparer.Ordinal);
         foreach (var group in byStatus)
         {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"{group.Key,-13} {group.Count(),6}");
+            builder.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"{group.Key, -13} {group.Count(), 6}"
+            );
         }
+    }
 
+    /// <summary>判定がそろわなかった理由の行。中断、入力の置き換え、判定に至らなかった対象、test runner の失敗</summary>
+    private static void AppendUnjudgedReasons(StringBuilder builder, MutationRunResult result)
+    {
         if (result.IsInterrupted || result.UnjudgedCount > 0)
         {
             builder.AppendLine(
@@ -40,9 +70,11 @@ public static class ConsoleSummary
             );
         }
 
-        var replaced = result.Completed
-            .SelectMany(target => target.Verdicts.Values.OfType<MutantVerdict.Unjudged>())
-            .Select(verdict => verdict.Cause).OfType<UnjudgedCause.InputsChanged>().ToList();
+        var replaced = result
+            .Completed.SelectMany(target => target.Verdicts.Values.OfType<MutantVerdict.Unjudged>())
+            .Select(verdict => verdict.Cause)
+            .OfType<UnjudgedCause.InputsChanged>()
+            .ToList();
         if (replaced.Count > 0)
         {
             builder.AppendLine(
@@ -66,15 +98,6 @@ public static class ConsoleSummary
                 $"test runner の失敗で判定できなかった変異 {result.RunnerFailureCount} 件がある。検出に数えておらず、テストが変異を検出した結果ではない"
             );
         }
-
-        builder.AppendLine(CultureInfo.InvariantCulture, $"mutation score {Percent(result.Score)}");
-        var t = result.Timings;
-        builder.AppendLine(
-            CultureInfo.InvariantCulture,
-            $"build {t.BuildMs:F0}ms / mutate {t.MutateMs:F0}ms / compile {t.CompileMs:F0}ms"
-                + $" / baseline {t.BaselineMs:F0}ms / testing {t.TestingMs:F0}ms / total {t.TotalMs:F0}ms"
-        );
-        return builder.ToString();
     }
 
     /// <summary>対象一件の帰結の一行</summary>
@@ -83,15 +106,15 @@ public static class ConsoleSummary
         {
             TargetOutcome.Completed { Result.Empty: { } empty } completed => string.Create(
                 CultureInfo.InvariantCulture,
-                $"{completed.Result.Name,-40} {(completed.Result.Unbuilt is null ? "変異なし" : "build せず")}  {empty.Name}: {Empty(empty)}"
+                $"{completed.Result.Name, -40} {(completed.Result.Unbuilt is null ? "変異なし" : "build せず")}  {empty.Name}: {Empty(empty)}"
             ),
             TargetOutcome.Completed completed => string.Create(
                 CultureInfo.InvariantCulture,
-                $"{completed.Result.Name,-40} 変異 {completed.Result.Mutants.Count,6}  score {Percent(Score(completed.Result))}"
+                $"{completed.Result.Name, -40} 変異 {completed.Result.Mutants.Count, 6}  score {Percent(Score(completed.Result))}"
             ),
             TargetOutcome.Failed failed => string.Create(
                 CultureInfo.InvariantCulture,
-                $"{failed.Name,-40} 中断  {FailureLines.Describe(failed.Failure)}"
+                $"{failed.Name, -40} 中断  {FailureLines.Describe(failed.Failure)}"
             ),
         };
 
@@ -112,8 +135,7 @@ public static class ConsoleSummary
     private static string Selection(CandidateSelection selection) =>
         selection.Scope switch
         {
-            SelectionScope.NoImpact =>
-                "no-impact: 変更がなく、候補は空",
+            SelectionScope.NoImpact => "no-impact: 変更がなく、候補は空",
             SelectionScope.FullProduction =>
                 $"full-production: {Relations(selection.Reasons)} が対象へ届き、届く先を file より細かく選べないため、対象の全範囲を候補にした",
             SelectionScope.ExplicitSubset =>
@@ -124,7 +146,10 @@ public static class ConsoleSummary
     private static string Relations(IReadOnlyList<ImpactReason> reasons) =>
         reasons.Count == 0
             ? "なし"
-            : string.Join(", ", reasons.Select(reason => $"{reason.Relation.Name} {reason.Paths.Count} 件"));
+            : string.Join(
+                ", ",
+                reasons.Select(reason => $"{reason.Relation.Name} {reason.Paths.Count} 件")
+            );
 
     /// <summary>対象一件の検出率。検出も非検出もなければ不在</summary>
     private static double? Score(TargetResult target) =>

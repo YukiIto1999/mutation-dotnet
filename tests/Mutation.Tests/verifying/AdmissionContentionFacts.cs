@@ -28,12 +28,15 @@ public sealed class AdmissionContentionFacts
     {
         using var measuring = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        using var admission = new MemoryAdmission(100L, () =>
-        {
-            measuring.Set();
-            release.Wait(Patience.Limit);
-            return 150L;
-        });
+        using var admission = new MemoryAdmission(
+            100L,
+            () =>
+            {
+                measuring.Set();
+                release.Wait(Patience.Limit);
+                return 150L;
+            }
+        );
 
         var first = Task.Run(() => admission.EnterAsync(CancellationToken.None));
         await Assert.That(measuring.Wait(Patience.Limit)).IsTrue();

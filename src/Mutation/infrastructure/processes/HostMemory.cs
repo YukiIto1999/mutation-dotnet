@@ -16,7 +16,10 @@ public static class HostMemory
 
     /// <summary>指定した procfs と cgroup v2 の階層での、今使える物理メモリ</summary>
     internal static long? AvailableBytes(string proc, string cgroups) =>
-        CgroupDirectories(proc, cgroups).Select(CgroupHeadroom).Append(Kibibytes(Path.Join(proc, "meminfo"), "MemAvailable")).Min();
+        CgroupDirectories(proc, cgroups)
+            .Select(CgroupHeadroom)
+            .Append(Kibibytes(Path.Join(proc, "meminfo"), "MemAvailable"))
+            .Min();
 
     /// <summary>process と今ある全ての子孫の、それぞれの起動からここまでの常駐メモリの最大の合計</summary>
     /// <param name="processId">根の process の id</param>
@@ -56,7 +59,11 @@ public static class HostMemory
             .Split('\n')
             .Where(line => line.StartsWith("0::/", StringComparison.Ordinal))
             .Select(line => line[4..].Split('/', StringSplitOptions.RemoveEmptyEntries))
-            .SelectMany(names => Enumerable.Range(0, names.Length + 1).Select(depth => Path.Join([cgroups, .. names[..depth]])));
+            .SelectMany(names =>
+                Enumerable
+                    .Range(0, names.Length + 1)
+                    .Select(depth => Path.Join([cgroups, .. names[..depth]]))
+            );
 
     /// <summary>cgroup 一段の、上限までの残り。負にはしない。上限の無い段と読めない段は不在</summary>
     /// <remarks>
@@ -67,16 +74,23 @@ public static class HostMemory
     {
         long? Bytes(string file) => Number(Read(Path.Join(directory, file)));
 
-        if (new[] { Bytes("memory.max"), Bytes("memory.high") }.Min() is not { } limit || Bytes("memory.current") is not { } used)
+        if (
+            new[] { Bytes("memory.max"), Bytes("memory.high") }.Min() is not { } limit
+            || Bytes("memory.current") is not { } used
+        )
         {
             return null;
         }
 
-        return Math.Max(0, limit - used + (Field(Path.Join(directory, "memory.stat"), "inactive_file") ?? 0));
+        return Math.Max(
+            0,
+            limit - used + (Field(Path.Join(directory, "memory.stat"), "inactive_file") ?? 0)
+        );
     }
 
     /// <summary>process 一つの起動からここまでの常駐メモリの最大。終わった process と読めない process は不在</summary>
-    private static long? PeakBytes(int processId, string proc) => Kibibytes($"{proc}/{processId}/status", "VmHWM");
+    private static long? PeakBytes(int processId, string proc) =>
+        Kibibytes($"{proc}/{processId}/status", "VmHWM");
 
     /// <summary>/proc の file の、kB で書かれた一項目の byte 数。項目が無ければ不在</summary>
     private static long? Kibibytes(string path, string name) => Field(path, name) * 1024;
@@ -105,10 +119,13 @@ public static class HostMemory
 
         foreach (var task in tasks)
         {
-            if (Read(Path.Join(task, "children")) is not { } children) continue;
+            if (Read(Path.Join(task, "children")) is not { } children)
+                continue;
             foreach (var id in children.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var child))
+                if (
+                    int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var child)
+                )
                 {
                     yield return child;
                 }
@@ -118,7 +135,9 @@ public static class HostMemory
 
     /// <summary>整数一つの読み取り。`max` などの数でない値は不在</summary>
     private static long? Number(string? text) =>
-        long.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+        long.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
 
     /// <summary>file 全体の読み取り。無いか読めなければ不在</summary>
     private static string? Read(string path)

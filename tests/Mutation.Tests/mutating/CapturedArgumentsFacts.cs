@@ -1,6 +1,6 @@
+using Microsoft.CodeAnalysis.CSharp;
 using Mutation.Domain;
 using Mutation.Infrastructure.Roslyn;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Mutation.Tests;
 
@@ -33,9 +33,56 @@ public sealed class CapturedArgumentsFacts
     [Arguments("Check(a > 1, \"given\")", null)]
     [Arguments("Pair(true, a > 1)", null)]
     [Arguments("a > 1 ? Check(a == 2) : Check(a != 2)", "a == 2")]
-    public async Task The_text_of_a_captured_argument_is_the_written_one(string call, string? captured)
+    public async Task The_text_of_a_captured_argument_is_the_written_one(
+        string call,
+        string? captured
+    )
     {
-        var source = $$"""
+        var source = SourceCalling(call);
+        var (tree, model) = Snippet.Parse(source);
+        var separate = new List<MutationCandidate>();
+        var woven = CandidateCollector.Collect(
+            await tree.GetRootAsync(),
+            model,
+            CandidateCollector.DefaultOperators,
+            MutationPolicy.Everything,
+            separate
+        );
+        var (assembly, _) = Snippet.EmitWithSchemata(source);
+        var expected = Snippet.Inspect(
+            model.Compilation,
+            original => (string?)original.GetType("Sample")!.GetMethod("Run")!.Invoke(null, [2])
+        );
+
+        await Assert
+            .That((string?)assembly.GetType("Sample")!.GetMethod("Run")!.Invoke(null, [2]))
+            .IsEqualTo(expected);
+        await Assert
+            .That(separate.Any(candidate => candidate.Target.ToString() == captured))
+            .IsEqualTo(captured is not null);
+        await Assert
+            .That(separate.Any(candidate => candidate.Target.ToString() == "b > 5"))
+            .IsTrue();
+        await Assert
+            .That(woven.Any(candidate => candidate.Target.ToString() == "a > 1"))
+            .IsEqualTo(captured != "a > 1" && call.Contains("a > 1", StringComparison.Ordinal));
+        await Assert
+            .That(
+                separate.Where(candidate =>
+                    candidate.Target.ToString() == captured
+                    || candidate.Target.ToString() == "b > 5"
+                )
+            )
+            .All(candidate =>
+                CandidateCollector.SchemataExclusion(candidate, model) == "captured-argument"
+            );
+    }
+
+    /// <summary>`CallerArgumentExpression` で文字列を受け取る引数を持つ型を揃え、Run の本体を呼び出しの式とした source</summary>
+    /// <param name="call">Run の本体に置く呼び出しの式</param>
+    /// <returns>検査する断片の C# ソース</returns>
+    private static string SourceCalling(string call) =>
+        $$"""
             using System.Linq;
             using System.Runtime.CompilerServices;
             public static class Known
@@ -65,17 +112,4 @@ public sealed class CapturedArgumentsFacts
                 public static string? Run(int a) => {{call}};
             }
             """;
-        var (tree, model) = Snippet.Parse(source);
-        var separate = new List<MutationCandidate>();
-        var woven = CandidateCollector.Collect(await tree.GetRootAsync(), model, CandidateCollector.DefaultOperators, MutationPolicy.Everything, separate);
-        var (assembly, _) = Snippet.EmitWithSchemata(source);
-        var expected = Snippet.Inspect(model.Compilation, original => (string?)original.GetType("Sample")!.GetMethod("Run")!.Invoke(null, [2]));
-
-        await Assert.That((string?)assembly.GetType("Sample")!.GetMethod("Run")!.Invoke(null, [2])).IsEqualTo(expected);
-        await Assert.That(separate.Any(candidate => candidate.Target.ToString() == captured)).IsEqualTo(captured is not null);
-        await Assert.That(separate.Any(candidate => candidate.Target.ToString() == "b > 5")).IsTrue();
-        await Assert.That(woven.Any(candidate => candidate.Target.ToString() == "a > 1")).IsEqualTo(captured != "a > 1" && call.Contains("a > 1", StringComparison.Ordinal));
-        await Assert.That(separate.Where(candidate => candidate.Target.ToString() == captured || candidate.Target.ToString() == "b > 5"))
-            .All(candidate => CandidateCollector.SchemataExclusion(candidate, model) == "captured-argument");
-    }
 }

@@ -22,6 +22,11 @@ internal class WorkerTiming
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>期限に間に合った応答</returns>
-    public virtual Task<string?> WaitAsync(Task<string?> response, int processId, int sequence, TimeSpan timeout, CancellationToken cancellation) =>
-        response.WaitAsync(timeout, cancellation);
+    public virtual Task<string?> WaitAsync(
+        Task<string?> response,
+        int processId,
+        int sequence,
+        TimeSpan timeout,
+        CancellationToken cancellation
+    ) => response.WaitAsync(timeout, cancellation);
 }

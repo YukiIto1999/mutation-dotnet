@@ -1,5 +1,5 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
+using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 

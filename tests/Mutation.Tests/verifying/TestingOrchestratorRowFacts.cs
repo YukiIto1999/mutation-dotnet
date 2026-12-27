@@ -1,5 +1,5 @@
-using Mutation.Protocol;
 using Mutation.Domain;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -26,7 +26,10 @@ public sealed class TestingOrchestratorRowFacts
     [Test]
     [Arguments(true, 1)]
     [Arguments(false, 0)]
-    public async Task An_isolated_run_records_a_detection_row_only_when_the_matrix_is_requested(bool matrix, int rows)
+    public async Task An_isolated_run_records_a_detection_row_only_when_the_matrix_is_requested(
+        bool matrix,
+        int rows
+    )
     {
         var plan = new MutantPlan(
             new MutantId(1),
@@ -35,11 +38,21 @@ public sealed class TestingOrchestratorRowFacts
         using var run = new ScriptedWorkerRun(
             ScriptedWorkerRun.IsolatedAnswer(
                 1,
-                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, AddTest, 2, 1, true, [AddTest], [AddTest, SubTest])
+                new WorkerResponse.RunCompleted(
+                    WorkerContract.OutcomeKilled,
+                    AddTest,
+                    2,
+                    1,
+                    true,
+                    [AddTest],
+                    [AddTest, SubTest]
+                )
             )
         );
 
-        var execution = matrix ? await run.ExecuteDetectionMatrixAsync(Roster, plan) : await run.ExecuteAsync(Roster, plan);
+        var execution = matrix
+            ? await run.ExecuteDetectionMatrixAsync(Roster, plan)
+            : await run.ExecuteAsync(Roster, plan);
 
         await Assert.That(execution.Result.Detections.Count).IsEqualTo(rows);
     }

@@ -19,12 +19,19 @@ internal sealed partial class SourceAdmission
     /// <param name="member">編集を含む member の編集後の範囲。不在なら文書の全ての型と文書全体</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
-    private static async Task<Diagnostic?> TypeRejectionAsync(CompilationWithAnalyzers analysis, SyntaxTree tree, TextSpan? member, CancellationToken cancellation)
+    private static async Task<Diagnostic?> TypeRejectionAsync(
+        CompilationWithAnalyzers analysis,
+        SyntaxTree tree,
+        TextSpan? member,
+        CancellationToken cancellation
+    )
     {
         var compilation = (CSharpCompilation)analysis.Compilation;
         foreach (var (declared, span) in Declarations(compilation, tree, member, cancellation))
         {
-            var result = await analysis.GetAnalysisResultAsync(compilation.GetSemanticModel(declared), span, cancellation).ConfigureAwait(false);
+            var result = await analysis
+                .GetAnalysisResultAsync(compilation.GetSemanticModel(declared), span, cancellation)
+                .ConfigureAwait(false);
             if (Failing(result.GetAllDiagnostics()) is { } failing)
             {
                 return failing;
@@ -35,18 +42,31 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>解析する文書と範囲。member を含む最も外側の型の全ての宣言か、文書全体と文書の型の他の文書の宣言</summary>
-    private static IEnumerable<(SyntaxTree Tree, TextSpan? Span)> Declarations(CSharpCompilation compilation, SyntaxTree tree, TextSpan? member, CancellationToken cancellation)
+    private static IEnumerable<(SyntaxTree Tree, TextSpan? Span)> Declarations(
+        CSharpCompilation compilation,
+        SyntaxTree tree,
+        TextSpan? member,
+        CancellationToken cancellation
+    )
     {
         var root = tree.GetRoot(cancellation);
         var model = compilation.GetSemanticModel(tree);
         if (member is { } span)
         {
-            return Enclosing(model, span, cancellation).DeclaringSyntaxReferences.Select(reference => (reference.SyntaxTree, (TextSpan?)reference.Span));
+            return Enclosing(model, span, cancellation)
+                .DeclaringSyntaxReferences.Select(reference =>
+                    (reference.SyntaxTree, (TextSpan?)reference.Span)
+                );
         }
 
         // トップレベル文は、宣言の syntax を持たない Program 型の中身になる
-        var program = model.GetDeclaredSymbol((CompilationUnitSyntax)root, cancellation)?.ContainingType;
-        var elsewhere = root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax).OfType<BaseTypeDeclarationSyntax>()
+        var program = model
+            .GetDeclaredSymbol((CompilationUnitSyntax)root, cancellation)
+            ?.ContainingType;
+        var elsewhere = root.DescendantNodes(node =>
+                node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax
+            )
+            .OfType<BaseTypeDeclarationSyntax>()
             .Select(declaration => model.GetDeclaredSymbol(declaration, cancellation))
             .Append(program)
             .SelectMany(type => type?.DeclaringSyntaxReferences ?? [])
@@ -57,9 +77,16 @@ internal sealed partial class SourceAdmission
 
     /// <summary>member を宣言する最も外側の型</summary>
     /// <remarks>EditScope の member は型に宣言された method、property、event に限るので、必ずある</remarks>
-    private static INamedTypeSymbol Enclosing(SemanticModel model, TextSpan member, CancellationToken cancellation)
+    private static INamedTypeSymbol Enclosing(
+        SemanticModel model,
+        TextSpan member,
+        CancellationToken cancellation
+    )
     {
         var node = model.SyntaxTree.GetRoot(cancellation).FindNode(member);
-        return model.GetDeclaredSymbol(node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Last(), cancellation)!;
+        return model.GetDeclaredSymbol(
+            node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Last(),
+            cancellation
+        )!;
     }
 }

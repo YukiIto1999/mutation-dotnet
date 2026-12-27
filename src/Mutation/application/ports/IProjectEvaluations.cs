@@ -1,4 +1,3 @@
-
 namespace Mutation.Application;
 
 /// <summary>build せずに MSBuild の評価で project の item を読む port</summary>

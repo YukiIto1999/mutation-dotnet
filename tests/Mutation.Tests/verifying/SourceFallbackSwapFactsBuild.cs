@@ -8,7 +8,8 @@ namespace Mutation.Tests;
 public sealed partial class SourceFallbackSwapFacts
 {
     /// <summary>build を記録し、検査器として決めた中身の assembly を書く代役</summary>
-    private sealed class ProbingBuilds(Stage stage, (string Assembly, string? Symbols)[] emitted) : IReferenceBuilds
+    private sealed class ProbingBuilds(Stage stage, (string Assembly, string? Symbols)[] emitted)
+        : IReferenceBuilds
     {
         /// <summary>変わる assembly の全ては書けなかったことにする理由。書けたことにするなら不在</summary>
         public string? Incomplete { get; set; }
@@ -25,22 +26,40 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>検査器に渡された、受け入れた変異の assembly を書く directory。検査器にかけていなければ不在</summary>
         public string? EmitDirectory { get; private set; }
 
-        public Task<ReferenceFailure?> RebuildAsync(TargetProjects projects, string evidenceDirectory, string control, TimeSpan timeout, CancellationToken cancellation)
+        public Task<ReferenceFailure?> RebuildAsync(
+            TargetProjects projects,
+            string evidenceDirectory,
+            string control,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
         {
             Built++;
             return Task.FromResult<ReferenceFailure?>(new ReferenceFailure("build", "代役"));
         }
 
         public Task<Result<ReferenceBuild, ReferenceFailure>> BuildAsync(
-            TargetProjects projects, string evidenceDirectory, string? control, TimeSpan timeout, CancellationToken cancellation)
+            TargetProjects projects,
+            string evidenceDirectory,
+            string? control,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
         {
             Built++;
-            return Task.FromResult<Result<ReferenceBuild, ReferenceFailure>>(Result.Failed(new ReferenceFailure("build", "代役")));
+            return Task.FromResult<Result<ReferenceBuild, ReferenceFailure>>(
+                Result.Failed(new ReferenceFailure("build", "代役"))
+            );
         }
 
         public Task<IReadOnlyList<ProbeOutcome>> ProbeAsync(
-            ProbeSubject subject, IReadOnlyList<Mutant> mutants, string emitDirectory, Action<Mutant, ProbeOutcome> probed, TimeSpan timeout,
-            CancellationToken cancellation)
+            ProbeSubject subject,
+            IReadOnlyList<Mutant> mutants,
+            string emitDirectory,
+            Action<Mutant, ProbeOutcome> probed,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
         {
             EmitDirectory = emitDirectory;
             var branches = new List<ProbeOutcome>();
@@ -67,18 +86,43 @@ public sealed partial class SourceFallbackSwapFacts
                 return new ProbeOutcome.Rejected(Rejection);
             }
 
-            var directory = Directory.CreateDirectory(Path.Combine(emitDirectory, mutant.Id.Value.ToString(CultureInfo.InvariantCulture))).FullName;
-            var outputs = new List<CompiledAssembly> { Write(directory, "Target", assembly, symbols, "Target.dll") };
+            var directory = Directory
+                .CreateDirectory(
+                    Path.Combine(
+                        emitDirectory,
+                        mutant.Id.Value.ToString(CultureInfo.InvariantCulture)
+                    )
+                )
+                .FullName;
+            var outputs = new List<CompiledAssembly>
+            {
+                Write(directory, "Target", assembly, symbols, "Target.dll"),
+            };
             if (stage.Consumer is { } consumer)
             {
-                outputs.Add(Write(directory, "Consumer", consumer, null, "Consumer.dll", Path.Combine("plugins", "Consumer.dll")));
+                outputs.Add(
+                    Write(
+                        directory,
+                        "Consumer",
+                        consumer,
+                        null,
+                        "Consumer.dll",
+                        Path.Combine("plugins", "Consumer.dll")
+                    )
+                );
             }
 
             return new ProbeOutcome.Emitted(outputs);
         }
 
         /// <summary>assembly 一つと、あれば pdb の書き出し</summary>
-        private CompiledAssembly Write(string directory, string name, string assembly, string? symbols, params string[] deployed)
+        private CompiledAssembly Write(
+            string directory,
+            string name,
+            string assembly,
+            string? symbols,
+            params string[] deployed
+        )
         {
             var path = Path.Combine(directory, name + ".dll");
             File.WriteAllText(path, assembly);
@@ -88,7 +132,11 @@ public sealed partial class SourceFallbackSwapFacts
                 File.WriteAllText(pdb, symbols);
             }
 
-            return new CompiledAssembly(path, pdb, [.. deployed.Select(relative => Path.Combine(stage.Deployed, relative))]);
+            return new CompiledAssembly(
+                path,
+                pdb,
+                [.. deployed.Select(relative => Path.Combine(stage.Deployed, relative))]
+            );
         }
     }
 }

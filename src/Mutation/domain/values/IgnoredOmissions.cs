@@ -20,7 +20,10 @@ public sealed class IgnoredOmissions
     private IgnoredOmissions(string[] patterns)
     {
         Patterns = patterns;
-        matchers = [.. patterns.Select(pattern => MutationScope.ToRegex(pattern, RegexOptions.None))];
+        matchers =
+        [
+            .. patterns.Select(pattern => MutationScope.ToRegex(pattern, RegexOptions.None)),
+        ];
         anchors = [.. patterns.Select(Anchor)];
     }
 
@@ -32,7 +35,10 @@ public sealed class IgnoredOmissions
     /// <param name="patterns">現在の directory からの相対 glob の列。未指定なら不在</param>
     /// <returns>空か絶対 path の glob を示す説明か、誤りが無ければ不在</returns>
     public static string? Problem(IReadOnlyList<string>? patterns) =>
-        patterns?.FirstOrDefault(pattern => pattern.Trim().Length == 0 || Path.IsPathRooted(pattern) || pattern.StartsWith('\\')) is { } bad
+        patterns?.FirstOrDefault(pattern =>
+            pattern.Trim().Length == 0 || Path.IsPathRooted(pattern) || pattern.StartsWith('\\')
+        )
+            is { } bad
             ? $"--omit-ignored の glob '{bad}' が空か絶対 path。現在の directory からの相対 glob を `,` 区切りで指定する"
             : null;
 
@@ -48,7 +54,12 @@ public sealed class IgnoredOmissions
             throw new ArgumentException(problem, nameof(patterns));
         }
 
-        return new([.. patterns.Select(pattern => Resolve(pattern, baseDirectory)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+        return new([
+            .. patterns
+                .Select(pattern => Resolve(pattern, baseDirectory))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ]);
     }
 
     /// <summary>path かその祖先の directory が宣言に合うか</summary>
@@ -61,7 +72,11 @@ public sealed class IgnoredOmissions
             return false;
         }
 
-        for (var current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+        for (
+            var current = path;
+            !string.IsNullOrEmpty(current);
+            current = Path.GetDirectoryName(current)
+        )
         {
             var normalized = current.Replace('\\', '/').TrimStart('/');
             if (matchers.Any(matcher => matcher.IsMatch(normalized)))
@@ -83,7 +98,12 @@ public sealed class IgnoredOmissions
     public bool Reaches(string directory)
     {
         var normalized = directory.Replace('\\', '/').TrimEnd('/');
-        return Patterns.Zip(anchors).Any(pair => Within(pair.Second, normalized) || (pair.First != pair.Second && Within(normalized, pair.Second)));
+        return Patterns
+            .Zip(anchors)
+            .Any(pair =>
+                Within(pair.Second, normalized)
+                || (pair.First != pair.Second && Within(normalized, pair.Second))
+            );
     }
 
     /// <summary>`/` 区切りの path が directory 自身かその中か</summary>
@@ -99,5 +119,8 @@ public sealed class IgnoredOmissions
 
     /// <summary>glob の最初の wildcard を含む区画より前の区画が示す絶対 path</summary>
     private static string Anchor(string pattern) =>
-        string.Join('/', pattern.Split('/').TakeWhile(segment => segment.IndexOfAny(['*', '?']) < 0));
+        string.Join(
+            '/',
+            pattern.Split('/').TakeWhile(segment => segment.IndexOfAny(['*', '?']) < 0)
+        );
 }

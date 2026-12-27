@@ -36,18 +36,33 @@ public static class ReferenceCommand
     /// <param name="document">候補を列挙する一つのソースファイル。相対パスの基点は変異対象 project の directory</param>
     /// <param name="omitIgnored">build とテストが読まない Git の無視対象の glob。build の生成先と道具の出力先は宣言しなくてよい。現在の directory 相対。複数は `,` 区切り</param>
     /// <returns>一覧と検出は 0、未検出は 2、未判定は 3、コンパイル不能は 4、不正な入力や準備失敗は 1</returns>
-    public static async Task<int> Run(string project, string testProject, bool list = false, string? mutant = null,
-        string configuration = "Debug", string? framework = null, string output = RunLayout.DefaultDirectory, string[]? root = null,
-        string? workspace = null, string[]? testUid = null, int timeout = 600, bool keepWorkspace = false, string[]? operators = null, string? document = null,
-        string[]? omitIgnored = null)
+    public static async Task<int> Run(
+        string project,
+        string testProject,
+        bool list = false,
+        string? mutant = null,
+        string configuration = "Debug",
+        string? framework = null,
+        string output = RunLayout.DefaultDirectory,
+        string[]? root = null,
+        string? workspace = null,
+        string[]? testUid = null,
+        int timeout = 600,
+        bool keepWorkspace = false,
+        string[]? operators = null,
+        string? document = null,
+        string[]? omitIgnored = null
+    )
     {
         var problem = (list, mutant) switch
         {
             (true, not null) or (false, null) => "--list か --mutant のどちらか一方を指定する",
             (true, _) when testUid is { Length: > 0 } => "--test-uid は --mutant と併せて指定する",
-            _ when framework is not null && !FrameworkNames.IsValid(framework) => "target framework の名前が正しくない",
+            _ when framework is not null && !FrameworkNames.IsValid(framework) =>
+                "target framework の名前が正しくない",
             _ when timeout <= 0 => "--timeout は正の整数の秒数を指定する",
-            _ => BuildCore.OperatorSelectionError(operators) ?? IgnoredOmissions.Problem(omitIgnored),
+            _ => BuildCore.OperatorSelectionError(operators)
+                ?? IgnoredOmissions.Problem(omitIgnored),
         };
         if (problem is not null)
         {
@@ -56,21 +71,49 @@ public static class ReferenceCommand
         }
 
         var projectPath = Path.GetFullPath(project);
-        return await ExecuteAsync(new ReferenceRequest(
-            new TargetProjects(projectPath, Path.GetFullPath(testProject), configuration, framework),
-            root is null ? [] : Array.ConvertAll(root, Path.GetFullPath),
-            workspace is null ? null : Path.GetFullPath(workspace), Path.GetFullPath(output), mutant,
-            testUid ?? [], TimeSpan.FromSeconds(timeout), keepWorkspace)
-        {
-            Operators = operators,
-            SelectedDocument = document is null ? null : Path.GetFullPath(document, Path.GetDirectoryName(projectPath)!),
-            OmittedIgnored = IgnoredOmissions.From(omitIgnored ?? [], Environment.CurrentDirectory),
-        }).ConfigureAwait(false);
+        return await ExecuteAsync(
+                new ReferenceRequest(
+                    new TargetProjects(
+                        projectPath,
+                        Path.GetFullPath(testProject),
+                        configuration,
+                        framework
+                    ),
+                    root is null ? [] : Array.ConvertAll(root, Path.GetFullPath),
+                    workspace is null ? null : Path.GetFullPath(workspace),
+                    Path.GetFullPath(output),
+                    mutant,
+                    testUid ?? [],
+                    TimeSpan.FromSeconds(timeout),
+                    keepWorkspace
+                )
+                {
+                    Operators = operators,
+                    SelectedDocument = document is null
+                        ? null
+                        : Path.GetFullPath(document, Path.GetDirectoryName(projectPath)!),
+                    OmittedIgnored = IgnoredOmissions.From(
+                        omitIgnored ?? [],
+                        Environment.CurrentDirectory
+                    ),
+                }
+            )
+            .ConfigureAwait(false);
     }
 
-    /// <summary>基準経路の実行と結果の表示</summary>
+    /// <summary>占有した出力先での基準経路の実行と結果の表示</summary>
     private static async Task<int> ExecuteAsync(ReferenceRequest request)
     {
+        var owning = BuildReference.OwnOutput(request.Output);
+        if (owning.IsFailed(out var refused, out var ownership))
+        {
+            await Console
+                .Error.WriteLineAsync(FailureLines.Describe(refused.Failure))
+                .ConfigureAwait(false);
+            return 1;
+        }
+
+        using var owned = ownership;
         using var termination = new TerminationSignals();
         var outcome = await BuildReference
             .Create()
@@ -78,9 +121,14 @@ public static class ReferenceCommand
             .ConfigureAwait(false);
         if (outcome.IsFailed(out var failed, out var result))
         {
-            await Console.Error.WriteLineAsync($"基準経路を進められない ({failed.Failure.Stage}): {failed.Failure.Detail}")
+            await Console
+                .Error.WriteLineAsync(
+                    $"基準経路を進められない ({failed.Failure.Stage}): {failed.Failure.Detail}"
+                )
                 .ConfigureAwait(false);
-            return termination.Token.IsCancellationRequested ? termination.ExitCode ?? InterruptedWithoutSignal : 1;
+            return termination.Token.IsCancellationRequested
+                ? termination.ExitCode ?? InterruptedWithoutSignal
+                : 1;
         }
 
         await Console.Out.WriteLineAsync(Describe(result)).ConfigureAwait(false);
@@ -102,7 +150,8 @@ public static class ReferenceCommand
         {
             ReferenceOutcome.Listed listed =>
                 $"候補 {listed.Count} 件(単体の source 編集で実行できるもの {listed.Executable} 件)を {listed.ReportPath} に書いた",
-            ReferenceOutcome.Judged judged => $"{Verdict(judged.Verdict)}。記録は {judged.ReportPath}",
+            ReferenceOutcome.Judged judged =>
+                $"{Verdict(judged.Verdict)}。記録は {judged.ReportPath}",
         };
 
     /// <summary>判定の説明</summary>
@@ -111,9 +160,12 @@ public static class ReferenceCommand
         {
             ReferenceVerdict.Killed killed =>
                 $"Killed: {string.Join(", ", killed.By.Select(test => $"{test.Name} [{test.TestId}]"))}",
-            ReferenceVerdict.Survived survived => $"Survived: 元と同じ {survived.Passed} 件のテストが全て成功した",
-            ReferenceVerdict.CompileError => "CompileError: 変異を当てた source の build が失敗した",
-            ReferenceVerdict.Unjudged unjudged => $"Unjudged ({unjudged.Reason}): {unjudged.Detail}",
+            ReferenceVerdict.Survived survived =>
+                $"Survived: 元と同じ {survived.Passed} 件のテストが全て成功した",
+            ReferenceVerdict.CompileError =>
+                "CompileError: 変異を当てた source の build が失敗した",
+            ReferenceVerdict.Unjudged unjudged =>
+                $"Unjudged ({unjudged.Reason}): {unjudged.Detail}",
         };
 
     /// <summary>判定の終了コード</summary>

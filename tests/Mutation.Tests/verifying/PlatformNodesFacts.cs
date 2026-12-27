@@ -26,7 +26,9 @@ public sealed class PlatformNodesFacts
 
         var events = PlatformNodes.Events(notification.RootElement);
 
-        await Assert.That(string.Join(',', events.Select(e => $"{e.Uid}:{e.DisplayName}:{e.State}"))).IsEqualTo("a:A:in-progress,a:A:failed,c:C:passed");
+        await Assert
+            .That(string.Join(',', events.Select(e => $"{e.Uid}:{e.DisplayName}:{e.State}")))
+            .IsEqualTo("a:A:in-progress,a:A:failed,c:C:passed");
         await Assert.That(events[1].Detail).IsEqualTo("expected 5\nat A");
         await Assert.That(events[2].Detail).IsEmpty();
     }
@@ -39,7 +41,10 @@ public sealed class PlatformNodesFacts
     [Arguments("passed", false)]
     [Arguments("skipped", false)]
     [Arguments("canceled", false)]
-    public async Task Timed_out_and_error_are_failures_but_skipped_and_canceled_are_not(string state, bool failure)
+    public async Task Timed_out_and_error_are_failures_but_skipped_and_canceled_are_not(
+        string state,
+        bool failure
+    )
     {
         var update = new PlatformEvent("a", "A", state, "") { ErrorMessage = "boom" };
 
@@ -72,26 +77,51 @@ public sealed class PlatformNodesFacts
 
     /// <summary>失敗の記述は例外の型を種別に続け、空の message を省き、stack trace は空行を除いた先頭の六行に留めること</summary>
     [Test]
-    [Arguments("System.InvalidOperationException", "boom", "failed: System.InvalidOperationException: boom")]
+    [Arguments(
+        "System.InvalidOperationException",
+        "boom",
+        "failed: System.InvalidOperationException: boom"
+    )]
     [Arguments("", "  ", "failed")]
     [Arguments(null, " boom ", "failed: boom")]
-    public async Task Failure_text_names_the_exception_type_and_keeps_the_head_of_the_stack(string? exceptionType, string message, string head)
+    public async Task Failure_text_names_the_exception_type_and_keeps_the_head_of_the_stack(
+        string? exceptionType,
+        string message,
+        string head
+    )
     {
-        var stack = string.Join("\n", Enumerable.Range(1, 8).Select(frame => $"  at Frame{frame}()\n"));
+        var stack = string.Join(
+            "\n",
+            Enumerable.Range(1, 8).Select(frame => $"  at Frame{frame}()\n")
+        );
 
         var text = TestFailureText.Of("failed", exceptionType, message, stack);
 
-        await Assert.That(text).IsEqualTo($"{head}\nat Frame1()\nat Frame2()\nat Frame3()\nat Frame4()\nat Frame5()\nat Frame6()");
-        await Assert.That(TestFailureText.Of("failed", exceptionType, message, " ")).IsEqualTo(head);
+        await Assert
+            .That(text)
+            .IsEqualTo(
+                $"{head}\nat Frame1()\nat Frame2()\nat Frame3()\nat Frame4()\nat Frame5()\nat Frame6()"
+            );
+        await Assert
+            .That(TestFailureText.Of("failed", exceptionType, message, " "))
+            .IsEqualTo(head);
     }
 
     /// <summary>testUpdates 以外の通知と、変化の列を持たない testUpdates からは何も取り出さないこと</summary>
     [Test]
-    [Arguments("""{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x","changes":[{"node":{"uid":"a","execution-state":"passed"}}]}}""")]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"r","changes":null}}""")]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"r","changes":[{"other":{"uid":"a","execution-state":"passed"}}]}}""")]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x","changes":[{"node":{"uid":"a","execution-state":"passed"}}]}}"""
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"r","changes":null}}"""
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"r","changes":[{"other":{"uid":"a","execution-state":"passed"}}]}}"""
+    )]
     [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests"}""")]
-    [Arguments("""{"jsonrpc":"2.0","id":3,"result":{"changes":[{"node":{"uid":"a","execution-state":"passed"}}]}}""")]
+    [Arguments(
+        """{"jsonrpc":"2.0","id":3,"result":{"changes":[{"node":{"uid":"a","execution-state":"passed"}}]}}"""
+    )]
     public async Task Other_notifications_carry_no_states(string message)
     {
         using var notification = JsonDocument.Parse(message);
@@ -101,19 +131,45 @@ public sealed class PlatformNodesFacts
 
     /// <summary>テスト通知は待っている要求の runId と変化の列を持つときだけ帰属し、テスト通知でない通知は妨げないこと</summary>
     [Test]
-    [Arguments("""{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x"}}""", true)]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1","changes":[]}}""", true)]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1","changes":null}}""", true)]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-2","changes":[]}}""", false)]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1"}}""", false)]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1","changes":{}}}""", false)]
-    [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"changes":[]}}""", false)]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x"}}""",
+        true
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1","changes":[]}}""",
+        true
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1","changes":null}}""",
+        true
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-2","changes":[]}}""",
+        false
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1"}}""",
+        false
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"runId":"run-1","changes":{}}}""",
+        false
+    )]
+    [Arguments(
+        """{"jsonrpc":"2.0","method":"testing/testUpdates/tests","params":{"changes":[]}}""",
+        false
+    )]
     [Arguments("""{"jsonrpc":"2.0","method":"testing/testUpdates/tests"}""", false)]
-    public async Task Test_updates_belong_to_the_awaited_run_only_by_its_run_id(string message, bool belongs)
+    public async Task Test_updates_belong_to_the_awaited_run_only_by_its_run_id(
+        string message,
+        bool belongs
+    )
     {
         using var notification = JsonDocument.Parse(message);
 
-        await Assert.That(PlatformNodes.MatchesRequest(notification.RootElement, "run-1")).IsEqualTo(belongs);
+        await Assert
+            .That(PlatformNodes.MatchesRequest(notification.RootElement, "run-1"))
+            .IsEqualTo(belongs);
     }
 
     /// <summary>名簿を求める走査は発見だけの node と状態のない node も空の状態で残し、group と置き換えられた再試行は除くこと</summary>
@@ -132,9 +188,13 @@ public sealed class PlatformNodesFacts
             """
         );
 
-        var events = PlatformNodes.ReadEvents(notification.RootElement, includeRoster: true).ToArray();
+        var events = PlatformNodes
+            .ReadEvents(notification.RootElement, includeRoster: true)
+            .ToArray();
 
-        await Assert.That(string.Join(',', events.Select(e => $"{e.Uid}:{e.State}"))).IsEqualTo("a:discovered,b:,c:passed");
+        await Assert
+            .That(string.Join(',', events.Select(e => $"{e.Uid}:{e.State}")))
+            .IsEqualTo("a:discovered,b:,c:passed");
     }
 
     /// <summary>所要時間は有限で負でない数値のときだけ取り、文字列や負の値は記録なしとすること</summary>
@@ -144,7 +204,10 @@ public sealed class PlatformNodesFacts
     [Arguments("-1", null)]
     [Arguments("\"12\"", null)]
     [Arguments("null", null)]
-    public async Task Durations_are_kept_only_when_they_are_non_negative_numbers(string recorded, double? expected)
+    public async Task Durations_are_kept_only_when_they_are_non_negative_numbers(
+        string recorded,
+        double? expected
+    )
     {
         using var notification = JsonDocument.Parse(
             $$$"""

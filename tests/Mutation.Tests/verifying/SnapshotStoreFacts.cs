@@ -1,9 +1,10 @@
-using Mutation.Domain;
-using Mutation.Infrastructure.Snapshot;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Mutation.Domain;
+using Mutation.Infrastructure.Snapshot;
 using TUnit.Assertions.Enums;
 using TUnit.Core;
+using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
@@ -15,13 +16,18 @@ public sealed class SnapshotStoreFacts
     public async Task Write_creates_the_missing_directories_and_the_snapshot_reads_back()
     {
         using var fixture = new SnapshotFixture();
-        var path = Path.Combine(Path.GetDirectoryName(fixture.SnapshotPath)!, "deeper", "snapshot.json");
+        var path = Path.Combine(
+            Path.GetDirectoryName(fixture.SnapshotPath)!,
+            "deeper",
+            "snapshot.json"
+        );
 
         SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Survived()), path);
 
         var loaded = SnapshotStore.Load(path);
         await Assert.That(loaded).IsNotNull();
-        await Assert.That(loaded!.Files[fixture.SourcePath].Select(mutant => mutant.Status).ToArray())
+        await Assert
+            .That(loaded!.Files[fixture.SourcePath].Select(mutant => mutant.Status).ToArray())
             .IsEquivalentTo(["Survived", "Survived", "Survived"]);
     }
 
@@ -30,11 +36,22 @@ public sealed class SnapshotStoreFacts
     public async Task Write_leaves_a_reader_of_the_earlier_snapshot_with_the_whole_earlier_content()
     {
         using var fixture = new SnapshotFixture();
-        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Survived()), fixture.SnapshotPath);
+        SnapshotStore.Write(
+            DescribeAll(fixture, new MutantVerdict.Survived()),
+            fixture.SnapshotPath
+        );
         var earlier = await File.ReadAllTextAsync(fixture.SnapshotPath);
-        using var reader = new FileStream(fixture.SnapshotPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new FileStream(
+            fixture.SnapshotPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete
+        );
 
-        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.TimedOut()), fixture.SnapshotPath);
+        SnapshotStore.Write(
+            DescribeAll(fixture, new MutantVerdict.TimedOut()),
+            fixture.SnapshotPath
+        );
 
         using var text = new StreamReader(reader);
         await Assert.That(await text.ReadToEndAsync()).IsEqualTo(earlier);
@@ -51,7 +68,9 @@ public sealed class SnapshotStoreFacts
         using var fixture = new SnapshotFixture();
         var verdict = settled ? new MutantVerdict.Survived() : SnapshotFixture.Pending;
 
-        var document = SnapshotStore.Describe(fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]));
+        var document = SnapshotStore.Describe(
+            fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))])
+        );
 
         await Assert.That(document.CompilationFingerprint).IsEqualTo(fingerprint);
     }
@@ -61,7 +80,11 @@ public sealed class SnapshotStoreFacts
     public async Task Added_tests_follow_the_observed_roster_and_replayed_mutants_have_no_coverage()
     {
         using var fixture = new SnapshotFixture();
-        var request = fixture.Request((0, new MutantVerdict.Survived()), (1, new MutantVerdict.Survived()), (2, new MutantVerdict.Survived())) with
+        var request = fixture.Request(
+            (0, new MutantVerdict.Survived()),
+            (1, new MutantVerdict.Survived()),
+            (2, new MutantVerdict.Survived())
+        ) with
         {
             SourceReplayed = new HashSet<MutantId> { new(1) },
             AddedTests = [new TestCaseInfo(new TestIndex(1), "Calc.Added", 2, "added-id")],
@@ -69,12 +92,23 @@ public sealed class SnapshotStoreFacts
 
         var document = SnapshotStore.Describe(request);
 
-        await Assert.That(document.Tests).IsEquivalentTo(
-            [new SnapshotTest("test-0", SnapshotFixture.TestName, 1), new SnapshotTest("added-id", "Calc.Added", 2)], CollectionOrdering.Matching);
+        await Assert
+            .That(document.Tests)
+            .IsEquivalentTo(
+                [
+                    new SnapshotTest("test-0", SnapshotFixture.TestName, 1),
+                    new SnapshotTest("added-id", "Calc.Added", 2),
+                ],
+                CollectionOrdering.Matching
+            );
         await Assert.That(document.BaselineTests).IsEqualTo(1);
         var saved = document.Files[fixture.SourcePath];
-        await Assert.That(saved.Select(mutant => mutant.CoveringTests?.Count)).IsEquivalentTo([1, null, (int?)1], CollectionOrdering.Matching);
-        await Assert.That(saved.Select(mutant => mutant.SourceReplayed)).IsEquivalentTo([false, true, false], CollectionOrdering.Matching);
+        await Assert
+            .That(saved.Select(mutant => mutant.CoveringTests?.Count))
+            .IsEquivalentTo([1, null, (int?)1], CollectionOrdering.Matching);
+        await Assert
+            .That(saved.Select(mutant => mutant.SourceReplayed))
+            .IsEquivalentTo([false, true, false], CollectionOrdering.Matching);
     }
 
     /// <summary>判定を確定できなかった変異を持つ保存も、入力の閉包の同一性を持つこと。止まった走行の続きを同じ入力にだけ許すため</summary>
@@ -106,7 +140,11 @@ public sealed class SnapshotStoreFacts
     {
         using var fixture = new SnapshotFixture();
 
-        var document = DescribeAll(fixture, new MutantVerdict.Killed("t"), identity: null);
+        var document = DescribeAll(
+            fixture,
+            new MutantVerdict.Killed("t"),
+            UnverifiedInputs.Identity
+        );
 
         await Assert.That(document.CompilationFingerprint).IsNull();
         await Assert.That(document.ClosureIdentity).IsNull();
@@ -117,7 +155,10 @@ public sealed class SnapshotStoreFacts
     public async Task A_save_written_before_closure_identities_loads_without_one_and_inherits_nothing()
     {
         using var fixture = new SnapshotFixture();
-        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Killed("t")), fixture.SnapshotPath);
+        SnapshotStore.Write(
+            DescribeAll(fixture, new MutantVerdict.Killed("t")),
+            fixture.SnapshotPath
+        );
         var written = JsonNode.Parse(await File.ReadAllTextAsync(fixture.SnapshotPath))!.AsObject();
         written.Remove("closureIdentity");
         await File.WriteAllTextAsync(fixture.SnapshotPath, written.ToJsonString());
@@ -140,7 +181,10 @@ public sealed class SnapshotStoreFacts
     public async Task A_save_of_another_schema_version_is_neither_loaded_nor_inherited(int? version)
     {
         using var fixture = new SnapshotFixture();
-        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Killed("t")), fixture.SnapshotPath);
+        SnapshotStore.Write(
+            DescribeAll(fixture, new MutantVerdict.Killed("t")),
+            fixture.SnapshotPath
+        );
         var current = SnapshotStore.Load(fixture.SnapshotPath);
         var written = JsonNode.Parse(await File.ReadAllTextAsync(fixture.SnapshotPath))!.AsObject();
         written.Remove("schemaVersion");
@@ -156,7 +200,7 @@ public sealed class SnapshotStoreFacts
         await Assert.That(SnapshotStore.Load(fixture.SnapshotPath)).IsNull();
         await Assert.That(fixture.Inherit(snapshots)).IsEmpty();
         await Assert.That(snapshots.PriorKillers(fixture.SnapshotPath, fixture.Mutants)).IsEmpty();
-        await Assert.That(snapshots.TryRebuild(fixture.SnapshotPath, SnapshotFixture.Identity, SnapshotFixture.TargetName)).IsNull();
+        await Assert.That(fixture.Rebuild(snapshots)).IsNull();
     }
 
     /// <summary>止まった走行の記録が違う版なら、それより古い保存へ戻らず、何も読まないこと</summary>
@@ -164,8 +208,18 @@ public sealed class SnapshotStoreFacts
     public async Task A_journal_of_another_schema_version_does_not_fall_back_to_the_older_save()
     {
         using var fixture = new SnapshotFixture();
-        SnapshotStore.Write(DescribeAll(fixture, new MutantVerdict.Killed("t")), fixture.SnapshotPath);
-        var begin = JsonNode.Parse(JsonSerializer.Serialize(new { begin = DescribeAll(fixture, SnapshotFixture.Pending) }, Web))!.AsObject();
+        SnapshotStore.Write(
+            DescribeAll(fixture, new MutantVerdict.Killed("t")),
+            fixture.SnapshotPath
+        );
+        var begin = JsonNode
+            .Parse(
+                JsonSerializer.Serialize(
+                    new { begin = DescribeAll(fixture, SnapshotFixture.Pending) },
+                    Web
+                )
+            )!
+            .AsObject();
         begin["begin"]!.AsObject()["schemaVersion"] = SnapshotStore.SchemaVersion - 1;
         await File.WriteAllTextAsync(fixture.JournalPath, begin.ToJsonString() + "\n");
 
@@ -177,9 +231,18 @@ public sealed class SnapshotStoreFacts
 
     /// <summary>全変異が同じ判定の保存の内容。再利用の同一性はこの環境の対</summary>
     private static SnapshotDocument DescribeAll(SnapshotFixture fixture, MutantVerdict verdict) =>
-        DescribeAll(fixture, verdict, SnapshotFixture.Identity);
+        DescribeAll(fixture, verdict, Result.Succeeded(SnapshotFixture.Identity));
 
     /// <summary>全変異が同じ判定で、指定の再利用の同一性を添えた保存の内容</summary>
-    private static SnapshotDocument DescribeAll(SnapshotFixture fixture, MutantVerdict verdict, ReuseIdentity? identity) =>
-        SnapshotStore.Describe(fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]) with { Identity = identity });
+    private static SnapshotDocument DescribeAll(
+        SnapshotFixture fixture,
+        MutantVerdict verdict,
+        Result<ReuseIdentity, UnverifiedInput> identity
+    ) =>
+        SnapshotStore.Describe(
+            fixture.Request([.. fixture.Mutants.Select(mutant => (mutant.Id.Value, verdict))]) with
+            {
+                Identity = identity,
+            }
+        );
 }

@@ -25,7 +25,11 @@ internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
             }
         }
 
-        return await RecheckAsync(request, await RunAsync(request with { Record = Record }).ConfigureAwait(false)).ConfigureAwait(false);
+        return await RecheckAsync(
+                request,
+                await RunAsync(request with { Record = Record }).ConfigureAwait(false)
+            )
+            .ConfigureAwait(false);
     }
 
     /// <summary>計画の実行と、求められた場合の生存の再検証</summary>
@@ -69,14 +73,21 @@ internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
         };
 
     /// <summary>生存の再検証を要する共有 worker の計画</summary>
-    private static bool NeedsSurvivorValidation(MutantPlan plan) => plan.Execution is not MutantExecution.Isolated;
+    private static bool NeedsSurvivorValidation(MutantPlan plan) =>
+        plan.Execution is not MutantExecution.Isolated;
 
     /// <summary>被覆外のテストによる間接的な検出を含む生存の再検証</summary>
     /// <remarks>新規 process で結果を確定できなければ元の生存を採らない</remarks>
-    private async Task<OrchestrationResult> RevalidateSurvivorsAsync(VerificationRequest request, OrchestrationResult executed)
+    private async Task<OrchestrationResult> RevalidateSurvivorsAsync(
+        VerificationRequest request,
+        OrchestrationResult executed
+    )
     {
-        var survivedPlans = request.Plans
-            .Where(p => NeedsSurvivorValidation(p) && executed.Verdicts.GetValueOrDefault(p.MutantId) is MutantVerdict.Survived)
+        var survivedPlans = request
+            .Plans.Where(p =>
+                NeedsSurvivorValidation(p)
+                && executed.Verdicts.GetValueOrDefault(p.MutantId) is MutantVerdict.Survived
+            )
             .ToArray();
         if (survivedPlans.Length == 0)
         {

@@ -1,5 +1,4 @@
 using Mutation.Domain;
-using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
 
@@ -23,7 +22,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <param name="deadlines">応答を待つ上限の決め方</param>
 /// <param name="settle">扱いが決まった変異の受け取り先。確定した変異に、後から新規 process での検査を伝えることがある</param>
 /// <param name="advanced">位置と、その位置で終えた実行の数の受け取り先。たどるのを終えれば、位置に単位の数を渡す</param>
-internal sealed class CertifiedWalk(
+internal sealed partial class CertifiedWalk(
     WorkerLaunchPlan launch,
     WalkBasis basis,
     WalkLedger ledger,
@@ -75,10 +74,15 @@ internal sealed class CertifiedWalk(
     private async Task<string?> FollowAsync(CancellationToken cancellation)
     {
         var position = 0;
-        while (position < basis.Units.Count && !ledger.Finished && !cancellation.IsCancellationRequested)
+        while (
+            position < basis.Units.Count
+            && !ledger.Finished
+            && !cancellation.IsCancellationRequested
+        )
         {
             advanced(position, 0);
-            var obstacle = await ReadyAsync(position, cancellation).ConfigureAwait(false)
+            var obstacle =
+                await ReadyAsync(position, cancellation).ConfigureAwait(false)
                 ?? await AdvanceAsync(position, cancellation).ConfigureAwait(false);
             if (obstacle is not null)
             {
@@ -91,7 +95,10 @@ internal sealed class CertifiedWalk(
                 continue;
             }
 
-            if (await MutantsAsync(position, cancellation).ConfigureAwait(false) && !cancellation.IsCancellationRequested)
+            if (
+                await MutantsAsync(position, cancellation).ConfigureAwait(false)
+                && !cancellation.IsCancellationRequested
+            )
             {
                 await ConfirmAsync(position, cancellation).ConfigureAwait(false);
                 position++;
@@ -121,7 +128,9 @@ internal sealed class CertifiedWalk(
             return null;
         }
 
-        worker = await WalkWorker.OpenAsync(launch, basis, deadlines, cancellation).ConfigureAwait(false);
+        worker = await WalkWorker
+            .OpenAsync(launch, basis, deadlines, cancellation)
+            .ConfigureAwait(false);
         if (worker is null)
         {
             return "the walk could not open a worker";
@@ -130,7 +139,9 @@ internal sealed class CertifiedWalk(
         opened++;
         foreach (var i in replay.Before(position))
         {
-            var replayed = await worker.InertAsync(i, observe: replay.Abridges, cancellation).ConfigureAwait(false);
+            var replayed = await worker
+                .InertAsync(i, observe: replay.Abridges, cancellation)
+                .ConfigureAwait(false);
             if (replayed.IsFailed(out var obstacle, out var stepped))
             {
                 return obstacle.Failure;
@@ -143,113 +154,6 @@ internal sealed class CertifiedWalk(
         }
 
         return null;
-    }
-
-    /// <summary>この位置のテストを不活性で流し、状態の変化に応じて未決の変異の扱いを決める。成功しなければその理由</summary>
-    private async Task<string?> AdvanceAsync(int position, CancellationToken cancellation)
-    {
-        var pending = ledger.Pending(position);
-        var inert = await Active.InertAsync(position, observe: pending.Count > 0, cancellation).ConfigureAwait(false);
-        if (inert.IsFailed(out var obstacle, out var stepped))
-        {
-            return obstacle.Failure;
-        }
-
-        if (pending.Count == 0)
-        {
-            return null;
-        }
-
-        if (!strayed)
-        {
-            Learn(position, stepped);
-        }
-
-        if (stepped.Changes.Count > 0)
-        {
-            var reason = $"the covering test changed the process state: {string.Join(", ", stepped.Changes.Take(3))}";
-            Isolate(ledger.Bar(pending, position, reason), reason);
-        }
-        else if (stepped.LibraryChanges.Count > 0)
-        {
-            ledger.Doubt(pending, $"the covering test changed the state of a third-party library reached from {string.Join(", ", stepped.LibraryChanges.Take(3))}");
-        }
-
-        return null;
-    }
-
-    /// <summary>変異に触れられていない状態からの不活性の一歩で分かる、省ける位置と、変異によらず変わる library の根の記録</summary>
-    private void Learn(int position, WorkerResponse.Stepped stepped)
-    {
-        replay.Learn(position, stepped);
-        shifting.UnionWith(stepped.LibraryChanges);
-    }
-
-    /// <summary>この位置の単位が通る未決の変異を一つずつ走らせる。worker を作り直すなら偽</summary>
-    private async Task<bool> MutantsAsync(int position, CancellationToken cancellation)
-    {
-        var pending = ledger.Pending(position);
-        for (var i = 0; i < pending.Count; i++)
-        {
-            var plan = pending[i];
-            if (strayed && ledger.Certifiable(plan.MutantId))
-            {
-                Restart();
-                return false;
-            }
-
-            advanced(position, i + 1);
-            var activated = await Active.ActivatedAsync(position, plan.MutantId, cancellation).ConfigureAwait(false);
-            if (cancellation.IsCancellationRequested)
-            {
-                break;
-            }
-
-            if (activated.IsFailed(out var lost, out var stepped))
-            {
-                ledger.Isolate(plan.MutantId);
-                Isolate([plan], lost.Failure);
-                Restart();
-                return false;
-            }
-
-            if (ledger.Observe(plan, position, basis.Ids(position), stepped) is WalkDecision.Isolate unproven)
-            {
-                settle(plan, unproven);
-            }
-
-            if (stepped.Changes.Count > 0)
-            {
-                Restart();
-                return false;
-            }
-
-            strayed |= !shifting.IsSupersetOf(stepped.LibraryChanges);
-        }
-
-        return true;
-    }
-
-    /// <summary>この位置で得た扱いの確定。検出があれば単位を不活性でもう一度走らせ、失敗すれば全て取り下げる</summary>
-    private async Task ConfirmAsync(int position, CancellationToken cancellation)
-    {
-        if (ledger.NeedsControl
-            && (await Active.InertAsync(position, observe: false, cancellation).ConfigureAwait(false)).IsFailed(out var refutation, out _))
-        {
-            if (cancellation.IsCancellationRequested)
-            {
-                return;
-            }
-
-            Isolate(ledger.RefutePosition(), $"when its covering tests were repeated, {refutation.Failure}");
-            Restart();
-            return;
-        }
-
-        foreach (var (plan, decision) in ledger.Confirm())
-        {
-            settle(plan, decision);
-        }
     }
 
     /// <summary>証明できない変異の、新規 process での検査への引き渡し</summary>
@@ -271,5 +175,6 @@ internal sealed class CertifiedWalk(
     }
 
     /// <summary>開いている worker。開く前に使えば状態の誤り</summary>
-    private WalkWorker Active => worker ?? throw new InvalidOperationException("the walk has no open worker");
+    private WalkWorker Active =>
+        worker ?? throw new InvalidOperationException("the walk has no open worker");
 }

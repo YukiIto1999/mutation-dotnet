@@ -22,7 +22,9 @@ public static partial class MutantScheduler
         IReadOnlyList<MutantId> excluded
     )
     {
-        var position = walk.Units.SelectMany((unit, index) => unit.Select(test => (test, index))).ToDictionary(pair => pair.test, pair => pair.index);
+        var position = walk
+            .Units.SelectMany((unit, index) => unit.Select(test => (test, index)))
+            .ToDictionary(pair => pair.test, pair => pair.index);
         var likely = new LikelyTests(candidates, baseline, walk);
         var plans = new List<MutantPlan>();
         var noCoverage = new List<MutantId>();
@@ -38,16 +40,32 @@ public static partial class MutantScheduler
 
             var observers = walk.Coverage.CoveringTests(candidate.Id);
             var fallback = isolation with { Likely = likely.For(candidate) };
-            plans.Add(new MutantPlan(candidate.Id, batch != serial || !Certifiable(candidate, walk, observers)
-                ? fallback
-                : new MutantExecution.Certified([.. observers.OrderBy(test => position[test]).ThenBy(test => test.Value)], fallback)));
+            plans.Add(
+                new MutantPlan(
+                    candidate.Id,
+                    batch != serial || !Certifiable(candidate, walk, observers)
+                        ? fallback
+                        : new MutantExecution.Certified(
+                            [
+                                .. observers
+                                    .OrderBy(test => position[test])
+                                    .ThenBy(test => test.Value),
+                            ],
+                            fallback
+                        )
+                )
+            );
         }
 
         return new SchedulingOutcome(plans, noCoverage, excluded);
     }
 
     /// <summary>被覆テストを事前状態から走らせれば元の実行と同じ結果になると言える変異か</summary>
-    private static bool Certifiable(Mutant candidate, WalkBasis walk, IReadOnlyList<TestIndex> observers) =>
+    private static bool Certifiable(
+        Mutant candidate,
+        WalkBasis walk,
+        IReadOnlyList<TestIndex> observers
+    ) =>
         !candidate.InStaticContext
         && observers.Count > 0
         && !walk.Coverage.IsAmbient(candidate.Id)

@@ -1,6 +1,6 @@
-using Mutation.Protocol;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
+using Mutation.Protocol;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -22,7 +22,10 @@ public sealed class TestingOrchestratorCrashFacts
     private const string CrashingTest = "Calc.C";
 
     /// <summary>四件のテストの名簿</summary>
-    private static readonly TestRoster Roster = new(["Calc.A", "Calc.B", CrashingTest, "Calc.D"], [10, 10, 10, 10]);
+    private static readonly TestRoster Roster = new(
+        ["Calc.A", "Calc.B", CrashingTest, "Calc.D"],
+        [10, 10, 10, 10]
+    );
 
     /// <summary>共有 worker と隔離 process の両方を落とすテストへ、テスト列を半分ずつ絞り、そのテストの検出にすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -40,8 +43,11 @@ public sealed class TestingOrchestratorCrashFacts
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1, 2, 3));
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(CrashingTest));
-        await Assert.That(string.Join(' ', Requested(execution)))
-            .IsEqualTo("1:Calc.A,Calc.B,Calc.C,Calc.D -1:Calc.A,Calc.B,Calc.C,Calc.D 1:Calc.A,Calc.B 1:Calc.C,Calc.D 1:Calc.C");
+        await Assert
+            .That(string.Join(' ', Requested(execution)))
+            .IsEqualTo(
+                "1:Calc.A,Calc.B,Calc.C,Calc.D -1:Calc.A,Calc.B,Calc.C,Calc.D 1:Calc.A,Calc.B 1:Calc.C,Calc.D 1:Calc.C"
+            );
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
@@ -60,9 +66,17 @@ public sealed class TestingOrchestratorCrashFacts
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1, 2, 3));
 
-        await Assert.That(execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
-        await Assert.That(string.Join(' ', Requested(execution)))
-            .IsEqualTo("1:Calc.A,Calc.B,Calc.C,Calc.D -1:Calc.A,Calc.B,Calc.C,Calc.D 1:Calc.A,Calc.B 1:Calc.C,Calc.D");
+        await Assert
+            .That(
+                execution.Verdict(1)
+                    is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }
+            )
+            .IsTrue();
+        await Assert
+            .That(string.Join(' ', Requested(execution)))
+            .IsEqualTo(
+                "1:Calc.A,Calc.B,Calc.C,Calc.D -1:Calc.A,Calc.B,Calc.C,Calc.D 1:Calc.A,Calc.B 1:Calc.C,Calc.D"
+            );
     }
 
     /// <summary>変異のない対照の実行も落ちるなら、環境の失敗として、部分の実行をせず runner の失敗の未判定にすること</summary>
@@ -81,7 +95,12 @@ public sealed class TestingOrchestratorCrashFacts
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1, 2, 3));
 
-        await Assert.That(execution.Verdict(1) is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }).IsTrue();
+        await Assert
+            .That(
+                execution.Verdict(1)
+                    is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure }
+            )
+            .IsTrue();
         await Assert.That(string.Join(',', execution.IsolatedMutants())).IsEqualTo("1,-1");
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
@@ -110,13 +129,26 @@ public sealed class TestingOrchestratorCrashFacts
     public async Task A_single_test_exit_that_does_not_repeat_remains_unjudged()
     {
         using var run = Crashing(new Dictionary<string, string[]>());
-        using var isolation = new IsolationRuns(run.Launch, Roster, true, run.Deadlines, 1, new MemoryAdmission(null));
+        using var isolation = new IsolationRuns(
+            run.Launch,
+            Roster,
+            true,
+            run.Deadlines,
+            1,
+            new MemoryAdmission(null)
+        );
         var adjudication = new CrashAdjudication(isolation, Roster, detectionMatrix: true);
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(2)], BudgetMs));
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated([new(2)], BudgetMs)
+        );
 
         var outcome = await adjudication.AdjudicateAsync(plan, CancellationToken.None);
 
-        var detail = outcome.Verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure } ? failure.Detail : "";
+        var detail = outcome.Verdict
+            is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure }
+            ? failure.Detail
+            : "";
         await Assert.That(detail).Contains("exit did not reproduce");
         await Assert.That(outcome.Detection!.NotRun.Single()).IsEqualTo(new TestIndex(2));
         await Assert.That(outcome.Detection.Failed).IsEmpty();
@@ -127,7 +159,9 @@ public sealed class TestingOrchestratorCrashFacts
     [Test]
     public async Task A_shared_crash_that_does_not_recur_in_a_fresh_process_takes_the_isolated_verdict()
     {
-        using var run = Crashing(new Dictionary<string, string[]> { [ScriptedWorkerRun.SharedKey(1)] = [] });
+        using var run = Crashing(
+            new Dictionary<string, string[]> { [ScriptedWorkerRun.SharedKey(1)] = [] }
+        );
 
         var execution = await run.ExecuteAsync(Roster, Resident(1, 0, 1, 2, 3));
 
@@ -152,7 +186,9 @@ public sealed class TestingOrchestratorCrashFacts
 
         await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed(CrashingTest));
         await Assert.That(execution.Row(1).Failed.Select(index => index.Value)).IsEquivalentTo([2]);
-        await Assert.That(string.Join(',', execution.Row(1).NotRun.Select(index => index.Value))).IsEqualTo("0,1,3");
+        await Assert
+            .That(string.Join(',', execution.Row(1).NotRun.Select(index => index.Value)))
+            .IsEqualTo("0,1,3");
     }
 
     /// <summary>落ちない run には全テストの成功を返す、異常終了の台本の実行</summary>
@@ -165,12 +201,22 @@ public sealed class TestingOrchestratorCrashFacts
 
     /// <summary>隔離 process が受けた run の、変異の連番と要求したテストの記録</summary>
     private static string[] Requested(ScriptedExecution execution) =>
-        execution.IsolatedRuns().Select(call => $"{call.MutantId}:{string.Join(',', call.TestIds)}").ToArray();
+        execution
+            .IsolatedRuns()
+            .Select(call => $"{call.MutantId}:{string.Join(',', call.TestIds)}")
+            .ToArray();
 
     /// <summary>共有 worker で実行する計画の組み立て</summary>
     private static MutantPlan Resident(int mutantId, params int[] tests) =>
-        new(new MutantId(mutantId), new MutantExecution.Resident(tests.Select(test => new TestIndex(test)).ToArray(), BudgetMs));
+        new(
+            new MutantId(mutantId),
+            new MutantExecution.Resident(
+                tests.Select(test => new TestIndex(test)).ToArray(),
+                BudgetMs
+            )
+        );
 
     /// <summary>全テストが成功した、到達済みの run 応答</summary>
-    private static WorkerResponse.RunCompleted Survived() => new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
+    private static WorkerResponse.RunCompleted Survived() =>
+        new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

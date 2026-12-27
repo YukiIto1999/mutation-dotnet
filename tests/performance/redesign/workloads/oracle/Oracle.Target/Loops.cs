@@ -23,8 +23,7 @@ public static class Loops
         {
             value /= 10;
             count++;
-        }
-        while (value != 0);
+        } while (value != 0);
 
         return count;
     }

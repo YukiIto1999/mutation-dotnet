@@ -42,7 +42,12 @@ public sealed class TestSelectionFacts
         ];
         ExcludedTrait[] exclusion = [new("Medium"), new("Size", "Large")];
 
-        var (order, byId, excluded) = TestSelection.Index(discovered, test => test.Id, test => [KeyValuePair.Create(test.Key, test.Value)], exclusion);
+        var (order, byId, excluded) = TestSelection.Index(
+            discovered,
+            test => test.Id,
+            test => [KeyValuePair.Create(test.Key, test.Value)],
+            exclusion
+        );
 
         await Assert.That(string.Join(',', order)).IsEqualTo("small,sized,cased");
         await Assert.That(byId.Count).IsEqualTo(3);
@@ -55,7 +60,9 @@ public sealed class TestSelectionFacts
     {
         var error = Capture(() => TestSelection.Index(DuplicatedIds, id => id));
 
-        await Assert.That(error?.Message.Contains("only", StringComparison.Ordinal) ?? false).IsTrue();
+        await Assert
+            .That(error?.Message.Contains("only", StringComparison.Ordinal) ?? false)
+            .IsTrue();
     }
 
     /// <summary>空の識別子のテストがあれば発見を失敗させること</summary>

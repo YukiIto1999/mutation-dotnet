@@ -1,8 +1,6 @@
-using Mutation.Infrastructure.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Mutation.Domain;
-
+using Mutation.Infrastructure.Roslyn;
 using TUnit.Core;
 
 namespace Mutation.Tests;
@@ -10,6 +8,7 @@ namespace Mutation.Tests;
 /// <summary>source generator 再実行の検査</summary>
 public sealed partial class GeneratorExecutionFacts
 {
+    /// <summary>build property と文書別の設定と追加ファイルの metadata で名前を決めた型を生成する generator</summary>
     private const string GeneratorSource = """
         using System.Linq;
         using Microsoft.CodeAnalysis;
@@ -35,7 +34,9 @@ public sealed partial class GeneratorExecutionFacts
 
     /// <summary>worker の暗黙参照に依存しない source generator のコンパイル用メタデータ参照</summary>
     private static readonly IReadOnlyList<MetadataReference> GeneratorReferences = Snippet
-        .References.Append(MetadataReference.CreateFromFile(typeof(ISourceGenerator).Assembly.Location))
+        .References.Append(
+            MetadataReference.CreateFromFile(typeof(ISourceGenerator).Assembly.Location)
+        )
         .OfType<PortableExecutableReference>()
         .DistinctBy(reference => reference.FilePath, StringComparer.Ordinal)
         .ToArray();
@@ -48,27 +49,25 @@ public sealed partial class GeneratorExecutionFacts
         try
         {
             var root = directory.FullName;
-            var dependencyDll = Emit(root, "MarkerDependency", "public class MarkerBase { }", GeneratorReferences);
-            var generatorDll = Emit(root, "MarkerGenerator", GeneratorSource,
-                [.. GeneratorReferences, MetadataReference.CreateFromFile(dependencyDll)]);
+            var arguments = await MarkerArgumentsAsync(root);
             var parseOptions = CSharpParseOptions.Default;
-            var additional = Path.Combine(root, "marker.txt");
-            await File.WriteAllTextAsync(additional, "");
-            var config = Path.Combine(root, ".globalconfig");
-            await File.WriteAllTextAsync(config, $"is_global = true\nbuild_property.RootNamespace = Product\n[{additional.Replace('\\', '/')}]\nbuild_metadata.AdditionalFiles.Marker = Suffix\n");
-            var local = Path.Combine(root, ".editorconfig");
-            await File.WriteAllTextAsync(local, "root = true\n[*.cs]\nexample.name = GeneratedMarker\n");
-            var arguments = CSharpCommandLineParser.Default.Parse(
-                [$"/analyzer:{Path.GetRelativePath(root, generatorDll)}", $"/analyzer:{Path.GetRelativePath(root, dependencyDll)}",
-                    $"/analyzerconfig:{config}", $"/analyzerconfig:{local}", $"/additionalfile:{additional}", "dummy.cs"],
-                root, sdkDirectory: null);
-            var tree = CSharpSyntaxTree.ParseText("public class Handwritten { }", parseOptions, Path.Combine(root, "dummy.cs"));
-            var compilation = CSharpCompilation.Create("GeneratorTarget", [tree], Snippet.References,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var tree = CSharpSyntaxTree.ParseText(
+                "public class Handwritten { }",
+                parseOptions,
+                Path.Combine(root, "dummy.cs")
+            );
+            var compilation = CSharpCompilation.Create(
+                "GeneratorTarget",
+                [tree],
+                Snippet.References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
 
             var updated = GeneratorExecution.Append(compilation, arguments, parseOptions);
             await Assert.That(updated.SyntaxTrees.Length).IsEqualTo(2);
-            await Assert.That(updated.GetTypeByMetadataName("Product.GeneratedMarkerSuffix")).IsNotNull();
+            await Assert
+                .That(updated.GetTypeByMetadataName("Product.GeneratedMarkerSuffix"))
+                .IsNotNull();
         }
         finally
         {
@@ -105,67 +104,56 @@ public sealed partial class GeneratorExecutionFacts
         }
     }
 
-    /// <summary>構文上は正しい単体編集を拒む analyzer の文書別重大度と追加ファイルの照合</summary>
-    [Test]
-    public async Task Analyzer_error_routes_only_the_rejected_edit_to_the_sdk()
+    /// <summary>marker generator とその依存を読み、global と文書別の設定と追加ファイルを渡す csc の引数</summary>
+    /// <param name="root">generator と設定と追加ファイルを置く directory</param>
+    /// <returns>root を基準に解釈した dummy.cs の compile の引数</returns>
+    private static async Task<CSharpCommandLineArguments> MarkerArgumentsAsync(string root)
     {
-        var directory = Directory.CreateTempSubdirectory("mutation-analyzer-policy");
-        try
-        {
-            const string plugin = """
-                using System.Collections.Immutable;
-                using System.Linq;
-                using Microsoft.CodeAnalysis;
-                using Microsoft.CodeAnalysis.Diagnostics;
-                [DiagnosticAnalyzer(LanguageNames.CSharp)]
-                public sealed class Rule : DiagnosticAnalyzer
-                {
-                    private static readonly DiagnosticDescriptor Descriptor = new("EDIT1001", "operator", "subtraction", "Edit",
-                        DiagnosticSeverity.Warning, true);
-                    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Descriptor];
-                    public override void Initialize(AnalysisContext c)
-                    {
-                        c.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-                        c.RegisterSyntaxTreeAction(t =>
-                        {
-                            if (t.Options.AdditionalFiles.Single().GetText(t.CancellationToken).ToString() == "subtract"
-                                && t.Tree.GetText().ToString().Contains(" - "))
-                                t.ReportDiagnostic(Diagnostic.Create(Descriptor, t.Tree.GetRoot().GetLocation()));
-                        });
-                    }
-                }
-                """;
-            var root = directory.FullName;
-            var dll = Emit(root, "EditedOperator", plugin, GeneratorReferences);
-            var file = Path.Combine(root, "Number.cs");
-            var config = Path.Combine(root, ".editorconfig");
-            var additional = Path.Combine(root, "operation.txt");
-            await File.WriteAllTextAsync(file, "public class Number { public int Apply(int n) => n + 1; }");
-            await File.WriteAllTextAsync(additional, "subtract");
-            var args = new List<string> { "/target:library", "/out:Number.dll", $"/analyzer:{dll}", $"/analyzerconfig:{config}", $"/additionalfile:{additional}", file };
-            args.AddRange(Snippet.References.OfType<PortableExecutableReference>().Select(r => $"/reference:{r.FilePath}"));
-            var invocation = new CscInvocation(Path.Combine(root, "Number.csproj"), args, Path.Combine(root, "Number.dll"));
-            var policy = new MutationPolicy(MutationScope.FromPatterns([]), null, new HashSet<string>(), new HashSet<string>()) { Operators = ["BinaryOperatorMutator"] };
-            await File.WriteAllTextAsync(config, "root = true\n[*.cs]\ndotnet_diagnostic.EDIT1001.severity = warning\n");
-            var allowed = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
-            var key = allowed.Mutants.Single().ReferenceKey;
-            await Assert.That(key).IsNotNull();
-            await File.WriteAllTextAsync(config, "root = true\n[*.cs]\ndotnet_diagnostic.EDIT1001.severity = error\n");
-            var refused = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
-            await Assert.That(refused.SourceOnly.Single().ReferenceKey).IsEqualTo(key);
-            await Assert.That(refused.Mutants).IsEmpty();
-            await File.WriteAllTextAsync(config, "root = true\n[*.cs]\ngenerated_code = true\ndotnet_diagnostic.EDIT1001.severity = error\n");
-            var generated = await MutationNumbering.CollectAsync(TargetCompilationLoader.Load(invocation), policy);
-            await Assert.That(generated.Mutants.Single().ReferenceKey).IsEqualTo(key);
-            await Assert.That(generated.SourceOnly).IsEmpty();
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
+        var dependencyDll = Emit(
+            root,
+            "MarkerDependency",
+            "public class MarkerBase { }",
+            GeneratorReferences
+        );
+        var generatorDll = Emit(
+            root,
+            "MarkerGenerator",
+            GeneratorSource,
+            [.. GeneratorReferences, MetadataReference.CreateFromFile(dependencyDll)]
+        );
+        var additional = Path.Combine(root, "marker.txt");
+        await File.WriteAllTextAsync(additional, "");
+        var config = Path.Combine(root, ".globalconfig");
+        await File.WriteAllTextAsync(
+            config,
+            $"is_global = true\nbuild_property.RootNamespace = Product\n[{additional.Replace('\\', '/')}]\nbuild_metadata.AdditionalFiles.Marker = Suffix\n"
+        );
+        var local = Path.Combine(root, ".editorconfig");
+        await File.WriteAllTextAsync(
+            local,
+            "root = true\n[*.cs]\nexample.name = GeneratedMarker\n"
+        );
+        return CSharpCommandLineParser.Default.Parse(
+            [
+                $"/analyzer:{Path.GetRelativePath(root, generatorDll)}",
+                $"/analyzer:{Path.GetRelativePath(root, dependencyDll)}",
+                $"/analyzerconfig:{config}",
+                $"/analyzerconfig:{local}",
+                $"/additionalfile:{additional}",
+                "dummy.cs",
+            ],
+            root,
+            sdkDirectory: null
+        );
     }
 
-    private static string Emit(string root, string name, string source, IReadOnlyList<MetadataReference> references)
+    /// <summary>検査用の analyzer か generator の source を root の下へ出力した assembly の path</summary>
+    private static string Emit(
+        string root,
+        string name,
+        string source,
+        IReadOnlyList<MetadataReference> references
+    )
     {
         var compilation = CSharpCompilation.Create(
             name,
@@ -173,11 +161,17 @@ public sealed partial class GeneratorExecutionFacts
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
-        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, name)).FullName, name + ".dll");
+        var path = Path.Combine(
+            Directory.CreateDirectory(Path.Combine(root, name)).FullName,
+            name + ".dll"
+        );
         var emitted = compilation.Emit(path);
         if (!emitted.Success)
         {
-            var errors = string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+            var errors = string.Join(
+                "\n",
+                emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            );
             throw new InvalidOperationException($"generator のコンパイルが失敗した:\n{errors}");
         }
 

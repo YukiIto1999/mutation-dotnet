@@ -42,12 +42,19 @@ public sealed class TestLeftoversFacts : IDisposable
         var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
         await File.WriteAllTextAsync(Path.Combine(outside, "input.txt"), "kept");
         var discarded = Path.Combine(root, "discarded");
-        Directory.CreateSymbolicLink(nested ? Path.Combine(Directory.CreateDirectory(discarded).FullName, "link") : discarded, outside);
+        Directory.CreateSymbolicLink(
+            nested
+                ? Path.Combine(Directory.CreateDirectory(discarded).FullName, "link")
+                : discarded,
+            outside
+        );
 
         TestLeftovers.Discard(discarded);
 
         await Assert.That(Directory.EnumerateFileSystemEntries(root)).IsEquivalentTo([outside]);
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(outside, "input.txt"))).IsEqualTo("kept");
+        await Assert
+            .That(await File.ReadAllTextAsync(Path.Combine(outside, "input.txt")))
+            .IsEqualTo("kept");
     }
 
     /// <summary>指す先の無い link は消え、何も無い path は成功として扱うこと</summary>

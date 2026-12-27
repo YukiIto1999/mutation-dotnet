@@ -16,17 +16,24 @@ public sealed class LiteralMutatorFacts
                 string Text(int n) => $"text={n}";
             }
             """;
-        var candidate = Snippet.Collect(source).Single(c => c.OperatorName == nameof(LiteralMutator));
-        await Assert.That(CandidatePatch.Source(candidate)).IsEqualTo(source.Replace("$\"text={n}\"", "\"\"", StringComparison.Ordinal));
+        var candidate = Snippet
+            .Collect(source)
+            .Single(c => c.OperatorName == nameof(LiteralMutator));
+        await Assert
+            .That(CandidatePatch.Source(candidate))
+            .IsEqualTo(source.Replace("$\"text={n}\"", "\"\"", StringComparison.Ordinal));
     }
 
     /// <summary>定数のループ条件は反転せず、本体の引数だけを反転すること</summary>
     [Test]
     public async Task Literal_loop_conditions_are_not_flipped()
     {
-        const string source = "class C { void M(bool b) { do M(true); while (false); for (; false;) M(true); while (false) M(true); } }";
+        const string source =
+            "class C { void M(bool b) { do M(true); while (false); for (; false;) M(true); while (false) M(true); } }";
         var flips = Snippet.Collect(source).Where(c => c.OperatorName == nameof(LiteralMutator));
-        await Assert.That(flips.Select(c => c.ReplacementText)).IsEquivalentTo(["false", "false", "false"]);
+        await Assert
+            .That(flips.Select(c => c.ReplacementText))
+            .IsEquivalentTo(["false", "false", "false"]);
     }
 
     /// <summary>task の続きを元の文脈へ戻す指定を変異させず、同じ名前の別の method の引数を変異させること</summary>
@@ -41,7 +48,10 @@ public sealed class LiteralMutatorFacts
     [Arguments("disposable.ConfigureAwait(false)", false)]
     [Arguments("task.ConfigureAwait((false))", false)]
     [Arguments("TaskAsyncEnumerableExtensions.ConfigureAwait(disposable, false)", false)]
-    [Arguments("TaskAsyncEnumerableExtensions.ConfigureAwait(continueOnCapturedContext: false, source: disposable)", false)]
+    [Arguments(
+        "TaskAsyncEnumerableExtensions.ConfigureAwait(continueOnCapturedContext: false, source: disposable)",
+        false
+    )]
     [Arguments("own.ConfigureAwait(false)", true)]
     [Arguments("ConfigureAwait(false)", true)]
     [Arguments("own.ConfigureAwait(repeat: false)", true)]
@@ -63,8 +73,12 @@ public sealed class LiteralMutatorFacts
             }
             """;
 
-        var flips = Snippet.Collect(source)
-            .Where(candidate => candidate.OperatorName == nameof(LiteralMutator) && candidate.ReplacementText is "true" or "false")
+        var flips = Snippet
+            .Collect(source)
+            .Where(candidate =>
+                candidate.OperatorName == nameof(LiteralMutator)
+                && candidate.ReplacementText is "true" or "false"
+            )
             .ToArray();
 
         await Assert.That(flips.Length).IsEqualTo(mutated ? 1 : 0);

@@ -20,7 +20,10 @@ internal static class GitCommand
     /// <param name="workingDirectory">git を起動する directory</param>
     /// <param name="arguments">git へ渡す引数</param>
     /// <returns>標準出力の全体。git を起動できないか失敗で終われば理由</returns>
-    public static Result<string, string> Run(string workingDirectory, params IReadOnlyList<string> arguments)
+    public static Result<string, string> Run(
+        string workingDirectory,
+        params IReadOnlyList<string> arguments
+    )
     {
         if (GitLocator.Executable is not { } git)
         {
@@ -41,6 +44,8 @@ internal static class GitCommand
         process.WaitForExit();
         return process.ExitCode == 0
             ? Result.Succeeded(output)
-            : Result.Failed($"git {string.Join(' ', arguments)} が {workingDirectory} で失敗した: {errors.ToString().Trim()}");
+            : Result.Failed(
+                $"git {string.Join(' ', arguments)} が {workingDirectory} で失敗した: {errors.ToString().Trim()}"
+            );
     }
 }

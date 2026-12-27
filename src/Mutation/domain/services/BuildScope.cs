@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>build の前に、MSBuild の評価が示す Compile item から、変異を一件も作らないと決まる対象の判定</summary>
@@ -33,7 +32,10 @@ public static class BuildScope
             return new UnbuiltReason.NoChangedSource();
         }
 
-        if (scope is not null && !compileItems.Any(item => scope.Includes(Path.GetRelativePath(directory, item))))
+        if (
+            scope is not null
+            && !compileItems.Any(item => scope.Includes(Path.GetRelativePath(directory, item)))
+        )
         {
             return new UnbuiltReason.OutsideMutateScope();
         }
@@ -42,13 +44,23 @@ public static class BuildScope
     }
 
     /// <summary>消えていない変更 file のどれかが、対象の Compile item か対象の置き場の下の `.cs` か</summary>
-    private static bool ChangesSource(ChangedLines changes, IReadOnlyList<string> compileItems, string directory)
+    private static bool ChangesSource(
+        ChangedLines changes,
+        IReadOnlyList<string> compileItems,
+        string directory
+    )
     {
         var sources = compileItems.ToHashSet(StringComparer.Ordinal);
         var prefix = directory + Path.DirectorySeparatorChar;
         return changes.Files.Any(path =>
             !changes.Deleted.Contains(path)
-            && (sources.Contains(path)
-                || (path.StartsWith(prefix, StringComparison.Ordinal) && path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))));
+            && (
+                sources.Contains(path)
+                || (
+                    path.StartsWith(prefix, StringComparison.Ordinal)
+                    && path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                )
+            )
+        );
     }
 }

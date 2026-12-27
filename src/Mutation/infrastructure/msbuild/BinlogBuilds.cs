@@ -15,7 +15,8 @@ namespace Mutation.Infrastructure.Msbuild;
 public sealed class BinlogBuilds : IBinlogBuilds
 {
     /// <summary>CoreCompile を常に古いと判定させる global property</summary>
-    private const string CompileAlways = "-p:NonExistentFile=__NonExistentSubDir__/__NonExistentFile__";
+    private const string CompileAlways =
+        "-p:NonExistentFile=__NonExistentSubDir__/__NonExistentFile__";
 
     /// <inheritdoc />
     public async Task<Result<string, PipelineFailure>> BuildAsync(
@@ -26,22 +27,42 @@ public sealed class BinlogBuilds : IBinlogBuilds
     {
         Directory.CreateDirectory(workDirectory);
         var entry = projects.All(project => project.TargetFramework is null)
-            ? BuildEntry([.. projects.Select(project => project.TestProjectPath).Distinct(StringComparer.Ordinal)], workDirectory)
+            ? BuildEntry(
+                [
+                    .. projects
+                        .Select(project => project.TestProjectPath)
+                        .Distinct(StringComparer.Ordinal),
+                ],
+                workDirectory
+            )
             : await BuildEntries.WriteAsync(projects, workDirectory).ConfigureAwait(false);
         var binlogPath = Path.Combine(workDirectory, "build.binlog");
         string[] arguments =
         [
-            "build", entry, "-c", projects[0].Configuration, $"-bl:{binlogPath}", "--nologo", "-v:q", CompileAlways,
+            "build",
+            entry,
+            "-c",
+            projects[0].Configuration,
+            $"-bl:{binlogPath}",
+            "--nologo",
+            "-v:q",
+            CompileAlways,
             "--disable-build-servers",
         ];
         // SDK を選ぶ global.json は作業 directory から探される。利用者がどこから走行を始めても、project が指す SDK で build する
         var directory = Path.GetDirectoryName(projects[0].TestProjectPath)!;
-        var exit = await ChildProcesses.RunDotnetAsync(arguments, directory, RunLimits.None, cancellation).ConfigureAwait(false);
+        var exit = await ChildProcesses
+            .RunDotnetAsync(arguments, directory, RunLimits.None, cancellation)
+            .ConfigureAwait(false);
         return exit switch
         {
-            { Cancelled: true } => Result.Failed<PipelineFailure>(new PipelineFailure.Interrupted()),
+            { Cancelled: true } => Result.Failed<PipelineFailure>(
+                new PipelineFailure.Interrupted()
+            ),
             { ExitCode: 0 } => Result.Succeeded(binlogPath),
-            _ => Result.Failed<PipelineFailure>(new PipelineFailure.BuildFailed(exit.StartFailure ?? exit.OutputTail)),
+            _ => Result.Failed<PipelineFailure>(
+                new PipelineFailure.BuildFailed(exit.StartFailure ?? exit.OutputTail)
+            ),
         };
     }
 
@@ -59,8 +80,7 @@ public sealed class BinlogBuilds : IBinlogBuilds
         var solutionPath = Path.Combine(workDirectory, "build-targets.slnx");
         var solution = new XElement(
             "Solution",
-            testProjectPaths
-                .Select(path => new XElement("Project", new XAttribute("Path", path)))
+            testProjectPaths.Select(path => new XElement("Project", new XAttribute("Path", path)))
         );
         File.WriteAllText(solutionPath, solution.ToString());
         return solutionPath;

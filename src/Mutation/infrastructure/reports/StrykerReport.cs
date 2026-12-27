@@ -1,8 +1,8 @@
-using Mutation.Domain;
-using Mutation.Application;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Mutation.Application;
+using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Reports;
 
@@ -32,7 +32,9 @@ public static partial class StrykerReport
                 {
                     language = "cs",
                     source = File.Exists(group.Key) ? File.ReadAllText(group.Key) : "",
-                    mutants = group.Select(pair => Describe(pair.target, pair.mutant, qualify, proofs)).ToArray(),
+                    mutants = group
+                        .Select(pair => Describe(pair.target, pair.mutant, qualify, proofs))
+                        .ToArray(),
                 }
             );
         var report = new
@@ -40,12 +42,26 @@ public static partial class StrykerReport
             schemaVersion = "2",
             thresholds = new { high = 80, low = 60 },
             projectRoot,
-            testFiles = result.Completed.ToDictionary(target => target.Name, target => new
-            {
-                tests = target.Tests
-                    .Select(test => new ReportedTest(ReportId(target, Uid(test), qualify), target.Suites.Count == 0 ? test.NativeId ?? test.Id : null, test.DisplayName))
-                    .Concat(AddedKillers(target).Select(killed => new ReportedTest(ReportId(target, killed.KillerTest, qualify), null, killed.KillerName ?? killed.KillerTest))),
-            }),
+            testFiles = result.Completed.ToDictionary(
+                target => target.Name,
+                target => new
+                {
+                    tests = target
+                        .Tests.Select(test => new ReportedTest(
+                            ReportId(target, Uid(test), qualify),
+                            target.Suites.Count == 0 ? test.NativeId ?? test.Id : null,
+                            test.DisplayName
+                        ))
+                        .Concat(
+                            AddedKillers(target)
+                                .Select(killed => new ReportedTest(
+                                    ReportId(target, killed.KillerTest, qualify),
+                                    null,
+                                    killed.KillerName ?? killed.KillerTest
+                                ))
+                        ),
+                }
+            ),
             run = RunStateReport.Describe(result),
             files,
         };
@@ -56,7 +72,10 @@ public static partial class StrykerReport
     private static IEnumerable<MutantVerdict.Killed> AddedKillers(TargetResult target)
     {
         var known = target.Tests.Select(Uid).ToHashSet(StringComparer.Ordinal);
-        return target.Mutants.Select(mutant => target.Verdicts[mutant.Id]).OfType<MutantVerdict.Killed>().Where(killed => known.Add(killed.KillerTest));
+        return target
+            .Mutants.Select(mutant => target.Verdicts[mutant.Id])
+            .OfType<MutantVerdict.Killed>()
+            .Where(killed => known.Add(killed.KillerTest));
     }
 
     /// <summary>変異一件の互換 schema での記述。連番は対象名で修飾して一意にする</summary>
@@ -64,7 +83,9 @@ public static partial class StrykerReport
     private static object Describe(TargetResult target, Mutant mutant, bool qualify, Proofs proofs)
     {
         var verdict = target.Verdicts[mutant.Id];
-        var killer = verdict is MutantVerdict.Killed killed ? new[] { ReportId(target, killed.KillerTest, qualify) } : Array.Empty<string>();
+        var killer = verdict is MutantVerdict.Killed killed
+            ? new[] { ReportId(target, killed.KillerTest, qualify) }
+            : Array.Empty<string>();
         var row = target.Detections.GetValueOrDefault(mutant.Id);
         var source = target.SourceMutantIds?.Contains(mutant.Id) == true;
         var covering = source ? null : target.Coverage?.ObservedCoveringTests(mutant.Id);
@@ -74,13 +95,15 @@ public static partial class StrykerReport
             id = $"{target.Name}:{mutant.Id.Value.ToString(CultureInfo.InvariantCulture)}",
             mutatorName = mutant.OperatorName,
             referenceKey = mutant.ReferenceKey,
-            sourceEdit = mutant.SourceEdit is { } patch ? new
-            {
-                documentSha256 = mutant.SourceDocumentSha256,
-                start = patch.Start,
-                length = patch.Length,
-                text = patch.Text,
-            } : null,
+            sourceEdit = mutant.SourceEdit is { } patch
+                ? new
+                {
+                    documentSha256 = mutant.SourceDocumentSha256,
+                    start = patch.Start,
+                    length = patch.Length,
+                    text = patch.Text,
+                }
+                : null,
             engine = target.Suites.Count > 0 ? "per-suite" : engine,
             sourceEvidence = target.SourceEvidence?.GetValueOrDefault(mutant.Id),
             original = mutant.Original,
@@ -91,20 +114,29 @@ public static partial class StrykerReport
                 end = new { line = mutant.Span.EndLine, column = mutant.Span.EndColumn },
             },
             status = VerdictNames.For(verdict),
-            killedBy = verdict is MutantVerdict.Killed ? Killers(target, row, killer, qualify) : killer,
+            killedBy = verdict is MutantVerdict.Killed
+                ? Killers(target, row, killer, qualify)
+                : killer,
             coveredBy = covering is null ? null : TestIds(target, covering, qualify),
             plannedTestIds = row is null ? null : TestIds(target, row.Planned, qualify),
             notRunTestIds = row is null ? null : TestIds(target, row.NotRun, qualify),
             matrixComplete = row?.IsComplete,
-            interruptedMatrixRuns = row is not { InterruptedRuns.Count: > 0 } ? null : row.InterruptedRuns.Select(run => new
-            {
-                runId = run.RunId,
-                passedTestIds = TestIds(target, run.Passed, qualify),
-                failedTestIds = TestIds(target, run.Failed, qualify),
-            }),
+            interruptedMatrixRuns = row is not { InterruptedRuns.Count: > 0 }
+                ? null
+                : row.InterruptedRuns.Select(run => new
+                {
+                    runId = run.RunId,
+                    passedTestIds = TestIds(target, run.Passed, qualify),
+                    failedTestIds = TestIds(target, run.Failed, qualify),
+                }),
             matrixMissingSuites = row is { MissingSuites.Count: > 0 } ? row.MissingSuites : null,
             testsCompleted = row is null ? (int?)null : row.Planned.Count - row.NotRun.Count,
-            statusReason = StatusReason(verdict, target, row, target.ProbeUnavailable?.GetValueOrDefault(mutant.Id)),
+            statusReason = StatusReason(
+                verdict,
+                target,
+                row,
+                target.ProbeUnavailable?.GetValueOrDefault(mutant.Id)
+            ),
             @static = mutant.InStaticContext,
             proof = proofs.Of(target, mutant, verdict),
         };
@@ -114,7 +146,12 @@ public static partial class StrykerReport
     /// 判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
     /// compile の検査器が判定できなかった変異では、その理由を続ける
     /// </summary>
-    private static string? StatusReason(MutantVerdict verdict, TargetResult target, DetectionRow? row, string? unprobed) =>
+    private static string? StatusReason(
+        MutantVerdict verdict,
+        TargetResult target,
+        DetectionRow? row,
+        string? unprobed
+    ) =>
         (VerdictReason(verdict, target, row), unprobed) switch
         {
             (var reason, null) => reason,
@@ -123,7 +160,11 @@ public static partial class StrykerReport
         };
 
     /// <summary>判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする記述</summary>
-    private static string? VerdictReason(MutantVerdict verdict, TargetResult target, DetectionRow? row) =>
+    private static string? VerdictReason(
+        MutantVerdict verdict,
+        TargetResult target,
+        DetectionRow? row
+    ) =>
         verdict switch
         {
             MutantVerdict.Unjudged unjudged => RunStateReport.Reason(unjudged.Cause),
@@ -131,26 +172,40 @@ public static partial class StrykerReport
             MutantVerdict.TimedOut { Detail: { } detail } => $"Stopped: {detail}",
             _ when row is { MissingSuites.Count: > 0 } =>
                 $"Detection matrix incomplete; missing rows from suites: {string.Join(", ", row.MissingSuites)}",
-            _ when row is { MissingFinal: true } => "Detection matrix incomplete; no final response from the isolated run",
+            _ when row is { MissingFinal: true } =>
+                "Detection matrix incomplete; no final response from the isolated run",
             _ when row is { IsComplete: false } =>
                 $"Detection matrix incomplete; not run: {string.Join(", ", Names(target, row.NotRun))}",
             _ => null,
         };
 
     /// <summary>行に含まれない、別 suite が証明した検出も残す</summary>
-    private static string[] Killers(TargetResult target, DetectionRow? row, string[] witness, bool qualify)
+    private static string[] Killers(
+        TargetResult target,
+        DetectionRow? row,
+        string[] witness,
+        bool qualify
+    )
     {
         if (row is not { Failed.Count: > 0 } || (row.MissingFinal && target.Suites.Count == 0))
         {
             return witness;
         }
         var failures = TestIds(target, row.Failed, qualify);
-        return target.Suites.Count == 0 ? failures : [.. failures.Union(witness, StringComparer.Ordinal)];
+        return target.Suites.Count == 0
+            ? failures
+            : [.. failures.Union(witness, StringComparer.Ordinal)];
     }
 
     /// <summary>テストの表示名が重なっても実行対象を識別できる報告用の列</summary>
-    private static string[] TestIds(TargetResult target, IReadOnlyList<TestIndex> indexes, bool qualify) =>
-        indexes.Select(index => ReportId(target, Uid(target.Tests[index.Value]), qualify)).ToArray();
+    private static string[] TestIds(
+        TargetResult target,
+        IReadOnlyList<TestIndex> indexes,
+        bool qualify
+    ) =>
+        indexes
+            .Select(index => ReportId(target, Uid(target.Tests[index.Value]), qualify))
+            .ToArray();
 
     /// <summary>テストの識別子。識別子を持たない名簿では表示名</summary>
     private static string Uid(TestCaseInfo test) => test.Id ?? test.DisplayName;

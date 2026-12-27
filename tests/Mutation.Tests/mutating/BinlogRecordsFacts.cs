@@ -14,20 +14,34 @@ public sealed partial class BinlogCompilationsFacts
     [Arguments("repeat", false)]
     [Arguments("context", true)]
     [Arguments("evaluation", true)]
-    public async Task One_context_or_evaluation_for_two_projects_makes_the_record_unusable(string recorded, bool unreadable)
+    public async Task One_context_or_evaluation_for_two_projects_makes_the_record_unusable(
+        string recorded,
+        bool unreadable
+    )
     {
         using var log = new RecordedLog();
         log.Project(SutNode, log.Sut, "Calc.dll");
         var other = recorded == "repeat" ? log.Sut : log.Tests;
-        log.Dispatch(recorded == "evaluation" ? Evaluated(other, "TargetFramework", "net10.0") : Started(other));
+        log.Dispatch(
+            recorded == "evaluation"
+                ? Evaluated(other, "TargetFramework", "net10.0")
+                : Started(other)
+        );
         log.Compile(SutNode, "CoreCompile", CoreCompile, "csc /out:Calc.dll");
 
         var read = log.Read(succeeded: true);
 
-        await Assert.That(read.IsFailed(out var failed, out var build) && failed.Failure is PipelineFailure.BuildRecordUnreadable).IsEqualTo(unreadable);
+        await Assert
+            .That(
+                read.IsFailed(out var failed, out var build)
+                    && failed.Failure is PipelineFailure.BuildRecordUnreadable
+            )
+            .IsEqualTo(unreadable);
         if (!unreadable)
         {
-            await Assert.That(build!.Compilations.Select(c => c.Invocation.ProjectFile).ToArray()).IsEquivalentTo([log.Sut]);
+            await Assert
+                .That(build!.Compilations.Select(c => c.Invocation.ProjectFile).ToArray())
+                .IsEquivalentTo([log.Sut]);
         }
     }
 
@@ -43,8 +57,16 @@ public sealed partial class BinlogCompilationsFacts
 
         var read = log.Read(succeeded: true);
 
-        var reason = read.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.BuildRecordUnreadable unreadable ? unreadable.Reason : "";
-        await Assert.That(reason).Contains(log.Sut).And.Contains(log.Tests).And.DoesNotContain("Later.csproj");
+        var reason =
+            read.IsFailed(out var failed, out _)
+            && failed.Failure is PipelineFailure.BuildRecordUnreadable unreadable
+                ? unreadable.Reason
+                : "";
+        await Assert
+            .That(reason)
+            .Contains(log.Sut)
+            .And.Contains(log.Tests)
+            .And.DoesNotContain("Later.csproj");
     }
 
     /// <summary>重複した評価の id を、評価した二つの project と共に理由に示すこと</summary>
@@ -58,8 +80,16 @@ public sealed partial class BinlogCompilationsFacts
 
         var read = log.Read(succeeded: true);
 
-        var reason = read.IsFailed(out var failed, out _) && failed.Failure is PipelineFailure.BuildRecordUnreadable unreadable ? unreadable.Reason : "";
-        await Assert.That(reason).Contains(log.Sut).And.Contains(log.Tests).And.DoesNotContain("Later.csproj");
+        var reason =
+            read.IsFailed(out var failed, out _)
+            && failed.Failure is PipelineFailure.BuildRecordUnreadable unreadable
+                ? unreadable.Reason
+                : "";
+        await Assert
+            .That(reason)
+            .Contains(log.Sut)
+            .And.Contains(log.Tests)
+            .And.DoesNotContain("Later.csproj");
     }
 
     /// <summary>評価の property から、テストの runner と、出力と参照 assembly の project directory を基準にした path を読むこと</summary>
@@ -72,7 +102,11 @@ public sealed partial class BinlogCompilationsFacts
     [Arguments("IsTestProject", "false", "||")]
     [Arguments("TargetPath", "bin/Calc.dll", "|bin/Calc.dll|")]
     [Arguments("TargetRefPath", "obj/ref/Calc.dll", "||obj/ref/Calc.dll")]
-    public async Task The_runner_and_the_outputs_come_from_the_evaluation(string property, string value, string recorded)
+    public async Task The_runner_and_the_outputs_come_from_the_evaluation(
+        string property,
+        string value,
+        string recorded
+    )
     {
         using var log = new RecordedLog();
         log.Dispatch(Evaluated(log.Sut, property, value));
@@ -83,11 +117,16 @@ public sealed partial class BinlogCompilationsFacts
 
         await Assert.That(read.IsFailed(out _, out var build)).IsFalse();
         var compiled = build!.Compilations.Single();
-        await Assert.That($"{compiled.TestRunner}|{Relative(log, compiled.TargetPath)}|{Relative(log, compiled.TargetRefPath)}").IsEqualTo(recorded);
+        await Assert
+            .That(
+                $"{compiled.TestRunner}|{Relative(log, compiled.TargetPath)}|{Relative(log, compiled.TargetRefPath)}"
+            )
+            .IsEqualTo(recorded);
     }
 
     /// <summary>project directory から見た path。不在なら不在</summary>
-    private static string? Relative(RecordedLog log, string? path) => path is null ? null : Path.GetRelativePath(log.Root, path);
+    private static string? Relative(RecordedLog log, string? path) =>
+        path is null ? null : Path.GetRelativePath(log.Root, path);
 
     /// <summary>TargetFramework の無い評価は、外側の評価の TargetFrameworks の全てか、旧形式の TargetFrameworkVersion を framework とすること</summary>
     /// <param name="property">評価が持つ property の名前</param>
@@ -98,7 +137,12 @@ public sealed partial class BinlogCompilationsFacts
     [Arguments("TargetFrameworks", "net8.0; net10.0", "net8.0,net10.0", "")]
     [Arguments("TargetFrameworkVersion", "v4.7.2", "v4.7.2", "v4.7.2")]
     [Arguments("Configuration", "Release", "", "")]
-    public async Task Frameworks_fall_back_to_the_outer_list_and_the_legacy_version(string property, string value, string declared, string compiled)
+    public async Task Frameworks_fall_back_to_the_outer_list_and_the_legacy_version(
+        string property,
+        string value,
+        string declared,
+        string compiled
+    )
     {
         using var log = new RecordedLog();
         log.Dispatch(Evaluated(log.Sut, property, value));
@@ -108,7 +152,9 @@ public sealed partial class BinlogCompilationsFacts
         var read = log.Read(succeeded: true);
 
         await Assert.That(read.IsFailed(out _, out var build)).IsFalse();
-        await Assert.That(build!.Frameworks[log.Sut].ToArray()).IsEquivalentTo(declared.Split(',', StringSplitOptions.RemoveEmptyEntries));
+        await Assert
+            .That(build!.Frameworks[log.Sut].ToArray())
+            .IsEquivalentTo(declared.Split(',', StringSplitOptions.RemoveEmptyEntries));
         await Assert.That(build.Compilations.Single().TargetFramework).IsEqualTo(compiled);
     }
 
@@ -117,11 +163,19 @@ public sealed partial class BinlogCompilationsFacts
     /// <param name="property">property の名前</param>
     /// <param name="value">property の値</param>
     /// <returns>評価の終わりの event</returns>
-    private static ProjectEvaluationFinishedEventArgs Evaluated(string project, string property, string value) =>
+    private static ProjectEvaluationFinishedEventArgs Evaluated(
+        string project,
+        string property,
+        string value
+    ) =>
         new("finish")
         {
             ProjectFile = project,
-            BuildEventContext = RecordedLog.Context(SutNode, BuildEventContext.InvalidTargetId, BuildEventContext.InvalidTaskId),
+            BuildEventContext = RecordedLog.Context(
+                SutNode,
+                BuildEventContext.InvalidTargetId,
+                BuildEventContext.InvalidTaskId
+            ),
             Properties = new Dictionary<string, string> { [property] = value },
             Items = Array.Empty<DictionaryEntry>(),
         };
@@ -132,6 +186,10 @@ public sealed partial class BinlogCompilationsFacts
     private static ProjectStartedEventArgs Started(string project) =>
         new("start", "", project, "Build", Array.Empty<object>(), Array.Empty<object>())
         {
-            BuildEventContext = RecordedLog.Context(SutNode, BuildEventContext.InvalidTargetId, BuildEventContext.InvalidTaskId),
+            BuildEventContext = RecordedLog.Context(
+                SutNode,
+                BuildEventContext.InvalidTargetId,
+                BuildEventContext.InvalidTaskId
+            ),
         };
 }

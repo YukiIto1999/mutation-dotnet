@@ -42,17 +42,7 @@ check "package version" "$release" "$version"
 # フィクスチャの restore だけは共有の cache を読み取り専用の fallback として使い、download を避ける
 shared_packages="$(dotnet nuget locals global-packages --list | sed -n 's/^global-packages: //p')"
 test -d "$shared_packages"
-cat > "$work/tool-feed.config" <<EOF
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <packageSources>
-    <clear />
-    <add key="mutation-dotnet-e2e" value="$work/feed" />
-  </packageSources>
-</configuration>
-EOF
-
-mkdir -p "$work/fixture" "$work/.config"
+mkdir -p "$work/fixture"
 cp -R "$fixture_source/Directory.Build.props" "$fixture_source/Fixture.Target" "$fixture_source/Fixture.Target.Tests" "$work/fixture/"
 rm -rf "$work"/fixture/*/bin "$work"/fixture/*/obj
 cat > "$work/fixture/nuget.config" <<EOF
@@ -66,8 +56,8 @@ EOF
 
 export NUGET_PACKAGES="$work/packages"
 export DOTNET_CLI_HOME="$work/home"
-printf '{ "version": 1, "isRoot": true, "tools": {} }\n' > "$work/.config/dotnet-tools.json"
-(cd "$work" && dotnet tool install --local mutation-dotnet --version "$version" --configfile "$work/tool-feed.config")
+# README が利用者に案内する導入の手順
+(cd "$work" && dotnet new tool-manifest && dotnet tool install --local mutation-dotnet --source "$work/feed")
 
 # 導入した tool の中身。CLI と worker が別の directory で、それぞれ自分の依存だけを持つ
 # NuGet は package の展開先の版を小文字で置く

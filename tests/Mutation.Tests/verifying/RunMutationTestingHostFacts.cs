@@ -13,7 +13,11 @@ public sealed class RunMutationTestingHostFacts
     {
         var pipeline = new FakePipeline("First", "Second");
 
-        var run = await pipeline.Workflow.ExecuteAsync(pipeline.Request(), _ => { }, CancellationToken.None);
+        var run = await pipeline.Workflow.ExecuteAsync(
+            pipeline.Request(),
+            _ => { },
+            CancellationToken.None
+        );
 
         await Assert.That(run.IsFailed(out _, out _)).IsFalse();
         var captured = pipeline.Prepared.Single().Host;
@@ -21,5 +25,4 @@ public sealed class RunMutationTestingHostFacts
         await Assert.That(pipeline.Launches.All(launch => launch.Host == captured)).IsTrue();
         await Assert.That(pipeline.HostReads).IsEqualTo(1);
     }
-
 }

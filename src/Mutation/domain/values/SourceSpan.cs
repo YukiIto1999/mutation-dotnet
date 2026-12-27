@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>ソース上の 1 始まりの行・桁で表す範囲</summary>

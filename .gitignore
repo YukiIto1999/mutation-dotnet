@@ -1,12 +1,22 @@
-bin/
-obj/
+# 作業の記録（計画、調査、実験、下書き）
+/work/
+
+# 開発環境
 .devenv/
 .direnv/
+
+# 個人の道具の設定
 .vscode/
 .claude/
 .mcp.json
 CLAUDE.md
-StrykerOutput/
+
+# .NET
+bin/
+obj/
+.coverage-output/
 .mutation-output/
-/work/
+
+# 性能の比較で走らせる Stryker と、その入力の作業場所
+StrykerOutput/
 tests/performance/redesign/work/

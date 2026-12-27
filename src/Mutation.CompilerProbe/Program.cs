@@ -19,16 +19,22 @@ internal static class Program
     {
         if (args is not [var compilerDirectory] || !Directory.Exists(compilerDirectory))
         {
-            await Console.Error.WriteLineAsync("usage: Mutation.CompilerProbe <csc の directory>").ConfigureAwait(false);
+            await Console
+                .Error.WriteLineAsync("usage: Mutation.CompilerProbe <csc の directory>")
+                .ConfigureAwait(false);
             return 2;
         }
 
         AssemblyLoadContext.Default.Resolving += (context, name) =>
-            name.Name is { } simple && Path.Combine(compilerDirectory, simple + ".dll") is var path && File.Exists(path)
+            name.Name is { } simple
+            && Path.Combine(compilerDirectory, simple + ".dll") is var path
+            && File.Exists(path)
                 ? context.LoadFromAssemblyPath(path)
                 : null;
         using var responses = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
         Console.SetOut(Console.Error);
-        return await ProbeLoop.RunAsync(Console.In, responses, CancellationToken.None).ConfigureAwait(false);
+        return await ProbeLoop
+            .RunAsync(Console.In, responses, CancellationToken.None)
+            .ConfigureAwait(false);
     }
 }

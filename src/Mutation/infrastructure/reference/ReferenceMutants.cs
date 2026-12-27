@@ -12,11 +12,20 @@ public sealed class ReferenceMutants : IReferenceMutants
     private const int FragmentLimit = 200;
 
     /// <inheritdoc />
-    public IReadOnlyList<ReferenceMutant> Enumerate(CscInvocation sut, IReadOnlySet<string> documents, IReadOnlyList<string>? operators = null)
+    public IReadOnlyList<ReferenceMutant> Enumerate(
+        CscInvocation sut,
+        IReadOnlySet<string> documents,
+        IReadOnlyList<string>? operators = null
+    )
     {
         var target = TargetCompilationLoader.Load(sut, aggregateCoverageOnly: true);
         var projectDirectory = Path.GetDirectoryName(sut.ProjectFile)!;
-        return [.. ReferenceCandidates.Enumerate(target, documents, projectDirectory, operators).Select(ToMutant)];
+        return
+        [
+            .. ReferenceCandidates
+                .Enumerate(target, documents, projectDirectory, operators)
+                .Select(ToMutant),
+        ];
     }
 
     /// <summary>Roslyn の候補から基準経路の候補への写像</summary>
@@ -28,8 +37,14 @@ public sealed class ReferenceMutants : IReferenceMutants
         var text = candidate.Document.Tree.GetText();
         var edit = candidate.Rendering switch
         {
-            SourceRendering.Rendered rendered => new ReferenceEdit(ToPatch(rendered.Patch, text), null),
-            SourceRendering.Unrepresentable unrepresentable => new ReferenceEdit(null, unrepresentable.Reason),
+            SourceRendering.Rendered rendered => new ReferenceEdit(
+                ToPatch(rendered.Patch, text),
+                null
+            ),
+            SourceRendering.Unrepresentable unrepresentable => new ReferenceEdit(
+                null,
+                unrepresentable.Reason
+            ),
         };
         return new ReferenceMutant(
             candidate.Key,
@@ -52,21 +67,35 @@ public sealed class ReferenceMutants : IReferenceMutants
         var inserted = SourceText.From(patch.Text).Lines;
         var lastLine = inserted[^1];
         var endLine = original.Start.Line + inserted.Count - 1;
-        var endCharacter = inserted.Count == 1 ? original.Start.Character + lastLine.End : lastLine.End - lastLine.Start;
+        var endCharacter =
+            inserted.Count == 1
+                ? original.Start.Character + lastLine.End
+                : lastLine.End - lastLine.Start;
         return new ReferencePatch(
             patch.Start,
             patch.Length,
             patch.Text,
             patch.Sha256,
             Lines(original),
-            new SourceSpan(original.Start.Line + 1, original.Start.Character + 1, endLine + 1, endCharacter + 1)
+            new SourceSpan(
+                original.Start.Line + 1,
+                original.Start.Character + 1,
+                endLine + 1,
+                endCharacter + 1
+            )
         );
     }
 
     /// <summary>0 始まりの行と桁から 1 始まりの範囲への写像</summary>
     private static SourceSpan Lines(LinePositionSpan span) =>
-        new(span.Start.Line + 1, span.Start.Character + 1, span.End.Line + 1, span.End.Character + 1);
+        new(
+            span.Start.Line + 1,
+            span.Start.Character + 1,
+            span.End.Line + 1,
+            span.End.Character + 1
+        );
 
     /// <summary>報告用に上限で切った断片</summary>
-    private static string Fragment(string text) => text.Length <= FragmentLimit ? text : text[..FragmentLimit];
+    private static string Fragment(string text) =>
+        text.Length <= FragmentLimit ? text : text[..FragmentLimit];
 }

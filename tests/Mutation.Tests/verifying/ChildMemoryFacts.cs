@@ -26,14 +26,21 @@ public sealed class ChildMemoryFacts
                 wait
                 """;
 
-            var exit = await ChildProcesses.RunAsync(["/bin/sh", "-c", host, "growing-host", marker], directory.FullName,
-                new RunLimits(Patience.Limit, limit), null, CancellationToken.None);
+            var exit = await ChildProcesses.RunAsync(
+                ["/bin/sh", "-c", host, "growing-host", marker],
+                directory.FullName,
+                new RunLimits(Patience.Limit, limit),
+                null,
+                CancellationToken.None
+            );
 
             await Assert.That(exit.StartFailure).IsNull();
             await Assert.That(exit.Overrun).IsEqualTo(new Overrun.Memory(limit));
             await Assert.That(exit.ExitCode).IsNull();
             await Assert.That(exit.PeakBytes > limit).IsTrue();
-            await Assert.That(await ChildStat.StillRunningAsync(await File.ReadAllTextAsync(marker))).IsFalse();
+            await Assert
+                .That(await ChildStat.StillRunningAsync(await File.ReadAllTextAsync(marker)))
+                .IsFalse();
         }
         finally
         {

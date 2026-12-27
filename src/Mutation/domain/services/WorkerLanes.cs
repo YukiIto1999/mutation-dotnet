@@ -15,6 +15,8 @@ public static class WorkerLanes
     /// <param name="hostPeakBytes">変異のない全テストの実行が子 process まで含めて使った常駐メモリの最大の実測。測れなければ不在</param>
     /// <returns>最初の一つ、どちらかを測れない場合、または起動を許した全 host と次の一つが同時に最大値まで使える場合に真</returns>
     public static bool Admits(int running, long? availableBytes, long? hostPeakBytes) =>
-        running == 0 || availableBytes is not { } available || hostPeakBytes is not > 0
+        running == 0
+        || availableBytes is not { } available
+        || hostPeakBytes is not > 0
         || available / hostPeakBytes.Value >= (long)running + 1;
 }

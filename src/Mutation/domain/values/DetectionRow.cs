@@ -27,4 +27,8 @@ public sealed record DetectionRow(
 /// <param name="RunId">worker への要求の識別子</param>
 /// <param name="Passed">結果が成功だったテストの連番</param>
 /// <param name="Failed">到達を確認した実行で失敗したテストの連番</param>
-public sealed record InterruptedMatrixRun(Guid RunId, IReadOnlyList<TestIndex> Passed, IReadOnlyList<TestIndex> Failed);
+public sealed record InterruptedMatrixRun(
+    Guid RunId,
+    IReadOnlyList<TestIndex> Passed,
+    IReadOnlyList<TestIndex> Failed
+);

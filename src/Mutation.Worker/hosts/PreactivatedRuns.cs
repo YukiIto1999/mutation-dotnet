@@ -21,13 +21,19 @@ public static class PreactivatedRuns
 
         if (run.Partial)
         {
-            return new WorkerResponse.Failed("変異の下で名簿が変わり、部分として求めたテストが無い");
+            return new WorkerResponse.Failed(
+                "変異の下で名簿が変わり、部分として求めたテストが無い"
+            );
         }
 
         return target.Run(run with { TestIds = discovered, RequireFullRoster = false }) switch
         {
             WorkerResponse.RunCompleted completed => completed with { MutatedRoster = discovered },
-            WorkerResponse.Failed failed => failed with { Error = $"変異の下で名簿が変わり、変異後の名簿 {discovered.Count} 件の実行を確かめられない: {failed.Error}" },
+            WorkerResponse.Failed failed => failed with
+            {
+                Error =
+                    $"変異の下で名簿が変わり、変異後の名簿 {discovered.Count} 件の実行を確かめられない: {failed.Error}",
+            },
             var other => other,
         };
     }
@@ -36,6 +42,7 @@ public static class PreactivatedRuns
     private static bool Shifted(IReadOnlyList<string> discovered, WorkerRequest.Run run)
     {
         var known = discovered.ToHashSet(StringComparer.Ordinal);
-        return run.TestIds.Any(id => !known.Contains(id)) || (run.RequireFullRoster && discovered.Count != run.TestIds.Count);
+        return run.TestIds.Any(id => !known.Contains(id))
+            || (run.RequireFullRoster && discovered.Count != run.TestIds.Count);
     }
 }

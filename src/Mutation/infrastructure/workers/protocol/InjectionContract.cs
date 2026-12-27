@@ -28,11 +28,19 @@ public static class InjectionContract
     /// <summary>一つの変異を活性化させる指示</summary>
     /// <param name="mutantId">活性化する変異の連番。負なら全て不活性</param>
     /// <returns>起動時の指示</returns>
-    public static string Activation(int mutantId) => mutantId.ToString(CultureInfo.InvariantCulture);
+    public static string Activation(int mutantId) =>
+        mutantId.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>指示が活性化させる変異の読み取り</summary>
     /// <param name="instruction">起動時の指示</param>
     /// <returns>活性化する変異の連番。対照なら負。活性化の指示でなければ不在</returns>
     public static int? Activated(string? instruction) =>
-        int.TryParse(instruction, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id) ? id : null;
+        int.TryParse(
+            instruction,
+            NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture,
+            out var id
+        )
+            ? id
+            : null;
 }

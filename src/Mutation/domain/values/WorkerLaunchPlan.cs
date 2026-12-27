@@ -1,4 +1,3 @@
-
 namespace Mutation.Domain;
 
 /// <summary>worker の起動と初期化に要る情報一式</summary>

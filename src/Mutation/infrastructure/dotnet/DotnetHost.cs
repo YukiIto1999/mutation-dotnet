@@ -13,13 +13,20 @@ internal static class DotnetHost
         }
 
         var name = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
-        if (Environment.ProcessPath is { } process && Path.GetFileName(process).Equals(name, StringComparison.OrdinalIgnoreCase))
+        if (
+            Environment.ProcessPath is { } process
+            && Path.GetFileName(process).Equals(name, StringComparison.OrdinalIgnoreCase)
+        )
         {
             return process;
         }
 
-        var architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant();
-        var root = Environment.GetEnvironmentVariable($"DOTNET_ROOT_{architecture}") ?? Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        var architecture = System
+            .Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
+            .ToUpperInvariant();
+        var root =
+            Environment.GetEnvironmentVariable($"DOTNET_ROOT_{architecture}")
+            ?? Environment.GetEnvironmentVariable("DOTNET_ROOT");
         return root is { Length: > 0 } && File.Exists(Path.Combine(root, name))
             ? Path.Combine(root, name)
             : name;

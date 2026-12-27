@@ -15,44 +15,97 @@ internal static class TestHostProperties
     /// <param name="dependencies">テストの deps.json の解決</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="targetPath">この process が読み込む差し替え対象 assembly の絶対 path</param>
-    public static void Adopt(string testAssembly, AssemblyDependencyResolver dependencies, string targetAssemblyName, string targetPath)
+    public static void Adopt(
+        string testAssembly,
+        AssemblyDependencyResolver dependencies,
+        string targetAssemblyName,
+        string targetPath
+    )
     {
         var testDirectory = Path.GetDirectoryName(testAssembly)!;
         var worker = Path.GetDirectoryName(typeof(TestHostProperties).Assembly.Location)!;
         var declared = DependencyManifest.Read(testAssembly);
-        AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", testDirectory + Path.DirectorySeparatorChar);
-        AppContext.SetData("TRUSTED_PLATFORM_ASSEMBLIES",
-            string.Join(Path.PathSeparator, TrustedAssemblies(worker, testDirectory, declared, dependencies, targetAssemblyName, targetPath)));
+        AppContext.SetData(
+            "APP_CONTEXT_BASE_DIRECTORY",
+            testDirectory + Path.DirectorySeparatorChar
+        );
+        AppContext.SetData(
+            "TRUSTED_PLATFORM_ASSEMBLIES",
+            string.Join(
+                Path.PathSeparator,
+                TrustedAssemblies(
+                    worker,
+                    testDirectory,
+                    declared,
+                    dependencies,
+                    targetAssemblyName,
+                    targetPath
+                )
+            )
+        );
         if (declared is not null)
         {
-            AppContext.SetData("APP_CONTEXT_DEPS_FILES",
-                string.Join(';', Entries("APP_CONTEXT_DEPS_FILES", ';').Where(path => !IsIn(path, worker)).Prepend(DependencyManifest.PathFor(testAssembly))));
+            AppContext.SetData(
+                "APP_CONTEXT_DEPS_FILES",
+                string.Join(
+                    ';',
+                    Entries("APP_CONTEXT_DEPS_FILES", ';')
+                        .Where(path => !IsIn(path, worker))
+                        .Prepend(DependencyManifest.PathFor(testAssembly))
+                )
+            );
         }
     }
 
     /// <summary>この process が使う共有 framework の assembly と、テストの依存の assembly の path の列</summary>
     /// <remarks>共有 framework とテストの依存が同じ名前を持てば、この process が読み込む共有 framework の側だけを残す</remarks>
-    private static IEnumerable<string> TrustedAssemblies(string worker, string testDirectory, IReadOnlyList<DeclaredLibrary>? libraries,
-        AssemblyDependencyResolver dependencies, string targetAssemblyName, string targetPath)
+    private static IEnumerable<string> TrustedAssemblies(
+        string worker,
+        string testDirectory,
+        IReadOnlyList<DeclaredLibrary>? libraries,
+        AssemblyDependencyResolver dependencies,
+        string targetAssemblyName,
+        string targetPath
+    )
     {
-        var shared = Entries("TRUSTED_PLATFORM_ASSEMBLIES", Path.PathSeparator).Where(path => !IsIn(path, worker)).ToArray();
-        var names = shared.Select(path => Path.GetFileNameWithoutExtension(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shared = Entries("TRUSTED_PLATFORM_ASSEMBLIES", Path.PathSeparator)
+            .Where(path => !IsIn(path, worker))
+            .ToArray();
+        var names = shared
+            .Select(path => Path.GetFileNameWithoutExtension(path))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // deps.json が無いテストでは、host はテストの directory の全 assembly をテストの依存とみなす
-        var declared = libraries?.SelectMany(library => library.Assemblies)
-            ?? Directory.EnumerateFiles(testDirectory, "*.dll").Select(path => Path.GetFileNameWithoutExtension(path));
-        return shared.Concat(declared
-            .Where(names.Add)
-            .Select(name => string.Equals(name, targetAssemblyName, StringComparison.OrdinalIgnoreCase)
-                ? targetPath
-                : dependencies.ResolveAssemblyToPath(new AssemblyName(name)))
-            .OfType<string>());
+        var declared =
+            libraries?.SelectMany(library => library.Assemblies)
+            ?? Directory
+                .EnumerateFiles(testDirectory, "*.dll")
+                .Select(path => Path.GetFileNameWithoutExtension(path));
+        return shared.Concat(
+            declared
+                .Where(names.Add)
+                .Select(name =>
+                    string.Equals(name, targetAssemblyName, StringComparison.OrdinalIgnoreCase)
+                        ? targetPath
+                        : dependencies.ResolveAssemblyToPath(new AssemblyName(name))
+                )
+                .OfType<string>()
+        );
     }
 
     /// <summary>host が決めた path の列の値</summary>
     private static string[] Entries(string property, char separator) =>
-        (AppContext.GetData(property) as string ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries);
+        (AppContext.GetData(property) as string ?? "").Split(
+            separator,
+            StringSplitOptions.RemoveEmptyEntries
+        );
 
     /// <summary>directory の直下の file か</summary>
     private static bool IsIn(string path, string directory) =>
-        string.Equals(Path.GetDirectoryName(path), directory, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        string.Equals(
+            Path.GetDirectoryName(path),
+            directory,
+            OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal
+        );
 }
