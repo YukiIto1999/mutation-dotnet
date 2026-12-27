@@ -132,8 +132,13 @@ internal static partial class SourceFallback
         private int done;
 
         /// <summary>一件を終えたことの加算と、区切りでの通知</summary>
+        /// <remarks>走行を取り消した後の候補は判定せずに通り過ぎるだけなので、終えた件数に入れない</remarks>
         public void Step()
         {
+            if (session.Cancellation.IsCancellationRequested)
+            {
+                return;
+            }
             var count = Interlocked.Increment(ref done);
             if (cadence.Due(count))
             {

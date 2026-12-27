@@ -65,7 +65,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(Directory.Exists(stage.Builds.EmitDirectory)).IsFalse();
     }
 
-    /// <summary>検査器にかける前に取り消されたら、どの変異も検査器にかけず、その理由で増分 build へ振り分けたことを伝えること</summary>
+    /// <summary>検査器にかける前に取り消されたら、どの変異も検査器にかけず、その理由で増分 build へ振り分けたことを伝え、判定した件数には数えないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Cancelling_before_the_probe_is_reported_as_unprobed()
@@ -83,6 +83,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert
             .That(stage.Routed!.Rebuilt)
             .IsEquivalentTo([("compiler の検査器にかけていない", 2)]);
+        await Assert.That(stage.Progress.OfType<RunProgress.SourceRebuilt>()).IsEmpty();
     }
 
     /// <summary>元の全テストの写しでの確認の後に取り消されたら、どの変異も差し替えて実行せず、未実行として返すこと</summary>
