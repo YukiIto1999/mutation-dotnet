@@ -70,6 +70,23 @@ public sealed class TestingOrchestratorWalkFacts
         await Assert.That(walkers.All(walker => walker.Where(call => call.MutantId == -1).DistinctBy(call => string.Join(",", call.TestIds)).Count() == 3)).IsTrue();
     }
 
+    /// <summary>変異の通らない位置でも進みを伝え、終えれば全ての仕事を終えたと伝えること</summary>
+    [Test]
+    public async Task Every_position_and_the_end_of_the_walk_advance_the_reported_progress()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
+            Step(1, "W.C", Stepped(WorkerContract.OutcomeSurvived))
+        );
+
+        var (_, progress) = await run.ExecuteWalkReportingAsync(Roster, Walk(0, 1, 2), Certified(1, 0, 2));
+
+        // 仕事は 位置 0 と 2 が不活性の実行と変異の実行で 2 ずつ、位置 1 が不活性の実行の 1 で、計 5
+        await Assert.That(progress.OfType<RunProgress.WalkAdvanced>().Select(advanced => advanced.Percent)).IsEquivalentTo(
+            [20, 40, 60, 80, 100], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     /// <summary>後の位置で変わりうる扱いが残っていなければ、残りの単位を走らせず、捨てた worker を開き直さずに終えること</summary>
     [Test]
     public async Task A_walk_with_nothing_left_to_settle_ends_without_another_worker()

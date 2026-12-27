@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Domain;
 using Mutation.Infrastructure.Processes;
 using TUnit.Core;
@@ -57,6 +58,29 @@ public sealed class ChildProcessesSupervisorFacts
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>制御 pipe を閉じた後に監視が専用 group ごと止まったときだけ、停止を確かめたことにすること</summary>
+    /// <param name="ending">制御 pipe が閉じた後の監視の終わり方</param>
+    /// <param name="confirmed">停止を確かめたか</param>
+    /// <returns>検査の完了</returns>
+    [Test]
+    [Arguments("kill -KILL $$", true)]
+    [Arguments("exit 125", false)]
+    public async Task A_stop_is_confirmed_only_when_the_supervisor_was_killed_with_its_group(string ending, bool confirmed)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var start = new ProcessStartInfo("/bin/sh")
+        {
+            ArgumentList = { "-c", $"read _; {ending}" }, UseShellExecute = false, RedirectStandardInput = true,
+        };
+        using var supervisor = Process.Start(start)!;
+
+        await Assert.That(await LinuxChildProcess.StopAsync(supervisor, supervisor.StandardInput, Patience.Limit)).IsEqualTo(confirmed);
     }
 
     /// <summary>監視が終了コードを書いた file は、終了コードを読んだ後に残らないこと</summary>
