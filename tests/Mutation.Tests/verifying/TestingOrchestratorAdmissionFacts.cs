@@ -57,6 +57,22 @@ public sealed class TestingOrchestratorAdmissionFacts
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
     }
 
+    /// <summary>先に起動した隔離の worker が枠を占めていても、共有 worker が待ち続けず、どちらの変異も確定すること</summary>
+    [Test]
+    public async Task A_shared_run_takes_the_room_of_an_isolated_worker_started_ahead()
+    {
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.SharedAnswer(1, Survived()),
+            ScriptedWorkerRun.IsolatedAnswer(2, Survived())) { HostPeakBytes = PeakBytes, FreeBytes = RoomForOne };
+
+        var execution = await run
+            .ExecuteLanesAsync(Roster, 1, Resident(1), new MutantPlan(new(2), new MutantExecution.Isolated([new(0)], 30_000)))
+            .WaitAsync(Patience.Limit);
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
+    }
+
     /// <summary>順をたどる worker を二つ望んでも一つだけ起動し、その worker が全ての変異を確定すること</summary>
     [Test]
     public async Task Walkers_are_no_more_than_memory_can_hold()

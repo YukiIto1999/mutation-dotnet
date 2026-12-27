@@ -264,7 +264,7 @@ worker は環境変数を読まず、渡されたはずの指示を `init` で�
 worker 一つ分の必要量は、変異のない全テストの実行で測った常駐メモリの最大 (`BaselineProfile.HostPeakBytes`) にする。どちらかを測れない機では待たせない。動いている worker が無ければ、空きが足りなくても一つは起動する。
 共有 worker が上限を超えた変異の確かめは、その worker の枠を返してから始める (`TestingOrchestratorShared.cs`)。枠を持ったまま新規 worker の入場を待つと、lane どうしが互いの枠を待ち合う。
 振る舞いは `tests/Mutation.Tests/verifying/TestingOrchestratorAdmissionFacts.cs`、`WorkerAdmissionFacts.cs`、`HostMemoryAvailableFacts.cs` が固定する。
-lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。今の計画が別の worker (対照、全名簿の実行、期限の確かめ) を要し、メモリの枠が足りなければ、先に起動した worker を止めて枠を明け渡す。
+lane が一つのときは、`IsolationRunsStaging.cs` が次の計画の worker を今の計画の実行中に起動し、初期化 (テストの発見) まで済ませておく。先に起動した worker は同時本数とメモリの枠を一つ占め、枠が空いていなければ起動しない。その枠は仮の枠で、出番の前に別の worker (共有 worker、対照、全名簿の実行、期限の確かめ) がメモリの枠を待つと、`MemoryAdmission` が先に起動した worker を止めさせて枠を返させる。
 `--exclude-static` を指定すると、構文上 static の文脈にある変異と、テスト境界の外か static 初期化の区間で hit した変異を、通常の被覆テストがあっても `Ignored` にして score の母数から外す。
 `--validate-survivors` を指定すると、今回の実行で `Survived` になった隔離でない変異を、`VerifyMutants.cs` が新規 process で再検証して結果を重ねる。`strict` の生存は証明付き共有実行か新規 process で決まるので、CLI は `strict` との組み合わせを受け付けない。
 前回から継承した `Survived` は、再検証の対象に入らない。

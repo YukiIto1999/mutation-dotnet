@@ -7,7 +7,7 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>次の隔離実行の worker を前の実行の間に起動して初期化しておく段取り</summary>
 /// <remarks>
 /// 新規 process の起動、assembly の読み込み、テストの発見を前の変異のテストと重ねる。次の変異のテストは前の実行が終わるまで走らせない
-/// 先に起動した worker は同時本数とメモリの枠を一つ占める。枠が空いていなければ先に起動せず、今の計画が枠を要すれば止めて明け渡す。lane が一つのときだけ先に起動する
+/// 先に起動した worker は同時本数とメモリの枠を一つ占める。枠が空いていなければ先に起動せず、出番の前に別の worker がメモリの枠を待てば止めて明け渡す。lane が一つのときだけ先に起動する
 /// </remarks>
 public sealed partial class IsolationRuns
 {
@@ -25,7 +25,7 @@ public sealed partial class IsolationRuns
         lock (staging)
         {
             if (cancellation.IsCancellationRequested || staged is not null || plan.Execution is not MutantExecution.Isolated || !gate.Wait(0, CancellationToken.None)) return;
-            if (!admission.TryEnter())
+            if (!admission.TryEnterAhead(DiscardStagedAsync))
             {
                 gate.Release();
                 return;
@@ -50,7 +50,7 @@ public sealed partial class IsolationRuns
     }
 
     /// <summary>引き取られなかった worker の停止と枠の返却</summary>
-    /// <remarks>引き取られないのは、取り消しのときと、今の計画がその枠を要するときである。止めた計画は、順番が来たときに自分の worker を起動する</remarks>
+    /// <remarks>引き取られないのは、取り消しのときと、出番の前に別の worker がその枠を要するときである。止めた計画は、順番が来たときに自分の worker を起動する</remarks>
     /// <returns>停止の完了</returns>
     internal async Task DiscardStagedAsync()
     {
