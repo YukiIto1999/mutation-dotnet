@@ -5,13 +5,12 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>型のどこかに減算があると、その減算を最初の位置、見た method を追加の位置として、method ごとに Error を報告する analyzer</summary>
+    /// <summary>減算のある型の宣言の全体に、その型の method を見るたびに Error を報告する analyzer</summary>
     private const string GlanceRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;
         using Microsoft.CodeAnalysis.CSharp;
         using Microsoft.CodeAnalysis.Diagnostics;
-        using Microsoft.CodeAnalysis.Text;
         [DiagnosticAnalyzer(LanguageNames.CSharp)]
         public sealed class Glance : DiagnosticAnalyzer
         {
@@ -21,9 +20,8 @@ public sealed partial class GeneratorExecutionFacts
             {
                 foreach (var part in n.ContainingSymbol.ContainingType.DeclaringSyntaxReferences)
                 {
-                    var at = part.GetSyntax().ToString().IndexOf(" - ");
-                    if (at >= 0)
-                        n.ReportDiagnostic(Diagnostic.Create(Rule, Location.Create(part.SyntaxTree, new TextSpan(part.Span.Start + at, 3)), [n.Node.GetLocation()]));
+                    if (part.GetSyntax().ToString().Contains(" - "))
+                        n.ReportDiagnostic(Diagnostic.Create(Rule, part.GetSyntax().GetLocation()));
                 }
             }, SyntaxKind.MethodDeclaration);
         }
@@ -110,24 +108,33 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants).IsEmpty();
     }
 
-    /// <summary>まとめて検査した編集の Error が別の編集の範囲の検査にも現れるとき、Error の位置にある編集だけを拒否すること</summary>
-    /// <param name="apart">二つの編集を別の文書の同じ位置に置くか</param>
+    /// <summary>参照を消す編集が、触れていない型に出す Error も、その編集のものとすること</summary>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task An_error_caused_by_another_edit_is_not_blamed_on_the_member_that_sees_it(
-        bool apart
-    )
+    public async Task An_error_reported_in_an_untouched_type_is_blamed_on_the_edit()
     {
-        const string head = "public partial class Number { ";
-        const string twice = "public int Twice(int n) { return n * 2; } ";
-        const string after = "public int After(int n) { return n + 1; } ";
+        var result = await CollectWithAsync(
+            UnusedMethodRule.Replace(
+                "m.Locations[0]",
+                "e.Compilation.GetTypeByMetadataName(\"Registry\").Locations[0]"
+            ),
+            [],
+            "public class Number { public void Apply(int n) { Count(n); } private void Count(int n) { } }\n"
+                + "public class Registry { }",
+            ["StatementRemover"]
+        );
+
+        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["Count(n);"]);
+        await Assert.That(result.Mutants).IsEmpty();
+    }
+
+    /// <summary>まとめて検査した編集の Error が別の編集の範囲の検査にも現れるとき、Error を生む編集だけを拒否すること</summary>
+    [Test]
+    public async Task An_error_caused_by_another_edit_is_not_blamed_on_the_member_that_sees_it()
+    {
         var result = await CollectWithAsync(
             GlanceRule,
             [],
-            apart
-                ? [("Twice.cs", $"{head}{twice}}}"), ("After.cs", $"{head}{after}}}")]
-                : [("Number.cs", $"{head}{twice}{after}}}")],
+            "public class Number { public int Twice(int n) { return n * 2; } public int After(int n) { return n + 1; } }",
             ["BinaryOperatorMutator"]
         );
 
