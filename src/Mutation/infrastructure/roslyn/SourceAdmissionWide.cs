@@ -117,9 +117,7 @@ internal sealed partial class SourceAdmission
         {
             var text = document
                 .Key.GetText(cancellation)
-                .WithChanges(
-                    document.OrderBy(edit => edit.Change.Span.Start).Select(edit => edit.Change)
-                );
+                .WithChanges(document.Select(edit => edit.Change));
             modified = modified.ReplaceSyntaxTree(document.Key, document.Key.WithChangedText(text));
         }
 
@@ -141,17 +139,17 @@ internal sealed partial class SourceAdmission
         return owners.Length == 0 ? group : owners;
     }
 
-    /// <summary>診断の位置を含む最も外側の型の名前。型の外か compilation の外なら不在</summary>
+    /// <summary>診断の位置を含む最も外側の型の名前。型の外か、文書の位置を持たなければ不在</summary>
     private static string? TopLevelType(
         CSharpCompilation compilation,
         Location location,
         CancellationToken cancellation
     )
     {
-        if (location.SourceTree is not { } tree || !compilation.ContainsSyntaxTree(tree))
+        if (location.SourceTree is not { } tree)
             return null;
         var declaration = tree.GetRoot(cancellation)
-            .FindNode(location.SourceSpan, getInnermostNodeForTie: true)
+            .FindNode(location.SourceSpan)
             .AncestorsAndSelf()
             .LastOrDefault(node => node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax);
         return declaration is null
