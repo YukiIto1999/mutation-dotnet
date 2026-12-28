@@ -87,19 +87,11 @@ public sealed class WorkerEvidenceFacts
             ),
             1
         );
-        TestIndex[] order = [new(0)];
-        MutantPlan[] plans =
-        [
-            new(new MutantId(1), new MutantExecution.Isolated(order, BudgetMs)),
-            new(new MutantId(2), new MutantExecution.Resident(order, BudgetMs)),
-            new(new MutantId(3), new MutantExecution.Resident(order, BudgetMs)),
-            new(new MutantId(4), new MutantExecution.Isolated(order, BudgetMs)),
-        ];
         var workers = new WorkerRuns(run.Launch.Host);
         var result = await workers.ExecuteAsync(
             WithEvidence(run.Launch, evidence),
             baseline,
-            plans,
+            AlternatingPlans(),
             1,
             detectionMatrix: true,
             _ => { },
@@ -128,6 +120,27 @@ public sealed class WorkerEvidenceFacts
             await Assert.That(detail).Contains("worker evidence");
             await Assert.That(detail).Contains(evidence);
         }
+
+        await Assert
+            .That(
+                result
+                    .Timings.Where(timing => timing.Isolated)
+                    .Select(timing => timing.MutantId.Value)
+            )
+            .IsEquivalentTo([1, 4]);
+    }
+
+    /// <summary>新規 process の計画 1 と 4 の間に共有の計画 2 と 3 を置いた変異計画</summary>
+    private static MutantPlan[] AlternatingPlans()
+    {
+        TestIndex[] order = [new(0)];
+        return
+        [
+            new(new MutantId(1), new MutantExecution.Isolated(order, BudgetMs)),
+            new(new MutantId(2), new MutantExecution.Resident(order, BudgetMs)),
+            new(new MutantId(3), new MutantExecution.Resident(order, BudgetMs)),
+            new(new MutantId(4), new MutantExecution.Isolated(order, BudgetMs)),
+        ];
     }
 
     /// <summary>台本の起動情報に証跡の保存を指定した実行条件</summary>

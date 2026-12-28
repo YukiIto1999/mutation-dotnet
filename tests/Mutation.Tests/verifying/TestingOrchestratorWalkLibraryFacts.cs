@@ -107,4 +107,37 @@ public sealed class TestingOrchestratorWalkLibraryFacts
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([2]);
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
+
+    /// <summary>新規 process に回した理由に、変異が変えた第三者の library の状態の名前を先頭の三つまで挙げること</summary>
+    [Test]
+    public async Task The_reason_names_the_first_three_library_states_the_mutant_changed()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(
+                3,
+                "W.B",
+                Stepped(WorkerContract.OutcomeSurvived) with
+                {
+                    LibraryChanges = ["Library:A.X", "Library:B.X", "Library:C.X", "Library:D.X"],
+                }
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                3,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            )
+        );
+
+        var (_, progress) = await run.ExecuteWalkReportingAsync(
+            Roster,
+            Walk(0, 1, 2),
+            Certified(3, 1)
+        );
+
+        await Assert
+            .That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason)
+            .IsEqualTo(
+                "the mutant changed the state of a third-party library reached from Library:A.X, Library:B.X, Library:C.X"
+            );
+    }
 }

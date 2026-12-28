@@ -34,6 +34,67 @@ public sealed class TestingOrchestratorWalkProgressFacts
             );
     }
 
+    /// <summary>始まりの進みに、証明付きと共有の変異を合わせた数、新規 process の変異の数、並列数を伝えること</summary>
+    [Test]
+    public async Task The_start_reports_how_many_mutants_share_a_worker_and_how_many_need_a_fresh_process()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeSurvived)),
+            ScriptedWorkerRun.SharedAnswer(
+                2,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            ),
+            ScriptedWorkerRun.SharedAnswer(
+                3,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                4,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
+            )
+        );
+        TestIndex[] order = [new(0)];
+
+        var (_, progress) = await run.ExecuteWalkReportingAsync(
+            Roster,
+            Walk(0, 1, 2),
+            Certified(1, 0),
+            new MutantPlan(new MutantId(2), new MutantExecution.Resident(order, 30_000)),
+            new MutantPlan(new MutantId(3), new MutantExecution.Resident(order, 30_000)),
+            new MutantPlan(new MutantId(4), new MutantExecution.Isolated(order, 30_000))
+        );
+
+        await Assert
+            .That(progress.OfType<RunProgress.ExecutionStarted>().Single())
+            .IsEqualTo(new RunProgress.ExecutionStarted(3, 1, 1));
+    }
+
+    /// <summary>共有実行で決まった変異の記録を、検出でも生存でも新規 process の実行と区別すること</summary>
+    [Test]
+    public async Task Mutants_decided_by_the_walk_are_not_recorded_as_fresh_process_runs()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(1, "W.A", Stepped(WorkerContract.OutcomeKilled, failed: "W.A")),
+            Step(2, "W.A", Stepped(WorkerContract.OutcomeSurvived))
+        );
+
+        var execution = await run.ExecuteWalkAsync(
+            Roster,
+            Walk(0, 1, 2),
+            1,
+            Certified(1, 0),
+            Certified(2, 0)
+        );
+
+        await Assert.That(execution.Verdict(1)).IsEqualTo(new MutantVerdict.Killed("W.A"));
+        await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
+        await Assert
+            .That(execution.Result.Timings.Select(timing => timing.Isolated))
+            .IsEquivalentTo([false, false]);
+    }
+
     /// <summary>走らせたテストの数に、単位を途中で打ち切れば始めたテストだけを数え、新規 process に回した変異では共有実行の分も足すこと</summary>
     [Test]
     public async Task Executed_tests_count_what_started_and_include_the_walk_before_a_fresh_process()
