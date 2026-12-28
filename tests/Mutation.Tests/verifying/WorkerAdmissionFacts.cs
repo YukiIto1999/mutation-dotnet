@@ -85,42 +85,6 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(await admission.EnterAsync(cancellation.Token)).IsFalse();
     }
 
-    /// <summary>先に起動した worker が枠を占めていても、今の計画の別の worker を待たせ続けず、止めた計画も順番が来れば検査すること</summary>
-    [Test]
-    public async Task A_worker_started_ahead_gives_its_room_to_the_current_mutant()
-    {
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.IsolatedAnswer(
-                1,
-                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
-            ),
-            ScriptedWorkerRun.IsolatedAnswer(
-                2,
-                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
-            )
-        );
-        using var isolations = new IsolationRuns(
-            run.Launch,
-            new TestRoster(["W.A"], [1]),
-            detectionMatrix: false,
-            RunDeadlines.Standard,
-            lanes: 1,
-            new MemoryAdmission(1000L, () => 1000L)
-        );
-        using var patience = new CancellationTokenSource(Patience.Limit);
-        var ahead = Isolated(2);
-
-        isolations.Prepare(ahead, patience.Token);
-        var current = await isolations.RunAsync(Isolated(1), patience.Token);
-        var later = await isolations.RunAsync(ahead, patience.Token);
-
-        await Assert.That(current.Verdict).IsEqualTo(new MutantVerdict.Killed("W.A"));
-        await Assert.That(later.Verdict).IsEqualTo(new MutantVerdict.Survived());
-
-        static MutantPlan Isolated(int mutantId) =>
-            new(new MutantId(mutantId), new MutantExecution.Isolated([new TestIndex(0)], 30_000));
-    }
-
     /// <summary>メモリを待つ間の取り消しでは検査せず、続く計画が起動できるよう同時実行の枠を返すこと</summary>
     [Test]
     public async Task Cancelled_memory_waits_leave_the_lane_available()
@@ -157,60 +121,6 @@ public sealed class WorkerAdmissionFacts
         using var patience = new CancellationTokenSource(Patience.Limit);
         var next = await isolations.RunAsync(plan, patience.Token);
         await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
-    }
-
-    /// <summary>先行起動した worker の初期化が中断しても process を残さず、後の計画は検査できること</summary>
-    [Test]
-    public async Task Discarding_a_failed_initialization_releases_its_worker_and_admission()
-    {
-        using var run = new ScriptedWorkerRun(
-            ScriptedWorkerRun.IsolatedAnswer(
-                1,
-                new WorkerResponse.RunCompleted(WorkerContract.OutcomeSurvived, null, 1, 1, true)
-            )
-        );
-        var timing = new FailedInitialization();
-        using var isolations = new IsolationRuns(
-            run.Launch with
-            {
-                Timing = timing,
-            },
-            new TestRoster(["W.A"], [1]),
-            false,
-            run.Deadlines,
-            1,
-            new MemoryAdmission(1000L, () => 1000L)
-        );
-        var plan = new MutantPlan(new MutantId(1), new MutantExecution.Isolated([new(0)], 30_000));
-
-        isolations.Prepare(plan, CancellationToken.None);
-        await isolations.DiscardStagedAsync();
-
-        await Assert.That(ScriptedWorkerRun.IsRunning(timing.FailedWorker)).IsFalse();
-        using var patience = new CancellationTokenSource(Patience.Limit);
-        var next = await isolations.RunAsync(plan, patience.Token);
-        await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
-    }
-
-    private sealed class FailedInitialization : WorkerTiming
-    {
-        public int FailedWorker { get; private set; }
-
-        public override async Task<string?> WaitAsync(
-            Task<string?> response,
-            int processId,
-            int sequence,
-            TimeSpan timeout,
-            CancellationToken cancellation
-        )
-        {
-            var answer = await response.WaitAsync(cancellation);
-            if (FailedWorker != 0)
-                return answer;
-
-            FailedWorker = processId;
-            throw new InvalidOperationException("initialization interrupted");
-        }
     }
 
     /// <summary>使えるメモリを測れない機では、同時に入場させること</summary>

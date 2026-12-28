@@ -72,6 +72,31 @@ public sealed class TestingOrchestratorTimingFacts
             .IsEquivalentTo([1, 2], CollectionOrdering.Matching);
     }
 
+    /// <summary>最初の失敗で打ち切った隔離の実行では、終わりを観測していないテストも、始めていれば実行数に数えること</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task An_isolated_run_counts_a_started_test_that_did_not_finish()
+    {
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(
+                    WorkerContract.OutcomeKilled,
+                    AddTest,
+                    2,
+                    1,
+                    Reached: true,
+                    FailedTestIds: [AddTest],
+                    CompletedTestIds: [AddTest]
+                )
+            )
+        );
+
+        var execution = await run.ExecuteAsync(Roster, Isolated(1, 0, 1));
+
+        await Assert.That(ExecutedTests(execution).Single()).IsEqualTo(2);
+    }
+
     /// <summary>隔離して全失敗を調べた変異の時間に、実際のテスト応答の待ちを含むこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]

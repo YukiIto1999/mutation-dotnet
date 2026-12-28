@@ -41,11 +41,19 @@ internal sealed partial class ScriptedWorkerRun
     /// <summary>検出行列を求める隔離 process での一件の実行</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="plan">隔離の実行形の変異計画</param>
+    /// <param name="strict">strict の走行か。偽なら review</param>
     /// <returns>確定結果と検出行列の行</returns>
-    public async Task<IsolationOutcome> IsolateMatrixAsync(TestRoster roster, MutantPlan plan)
+    public async Task<IsolationOutcome> IsolateMatrixAsync(
+        TestRoster roster,
+        MutantPlan plan,
+        bool strict = true
+    )
     {
         using var isolations = new IsolationRuns(
-            launch,
+            launch with
+            {
+                Strict = strict,
+            },
             roster,
             detectionMatrix: true,
             Deadlines,

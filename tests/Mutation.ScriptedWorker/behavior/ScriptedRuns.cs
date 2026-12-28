@@ -21,6 +21,10 @@ internal sealed partial class ScriptedBehavior
     {
         var mode = run.HitLimit is null ? "isolated" : "shared";
         await JournalAsync("run", mode, $"{run.MutantId}", run.TestIds, Stop(run));
+        if (MatrixRefusal(run) is { } refusal)
+        {
+            return refusal;
+        }
         if (polluted)
         {
             return new WorkerResponse.RunCompleted(

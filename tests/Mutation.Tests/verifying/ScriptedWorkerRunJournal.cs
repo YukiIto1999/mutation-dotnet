@@ -25,6 +25,11 @@ internal sealed partial class ScriptedWorkerRun
         return lines.Select(WorkerCall.Parse).ToList();
     }
 
+    /// <summary>init を受けた worker の数</summary>
+    /// <returns>記録にある、開くよう指示された process の数</returns>
+    public async Task<int> OpenedAsync() =>
+        (await ReadJournalAsync()).Count(call => call.Request == WorkerCall.InitRequest);
+
     /// <summary>worker が受けた指示が条件に至るまで待ってからの取り消し</summary>
     /// <param name="cancellation">取り消しを発する元</param>
     /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>

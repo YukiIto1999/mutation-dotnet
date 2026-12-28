@@ -148,7 +148,10 @@ internal sealed partial class ScriptedBehavior
         var activated = InjectionContract.Activated(init.Instruction) is not null;
         var key = $"{InitKeyPrefix}:{(activated ? "isolated" : "shared")}";
         await DelayAsync(key);
-        return script.TryGetValue(key, out var scripted) ? scripted : new WorkerResponse.Opened();
+        var answer = script.GetValueOrDefault(key) ?? new WorkerResponse.Opened();
+        supportsUnfilteredRoster =
+            answer is WorkerResponse.Opened { SupportsUnfilteredRoster: true };
+        return answer;
     }
 
     /// <summary>exit の記録と受理の応答</summary>

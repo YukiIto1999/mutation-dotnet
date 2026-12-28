@@ -56,4 +56,35 @@ public sealed class TestingOrchestratorRowFacts
 
         await Assert.That(execution.Result.Detections.Count).IsEqualTo(rows);
     }
+
+    /// <summary>裏付けの欠けた応答で未判定にした変異の行は、その応答が挙げたテストの結果も観測に数えないこと</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task An_unwitnessed_answer_leaves_every_test_of_the_row_unobserved()
+    {
+        var plan = new MutantPlan(
+            new MutantId(1),
+            new MutantExecution.Isolated([new TestIndex(0), new TestIndex(1)], BudgetMs)
+        );
+        using var run = new ScriptedWorkerRun(
+            ScriptedWorkerRun.IsolatedAnswer(
+                1,
+                new WorkerResponse.RunCompleted(
+                    WorkerContract.OutcomeKilled,
+                    AddTest,
+                    1,
+                    1,
+                    true,
+                    [AddTest],
+                    [AddTest]
+                )
+            )
+        );
+
+        var outcome = await run.IsolateMatrixAsync(Roster, plan);
+
+        await Assert.That(outcome.Verdict is MutantVerdict.Unjudged).IsTrue();
+        await Assert.That(outcome.Detection!.Failed).IsEmpty();
+        await Assert.That(outcome.Detection.NotRun).IsEquivalentTo([new TestIndex(0), new(1)]);
+    }
 }

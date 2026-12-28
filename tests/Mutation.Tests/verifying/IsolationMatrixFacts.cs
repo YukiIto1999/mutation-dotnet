@@ -1,4 +1,5 @@
 using Mutation.Domain;
+using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
 using TUnit.Core;
 
@@ -16,12 +17,18 @@ public sealed class IsolationMatrixFacts
     /// <summary>台本 worker の即時応答に対する実行時間予算</summary>
     private const double BudgetMs = 30_000;
 
+    /// <summary>変異の連番の先頭</summary>
+    private const int FirstMutant = 0;
+
+    /// <summary>変異のない対照の run を指す連番</summary>
+    private const int ControlId = -1;
+
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, SubTest], [10, 10]);
 
     /// <summary>全件を隔離して実行する変異の計画</summary>
     private static readonly MutantPlan Plan = new(
-        new MutantId(1),
+        new MutantId(FirstMutant),
         new MutantExecution.Isolated([new(0), new(1)], BudgetMs)
     );
 
@@ -51,7 +58,7 @@ public sealed class IsolationMatrixFacts
         using var run = ScriptedWorkerRun.WithMatrixBatches(
             Batches(Cells),
             NoCrash(),
-            ScriptedWorkerRun.IsolatedAnswer(1, SubFails)
+            ScriptedWorkerRun.IsolatedAnswer(FirstMutant, SubFails)
         );
 
         var outcome = await run.IsolateMatrixAsync(Roster, Plan);
@@ -91,7 +98,7 @@ public sealed class IsolationMatrixFacts
         using var run = ScriptedWorkerRun.WithMatrixBatches(
             Batches(cells),
             NoCrash(),
-            ScriptedWorkerRun.IsolatedAnswer(1, final)
+            ScriptedWorkerRun.IsolatedAnswer(FirstMutant, final)
         );
 
         var outcome = await run.IsolateMatrixAsync(Roster, Plan);
@@ -108,12 +115,7 @@ public sealed class IsolationMatrixFacts
     [Test]
     public async Task A_worker_that_dies_after_cells_keeps_them_as_an_interrupted_run()
     {
-        var crash = new Dictionary<string, string[]> { [ScriptedWorkerRun.IsolatedKey(1)] = [] };
-        using var run = ScriptedWorkerRun.WithMatrixBatches(
-            Batches(Cells),
-            crash,
-            ScriptedWorkerRun.IsolatedAnswer(1, SubFails)
-        );
+        using var run = Dying();
 
         var outcome = await run.IsolateMatrixAsync(Roster, Plan);
 
@@ -127,10 +129,67 @@ public sealed class IsolationMatrixFacts
         await Assert.That(interrupted.Failed.Single()).IsEqualTo(new TestIndex(1));
     }
 
+    /// <summary>review の検出行列では、worker が落ちた変異に途中結果を残さず、全テストを未観測とすること</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task A_review_run_keeps_no_cells_of_a_worker_that_dies()
+    {
+        using var run = Dying();
+
+        var outcome = await run.IsolateMatrixAsync(Roster, Plan, strict: false);
+
+        await Assert.That(outcome.WorkerCrashed).IsTrue();
+        await Assert.That(outcome.Detection!.InterruptedRuns).IsEmpty();
+        await Assert.That(outcome.Detection.NotRun).IsEquivalentTo([new TestIndex(0), new(1)]);
+    }
+
+    /// <summary>途中結果を送れる worker でも、対照の run と一部のテストに絞った run は途中結果を求めず、落ちたテストの検出まで進むこと</summary>
+    /// <returns>worker の終了まで含む非同期検査</returns>
+    [Test]
+    public async Task A_crash_is_attributed_without_asking_the_control_or_a_narrowed_run_for_cells()
+    {
+        using var run = ScriptedWorkerRun.WithMatrixBatches(
+            Batches([]),
+            new Dictionary<string, string[]>
+            {
+                [ScriptedWorkerRun.IsolatedKey(FirstMutant)] = [SubTest],
+            },
+            ScriptedWorkerRun.IsolatedAnswer(ControlId, Survived()),
+            ScriptedWorkerRun.IsolatedAnswer(FirstMutant, Survived())
+        );
+        using var isolations = new IsolationRuns(
+            run.Launch,
+            Roster,
+            detectionMatrix: true,
+            run.Deadlines,
+            lanes: 1,
+            new MemoryAdmission(null)
+        );
+
+        var outcome = await new CrashAdjudication(
+            isolations,
+            Roster,
+            detectionMatrix: true
+        ).AdjudicateAsync(Plan, CancellationToken.None);
+
+        await Assert.That(outcome.Verdict).IsEqualTo(new MutantVerdict.Killed(SubTest));
+
+        static WorkerResponse.RunCompleted Survived() =>
+            new(WorkerContract.OutcomeSurvived, null, null, 1, true);
+    }
+
+    /// <summary>途中結果を全て送った後、最終応答の前に落ちる worker の台本</summary>
+    private static ScriptedWorkerRun Dying() =>
+        ScriptedWorkerRun.WithMatrixBatches(
+            Batches(Cells),
+            new Dictionary<string, string[]> { [ScriptedWorkerRun.IsolatedKey(FirstMutant)] = [] },
+            ScriptedWorkerRun.IsolatedAnswer(FirstMutant, SubFails)
+        );
+
     /// <summary>変異の隔離実行のキーに対する途中結果の台本</summary>
     private static Dictionary<string, WorkerResponse.MatrixBatch[]> Batches(
         WorkerResponse.MatrixBatch[] cells
-    ) => new() { [ScriptedWorkerRun.IsolatedKey(1)] = cells };
+    ) => new() { [ScriptedWorkerRun.IsolatedKey(FirstMutant)] = cells };
 
     /// <summary>process を終えない台本</summary>
     private static Dictionary<string, string[]> NoCrash() => [];

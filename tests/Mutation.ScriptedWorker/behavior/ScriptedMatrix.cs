@@ -5,7 +5,8 @@ namespace Mutation.ScriptedWorker;
 
 /// <summary>検出行列の隔離実行で、最終応答の前にCLI へ書く途中結果の台本</summary>
 /// <remarks>
-/// matrix.json は run のキーごとの途中結果の列で、要求が実行の識別子を持つ run だけが読む。RunId が空の途中結果は要求の識別子へ置き換える
+/// 本物の worker と同じく、選別前の名簿と照合できるホストが全件を求められた run だけで要求の識別子を読み、変異のない run か最初の失敗で打ち切る run の識別子は断る
+/// matrix.json は run のキーごとの途中結果の列で、識別子を読む run だけが使う。RunId が空の途中結果は要求の識別子へ置き換える
 /// 同じキーの crashes.json が要求に当たれば、途中結果を書いた後で最終応答を書かずに process を終える
 /// </remarks>
 internal sealed partial class ScriptedBehavior
@@ -22,6 +23,9 @@ internal sealed partial class ScriptedBehavior
     /// <summary>直前の run の途中結果を書いた後で process を終えるか</summary>
     private bool crashAfterProgress;
 
+    /// <summary>選別前の名簿と照合できるホストか。開設の応答が決め、開設せずに run だけを受けた process は照合できるものとする</summary>
+    private bool supportsUnfilteredRoster = true;
+
     /// <summary>途中結果の台本の読み込み</summary>
     /// <param name="resultsDirectory">台本を置く directory</param>
     /// <returns>run のキー別の途中結果。file が無ければ空</returns>
@@ -36,6 +40,16 @@ internal sealed partial class ScriptedBehavior
             : [];
     }
 
+    /// <summary>この run で読む実行の識別子。読まない run では不在</summary>
+    private Guid? RunId(WorkerRequest.Run run) =>
+        supportsUnfilteredRoster && run.RequireFullRoster ? run.MatrixRunId : null;
+
+    /// <summary>途中結果を送れない run に識別子が付いていたときの、本物の worker と同じ失敗。無ければ不在</summary>
+    private WorkerResponse.Failed? MatrixRefusal(WorkerRequest.Run run) =>
+        RunId(run) is not null && (!run.AllFailures || run.MutantId < 0)
+            ? new WorkerResponse.Failed("matrix receipts require the requested preactivated mutant")
+            : null;
+
     /// <summary>実行の識別子を持つ run の途中結果の用意</summary>
     /// <param name="key">run の台本のキー</param>
     /// <param name="run">受けた run の指示</param>
@@ -43,7 +57,7 @@ internal sealed partial class ScriptedBehavior
     /// <returns>途中結果を用意したなら真。process の終了は途中結果を書いた後へ延びる</returns>
     private bool StageProgress(string key, WorkerRequest.Run run, bool crashing)
     {
-        if (run.MatrixRunId is not { } id || !matrix.TryGetValue(key, out var batches))
+        if (RunId(run) is not { } id || !matrix.TryGetValue(key, out var batches))
         {
             return false;
         }
@@ -80,9 +94,9 @@ internal sealed partial class ScriptedBehavior
     /// <param name="answer">台本の最終応答</param>
     /// <param name="run">受けた run の指示</param>
     /// <returns>本物の worker と同じく要求の識別子を持つ最終応答</returns>
-    private static WorkerResponse WithRunId(WorkerResponse answer, WorkerRequest.Run run) =>
+    private WorkerResponse WithRunId(WorkerResponse answer, WorkerRequest.Run run) =>
         answer is WorkerResponse.RunCompleted { MatrixRunId: null } completed
-        && run.MatrixRunId is { } id
+        && RunId(run) is { } id
             ? completed with
             {
                 MatrixRunId = id,

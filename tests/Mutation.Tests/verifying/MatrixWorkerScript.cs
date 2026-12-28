@@ -11,6 +11,7 @@ internal static class MatrixWorkerScript
     /// <summary>二件のテストの全ての失敗を集める検出行列の要求</summary>
     internal static readonly WorkerRequest.Run Request = new(1, ["A", "B"], AllFailures: true)
     {
+        RequireFullRoster = true,
         MatrixRunId = Guid.NewGuid(),
     };
 
