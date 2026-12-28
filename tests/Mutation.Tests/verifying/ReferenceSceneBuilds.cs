@@ -79,6 +79,8 @@ internal sealed partial class ReferenceScene
     {
         built = applied ?? Original;
         Builds.Add((built, evidenceDirectory));
-        return BuildFailures.GetValueOrDefault(built);
+        var failure = BuildFailures.GetValueOrDefault(built);
+        OnBuilt(built);
+        return failure;
     }
 }

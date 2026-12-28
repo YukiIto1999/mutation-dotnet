@@ -136,9 +136,11 @@ README の制約事項に加えて、source から確かめられるものを置
   `--exclude-test-trait` を指定した走行の増分 build は、除かなかった元のテストを識別子で選んで走らせる。変異が識別子を変えるか行を減らせば `Pending` にし、変異が増やした行は走らせないので、その行だけが検出する変異を見逃す。差し替えで判定する変異は trait で選び直すので当たらない。
   単体ソースの元版のビルドとテストは、`strict` でも対象ごとに一度だけ行い、候補の間で共有する。
   作業コピーや再現キーの照合に失敗した場合と、ランナーの失敗をテストに帰属できない場合は `Pending` になる。現行の `unjudgedBy.runnerFailure` はテスト起動前の失敗も含むため、ランナーの障害件数として集計せず `statusReason` の段階と理由を確認する。
-- 変異の build の失敗を `CompileError` にする根拠は binlog の task、位置、元の build の csc 引数に限る。
+- 変異の build の失敗を一度の記録だけで `CompileError` にする根拠は、binlog の task、位置、元の build の csc 引数に限る。
   error の code では区別しないので、`TreatWarningsAsErrors` などの方針で error にした analyzer の診断は、CS で始まらなくても数える。CS で始まっても source に位置の無い診断は数えない。
-  一つでも帰属できない error が混ざれば、方針による拒否が同じ build にあっても `Pending` にし、判定済みの件数は減る。`#line` で別の path へ写した位置や、csc に渡していない file の位置も帰属できない。
+  一つでも帰属できない error が混ざれば、方針による拒否が同じ build にあっても記録だけでは決めない。`#line` で別の path へ写した位置や、csc に渡していない file の位置も帰属できない。
+  帰属できない失敗と期限の超過は、無変異の build と変異の build をもう一度ずつ行って確かめる。無変異が通り変異がまた失敗すれば `CompileError`、変異が通ればその build のテストから判定し、無変異も失敗すれば `Pending` にする。
+  この確かめは build を二回増やす。変異の build が終わらない場合は、期限をもう一度待つ。
   csc の引数は path と文字列の一致だけを照合し、同じ path の参照・analyzer・生成 source の内容が元の build と同じことは確かめない。
   所在は `Mutation/infrastructure/reference/ReferenceCompilerErrors.cs` である。
 - Git の無視対象を作業領域に複写しない。

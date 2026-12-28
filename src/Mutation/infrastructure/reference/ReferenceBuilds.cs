@@ -118,7 +118,9 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             ? ReferenceCompilerErrors.Unattributable(binlog, control)
             : null;
         var stage =
-            rejected && unattributed is null ? IReferenceBuilds.BuildStage : "build-infrastructure";
+            rejected && unattributed is null
+                ? IReferenceBuilds.BuildStage
+                : IReferenceBuilds.InfrastructureStage;
         return Failure(exit, stage, unattributed);
     }
 
@@ -149,7 +151,7 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
         {
             { Cancelled: true } => new ReferenceFailure("cancelled", "取り消しを受けて止めた"),
             { Overrun: not null } => new ReferenceFailure(
-                $"{stage}-timeout",
+                IReferenceBuilds.InfrastructureTimeoutStage,
                 $"期限を超えて止めた: {exit.OutputTail}"
             ),
             { StartFailure: { } reason } => new ReferenceFailure($"{stage}-start", reason),

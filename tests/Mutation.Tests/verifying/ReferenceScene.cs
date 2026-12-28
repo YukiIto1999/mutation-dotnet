@@ -84,6 +84,9 @@ internal sealed partial class ReferenceScene
     /// <summary><see cref="Original"/> か鍵ごとの build の失敗</summary>
     public Dictionary<string, ReferenceFailure> BuildFailures { get; } = [];
 
+    /// <summary>build の結末を返すたびに、build した鍵か <see cref="Original"/> を受けて呼ぶ処理。次の build の結末を変えられる</summary>
+    public Action<string> OnBuilt { get; set; } = _ => { };
+
     /// <summary>鍵ごとの、元と異なるテストの起動</summary>
     public Dictionary<string, NativeTestLaunch> Launches { get; } = [];
 

@@ -20,8 +20,15 @@ public sealed partial class ReplayReference
     )
     {
         progress("変異を当てた source の build");
-        var built = await BuildMutantAsync(judgement, incremental, cancellation)
+        var built = await BuildMutantAsync(judgement, "mutant", incremental, cancellation)
             .ConfigureAwait(false);
+        if (built.IsFailed(out var first, out _) && Unattributed(first.Failure))
+        {
+            progress("変異の build の失敗が変異によるかの確かめ");
+            built = await ConfirmFailureAsync(judgement, first.Failure, incremental, cancellation)
+                .ConfigureAwait(false);
+        }
+
         if (built.IsFailed(out var failed, out var launch))
         {
             return judgement.Recorded(
@@ -71,18 +78,20 @@ public sealed partial class ReplayReference
 
     /// <summary>変異の build のテストの起動。候補群では作業領域での増分 build、単独では原本を写し直した build</summary>
     /// <param name="judgement">一件の変異の判定の文脈</param>
+    /// <param name="phase">binlog の置き場の名前</param>
     /// <param name="incremental">元の build を済ませた作業領域で増分 build するか</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>変異の build のテストの起動か、段階の名前付きの失敗</returns>
     private async Task<Result<NativeTestLaunch, ReferenceFailure>> BuildMutantAsync(
         ReferenceTrial judgement,
+        string phase,
         bool incremental,
         CancellationToken cancellation
     )
     {
         if (incremental)
         {
-            return await BuildInPlaceAsync(judgement, cancellation).ConfigureAwait(false);
+            return await BuildInPlaceAsync(judgement, phase, cancellation).ConfigureAwait(false);
         }
 
         return Launched(
@@ -90,7 +99,7 @@ public sealed partial class ReplayReference
                     judgement.Layout,
                     judgement.Mutant,
                     judgement.Projects,
-                    BuildEvidence(judgement.Request, "mutant"),
+                    BuildEvidence(judgement.Request, phase),
                     judgement.Control,
                     judgement.Request.Timeout,
                     cancellation
@@ -99,9 +108,9 @@ public sealed partial class ReplayReference
         );
     }
 
-    /// <summary>変異の build の失敗の判定。compile の段階なら compile error、他の段階なら未判定</summary>
+    /// <summary>変異の build の失敗の判定。変異に帰属した段階なら compile error、他の段階なら未判定</summary>
     private static ReferenceVerdict BuildFailureVerdict(ReferenceFailure failure) =>
-        failure.Stage == IReferenceBuilds.BuildStage
+        failure.Stage is IReferenceBuilds.BuildStage or IReferenceBuilds.ReproducedStage
             ? new ReferenceVerdict.CompileError(failure.Detail)
             : new ReferenceVerdict.Unjudged($"mutant-{failure.Stage}", failure.Detail);
 
@@ -136,10 +145,12 @@ public sealed partial class ReplayReference
     /// 書き戻せなければ作業領域を原本から写し直し、次の変異が前の編集を引き継がないようにする
     /// </remarks>
     /// <param name="judgement">一件の変異の判定の文脈</param>
+    /// <param name="phase">binlog の置き場の名前</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>元の build のテストの起動か、段階の名前付きの失敗</returns>
     private async Task<Result<NativeTestLaunch, ReferenceFailure>> BuildInPlaceAsync(
         ReferenceTrial judgement,
+        string phase,
         CancellationToken cancellation
     )
     {
@@ -151,7 +162,7 @@ public sealed partial class ReplayReference
         var failure = await builds
             .RebuildAsync(
                 judgement.Projects,
-                BuildEvidence(judgement.Request, "mutant"),
+                BuildEvidence(judgement.Request, phase),
                 judgement.Control,
                 judgement.Request.Timeout,
                 cancellation

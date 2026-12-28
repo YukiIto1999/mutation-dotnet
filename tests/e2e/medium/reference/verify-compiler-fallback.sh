@@ -67,7 +67,7 @@ EOF
 status=0
 dotnet "$cli" run --project "$fixture/Target/Target.csproj" --test-project "$fixture/Tests/Tests.csproj" \
   --mode strict --output "$output" > "$output.log" 2>&1 || status=$?
-[[ $status == 0 || $status == 3 ]] || { tail -n 30 "$output.log"; exit 1; }
+[[ $status == 0 ]] || { tail -n 30 "$output.log"; exit 1; }
 reports="$output/reports"
 result() { jq -r --arg file "$1" '.files | to_entries[] | select(.key | endswith($file)) | .value.mutants[]
   | select(.original == "[value]" and .replacement == "[]") | .sourceEvidence' "$reports/mutation-report.json"; }
@@ -76,7 +76,8 @@ policy=$(result Policy.cs)
 jq -e '.schema == "mutation-compiler-probe/1" and .verdict.status == "CompileError" and
   .verdict.stage == "compiler-probe" and (.verdict.detail | contains("IDE0060"))' "$reports/$policy" >/dev/null
 mixed=$(result Mixed.cs)
-jq -e '.verdict.status == "Unjudged" and .mutant == null and (.mutantBuildFailure.detail | contains("FIXTURE1"))' "$reports/$mixed" >/dev/null
+jq -e '.schema != "mutation-compiler-probe/1" and .verdict.status == "CompileError" and .mutant == null and
+  .mutantBuildFailure.stage == "build-reproduced" and (.mutantBuildFailure.detail | contains("FIXTURE1"))' "$reports/$mixed" >/dev/null
 jq -e --arg file Mixed.cs '.files | to_entries[] | select(.key | endswith($file)) | .value.mutants[]
   | select(.original == "[value]" and .replacement == "[]") | .statusReason | contains("compiler probe unavailable (ReadLinesFromFile")' \
   "$reports/mutation-report.json" >/dev/null

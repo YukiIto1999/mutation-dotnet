@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A mutant that exceeds its time budget first and brings the test process down when it is re-run, as endless recursion does on a busy machine, is now narrowed to the test that crashes and reported as `Killed`. Until now it stayed `Pending` under `unjudgedBy.runnerFailure`. A crashing mutant whose narrowed run exceeds the re-measured limits is reported as `Timeout`.
 - After a stop request, the progress lines of the incremental builds no longer count the remaining mutants as judged. They stay unjudged, as the report has always said.
+- A mutant whose build fails without pointing at a source line, or does not end within its limit, is now built again after the unmutated source has been built as a control. If the control passes and the mutant fails again it is `CompileError`, if the second build passes the mutant is judged from it, and only if the control fails too it stays `Pending`. Until now every such mutant stayed `Pending`, for example in an analyzer project that is applied to its own solution, where a mutated analyzer throws (`AD0001`) or crashes the compiler. In `reference` the exit status of such a mutant is 4 instead of 3, and `mutantBuildFailure.stage` is `build-reproduced`.
 
 ## [0.16.0] - 2026-12-27
 

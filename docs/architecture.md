@@ -152,11 +152,12 @@ MTP のテスト実行体の native 実行 (配備済みの対照、単体検査
 配備済みの実行が失敗・異常終了・成功ゼロなら `PipelineFailure.NativeBaselineFailed` で対象を失敗とし、単体ビルドを一件も始めない。切替 DLL を使う対象とそれ以外の runner は worker の元版対照を使う。
 `tests/e2e/medium/reference/verify-source-roster.sh` が固定する。
 xUnit v2 と VSTest を併用する対象では、確認済みの adapter（`xunit.runner.visualstudio` の `2.4.5+1caef2f33e`）が一つだけ配備されているとき、worker の UID と adapter の executor URI から TRX の ID を導出する。全件が一対一に対応し、各 ID の表示名も一致したときだけ単体検査の結果を worker の名簿に載せる。ID の重複・欠落や表示名の不一致は `Pending` とし、表示名だけで同じテストにはしない。未確認の adapter では単体検査のテストを `reference/trx/` に分けて記録する。
-変異の build の非零終了を `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
+変異の build の非零終了を一度の記録だけで `CompileError` にするのは、`infrastructure/reference/ReferenceCompilerErrors.cs` が全ての error を source の拒否に帰属できたときだけである。
 各 error は Csc が記録し、その csc に渡した source の行を指す必要がある。error を記録した csc の project と引数の列は、同じ配置で成功した元の build の記録と一致する必要がある。
 code は見ないので、`TreatWarningsAsErrors` や analyzer の重大度で error にした診断も方針による拒否に数える。
-位置の無い compiler の診断 (参照の欠落、analyzer の例外、generator の失敗)、task が位置を補った error、compiler の外の error、引数が元と異なる csc が一つでもあれば、`Pending` にする。
-`tests/Mutation.Tests/verifying/ReferenceCompilerErrorsFacts.cs` と `tests/e2e/medium/reference/verify-reference-build-failure.sh` が固定する。
+位置の無い compiler の診断 (参照の欠落、analyzer の例外、generator の失敗)、task が位置を補った error、compiler の外の error、引数が元と異なる csc が一つでもあるか、build が期限を超えたときは、`ReplayReferenceConfirmation.cs` が無変異の build を挟んで変異の build をやり直す。
+変異した analyzer は、利用側の csc で例外を出すか csc を落とすことがあり、その失敗は source の行を指さない。無変異が通って変異がまた失敗すれば変異による失敗なので `CompileError` (段階は `build-reproduced`)、やり直しが通ればその build で判定を続け、無変異も失敗すれば `Pending` にする。
+`tests/Mutation.Tests/verifying/ReferenceCompilerErrorsFacts.cs`、`ReplayReferenceConfirmationFacts.cs` と `tests/e2e/medium/reference/verify-reference-build-failure.sh` が固定する。
 型付けの事前検査は compile error を減らすための仕組みであり、`CompileError` の発生を無くす保証ではない。
 
 ## 検査の実行
