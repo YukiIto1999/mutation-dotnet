@@ -24,6 +24,33 @@ public sealed class ChildLaunchFacts
             .IsEquivalentTo(["build", "A.csproj"], CollectionOrdering.Matching);
     }
 
+    /// <summary>build の子 process が、親の環境が決めていなくても、終わった後も残る常駐 node、MSBuild server、compiler server のどれも起動しない設定で動くこと</summary>
+    [Test]
+    [Arguments("MSBUILDDISABLENODEREUSE", "1")]
+    [Arguments("DOTNET_CLI_USE_MSBUILD_SERVER", "0")]
+    [Arguments("UseSharedCompilation", "false")]
+    public async Task A_child_build_is_told_to_leave_no_server_behind(string name, string value)
+    {
+        var outer = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, null);
+        try
+        {
+            var start = ChildLaunch.StartInfo(
+                ["dotnet", "build"],
+                Path.GetTempPath(),
+                environmentEntry: null,
+                exitFile: null
+            );
+
+            await Assert.That(start.Environment.TryGetValue(name, out var told)).IsTrue();
+            await Assert.That(told).IsEqualTo(value);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, outer);
+        }
+    }
+
     /// <summary>PATH の相対の directory にある同名の file は使わず、後に続く絶対の directory から選ぶこと</summary>
     [Test]
     public async Task The_supervisor_is_never_taken_from_a_relative_search_directory()
