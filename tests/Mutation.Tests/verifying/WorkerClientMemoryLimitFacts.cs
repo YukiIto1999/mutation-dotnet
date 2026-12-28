@@ -23,11 +23,7 @@ public sealed class WorkerClientMemoryLimitFacts
 
         const long limit = 100;
         using var fixture = new Fixture();
-        // 読み手のいない FIFO への書き込みが、終わりかけの worker を引き留める
-        using (var fifo = Process.Start("/bin/sh", ["-c", "mkfifo \"$0\"", fixture.ExitMarker]))
-        {
-            await fifo.WaitForExitAsync();
-        }
+        await fixture.HoldExitAsync();
         var timing = new ExitWatch();
         var client = await fixture.StartAsync(
             fixture.ExitMarker,

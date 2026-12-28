@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mutation.Domain;
 using Mutation.Infrastructure.Workers;
 using Mutation.Protocol;
@@ -42,6 +43,40 @@ public sealed class WorkerClientFacts
 
         // 片付けの途中の失敗を伝える呼び手は、同じ worker をもう一度解放することがある
         client.Dispose();
+    }
+
+    /// <summary>自分で終わり始めたまま猶予を過ぎても終わらない worker は、破棄が殺して残さないこと</summary>
+    /// <returns>worker の停止まで含む非同期検査</returns>
+    [Test]
+    public async Task A_worker_stuck_in_its_exit_time_cleanup_is_killed_after_the_grace()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new Fixture();
+        await fixture.HoldExitAsync();
+        var timing = new HurriedExit();
+        var client = await fixture.StartAsync(
+            fixture.ExitMarker,
+            configure: launch => launch with { Timing = timing }
+        );
+        await Fixture.OpenAsync(client);
+        using var worker = Process.GetProcessById(timing.ProcessId);
+
+        client.Dispose();
+
+        var ended = worker.HasExited;
+        if (!ended)
+        {
+            worker.Kill();
+        }
+
+        await Assert.That(ended).IsTrue();
+
+        // 殺すには process の一覧を数えるので時間がかかり、猶予を与えずに殺しても、後始末の短い worker は先に終わる。猶予は回数で確かめる
+        await Assert.That(timing.Waits).IsEqualTo(2);
     }
 
     /// <summary>テストが stdout と stderr へ pipe に入り切らない量を書いても、読み捨てて応答まで進むこと</summary>
@@ -90,6 +125,33 @@ public sealed class WorkerClientFacts
     {
         /// <inheritdoc />
         public override TimeSpan ExitGrace => Patience.Limit;
+    }
+
+    /// <summary>worker が自分で終わるのはほとんど待たず、殺した worker の終わりは十分に待つ時計</summary>
+    private sealed class HurriedExit : WorkerTiming
+    {
+        /// <summary>worker の終わりを待った回数。猶予を与えてから殺すと、殺した後の待ちと合わせて 2 になる</summary>
+        public int Waits { get; private set; }
+
+        /// <summary>応答を待った worker の process 番号</summary>
+        public int ProcessId { get; private set; }
+
+        /// <inheritdoc />
+        public override TimeSpan ExitGrace =>
+            ++Waits == 1 ? TimeSpan.FromMilliseconds(50) : Patience.Limit;
+
+        /// <inheritdoc />
+        public override Task<string?> WaitAsync(
+            Task<string?> response,
+            int processId,
+            int sequence,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
+        {
+            ProcessId = processId;
+            return base.WaitAsync(response, processId, sequence, timeout, cancellation);
+        }
     }
 
     /// <summary>台本と TMPDIR を置く検査ごとの directory</summary>
@@ -189,6 +251,14 @@ public sealed class WorkerClientFacts
         {
             var opened = await client.SendAsync(Init, Patience.Limit);
             await Assert.That(opened.Response).IsTypeOf<WorkerResponse.Opened>();
+        }
+
+        /// <summary>正常に終わった印を、読み手のいない FIFO にする。印を書く worker は終わりかけで止まる</summary>
+        /// <returns>FIFO を作り終えるまでの非同期処理</returns>
+        public async Task HoldExitAsync()
+        {
+            using var fifo = Process.Start("/bin/sh", ["-c", "mkfifo \"$0\"", ExitMarker]);
+            await fifo.WaitForExitAsync();
         }
 
         /// <summary>worker の TMPDIR に残った .NET の runtime の file の名前</summary>
