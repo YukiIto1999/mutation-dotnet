@@ -113,15 +113,10 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
                 cancellation
             )
             .ConfigureAwait(false);
-        var rejected = exit is { ExitCode: 1, Overrun: null, Cancelled: false };
-        var unattributed = rejected
-            ? ReferenceCompilerErrors.Unattributable(binlog, control)
-            : null;
-        var stage =
-            rejected && unattributed is null
-                ? IReferenceBuilds.BuildStage
-                : IReferenceBuilds.InfrastructureStage;
-        return Failure(exit, stage, unattributed);
+        return Failure(
+            exit,
+            exit is { ExitCode: 1 } ? ReferenceCompilerErrors.Unattributable(binlog, control) : null
+        );
     }
 
     /// <summary>選んだ build 入口を build server を残さず実行する引数</summary>
@@ -144,9 +139,8 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
 
     /// <summary>子 process の終わり方の失敗への写像。正常に終われば不在</summary>
     /// <param name="exit">build の子 process の終わり方</param>
-    /// <param name="stage">失敗の段階の名前</param>
-    /// <param name="unattributed">非零終了を source の拒否に帰属できなかった理由。帰属できたか判定していなければ不在</param>
-    private static ReferenceFailure? Failure(ChildExit exit, string stage, string? unattributed) =>
+    /// <param name="unattributed">終了コード 1 を source の拒否に帰属できなかった理由。帰属できたか、別の終わり方なら不在</param>
+    internal static ReferenceFailure? Failure(ChildExit exit, string? unattributed) =>
         exit switch
         {
             { Cancelled: true } => new ReferenceFailure("cancelled", "取り消しを受けて止めた"),
@@ -154,12 +148,20 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
                 IReferenceBuilds.InfrastructureTimeoutStage,
                 $"期限を超えて止めた: {exit.OutputTail}"
             ),
-            { StartFailure: { } reason } => new ReferenceFailure($"{stage}-start", reason),
+            { StartFailure: { } reason } => new ReferenceFailure(
+                $"{IReferenceBuilds.InfrastructureStage}-start",
+                reason
+            ),
             { ExitCode: 0 } => null,
             _ when unattributed is not null => new ReferenceFailure(
-                stage,
+                IReferenceBuilds.InfrastructureStage,
                 $"{unattributed}。終了コード {exit.ExitCode}: {exit.OutputTail}"
             ),
-            _ => new ReferenceFailure(stage, $"終了コード {exit.ExitCode}: {exit.OutputTail}"),
+            _ => new ReferenceFailure(
+                exit.ExitCode == 1
+                    ? IReferenceBuilds.BuildStage
+                    : IReferenceBuilds.InfrastructureStage,
+                $"終了コード {exit.ExitCode}: {exit.OutputTail}"
+            ),
         };
 }
