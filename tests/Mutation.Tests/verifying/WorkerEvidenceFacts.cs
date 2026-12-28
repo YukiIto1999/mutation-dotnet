@@ -130,6 +130,25 @@ public sealed class WorkerEvidenceFacts
             .IsEquivalentTo([1, 4]);
     }
 
+    /// <summary>応答を待つ間に mutation が落ちても、待っていた要求が証跡に残っていること</summary>
+    /// <returns>worker の停止まで含む非同期検査</returns>
+    [Test]
+    public async Task The_request_is_on_disk_while_its_answer_is_awaited()
+    {
+        using var fixture = new WorkerClientFacts.Fixture();
+        var timing = new EvidenceWhileWaiting();
+        using var client = await fixture.StartAsync(configure: launch =>
+        {
+            timing.Destination = Path.Combine(launch.ResultsDirectory, "evidence");
+            return WithEvidence(launch, timing.Destination) with { Timing = timing };
+        });
+
+        await WorkerClientFacts.Fixture.OpenAsync(client);
+
+        await Assert.That(timing.Seen).Contains("\"request\"");
+        await Assert.That(timing.Seen).DoesNotContain("\"response\"");
+    }
+
     /// <summary>新規 process の計画 1 と 4 の間に共有の計画 2 と 3 を置いた変異計画</summary>
     private static MutantPlan[] AlternatingPlans()
     {
@@ -152,4 +171,35 @@ public sealed class WorkerEvidenceFacts
         {
             Host = launch.Host with { EvidenceDirectory = directory },
         };
+
+    /// <summary>応答を待ち始めた時点の証跡の中身を控える時計</summary>
+    private sealed class EvidenceWhileWaiting : WorkerTiming
+    {
+        /// <summary>証跡の保存先</summary>
+        public string Destination { get; set; } = "";
+
+        /// <summary>応答を待ち始めた時点の証跡の中身</summary>
+        public string Seen { get; private set; } = "";
+
+        /// <inheritdoc />
+        public override async Task<string?> WaitAsync(
+            Task<string?> response,
+            int processId,
+            int sequence,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
+        {
+            using var reader = new StreamReader(
+                new FileStream(
+                    Directory.GetFiles(Destination, "*.jsonl").Single(),
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite
+                )
+            );
+            Seen = await reader.ReadToEndAsync(cancellation);
+            return await base.WaitAsync(response, processId, sequence, timeout, cancellation);
+        }
+    }
 }
