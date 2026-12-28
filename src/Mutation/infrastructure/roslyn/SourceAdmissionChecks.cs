@@ -71,7 +71,7 @@ internal sealed partial class SourceAdmission
 
     /// <summary>compilation 全体に analyzer をかけた検査の、ビルドを失敗させる最初の診断</summary>
     /// <param name="compilation">調べる compilation</param>
-    /// <param name="selected">かける analyzer と抑止器。一つ以上</param>
+    /// <param name="selected">かける analyzer と抑止器。検査器が元の compilation を調べるときは、一つも無いことがある</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
     private async Task<Diagnostic?> RejectionAsync(
@@ -80,10 +80,12 @@ internal sealed partial class SourceAdmission
         CancellationToken cancellation
     ) =>
         Failing(
-            await compilation
-                .WithAnalyzers(selected, options!)
-                .GetAllDiagnosticsAsync(cancellation)
-                .ConfigureAwait(false)
+            selected.IsEmpty
+                ? compilation.GetDiagnostics(cancellation)
+                : await compilation
+                    .WithAnalyzers(selected, options!)
+                    .GetAllDiagnosticsAsync(cancellation)
+                    .ConfigureAwait(false)
         );
 
     /// <summary>member と型と文書の範囲で走らせる analyzer の検査の、ビルドを失敗させる最初の診断</summary>
