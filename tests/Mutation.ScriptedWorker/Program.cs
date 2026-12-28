@@ -45,7 +45,7 @@ while (await reader.ReadLineAsync() is { } line)
         await writer.WriteLineAsync(JsonSerializer.Serialize(progress, serializer));
     }
 
-    behavior.CrashAfterProgress();
+    await behavior.CrashAfterProgressAsync(LingerAsync);
     await writer.WriteLineAsync(JsonSerializer.Serialize(response, serializer));
     if (request is WorkerRequest.Shutdown)
     {
@@ -54,6 +54,21 @@ while (await reader.ReadLineAsync() is { } line)
 }
 
 return 0;
+
+// 検査が待ちを渡したときだけ、異常終了の前に接続を閉じてその間だけ残る。OS が process の接続を閉じてから終了を知らせるまでの間の代わり
+async Task LingerAsync()
+{
+    if (
+        int.TryParse(
+            Environment.GetEnvironmentVariable("MUTATION_SCRIPTED_LINGER_MS"),
+            out var linger
+        )
+    )
+    {
+        socket.Shutdown(SocketShutdown.Both);
+        await Task.Delay(linger);
+    }
+}
 
 string ArgumentAfter(string name)
 {

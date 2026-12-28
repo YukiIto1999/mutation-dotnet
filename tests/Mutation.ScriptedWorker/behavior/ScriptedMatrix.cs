@@ -82,10 +82,13 @@ internal sealed partial class ScriptedBehavior
     }
 
     /// <summary>途中結果の後で終える台本なら、最終応答を書かずに process を終える</summary>
-    public void CrashAfterProgress()
+    /// <param name="leaving">終える直前に行うこと</param>
+    /// <returns>終えない台本での継続までの非同期処理</returns>
+    public async Task CrashAfterProgressAsync(Func<Task> leaving)
     {
         if (crashAfterProgress)
         {
+            await leaving();
             Environment.Exit(CrashExitCode);
         }
     }

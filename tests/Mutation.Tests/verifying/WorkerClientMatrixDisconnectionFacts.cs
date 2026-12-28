@@ -29,6 +29,26 @@ public sealed class WorkerClientMatrixDisconnectionFacts
         await Assert.That(records[^1].GetProperty("stop").GetString()).IsEqualTo("broken-pipe");
     }
 
+    /// <summary>接続の終わりが worker の終了より先に届いても、終了を待ち、終わった worker として伝えること</summary>
+    [Test]
+    public async Task A_connection_that_ends_before_the_worker_is_reported_after_the_exit()
+    {
+        using var run = Script(Cell, Killed, crash: true);
+        using var client = await WorkerClient.StartAsync(
+            run.Launch with
+            {
+                Timing = new PatientNotice(),
+            },
+            new Dictionary<string, string> { ["MUTATION_SCRIPTED_LINGER_MS"] = "500" }
+        );
+
+        var exchange = await client.SendAsync(Request, Patience.Limit);
+
+        await Assert.That(client.HasExited).IsTrue();
+        await Assert.That(exchange.Response).IsNull();
+        await Assert.That(exchange.Overrun).IsNull();
+    }
+
     /// <summary>テストのコードが起動した process が worker より長く残っても、worker の異常終了が期限を待たずに接続の終わりとして届くこと</summary>
     [Test]
     public async Task A_crash_ends_the_exchange_while_a_process_the_worker_started_lives_on()
@@ -58,5 +78,12 @@ public sealed class WorkerClientMatrixDisconnectionFacts
         await Assert
             .That((await RecordsAsync(launch))[^1].GetProperty("stop").GetString())
             .IsEqualTo("end-of-stream");
+    }
+
+    /// <summary>混んだ機でも、接続を閉じた worker の終了を十分に待つ時計</summary>
+    private sealed class PatientNotice : WorkerTiming
+    {
+        /// <inheritdoc />
+        public override TimeSpan ExitNotice => Patience.Limit;
     }
 }
