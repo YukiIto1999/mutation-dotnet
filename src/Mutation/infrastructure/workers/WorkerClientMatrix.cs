@@ -145,8 +145,6 @@ public sealed partial class WorkerClient
             // 上限を超えて止めた worker の書きかけの行は、応答の欠陥ではない
             if (response is null && sampling.Exceeded is not null)
                 throw new IOException("the worker was stopped at its memory limit");
-            if (line is null)
-                return (null, null, null);
             if (response is not WorkerResponse.MatrixBatch batch)
                 return (line, response, null);
             if (
