@@ -64,6 +64,11 @@ internal sealed partial class TargetRun
                     schedule.NoCoverageMutants.Count,
                     schedule.ExcludedStaticMutants.Count
                 )
+                {
+                    SourceCandidates = judging.Replayed.Count(mutant =>
+                        !audit.Keeps(mutant.Id) && !SourceFallback.Excluded(session, mutant)
+                    ),
+                }
             );
         }
 

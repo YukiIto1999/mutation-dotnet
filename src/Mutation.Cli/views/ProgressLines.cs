@@ -73,7 +73,12 @@ public static class ProgressLines
     private static string Planned(RunProgress.ExecutionPlanned planned) =>
         $"実行対象 {planned.Planned} 件 (被覆なし {planned.NoCoverage} 件は即確定"
         + (planned.ExcludedStatic > 0 ? $"、static 除外 {planned.ExcludedStatic} 件" : "")
-        + ")";
+        + ")"
+        + (
+            planned.SourceCandidates > 0
+                ? $"。続けて単体の source の候補 {planned.SourceCandidates} 件を判定する"
+                : ""
+        );
 
     /// <summary>前回の保存から継承した判定の件数か、一件も継承できない理由</summary>
     private static string Inherited(RunProgress.VerdictsInherited inherited) =>

@@ -107,7 +107,7 @@ public sealed partial class InheritanceFacts
             .IsEqualTo(pipeline.Baseline.Walk.Coverage);
     }
 
-    /// <summary>単体の source で判定する変異を持つ対象も前回の判定を継承し、継承した変異のために基準経路を使わず、残りの判定を確定するたびに記録に追記すること</summary>
+    /// <summary>単体の source で判定する変異を持つ対象も前回の判定を継承し、残る候補だけを件数に数えて伝え、継承した変異のために基準経路を使わず、残りの判定を確定するたびに記録に追記すること</summary>
     [Test]
     public async Task A_target_with_source_mutants_inherits_and_judges_only_the_rest()
     {
@@ -128,7 +128,9 @@ public sealed partial class InheritanceFacts
             },
         };
 
-        var result = await pipeline.JudgeAsync(FakePipeline.Review, withBaseline: true);
+        var progress = new List<RunProgress>();
+
+        var result = await pipeline.JudgeAsync(FakePipeline.Review, withBaseline: true, progress);
 
         await Assert
             .That(result.Verdicts)
@@ -140,6 +142,9 @@ public sealed partial class InheritanceFacts
                     [new(2)] = new MutantVerdict.Survived(),
                 }
             );
+        await Assert
+            .That(progress.OfType<RunProgress.ExecutionPlanned>().Single().SourceCandidates)
+            .IsEqualTo(1);
         await Assert
             .That(pipeline.Inherited.Single().SourceReplayed.Select(id => id.Value))
             .IsEquivalentTo([1, 2]);

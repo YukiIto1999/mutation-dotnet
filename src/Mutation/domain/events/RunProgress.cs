@@ -64,7 +64,11 @@ public abstract record RunProgress
     /// <param name="NoCoverage">被覆がなく即確定した変異の件数</param>
     /// <param name="ExcludedStatic">static 除外で対象外にした変異の件数</param>
     public sealed record ExecutionPlanned(int Planned, int NoCoverage, int ExcludedStatic)
-        : RunProgress;
+        : RunProgress
+    {
+        /// <summary>この実行の後に単体の source で判定する候補の件数</summary>
+        public int SourceCandidates { get; init; }
+    }
 
     /// <summary>前回の保存から判定を継承した</summary>
     /// <param name="Count">継承した判定の件数</param>

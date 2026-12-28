@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - A `--since` revision that cannot be resolved now fails before the build. Until now the run built every target first and reported the failure afterwards.
+- The progress line that announces how many mutants will run now also says how many source candidates are judged after them. Until now a run that had finished every announced mutant looked complete while the candidates that need a build of their own were still waiting.
 - In `review`, the time budget of a mutant no longer exceeds twice the measured time of the whole baseline run plus two seconds when a TUnit target collected its coverage in one session. Until now it was twice the sum of the covering tests, which run in parallel, so one mutant that never ends could be waited for many times longer than the whole suite takes.
 
 ### Fixed
