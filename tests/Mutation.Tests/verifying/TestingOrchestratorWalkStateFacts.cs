@@ -36,6 +36,39 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution)).DoesNotContain("observe:3:W.B");
     }
 
+    /// <summary>新規 process に回した理由に、被覆テストが変えた状態の名前を先頭の三つまで挙げること</summary>
+    [Test]
+    public async Task The_reason_names_the_first_three_states_the_covering_test_changed()
+    {
+        using var run = new ScriptedWorkerRun(
+            Steppable,
+            Step(
+                -1,
+                "W.B",
+                Stepped(WorkerContract.OutcomeSurvived, reached: false) with
+                {
+                    Changes = ["Target:A.X", "Target:B.X", "Target:C.X", "Target:D.X"],
+                }
+            ),
+            ScriptedWorkerRun.IsolatedAnswer(
+                3,
+                new WorkerResponse.RunCompleted(WorkerContract.OutcomeKilled, "W.A", 1, 1, true)
+            )
+        );
+
+        var (_, progress) = await run.ExecuteWalkReportingAsync(
+            Roster,
+            Walk(0, 1, 2),
+            Certified(3, 1)
+        );
+
+        await Assert
+            .That(progress.OfType<RunProgress.WalkIsolated>().Single().Reasons.Single().Reason)
+            .IsEqualTo(
+                "the covering test changed the process state: Target:A.X, Target:B.X, Target:C.X"
+            );
+    }
+
     /// <summary>状態を変える被覆テストでは変異を走らせず、後の被覆テストが失敗すればその単位だけを、失敗しなければ走らせていないテストを、新規 process で先に試すこと</summary>
     [Test]
     public async Task A_covering_test_that_changes_state_makes_a_fresh_process_confirm_a_later_failure()

@@ -44,20 +44,20 @@ internal static class LinuxChildProcess
     /// <param name="exitFile">監視が root の終了コードを書く file の絶対 path。呼び出し側が作らずに渡し、後で消す</param>
     /// <returns>root の実行 file と引数を末尾へ追加する起動情報</returns>
     public static ProcessStartInfo StartInfo(string exitFile) =>
-        new(FindSetsid())
+        new(FindSetsid(Environment.GetEnvironmentVariable("PATH") ?? ""))
         {
             RedirectStandardInput = true,
             StandardInputEncoding = Encoding.ASCII,
             ArgumentList = { "--", "/bin/sh", "-c", Supervisor, "mutation-child", exitFile },
         };
 
-    private static string FindSetsid()
+    /// <summary>監視を起動する setsid の探索。相対の directory は、対象の作業 directory の file を拾い得るので見ない</summary>
+    /// <param name="searchPath">PATH と同じ形の、探す directory の列</param>
+    /// <returns>最初に見つけた setsid の絶対 path</returns>
+    /// <exception cref="FileNotFoundException">絶対 path のどの directory にも無い</exception>
+    internal static string FindSetsid(string searchPath)
     {
-        foreach (
-            var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(
-                Path.PathSeparator
-            )
-        )
+        foreach (var directory in searchPath.Split(Path.PathSeparator))
         {
             if (!Path.IsPathFullyQualified(directory))
             {
