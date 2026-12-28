@@ -108,6 +108,33 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants).IsEmpty();
     }
 
+    /// <summary>入れ子の型に出た Error では、外側の型に触れない編集を検査し直さないこと</summary>
+    [Test]
+    public async Task An_error_in_a_nested_type_does_not_recheck_edits_of_other_types()
+    {
+        const string checks = "whole checks without the call in Registry";
+        var result = await CollectWithAsync(
+            UnusedMethodRule.Replace(
+                "foreach (var m in e",
+                $$"""
+                if (!e.Compilation.SyntaxTrees.Any(t => t.ToString().Contains("xs.Add(1);")))
+                    System.AppDomain.CurrentDomain.SetData("{{checks}}", System.AppDomain.CurrentDomain.GetData("{{checks}}") + "|");
+                foreach (var m in e
+                """
+            ),
+            [],
+            """
+            public class Number { public class Step { public void Apply(int n) { Count(n); } private void Count(int n) { } } }
+            public class Registry { public void Log(System.Collections.Generic.List<int> xs) { xs.Add(1); } }
+            """,
+            ["StatementRemover"]
+        );
+
+        await Assert.That(result.SourceOnly.Select(m => m.Original)).IsEquivalentTo(["Count(n);"]);
+        await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["xs.Add(1);"]);
+        await Assert.That(AppDomain.CurrentDomain.GetData(checks)).IsEqualTo("|");
+    }
+
     /// <summary>参照を消す編集が、触れていない型に出す Error も、その編集のものとすること</summary>
     [Test]
     public async Task An_error_reported_in_an_untouched_type_is_blamed_on_the_edit()
