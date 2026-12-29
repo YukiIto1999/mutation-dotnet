@@ -6,10 +6,14 @@ namespace Mutation.Infrastructure.Processes;
 /// <remarks>
 /// どの値も読めなければ不在を返し、推測で埋めない。Linux 以外と cgroup v1 だけの機では、cgroup の上限を読まず、読める値だけを使う
 /// 常駐メモリの最大は、kernel が process ごとに残す VmHWM を数える。今の値を測ると、測定の間に確保して返した分を見落とし、結果が測る時機で変わる
-/// 共有のページも数え、process ごとの最大を足すので、木の使用量を少なく見積もらない
+/// 共有のページも数え、process ごとの最大を足す。ただし fork の後に exec していない子は、直接の親の最大を超えた分だけを足す
+/// その子の VmHWM は、vfork なら親と同じ address space の値、fork なら親から写した page を含む値で、全て足すと子を起こす途中で測った木が親の分だけ二重になる
 /// </remarks>
 public static class HostMemory
 {
+    /// <summary>/proc の stat の flags のうち、fork の後に exec していないことを示す bit。kernel の PF_FORKNOEXEC</summary>
+    private const long ForkedWithoutExec = 0x40;
+
     /// <summary>この process から今使える物理メモリ。この process の cgroup とその祖先の残りと、機の MemAvailable の最小</summary>
     /// <returns>使えるメモリの byte 数。どれも読めなければ不在</returns>
     public static long? AvailableBytes() => AvailableBytes("/proc", "/sys/fs/cgroup");
@@ -29,24 +33,30 @@ public static class HostMemory
     /// <summary>指定した procfs の木で、複数の thread に現れた子を一度だけ数えた、常駐メモリの最大の合計</summary>
     internal static long? TreePeakBytes(int processId, string proc)
     {
-        if (PeakBytes(processId, proc) is not { } total)
+        if (PeakBytes(processId, proc) is not { } root)
         {
             return null;
         }
 
+        var total = root;
         var visited = new HashSet<int>();
-        var pending = new Queue<int>(Children(processId, proc));
+        var pending = new Queue<(int Id, long ParentPeak)>(
+            Children(processId, proc).Select(child => (child, root))
+        );
         while (pending.TryDequeue(out var child))
         {
-            if (!visited.Add(child))
+            if (!visited.Add(child.Id))
             {
                 continue;
             }
 
-            total += PeakBytes(child, proc) ?? 0;
-            foreach (var grandchild in Children(child, proc))
+            // 最大より先に読む。後に読むと、exec の直前に読んだ親の最大を、exec を済ませた子の分として足す
+            var sharesParent = IsForkedWithoutExec(child.Id, proc);
+            var peak = PeakBytes(child.Id, proc) ?? 0;
+            total += sharesParent ? Math.Max(0, peak - child.ParentPeak) : peak;
+            foreach (var grandchild in Children(child.Id, proc))
             {
-                pending.Enqueue(grandchild);
+                pending.Enqueue((grandchild, peak));
             }
         }
 
@@ -91,6 +101,17 @@ public static class HostMemory
     /// <summary>process 一つの起動からここまでの常駐メモリの最大。終わった process と読めない process は不在</summary>
     private static long? PeakBytes(int processId, string proc) =>
         Kibibytes($"{proc}/{processId}/status", "VmHWM");
+
+    /// <summary>process が fork の後にまだ exec していないか。stat を読めない process は exec を済ませたとみなす</summary>
+    /// <remarks>二番目の項目の command 名は空白と括弧を含みうるので、最後の閉じ括弧より後だけを空白で分ける</remarks>
+    private static bool IsForkedWithoutExec(int processId, string proc)
+    {
+        var stat = Read($"{proc}/{processId}/stat") ?? "";
+        var flags = stat[(stat.LastIndexOf(')') + 1)..]
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .ElementAtOrDefault(6);
+        return ((Number(flags) ?? 0) & ForkedWithoutExec) != 0;
+    }
 
     /// <summary>/proc の file の、kB で書かれた一項目の byte 数。項目が無ければ不在</summary>
     private static long? Kibibytes(string path, string name) => Field(path, name) * 1024;

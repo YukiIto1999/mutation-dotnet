@@ -25,6 +25,10 @@ public sealed class HostMemoryTreeFacts
     private const string Released =
         """x=$(head -c 32000000 /dev/zero | tr '\000' a); x=; echo ready; sleep 600; :""";
 
+    /// <summary>32 MB の文字列を抱えたまま、exec しない subshell を起こして待つ根の台本</summary>
+    private const string Forking =
+        """x=$(head -c 32000000 /dev/zero | tr '\000' a); (echo ready; sleep 600; :) & wait""";
+
     /// <summary>別の thread にも現れる子を一度だけ数え、読めない子と消えた task は他の観測を失わせないこと</summary>
     [Test]
     public async Task An_incomplete_process_tree_counts_each_readable_process_once()
@@ -51,6 +55,73 @@ public sealed class HostMemoryTreeFacts
         finally
         {
             proc.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>exec していない子は直接の親の最大を超えた分だけを足し、exec を済ませた子は全て足すこと</summary>
+    [Test]
+    public async Task A_child_before_exec_adds_only_what_exceeds_its_direct_parent()
+    {
+        var proc = Directory.CreateTempSubdirectory();
+        try
+        {
+            void Place(int id, int peakKib, long flags, string children)
+            {
+                var directory = proc.CreateSubdirectory($"{id}");
+                var task = directory.CreateSubdirectory($"task/{id}");
+                File.WriteAllText(Path.Join(directory.FullName, "status"), Status(peakKib));
+                File.WriteAllText(
+                    Path.Join(directory.FullName, "stat"),
+                    $"{id} (a) 0 b) S 1 1 1 0 -1 {flags} 64 0 0 0\n"
+                );
+                File.WriteAllText(Path.Join(task.FullName, "children"), children);
+            }
+
+            Place(1, peakKib: 100, flags: 0x400000, "2 3 4 ");
+            Place(2, peakKib: 100, flags: 0x400040, "");
+            Place(3, peakKib: 130, flags: 0x400040, "");
+            Place(4, peakKib: 7, flags: 0x400000, "5 ");
+            Place(5, peakKib: 9, flags: 0x400040, "");
+
+            await Assert
+                .That(HostMemory.TreePeakBytes(1, proc.FullName))
+                .IsEqualTo((100L + 0 + 30 + 7 + 2) * 1024);
+        }
+        finally
+        {
+            proc.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>根が fork で写した分を、exec していない子の分として二重に数えないこと</summary>
+    /// <returns>process 木を起こして測る非同期検査</returns>
+    [Test]
+    public async Task The_peak_of_a_tree_counts_what_a_fork_copied_only_once()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var start = new ProcessStartInfo("/bin/sh")
+        {
+            ArgumentList = { "-c", Forking },
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+        };
+        using var root = Process.Start(start)!;
+        try
+        {
+            var ready = await root.StandardOutput.ReadLineAsync().WaitAsync(Patience.Limit);
+            await Assert.That(ready).IsEqualTo("ready");
+
+            var children = HostMemory.TreePeakBytes(root.Id) - root.PeakWorkingSet64;
+            await Assert.That(children ?? long.MaxValue).IsLessThan(CountedBytes);
+        }
+        finally
+        {
+            root.Kill(entireProcessTree: true);
+            await root.WaitForExitAsync();
         }
     }
 

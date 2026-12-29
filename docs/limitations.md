@@ -103,6 +103,7 @@ README の制約事項に加えて、source から確かめられるものを置
   実行時間の予算に応答の猶予を足した期限と、worker の終了で捕らえる。
 - 変異の下のテストに課す常駐メモリの上限は、250 ms ごとの測定で見張る。測定の間に確保した分は上限を超えるので、厳密な割り当ての上限ではない。機の空きが上限より少なければ、上限に達する前に kernel が process を止めることがある。
   測定の間に起動して終わった子孫と、終わった子孫が最後の測定より後に確保した分は数えない。
+  fork の後に exec していない子は、親の最大を超えた分だけを数える。
   常駐メモリを `/proc` から測るので、Linux 以外では上限がなく、際限なく確保する変異は期限か機の側の制限で止まる。機が process を強制終了した場合は、worker の異常終了として確かめる。
   所在は `Mutation/infrastructure/processes/HostSampling.cs`、`HostMemory.cs` と `Mutation/domain/services/MemoryJudgement.cs` である。
 - 到達と被覆のビットは thread 間で同期する。終了を待たずにテストが残した background task は、次のテストの観測区間に入ることがある。review の被覆だけで、このようなテストの独立性は証明できない。
