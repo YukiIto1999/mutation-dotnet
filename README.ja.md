@@ -343,15 +343,6 @@ GUI は、`mutation html` が書くオフラインの HTML のページである
 扱う状態の正本は対象のソースである。報告と保存した判定は走り直せば作り直せ、一つの出力先は同時に一つの走行だけが使う。
 常駐するサービスと分ける顧客を持たないので、計画停止とテナントの値を持たない。
 
-### 標準からの逸脱
-
-次の理由は coding agent が書いたもので、所有者は確認していない。
-
-| 外した既定 | 代わりに採ったもの | 理由 | 見直しの契機 |
-|---|---|---|---|
-| [ArchUnitNET](https://github.com/TNG/ArchUnitNET) による依存方向の検査 | `verify` が走らせる自作の検査 `ArchitectureFacts` | compiler の意味モデルでソースを読むので、assembly に跡が残らない `nameof`、定数、`using` も見え、名前空間とディレクトリの対応も照合できる | ArchUnitNET がソースを読むようになるか、ArchUnitNET が報告する違反を自作の検査が見落としたとき |
-| EffectSystem による副作用の記述 | `application/` の port と `infrastructure/` の実装。予期した失敗は `Result`、後始末は `using` | worker は .NET 8 以降の対象のランタイムで動く必要があり、EffectSystem は .NET 10 だけを対象にする。エンジンだけで採ると、同じプロセスの扱いに二つの書き方が残る | worker が動くランタイムを EffectSystem が対象にするか、再試行と補償がプロセスの扱いの外へ広がったとき |
-
 ## ライセンス
 
 [MIT](LICENSE)

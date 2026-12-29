@@ -255,15 +255,6 @@ The GUI is the offline HTML page that `mutation html` writes.
 The state it works on is the source tree of the target. The reports and the saved verdicts can be recreated by another run, and one run at a time owns an output directory.
 Having no service and no customers to separate, it has no value for 計画停止 and テナント.
 
-### Deviations from the standard
-
-The reasons below were written by a coding agent and have not been confirmed by the owner.
-
-| Default | Replacement | Reason | Review when |
-|---|---|---|---|
-| [ArchUnitNET](https://github.com/TNG/ArchUnitNET) checks the direction of dependencies | The project's own checks in `ArchitectureFacts`, run by `verify` | They read the source through the compiler's semantic model, so they also see `nameof`, constants, and `using` directives that leave no trace in an assembly, and they compare namespaces with directories | ArchUnitNET reads source, or the own checks miss a violation that ArchUnitNET reports |
-| EffectSystem describes side effects | Ports in `application/`, implemented in `infrastructure/`, with `Result` for expected failures and `using` for release | The worker must run on the runtime of the target from .NET 8 on, and EffectSystem targets only .NET 10; the engine alone would leave two styles for the same process handling | EffectSystem targets a runtime the worker supports, or retries and compensation spread beyond the process handling |
-
 ## License
 
 [MIT](LICENSE)
