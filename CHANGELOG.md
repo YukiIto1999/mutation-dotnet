@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-30
+
 ### Changed
 
 - A `--since` revision that cannot be resolved now fails before the build. Until now the run built every target first and reported the failure afterwards.
