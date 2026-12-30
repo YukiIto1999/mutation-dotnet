@@ -3,6 +3,7 @@
 # mutation-dotnet
 
 mutation-dotnet は、C# のソースに変異を加え、どのテストがその変異を検出できるかを調べる .NET ツールである。通常の式は一括コンパイルし、個別のビルドが必要な変異はソースに直接適用する。既定では変異ごとにテストプロセスを分ける。
+この README の読み手は、自分のプロジェクトでこのツールを使う開発者である。
 
 ## mutation-dotnet が解決すること
 
@@ -26,7 +27,7 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
 これらの値は現行の版で再測定していない。
 測定の手順は [docs/performance.md](docs/performance.md) にある。
 
-## 動作要件
+## 必要なもの
 
 - .NET SDK 10 以降が必要で、本リポジトリの `devenv shell` は SDK 10 を用意する。より新しい SDK だけがある機では、ツールはその SDK の runtime で動く。
 - Linux では `setsid`、`/bin/sh`、`/proc` が必要である。対象の build と、単体ソース経路のテストのプロセスは、それぞれ専用のプロセスグループで動く。そのグループに残る子孫は終了時に停止する。自ら別グループやセッションへ移るプロセスまでは隔離しない。
@@ -35,17 +36,25 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
   worker が net8.0 以降の .NET プロセスのため、.NET Framework は対象外である。
 - テスト基盤は、xunit v2(in-process front controller)、TUnit と xunit v3(Microsoft.Testing.Platform 1.x と 2.x)、NUnit と MSTest(VSTest adapter の in-process 実行)に対応する。
 
-## 利用を始める
+## 導入
+
+リポジトリを同じワークスペースにチェックアウトし、`main` の `vX.Y.Z` タグで版を固定する。
+パッケージレジストリへは公開していない。
 
 ```bash
 dotnet build Mutation.slnx
+```
+
+ローカルのパッケージを別のリポジトリで使うには、ソース側で `dotnet pack src/Mutation.Cli -c Release -o <feed>` を実行する。利用側に tool manifest がなければ `dotnet new tool-manifest` で作り、`dotnet tool install --local mutation-dotnet --source <feed>` で導入する。`--source` は設定済みの取得元を全て置き換えるので、別の取得元にある同名のパッケージを取り込まない。実行コマンドは `dotnet mutation run`。worker と compiler の検査器は同じパッケージに含まれ、常駐サービスは不要である。
+
+## 使い方
+
+```bash
 dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
   --project path/to/Target.csproj \
   --test-project path/to/Target.Tests.csproj \
   --output .mutation-output
 ```
-
-ローカルのパッケージを別のリポジトリで使うには、ソース側で `dotnet pack src/Mutation.Cli -c Release -o <feed>` を実行する。利用側に tool manifest がなければ `dotnet new tool-manifest` で作り、`dotnet tool install --local mutation-dotnet --source <feed>` で導入する。`--source` は設定済みの取得元を全て置き換えるので、別の取得元にある同名のパッケージを取り込まない。実行コマンドは `dotnet mutation run`。worker と compiler の検査器は同じパッケージに含まれ、常駐サービスは不要である。
 
 module ごとに project を分けている場合は、対を `,` 区切りで並べて一度に渡す。
 対象は build を共有し、報告も一つにまとまる。
@@ -61,7 +70,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 対象の一件が失敗しても残りの対象は検査を続け、中断した対象は要約と `timings.json` に残る。
 終了コードは 1 になる。
 
-## オプション
+### オプション
 
 | option | 意味 |
 |---|---|
@@ -102,7 +111,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 worker の配備物と、`TestResults` 配下を含むテストの実行時 file は同一性に含め、engine が所有する作業 directory だけを除外する。
 その除外でテスト assembly まで隠れる場合は再利用しない。
 
-## レポート
+### レポート
 
 console 要約に加え、`<output>/reports/` へ 3 ファイルを書き出す。
 
@@ -166,7 +175,7 @@ root より上の directory にある `Directory.Build.props`、`nuget.config`�
 `scope`(`full-production`、`changed-lines`、`no-impact`)、範囲を決めた `reasons`(関係と file)、明示した `--changed-lines` の部分集合が外した `unanalysed` の関係である。
 [変更による選別](#変更による選別)を参照。
 
-## 走行の中断
+### 走行の中断
 
 `run` は `SIGINT`、`SIGTERM`、`SIGHUP` を受ける。
 最初の信号で走行を取り消し、実行中の worker を止め、新しい mutant に取りかからず、確定した判定を `run.state` を `interrupted` にして `mutation-report.json` と `timings.json` に書く。
@@ -200,7 +209,7 @@ Linux では、mutant のある状態でテストを走らせる process に常�
 probe 回数の上限は時間によらないので、`Timeout` のままである。
 Stryker.NET、StrykerJS、PIT は固定の期限のままで、忙しい機には人が大きくする定数で対処する。
 
-## 変更による選別
+### 変更による選別
 
 `--since REF` では、`REF` から変わった全ファイルを、対象と対にしたテスト project の build graph に照らして分類する。
 分類は、production のソース、テスト、参照する project、build の入力、削除、関係不明の file である。
@@ -231,7 +240,7 @@ assembly 名や出力 directory からは推測しない。
 選別は、全体の再利用の指紋に含まれる。
 分類が見ない範囲は [docs/limitations.md](docs/limitations.md) にある。
 
-## 変更行の判定
+### 変更行の判定
 
 `run --since REF --changed-lines` は、同じ `REF` から変わった行に報告範囲が重なる mutant だけを生成する。
 `changed-lines` はその報告を判定し、変わった行に未検出の mutant があれば非ゼロで終了する。
@@ -264,7 +273,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll changed-lines \
 | 1 | 報告か差分の読取失敗、または未検出がなくても変更行に `Pending` がある・走行が失敗した・中断した |
 | 2 | 変わった行の mutant に未検出が一件以上。各件を `path:line:column status mutator: replacement` で出力 |
 
-## 制約事項
+## 制約
 
 - 実測済みの platform は Linux であり、Windows と macOS は実測していない。
 - static の文脈にある変異と、テストの外か static 初期化の最中に実行される変異は、隔離が必要になる場合がある。
