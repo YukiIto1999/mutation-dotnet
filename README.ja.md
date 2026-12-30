@@ -59,7 +59,7 @@ mutation-dotnet は、次の機構で繰り返す処理を減らす。
   対象の build と、単体ソース経路のテストのプロセスは、それぞれ専用のプロセスグループで動く。
   そのグループに残る子孫は終了時に停止する。
   自ら別グループやセッションへ移るプロセスまでは隔離しない。
-- 隣接する [typemodeling-dotnet](../typemodeling-dotnet) の checkout は、ツール自体をソースからビルドするときだけ必要である。
+- 隣接する [typemodeling-dotnet](https://github.com/YukiIto1999/typemodeling-dotnet) の checkout は、ツール自体をソースからビルドするときだけ必要である。
 - 対象 project は SDK-style の .NET project で、net8.0 と net10.0 で実測確認済みである。
   worker が net8.0 以降の .NET プロセスのため、.NET Framework は対象外である。
 - テスト基盤は、xunit v2(in-process front controller)、TUnit と xunit v3(Microsoft.Testing.Platform 1.x と 2.x)、NUnit と MSTest(VSTest adapter の in-process 実行)に対応する。
