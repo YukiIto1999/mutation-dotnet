@@ -1,3 +1,6 @@
+<!-- Markdown で宣言できない文書の言語を支援技術に伝えるための囲み -->
+<div lang="ja">
+
 [English](README.md) | [日本語](README.ja.md)
 
 # mutation-dotnet
@@ -355,3 +358,5 @@ GUI は、`mutation html` が書くオフラインの HTML のページである
 ## ライセンス
 
 [MIT](LICENSE)
+
+</div>
