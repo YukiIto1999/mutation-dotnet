@@ -78,16 +78,25 @@ python3 tests/performance/paired/whole.py <結果> --cli <Mutation.Cli.dll> --st
   --repo <作業木> --revision <SHA> --project <csproj> --test-project <csproj>
 ```
 
-一行目が比較器である。組ごとに固定 commit を clone し直し、両製品を同じ絶対 path、同じ環境変数、同じ CPU の affinity で動かす。
+一行目が比較器である。
+組ごとに固定 commit を clone し直し、両製品を同じ絶対 path、同じ環境変数、同じ CPU の affinity で動かす。
 所要時間、cgroup の CPU 時間、peak メモリを測り、編集後の文書全体の SHA-256 を鍵に、両製品の変異の判定を突き合わせる。
 奇数番目の組と偶数番目の組で、先に走る製品を入れ替える。
-`--product-args` は mutation-dotnet だけに足す引数で、判定を継承する option は受け付けない。`--dry-run` は command と plan を表示して終える。
-`<結果>` は、clone した対象へ外の `Directory.Build.props`、`Directory.Packages.props`、`global.json`、`NuGet.config`、`.editorconfig` が及ばない場所に置く。及ぶ場合、比較器は走らせずに止まる。例えばこのリポジトリの中は、自前の設定を持たない対象には使えない。
-二行目は、FluentResults 695e9189 の本体全 20 文書を対象にした作業負荷である。対象を `work/performance/paired/FluentResults` へ clone し、`--mode`、`--concurrency`、`--product-args` を比較器へ渡す。対象は net8.0 なので、`DOTNET_ROOT` は .NET 8 の runtime を持つ必要がある。
-三行目は、範囲を指定しない project 全体へ、両製品を既定の設定で一回ずつ走らせる作業負荷である。変異ごとの突き合わせをしないので、一回の組は観測であり、条件を揃えた速度比ではない。
+`--product-args` は mutation-dotnet だけに足す引数で、判定を継承する option は受け付けない。
+`--dry-run` は command と plan を表示して終える。
+`<結果>` は、clone した対象へ外の `Directory.Build.props`、`Directory.Packages.props`、`global.json`、`NuGet.config`、`.editorconfig` が及ばない場所に置く。
+及ぶ場合、比較器は走らせずに止まる。
+例えばこのリポジトリの中は、自前の設定を持たない対象には使えない。
+二行目は、FluentResults 695e9189 の本体全 20 文書を対象にした作業負荷である。
+対象を `work/performance/paired/FluentResults` へ clone し、`--mode`、`--concurrency`、`--product-args` を比較器へ渡す。
+対象は net8.0 なので、`DOTNET_ROOT` は .NET 8 の runtime を持つ必要がある。
+三行目は、範囲を指定しない project 全体へ、両製品を既定の設定で一回ずつ走らせる作業負荷である。
+変異ごとの突き合わせをしないので、一回の組は観測であり、条件を揃えた速度比ではない。
 
-Stryker.NET は比較する版の apphost を渡す。`.config/dotnet-tools.json` の版とは別に、`dotnet tool install dotnet-stryker --version <版> --tool-path <directory>` で用意できる。
-資源の上限は呼び出し側が与える。例えば `systemd-run --user --scope -p CPUQuota=200% -p MemoryMax=4G -- bash tests/performance/paired/fluentresults.sh …` とする。
+Stryker.NET は比較する版の apphost を渡す。
+`.config/dotnet-tools.json` の版とは別に、`dotnet tool install dotnet-stryker --version <版> --tool-path <directory>` で用意できる。
+資源の上限は呼び出し側が与える。
+例えば `systemd-run --user --scope -p CPUQuota=200% -p MemoryMax=4G -- bash tests/performance/paired/fluentresults.sh …` とする。
 
 | 出力 | 内容 |
 |---|---|
