@@ -302,16 +302,21 @@ in
 
   # lock file の依存と OSV の既知脆弱性の照合
   # 検出があるときと lock file が無いときは非零の終了
-  # lock file は git の一覧から名指しで渡す。directory を走査させると、osv-scanner は repository の外の親の .gitignore まで適用し、
-  # .devenv の下に置く受入の clone では lock file を一つも見つけない
+  # git が無視しないファイルを外へ写して走査する。osv-scanner は外側の repository の .gitignore まで適用し、
+  # .devenv の下に置く clone では lock file を一つも見つけない
+  # 作業木で消した追跡ファイルは写さず、読めないファイルがあれば失敗する
   scripts.scan-dependencies.exec = ''
     set -euo pipefail
-    locks=()
-    while IFS= read -r -d "" lock; do
-      locks+=(--lockfile "$DEVENV_ROOT/$lock")
-    done < <(git -C "$DEVENV_ROOT" ls-files -z --cached --others --exclude-standard -- ':(glob)**/packages.lock.json')
-    [ "''${#locks[@]}" -gt 0 ] || { echo "scan-dependencies: packages.lock.json が無い" >&2; exit 1; }
-    exec osv-scanner scan source "''${locks[@]}"
+    tree=$(mktemp -d)
+    trap 'rm -rf "$tree"' EXIT
+    cd "$DEVENV_ROOT"
+    export LC_ALL=C
+    comm -z -23 \
+      <(git ls-files -z --cached --others --exclude-standard | sort -z -u) \
+      <(git ls-files -z --deleted | sort -z -u) \
+      | tar --create --null --files-from=- \
+      | tar --extract --directory="$tree"
+    osv-scanner scan source --recursive "$tree"
   '';
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う
