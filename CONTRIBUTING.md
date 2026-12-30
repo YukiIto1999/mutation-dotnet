@@ -19,6 +19,7 @@ direnv を使うなら、初回に `direnv allow` を実行すると、root へ�
 | `src/Mutation.CompilerProbe/` | 対象のビルドが使った Roslyn を読み込み、編集をコンパイルする子プロセス |
 | `tests/Mutation.Tests/` | ユニットテスト。実際の SDK のビルドを使うものは `Category("Medium")` を付ける |
 | `tests/Mutation.ScriptedWorker/` | 決めた筋書きで応答する、テスト用の worker |
+| `tests/Mutation.TestNames/` | テストメソッドの名前の CA1707 だけを抑止する suppressor。テストのプロジェクトが analyzer として読む |
 | `tests/e2e/medium/` | フィクスチャのリポジトリへ CLI を走らせる検証 |
 | `tests/performance/` | 実行時間の測定 |
 

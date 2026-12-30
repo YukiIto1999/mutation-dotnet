@@ -84,7 +84,7 @@ check "compiler probe deps"        present "$(present compiler/Mutation.Compiler
 check "compiler probe runtimeconfig" present "$(present compiler/Mutation.CompilerProbe.runtimeconfig.json)"
 check "roslyn inside probe"        absent  "$(present compiler/Microsoft.CodeAnalysis.dll)"
 check "doc xml files"              0 "$(find "$tool_root" -name '*.xml' ! -name DotnetToolSettings.xml | wc -l | tr -d ' ')"
-check "test assemblies"            0 "$(find "$tool_root" \( -name 'Mutation.Tests*' -o -name 'Mutation.ScriptedWorker*' -o -name 'TUnit*' -o -name 'CsCheck*' \) | wc -l | tr -d ' ')"
+check "test assemblies"            0 "$(find "$tool_root" \( -name 'Mutation.Tests*' -o -name 'Mutation.ScriptedWorker*' -o -name 'Mutation.TestNames*' -o -name 'TUnit*' -o -name 'CsCheck*' \) | wc -l | tr -d ' ')"
 tool_version="$(cd "$work" && dotnet mutation --version)"
 check "tool version" "$release" "${tool_version%%+*}"
 

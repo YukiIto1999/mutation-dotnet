@@ -8,5 +8,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Mutation.Tests/Mutation.Tests.csproj" />
     <Project Path="tests/Mutation.ScriptedWorker/Mutation.ScriptedWorker.csproj" />
+    <Project Path="tests/Mutation.TestNames/Mutation.TestNames.csproj" />
   </Folder>
 </Solution>

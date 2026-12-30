@@ -545,6 +545,7 @@ engine の `Result` と閉じた直和は、隣接 checkout の typemodeling-dot
 |---|---|
 | `tests/Mutation.Tests/` | ユニットテストと構造検査 |
 | `tests/Mutation.ScriptedWorker/` | 台本どおりに応える worker。共有 worker と隔離 process の応答を決め、応答の前に待たせることも、応えないことも、init に失敗することも、応答の後に出力を書くこともできる。`TestingOrchestrator` の各検査と `BaselineExecutionFacts.cs` が使う |
+| `tests/Mutation.TestNames/` | テストメソッドの名前の CA1707 だけを抑止する suppressor。`tests/Mutation.Tests/` が analyzer として読む |
 | `tests/e2e/medium/` | 判定カテゴリ、三つのテスト基盤、変更行の判定、検出行列、SIGTERM と SIGKILL で止めた走行を実 process で検証する fixture と script |
 | `tests/performance/` | 合成対象と実 project への測定 script |
 
