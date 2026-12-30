@@ -3,14 +3,18 @@
 * text=auto eol=lf
 
 # テストの置き場(tests/)の外にある判定器
-# 変えた判定器は judge-diff <比較元> が挙げ、期待値の出所を添えて報告する(CONTRIBUTING.md「検証」)
-# 判定器と他の設定が同じ file にある devenv.nix と Directory.Build.props は宣言せず、検証に関わる部分の差分を判定器の変更として挙げる
+# 変えた判定器の列挙は比較元の版の宣言による次の command
+# git --attr-source="$BASE" diff --name-status "$BASE" -- ':(attr:judge)'
 .editorconfig judge
 
 # .NET
 BannedSymbols.txt judge
 SonarLint.xml judge
 
-# E2E の fixture は、変異させる対象とそのテストで、E2E の script が判定する入力。判定器から外す
+# devenv.nix と Directory.Build.props の宣言が無い理由は、判定器と他の設定の同じ file での同居
+# 検証に関わる部分の差分だけが判定器の変更
+
+# E2E の fixture は変異させる対象とそのテストで、E2E の script が判定する入力
+# tests/ の下にあっても判定器の対象外
 tests/e2e/medium/*/*.Target/** -judge
 tests/e2e/medium/*/*.Tests/** -judge
