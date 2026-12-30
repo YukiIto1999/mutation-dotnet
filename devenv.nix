@@ -105,6 +105,7 @@ let
   '';
 
   # 書式の照合、analyzer 込みの build、Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
+  # global.json(dotnet test の実行器の宣言)が無い理由は、下の directory にも効く宣言による tests/e2e の VSTest の fixture の dotnet test の失敗
   verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
 
@@ -275,11 +276,15 @@ let
 in
 {
   packages = [
-    pkgs.csharpier
+    # csharpier も .NET 10 の runtime で起動することによる、SDK 一つだけの構成(csharpier の rollForward は Major)
+    # csharpier の runtime(.NET 8)を同梱しない理由は、同じ Major の worker(net8.0)の実行の .NET 8 への変化
     pkgs.dotnet-sdk_10
+    pkgs.csharpier
     pkgs.git
+    # E2E の script での報告の JSON の照合
     pkgs.jq
     pkgs.osv-scanner
+    # E2E の verify-mtp-deployment.sh での、対象の DLL の本来の配備先へのマウント
   ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
 
   env = {

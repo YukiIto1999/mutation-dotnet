@@ -1,4 +1,4 @@
-// 同期ブロックを避け、呼び出し元まで async を伝播する
+// 同期ブロックの回避と呼び出し元までの async の伝播
 M:System.Threading.Tasks.Task.Wait;同期ブロックを避け、await を使用する
 M:System.Threading.Tasks.Task.Wait(System.TimeSpan);同期ブロックを避け、await を使用する
 M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);同期ブロックを避け、await を使用する
@@ -29,3 +29,4 @@ M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Threa
 M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);同期ブロックを避け、Task.WhenAny と await を使用する
 M:System.Threading.Tasks.Task.RunSynchronously;同期実行を避け、非同期のまま await する
 M:System.Threading.Tasks.Task.RunSynchronously(System.Threading.Tasks.TaskScheduler);同期実行を避け、非同期のまま await する
+// 環境変数と console の禁止が無い理由は、CLI と worker に加えて src/Mutation での直接の使用（dotnet と git の所在の解決、消し残した作業 directory の警告）
