@@ -104,14 +104,46 @@ let
     exit "$status"
   '';
 
+  # 検査を一つずつ走らせて結果を控える。落ちた検査の後も続け、その成果物を使う検査だけを未実行にして、一回の走行で落ちた検査を全て返す
+  # check <名前> <使う成果物を作る検査の名前か -> <command…>
+  # report <入口> は、落ちた検査と走らせなかった検査を出し、一つでもあれば非零で終わる
+  collectedChecks = pkgs.writeText "collected-checks.sh" ''
+    declare -A cause=()
+    unmet=()
+    check() {
+      local name=$1 needs=$2 status=0
+      shift 2
+      if [ -n "''${cause[$needs]-}" ]; then
+        cause[$name]=''${cause[$needs]}
+        unmet+=("未実行 $name（原因 ''${cause[$needs]}）")
+        return 0
+      fi
+      "$@" || status=$?
+      if [ "$status" -ne 0 ]; then
+        cause[$name]=$name
+        unmet+=("不合格 $name（終了状態 $status）")
+      fi
+    }
+    report() {
+      [ "''${#unmet[@]}" -gt 0 ] || return 0
+      printf "$1: %s\n" "''${unmet[@]}" >&2
+      return 1
+    }
+  '';
+
   # 書式の照合、analyzer 込みの build、Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
   # global.json(dotnet test の実行器の宣言)が無い理由は、下の directory にも効く宣言による tests/e2e の VSTest の fixture の dotnet test の失敗
+  verifyChecks = ''
+    check csharpier - ${pkgs.lib.getExe pkgs.csharpier} check .
+    check build restore dotnet build Mutation.slnx
+    check "Small のテスト" build \
+      dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
+  '';
   verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
-
-    ${pkgs.lib.getExe pkgs.csharpier} check .
-    dotnet build Mutation.slnx
-    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category!=Medium]"
+    . ${collectedChecks}
+    ${verifyChecks}
+    report verify
   '';
 
   # 受入の中身。作業中の確認の中身と、実際の SDK の build を使う Medium のテストと、fixture の repository へ CLI を走らせる E2E の suite
@@ -120,16 +152,17 @@ let
   # 開始と終了で、作業木が送る候補(HEAD)と同じであることを確かめ、外れたら不成立にする
   verifyPushSteps = pkgs.writeShellScript "verify-push-steps" ''
     set -euo pipefail
+    . ${collectedChecks}
 
     tree=$(git rev-parse 'HEAD^{tree}')
     candidate() {
       local dirty
       dirty=$(git status --porcelain --untracked-files=normal) \
-        || { echo "verify-push: 不成立。$1に git の状態を読めない" >&2; exit 1; }
+        || { echo "verify-push: 不成立。$1に git の状態を読めない" >&2; return 1; }
       if [ -n "$dirty" ] || [ "$(git rev-parse 'HEAD^{tree}')" != "$tree" ]; then
         echo "verify-push: 不成立。$1に作業木が送る候補(HEAD)と違う。変更を commit か stash して、送る候補の木で走らせる" >&2
         printf '%s\n' "$dirty" >&2
-        exit 1
+        return 1
       fi
     }
     candidate 開始時
@@ -140,43 +173,50 @@ let
     export TMPDIR="$scratch"
 
     # lock file と依存の宣言の食い違いは restore の失敗
-    dotnet restore Mutation.slnx --locked-mode
-    scan-dependencies
-    ${verifySteps}
-    dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
-    bash tests/e2e/medium/verification/verify.sh
-    bash tests/e2e/medium/verification/verify-evidence.sh
-    bash tests/e2e/medium/verification/verify-fixtures.sh
-    bash tests/e2e/medium/verification/verify-xunit-collections.sh
-    bash tests/e2e/medium/verification/verify-walk.sh
-    bash tests/e2e/medium/verification/verify-memory.sh
-    bash tests/e2e/medium/packaging/verify-tool.sh
-    bash tests/e2e/medium/frameworks/verify-frameworks.sh
-    bash tests/e2e/medium/data-source/verify-data-source.sh
-    bash tests/e2e/medium/verification/verify-mtp-roster.sh
-    bash tests/e2e/medium/verification/verify-mtp-deployment.sh
-    bash tests/e2e/medium/verification/verify-native-assets.sh
-    bash tests/e2e/medium/target-frameworks/verify-target-frameworks.sh
-    bash tests/e2e/medium/reference/verify-reference.sh
-    bash tests/e2e/medium/reference/verify-reference-uid.sh
-    bash tests/e2e/medium/reference/verify-reference-build-failure.sh
-    bash tests/e2e/medium/build-inputs/verify-build-inputs.sh
-    bash tests/e2e/medium/reference/verify-source-cohort.sh
-    bash tests/e2e/medium/reference/verify-source-roster.sh
-    bash tests/e2e/medium/reference/verify-compiler-fallback.sh
-    bash tests/e2e/medium/reference/verify-compiler-probe.sh
-    bash tests/e2e/medium/reference/verify-assembly-swap.sh
-    bash tests/e2e/medium/solution/verify-solution.sh
-    bash tests/e2e/medium/verification/verify-recheck.sh
-    bash tests/e2e/medium/verification/verify-trait-exclusion.sh
-    bash tests/e2e/medium/changed-lines/verify-changed-lines.sh
-    bash tests/e2e/medium/detection-matrix/verify-detection-matrix.sh
-    bash tests/e2e/medium/interruption/verify-interruption.sh
-    bash tests/e2e/medium/reuse/verify-reuse.sh
-    bash tests/e2e/medium/reuse/verify-strict-reuse.sh
-    bash tests/e2e/medium/impact/verify-impact.sh
+    check restore - dotnet restore Mutation.slnx --locked-mode
+    check scan-dependencies - scan-dependencies
+    ${verifyChecks}
+    check "Medium のテスト" build \
+      dotnet tests/Mutation.Tests/bin/Debug/net10.0/Mutation.Tests.dll --no-ansi --disable-logo --no-progress --treenode-filter "/*/*/*/*[Category=Medium]"
+    for suite in \
+      tests/e2e/medium/verification/verify.sh \
+      tests/e2e/medium/verification/verify-evidence.sh \
+      tests/e2e/medium/verification/verify-fixtures.sh \
+      tests/e2e/medium/verification/verify-xunit-collections.sh \
+      tests/e2e/medium/verification/verify-walk.sh \
+      tests/e2e/medium/verification/verify-memory.sh \
+      tests/e2e/medium/frameworks/verify-frameworks.sh \
+      tests/e2e/medium/data-source/verify-data-source.sh \
+      tests/e2e/medium/verification/verify-mtp-roster.sh \
+      tests/e2e/medium/verification/verify-mtp-deployment.sh \
+      tests/e2e/medium/verification/verify-native-assets.sh \
+      tests/e2e/medium/target-frameworks/verify-target-frameworks.sh \
+      tests/e2e/medium/reference/verify-reference.sh \
+      tests/e2e/medium/reference/verify-reference-uid.sh \
+      tests/e2e/medium/reference/verify-reference-build-failure.sh \
+      tests/e2e/medium/build-inputs/verify-build-inputs.sh \
+      tests/e2e/medium/reference/verify-source-cohort.sh \
+      tests/e2e/medium/reference/verify-source-roster.sh \
+      tests/e2e/medium/reference/verify-compiler-fallback.sh \
+      tests/e2e/medium/reference/verify-compiler-probe.sh \
+      tests/e2e/medium/reference/verify-assembly-swap.sh \
+      tests/e2e/medium/solution/verify-solution.sh \
+      tests/e2e/medium/verification/verify-recheck.sh \
+      tests/e2e/medium/verification/verify-trait-exclusion.sh \
+      tests/e2e/medium/changed-lines/verify-changed-lines.sh \
+      tests/e2e/medium/detection-matrix/verify-detection-matrix.sh \
+      tests/e2e/medium/interruption/verify-interruption.sh \
+      tests/e2e/medium/reuse/verify-reuse.sh \
+      tests/e2e/medium/reuse/verify-strict-reuse.sh \
+      tests/e2e/medium/impact/verify-impact.sh
+    do
+      check "$suite" build bash "$suite"
+    done
+    # 梱包の検査は Release を自分で組むので、Debug の build が落ちても走らせる
+    check tests/e2e/medium/packaging/verify-tool.sh restore bash tests/e2e/medium/packaging/verify-tool.sh
 
-    candidate 終了時
+    check "終了時の候補の木の確認" - candidate 終了時
+    report verify-push
     rm -rf "$scratch"
   '';
 
