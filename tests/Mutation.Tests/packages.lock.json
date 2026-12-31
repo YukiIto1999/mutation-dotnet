@@ -257,6 +257,9 @@
       "mutation.scriptedworker": {
         "type": "Project"
       },
+      "mutation.testnames": {
+        "type": "Project"
+      },
       "mutation.worker": {
         "type": "Project",
         "dependencies": {

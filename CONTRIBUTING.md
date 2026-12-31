@@ -19,6 +19,7 @@ direnv を使うなら、初回に `direnv allow` を実行すると、root へ�
 | `src/Mutation.CompilerProbe/` | 対象のビルドが使った Roslyn を読み込み、編集をコンパイルする子プロセス |
 | `tests/Mutation.Tests/` | ユニットテスト。実際の SDK のビルドを使うものは `Category("Medium")` を付ける |
 | `tests/Mutation.ScriptedWorker/` | 決めた筋書きで応答する、テスト用の worker |
+| `tests/Mutation.TestNames/` | テストメソッドの名前の CA1707 だけを抑止する suppressor。テストのプロジェクトが analyzer として読む |
 | `tests/e2e/medium/` | フィクスチャのリポジトリへ CLI を走らせる検証 |
 | `tests/performance/` | 実行時間の測定 |
 
@@ -48,7 +49,8 @@ direnv を使うなら、初回に `direnv allow` を実行すると、root へ�
 
 受入は `verify-push` が決める。
 統合とリリースの前に作業者が走らせ、同じ内容に対して繰り返さない。
-変更を受け入れる CI は置いていない。GitHub Actions で走るのは、リリースした版の脆弱性を調べる毎週の workflow だけである。
+変更を受け入れる CI は置いていない。
+GitHub Actions で走るのは、リリースした版の脆弱性を調べる毎週の workflow だけである。
 コミットは、変更した内容の検査が通った状態で作り、コミットごとに `verify-push` を待たない。
 
 `verify-push` は `HEAD` のコミットを、専用のクローン（`$DEVENV_STATE/accept/mutation-dotnet`）へ取り出して走らせる。
@@ -79,7 +81,8 @@ E2E 検証は、変更によらず全て順に走らせる。
 
 `mutation-select` の比較元の既定は `origin/develop` との分岐点で、統合していない作業の全体を調べる。
 第一引数にコミットを渡すと、そのコミットと `HEAD` の分岐点から調べる。
-前回の分析からの差は比較元にしない。間に合わなかった分析の範囲が次の回へ積み上がり、いつまでも終わらない範囲になるからである。
+前回の分析からの差は比較元にしない。
+間に合わなかった分析の範囲が次の回へ積み上がり、いつまでも終わらない範囲になるからである。
 続く引数はエンジンの `run` へそのまま渡すので、範囲が大きければ `--mutate 'domain/**'` のようにファイルで分けて走らせる。
 未検出の一覧は `.mutation-output/select/undetected.txt` に出る。
 変更行の外に残る影響（未変更の呼び出し元、変わったテスト、ビルドの設定、参照先、削除したファイル）は調べず、報告の `run.selection[].unanalysed` に関係とファイルを書く。
@@ -87,7 +90,8 @@ E2E 検証は、変更によらず全て順に走らせる。
 終了コードは、未検出があっても 0、判定できない変異が残れば 3、出力の途切れで止めれば 124 である。
 
 `src/Mutation` の外の `Mutation.Cli`、`Mutation.Worker`、`Mutation.CompilerProbe` は `mutation-select` の対象に入れていない。
-エンジン全体の変異を調べる入口も持たない。変異は一万件を超え、一回の作業の中で終わらないからである。
+エンジン全体の変異を調べる入口も持たない。
+変異は一万件を超え、一回の作業の中で終わらないからである。
 全体の弱い箇所は、数分で終わる `coverage` の一覧で探す。
 一覧は `.coverage-output/uncovered` に、一行に一件、ファイル、行、種類（`line` か `branch`）、到達を書く。
 
@@ -133,15 +137,15 @@ E2E 検証は、変更によらず全て順に走らせる。
 
 ## 文書
 
-公開する文書は、README（英語）、README.ja（日本語）、CHANGELOG（英語）、CONTRIBUTING、SECURITY、LICENSE と、`docs/` の保守者向けの文書である。
+公開する文書は、README（英語）、README.ja（日本語）、CHANGELOG（英語）、CONTRIBUTING、SECURITY、LICENSE である。
 README は英語版を正本とし、日本語版を同じ変更で正本に合わせる。
 日本語の文書は、architecture-standard の `principles/documentation/sentence-endings.md` に従い、段落と箇条書きを句点で終わる完結した文で書き、一つの文を一行に置く。
+継続する読み手のための文書は `docs/` に置いて Git で追跡し、計画、調査、実験、下書きは Git の追跡対象から除外した `work/` に置く。
+設計判断の理由は、`work/` だけに残さず、コード、テスト、コミット、実装コメントから辿れるようにする。
 
 `docs/` の文書は、現在のコードとテストを保守者向けに投影したもので、対応するコードかテストを変える変更と同じ変更で更新する。
 どの文書を誰がいつ読むかは [docs/README.md](./docs/README.md) にある。
-計画、調査、実験、下書きは Git の追跡対象から除外した `work/` に置き、追跡する文書は `work/` の内容に依存しない。
-
-設計判断の理由は、`work/` だけに残さず、コード、テスト、コミット、実装コメントから辿れるようにする。
+追跡する文書は `work/` の内容に依存しない。
 採らなかった案の理由は、判断を所有するコードの近くの実装コメントに書く。
 
 ## リリース

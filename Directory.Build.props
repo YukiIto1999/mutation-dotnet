@@ -1,4 +1,5 @@
 <Project>
+  <!-- 隣の checkout の TypeModeling の analyzer の全 project への 1 か所の取り込みでの配布 -->
   <Import Project="$(MSBuildThisFileDirectory)../typemodeling-dotnet/TypeModeling.Analysis.props" />
 
   <PropertyGroup>

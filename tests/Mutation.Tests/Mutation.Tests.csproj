@@ -2,8 +2,6 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <!-- テスト名は仕様を表す snake_case の一文にするため識別子の下線警告を外す -->
-    <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="coverlet.MTP" />
@@ -26,6 +24,13 @@
     <ProjectReference
       Include="../../src/Mutation.CompilerProbe/Mutation.CompilerProbe.csproj"
       Aliases="compilerProbe"
+    />
+    <!-- テストメソッドの名前は仕様を表すスネークケースの文
+         抑止はその名前の CA1707 だけ
+         assembly の参照は抑止の範囲の検査(TestNameSuppressionFacts.cs)のため -->
+    <ProjectReference
+      Include="../Mutation.TestNames/Mutation.TestNames.csproj"
+      OutputItemType="Analyzer"
     />
   </ItemGroup>
   <Import Project="../../src/Mutation.Worker/MutationWorkerPayload.targets" />

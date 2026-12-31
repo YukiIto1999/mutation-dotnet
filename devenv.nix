@@ -105,6 +105,7 @@ let
   '';
 
   # 書式の照合、analyzer 込みの build、Small のテスト。実際の SDK の build を使う Medium のテストは受入で走らせる
+  # global.json(dotnet test の実行器の宣言)が無い理由は、下の directory にも効く宣言による tests/e2e の VSTest の fixture の dotnet test の失敗
   verifySteps = pkgs.writeShellScript "verify-steps" ''
     set -euo pipefail
 
@@ -275,11 +276,15 @@ let
 in
 {
   packages = [
-    pkgs.csharpier
+    # csharpier も .NET 10 の runtime で起動することによる、SDK 一つだけの構成(csharpier の rollForward は Major)
+    # csharpier の runtime(.NET 8)を同梱しない理由は、同じ Major の worker(net8.0)の実行の .NET 8 への変化
     pkgs.dotnet-sdk_10
+    pkgs.csharpier
     pkgs.git
+    # E2E の script での報告の JSON の照合
     pkgs.jq
     pkgs.osv-scanner
+    # E2E の verify-mtp-deployment.sh での、対象の DLL の本来の配備先へのマウント
   ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.bubblewrap;
 
   env = {
@@ -297,16 +302,21 @@ in
 
   # lock file の依存と OSV の既知脆弱性の照合
   # 検出があるときと lock file が無いときは非零の終了
-  # lock file は git の一覧から名指しで渡す。directory を走査させると、osv-scanner は repository の外の親の .gitignore まで適用し、
-  # .devenv の下に置く受入の clone では lock file を一つも見つけない
+  # git が無視しないファイルを外へ写して走査する。osv-scanner は外側の repository の .gitignore まで適用し、
+  # .devenv の下に置く clone では lock file を一つも見つけない
+  # 作業木で消した追跡ファイルは写さず、読めないファイルがあれば失敗する
   scripts.scan-dependencies.exec = ''
     set -euo pipefail
-    locks=()
-    while IFS= read -r -d "" lock; do
-      locks+=(--lockfile "$DEVENV_ROOT/$lock")
-    done < <(git -C "$DEVENV_ROOT" ls-files -z --cached --others --exclude-standard -- ':(glob)**/packages.lock.json')
-    [ "''${#locks[@]}" -gt 0 ] || { echo "scan-dependencies: packages.lock.json が無い" >&2; exit 1; }
-    exec osv-scanner scan source "''${locks[@]}"
+    tree=$(mktemp -d)
+    trap 'rm -rf "$tree"' EXIT
+    cd "$DEVENV_ROOT"
+    export LC_ALL=C
+    comm -z -23 \
+      <(git ls-files -z --cached --others --exclude-standard | sort -z -u) \
+      <(git ls-files -z --deleted | sort -z -u) \
+      | tar --create --null --files-from=- \
+      | tar --extract --directory="$tree"
+    osv-scanner scan source --recursive "$tree"
   '';
 
   # 作業中の確認。触れた性質が build、analyzer、Small のテストに収まるときに使う

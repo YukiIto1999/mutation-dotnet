@@ -3,6 +3,7 @@
 # mutation-dotnet
 
 mutation-dotnet tests C# / .NET projects by introducing changes and checking which tests detect them. Ordinary expressions share a compilation; mutations that require a separate build are applied directly to the source.
+This README is for developers who use the tool in their projects.
 
 ## Why mutation-dotnet
 
@@ -21,21 +22,29 @@ Measured in August 2026 on earlier revisions, a full run over 2,921 mutants of a
 
 - .NET SDK 10 or newer (`devenv shell` in this repository provides SDK 10). With a newer SDK alone, the tool runs on that SDK's runtime.
 - On Linux the tool requires `setsid`, `/bin/sh`, and `/proc`. The build of the targets and the test processes of the single-source path run in a private process group each. Cleanup covers descendants remaining in the private process group, not processes that create a different group or session.
-- Only when **building the tool from source**: a sibling checkout of [typemodeling-dotnet](../typemodeling-dotnet). Tool consumers do not need either checkout.
+- Only when **building the tool from source**: a sibling checkout of [typemodeling-dotnet](https://github.com/YukiIto1999/typemodeling-dotnet). Tool consumers do not need either checkout.
 - Target projects: SDK-style .NET projects (verified on net8.0 and net10.0; .NET Framework is out of scope because the worker is a .NET process of net8.0 or newer)
 - Test frameworks: xunit v2 (in-process front controller), TUnit / xunit v3 (Microsoft.Testing.Platform 1.x / 2.x), NUnit / MSTest (VSTest adapter run in process)
 
-## Getting started
+## Installation
+
+Check out the repository into the same workspace and pin the version with a `vX.Y.Z` tag on `main`.
+The tool is not published to a package registry.
 
 ```bash
 dotnet build Mutation.slnx
+```
+
+To use a locally packed build in another repository, run `dotnet pack src/Mutation.Cli -c Release -o <feed>` in the source checkout. In the consumer, create a local tool manifest (`dotnet new tool-manifest` if none exists), run `dotnet tool install --local mutation-dotnet --source <feed>`, then `dotnet mutation run --project ... --test-project ...`. `--source` replaces every configured package source, so a package of the same name on another feed is never picked up. The package contains the engine and private `worker/` and `compiler/` payloads; no service is installed.
+
+## Usage
+
+```bash
 dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
   --project path/to/Target.csproj \
   --test-project path/to/Target.Tests.csproj \
   --output .mutation-output
 ```
-
-To use a locally packed build in another repository, run `dotnet pack src/Mutation.Cli -c Release -o <feed>` in the source checkout. In the consumer, create a local tool manifest (`dotnet new tool-manifest` if none exists), run `dotnet tool install --local mutation-dotnet --source <feed>`, then `dotnet mutation run --project ... --test-project ...`. `--source` replaces every configured package source, so a package of the same name on another feed is never picked up. The package contains the engine and private `worker/` and `compiler/` payloads; no service is installed.
 
 For a repository split into per-module projects, pass the pairs as comma-separated lists. The targets share one build and the reports are merged. A `--changed-lines` or `--mutate` run first evaluates each production project without building it and leaves out of that build the targets that cannot produce a mutant; see [Selecting by change](#selecting-by-change).
 
@@ -48,7 +57,7 @@ dotnet src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll run \
 
 A target that fails does not stop the others. Abandoned targets appear in the summary and in `timings.json`, and the exit code becomes 1.
 
-## Options
+### Options
 
 | Option | Meaning |
 |---|---|
@@ -83,7 +92,7 @@ A target that fails does not stop the others. Abandoned targets appear in the su
 
 Reuse assumes that tests depend only on the captured compilation, test output and execution environment, with installed runtimes held fixed. Copy runtime fixture files into test output; omit `--with-baseline` for tests that read uncaptured external files, network state or time. Environment variables and the working directory participate in the identity as a hash, not as stored plaintext. Variables that only name the session a command was started from, such as `INVOCATION_ID`, `SSH_CONNECTION` and `SHLVL`, are neither passed to the tests nor part of the identity. A run that inherits nothing says whether there was no earlier save, the environment or settings differ, or the sources or tests differ. Worker assets and test data, including files under `TestResults`, participate; only the engine-owned work directory is excluded. If that exclusion would hide the test assembly, reuse is disabled.
 
-## Reports
+### Reports
 
 The run writes a console summary and three files under `<output>/reports/`:
 
@@ -119,7 +128,7 @@ A mutant reached while a data source is enumerated (`MemberData`, `TestCaseSourc
 For a `--since` run, `run.selection` has one entry per target: its `scope` (`full-production`, `changed-lines` or `no-impact`), the `reasons` (relation and files) that decided it, and the `unanalysed` relations an explicit `--changed-lines` subset left out.
 See [Selecting by change](#selecting-by-change).
 
-## Stopping a run
+### Stopping a run
 
 `run` handles `SIGINT`, `SIGTERM` and `SIGHUP`. The first signal cancels the run: the running workers are stopped, no further mutant is started, and the verdicts settled so far are written to `mutation-report.json` and `timings.json` with `run.state` set to `interrupted`. The mutant that was being tested when the signal arrived and the mutants that were never started are `Pending` (`statusReason` tells which), and a target that was never reached is listed in `run.interruptedTargets`. A second signal ends the process at once. Signals that arrive within one second of the first count as the same request, because `timeout` and similar supervisors deliver one stop twice. The build and the mutant generation run to their end before a cancellation takes effect.
 
@@ -139,7 +148,7 @@ Start with `--checkpoint` if you may need to resume. Save the `checkpoint token:
 
 A mutant whose tests exceed their time budget is not counted as detected at once. The budget is fixed from the baseline durations (twice the covering tests, or twice the whole baseline run when the tests ran in parallel and that is shorter, plus two seconds, and five seconds of grace), so a machine busier than the baseline also exceeds it. After an expiry the engine runs the same tests without the mutant in a fresh process to measure how long they take on the machine now. It derives a new budget from that time and runs the mutant once more in a fresh process; its verdict is taken if it finishes, and only a second expiry is a `Timeout`. When the control run does not finish within five times the first budget or five minutes, whichever is longer, the mutant is `Pending` with `unjudgedBy.contendedTimeout` instead of `Timeout`. On Linux the test process under a mutant also has a memory limit: twice the peak resident memory of the unmutated tests plus 1 GiB, counted as the sum of the peaks of the process and its running child processes. It stops a mutant that allocates without end. It is checked every 250 ms and is not a reservation: when the machine has less free memory than the limit, the kernel may stop a process first. Exceeding it is checked in the same way, and a second time counts as a `Timeout` whose `statusReason` names the limit. A probe-count limit is independent of time and stays a `Timeout`. Stryker.NET, StrykerJS and PIT keep the fixed deadline and leave a busy machine to a larger constant tuned by hand.
 
-## Selecting by change
+### Selecting by change
 
 With `--since REF`, the engine classifies every changed file against the compiler inputs of the target and the paired test project. Known relations include production sources, tests, referenced projects and build inputs. A file outside those inputs is not proof of no impact: an external import or runtime fixture can still affect the tests. Unknown files and deletions therefore select the whole target, including unknown files under `bin` or `obj`.
 
@@ -153,7 +162,7 @@ Before the build, a run with `--since` and `--changed-lines`, or with `--mutate`
 
 Selection is reported per target. An unknown file can broaden every supplied target, including when it looks like documentation. Project references come from MSBuild's evaluated `ProjectReference` graph through StructuredLogger, including transitive references, rather than assembly names or output-directory guesses. Selection participates in whole-result reuse identity. [docs/limitations.md](docs/limitations.md) lists what the classification does not see.
 
-## Changed-line gate
+### Changed-line gate
 
 `run --since REF --changed-lines` generates only mutants whose reported line range overlaps a changed line. `changed-lines` judges that report against the same `REF`: changes include the new side of the working-tree diff, all lines of untracked files, and moved or renamed files treated as deleted and added.
 
