@@ -5,16 +5,19 @@ namespace Mutation.Worker;
 
 public sealed partial class PlatformTestHost
 {
-    /// <summary>同じ制約の key のテストを直列にし、Order の順に走らせる TUnit の属性の完全名</summary>
+    /// <summary>同じ制約の key のテストを直列にして Order の順に走らせる TUnit の属性の完全名</summary>
     private const string NotInParallel = "TUnit.Core.NotInParallelAttribute";
 
     /// <summary>NotInParallel の Order を指定しないときの値</summary>
     private const int UnorderedNotInParallel = 1073741823;
 
-    /// <summary>key の無い NotInParallel の列の名前。key のある列はこれに key を続ける</summary>
+    /// <summary>
+    /// key の無い NotInParallel の列の名前
+    /// key のある列の名前はこの名前に key を続けたもの
+    /// </summary>
     private const string NotInParallelLane = "not-in-parallel";
 
-    /// <summary>key を構築子で決める派生した NotInParallel が属しうる、全ての NotInParallel の列を一つにした列の名前</summary>
+    /// <summary>全ての NotInParallel の列を一つにした列の名前(key を構築子で決める派生した NotInParallel が属しうる列)</summary>
     private const string AnyNotInParallelLane = NotInParallelLane + " *";
 
     /// <summary>group を Order の順に走らせる TUnit の属性の完全名</summary>
@@ -22,12 +25,16 @@ public sealed partial class PlatformTestHost
 
     /// <summary>TUnit で利用者が宣言した順を共有する範囲</summary>
     /// <remarks>
-    /// NotInParallel は同じ制約の key のテストを一つの列で直列にし、Order を指定すればその順に走らせる。key の無い宣言は key の無い宣言どうしで一つの列になる。
-    /// Order を指定したテストのある列は、列の全テストを一つの範囲にする。ParallelGroup は group を Order の順に走らせるので、Order を指定した group があれば group に属する全テストを一つの範囲にする。
-    /// 派生した属性は構築子で key と Order を決めうるので、ParallelGroup なら順を指定したものとみなし、NotInParallel なら全ての NotInParallel の列を順を指定した一つの列にする
+    /// NotInParallel は同じ制約の key のテストを一つの列で直列にし Order を指定すればその順に走らせる属性
+    /// key の無い宣言は key の無い宣言どうしで一つの列
+    /// Order を指定したテストのある列では列の全テストで一つの範囲
+    /// ParallelGroup は group を Order の順に走らせるので Order を指定した group があれば group に属する全テストで一つの範囲
+    /// 派生した属性は構築子で key と Order を決めうるため次の扱い
+    /// 派生した ParallelGroup なら順を指定したものとみなす扱い
+    /// 派生した NotInParallel なら全ての NotInParallel の列を順を指定した一つの列にする扱い
     /// </remarks>
-    /// <param name="declarations">一意識別子ごとの、テストの method、class とその基底、assembly の属性</param>
-    /// <returns>一意識別子から、テストの属する範囲の名前への対応</returns>
+    /// <param name="declarations">一意識別子ごとのテストの method・class とその基底・assembly の属性</param>
+    /// <returns>一意識別子からテストの属する範囲の名前への対応</returns>
     public static ILookup<string, string> TUnitOrderScopes(
         IReadOnlyDictionary<string, CustomAttributeData[]> declarations
     )
@@ -59,7 +66,7 @@ public sealed partial class PlatformTestHost
             .ToLookup(lane => lane.Test, lane => lane.Name, StringComparer.Ordinal);
     }
 
-    /// <summary>属性が宣言する、TUnit が順に走らせうる列と、その属性が順を指定したか</summary>
+    /// <summary>属性が宣言し TUnit が順に走らせうる列とその属性による順の指定の有無</summary>
     private static IEnumerable<(string Name, bool Ordered)> Lanes(CustomAttributeData attribute)
     {
         if (WalkOrder.Is(attribute, NotInParallel))
@@ -84,7 +91,7 @@ public sealed partial class PlatformTestHost
             : [];
     }
 
-    /// <summary>属性の Order に、指定しないときの値と違う値を指定したか</summary>
+    /// <summary>属性の Order に指定しないときの値と違う値を指定したかの判定</summary>
     private static bool Ordered(CustomAttributeData attribute, int unset) =>
         attribute.NamedArguments.Any(argument =>
             argument.MemberName == "Order"

@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>追記の記録を始め、始め直し、保存に畳み、閉じるまでの検査</summary>
+/// <summary>追記の記録を始めてから始め直して保存に畳んで閉じるまでの検査</summary>
 public sealed class SnapshotJournalLifetimeFacts
 {
-    /// <summary>判定を確定するたびに記録が一行ずつ増え、実行の途中でも読めること</summary>
+    /// <summary>判定を確定するたびに記録が一行ずつ増えて実行の途中でも読めること</summary>
     [Test]
     public async Task The_journal_gains_one_line_per_verdict_while_the_run_is_still_going()
     {
@@ -29,7 +29,7 @@ public sealed class SnapshotJournalLifetimeFacts
         await Assert.That(lines.ToArray()).IsEquivalentTo([1, 2, 3]);
     }
 
-    /// <summary>全件の判定を確定して保存に畳むと、記録を取り除き、全体の再構築に一致する保存を残すこと</summary>
+    /// <summary>全件の判定を確定して保存に畳むと記録を取り除いて全体の再構築に一致する保存を残すこと</summary>
     [Test]
     public async Task Commit_of_settled_verdicts_removes_the_journal_and_matches_in_full()
     {
@@ -59,7 +59,7 @@ public sealed class SnapshotJournalLifetimeFacts
             .IsEqualTo(new MutantVerdict.TimedOut());
     }
 
-    /// <summary>未判定が残る保存が、全体の再構築に一致せず、確定した判定だけを継承に残すこと</summary>
+    /// <summary>未判定が残る保存が全体の再構築に一致せず確定した判定だけを継承に残すこと</summary>
     [Test]
     public async Task Commit_with_an_unjudged_mutant_never_matches_in_full_and_keeps_the_settled_verdicts()
     {
@@ -89,7 +89,7 @@ public sealed class SnapshotJournalLifetimeFacts
             .IsEquivalentTo([0, 1]);
     }
 
-    /// <summary>前の走行が残した記録を、新しい走行の開始が置き換えること</summary>
+    /// <summary>前の走行が残した記録を新しい走行の開始が置き換えること</summary>
     [Test]
     public async Task Begin_replaces_a_journal_left_by_an_earlier_run()
     {
@@ -110,7 +110,7 @@ public sealed class SnapshotJournalLifetimeFacts
         await Assert.That(lines[0]).StartsWith("{\"begin\":");
     }
 
-    /// <summary>記録を置き換えても、前の記録を開いていた読み手には前の記録がそのまま読めること</summary>
+    /// <summary>記録を置き換えても前の記録を開いていた読み手には前の記録がそのまま読めること</summary>
     [Test]
     public async Task Begin_leaves_a_reader_of_the_earlier_journal_with_the_whole_earlier_content()
     {
@@ -137,7 +137,7 @@ public sealed class SnapshotJournalLifetimeFacts
         await Assert.That(await text.ReadToEndAsync()).IsEqualTo(earlier);
     }
 
-    /// <summary>記録を閉じると、記録の file を他が排他で開けるようになること</summary>
+    /// <summary>記録を閉じると記録の file を他が排他で開けるようになること</summary>
     [Test]
     public async Task Disposing_the_journal_releases_its_file()
     {
@@ -157,7 +157,7 @@ public sealed class SnapshotJournalLifetimeFacts
         await Assert.That(CanOpenExclusively(fixture.JournalPath)).IsTrue();
     }
 
-    /// <summary>記録を始め直すと、始め直す前の記録の file を他が排他で開けるようになること</summary>
+    /// <summary>記録を始め直すと始め直す前の記録の file を他が排他で開けるようになること</summary>
     [Test]
     public async Task Restarting_the_journal_releases_the_file_it_replaces()
     {
@@ -176,7 +176,7 @@ public sealed class SnapshotJournalLifetimeFacts
         await Assert.That(CanOpenExclusively(replaced)).IsTrue();
     }
 
-    /// <summary>始め直した記録が、前に追記した判定を捨て、始め直した時点の判定とそれより後の追記だけを持つこと</summary>
+    /// <summary>始め直した記録が前に追記した判定を捨てて始め直した時点の判定とそれより後の追記だけを持つこと</summary>
     [Test]
     public async Task Restart_drops_the_earlier_entries_and_keeps_appending()
     {

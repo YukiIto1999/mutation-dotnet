@@ -7,10 +7,10 @@ using Project = Microsoft.Build.Logging.StructuredLogger.Project;
 
 namespace Mutation.Tests;
 
-/// <summary>source の行の診断を source の拒否に帰属させる前に、成功した対照の csc と引数を照らす条件の検査</summary>
+/// <summary>成功した対照の csc と引数を照らしてから source の行の診断を source の拒否に帰属させる条件の検査</summary>
 public sealed class ReferenceCompilerErrorsControlFacts
 {
-    /// <summary>参照を落とした csc が source の行に出す診断は、対照と引数が異なるので source の拒否にしない</summary>
+    /// <summary>参照を落とした csc が source の行に出す診断は対照と引数が異なるので source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Located_errors_from_compiler_inputs_unlike_the_control_are_infrastructure()
@@ -27,7 +27,7 @@ public sealed class ReferenceCompilerErrorsControlFacts
             .Contains(ProjectFile);
     }
 
-    /// <summary>対照の csc 以外の task が同じ引数の列を記録していても、対照の csc と一致したことにしない</summary>
+    /// <summary>対照の csc 以外の task が同じ引数の列を記録していても対照の csc と一致したことにしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Only_compiler_tasks_of_the_control_confirm_the_arguments()
@@ -53,7 +53,7 @@ public sealed class ReferenceCompilerErrorsControlFacts
             .Contains(ProjectFile);
     }
 
-    /// <summary>対照が成功していなければ、source の行の診断でも source の拒否にしない</summary>
+    /// <summary>対照が成功していなければ source の行の診断でも source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_control_that_did_not_succeed_attributes_nothing()
@@ -65,7 +65,7 @@ public sealed class ReferenceCompilerErrorsControlFacts
             .IsNotNull();
     }
 
-    /// <summary>対照の無い元の build でも、位置の条件は同じに適用する</summary>
+    /// <summary>対照の無い元の build でも位置の条件を同じように適用する判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Without_a_control_only_the_location_is_checked()

@@ -48,7 +48,7 @@ public sealed partial class PlatformTestHost
 
     /// <summary>活性化した変異の実行観測</summary>
     /// <param name="request">判定に必要な証拠の指定</param>
-    /// <param name="selection">テストの選択。全件走査では不在</param>
+    /// <param name="selection">テストの選択(全件走査では不在)</param>
     /// <param name="stream">同じ活性化区間の途中結果の報告先</param>
     /// <returns>実行の判定</returns>
     private WorkerResponse Execute(
@@ -95,7 +95,10 @@ public sealed partial class PlatformTestHost
             : response;
     }
 
-    /// <summary>要求を受け付けない理由の応答。実行体が残っているか、選択に問題があれば存在</summary>
+    /// <summary>
+    /// 要求を受け付けない理由の応答
+    /// 実行体が残っているか選択に問題があれば存在
+    /// </summary>
     private WorkerResponse.Failed? Refusal(
         IReadOnlyList<string> testIds,
         Dictionary<string, DiscoveredTest> byId
@@ -112,7 +115,7 @@ public sealed partial class PlatformTestHost
     }
 
     /// <summary>実行対象の絞り込み前の名簿を照合する全件 session</summary>
-    /// <remarks>選択のない session で TUnit が走らせない明示テストは、名簿にも含めない</remarks>
+    /// <remarks>選択のない session で TUnit が走らせない明示テストは名簿からも除外</remarks>
     /// <param name="expected">元の対照の名簿</param>
     /// <param name="stopAtFirstFailure">要求した UID の失敗を観測した時点で残りを打ち切るか</param>
     /// <param name="stream">選択前の名簿を照合した session の途中報告先</param>
@@ -128,7 +131,10 @@ public sealed partial class PlatformTestHost
             stream
         );
 
-    /// <summary>一回の session の実行。実行体が戻らなければ以後の指示を断る印を残す</summary>
+    /// <summary>
+    /// 一回の session の実行
+    /// 実行体が戻らなければ以後の指示を断る印を残す処理
+    /// </summary>
     private PlatformRun Session(
         IReadOnlyList<DiscoveredTest>? tests,
         bool stopAtFirstFailure,
@@ -153,7 +159,10 @@ public sealed partial class PlatformTestHost
     }
 
     /// <summary>server mode の実行状態一件の観測への記録</summary>
-    /// <remarks>timed-out はテスト単位の時間予算の超過なので probe 上限超過と同じ扱いにする。canceled は結果を得られなかったものとして開始だけを残す</remarks>
+    /// <remarks>
+    /// timed-out はテスト単位の時間予算の超過なので probe 上限超過と同じ扱い
+    /// canceled は結果を得られなかったものとして開始だけを残す扱い
+    /// </remarks>
     private static void Observe(
         RunObservation observation,
         PlatformEvent platformEvent,

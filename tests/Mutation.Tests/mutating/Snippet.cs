@@ -30,7 +30,7 @@ public static class Snippet
 
     /// <summary>断片ソースからの変異候補の収集</summary>
     /// <param name="source">解析する C# ソース</param>
-    /// <param name="policy">選別方針。無指定なら全て対象</param>
+    /// <param name="policy">選別方針(無指定なら全て対象)</param>
     /// <returns>既定演算子で許容された候補の列</returns>
     public static IReadOnlyList<MutationCandidate> Collect(
         string source,
@@ -46,7 +46,7 @@ public static class Snippet
         );
     }
 
-    /// <summary>断片ソースを schemata 込みでコンパイルして読み込む</summary>
+    /// <summary>断片ソースの schemata 込みでのコンパイルとその後の読み込み</summary>
     /// <param name="source">変異対象の C# ソース</param>
     /// <param name="trackStatic">static 初期化の実行時追跡も計装するか</param>
     /// <returns>読み込んだ assembly と変異の総数</returns>

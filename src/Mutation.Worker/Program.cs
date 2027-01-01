@@ -16,7 +16,7 @@ try
 }
 catch (SocketException error)
 {
-    // 起動を終える前に CLI が終わったか、この worker を待つのをやめた
+    // 起動を終える前に CLI が終わったかこの worker を待つのをやめた状況
     await Console.Error.WriteLineAsync($"CLI に接続できない: {error.Message}");
     return 1;
 }

@@ -4,13 +4,13 @@ namespace Mutation.Application;
 
 internal static partial class SourceFallback
 {
-    /// <summary>単体の source の候補の、検査器の拒否、差し替え、増分 build への振り分けの内訳</summary>
+    /// <summary>単体の source の候補を検査器の拒否・差し替え・増分 build に振り分けた内訳</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="probed">検査器の結果</param>
     /// <param name="swapped">差し替えで判定した変異</param>
-    /// <param name="absence">対象を差し替えで判定できない理由。判定できるか、差し替えを試みていなければ不在</param>
-    /// <returns>振り分けの出来事。増分 build へ回した候補は理由ごとに数える</returns>
+    /// <param name="absence">対象を差し替えで判定できない理由(判定できる場合か差し替えを試みていない場合は不在)</param>
+    /// <returns>振り分けの出来事(増分 build へ回した候補は理由ごとに集計)</returns>
     private static RunProgress.SourceRouted Routed(
         PipelineSession session,
         Mutant[] candidates,

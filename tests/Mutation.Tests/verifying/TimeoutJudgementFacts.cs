@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>期限を超えた変異の対照を待つ長さと、測り直した予算の検査</summary>
+/// <summary>期限を超えた変異の対照を待つ長さと測り直した予算の検査</summary>
 public sealed class TimeoutJudgementFacts
 {
-    /// <summary>対照は、短いテスト列でも一時の停止を越えて待ち、長いテスト列では予算に比例して待つこと</summary>
+    /// <summary>対照は短いテスト列でも一時の停止を越えて待ち長いテスト列では予算に比例して待つこと</summary>
     /// <param name="budgetMs">変異一件の実行時間予算</param>
     /// <param name="ceilingMs">対照を待つ長さ</param>
     /// <returns>判定を待つ非同期検査</returns>
@@ -22,7 +22,7 @@ public sealed class TimeoutJudgementFacts
         await Assert.That(TimeoutJudgement.ControlCeiling(budgetMs)).IsEqualTo(ceilingMs);
     }
 
-    /// <summary>対照が基準より遅ければその所要時間から予算を作り直し、速くても最初の予算を縮めないこと</summary>
+    /// <summary>対照が基準より遅ければその所要時間から予算を作り直し速くても最初の予算を縮めないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task The_remeasured_budget_follows_a_slow_control_and_never_shrinks()

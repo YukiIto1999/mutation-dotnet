@@ -2,14 +2,17 @@ using System.Text.RegularExpressions;
 
 namespace Mutation.Domain;
 
-/// <summary>build とテストが読まないと利用者が宣言した、基準経路の作業領域から省く Git の無視対象の glob の集合</summary>
-/// <remarks>宣言の真偽を engine は確かめない。宣言に合わない無視対象は、build の生成先か道具の出力先になければ拒む</remarks>
+/// <summary>build とテストが読まないと利用者が宣言した Git の無視対象を基準経路の作業領域から省くための glob の集合</summary>
+/// <remarks>
+/// 宣言の真偽は engine の確認対象外
+/// 宣言に合わない無視対象は build の生成先か道具の出力先になければ拒否
+/// </remarks>
 public sealed class IgnoredOmissions
 {
     /// <summary>宣言の無い既定の集合</summary>
     public static IgnoredOmissions None { get; } = new([]);
 
-    /// <summary>各 glob に対応する、大文字と小文字を区別する正規表現</summary>
+    /// <summary>各 glob に対応し大文字と小文字を区別する正規表現</summary>
     private readonly Regex[] matchers;
 
     /// <summary>各 glob の最初の wildcard より前の区画が示す絶対 path</summary>
@@ -32,8 +35,8 @@ public sealed class IgnoredOmissions
     public IReadOnlyList<string> Patterns { get; }
 
     /// <summary>利用者が指定した glob の列の構文の誤り</summary>
-    /// <param name="patterns">現在の directory からの相対 glob の列。未指定なら不在</param>
-    /// <returns>空か絶対 path の glob を示す説明か、誤りが無ければ不在</returns>
+    /// <param name="patterns">現在の directory からの相対 glob の列(未指定なら不在)</param>
+    /// <returns>空か絶対 path の glob を示す説明(誤りが無ければ不在)</returns>
     public static string? Problem(IReadOnlyList<string>? patterns) =>
         patterns?.FirstOrDefault(pattern =>
             pattern.Trim().Length == 0 || Path.IsPathRooted(pattern) || pattern.StartsWith('\\')
@@ -42,10 +45,10 @@ public sealed class IgnoredOmissions
             ? $"--omit-ignored の glob '{bad}' が空か絶対 path。現在の directory からの相対 glob を `,` 区切りで指定する"
             : null;
 
-    /// <summary>相対 glob の列の、基点に対する絶対 path の glob への解決</summary>
+    /// <summary>相対 glob の列を基点に対する絶対 path の glob へ解決する処理</summary>
     /// <param name="patterns">基点からの相対 glob の列</param>
     /// <param name="baseDirectory">glob の基点の絶対 path</param>
-    /// <returns>解決した集合。列が空なら何も省かない集合</returns>
+    /// <returns>解決した集合(列が空なら何も省かない集合)</returns>
     /// <exception cref="ArgumentException">空か絶対 path の glob を含む列を渡したときに送出</exception>
     public static IgnoredOmissions From(IReadOnlyList<string> patterns, string baseDirectory)
     {
@@ -88,10 +91,10 @@ public sealed class IgnoredOmissions
         return false;
     }
 
-    /// <summary>宣言に合わない無視された directory の中に、宣言に合う path がありうるか</summary>
+    /// <summary>宣言に合わない無視された directory の中に宣言に合う path がありうるかの判定</summary>
     /// <remarks>
-    /// glob の wildcard より前の区画がこの directory の中を名指すか、wildcard を含む glob の固定の区画がこの directory を含めば真。
-    /// Git は無視対象だけを含む directory を一件に畳むので、`**/bin` は畳まれた directory の中の bin にも届かせる
+    /// glob の wildcard より前の区画がこの directory の中を名指すか wildcard を含む glob の固定の区画がこの directory を含めば真
+    /// Git が無視対象だけを含む directory を一件に畳むため `**/bin` を畳まれた directory の中の bin にも届かせる処理
     /// </remarks>
     /// <param name="directory">無視された directory の絶対 path</param>
     /// <returns>中身を一件ずつ照合すべきなら真</returns>

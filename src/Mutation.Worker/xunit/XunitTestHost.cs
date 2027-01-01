@@ -6,7 +6,10 @@ using Xunit.Abstractions;
 namespace Mutation.Worker;
 
 /// <summary>xunit v2 のテスト assembly を常駐で繰り返し実行するホスト</summary>
-/// <remarks>テストの一意識別子は ITestCase.UniqueID。theory を前もって展開し、データ行ごとに別の識別子にする</remarks>
+/// <remarks>
+/// テストの一意識別子は ITestCase.UniqueID
+/// theory を前もって展開してデータ行ごとに別の識別子を設定
+/// </remarks>
 public sealed partial class XunitTestHost : ITestHost
 {
     /// <summary>xunit v2 の常駐実行の入口</summary>
@@ -21,7 +24,7 @@ public sealed partial class XunitTestHost : ITestHost
     /// <summary>一意識別子から test case への対応</summary>
     private readonly Dictionary<string, ITestCase> byId;
 
-    /// <summary>全件走査に使う、配備したテスト assembly の並列設定</summary>
+    /// <summary>配備したテスト assembly の並列設定(全件走査用)</summary>
     private readonly ITestFrameworkExecutionOptions fullOptions;
 
     /// <summary>テスト境界で被覆や予算を帰属させる実行の直列設定</summary>
@@ -55,7 +58,10 @@ public sealed partial class XunitTestHost : ITestHost
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
-    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
+    /// <param name="instruction">
+    /// 対象の切替クラスが起動時に従ったはずの指示
+    /// 切替コードのない元の assembly を使う対照では不在
+    /// </param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static XunitTestHost Open(
@@ -109,7 +115,10 @@ public sealed partial class XunitTestHost : ITestHost
     /// <inheritdoc />
     public int Excluded { get; private init; }
 
-    /// <summary>test case の trait の key と value の組。一つの key の複数の value は別の組にする</summary>
+    /// <summary>
+    /// test case の trait の key と value の組
+    /// 一つの key に複数の value がある場合はそれぞれ別の組
+    /// </summary>
     private static IEnumerable<KeyValuePair<string, string>> Traits(ITestCase testCase) =>
         testCase.Traits?.SelectMany(trait =>
             trait.Value.Select(value => KeyValuePair.Create(trait.Key, value))
@@ -167,7 +176,7 @@ public sealed partial class XunitTestHost : ITestHost
     /// <inheritdoc />
     public void Dispose() => controller.Dispose();
 
-    /// <summary>テストコレクション間の同期を増やさず、台帳への通知だけを直列化する</summary>
+    /// <summary>テストコレクション間の同期を増やさず台帳への通知だけを直列化する仕組み</summary>
     private sealed class SerializedSink(IMessageSink target) : IMessageSink
     {
         private readonly object gate = new();

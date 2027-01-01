@@ -7,10 +7,13 @@ namespace Mutation.Tests;
 /// <summary>台本の worker が記録した一件の指示</summary>
 /// <param name="Pid">指示を受けた process の id</param>
 /// <param name="Request">init・discover・baseline・run の指示種別</param>
-/// <param name="Mode">run の実行形またはそれ以外の指示の目印</param>
-/// <param name="MutantId">run の対象の変異連番またはそれ以外の指示での不在</param>
+/// <param name="Mode">run の実行形かそれ以外の指示の目印</param>
+/// <param name="MutantId">run の対象の変異連番(それ以外の指示では不在)</param>
 /// <param name="TestIds">run と baseline が実行を求めるテスト識別子の列</param>
-/// <param name="Stop">run の打ち切り方の目印。run 以外の指示では意味を持たない</param>
+/// <param name="Stop">
+/// run の打ち切り方の目印
+/// run 以外の指示では意味を持たない目印
+/// </param>
 internal sealed record WorkerCall(
     int Pid,
     string Request,
@@ -116,7 +119,7 @@ internal sealed record ScriptedExecution(
 }
 
 /// <summary>台本 worker による基準観測の収集結果</summary>
-/// <param name="Outcome">基準観測の集計結果または収集失敗</param>
+/// <param name="Outcome">基準観測の集計結果か収集失敗</param>
 /// <param name="Calls">process ごとの受信順を保つ worker 指示の記録</param>
 /// <param name="SurvivingProcesses">実行を終えた後も動いていた worker の process id</param>
 internal sealed record ScriptedBaseline(

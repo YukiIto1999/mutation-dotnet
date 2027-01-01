@@ -6,10 +6,13 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>csc と同じく引数から決める、出力に添える Win32 資源と pdb に埋め込む text</summary>
+/// <summary>出力に添える Win32 資源と pdb に埋め込む text(いずれも csc と同じく引数から決定)</summary>
 internal static class CscEmitInputs
 {
-    /// <summary>csc と同じ Win32 資源。資源の file が無ければ版の情報と manifest と icon から作る既定の資源</summary>
+    /// <summary>
+    /// csc と同じ Win32 資源
+    /// 資源の file が無ければ版の情報と manifest と icon から作る既定の資源
+    /// </summary>
     internal static Stream? Win32Resources(
         CSharpCommandLineArguments parsed,
         CSharpCompilation compilation
@@ -32,8 +35,9 @@ internal static class CscEmitInputs
 
     /// <summary>csc と同じ順の pdb に埋め込む text</summary>
     /// <remarks>
-    /// `/embed` の file と、埋め込む source の `#line` が指す file を先に並べ、generator が生成した source をすべて後ろに足す。
-    /// csc は generator の出力を `/embed` の有無に関わらず埋め込む。compilation の source は編集後の木の text を使う
+    /// `/embed` の file と埋め込む source の `#line` が指す file を先に並べて generator が生成した source をすべて後ろに足す順序
+    /// csc では `/embed` の有無に関わらず generator の出力が埋め込み対象
+    /// compilation の source に使うのは編集後の木の text
     /// </remarks>
     internal static ImmutableArray<EmbeddedText> EmbeddedTexts(
         CSharpCommandLineArguments parsed,
@@ -79,7 +83,10 @@ internal static class CscEmitInputs
         ];
     }
 
-    /// <summary>有効な `#line` が指す file の解決した path。csc と同じく `#line (…) - (…)` の形は含めない</summary>
+    /// <summary>
+    /// 有効な `#line` が指す file の解決した path
+    /// csc と同じく `#line (…) - (…)` の形は除外
+    /// </summary>
     private static IEnumerable<string> LineTargets(
         SyntaxTree tree,
         SourceReferenceResolver? resolver
@@ -94,7 +101,7 @@ internal static class CscEmitInputs
             .Select(path => resolver?.ResolveReference(path, tree.FilePath))
             .OfType<string>();
 
-    /// <summary>compilation の source でない file の、csc と同じ checksum の算法での埋め込む text</summary>
+    /// <summary>compilation の source でない file から csc と同じ checksum の算法で埋め込む text</summary>
     private static EmbeddedText FromFile(string path, SourceHashAlgorithm checksum)
     {
         using var stream = File.OpenRead(path);

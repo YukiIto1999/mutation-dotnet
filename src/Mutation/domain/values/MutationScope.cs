@@ -14,8 +14,12 @@ public sealed class MutationScope
         this.rules = rules;
     }
 
-    /// <summary>Stryker と同じ流儀の glob 列からの範囲の構築。先頭 `!` は除外、後勝ち</summary>
-    /// <param name="patterns">project directory からの相対 glob の列。空なら全ファイル</param>
+    /// <summary>
+    /// Stryker と同じ流儀の glob 列からの範囲の構築
+    /// 先頭 `!` は除外
+    /// 指定が重なる場合は後勝ち
+    /// </summary>
+    /// <param name="patterns">project directory からの相対 glob の列(空なら全ファイル)</param>
     /// <returns>組み立てた範囲</returns>
     public static MutationScope FromPatterns(IEnumerable<string> patterns)
     {
@@ -72,7 +76,7 @@ public sealed class MutationScope
     }
 
     /// <summary>glob から `/` 区切りで先頭の `/` を除いた path に対する正規表現への変換</summary>
-    /// <param name="glob">`**` が任意の数の区画、`*` と `?` が一つの区画の中に合う glob</param>
+    /// <param name="glob">`**` が任意の数の区画に合い `*` と `?` が一つの区画の中に合う glob</param>
     /// <param name="caseOptions">大文字と小文字の区別の指定</param>
     /// <returns>path 全体に合う正規表現</returns>
     internal static Regex ToRegex(string glob, RegexOptions caseOptions)

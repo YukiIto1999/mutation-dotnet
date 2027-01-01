@@ -1,12 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- .NET 10 の runtime が無く、より新しい SDK だけを入れた機械でも起動する -->
+    <!-- .NET 10 の runtime が無くより新しい SDK だけを入れた機械でも起動 -->
     <RollForward>Major</RollForward>
-    <!-- 変異の受入検査は全 core で Roslyn の compilation を並行に組み、確保が多い。workstation GC の単一 heap では GC が並行の作業を止める -->
+    <!--
+      変異の受入検査は全 core で Roslyn の compilation を並行に組む処理
+      この検査の特徴は確保の多さ
+      workstation GC の単一 heap では GC が並行の作業を停止
+    -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
-  <!-- 一つの .NET tool package。SDK と外部 service は同梱せず、導入先の .NET SDK(10 以降)で対象を build する -->
+  <!--
+    一つの .NET tool package
+    SDK と外部 service は同梱せず導入先の .NET SDK(10 以降)で対象を build
+  -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
@@ -17,7 +24,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/YukiIto1999/mutation-dotnet</RepositoryUrl>
     <PackageTags>mutation-testing;testing;dotnet-tool</PackageTags>
-    <!-- package に入るのは起動に要る file だけ。doc comment の xml は入れない -->
+    <!-- package の中身を起動に要る file だけに限定(doc comment の xml は対象外) -->
     <PublishDocumentationFile>false</PublishDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>

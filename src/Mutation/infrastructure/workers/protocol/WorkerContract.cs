@@ -15,12 +15,12 @@ public static class WorkerContract
     /// <summary>baseline のテスト結果で成功を表す値</summary>
     public const string StatusPassed = "passed";
 
-    /// <summary>baseline のテスト結果で失敗(assertion の失敗、例外、テスト単位の時間切れ)を表す値</summary>
+    /// <summary>baseline のテスト結果で失敗(assertion の失敗・例外・テスト単位の時間切れ)を表す値</summary>
     public const string StatusFailed = "failed";
 
     /// <summary>baseline のテスト結果で skip や判定不能の結果(inconclusive など)を表す値</summary>
     public const string StatusSkipped = "skipped";
 
-    /// <summary>baseline のテスト結果で、要求したのに成功・失敗・skip のどの結果も観測しなかったことを表す値</summary>
+    /// <summary>baseline のテスト結果で要求したのに成功・失敗・skip のどの結果も観測しなかったことを表す値</summary>
     public const string StatusNotRun = "notrun";
 }

@@ -6,17 +6,17 @@ namespace Mutation.Infrastructure.Workers;
 
 public static partial class BaselineExecution
 {
-    /// <summary>証明付き共有実行の根拠になる、直列の不活性対照の観測</summary>
+    /// <summary>証明付き共有実行の根拠になる直列の不活性対照の観測</summary>
     /// <remarks>
-    /// 新しい worker で全テストを単位ごとに直列に流し、走らせた順とテストごとの被覆と fixture の共有を採る
-    /// 変異は通る単位の最初の失敗で確定するので、並列の一括対照で測った所要時間の短い単位から走らせる
-    /// 前のテストの残した状態に頼るテストはその順では失敗し得るので、成功しなければ名簿の順でもう一度だけ採る
-    /// どちらの順でも全テストの成功を観測できなければ理由を返し、strict は新規 process での全件検査を続ける
+    /// 新しい worker で全テストを単位ごとに直列に流して走らせた順とテストごとの被覆と fixture の共有を採る観測
+    /// 変異は通る単位の最初の失敗で確定するので並列の一括対照で測った所要時間の短い単位からの走行
+    /// 前のテストの残した状態に頼るテストは所要時間の短い単位からの順では失敗し得るので成功しなければ名簿の順でもう一度だけ採る観測
+    /// どちらの順でも全テストの成功を観測できなければ理由を返し strict は新規 process での全件検査を続行
     /// </remarks>
     /// <param name="launch">不活性対照の起動情報</param>
     /// <param name="control">並列の一括対照の観測</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>対照と同じ並びに揃えた観測か、使えない理由</returns>
+    /// <returns>対照と同じ並びに揃えた観測か使えない理由</returns>
     internal static async Task<Result<WalkBasis, string>> ObserveWalkAsync(
         WorkerLaunchPlan launch,
         BaselineProfile control,
@@ -71,7 +71,10 @@ public static partial class BaselineExecution
         };
     }
 
-    /// <summary>全テストの成功を観測した直列の対照を、一括対照の並びに揃えた根拠。単位が名簿をちょうど一度ずつ覆うことを確かめる</summary>
+    /// <summary>
+    /// 全テストの成功を観測した直列の対照を一括対照の並びに揃えた根拠
+    /// 単位が名簿をちょうど一度ずつ覆うことの確認
+    /// </summary>
     private static Result<WalkBasis, string> Basis(
         TestRoster roster,
         WorkerResponse.SerialControlled controlled

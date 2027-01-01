@@ -6,10 +6,10 @@ using static Mutation.Tests.DeclaredOrderFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>TUnit の NotInParallel と ParallelGroup の Order が共有する順を、一つの単位にまとめる検査</summary>
+/// <summary>TUnit の NotInParallel と ParallelGroup の Order が共有する順を一つの単位にまとめる検査</summary>
 public sealed class DeclaredOrderTUnitFacts
 {
-    /// <summary>TUnit の NotInParallel で Order を指定した列は、列の全テストを class をまたいで一つの単位にし、Order の無い列は単位を変えないこと</summary>
+    /// <summary>TUnit の NotInParallel で Order を指定した列では列の全テストを class をまたいで一つの単位にし Order の無い列では単位を変えないこと</summary>
     [Test]
     public async Task TUnit_ordered_not_in_parallel_joins_the_lane()
     {
@@ -27,7 +27,7 @@ public sealed class DeclaredOrderTUnitFacts
             .IsEqualTo("LaneFirst,LaneSecond,LaneUnordered CalmFirst CalmSecond GlobalUnordered");
     }
 
-    /// <summary>NotInParallel から派生した属性は構築子で key と Order を決めうるので、Order の無い列を含む全ての NotInParallel のテストと一つの単位にすること</summary>
+    /// <summary>NotInParallel から派生した属性は構築子で key と Order を決めうるので Order の無い列を含む全ての NotInParallel のテストと一つの単位にすること</summary>
     [Test]
     public async Task TUnit_derived_not_in_parallel_joins_every_not_in_parallel_test()
     {
@@ -46,7 +46,7 @@ public sealed class DeclaredOrderTUnitFacts
             .IsEqualTo("CalmFirst,DerivedFirst,GlobalUnordered GroupLate");
     }
 
-    /// <summary>ParallelGroup に Order を指定した group があれば group に属する全テストを一つの単位にし、無ければ単位を変えないこと</summary>
+    /// <summary>ParallelGroup に Order を指定した group があれば group に属する全テストを一つの単位にすること(無ければ単位の変更なし)</summary>
     [Test]
     public async Task TUnit_ordered_parallel_groups_join_every_grouped_test()
     {
@@ -58,7 +58,7 @@ public sealed class DeclaredOrderTUnitFacts
             .IsEqualTo("GroupLate GroupOther");
     }
 
-    /// <summary>test class を一意識別子とし、TUnit の宣言した順で併合した単位</summary>
+    /// <summary>test class を一意識別子とし TUnit の宣言した順で併合した単位</summary>
     private static string TUnitUnits(params Type[] classes)
     {
         var lanes = PlatformTestHost.TUnitOrderScopes(
@@ -111,7 +111,7 @@ public sealed class DeclaredOrderTUnitFacts
     [ParallelGroup("other")]
     public sealed class GroupOther;
 
-    /// <summary>構築子で列を決める、NotInParallel から派生した属性</summary>
+    /// <summary>NotInParallel から派生して構築子で列を決める属性</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Major Code Smell",
         "S3993",

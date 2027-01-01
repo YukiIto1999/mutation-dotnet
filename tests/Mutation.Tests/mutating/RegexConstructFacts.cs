@@ -4,12 +4,12 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>正規表現の構文の境界を読み違えず、構文ごとに決まった書き換えだけを作ることの検査</summary>
+/// <summary>正規表現の構文の境界を読み違えずに構文ごとに決まった書き換えだけを作ることの検査</summary>
 public sealed class RegexConstructFacts
 {
-    /// <summary>group の種類、量指定子、escape、anchor、文字クラスの書き換えの全件</summary>
+    /// <summary>group の種類・量指定子・escape・anchor・文字クラスの書き換えの全件</summary>
     /// <param name="pattern">元の pattern</param>
-    /// <param name="expected">書き換えの全件。空白で区切る</param>
+    /// <param name="expected">書き換えの全件(空白区切り)</param>
     [Test]
     [Arguments("(?:ab)+", "(?:ab) (?:ab)+? (?:ab){0,} (?:ab){2,}")]
     [Arguments("(?<n>a)+", "(?<n>a) (?<n>a)+? (?<n>a){0,} (?<n>a){2,}")]
@@ -39,7 +39,7 @@ public sealed class RegexConstructFacts
             .IsEquivalentTo(expected.Split(' '));
     }
 
-    /// <summary>扱えない書式と option では、意味の分からない書き換えを作らないこと</summary>
+    /// <summary>扱えない書式と option では意味の分からない書き換えを作らないこと</summary>
     /// <param name="pattern">元の pattern</param>
     /// <param name="options">Regex へ渡す option</param>
     [Test]

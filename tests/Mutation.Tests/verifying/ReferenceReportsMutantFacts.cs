@@ -5,7 +5,10 @@ using static Mutation.Tests.ReferenceRecordSamples;
 
 namespace Mutation.Tests;
 
-/// <summary>検査器の拒否と assembly の差し替えの記録の JSON の形の検査。利用者の script が読む欄の名前と値を固定する</summary>
+/// <summary>
+/// 検査器の拒否と assembly の差し替えの記録で使う JSON の形の検査
+/// 利用者の script が読む欄の名前と値の固定
+/// </summary>
 public sealed class ReferenceReportsMutantFacts : IDisposable
 {
     /// <summary>記録を書き出す一時 directory</summary>
@@ -13,7 +16,7 @@ public sealed class ReferenceReportsMutantFacts : IDisposable
         .CreateTempSubdirectory("reference-reports-")
         .FullName;
 
-    /// <summary>compile の検査器の拒否の記録は、変異の編集と診断を持つこと</summary>
+    /// <summary>compile の検査器による拒否の記録は変異の編集と診断を持つこと</summary>
     [Test]
     public async Task The_probe_record_holds_the_edit_and_the_diagnostic()
     {
@@ -32,7 +35,7 @@ public sealed class ReferenceReportsMutantFacts : IDisposable
         );
     }
 
-    /// <summary>差し替えの記録は、差し替えた assembly の内容の識別と配備された場所を持つこと</summary>
+    /// <summary>差し替えの記録は差し替えた assembly の内容の識別と配備された場所を持つこと</summary>
     [Test]
     public async Task The_swap_record_identifies_the_replaced_assemblies()
     {

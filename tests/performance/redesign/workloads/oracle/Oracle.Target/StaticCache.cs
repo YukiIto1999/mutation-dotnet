@@ -1,6 +1,6 @@
 namespace Oracle.Target;
 
-/// process 内の static な memo。初回だけ Compute を通るため、常駐 worker での状態汚染を露わにする
+/// 初回だけ Compute を通るため常駐 worker での状態汚染を露わにする process 内の static な memo
 public static class StaticCache
 {
     private static readonly Dictionary<int, int> Cache = new();

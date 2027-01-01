@@ -1,4 +1,4 @@
 <Project>
-  <!-- TypeModeling.Analysis.props の取り込みが届かない project があれば solution の build を失敗させる -->
+  <!-- TypeModeling.Analysis.props の取り込みが届かない project があれば solution の build を失敗させる設定 -->
   <Import Project="$(MSBuildThisFileDirectory)../typemodeling-dotnet/TypeModeling.Solution.targets" />
 </Project>

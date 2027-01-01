@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>呼ばれず nameof でも指されない、公開でない method を compilation の終わりに Error で報告する analyzer</summary>
+    /// <summary>公開でなく呼ばれず nameof でも指されない method を compilation の終わりに Error で報告する analyzer</summary>
     private const string UnusedMethodRule = """
         using System.Collections.Concurrent;
         using System.Collections.Immutable;
@@ -56,7 +56,7 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
-    /// <summary>減算を含む文書の先頭に Error を報告し、型の誤りがあると失敗する semantic model の analyzer</summary>
+    /// <summary>減算を含む文書の先頭に Error を報告し型の誤りがあると失敗する semantic model の analyzer</summary>
     private const string DocumentRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;
@@ -76,7 +76,7 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
-    /// <summary>減算の位置に Error を、除算の位置に警告を報告する member 範囲の analyzer</summary>
+    /// <summary>減算の位置に Error を報告し除算の位置に警告を報告する member 範囲の analyzer</summary>
     private const string SubtractionRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;
@@ -110,7 +110,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 2");
     }
 
-    /// <summary>参照を消す編集をまとめて全体検査しても、compilation の終わりの Error を生む編集だけを SDK へ回すこと</summary>
+    /// <summary>参照を消す編集をまとめて全体検査しても compilation の終わりの Error を生む編集だけを SDK へ回すこと</summary>
     [Test]
     public async Task Reference_removals_checked_together_are_routed_by_the_types_they_touch()
     {
@@ -162,7 +162,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["n * 2"]);
     }
 
-    /// <summary>警告を Error にする設定で、文を消して field が未代入になる編集の振り分け</summary>
+    /// <summary>警告を Error にする設定で文を消して field が未代入になる編集の振り分け</summary>
     [Test]
     public async Task Removing_the_only_assignment_fails_on_the_unassigned_field_warning()
     {
@@ -176,7 +176,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("total * 2");
     }
 
-    /// <summary>同じ文書の別々の member の編集を一つの compilation で検査しても、Error を生む編集だけを SDK へ回すこと</summary>
+    /// <summary>同じ文書の別々の member の編集を一つの compilation で検査しても Error を生む編集だけを SDK へ回すこと</summary>
     [Test]
     public async Task Edits_checked_together_are_routed_by_their_own_member()
     {
@@ -192,7 +192,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 2");
     }
 
-    /// <summary>警告を Error にする設定で、抑止器の判断が編集で変わる nullable の警告の振り分け</summary>
+    /// <summary>警告を Error にする設定で抑止器の判断が編集で変わる nullable の警告の振り分け</summary>
     [Test]
     public async Task Suppressed_nullable_errors_are_reevaluated_on_each_edit()
     {

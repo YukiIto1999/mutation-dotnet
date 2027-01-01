@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>型のどの宣言でも代入されない get だけの property に Error を報告する、型の symbol の動作の analyzer</summary>
+    /// <summary>型の symbol の動作の analyzer (型のどの宣言でも代入されない get だけの property に Error を報告)</summary>
     private const string UnassignedPropertyRule = """
         using System.Collections.Immutable;
         using System.Linq;
@@ -33,7 +33,7 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
-    /// <summary>型の symbol の動作の analyzer が、編集した member の外の別の partial 宣言に報告する Error の振り分け</summary>
+    /// <summary>編集した member の外にある別の partial 宣言に型の symbol の動作の analyzer が報告する Error の振り分け</summary>
     [Test]
     public async Task Type_symbol_analyzers_see_errors_in_other_partial_declarations()
     {
@@ -58,8 +58,8 @@ public sealed partial class GeneratorExecutionFacts
             .IsEquivalentTo(["System.Console.WriteLine(n);"]);
     }
 
-    /// <summary>csc が読めない analyzer 参照があれば、候補の受け入れを確定せず SDK に回すこと</summary>
-    /// <param name="content">参照先の file の中身。file が無ければ不在</param>
+    /// <summary>csc が読めない analyzer 参照があれば候補の受け入れを確定せず SDK に回すこと</summary>
+    /// <param name="content">参照先の file の中身(file が無ければ不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(null)]

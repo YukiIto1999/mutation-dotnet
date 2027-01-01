@@ -18,7 +18,7 @@ public sealed partial class PlatformChannel
         stream.Flush();
     }
 
-    /// <summary>Content-Length 枠付き一 message の受信。届く前に実行体が終われば失敗</summary>
+    /// <summary>Content-Length 枠付き一 message の受信(届く前に実行体が終われば失敗)</summary>
     private JsonDocument ReadMessage()
     {
         WaitReadable();
@@ -49,8 +49,11 @@ public sealed partial class PlatformChannel
         return JsonDocument.Parse(body);
     }
 
-    /// <summary>読めるものが届くか接続が閉じるまでの待機。その間に実行体が終われば失敗</summary>
-    /// <remarks>実行体が接続を閉じずに終わっても待ち続けないための見張り。届いた分は終了の後でも先に読む</remarks>
+    /// <summary>読めるものが届くか接続が閉じるまでの待機(その間に実行体が終われば失敗)</summary>
+    /// <remarks>
+    /// 実行体が接続を閉じずに終わっても待ち続けないための見張り
+    /// 届いた分は実行体の終了の後でも先に読む対象
+    /// </remarks>
     private void WaitReadable()
     {
         while (!client.Client.Poll(PollInterval, SelectMode.SelectRead))

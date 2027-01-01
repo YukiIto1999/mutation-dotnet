@@ -117,7 +117,7 @@ public sealed class PatternOperatorMatchingFacts
         await Assert.That((refused(0), refused(1))).IsEqualTo((true, false));
     }
 
-    /// <summary>入れ子の型との一致を調べる式の否定が、単体の source として同じ形に戻り、両方の結果を反転すること</summary>
+    /// <summary>入れ子の型との一致を調べる式の否定が単体の source として同じ形に戻り両方の結果を反転すること</summary>
     [Test]
     public async Task Nested_type_negation_reparses_identically_and_reverses_both_outcomes()
     {

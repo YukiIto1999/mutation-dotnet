@@ -3,7 +3,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>null 合体の左右の落としと優先順位の逆転を、意味を変える候補に限る検査</summary>
+/// <summary>null 合体の左右の落としと優先順位の逆転を意味を変える候補に限る検査</summary>
 public sealed class SemanticFilterCoalesceFacts
 {
     /// <summary>null 許容値型の合体に対する左側落としの抑止</summary>
@@ -76,7 +76,7 @@ public sealed class SemanticFilterCoalesceFacts
         await Assert.That(candidates.Any(c => c.ReplacementText is "x ?? x" or "o ?? s")).IsFalse();
     }
 
-    /// <summary>同じメンバーまたは呼び出しの順を入れ替えても検査にならないこと</summary>
+    /// <summary>同じメンバーか呼び出しの順を入れ替えても検査にならないこと</summary>
     [Test]
     public async Task Identical_member_reads_and_calls_do_not_create_priority_mutants()
     {

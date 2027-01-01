@@ -2,7 +2,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Domain;
 
-/// <summary>build の前に、変異を一件も作らないと決まった対象を build しなかった理由</summary>
+/// <summary>変異を一件も作らないと build の前に決まった対象を build しなかった理由</summary>
 [Closed]
 public abstract record UnbuiltReason
 {
@@ -12,14 +12,14 @@ public abstract record UnbuiltReason
     /// <summary>報告に書く理由の名前</summary>
     public abstract string Name { get; }
 
-    /// <summary>変更行の部分集合の走行で、消えていない変更 file のどれも対象の Compile item でも、対象の置き場の下の `.cs` でもない</summary>
+    /// <summary>消えていない変更 file のどれも対象の Compile item でも対象の置き場の下の `.cs` でもない場合(変更行の部分集合の走行時)</summary>
     public sealed record NoChangedSource : UnbuiltReason
     {
         /// <inheritdoc />
         public override string Name => "no-changed-source";
     }
 
-    /// <summary>対象の Compile item のどれも `--mutate` の範囲に入らない</summary>
+    /// <summary>対象の Compile item のどれも `--mutate` の範囲に入らない場合</summary>
     public sealed record OutsideMutateScope : UnbuiltReason
     {
         /// <inheritdoc />

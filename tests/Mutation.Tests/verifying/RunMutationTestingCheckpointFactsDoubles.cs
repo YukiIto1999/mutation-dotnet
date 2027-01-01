@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class RunMutationTestingCheckpointFacts
 {
-    /// <summary>入力指紋の受理と確定の結末を決め、呼び出しを記録する再開記録</summary>
+    /// <summary>入力指紋の受理と確定の結末を決めて呼び出しを記録する再開記録</summary>
     private sealed class Checkpoint : IRunCheckpoint
     {
         /// <inheritdoc/>
@@ -21,10 +21,10 @@ public sealed partial class RunMutationTestingCheckpointFacts
         /// <inheritdoc/>
         public string AttemptDirectory => "/checkpoint/attempt";
 
-        /// <summary>指紋の受理の失敗。不在なら受理する</summary>
+        /// <summary>指紋の受理の失敗(不在なら受理)</summary>
         public PipelineFailure? Refusal { get; init; }
 
-        /// <summary>確定の失敗。不在なら確定する</summary>
+        /// <summary>確定の失敗(不在なら確定)</summary>
         public PipelineFailure? FinishFailure { get; init; }
 
         /// <summary>受理を求められた指紋の列</summary>
@@ -73,9 +73,9 @@ public sealed partial class RunMutationTestingCheckpointFacts
         ) => Task.FromResult(outcome);
     }
 
-    /// <summary>入力指紋を持つか持たない、生成に進まない準備済みの対象</summary>
+    /// <summary>入力指紋を持つか持たないかにかかわらず生成に進まない準備済みの対象</summary>
     /// <param name="Request">対象の指定</param>
-    /// <param name="Identity">再利用の同一性か、確かめられなかった入力</param>
+    /// <param name="Identity">再利用の同一性・確かめられなかった入力のどちらか</param>
     private sealed record Unverified(
         TargetProjects Request,
         Result<ReuseIdentity, UnverifiedInput> Identity

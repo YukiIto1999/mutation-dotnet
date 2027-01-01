@@ -6,15 +6,18 @@ using System.Runtime.InteropServices;
 
 namespace Mutation.Worker;
 
-/// <summary>一つの object の中身を読み、値と参照を <see cref="GraphHash" /> に渡す手続き</summary>
+/// <summary>一つの object の中身を読んで値と参照を <see cref="GraphHash" /> に渡す手続き</summary>
 /// <param name="item">読む object</param>
 /// <param name="graph">値と参照の受け取り先</param>
 internal delegate void GraphReader(object item, GraphHash graph);
 
 /// <summary>型ごとの中身の読み取りの生成</summary>
 /// <remarks>
-/// 照合は一歩ごとに数十万の field を読む。反映で一つずつ読むと、値の箱詰めと struct の複写が照合の時間の大半を占めるので、型ごとに field の番地から直接読む手続きを生成する
-/// struct は埋め込まれた場所で中の field まで開き、参照は受け取り先に渡す。pointer と、型を読み込めない field は読まない
+/// 照合では一歩ごとに数十万の field を読み取り
+/// 反映で一つずつ読むと値の箱詰めと struct の複写が照合の時間の大半を占めるので型ごとに field の番地から直接読む手続きを生成
+/// struct は埋め込まれた場所で中の field まで開き参照は受け取り先に渡す方式
+/// pointer は読み取りの対象外
+/// 型を読み込めない field も読み取りの対象外
 /// </remarks>
 internal static class GraphReaders
 {
@@ -51,7 +54,7 @@ internal static class GraphReaders
         nameof(BitConverter.DoubleToInt64Bits)
     );
 
-    /// <summary>配列の先頭の要素の番地。次元の数によらない</summary>
+    /// <summary>配列の先頭の要素の番地(次元の数によらず共通)</summary>
     private static readonly MethodInfo Elements = typeof(MemoryMarshal).GetMethod(
         nameof(MemoryMarshal.GetArrayDataReference),
         0,
@@ -102,7 +105,10 @@ internal static class GraphReaders
         return method.CreateDelegate<GraphReader>();
     }
 
-    /// <summary>field を持つ型の全 field と、列挙子なら collection に対する位置の読み取り</summary>
+    /// <summary>
+    /// field を持つ型の全 field の読み取り
+    /// 列挙子なら collection に対する位置も読み取り
+    /// </summary>
     /// <param name="il">書き出し先</param>
     /// <param name="type">field を持つ型</param>
     /// <param name="holder">値の参照か番地を積む命令の書き出し</param>
@@ -159,7 +165,7 @@ internal static class GraphReaders
         }
     }
 
-    /// <summary>標準の collection の列挙子が、作った後の collection の変更で無効になったかの読み取り</summary>
+    /// <summary>標準の collection の列挙子が作成後の collection の変更で無効になったかの読み取り</summary>
     private static void Position(
         ILGenerator il,
         (FieldInfo Collection, FieldInfo Version) cursor,
@@ -176,7 +182,7 @@ internal static class GraphReaders
         il.Emit(OpCodes.Call, Stale);
     }
 
-    /// <summary>積まれた先頭の番地と個数の、連続した要素の読み取り</summary>
+    /// <summary>積まれた先頭の番地と個数に基づく連続した要素の読み取り</summary>
     private static void Items(ILGenerator il, Type element)
     {
         var left = il.DeclareLocal(typeof(int));
@@ -202,7 +208,10 @@ internal static class GraphReaders
         il.Emit(OpCodes.Brtrue, next);
     }
 
-    /// <summary>field の型。配備に無い assembly の型なら不在で、その field が値を持つことはない</summary>
+    /// <summary>
+    /// field の型
+    /// 配備に無い assembly の型なら不在でその field が値を持つ可能性は皆無
+    /// </summary>
     /// <param name="field">型を調べる field</param>
     /// <returns>読み込めた型</returns>
     internal static Type? TypeOf(FieldInfo field)

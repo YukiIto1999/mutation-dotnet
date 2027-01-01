@@ -20,9 +20,12 @@ public static class BuildReference
             new ReferenceReports()
         );
 
-    /// <summary>基準経路の記録の置き場の占有。変異検査の走行とは置き場が別なので、同じ出力先でも並べて使える</summary>
-    /// <param name="outputDirectory">基準経路の出力先の絶対 path。無ければ作る</param>
-    /// <returns>基準経路の間だけ持ち、破棄すると手放す占有か、占有できない理由</returns>
+    /// <summary>
+    /// 基準経路の記録の置き場の占有
+    /// 置き場が別なので同じ出力先でも変異検査の走行と併用可能
+    /// </summary>
+    /// <param name="outputDirectory">基準経路の出力先の絶対 path(無ければ作成)</param>
+    /// <returns>基準経路の間だけ持って破棄すると手放す占有か占有できない理由</returns>
     public static Result<IDisposable, PipelineFailure> OwnOutput(string outputDirectory) =>
         OutputOwnership.Acquire(ReferenceReports.DirectoryOf(outputDirectory));
 }

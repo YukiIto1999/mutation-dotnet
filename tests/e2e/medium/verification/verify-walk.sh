@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# strict の証明付き共有実行が、状態を共有するテストの変異を新規 process に回し、残りを一つの常駐 worker で確定すること
-# 宣言していない順に頼るテストが所要時間の短い順で失敗するとき、名簿の順で採り直した対照を根拠にすること
-# 期待する判定は、全変異を新規 process で全件検査した strict の結果と同じ
+# strict の証明付き共有実行は状態を共有するテストの変異を新規 process に回し残りを一つの常駐 worker で確定
+# 宣言していない順に頼るテストが所要時間の短い順で失敗するときの根拠は名簿の順で採り直した対照
+# 期待する判定は全変異を新規 process で全件検査した strict の結果と同じ判定
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll}
@@ -12,7 +12,8 @@ out=$(realpath -m "${1:-$root/out}"); mkdir -p "$root/Oracle.Target" "$root/Orac
 cp "$fixture/Directory.Build.props" "$root/"; printf '<Project/>\n' >"$root/Directory.Packages.props"
 for p in Oracle.Target Oracle.Target.Tests; do cp "$fixture/$p/$p.csproj" "$root/$p/"; done
 cd "$root"
-# 対象が使う第三者の library。solution の project ではなく、作り終えた assembly として参照させる
+# 対象が使う第三者の library
+# 対象に参照させるのは solution の project ではなく作り終えた assembly
 mkdir -p Vendor/Pool
 cat >Vendor/Pool/Pool.csproj <<'XML'
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup></Project>
@@ -261,12 +262,16 @@ jq -e '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)
     "68|x - 1|Killed"] | sort)' "$report" >/dev/null || { jq -c '[.files[].mutants[] | "\(.location.start.line)|\(.replacement)|\(.status)"]' "$report"; exit 1; }
 id() { jq -er --argjson line "$1" --arg replacement "$2" \
     '.files[].mutants[] | select(.location.start.line == $line and .replacement == $replacement) | .id | split(":")[-1] | tonumber' "$report"; }
-# 状態を書き換えるテスト (C.A、Counting) と型の初期化の中だけが通る変異は新規 process で全件を検査し、純粋な関数の変異は常駐 worker の一件ずつの実行で確定する
-# 正規表現を使うテスト (WordFacts) の変異も常駐 worker で確定する
-# fixture を介して検出する変異も、fixture を共有するテストの単位で確定する。読めない一時 directory を残した検出も、事前状態が揃っていたので確定する
-# library の状態だけが変わるテストの変異は、常駐 worker で走らせてから新規 process で確かめ、検出なら失敗した単位の一件だけを走らせる。library が抱える対象の object を変えるテストの変異は、常駐 worker で走らせない
-# 指紋に見えない状態を通す変異は、常駐 worker での扱いを後の不活性の実行の失敗で取り下げ、新規 process で検査し直す
-# 純粋な関数の生存 (positive) も、同じ worker の後の不活性の実行が失敗すれば取り下げる。どの worker で走るかは時機によるので、取り下げの理由があるときだけ新規 process で走ることを確かめる
+# 状態を書き換えるテスト (C.A・Counting) と型の初期化の中だけが通る変異は新規 process で全件を検査
+# 純粋な関数の変異は常駐 worker の一件ずつの実行で確定
+# 正規表現を使うテスト (WordFacts) の変異も常駐 worker で確定
+# fixture を介して検出する変異も fixture を共有するテストの単位で確定
+# 読めない一時 directory を残した検出も事前状態が揃っていたので確定
+# library の状態だけが変わるテストの変異は常駐 worker で走らせてから新規 process で確かめて検出なら失敗した単位の一件だけを実行
+# library が抱える対象の object を変えるテストの変異は常駐 worker での実行の対象外
+# 指紋に見えない状態を通す変異は常駐 worker での扱いを後の不活性の実行の失敗で取り下げて新規 process で再検査
+# 純粋な関数の生存 (positive) も同じ worker の後の不活性の実行が失敗すれば取り下げ
+# どの worker で走るかは時機によるので取り下げの理由があるときだけ新規 process で走ることを確認
 checks=$(jq -nc --argjson left "$(id 5 'x - 1')" --argjson value "$(id 12 'x - 1')" --argjson counter "$(id 24 'Count -= step')" \
     --argjson twice "$(id 29 'x / 2')" --argjson positive "$(id 30 'x >= 0')" --argjson half "$(id 37 'x * 2')" \
     --argjson file "$(id 45 'x - 1')" --argjson once "$(id 46 'x - 1')" \

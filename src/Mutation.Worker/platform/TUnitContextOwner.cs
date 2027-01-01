@@ -3,10 +3,13 @@ using System.Reflection;
 
 namespace Mutation.Worker;
 
-/// <summary>TUnit の TestContext から、個別テストの本体を実行中の UID を読む委譲の組み立て</summary>
+/// <summary>TUnit の TestContext から個別テストの本体を実行中の UID を読む委譲の組み立て</summary>
 internal static class TUnitContextOwner
 {
-    /// <summary>TestContext.Current の本体を実行中のテストの UID を返す委譲。TUnit の契約が想定と違うか動的なコードを生成できなければ不在</summary>
+    /// <summary>
+    /// TestContext.Current で本体を実行中のテストの UID を返す委譲
+    /// TUnit の契約が想定と違うか動的なコードを生成できなければ不在
+    /// </summary>
     /// <param name="metadata">TestContext の Metadata</param>
     /// <param name="details">Metadata の TestDetails</param>
     /// <param name="id">TestDetails の TestId</param>
@@ -56,7 +59,7 @@ internal static class TUnitContextOwner
             .Compile();
     }
 
-    /// <summary>文脈が無いか、開始の時刻が無いか終了の時刻がある、本体の外の hook の文脈かの式</summary>
+    /// <summary>文脈が無いか本体の外の hook の文脈(開始の時刻が無いか終了の時刻がある文脈)かを判定する式</summary>
     /// <param name="context">TestContext.Current を受ける変数</param>
     /// <param name="execution">TestContext の Execution</param>
     /// <param name="start">Execution の TestStart</param>

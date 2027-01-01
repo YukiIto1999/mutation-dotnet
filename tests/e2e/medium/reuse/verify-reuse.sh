@@ -89,7 +89,7 @@ run_cli validating --validate-survivors
 check "実行設定を変えた走行は全体を再利用しない" 0 "$(matched validating)"
 check "実行設定を変えた走行は判定を継承しない" 1 "$(none_inherited validating 設定)"
 
-# 直前の実行設定を保ち、設定差だけで不一致になる誤検知を避けて環境差を検査する。
+# 直前の実行設定を保ち設定差だけで不一致になる誤検知を避けて環境差を検査
 MUTATION_E2E_REUSE_ENV="${MUTATION_E2E_REUSE_ENV-}:changed" run_cli environment --validate-survivors
 check "環境変数を変えた走行は全体を再利用しない" 0 "$(matched environment)"
 check "環境変数を変えた走行は判定を継承しない" 1 "$(none_inherited environment 環境変数)"

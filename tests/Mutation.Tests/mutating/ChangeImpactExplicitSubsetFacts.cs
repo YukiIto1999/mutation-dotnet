@@ -4,10 +4,10 @@ using static Mutation.Tests.ChangeImpactFixture;
 
 namespace Mutation.Tests;
 
-/// <summary>明示した変更行の部分集合で選ぶ候補と、未分析として残す関係の検査</summary>
+/// <summary>明示した変更行の部分集合で選ぶ候補と未分析として残す関係の検査</summary>
 public sealed class ChangeImpactExplicitSubsetFacts
 {
-    /// <summary>明示した変更行の部分集合が、変えたソースだけを候補にし、広げずに、テストなどの届く関係を未分析として残すこと</summary>
+    /// <summary>明示した変更行の部分集合が変えたソースだけを候補にして候補を広げずにテストなどの届く関係を未分析として残すこと</summary>
     [Test]
     public async Task The_explicit_changed_line_subset_stays_narrow_and_records_what_it_leaves_unanalysed()
     {
@@ -31,7 +31,7 @@ public sealed class ChangeImpactExplicitSubsetFacts
             .IsEquivalentTo(["callers-of-changed-production", "config-changed", "test-changed"]);
     }
 
-    /// <summary>テストだけの変更に明示した変更行の部分集合を求めても、候補は空でも影響なしとは記録せず、テストの変更を未分析として残すこと</summary>
+    /// <summary>テストだけの変更に明示した変更行の部分集合を求めたときも候補が空でも影響なしとは記録せずテストの変更を未分析として残すこと</summary>
     [Test]
     public async Task A_test_only_change_under_the_explicit_subset_is_not_recorded_as_no_impact()
     {
@@ -49,7 +49,7 @@ public sealed class ChangeImpactExplicitSubsetFacts
             .IsEquivalentTo(["test-changed"]);
     }
 
-    /// <summary>対象の入力に届く変更がなければ、明示した変更行の部分集合も影響なしになること</summary>
+    /// <summary>対象の入力に届く変更がなければ明示した変更行の部分集合も影響なしになること</summary>
     [Test]
     public async Task Nothing_reaching_the_target_is_no_impact_under_the_explicit_subset_too()
     {

@@ -36,10 +36,14 @@ public sealed class SwitchAccessor
     /// <summary>MutantCount への束ね</summary>
     private readonly Func<int> mutantCount;
 
-    /// <summary>切替クラスが持つ変異の総数。変異の連番はこれより小さい。元の assembly では 0</summary>
+    /// <summary>
+    /// 切替クラスが持つ変異の総数
+    /// 変異の連番は変異の総数より小さい値
+    /// 元の assembly での変異の総数は 0
+    /// </summary>
     internal int MutantCount => mutantCount();
 
-    /// <summary>起動時の指示でこの assembly の変異が活性化済みなら、その連番。対照なら負</summary>
+    /// <summary>起動時の指示でこの assembly の変異が活性化済みならその連番(対照なら負)</summary>
     internal int? Preactivated { get; }
 
     /// <summary>変異 assembly の切替クラスの static method への束ね</summary>
@@ -68,7 +72,7 @@ public sealed class SwitchAccessor
         Preactivated = InjectionContract.Activated(instruction);
     }
 
-    /// <summary>切替クラスのない元の assembly に対する、何も観測しない操作の構築</summary>
+    /// <summary>切替クラスのない元の assembly に対する何も観測しない操作の構築</summary>
     private SwitchAccessor()
     {
         activate = (_, _) => { };
@@ -83,13 +87,20 @@ public sealed class SwitchAccessor
 
     /// <summary>読み込んだ assembly に応じた切替クラスへの操作の束ね</summary>
     /// <remarks>
-    /// 切替クラスのない assembly を受け入れるのは、元の assembly の対照を明示した場合に限る。通常の起動で切替クラスがなければ、被覆を空と見せずに失敗させる
-    /// 対照を明示したのに切替クラスがあれば、変異 assembly を対照と取り違えているので失敗させる
-    /// 切替クラスが指示に従っていなければ、活性化していない変異の実行を生存と見せずに失敗させる
+    /// 切替クラスのない assembly の受け入れは元の assembly の対照を明示した場合に限定
+    /// 通常の起動で切替クラスがなければ被覆を空と見せずに失敗させる処理
+    /// 対照を明示したのに切替クラスがあれば変異 assembly を対照と取り違えているので失敗させる処理
+    /// 切替クラスが指示に従っていなければ活性化していない変異の実行を生存と見せずに失敗させる処理
     /// </remarks>
     /// <param name="loadedAssembly">差し替え対象として読み込んだ assembly</param>
-    /// <param name="instruction">切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
-    /// <returns>切替クラスへの操作。元の assembly の対照では何も観測しない操作</returns>
+    /// <param name="instruction">
+    /// 切替クラスが起動時に従ったはずの指示
+    /// 切替コードのない元の assembly を使う対照では不在
+    /// </param>
+    /// <returns>
+    /// 切替クラスへの操作
+    /// 元の assembly の対照では何も観測しない操作
+    /// </returns>
     public static SwitchAccessor Bind(Assembly loadedAssembly, string? instruction)
     {
         var type = loadedAssembly.GetType(SwitchTypeName);
@@ -110,11 +121,14 @@ public sealed class SwitchAccessor
     }
 
     /// <summary>指定した変異の活性化と probe 上限の設定</summary>
-    /// <param name="mutantId">活性化する変異の連番。負なら全て不活性</param>
+    /// <param name="mutantId">活性化する変異の連番(負なら全て不活性)</param>
     /// <param name="hitLimit">probe 呼び出し回数の上限</param>
     public void Activate(int mutantId, long hitLimit) => activate(mutantId, hitLimit);
 
-    /// <summary>要求した変異での実行の始まり。起動時に活性化済みなら、対象の状態をそのまま使う</summary>
+    /// <summary>
+    /// 要求した変異での実行の始まり
+    /// 起動時に活性化済みなら対象の状態をそのまま使う実行
+    /// </summary>
     /// <param name="request">変異の実行の要求</param>
     internal void BeginRun(WorkerRequest.Run request)
     {
@@ -130,7 +144,10 @@ public sealed class SwitchAccessor
         }
     }
 
-    /// <summary>要求した変異での実行の終わり。共有する worker では全ての変異を不活性に戻す</summary>
+    /// <summary>
+    /// 要求した変異での実行の終わり
+    /// 共有する worker では全ての変異を不活性に戻す処理
+    /// </summary>
     internal void EndRun()
     {
         if (Preactivated is null)

@@ -3,8 +3,8 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>build の前に、評価が示す Compile item から変異を一件も作らない対象を外す判定の検査</summary>
-/// <remarks>対象は置き場の下の一件と、置き場の外から linked source として読む一件を Compile item に持つ</remarks>
+/// <summary>評価が示す Compile item から変異を一件も作らない対象を build の前に外す判定の検査</summary>
+/// <remarks>対象が Compile item に持つのは置き場の下の一件と置き場の外から linked source として読む一件</remarks>
 public sealed class BuildScopeFacts
 {
     /// <summary>対象の project の directory</summary>
@@ -19,7 +19,7 @@ public sealed class BuildScopeFacts
     /// <summary>評価が示す対象の Compile item</summary>
     private static readonly string[] CompileItems = [Path.Combine(TargetDirectory, "A.cs"), Linked];
 
-    /// <summary>置き場の外にある linked source の変更が、対象を残すこと</summary>
+    /// <summary>置き場の外にある linked source の変更が対象を残すこと</summary>
     [Test]
     public async Task A_changed_linked_source_keeps_the_target()
     {
@@ -28,7 +28,7 @@ public sealed class BuildScopeFacts
             .IsNull();
     }
 
-    /// <summary>評価に現れない、置き場の下の新しい `.cs` の変更が、対象を残すこと</summary>
+    /// <summary>置き場の下にあり評価に現れない新しい `.cs` の変更が対象を残すこと</summary>
     [Test]
     public async Task A_new_source_under_the_project_directory_keeps_the_target_even_when_the_evaluation_missed_it()
     {
@@ -39,7 +39,7 @@ public sealed class BuildScopeFacts
             .IsNull();
     }
 
-    /// <summary>消えた Compile item だけの変更が、変更行を持つ source を残さないので対象を外すこと</summary>
+    /// <summary>消えた Compile item だけの変更が変更行を持つ source を残さないので対象を外すこと</summary>
     [Test]
     public async Task Only_a_removed_source_excludes_the_target()
     {
@@ -53,7 +53,7 @@ public sealed class BuildScopeFacts
         await Assert.That(reason is UnbuiltReason.NoChangedSource).IsTrue();
     }
 
-    /// <summary>置き場の外の共有の入力と、置き場の下の `.cs` 以外の変更が、対象を外すこと</summary>
+    /// <summary>置き場の外の共有の入力と置き場の下の `.cs` 以外の変更が対象を外すこと</summary>
     /// <param name="path">変えたファイルの絶対 path</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -75,7 +75,7 @@ public sealed class BuildScopeFacts
         await Assert.That(reason is UnbuiltReason.NoChangedSource).IsTrue();
     }
 
-    /// <summary>評価できなかった対象は、変更にも `--mutate` にも当たらなくても残ること</summary>
+    /// <summary>評価できなかった対象は変更にも `--mutate` にも当たらなくても残ること</summary>
     [Test]
     public async Task A_target_that_could_not_be_evaluated_is_kept()
     {
@@ -89,7 +89,7 @@ public sealed class BuildScopeFacts
         await Assert.That(reason).IsNull();
     }
 
-    /// <summary>`!` の除外で全ての Compile item が範囲の外になる `--mutate` が、対象を外すこと</summary>
+    /// <summary>`!` の除外で全ての Compile item が範囲の外になる `--mutate` が対象を外すこと</summary>
     [Test]
     public async Task A_mutate_scope_that_excludes_every_compile_item_excludes_the_target()
     {
@@ -103,7 +103,7 @@ public sealed class BuildScopeFacts
             .IsTrue();
     }
 
-    /// <summary>一件でも Compile item を範囲に残す `--mutate` が、対象を残すこと</summary>
+    /// <summary>一件でも Compile item を範囲に残す `--mutate` が対象を残すこと</summary>
     [Test]
     public async Task A_mutate_scope_that_keeps_one_compile_item_keeps_the_target()
     {
@@ -119,7 +119,7 @@ public sealed class BuildScopeFacts
             .IsNull();
     }
 
-    /// <summary>変更行の部分集合と `--mutate` を併せた走行は、両方の条件を満たす対象だけを残すこと</summary>
+    /// <summary>変更行の部分集合と `--mutate` を併せた走行は両方の条件を満たす対象だけを残すこと</summary>
     [Test]
     public async Task Combining_changed_lines_and_mutate_keeps_only_targets_that_satisfy_both()
     {
@@ -157,7 +157,7 @@ public sealed class BuildScopeFacts
             .IsTrue();
     }
 
-    /// <summary>内容が変わったファイルと、消えたファイルの変更</summary>
+    /// <summary>内容が変わったファイルと消えたファイルの変更</summary>
     private static ChangedLines Changed(string[] present, params string[] deleted)
     {
         var ranges = new Dictionary<string, IReadOnlyList<LineRange>>(StringComparer.Ordinal);

@@ -5,12 +5,12 @@ namespace Mutation.Application;
 
 internal static partial class SourceFallback
 {
-    /// <summary>共有した元の build に対する増分 build での一件の判定と、その判定、根拠、検出の行、時間の記録</summary>
-    /// <param name="shared">元の build を共有する候補群。基準経路が無いか、再現できる候補が無ければ不在</param>
+    /// <summary>共有した元の build に対する増分 build での一件の判定とその判定・根拠・検出の行・時間の記録</summary>
+    /// <param name="shared">元の build を共有する候補群(基準経路が無いか再現できる候補が無ければ不在)</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="join">この回の単体検査の集まり</param>
     /// <param name="mutant">判定する変異</param>
-    /// <param name="observed">元の名簿。観測が無ければ空</param>
+    /// <param name="observed">元の名簿(観測が無ければ空)</param>
     /// <param name="record">確定した判定の追記先</param>
     private static async Task RebuildAsync(
         SourceCohort? shared,
@@ -48,12 +48,18 @@ internal static partial class SourceFallback
         );
     }
 
-    /// <summary>単体の source から変異の build を作り、共有した元の build と比べた判定</summary>
-    /// <param name="shared">元の build を共有する候補群。基準経路が無いか、再現できる候補が無ければ不在</param>
+    /// <summary>単体の source から作った変異の build と共有した元の build との比較による判定</summary>
+    /// <param name="shared">元の build を共有する候補群(基準経路が無いか再現できる候補が無ければ不在)</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="mutant">判定する変異</param>
-    /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>判定と、build とテストまで進んだ場合の観測</returns>
+    /// <param name="observed">
+    /// 元の名簿
+    /// worker の観測か配備済みのテストの native 実行
+    /// </param>
+    /// <returns>
+    /// 判定
+    /// build とテストまで進んだ場合の観測
+    /// </returns>
     private static async Task<(MutantVerdict, ReferenceOutcome.Judged?)> RunAsync(
         SourceCohort? shared,
         PipelineSession session,
@@ -85,7 +91,10 @@ internal static partial class SourceFallback
             : (Convert(judged.Verdict, observed, judged.RosterPositions), judged);
     }
 
-    /// <summary>単体結果の、根拠を保った互換判定への写像。変異で増えたテストは元の名簿に無いので、TRX の識別子のまま記す</summary>
+    /// <summary>
+    /// 単体結果から根拠を保った互換判定への写像
+    /// 変異で増えたテストは元の名簿に無いので TRX の識別子のまま記録
+    /// </summary>
     private static MutantVerdict Convert(
         ReferenceVerdict verdict,
         IReadOnlyList<TestCaseInfo> observed,
@@ -110,7 +119,7 @@ internal static partial class SourceFallback
             ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
         };
 
-    /// <summary>元で実行された名簿に、変異下で観測した全失敗と未完了を対応させる</summary>
+    /// <summary>変異下で観測した全失敗と未完了を元で実行された名簿に対応させる処理</summary>
     private static DetectionRow Evidence(
         ReferenceResult observation,
         List<TestCaseInfo> tests,

@@ -3,7 +3,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>変わった行に重なる変異の選別と、未検出の数え方の検査</summary>
+/// <summary>変わった行に重なる変異の選別と未検出の数え方の検査</summary>
 public sealed class ChangedLineVerdictsFacts
 {
     /// <summary>変わった行として /repo/A.cs の 10 行目だけを持つ差分</summary>
@@ -14,7 +14,7 @@ public sealed class ChangedLineVerdictsFacts
         }
     );
 
-    /// <summary>範囲が変わった行と一行でも重なる変異だけが選ばれ、他の行と他のファイルの変異は外れること</summary>
+    /// <summary>範囲が変わった行と一行でも重なる変異だけが選ばれ他の行と他のファイルの変異は外れること</summary>
     [Test]
     public async Task Only_mutants_overlapping_changed_lines_are_selected()
     {
@@ -34,7 +34,7 @@ public sealed class ChangedLineVerdictsFacts
             .IsEquivalentTo(["on", "spanning"]);
     }
 
-    /// <summary>未検出が生存と被覆なしだけで数えられ、検出・時間切れ・コンパイル失敗・除外は入らないこと</summary>
+    /// <summary>未検出が生存と被覆なしだけで数えられ検出・時間切れ・コンパイル失敗・除外は入らないこと</summary>
     [Test]
     public async Task Undetected_are_survived_and_no_coverage_only()
     {
@@ -56,7 +56,7 @@ public sealed class ChangedLineVerdictsFacts
             .IsEquivalentTo(["survived", "no-coverage"]);
     }
 
-    /// <summary>変わった行の外で生存した変異が、未検出に数えられないこと</summary>
+    /// <summary>変わった行の外で生存した変異が未検出に数えられないこと</summary>
     [Test]
     public async Task Survivors_outside_changed_lines_do_not_count()
     {
@@ -71,7 +71,7 @@ public sealed class ChangedLineVerdictsFacts
         await Assert.That(selected.Undetected).IsEmpty();
     }
 
-    /// <summary>判定を確定できなかった変異が、未検出と別に数えられること</summary>
+    /// <summary>判定を確定できなかった変異が未検出と別に数えられること</summary>
     [Test]
     public async Task Unjudged_mutants_are_listed_apart_from_the_undetected()
     {

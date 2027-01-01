@@ -5,14 +5,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>前回の実行の保存を読む走行と 読まない走行の境界の検査</summary>
+/// <summary>前回の実行の保存を読む走行と読まない走行の境界の検査</summary>
 /// <remarks>
-/// 検出行列は被覆する全テストの実行でしか得られないので 前回の判定を使う指定と同時に求められても 保存を読まない
-/// strict は対照を毎回実行するので 全体の再構築をせず 変異ごとの継承だけを使う
+/// 検出行列は被覆する全テストの実行でしか得られないので前回の判定を使う指定と同時に求められても保存を読まない走行
+/// strict は対照を毎回実行するため全体の再構築はせず変異ごとの継承だけを使用
 /// </remarks>
 public sealed class MutationTestingBaselineFacts
 {
-    /// <summary>前回の保存から全体を再構築するのは review だけで、変異ごとに継承するのは検出行列を求めない継承の走行であること</summary>
+    /// <summary>前回の保存から全体を再構築するのは review だけで変異ごとに継承するのは検出行列を求めない継承の走行であること</summary>
     /// <param name="mode">検査の方式</param>
     /// <param name="withBaseline">前回実行の保存から判定を継承する指定</param>
     /// <param name="detectionMatrix">検出行列を求める指定</param>
@@ -56,8 +56,8 @@ public sealed class MutationTestingBaselineFacts
     }
 
     /// <summary>
-    /// strict の基準実行が 指定した worker 数にかかわらず一つの worker で発見の順を保ち review は指定の数を使うこと。
-    /// 被覆を直列に辿るのは検出行列を求めない走行だけで、strict の走行だけが worker を strict で起動すること
+    /// strict の基準実行が指定した worker 数にかかわらず一つの worker で発見の順を保ち review は指定の数を使うこと
+    /// 被覆を直列に辿るのは検出行列を求めない走行だけで strict の走行だけが worker を strict で起動すること
     /// </summary>
     /// <param name="mode">検査の方式</param>
     /// <param name="detectionMatrix">検出行列を求める指定</param>
@@ -88,7 +88,7 @@ public sealed class MutationTestingBaselineFacts
             .IsEquivalentTo([mode == VerificationMode.Strict]);
     }
 
-    /// <summary>変異を一件も生成しなかった対象では、判定に使う観測が無いので基準実行を求めず、対象は完了として残ること</summary>
+    /// <summary>変異を一件も生成しなかった対象では判定に使う観測が無いので基準実行を求めず対象は完了として残ること</summary>
     /// <returns>走行まで含む非同期検査</returns>
     [Test]
     public async Task A_target_without_mutants_does_not_run_the_baseline()

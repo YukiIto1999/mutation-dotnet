@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class MutantSchedulerFacts
 {
-    /// <summary>前回の検出テストを先に回す指定が、その識別子のテストを被覆の先頭に移し、被覆の集合は変えないこと</summary>
+    /// <summary>前回の検出テストを先に回す指定がその識別子のテストを被覆の先頭に移し被覆の集合は変えないこと</summary>
     [Test]
     public async Task Prior_killer_moves_to_the_front_without_changing_the_covering_set()
     {
@@ -37,7 +37,7 @@ public sealed partial class MutantSchedulerFacts
             .IsTrue();
     }
 
-    /// <summary>前回の検出テストを先に回す指定が無ければ、記録があっても順序を変えないこと</summary>
+    /// <summary>前回の検出テストを先に回す指定が無ければ記録があっても順序を変えないこと</summary>
     [Test]
     public async Task Prior_killers_are_ignored_without_the_opt_in()
     {

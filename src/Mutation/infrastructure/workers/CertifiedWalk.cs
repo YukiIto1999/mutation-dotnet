@@ -4,24 +4,32 @@ namespace Mutation.Infrastructure.Workers;
 
 /// <summary>直列の対照の順をたどる常駐 worker での証明付き共有実行</summary>
 /// <remarks>
-/// テストを対照の順に一件ずつ不活性で流し、未決の変異が通る位置では実行の前後の状態を照合する
-/// 作り直した worker では、省ける位置を除いて前の位置をたどり直す。省ける位置の決め方は <see cref="WalkReplay"/> にある
-/// 不活性の実行で対象とテストの状態が変わる位置では、事前状態を揃えられないので変異を走らせない
-/// その変異と、第三者の library の状態だけが変わる位置の変異は、残りの位置で失敗する単位を探すためだけに走らせ、新規 process でその単位から検査する
-/// 変異の実行で対象とテストの状態が戻らなければ、worker を作り直して前の位置まで不活性でたどり直す
-/// 変異が、不活性の実行では変わらない library の状態を変えたときは、証明できる変異を次に走らせる前に作り直す
-/// 証明できない変異は、どの状態から走らせても失敗する単位を探すだけなので、同じ worker で続ける。cache の多い library では作り直しがたどる時間のほとんどを占める
-/// 照合する状態には見えない所があるので、不活性の実行の成功を対照に使う
-/// 変異を走らせた worker で後の位置の不活性のテストが失敗すれば、その worker での成功に基づく扱いを取り下げて新規 process での検査に回す
-/// 検出のあった位置では最後に不活性でもう一度走らせ、失敗すれば繰り返しに耐えない単位なので、その位置で走らせた変異を同じく回す
-/// 変異を走らせていない worker で不活性のテストが失敗するか、worker を開けなければ順をたどれないので、残りを新規 process での検査に回す
+/// テストを対照の順に一件ずつ不活性で流し未決の変異が通る位置では実行の前後の状態を照合
+/// 作り直した worker では省ける位置を除いて前の位置をたどり直す手順
+/// 省ける位置の決め方の記載先は <see cref="WalkReplay"/>
+/// 不活性の実行で対象とテストの状態が変わる位置では事前状態を揃えられないので変異を走らせない扱い
+/// その変異と第三者の library の状態だけが変わる位置の変異は残りの位置で失敗する単位を探すためだけに走らせて新規 process でその単位から検査
+/// 変異の実行で対象とテストの状態が戻らなければ worker を作り直して前の位置まで不活性でたどり直す手順
+/// 不活性の実行では変わらない library の状態を変異が変えたときは証明できる変異を次に走らせる前に作り直し
+/// 証明できない変異はどの状態から走らせても失敗する単位を探すだけなので同じ worker で続行
+/// cache の多い library ではたどる時間のほとんどが作り直しにかかる時間
+/// 照合する状態には見えない所があるので対照に使うのは不活性の実行の成功
+/// 変異を走らせた worker で後の位置の不活性のテストが失敗すればその worker での成功に基づく扱いを取り下げて新規 process での検査に回す手順
+/// 検出のあった位置では最後に不活性でもう一度走らせて失敗すれば繰り返しに耐えない単位なのでその位置で走らせた変異も同じ検査に回す手順
+/// 変異を走らせていない worker で不活性のテストが失敗するか worker を開けなければ順をたどれないので残りを新規 process での検査に回す手順
 /// </remarks>
 /// <param name="launch">worker の起動情報</param>
 /// <param name="basis">直列の対照の観測</param>
 /// <param name="ledger">変異ごとの扱いの台帳</param>
 /// <param name="deadlines">応答を待つ上限の決め方</param>
-/// <param name="settle">扱いが決まった変異の受け取り先。確定した変異に、後から新規 process での検査を伝えることがある</param>
-/// <param name="advanced">位置と、その位置で終えた実行の数の受け取り先。たどるのを終えれば、位置に単位の数を渡す</param>
+/// <param name="settle">
+/// 扱いが決まった変異の受け取り先
+/// 確定した変異に後から新規 process での検査を伝える可能性
+/// </param>
+/// <param name="advanced">
+/// 位置とその位置で終えた実行の数の受け取り先
+/// たどるのを終えたときに位置に渡すのは単位の数
+/// </param>
 internal sealed partial class CertifiedWalk(
     WorkerLaunchPlan launch,
     WalkBasis basis,
@@ -34,24 +42,36 @@ internal sealed partial class CertifiedWalk(
     /// <summary>今使っている worker</summary>
     private WalkWorker? worker;
 
-    /// <summary>不活性の実行でも変わることを見た、第三者の library の状態の根。cache のように、変異によらず変わる</summary>
+    /// <summary>cache のように変異によらず変わる第三者の library の状態の根(不活性の実行でも変わることを確認)</summary>
     private readonly HashSet<string> shifting = new(StringComparer.Ordinal);
 
     /// <summary>作り直した worker でのたどり直しの記録</summary>
     private readonly WalkReplay replay = new();
 
-    /// <summary>不活性の実行では変わらない library の状態を、今の worker で変異が変えたか。そこからの一歩は、変異の判定も、位置の変えうる状態も証明しない</summary>
+    /// <summary>
+    /// 不活性の実行では変わらない library の状態を今の worker で変異が変えたかどうかを示す値
+    /// そこからの一歩では変異の判定も位置が変えうる状態も証明なし
+    /// </summary>
     private bool strayed;
 
-    /// <summary>開いた worker の数。作り直すたびに変異を一つ以上走らせ終えているか、省かないたどり直しに切り替えるので、限りがある</summary>
+    /// <summary>
+    /// 開いた worker の数
+    /// 作り直すたびに変異を一つ以上走らせ終えているか省かないたどり直しに切り替えるので開いた数は有限
+    /// </summary>
     private int opened;
 
-    /// <summary>worker を作り直した回数。捨てた後に開き直さずに終えた分は数えない</summary>
+    /// <summary>worker を作り直した回数(捨てた後に開き直さずに終えた分は除外)</summary>
     internal int Restarts => Math.Max(0, opened - 1);
 
-    /// <summary>順を、扱いを変えうる位置がなくなるまでたどる。途中で終えれば、残りの変異の扱いを台帳に未決のまま残す</summary>
+    /// <summary>
+    /// 扱いを変えうる位置がなくなるまで順をたどる処理
+    /// 途中で終えた場合は残りの変異の扱いを台帳に未決のまま残す処理
+    /// </summary>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>順をたどれなくなった理由。たどり終えれば不在。取り消しを受けたときの有無は決まらない</returns>
+    /// <returns>
+    /// 順をたどれなくなった理由(たどり終えれば不在)
+    /// 取り消しを受けたときの理由の有無は不定
+    /// </returns>
     internal async Task<string?> RunAsync(CancellationToken cancellation)
     {
         try
@@ -70,7 +90,7 @@ internal sealed partial class CertifiedWalk(
         }
     }
 
-    /// <summary>位置ごとの不活性の実行と変異の実行と対照。たどれなくなれば途中で終える</summary>
+    /// <summary>位置ごとの不活性の実行と変異の実行と対照(たどれなくなれば途中で終了)</summary>
     private async Task<string?> FollowAsync(CancellationToken cancellation)
     {
         var position = 0;
@@ -108,7 +128,7 @@ internal sealed partial class CertifiedWalk(
         return null;
     }
 
-    /// <summary>不活性の実行の失敗を、この worker だけのものとみなして作り直せるか。作り直しても同じなら偽</summary>
+    /// <summary>不活性の実行の失敗をこの worker だけのものとみなして作り直せるかどうかの判定(作り直しても同じなら偽)</summary>
     private bool Recover(string obstacle)
     {
         if (worker is { Activated: true })
@@ -120,7 +140,7 @@ internal sealed partial class CertifiedWalk(
         return worker is not null && replay.Distrust();
     }
 
-    /// <summary>worker がなければ開き、この位置の前まで不活性でたどり直す。できなければその理由</summary>
+    /// <summary>worker がなければ開いてこの位置の前まで不活性でたどり直す処理(できなければその理由)</summary>
     private async Task<string?> ReadyAsync(int position, CancellationToken cancellation)
     {
         if (worker is not null)
@@ -156,7 +176,7 @@ internal sealed partial class CertifiedWalk(
         return null;
     }
 
-    /// <summary>証明できない変異の、新規 process での検査への引き渡し</summary>
+    /// <summary>証明できない変異を新規 process での検査に引き渡す処理</summary>
     private void Isolate(IReadOnlyList<MutantPlan> plans, string reason)
     {
         foreach (var plan in plans)
@@ -165,7 +185,7 @@ internal sealed partial class CertifiedWalk(
         }
     }
 
-    /// <summary>根拠にできなくなった worker を捨て、次の位置の前に作り直させる</summary>
+    /// <summary>根拠にできなくなった worker を捨てて次の位置の前に作り直させる処理</summary>
     private void Restart()
     {
         worker?.Dispose();
@@ -174,7 +194,7 @@ internal sealed partial class CertifiedWalk(
         ledger.ChangeWorker();
     }
 
-    /// <summary>開いている worker。開く前に使えば状態の誤り</summary>
+    /// <summary>開いている worker(開く前に使えば状態の誤り)</summary>
     private WalkWorker Active =>
         worker ?? throw new InvalidOperationException("the walk has no open worker");
 }

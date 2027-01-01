@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>走行の結果から書き出した報告一式の読み戻し</summary>
 internal static class WrittenReports
 {
-    /// <summary>まだ無い directory へ書き出した報告の、file 名ごとの中身</summary>
+    /// <summary>まだ無い directory へ書き出した報告の file 名ごとの中身</summary>
     /// <param name="results">同じ directory へ順に書き出す走行の結果</param>
     /// <returns>最後の書き出しの後に directory にある file の名前と JSON</returns>
     public static IReadOnlyDictionary<string, JsonElement> Of(params MutationRunResult[] results)
@@ -34,7 +34,7 @@ internal static class WrittenReports
         }
     }
 
-    /// <summary>判定まで到達した対象だけの走行の、互換レポートの変異の列</summary>
+    /// <summary>判定まで到達した対象だけの走行について互換レポートに載る変異の列</summary>
     /// <param name="target">`/repo/src/A.cs` の変異を持つ対象</param>
     /// <param name="policy">走行の判定方針</param>
     /// <returns>報告に書かれた順の変異</returns>
@@ -56,7 +56,7 @@ internal static class WrittenReports
             new PhaseTimings(0, 0, 0, 0, 0, 0)
         );
 
-    /// <summary>`/repo/src/A.cs` の変異が、連番順に指定の判定を持つ対象の確定結果</summary>
+    /// <summary>`/repo/src/A.cs` の変異が連番順に指定の判定を持つ対象の確定結果</summary>
     /// <param name="name">対象の名前</param>
     /// <param name="verdicts">連番順の判定</param>
     /// <returns>テスト `Calc.Add` と `Calc.Sub` を名簿に持つ対象</returns>

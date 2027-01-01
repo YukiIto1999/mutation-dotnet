@@ -114,7 +114,7 @@ public sealed partial class BinaryOperatorMutator : IMutationOperator
         }
     }
 
-    /// <summary>組み込みの演算子に束縛され、等価比較か被演算子が組み込み型の二項式かの判定</summary>
+    /// <summary>組み込みの演算子に束縛されるという条件と等価比較か被演算子が組み込み型という条件を満たす二項式かの判定</summary>
     private static bool HasBuiltInBinding(
         BinaryExpressionSyntax binary,
         SemanticModel model,
@@ -128,7 +128,7 @@ public sealed partial class BinaryOperatorMutator : IMutationOperator
             || (HasPredefinedOperandType(left) && HasPredefinedOperandType(right))
         );
 
-    /// <summary>排他的論理和を等価比較かビット反転に替える候補。反転先が無いか束縛できなければ不在</summary>
+    /// <summary>排他的論理和を等価比較かビット反転に替える候補(反転先が無いか束縛できなければ不在)</summary>
     private static MutationCandidate.ExpressionSwap? InvertedXor(
         BinaryExpressionSyntax binary,
         SemanticModel model,

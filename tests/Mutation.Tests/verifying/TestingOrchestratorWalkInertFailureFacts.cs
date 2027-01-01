@@ -4,10 +4,13 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行で不活性のテストが失敗したとき、その worker の判定を新規 process で確かめ直す境界の検査</summary>
+/// <summary>証明付き共有実行で不活性のテストが失敗したときにその worker の判定を新規 process で確かめ直す境界の検査</summary>
 public sealed class TestingOrchestratorWalkInertFailureFacts
 {
-    /// <summary>変異を走らせた worker で後の不活性のテストが失敗すれば、確定した生存も取り下げて新規 process で検査し、新しい worker で同じ位置から続けること。検出は直後の対照で裏付けたので残す</summary>
+    /// <summary>
+    /// 変異を走らせた worker で後の不活性のテストが失敗すれば確定した生存も取り下げて新規 process で検査し新しい worker で同じ位置から続けること
+    /// 検出は直後の対照で裏付けたので残すこと
+    /// </summary>
     [Test]
     public async Task A_later_inert_failure_withdraws_every_survival_of_that_worker()
     {
@@ -66,7 +69,7 @@ public sealed class TestingOrchestratorWalkInertFailureFacts
             );
     }
 
-    /// <summary>不活性で繰り返しても失敗する単位の検出を採らず、その位置の変異だけを新規 process で検査し、次の位置を新しい worker で続けること</summary>
+    /// <summary>不活性で繰り返しても失敗する単位の検出を採らずその位置の変異だけを新規 process で検査し次の位置を新しい worker で続けること</summary>
     [Test]
     public async Task A_kill_by_a_test_that_does_not_repeat_is_checked_in_a_fresh_process()
     {
@@ -102,7 +105,7 @@ public sealed class TestingOrchestratorWalkInertFailureFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
     }
 
-    /// <summary>不活性のテストが失敗して順をたどれなければ、未決の変異を新規 process で検査すること</summary>
+    /// <summary>不活性のテストが失敗して順をたどれなければ未決の変異を新規 process で検査すること</summary>
     [Test]
     public async Task A_failing_inert_test_stops_the_walk_and_isolates_the_undecided_mutants()
     {

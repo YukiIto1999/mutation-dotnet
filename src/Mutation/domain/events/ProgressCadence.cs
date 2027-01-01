@@ -1,12 +1,12 @@
 namespace Mutation.Domain;
 
-/// <summary>増えていく件数や割合を、いつ伝えるかの間引き</summary>
+/// <summary>増えていく件数や割合をいつ伝えるかの間引き</summary>
 /// <remarks>
-/// 前に伝えてから総数の 20 分の 1 進んだときと、1 分経って少しでも進んだときと、総数に達したときに伝える
-/// 割合だけで間引くと、数時間の走行では数十分の間何も伝わらず、進んでいる走行と止まった走行を見分けられない
-/// 引き継ぎで件数が減っても、前に伝えた値より進むまで伝えない
+/// 伝えるのは前に伝えてから総数の 20 分の 1 進んだときと 1 分経って少しでも進んだときと総数に達したとき
+/// 割合だけで間引くと数時間の走行では数十分の間何も伝わらず進んでいる走行と止まった走行の見分けが不可能
+/// 引き継ぎで件数が減っても前に伝えた値より進むまで伝えない間引き
 /// </remarks>
-/// <param name="total">総数。割合なら 100</param>
+/// <param name="total">総数(割合なら 100)</param>
 /// <param name="clock">前に伝えてからの時間を測る時計</param>
 public sealed class ProgressCadence(int total, TimeProvider clock)
 {
@@ -22,10 +22,13 @@ public sealed class ProgressCadence(int total, TimeProvider clock)
     /// <summary>最後に伝えた値</summary>
     private int reported;
 
-    /// <summary>最後に伝えた時刻。まだ伝えていなければ数え始めた時刻</summary>
+    /// <summary>最後に伝えた時刻(まだ伝えていなければ数え始めた時刻)</summary>
     private long reportedAt = clock.GetTimestamp();
 
-    /// <summary>この値を今伝えるか。真を返した値を、最後に伝えた値として覚える</summary>
+    /// <summary>
+    /// この値を今伝えるかの判定
+    /// 真を返した値を最後に伝えた値として記憶
+    /// </summary>
     /// <param name="done">今の件数か割合</param>
     /// <returns>伝えるなら真</returns>
     public bool Due(int done)

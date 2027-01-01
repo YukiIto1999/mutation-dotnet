@@ -5,7 +5,7 @@ using EventArgsDispatcher = Microsoft.Build.Logging.StructuredLogger.EventArgsDi
 
 namespace Mutation.Tests;
 
-/// <summary>評価の event の列を記録した binlog と、その終端や中身を壊した写し</summary>
+/// <summary>評価の event の列を記録した binlog とその終端や中身を壊した写し</summary>
 public sealed partial class IgnoredInputsFacts
 {
     /// <summary>一時 directory に記録した binlog の読み取り</summary>
@@ -46,7 +46,7 @@ public sealed partial class IgnoredInputsFacts
     private static string Truncated(string binlog, int dropped) =>
         Rewritten(binlog, records => records[..^dropped]);
 
-    /// <summary>最初の評価の終わりの記録の、長さを保って中身だけを壊した binlog の写し</summary>
+    /// <summary>最初の評価の終わりを示す記録の長さを保って中身だけを壊した binlog の写し</summary>
     /// <param name="binlog">完全な binlog</param>
     /// <returns>同じ directory に置いた壊れた binlog の path</returns>
     private static string Damaged(string binlog) =>
@@ -54,7 +54,7 @@ public sealed partial class IgnoredInputsFacts
             binlog,
             records =>
             {
-                // 記録の列は、形式の版と読める最も古い版の後に、種類、長さ、中身の順で並ぶ
+                // 形式の版・読める最も古い版に続く記録の列は種類・長さ・中身の順
                 const int evaluationFinished = 15;
                 using var reader = new BinaryReader(new MemoryStream(records));
                 reader.BaseStream.Position = 2 * sizeof(int);

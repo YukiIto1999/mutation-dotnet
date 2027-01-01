@@ -81,7 +81,7 @@ public sealed class BaselineExecutionFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>どの shard のテストが成功しなくても、その名前を全て挙げた失敗になり、観測を返さないことの検査</summary>
+    /// <summary>どの shard のテストが成功しなくてもその名前を全て挙げた失敗になって観測を返さないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Failed_tests_of_every_shard_fail_the_baseline_by_name()
@@ -223,7 +223,7 @@ public sealed class BaselineExecutionFacts
 
     /// <summary>worker として報告された収集失敗の理由の取得</summary>
     /// <param name="execution">基準観測の収集結果</param>
-    /// <returns>worker の失敗理由またはそれ以外の結果での不在</returns>
+    /// <returns>worker の失敗理由(それ以外の結果では不在)</returns>
     private static string? WorkerFailureReason(ScriptedBaseline execution) =>
         execution.Outcome.IsFailed(out var failed, out _)
         && failed.Failure is PipelineFailure.WorkerFailed { Reason: var reason }

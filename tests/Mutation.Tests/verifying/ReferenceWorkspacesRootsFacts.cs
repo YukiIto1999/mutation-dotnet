@@ -4,10 +4,14 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>作業領域を用意するときの、root と project と作業 directory の関係の検査</summary>
+/// <summary>作業領域を用意するときの root と project と作業 directory の関係の検査</summary>
 public sealed class ReferenceWorkspacesRootsFacts
 {
-    /// <summary>project が root の中に実在しないか、root が別の root の中にあるか link を通るか Git に丸ごと無視されているか、作業 directory が既にあるか root と重なれば、用意を拒むこと</summary>
+    /// <summary>
+    /// project が root の中に実在しなければ用意を拒むこと
+    /// root が別の root の中にあるか link を通るか Git に丸ごと無視されていれば用意を拒むこと
+    /// 作業 directory が既にあるか root と重なれば用意を拒むこと
+    /// </summary>
     /// <param name="shape">root と project と作業 directory の形</param>
     /// <param name="stage">拒む段階</param>
     /// <returns>検査の完了</returns>
@@ -74,7 +78,7 @@ public sealed class ReferenceWorkspacesRootsFacts
         await Assert.That(refused).IsEqualTo(stage);
     }
 
-    /// <summary>渡した root と作業 directory をそのまま使い、無視対象と道具の出力しか無く写す file が無くても、作業 directory を作って所有すること</summary>
+    /// <summary>渡した root と作業 directory をそのまま使い無視対象と道具の出力しか無く写す file が無くても作業 directory を作って所有すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_explicit_root_and_scratch_are_used_even_without_files_to_copy()
@@ -108,7 +112,10 @@ public sealed class ReferenceWorkspacesRootsFacts
         await Assert.That(owned).IsTrue();
     }
 
-    /// <summary>並んだ root は共通の親を基点に写し、root の名前が作業領域の directory の名前と同じでも写し直せること。project を含む出力先は入力と区別しないこと</summary>
+    /// <summary>
+    /// 並んだ root は共通の親を基点に写し root の名前が作業領域の directory の名前と同じでも写し直せること
+    /// project を含む出力先は入力と区別しないこと
+    /// </summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Sibling_roots_are_copied_from_their_common_parent()
@@ -152,7 +159,7 @@ public sealed class ReferenceWorkspacesRootsFacts
         await Assert.That(written).IsTrue();
     }
 
-    /// <summary>一時 directory の中に置く、Git の作業木を並べる親</summary>
+    /// <summary>Git の作業木を並べる親(一時 directory の中に配置)</summary>
     private sealed class Tree : IDisposable
     {
         /// <summary>link を解いた親の path</summary>
@@ -162,9 +169,9 @@ public sealed class ReferenceWorkspacesRootsFacts
         /// <summary>root の外の道具の出力先</summary>
         public string Output => Path.Combine(Parent, "output");
 
-        /// <summary>`Target/Target.csproj` を置き、無視しなければ追跡する作業木の作成</summary>
+        /// <summary>`Target/Target.csproj` を置いて無視しなければ追跡する作業木の作成</summary>
         /// <param name="name">親の下の作業木の名前</param>
-        /// <param name="ignore">作業木の .gitignore。不在なら何も無視しない</param>
+        /// <param name="ignore">作業木の .gitignore(不在なら無視対象なし)</param>
         /// <returns>作業木の root</returns>
         public string Repository(string name, string? ignore = null)
         {

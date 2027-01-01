@@ -2,10 +2,10 @@ using Mutation.Infrastructure.Snapshot;
 
 namespace Mutation.Tests;
 
-/// <summary>完全一致短絡の判定と再構築の検査が共に使う、保存の内容</summary>
+/// <summary>完全一致短絡の判定と再構築の検査が共に使う保存の内容</summary>
 internal static class SnapshotDocuments
 {
-    /// <summary>一つのファイルに、検出と生存の変異を一件ずつ持つ保存の内容</summary>
+    /// <summary>一つのファイルに検出と生存の変異を一件ずつ持つ保存の内容</summary>
     public static SnapshotDocument Document() =>
         new(
             CompilationFingerprint: null,
@@ -45,7 +45,7 @@ internal static class SnapshotDocuments
             )
         );
 
-    /// <summary>file ごとの、保存した変異の並び</summary>
+    /// <summary>保存した変異の file ごとの並び</summary>
     public static Dictionary<string, IReadOnlyList<SnapshotMutant>> Saved(
         params (string Path, SnapshotMutant[] Mutants)[] files
     ) =>

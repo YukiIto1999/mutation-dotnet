@@ -5,10 +5,10 @@ using Mutation.Infrastructure.Workers;
 
 namespace Mutation.Tests;
 
-/// <summary>worker との接続の置き場と、使わずに終えた接続の解放の検査</summary>
+/// <summary>worker との接続の置き場と使わずに終えた接続の解放の検査</summary>
 public sealed class WorkerChannelFacts
 {
-    /// <summary>要求を一つも送らずに破棄しても、接続した worker には接続の終わりが届き、置き場も残らないこと</summary>
+    /// <summary>要求を一つも送らずに破棄しても接続した worker には接続の終わりが届き置き場も残らないこと</summary>
     [Test]
     public async Task Disposing_an_unused_channel_ends_the_connection_of_the_worker()
     {
@@ -29,7 +29,7 @@ public sealed class WorkerChannelFacts
         await Assert.That(Directory.Exists(Path.GetDirectoryName(address))).IsFalse();
     }
 
-    /// <summary>置き場は worker が接続した時点で消え、CLI が破棄の前に強制終了されても残らないこと</summary>
+    /// <summary>置き場は worker が接続した時点で消え CLI が破棄の前に強制終了されても残らないこと</summary>
     [Test]
     public async Task The_place_disappears_as_soon_as_the_worker_connects()
     {
@@ -51,7 +51,7 @@ public sealed class WorkerChannelFacts
             .IsTrue();
     }
 
-    /// <summary>worker が接続しないまま破棄すると、接続を待つ要求が応答なしで終わり、置き場も残らないこと</summary>
+    /// <summary>worker が接続しないまま破棄すると接続を待つ要求が応答なしで終わり置き場も残らないこと</summary>
     [Test]
     public async Task Disposing_a_channel_without_a_connection_ends_the_waiting_request()
     {
@@ -64,7 +64,7 @@ public sealed class WorkerChannelFacts
         await Assert.That(Directory.Exists(Path.GetDirectoryName(channel.Address))).IsFalse();
     }
 
-    /// <summary>接続を待つ要求は、口を閉じると応答なしで終わること</summary>
+    /// <summary>接続を待つ要求は口を閉じると応答なしで終わること</summary>
     [Test]
     public async Task Abandoning_the_channel_ends_a_request_that_waits_for_the_connection()
     {
@@ -77,7 +77,7 @@ public sealed class WorkerChannelFacts
         await Assert.That(channel.Connected).IsFalse();
     }
 
-    /// <summary>socket の directory は、存在して path が上限に収まり作成を断られない最初の置き場に、利用者だけが開ける権限で作られること</summary>
+    /// <summary>socket の directory は既存の置き場のうち path が上限に収まり作成を断られない最初の置き場に利用者だけが開ける権限で作られること</summary>
     [Test]
     public async Task The_socket_directory_goes_to_the_first_place_that_fits()
     {
@@ -128,7 +128,10 @@ public sealed class WorkerChannelFacts
         }
     }
 
-    /// <summary>書き込めない directory。権限で作成を断れない機と利用者では、候補に入れない</summary>
+    /// <summary>
+    /// 書き込めない directory
+    /// 権限で作成を断れない機と利用者では候補外
+    /// </summary>
     private static string[] Refusing(string directory) =>
         OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess ? [] : [directory];
 }

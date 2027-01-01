@@ -3,7 +3,7 @@ using Mutation.Infrastructure.Dotnet;
 
 namespace Mutation.Infrastructure.Processes;
 
-/// <summary>build server と常駐 node を残さず、出力を吸い上げられる子 process の起動の準備</summary>
+/// <summary>build server と常駐 node を残さず出力を吸い上げられる子 process の起動の準備</summary>
 internal static class ChildLaunch
 {
     /// <summary>dotnet の子 process を build server と常駐 node なしで動かす環境変数</summary>
@@ -20,7 +20,7 @@ internal static class ChildLaunch
     /// <param name="command">実行 file と引数</param>
     /// <param name="workingDirectory">子の作業 directory</param>
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
-    /// <param name="exitFile">専用 process group を使う Linux 起動で、監視が root の終了コードを書く file。それ以外は不在</param>
+    /// <param name="exitFile">専用 process group を使う Linux 起動で監視が root の終了コードを書く file(それ以外は不在)</param>
     /// <returns>出力を吸い上げる直接起動の準備</returns>
     public static ProcessStartInfo StartInfo(
         IReadOnlyList<string> command,

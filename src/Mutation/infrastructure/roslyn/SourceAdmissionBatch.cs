@@ -7,12 +7,16 @@ namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>member の中に閉じた複数の単体編集をまとめた検査</summary>
 /// <remarks>
-/// member の本体の束縛と member 範囲の analyzer は他の member の本体を読まないので、member ごとに一つずつ選んだ編集を一つの compilation に入れても、各 member の範囲の診断は単独の編集と同じになる
-/// 文書範囲の analyzer があるか、元の文書に抑止器で外し得る Error があれば一つの組に一文書一編集とし、その文書の診断と抑止は単独の編集と同じになる
-/// 型の範囲の analyzer があれば一つの組に一つの最も外側の型 (全ての partial 宣言を含む) に一編集とし、その型の宣言の診断は単独の編集と同じになる
-/// 識別子を消す編集 (全体検査が要る編集) の全体検査は、範囲の検査を通った後に、置き換えの範囲が文書の中で重ならない編集を一つの組にまとめて行う
-/// generator の出力は、範囲と全体の検査で拒否しなかった編集だけを一件ずつ確かめる。拒否は生成の検査と範囲の検査の論理和なので、順を入れ替えても結論は同じ
-/// まとめた検査で範囲の外の診断か、文書単位で抑止を確かめられない Error を見たら、その編集は一件ずつの検査に回す
+/// member ごとに一つずつ選んだ編集を一つの compilation に入れても各 member の範囲の診断は単独の編集と同じ
+/// 理由は member の本体の束縛と member 範囲の analyzer が他の member の本体を読まないこと
+/// 文書範囲の analyzer があるか元の文書に抑止器で外し得る Error があれば一つの組に一文書一編集
+/// 一文書一編集とした文書の診断と抑止は単独の編集と同じ
+/// 型の範囲の analyzer があれば一つの組に最も外側の型 (全ての partial 宣言を含む) 一つにつき一編集
+/// その型の宣言の診断は単独の編集と同じ
+/// 識別子を消す編集 (全体検査が要る編集) の全体検査は範囲の検査を通った後に置き換えの範囲が文書の中で重ならない編集を一つの組にまとめて実施
+/// generator の出力は範囲と全体の検査で拒否しなかった編集だけを一件ずつ確かめる形
+/// 拒否は生成の検査と範囲の検査の論理和なので順を入れ替えても結論は同じ
+/// まとめた検査で範囲の外の診断か文書単位で抑止を確かめられない Error を見たらその編集は一件ずつの検査の対象
 /// </remarks>
 internal sealed partial class SourceAdmission
 {
@@ -22,18 +26,21 @@ internal sealed partial class SourceAdmission
     /// <summary>まとめた検査の結論</summary>
     private enum BatchVerdict
     {
-        /// <summary>範囲の検査を通った</summary>
+        /// <summary>範囲の検査を通った状態</summary>
         Admitted,
 
-        /// <summary>build を失敗させる診断が範囲に出る</summary>
+        /// <summary>build を失敗させる診断が範囲に出る状態</summary>
         Rejected,
 
-        /// <summary>まとめた検査では決められず、一件ずつ検査する</summary>
+        /// <summary>まとめた検査では決められず一件ずつ検査する状態</summary>
         Undecided,
     }
 
-    /// <summary>まとめられる編集の範囲の検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>
-    /// <returns>範囲の検査を通り、全体検査の要る編集</returns>
+    /// <summary>
+    /// まとめられる編集の範囲の検査
+    /// 拒否は記録し決められない編集は一件ずつの検査へ回す形
+    /// </summary>
+    /// <returns>範囲の検査を通り全体検査の要る編集</returns>
     private async Task<IReadOnlyCollection<Batched>> CheckBatchesAsync(
         IEnumerable<Batched> batched,
         bool[] requires,
@@ -65,7 +72,7 @@ internal sealed partial class SourceAdmission
         return wide;
     }
 
-    /// <summary>まとめて検査してよい編集か。よければその記録</summary>
+    /// <summary>まとめて検査してよい編集かどうかの判定(よければその記録)</summary>
     private Batched? Batchable(
         int index,
         SyntaxTree original,
@@ -94,9 +101,15 @@ internal sealed partial class SourceAdmission
             : null;
     }
 
-    /// <summary>member か文書ごとに一つずつ、型の範囲の検査があれば最も外側の型ごとにも一つずつ編集を選び、一つの組を上限の数までに分けた組の列</summary>
+    /// <summary>
+    /// member か文書ごとに一つずつ編集を選び一つの組を上限の数までに分けた組の列
+    /// 型の範囲の検査がある場合は最も外側の型ごとにも一つずつという選択条件
+    /// </summary>
     /// <param name="batched">まとめて検査してよい編集</param>
-    /// <param name="perDocument">文書範囲の analyzer があり、一つの組に一文書一編集とするか。抑止器で外し得る Error を含む文書の編集は常に一文書一編集</param>
+    /// <param name="perDocument">
+    /// 文書範囲の analyzer があり一つの組に一文書一編集とするかどうかを示す値
+    /// 抑止器で外し得る Error を含む文書の編集は常に一文書一編集
+    /// </param>
     private static IEnumerable<Batched[]> Rounds(IEnumerable<Batched> batched, bool perDocument)
     {
         var pending = batched.ToList();
@@ -131,7 +144,7 @@ internal sealed partial class SourceAdmission
         }
     }
 
-    /// <summary>組の編集を文書ごとにまとめて適用した compilation と、各編集の member の範囲。範囲を対応付けられなければ不在</summary>
+    /// <summary>組の編集を文書ごとにまとめて適用した compilation と各編集の member の範囲(範囲を対応付けられなければ不在)</summary>
     private (
         CSharpCompilation Modified,
         Dictionary<SyntaxTree, SyntaxTree> Trees,
@@ -179,10 +192,10 @@ internal sealed partial class SourceAdmission
     /// <param name="Original">元の文書</param>
     /// <param name="Edited">一か所を置き換えた文書</param>
     /// <param name="Change">元の文書に対する置き換え</param>
-    /// <param name="Member">編集を含む member の編集後の範囲。始まりは元の文書と同じ</param>
-    /// <param name="Touched">全体検査の要る編集が診断を変え得る型。全体検査の要らない編集では不在</param>
-    /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり、文書単位の抑止の検査が要るか</param>
-    /// <param name="Type">編集を含む最も外側の型の名前。型の範囲の検査が無ければ不在</param>
+    /// <param name="Member">編集を含む member の編集後の範囲(始まりは元の文書と同じ)</param>
+    /// <param name="Touched">全体検査の要る編集が診断を変え得る型(全体検査の要らない編集では不在)</param>
+    /// <param name="Suppressible">元の文書に抑止器で外し得る Error があり文書単位の抑止の検査が要るかどうかを示す値</param>
+    /// <param name="Type">編集を含む最も外側の型の名前(型の範囲の検査が無ければ不在)</param>
     private sealed record Batched(
         int Index,
         SyntaxTree Original,

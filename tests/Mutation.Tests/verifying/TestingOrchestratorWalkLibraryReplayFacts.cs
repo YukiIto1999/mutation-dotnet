@@ -4,10 +4,10 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行で変異が第三者の library の状態を変えた後の、不活性の実行の変化と変わらなかった位置を信じずにたどり直すことの検査</summary>
+/// <summary>証明付き共有実行で変異が第三者の library の状態を変えた後の不活性の実行の変化と変わらなかった位置を信じずにたどり直すことの検査</summary>
 public sealed class TestingOrchestratorWalkLibraryReplayFacts
 {
-    /// <summary>変異が library の状態を変えた後の不活性の実行で変わった根を、変異によらず変わる根とみなさず、それを変えた変異の後も証明の前に worker を作り直すこと</summary>
+    /// <summary>変異が library の状態を変えた後の不活性の実行で変わった根を変異によらず変わる根とみなさずその根を変えた変異の後も証明の前に worker を作り直すこと</summary>
     [Test]
     public async Task An_unmutated_run_after_a_library_change_does_not_excuse_the_changed_state()
     {
@@ -65,7 +65,7 @@ public sealed class TestingOrchestratorWalkLibraryReplayFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(2);
     }
 
-    /// <summary>変異が library の状態を変えた後にだけ状態を変えなかった位置を、作り直した worker で省かずにたどり直すこと</summary>
+    /// <summary>変異が library の状態を変えた後にだけ状態を変えなかった位置を作り直した worker で省かずにたどり直すこと</summary>
     [Test]
     public async Task A_position_that_looked_steady_after_a_library_change_is_replayed()
     {

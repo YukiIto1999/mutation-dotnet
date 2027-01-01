@@ -30,8 +30,8 @@ def overlaps(span: tuple[int, int], spans: list[tuple[int, int]]) -> bool:
 
 
 def normalize(report: dict) -> dict:
-    # 両ツールで path の基準が違う(project 相対と絶対)ため、末尾の file 名で突合する。
-    # 同名 file が複数あると衝突するので、その場合は親 directory を 1 段ずつ付けて一意化する。
+    # 両ツールで path の基準が違う(project 相対と絶対)ため末尾の file 名で突合
+    # 同名 file が複数あると衝突するのでその場合は親 directory を 1 段ずつ付けて一意化
     files: dict[str, dict] = {}
     for path, entry in report["files"].items():
         parts = path.replace("\\", "/").split("/")

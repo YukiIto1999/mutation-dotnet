@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>同じ名前の変異 assembly が起動時の指示を自分の宛先のものだけで受ける検査</summary>
 public sealed class SchemataCompilerAddressFacts
 {
-    /// <summary>同じ対象から作った同じ名前の変異 assembly でも、起動時の指示には自分の宛先のものだけに従うことの検査</summary>
+    /// <summary>同じ対象から作った同じ名前の変異 assembly でも起動時の指示のうち自分の宛先のものだけに従うことの検査</summary>
     /// <returns>二度のコンパイルの成果物が指示を受け入れたかの検査</returns>
     [Test]
     [NotInParallel]

@@ -7,12 +7,15 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>全変異を織り込んだ assembly の一括コンパイル</summary>
 public static class SchemataCompiler
 {
-    /// <summary>候補収集から emit までの遂行。失敗した変異は rollback で確定させる形</summary>
+    /// <summary>
+    /// 候補収集から emit までの遂行
+    /// 失敗した変異は rollback で確定させる形
+    /// </summary>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
     /// <param name="policy">どこを変異させるかの選別方針</param>
     /// <param name="cancellation">変異生成を中断する要求</param>
-    /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
+    /// <returns>成功なら成果一式(失敗なら診断付きの失敗)</returns>
     public static async Task<Result<MutatedArtifact, PipelineFailure>> CompileAsync(
         LoadedTarget target,
         string outputDirectory,
@@ -34,12 +37,15 @@ public static class SchemataCompiler
         }
     }
 
-    /// <summary>採番済みの候補の織り込みと emit。error を帰した変異を無効化し、emit が成功するか帰せる変異が尽きるまで繰り返す形</summary>
+    /// <summary>
+    /// 採番済みの候補の織り込みと emit
+    /// error を帰した変異を無効化し emit が成功するか帰せる変異が尽きるまで繰り返す形
+    /// </summary>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
     /// <param name="collected">採番済みの候補</param>
     /// <param name="mutateMs">候補の収集にかかった時間</param>
-    /// <returns>成功なら成果一式、失敗なら診断付きの失敗</returns>
+    /// <returns>成功なら成果一式(失敗なら診断付きの失敗)</returns>
     internal static Result<MutatedArtifact, PipelineFailure> Compile(
         LoadedTarget target,
         string outputDirectory,
@@ -60,8 +66,11 @@ public static class SchemataCompiler
         return EmitWithRollback(target, outputDirectory, collected, mutateMs);
     }
 
-    /// <summary>全ての変異を織り込んだ emit の、error を帰した変異を無効化しての繰り返し</summary>
-    /// <remarks>前の error に隠れた error は次の回に現れるので、回数の上限を置かない。無効化した変異は毎回増えるので必ず終わる</remarks>
+    /// <summary>全ての変異を織り込み error を帰した変異を無効化しながら繰り返す emit</summary>
+    /// <remarks>
+    /// 前の error に隠れた error は次の回に現れるので回数の上限は無し
+    /// 無効化した変異が毎回増えるので必ず終わる繰り返し
+    /// </remarks>
     private static Result<MutatedArtifact, PipelineFailure> EmitWithRollback(
         LoadedTarget target,
         string outputDirectory,
@@ -125,7 +134,10 @@ public static class SchemataCompiler
         }
     }
 
-    /// <summary>emit に成功した変異 assembly の成果。rollback で無効化した変異を除外の印として持つ形</summary>
+    /// <summary>
+    /// emit に成功した変異 assembly の成果
+    /// rollback で無効化した変異を除外の印として持つ形
+    /// </summary>
     private static MutatedArtifact WovenArtifact(
         CollectedMutations collected,
         HashSet<int> disabled,

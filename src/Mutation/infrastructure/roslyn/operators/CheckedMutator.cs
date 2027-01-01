@@ -12,7 +12,8 @@ public sealed class CheckedMutator : IMutationOperator
     /// <inheritdoc />
     public IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model)
     {
-        // 外側も checked なら外しても同じ検査が残り、検査対象の演算がなければ挙動が変わらないため対象外
+        // 外側も checked なら外しても同じ検査が残るため対象外
+        // 検査対象の演算がなければ挙動が変わらないため対象外
         if (
             node is not CheckedExpressionSyntax expression
             || !expression.IsKind(SyntaxKind.CheckedExpression)
@@ -52,7 +53,7 @@ public sealed class CheckedMutator : IMutationOperator
             _ => model.Compilation.Options.CheckOverflow,
         };
 
-    /// <summary>checked の内側に、実行時に桁あふれを検査する演算があるかの判定</summary>
+    /// <summary>checked の内側に実行時に桁あふれを検査する演算があるかの判定</summary>
     private static bool ChecksAnyOperation(
         CheckedExpressionSyntax expression,
         SemanticModel model
@@ -69,7 +70,7 @@ public sealed class CheckedMutator : IMutationOperator
                     ) == expression
             );
 
-    /// <summary>定数畳み込みされない、桁あふれを検査する演算かの判定</summary>
+    /// <summary>定数畳み込みされずに桁あふれを検査する演算かの判定</summary>
     private static bool IsOverflowChecked(IOperation operation) =>
         !operation.ConstantValue.HasValue
         && operation switch
@@ -82,7 +83,10 @@ public sealed class CheckedMutator : IMutationOperator
             _ => false,
         };
 
-    /// <summary>checked を外した式。一次式でなければ括弧で包み、文字列化しても結合を保つ形</summary>
+    /// <summary>
+    /// checked を外した式
+    /// 一次式でなければ括弧で包んで文字列化しても結合を保つ形
+    /// </summary>
     private static ExpressionSyntax Unwrap(CheckedExpressionSyntax expression)
     {
         var inner = expression.Expression;

@@ -8,7 +8,10 @@ namespace Mutation.Application;
 /// <param name="Projects">作業領域での対象とテストの project</param>
 /// <param name="Mutant">実行する候補</param>
 /// <param name="Launch">元の build のテストの起動の特定</param>
-/// <param name="Control">元の build の binlog。変異の build の失敗を source の拒否に帰属させる対照</param>
+/// <param name="Control">
+/// 元の build の binlog
+/// 変異の build の失敗を source の拒否に帰属させる対照
+/// </param>
 internal sealed record ReferenceTrial(
     ReferenceRequest Request,
     ReferenceLayout Layout,

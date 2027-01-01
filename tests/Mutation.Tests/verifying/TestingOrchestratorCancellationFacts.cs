@@ -5,8 +5,8 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>取り消しの要求を受けた実行が、確定した判定を残し、worker を止め、残りを未判定にする境界の検査</summary>
-/// <remarks>応えない worker を台本で作り、その指示が worker に届いた時点で取り消す</remarks>
+/// <summary>取り消しの要求を受けた実行が確定した判定を残して worker を止め残りを未判定にする境界の検査</summary>
+/// <remarks>応えない worker を台本で作ってその指示が worker に届いた時点で取り消す手順</remarks>
 public sealed class TestingOrchestratorCancellationFacts
 {
     /// <summary>名簿の先頭のテスト名</summary>
@@ -18,8 +18,12 @@ public sealed class TestingOrchestratorCancellationFacts
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, "Calc.Sub"], [10, 10]);
 
-    /// <summary>実行の途中で取り消すと、確定した判定を残し、実行中と取りかからなかった変異を未判定にして worker を止めることの検査</summary>
-    /// <remarks>一件目は確定、二件目は応えない実行中、三件目は取りかからない変異</remarks>
+    /// <summary>実行の途中で取り消すと確定した判定を残し実行中の変異と取りかからなかった変異を未判定にして worker を止めることの検査</summary>
+    /// <remarks>
+    /// 一件目は確定
+    /// 二件目は応えないまま実行中
+    /// 三件目は取りかからない変異
+    /// </remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Cancelling_mid_run_keeps_settled_verdicts_and_leaves_the_rest_unjudged()
@@ -59,7 +63,7 @@ public sealed class TestingOrchestratorCancellationFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>隔離 process の実行中に取り消すと、その変異を未判定にして process を止めることの検査</summary>
+    /// <summary>隔離 process の実行中に取り消すとその変異を未判定にして process を止めることの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Cancelling_an_isolated_run_marks_it_interrupted_and_stops_its_process()
@@ -92,7 +96,7 @@ public sealed class TestingOrchestratorCancellationFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>実行の前に取り消されていると、worker を起動せず全変異を実行に至らなかった未判定にすることの検査</summary>
+    /// <summary>実行の前に取り消されていると worker を起動せず全変異を実行に至らなかった未判定にすることの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_run_cancelled_before_it_starts_leaves_every_mutant_unjudged_without_a_worker()
@@ -125,11 +129,11 @@ public sealed class TestingOrchestratorCancellationFacts
     private static TestIndex[] Order(params int[] tests) =>
         tests.Select(test => new TestIndex(test)).ToArray();
 
-    /// <summary>先頭のテストが失敗した、到達済みの run 応答</summary>
+    /// <summary>先頭のテストが失敗した到達済みの run 応答</summary>
     private static WorkerResponse.RunCompleted Killed() =>
         new(WorkerContract.OutcomeKilled, AddTest, 1, 1, true);
 
-    /// <summary>全テストが成功した、到達済みの run 応答</summary>
+    /// <summary>全テストが成功した到達済みの run 応答</summary>
     private static WorkerResponse.RunCompleted Survived() =>
         new(WorkerContract.OutcomeSurvived, null, 1, 1, true);
 }

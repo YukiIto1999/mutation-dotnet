@@ -39,7 +39,7 @@ public sealed partial class GeneratorExecutionFacts
     public Task Changed_generator_output_requires_the_ordinary_edit_even_with_analyzers_skipped() =>
         CheckPolicyAsync(EditedGenerator, "/skipanalyzers+", "");
 
-    /// <summary>単体編集で生成文書が一つ増えるとき、その編集だけを SDK で検査すること</summary>
+    /// <summary>単体編集で生成文書が一つ増えるときその編集だけを SDK で検査すること</summary>
     [Test]
     public Task Adding_a_generated_document_requires_the_ordinary_edit() =>
         CheckPolicyAsync(

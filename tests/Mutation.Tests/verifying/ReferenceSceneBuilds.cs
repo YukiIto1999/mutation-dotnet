@@ -3,7 +3,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>適用中の変異ごとの build と検査器と候補の列挙を、設定した失敗と結果で演じる port</summary>
+/// <summary>設定した失敗と結果を使って適用中の変異ごとの build と検査器と候補の列挙を演じる port</summary>
 internal sealed partial class ReferenceScene
 {
     /// <inheritdoc/>
@@ -74,7 +74,7 @@ internal sealed partial class ReferenceScene
         ];
     }
 
-    /// <summary>適用中の変異の build の記録と、その失敗</summary>
+    /// <summary>適用中の変異の build の記録とその失敗</summary>
     private ReferenceFailure? Build(string evidenceDirectory)
     {
         built = applied ?? Original;

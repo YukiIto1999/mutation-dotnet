@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 
 public sealed partial class ChangedLinesGateFacts
 {
-    /// <summary>無い報告が、読めない報告の失敗になること</summary>
+    /// <summary>報告が無ければ読めない報告として失敗になること</summary>
     [Test]
     public async Task Missing_report_is_unreadable()
     {
@@ -23,7 +23,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>変わった行の変異が Pending の報告で、未検出がなければ、合格にならず判定できない失敗になること</summary>
+    /// <summary>変わった行の変異が Pending の報告で未検出がなければ合格にならず判定できない失敗になること</summary>
     [Test]
     public async Task Pending_mutant_on_a_changed_line_is_not_a_pass()
     {
@@ -46,7 +46,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>未分析の影響範囲を残した報告で、変わった行が Pending だけのとき、判定できない失敗がその影響範囲を残すこと</summary>
+    /// <summary>報告に未分析の影響範囲が残り変わった行が Pending だけのときは判定できない失敗がその影響範囲を残すこと</summary>
     [Test]
     public async Task Pending_only_changed_lines_keep_the_unanalysed_scope_in_the_failure()
     {
@@ -74,7 +74,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>準備に失敗した走行が書いた報告が、変異を持たなくても、変わった行の合格にならず、失敗した対象を名指す失敗になること</summary>
+    /// <summary>準備に失敗した走行が書いた報告が変異を持たなくても変わった行の合格にならず失敗した対象を名指す失敗になること</summary>
     [Test]
     public async Task Report_written_for_a_failed_run_is_not_a_pass()
     {
@@ -97,7 +97,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>全対象が判定に至り、変異を一件も生成しなかった走行が書いた報告が、変異のない正当な結果として、変わった行の合格になること</summary>
+    /// <summary>全対象が判定に至り変異を一件も生成しなかった走行が書いた報告が変異のない正当な結果として変わった行の合格になること</summary>
     [Test]
     public async Task Report_written_for_a_complete_run_without_mutants_is_a_pass()
     {
@@ -124,7 +124,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>この道具の報告の書き出しで、指定の帰結を持つ走行の報告を repository の root を基準に書いた、その path</summary>
+    /// <summary>この道具の報告の書き出しで指定の帰結を持つ走行の報告を repository の root を基準に書いたときの path</summary>
     private static string WriteRunReport(TempRepository repo, params TargetOutcome[] outcomes)
     {
         var directory = repo.PathOf("run-report");

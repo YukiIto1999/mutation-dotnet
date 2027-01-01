@@ -6,7 +6,10 @@ public sealed class MutationPolicy
     /// <summary>含めるファイルの glob 範囲</summary>
     private readonly MutationScope scope;
 
-    /// <summary>差分運用で変異させるファイルの集合。変更の影響から選んだ範囲で、絞らないなら不在</summary>
+    /// <summary>
+    /// 差分運用で変異させるファイルの集合
+    /// 変更の影響から選んだ範囲(絞らないなら不在)
+    /// </summary>
     private readonly IReadOnlySet<string>? changedFiles;
 
     /// <summary>変異を変更行にも絞る場合の差分</summary>
@@ -20,7 +23,11 @@ public sealed class MutationPolicy
 
     /// <summary>選別方針の組み立て</summary>
     /// <param name="scope">含めるファイルの glob 範囲</param>
-    /// <param name="changedFiles">差分運用で対象を絞るときの、変異させるファイルの絶対 path 集合。変更の影響から選んだ範囲で、空なら変異させない。絞らないなら不在</param>
+    /// <param name="changedFiles">
+    /// 差分運用で対象を絞るときの変異させるファイルの絶対 path 集合
+    /// 変更の影響から選んだ範囲(空なら変異なし)
+    /// 絞らないなら不在
+    /// </param>
     /// <param name="ignoredOperators">除外する変異演算子の名前集合</param>
     /// <param name="ignoredMethods">その呼び出しの中を変異させない method 名の集合</param>
     /// <param name="changedLines">変更行にも絞るときの差分</param>
@@ -52,13 +59,19 @@ public sealed class MutationPolicy
     /// <remarks>未指定時は既定の演算子集合</remarks>
     public IReadOnlyList<string>? Operators { get; init; }
 
-    /// <summary>呼出名の選別を使うかの判定。偽なら構文走査の省略が許される</summary>
+    /// <summary>
+    /// 呼出名の選別を使うかの判定
+    /// 偽なら構文走査を省略可能
+    /// </summary>
     public bool HasIgnoredMethods => ignoredMethods.Count > 0;
 
     /// <summary>候補位置を変更行で絞る指定の有無</summary>
     public bool ChangedLinesOnly => changedLines is not null;
 
-    /// <summary>ファイルが変異対象に含まれるか。glob 範囲と差分絞りの両方を満たすこと</summary>
+    /// <summary>
+    /// ファイルが変異対象に含まれるかの判定
+    /// glob 範囲と差分絞りの両方を満たすことが条件
+    /// </summary>
     /// <param name="absolutePath">ファイルの絶対 path</param>
     /// <param name="relativePath">project directory からの相対 path</param>
     /// <returns>含めるなら真</returns>
@@ -75,7 +88,7 @@ public sealed class MutationPolicy
         changedLines!.Overlaps(absolutePath, first, last);
 
     /// <summary>演算子が変異生成に使えるか</summary>
-    /// <param name="operatorName">変異演算子の名前。大文字小文字は区別しない</param>
+    /// <param name="operatorName">変異演算子の名前(大文字小文字の区別なし)</param>
     /// <returns>使えるなら真</returns>
     public bool AllowsOperator(string operatorName) => !ignoredOperators.Contains(operatorName);
 

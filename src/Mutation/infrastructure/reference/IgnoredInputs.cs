@@ -3,17 +3,17 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>基準経路で複写しなかった Git の無視対象のうち、build とテストの入力でありうるものの検出</summary>
+/// <summary>基準経路で複写しなかった Git の無視対象のうち build とテストの入力でありうるものの検出</summary>
 /// <remarks>
-/// build の生成先と道具の出力先は clean と clone で失われる場所なので、中の file を一件ずつ確かめずに省く。
-/// 一件ずつの再生成を求めると、テストの結果、別の構成の生成物、消した project の残りがある普通の作業木を全て拒む
+/// build の生成先と道具の出力先は clean と clone で失われる場所なので中の file を一件ずつ確かめずに省略
+/// 一件ずつの再生成を求めるとテストの結果・別の構成の生成物・消した project の残りがある普通の作業木は全て拒否の対象
 /// </remarks>
 internal static partial class IgnoredInputs
 {
     /// <summary>診断に並べる path の上限</summary>
     private const int Shown = 10;
 
-    /// <summary>省いた無視対象が全て、build の生成先か道具の出力先か利用者が省略を宣言した path かの確認</summary>
+    /// <summary>省いた無視対象が全て build の生成先か道具の出力先か利用者が省略を宣言した path かの確認</summary>
     /// <param name="layout">元の作業木の無視対象を保持する配置</param>
     /// <param name="binlog">元の build が隔離した作業領域で書いた binlog</param>
     /// <returns>入力でありうる無視対象を並べた診断か不在</returns>
@@ -27,7 +27,7 @@ internal static partial class IgnoredInputs
         try
         {
             var outputs = EvaluatedOutputs(layout.Workspace, binlog);
-            // Git は無視対象だけの directory を、その中の directory とともに並べる
+            // Git による無視対象だけの directory とその中の directory の列挙
             var roots = layout.IgnoredPaths.ToHashSet(StringComparer.Ordinal);
             string[] unexplained =
             [
@@ -73,8 +73,14 @@ internal static partial class IgnoredInputs
         );
     }
 
-    /// <summary>build の生成先でも道具の出力先でもない無視対象の検出。省略を宣言した無視対象は収集の時点で除く</summary>
-    /// <remarks>無視された directory は、その中に省ける path がありうるときだけ開き、link は辿らない</remarks>
+    /// <summary>
+    /// build の生成先でも道具の出力先でもない無視対象の検出
+    /// 省略を宣言した無視対象は収集の時点で除外
+    /// </summary>
+    /// <remarks>
+    /// 無視された directory を開くのはその中に省ける path がありうる場合に限定
+    /// link は辿る対象から除外
+    /// </remarks>
     /// <param name="layout">元の作業木と作業領域の対応</param>
     /// <param name="path">省略を宣言していない無視対象の絶対 path</param>
     /// <param name="outputs">隔離した build が評価した作業領域の生成先</param>
@@ -108,7 +114,7 @@ internal static partial class IgnoredInputs
             : path;
     }
 
-    /// <summary>path を含む directory の列。path 自身は含まない</summary>
+    /// <summary>path を含む directory の列(path 自身は除外)</summary>
     private static IEnumerable<string> Ancestors(string path)
     {
         for (
@@ -121,18 +127,21 @@ internal static partial class IgnoredInputs
         }
     }
 
-    /// <summary>この走行の報告の出力先か、既定の名前の出力先か</summary>
+    /// <summary>この走行の報告の出力先か既定の名前の出力先かの判定</summary>
     private static bool IsToolOutput(ReferenceLayout layout, string path) =>
         (layout.OutputRoot is { } root && WorkspacePaths.Contains(root, path))
         || Path.GetFileName(path) == RunLayout.DefaultDirectory;
 
-    /// <summary>SDK が project の directory に作る既定の名前の生成先か。この build が評価していない project と構成のものも含む</summary>
+    /// <summary>
+    /// SDK が project の directory に作る既定の名前の生成先かどうかの判定
+    /// この build が評価していない project と構成のものも該当
+    /// </summary>
     private static bool IsProjectOutput(string path) =>
         Path.GetFileName(path) is "bin" or "obj" or "TestResults"
         && Path.GetDirectoryName(path) is { } parent
         && IsProjectDirectory(parent);
 
-    /// <summary>project の file か、消した project の restore の記録を持つ directory か</summary>
+    /// <summary>directory が project の file を持つか消した project の restore の記録を持つかの判定</summary>
     private static bool IsProjectDirectory(string directory) =>
         Directory.EnumerateFiles(directory, "*.*proj").Any()
         || File.Exists(Path.Combine(directory, "obj", "project.assets.json"));

@@ -3,14 +3,14 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>binlog の event からの、compile と評価の対応の検査</summary>
+/// <summary>binlog の event に基づく compile と評価の対応の検査</summary>
 [NotInParallel]
 public sealed partial class BinlogCompilationsFacts
 {
     /// <summary>対象 project の node</summary>
     private const int SutNode = 1;
 
-    /// <summary>テスト project の node。対象と同じ project context 番号を持つ</summary>
+    /// <summary>テスト project の node(対象と同じ project context 番号)</summary>
     private const int TestNode = 2;
 
     /// <summary>project の assembly を作る target の番号</summary>
@@ -66,8 +66,8 @@ public sealed partial class BinlogCompilationsFacts
         await Assert.That(build.Frameworks[log.Sut].ToArray()).IsEquivalentTo(["net10.0"]);
     }
 
-    /// <summary>終わりの記録が無いか失敗した build を、成功した build の記録として使わないこと</summary>
-    /// <param name="succeeded">build の終わりの成否。不在なら終わりを記録しない</param>
+    /// <summary>終わりの記録が無いか失敗した build を成功した build の記録として使わないこと</summary>
+    /// <param name="succeeded">build の終わりの成否(不在なら終わりの記録なし)</param>
     /// <param name="reason">使えない理由</param>
     [Test]
     [Arguments(null, "build の終わりの記録がない")]
@@ -90,7 +90,7 @@ public sealed partial class BinlogCompilationsFacts
             );
     }
 
-    /// <summary>地域化した resource の satellite assembly を作る csc を、project の compile に数えないこと</summary>
+    /// <summary>地域化した resource の satellite assembly を作る csc を project の compile に数えないこと</summary>
     [Test]
     public async Task A_satellite_assembly_compile_is_not_a_compile_of_the_project()
     {
@@ -107,7 +107,7 @@ public sealed partial class BinlogCompilationsFacts
             .IsEquivalentTo([log.PathOf("Calc.dll")]);
     }
 
-    /// <summary>参照専用の assembly だけを作る csc と、出力の指定の無い csc を、compile に数えないこと</summary>
+    /// <summary>参照専用の assembly だけを作る csc と出力の指定の無い csc を compile に数えないこと</summary>
     /// <param name="commandLine">Csc task が記録した command line</param>
     [Test]
     [Arguments("csc /refonly /out:Calc.dll")]
@@ -126,7 +126,7 @@ public sealed partial class BinlogCompilationsFacts
         await Assert.That(build!.Compilations).IsEmpty();
     }
 
-    /// <summary>引数だけを記録して compiler を起動しない評価の csc を、compile に数えないこと</summary>
+    /// <summary>引数だけを記録して compiler を起動しない評価の csc を compile に数えないこと</summary>
     /// <param name="property">compiler を起動させない property の名前</param>
     [Test]
     [Arguments("SkipCompilerExecution")]
@@ -144,7 +144,7 @@ public sealed partial class BinlogCompilationsFacts
         await Assert.That(build!.Compilations).IsEmpty();
     }
 
-    /// <summary>評価の記録の無い project の csc を、推測で補わずに失敗にすること</summary>
+    /// <summary>評価の記録の無い project の csc を推測で補わずに失敗にすること</summary>
     [Test]
     public async Task A_compile_without_its_evaluation_is_unresolved()
     {

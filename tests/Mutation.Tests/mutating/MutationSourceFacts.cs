@@ -11,7 +11,7 @@ namespace Mutation.Tests;
 /// <summary>同じ project の準備を重ねたときの生成入力の隔離</summary>
 public sealed class MutationSourceFacts
 {
-    /// <summary>後の準備で演算子を除外しても、先に準備した対象の算術変異が失われないこと</summary>
+    /// <summary>後の準備で演算子を除外しても先に準備した対象の算術変異が失われないこと</summary>
     [Test]
     public async Task Preparing_the_same_project_again_does_not_replace_an_earlier_targets_selection()
     {
@@ -61,7 +61,7 @@ public sealed class MutationSourceFacts
             .IsTrue();
     }
 
-    /// <summary>build の入出力だけを置き換え、生成は実際の Roslyn で行う一時 project</summary>
+    /// <summary>build の入出力だけを置き換えて生成は実際の Roslyn で行う一時 project</summary>
     private sealed class PreparedProjectFixture
         : IBinlogBuilds,
             ILocateTargets,

@@ -7,26 +7,26 @@ using Mutation.Platform;
 
 namespace Mutation.Worker;
 
-/// <summary>テスト実行体の entry point を自 process の専用 thread で server mode として起動し、選んだテストを実行する一回の session</summary>
+/// <summary>テスト実行体の entry point を自 process の専用 thread で server mode として起動し選んだテストを実行する一回の session</summary>
 /// <remarks>
-/// 判定の根拠は終了コードでなく、server が node ごとに送る実行状態である
-/// 接続、初期化、実行の要求のどれかが失敗するか、実行体が終わらなければ、その旨を異常として返す
+/// 判定の根拠は終了コードでなく server が node ごとに送る実行状態
+/// 接続・初期化・実行の要求のどれかが失敗するか実行体が終わらなければその旨を異常として返す処理
 /// </remarks>
 public static class PlatformSession
 {
-    /// <summary>exit の通知の後、実行体の entry point が戻るまで待つ上限</summary>
+    /// <summary>exit の通知の後に実行体の entry point が戻るまで待つ上限</summary>
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>選んだテストの server mode での実行</summary>
     /// <remarks>
-    /// 最初の失敗で打ち切るときは、実行体の fail-fast の引数でなく、失敗の状態を受け取った後の $/cancelRequest で止める
-    /// fail-fast の引数は session ごと取り消して失敗の状態を送らないことがあり、打ち切りの根拠を失うため
+    /// 最初の失敗で打ち切るときは実行体の fail-fast の引数でなく失敗の状態を受け取った後の $/cancelRequest による停止
+    /// 理由は fail-fast の引数では session ごと取り消して失敗の状態を送らないことがあり打ち切りの根拠を失うため
     /// </remarks>
     /// <param name="entryPoint">テスト実行体の entry point</param>
     /// <param name="arguments">server mode の指定の後ろに付ける引数</param>
-    /// <param name="tests">選択するテスト。全件走査では不在</param>
+    /// <param name="tests">選択するテスト(全件走査では不在)</param>
     /// <param name="stopAtFirstFailure">最初の失敗の状態を受け取ったら残りを取り消すか</param>
-    /// <returns>実行体が送った node ごとの状態と、テスト結果の外の異常</returns>
+    /// <returns>実行体が送った node ごとの状態とテスト結果の外の異常</returns>
     public static PlatformRun Run(
         MethodInfo entryPoint,
         IReadOnlyList<string> arguments,
@@ -101,7 +101,7 @@ public static class PlatformSession
 
     /// <summary>一回の要求に属する実行通知の受理</summary>
     /// <param name="channel">初期化済みの接続</param>
-    /// <param name="tests">選択したテスト。全件走査では不在</param>
+    /// <param name="tests">選択したテスト(全件走査では不在)</param>
     /// <param name="stopAtFirstFailure">失敗の通知を受けた要求の打ち切り</param>
     /// <param name="events">実行時のテスト通知の記録先</param>
     /// <param name="faults">判定に使えない応答の記録先</param>
@@ -180,7 +180,10 @@ public static class PlatformSession
         /// <summary>entry point を走らせる thread</summary>
         private readonly Thread thread;
 
-        /// <summary>entry point の戻り値。戻る前と、int を返さない entry point では不在</summary>
+        /// <summary>
+        /// entry point の戻り値
+        /// 戻る前と int を返さない entry point では不在
+        /// </summary>
         public int? ExitCode { get; private set; }
 
         /// <summary>entry point の起動</summary>
@@ -204,10 +207,10 @@ public static class PlatformSession
             thread.Start();
         }
 
-        /// <summary>entry point が投げた例外。戻ったか動いている間は不在</summary>
+        /// <summary>entry point が投げた例外(戻ったか動いている間は不在)</summary>
         public Exception? Fault { get; private set; }
 
-        /// <summary>entry point が戻っていればその様子、動いていれば不在</summary>
+        /// <summary>entry point が戻っていればその様子(動いていれば不在)</summary>
         /// <returns>終了コードか例外の記述</returns>
         public string? Gone()
         {
@@ -230,7 +233,7 @@ public static class PlatformSession
 /// <summary>server mode の一 session の観測</summary>
 /// <param name="Events">観測順の node ごとの実行状態</param>
 /// <param name="Faults">テスト結果の外の異常</param>
-/// <param name="Stuck">実行体の entry point が戻らず、自 process に残っているか</param>
+/// <param name="Stuck">実行体の entry point が戻らず自 process に残っているかを示す値</param>
 public sealed record PlatformRun(
     IReadOnlyList<PlatformEvent> Events,
     IReadOnlyList<string> Faults,

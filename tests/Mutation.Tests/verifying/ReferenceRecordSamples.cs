@@ -3,10 +3,14 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>基準経路の記録に書く候補と対象と変異、それらに期待する JSON の欄と、欄の順によらない比較</summary>
+/// <summary>
+/// 基準経路の記録に書く候補・対象・変異
+/// それらに期待する JSON の欄
+/// 欄の順によらない比較
+/// </summary>
 internal static class ReferenceRecordSamples
 {
-    /// <summary>単体の編集で表せる候補と、表せない候補</summary>
+    /// <summary>単体の編集で表せる候補と表せない候補</summary>
     internal static readonly ReferenceMutant Representable = new(
         "k1",
         "BinaryOperatorMutator",
@@ -66,7 +70,7 @@ internal static class ReferenceRecordSamples
             SourceDocumentSha256 = "00",
         };
 
-    /// <summary><see cref="SampleMutant"/> の、検査器と差し替えの記録に共通の欄</summary>
+    /// <summary>検査器と差し替えの記録に共通する <see cref="SampleMutant"/> の欄</summary>
     internal const string MutantJson = """
         "key": "k1", "operator": "BinaryOperatorMutator", "document": "/src/Rules.cs",
         "span": { "line": 3, "column": 9, "endLine": 3, "endColumn": 14 }, "original": "a + b", "replacement": "a - b"
@@ -95,7 +99,7 @@ internal static class ReferenceRecordSamples
         }
         """;
 
-    /// <summary>書いた記録と期待する記録の、欄の順によらない比較</summary>
+    /// <summary>書いた記録と期待する記録の間で欄の順によらずに行う比較</summary>
     internal static async Task AssertJsonAsync(string path, string expected)
     {
         var actual = JsonNode.Parse(await File.ReadAllTextAsync(path));

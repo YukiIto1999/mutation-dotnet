@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 同一 target を 4 つのテスト基盤で検査し、判定が一致し、実行した変異を全て証明付き共有実行で判定することを確かめる
-# 直列の対照が、並列の対照で測った所要時間の合計の短い test class から、class の中は短い単位から、一度で採れることも確かめる
-# class の順に走らせない TUnit では、短い単位から採れることを確かめる
+# 同一 target を 4 つのテスト基盤で検査して判定が一致し実行した変異を全て証明付き共有実行で判定することの確認
+# 直列の対照を並列の対照で測った所要時間の合計が短い test class から順に class の中では短い単位から順に一度で採れることも確認
+# class の順に走らせない TUnit では短い単位から採れることの確認
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,8 +11,9 @@ cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 mkdir -p "$output_root"
 
 # 証明付き共有実行を確かめる走行の回数の上限
-# 機が混んで直列の対照や walk の一歩が期限を超えると、製品は証明をあきらめて変異を新規 process に回す (判定は同じ)
-# その回り道だけを見分けられないので、どの回でも回るときだけ失敗にし、回るたびに製品の挙げた理由を出す。状態の変化のように決まって回る原因は全ての回で回る
+# 機が混んで直列の対照や walk の一歩が期限を超えると製品は証明をあきらめて変異を新規 process に回す挙動 (判定は同一)
+# その回り道だけを見分けられないのでどの回でも回るときだけ失敗にし回るたびに製品の挙げた理由を出力
+# 状態の変化のように決まって回る原因がある場合は全ての回で回り道
 walk_attempts=3
 
 declare -A counts
@@ -20,13 +21,14 @@ fail=0
 for framework in Nunit Mstest Tunit Xunit; do
   out="$output_root/$framework"
   for attempt in $(seq "$walk_attempts"); do
-    # 前の回の保存から判定を継承すると証明の形が残らないので、毎回空の出力先から走らせる
+    # 前の回の保存から判定を継承すると証明の形が残らないので毎回空の出力先から走行
     rm -rf "$out"
     dotnet "$cli" run \
       --project "$fixture_dir/Frameworks.Target/Frameworks.Target.csproj" \
       --test-project "$fixture_dir/Frameworks.$framework.Tests/Frameworks.$framework.Tests.csproj" \
       --evidence --output "$out" > "$output_root/$framework.log" 2>&1 || { echo "FAIL $framework run"; tail -5 "$output_root/$framework.log"; fail=1; continue 2; }
-    # 実行した変異が新規 process に回らないこと。TUnit は engine が書き換える登録の型を状態に含めると全て回る
+    # 実行した変異が新規 process に回らないことの確認
+    # TUnit で engine が書き換える登録の型を状態に含めた場合に回るのは実行した変異の全て
     isolated=$(jq '[.files[].mutants[] | select(.status == "Killed" or .status == "Survived") | select(.proof != "walk")] | length' "$out/reports/mutation-report.json")
     [ "$isolated" != 0 ] || break
     echo "$framework の実行した変異のうち $isolated 件が証明付き共有実行で判定されていない ($attempt/$walk_attempts 回目)"

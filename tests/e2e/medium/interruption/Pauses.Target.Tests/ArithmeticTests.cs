@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Pauses.Target.Tests;
 
-// どのテストも一定の間を置いてから一つの method だけを呼ぶ。変異一件の判定に 0.4 秒かかり、走行の途中の状態を作れる
+// どのテストも一定の間を置いてから一つの method だけを呼び変異一件の判定に 0.4 秒かかり走行の途中の状態を作れる構成
 public class ArithmeticTests
 {
     private static void Pause() => Thread.Sleep(400);

@@ -5,10 +5,10 @@ using static Mutation.Tests.StrykerReportScene;
 
 namespace Mutation.Tests;
 
-/// <summary>互換 schema の報告の run.selection に、選別が未分析にした関係を残すことの検査</summary>
+/// <summary>互換 schema の報告の run.selection に選別が未分析にした関係を残すことの検査</summary>
 public sealed class StrykerReportSelectionFacts
 {
-    /// <summary>`--since` の選別が未分析にした関係が、報告の run.selection に残り、読み戻した報告から取り出せること</summary>
+    /// <summary>`--since` の選別が未分析にした関係が報告の run.selection に残り読み戻した報告から取り出せること</summary>
     [Test]
     public async Task The_selection_that_left_scope_unanalysed_survives_a_report_round_trip()
     {

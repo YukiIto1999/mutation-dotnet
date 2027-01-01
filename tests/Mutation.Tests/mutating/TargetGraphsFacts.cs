@@ -4,13 +4,18 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>MSBuild の project 参照からの、対象とテストが依存する project の導出の検査</summary>
+/// <summary>MSBuild の project 参照から対象とテストが依存する project を導出する処理の検査</summary>
 public sealed class TargetGraphsFacts
 {
-    /// <summary>project を置く、存在しない directory</summary>
+    /// <summary>project を置くための存在しない directory</summary>
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "target-graphs-facts");
 
-    /// <summary>参照の参照まで辿った project を上流に数え、compile の記録の無い参照先を build されない project に残し、参照されない project を含めず、ソースとそれ以外の入力を分けること</summary>
+    /// <summary>
+    /// 参照の参照まで辿った project を上流に数えること
+    /// compile の記録の無い参照先を build されない project に残すこと
+    /// 参照されない project を含めないこと
+    /// ソースとそれ以外の入力を分けること
+    /// </summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Projects_reached_through_references_are_upstream_and_uncompiled_ones_are_unbuilt()

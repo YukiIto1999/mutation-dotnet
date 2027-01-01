@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>判定の確定の進捗を、間引いても最後の一件まで伝えるかの検査</summary>
+/// <summary>判定の確定の進捗を間引いても最後の一件まで伝えるかの検査</summary>
 public sealed class RunTallyProgressFacts
 {
-    /// <summary>二十分の一ごとに間引いた進捗が、件数が割り切れなくても全件の確定で終わること</summary>
+    /// <summary>二十分の一ごとに間引いた進捗が件数が割り切れなくても全件の確定で終わること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Thinned_progress_still_reports_the_last_verdict()

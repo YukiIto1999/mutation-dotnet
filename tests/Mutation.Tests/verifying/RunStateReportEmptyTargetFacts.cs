@@ -4,10 +4,13 @@ using static Mutation.Tests.RunStateReports;
 
 namespace Mutation.Tests;
 
-/// <summary>変異が一件も無い対象が、run の記録にどう残るかの検査</summary>
+/// <summary>変異が一件も無い対象が run の記録にどう残るかの検査</summary>
 public sealed class RunStateReportEmptyTargetFacts
 {
-    /// <summary>変異が一件も無い対象が、build の有無と 0 件の理由とともに run に残り、変異のある対象は載らないこと</summary>
+    /// <summary>
+    /// 変異が一件も無い対象が build の有無と 0 件の理由とともに run に残ること
+    /// 変異のある対象は載らないこと
+    /// </summary>
     [Test]
     public async Task Targets_without_mutants_are_reported_with_the_reason_they_are_empty()
     {

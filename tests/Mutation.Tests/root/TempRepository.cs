@@ -36,7 +36,10 @@ public sealed partial class ChangedLinesGateFacts
     }
 
     /// <summary>テストごとに作る一時 git repository</summary>
-    /// <remarks>合格したテストの分だけを終わりに消す。並走の負荷でだけ起きる失敗は走らせ直すと消えるので、失敗したテストの binlog と報告は残す</remarks>
+    /// <remarks>
+    /// 終わりに消すのは合格したテストの分だけ
+    /// 並走の負荷でだけ起きる失敗は走らせ直すと消えるので失敗したテストの binlog と報告は保存
+    /// </remarks>
     private sealed class TempRepository
     {
         /// <summary>repository の root の絶対 path</summary>
@@ -66,7 +69,7 @@ public sealed partial class ChangedLinesGateFacts
             await File.WriteAllTextAsync(PathOf(relative), content);
         }
 
-        /// <summary>作業木の全体を hook を起こさない commit-tree で commit した、その commit の id</summary>
+        /// <summary>作業木の全体を hook を起こさない commit-tree で commit したときの commit の id</summary>
         public string CommitAll()
         {
             Git("add", "-A");
@@ -80,18 +83,18 @@ public sealed partial class ChangedLinesGateFacts
             Git("mv", from, to);
         }
 
-        /// <summary>参照の commit への付け替え。無ければ作る</summary>
+        /// <summary>参照の commit への付け替え(無ければ作成)</summary>
         public void SetRef(string reference, string commit) => Git("update-ref", reference, commit);
 
         /// <summary>参照の削除</summary>
         public void DeleteRef(string reference) => Git("update-ref", "-d", reference);
 
-        /// <summary>root を projectRoot にした互換 schema の報告の書き込みと、その path</summary>
+        /// <summary>root を projectRoot にした互換 schema の報告の書き込みとその path</summary>
         public Task<string> WriteReportAsync(
             params (string File, string Id, int Line, string Status)[] mutants
         ) => WriteRecordedAsync(null, mutants);
 
-        /// <summary>`--since --changed-lines` の全対象が判定に至った走行が、テストの変更を未分析として残した報告の書き込みと、その path</summary>
+        /// <summary>`--since --changed-lines` の全対象が判定に至った走行がテストの変更を未分析として残した報告の書き込みとその path</summary>
         public Task<string> WriteReportLeavingTestsUnanalysedAsync(
             params (string File, string Id, int Line, string Status)[] mutants
         ) =>
@@ -114,7 +117,7 @@ public sealed partial class ChangedLinesGateFacts
                 mutants
             );
 
-        /// <summary>run の欄があれば添えた、root を projectRoot にした互換 schema の報告の書き込みと、その path</summary>
+        /// <summary>root を projectRoot にし run の欄があれば添えた互換 schema の報告の書き込みとその path</summary>
         private async Task<string> WriteRecordedAsync(
             object? run,
             (string File, string Id, int Line, string Status)[] mutants
@@ -161,7 +164,7 @@ public sealed partial class ChangedLinesGateFacts
             return path;
         }
 
-        /// <summary>root での git の実行と標準出力。失敗したら例外</summary>
+        /// <summary>root での git の実行と標準出力(失敗したら例外)</summary>
         private string Git(params string[] arguments) => FixtureGit.Run(Root, arguments);
     }
 }

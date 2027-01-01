@@ -2,13 +2,16 @@ namespace Mutation.Application;
 
 /// <summary>テストのコードが書いた場所の除去</summary>
 /// <remarks>
-/// 変異したテストは途中で失敗するか殺されるので、権限を外した directory や、外を指す link を残すことがある。
-/// <see cref="Directory.Delete(string, bool)"/> は権限を外された directory で失敗するので、テストが書ける場所はここで消す
+/// 変異したテストは途中で失敗するか殺されるので権限を外した directory や外を指す link を残す可能性
+/// <see cref="Directory.Delete(string, bool)"/> は権限を外された directory で失敗するのでテストが書ける場所はここで除去
 /// </remarks>
 public static class TestLeftovers
 {
-    /// <summary>種類を問わない、path にあるものの除去。directory の権限が外されていても消し、link は辿らずに link だけを消す</summary>
-    /// <param name="path">消すものの絶対 path。何も無くてもよい</param>
+    /// <summary>
+    /// path にあるものの除去(種類は不問)
+    /// directory の権限が外されていても消し link は辿らずに link だけを除去
+    /// </summary>
+    /// <param name="path">消すものの絶対 path(何も無くても可)</param>
     public static void Discard(string path)
     {
         if (Entry(path) is { } entry)
@@ -17,9 +20,9 @@ public static class TestLeftovers
         }
     }
 
-    /// <summary>種類を問わない、path にあるものの除去の試み</summary>
-    /// <param name="path">消すものの絶対 path。何も無くてもよい</param>
-    /// <returns>消せなかった理由。消せたか、何も無ければ不在</returns>
+    /// <summary>path にあるものを種類を問わず除去する試み</summary>
+    /// <param name="path">消すものの絶対 path(何も無くても可)</param>
+    /// <returns>消せなかった理由(消せたか何も無ければ不在)</returns>
     public static string? TryDiscard(string path)
     {
         try
@@ -29,12 +32,12 @@ public static class TestLeftovers
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // テストの残した process が書き続けていることと、別の利用者の file が置かれていることがある
+            // テストの残した process が書き続けている場合と別の利用者の file が置かれている場合
             return error.Message;
         }
     }
 
-    /// <summary>種類を問わない、一つのものの除去</summary>
+    /// <summary>一つのものの除去(種類は不問)</summary>
     /// <param name="entry">消すもの</param>
     internal static void Discard(FileSystemInfo entry)
     {
@@ -55,9 +58,9 @@ public static class TestLeftovers
         entry.Delete();
     }
 
-    /// <summary>path にあるもの。指す先の無い link も見つける</summary>
+    /// <summary>path にあるもの(指す先の無い link も検出)</summary>
     /// <param name="path">調べる絶対 path</param>
-    /// <returns>あるもの。何も無ければ不在</returns>
+    /// <returns>あるもの(何も無ければ不在)</returns>
     internal static FileSystemInfo? Entry(string path)
     {
         if (Directory.Exists(path))

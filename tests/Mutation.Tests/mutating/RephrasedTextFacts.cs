@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>別の書き方の編集が作る本文の検査</summary>
 public sealed class RephrasedTextFacts
 {
-    /// <summary>本体を先頭の脱出だけにする編集が、await の無い本体を咎める警告も招かないこと</summary>
+    /// <summary>本体を先頭の脱出だけにする編集が await の無い本体を咎める警告も招かないこと</summary>
     /// <param name="signature">member の宣言</param>
     /// <param name="body">元の本体</param>
     /// <param name="expected">編集後の本体</param>
@@ -34,9 +34,9 @@ public sealed class RephrasedTextFacts
             .IsEqualTo(expected);
     }
 
-    /// <summary>条件を定数にする編集が、実行する側の文と、残る文が使う local 関数だけを残すこと</summary>
+    /// <summary>条件を定数にする編集では実行する側の文を残し他には残る文が使う local 関数だけを残すこと</summary>
     /// <param name="value">条件に置く定数</param>
-    /// <param name="body">元の本体。変える条件は x と 1 の比較</param>
+    /// <param name="body">元の本体(変える条件は x と 1 の比較)</param>
     /// <param name="expected">編集後の本体</param>
     [Test]
     [Arguments("true", "{ if (x > 1) { } Log(3); }", "{ /* removed */ Log(3); }")]
@@ -87,7 +87,7 @@ public sealed class RephrasedTextFacts
             .IsEqualTo(expected);
     }
 
-    /// <summary>見出しの変数の一つでも呼び出しで始まる for は、呼び出しが消えるので取り除かないこと</summary>
+    /// <summary>見出しの変数の一つでも呼び出しで始まる for は呼び出しが消えるので取り除かないこと</summary>
     [Test]
     public async Task A_loop_that_calls_in_one_of_its_initializers_is_not_removed()
     {
@@ -103,7 +103,7 @@ public sealed class RephrasedTextFacts
             .IsNull();
     }
 
-    /// <summary>取り除くと対応する #if だけが消える else 節は、別の書き方で取り除かないこと</summary>
+    /// <summary>取り除くと対応する #if だけが消える else 節は別の書き方で取り除かないこと</summary>
     [Test]
     public async Task An_else_clause_that_would_orphan_a_directive_is_not_removed()
     {
@@ -119,12 +119,12 @@ public sealed class RephrasedTextFacts
             .IsNull();
     }
 
-    /// <summary>一つの変異の別の書き方を当てた後の、member の本体</summary>
+    /// <summary>一つの変異の別の書き方を当てた後の member の本体</summary>
     /// <param name="signature">member の宣言</param>
     /// <param name="body">元の本体</param>
     /// <param name="name">演算子の名前</param>
-    /// <param name="replacement">変異の置き換え。演算子の候補が一つなら不在</param>
-    /// <returns>編集後の本体。別の書き方が無ければ不在</returns>
+    /// <param name="replacement">変異の置き換え(演算子の候補が一つなら不在)</param>
+    /// <returns>編集後の本体(別の書き方が無ければ不在)</returns>
     private static string? Rephrased(
         string signature,
         string body,

@@ -4,10 +4,10 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行で状態を戻さない変異の後に worker を作り直し、省いてよい位置だけを省いてたどり直すことの検査</summary>
+/// <summary>証明付き共有実行で状態を戻さない変異の後に worker を作り直し省いてよい位置だけを省いてたどり直すことの検査</summary>
 public sealed class TestingOrchestratorWalkResumptionFacts
 {
-    /// <summary>状態を戻さない変異を新規 process に回し、worker を作り直して同じ位置から続け、その位置で成功を確かめた変異を繰り返さないこと</summary>
+    /// <summary>状態を戻さない変異を新規 process に回し worker を作り直して同じ位置から続けその位置で成功を確かめた変異を繰り返さないこと</summary>
     [Test]
     public async Task A_mutant_that_leaves_state_changed_is_isolated_and_the_walk_resumes_in_a_new_worker()
     {
@@ -47,7 +47,7 @@ public sealed class TestingOrchestratorWalkResumptionFacts
         await Assert.That(Steps(execution)).Contains("observe:5:W.B");
     }
 
-    /// <summary>作り直した worker が状態を変えない位置を省いて進み、省いたために不活性のテストが失敗すれば、順をたどれないとせず、全ての位置をたどり直して続けること</summary>
+    /// <summary>作り直した worker が状態を変えない位置を省いて進み省いたために不活性のテストが失敗すれば順をたどれないとせず全ての位置をたどり直して続けること</summary>
     [Test]
     public async Task A_test_that_fails_after_an_abridged_replay_makes_the_walk_replay_every_position()
     {
@@ -103,7 +103,7 @@ public sealed class TestingOrchestratorWalkResumptionFacts
             );
     }
 
-    /// <summary>作り直した worker で、状態を変える位置を省かずにたどり直すこと</summary>
+    /// <summary>作り直した worker で状態を変える位置を省かずにたどり直すこと</summary>
     [Test]
     public async Task A_replaced_worker_replays_the_positions_that_change_state()
     {
@@ -154,7 +154,7 @@ public sealed class TestingOrchestratorWalkResumptionFacts
         await Assert.That(Steps(execution).Count(step => step == "observe:-1:W.A")).IsEqualTo(2);
     }
 
-    /// <summary>通る変異が無く状態を照合しなかった位置を、作り直した worker で省かずにたどり直すこと</summary>
+    /// <summary>通る変異が無く状態を照合しなかった位置を作り直した worker で省かずにたどり直すこと</summary>
     [Test]
     public async Task A_replaced_worker_replays_the_positions_that_were_never_compared()
     {

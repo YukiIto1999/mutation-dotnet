@@ -5,9 +5,14 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>対象アセンブリへ注入する変異切替クラスの雛形</summary>
 internal static class MutantSwitchTemplate
 {
-    /// <summary>対象へ注入する切替クラスの雛形。__COUNT__ を変異数、__ADDRESSEE__ をこの変異 assembly を宛先とする指示の末尾で置く</summary>
+    /// <summary>
+    /// 対象へ注入する切替クラスの雛形
+    /// __COUNT__ を変異数で置換
+    /// __ADDRESSEE__ をこの変異 assembly を宛先とする指示の末尾で置換
+    /// </summary>
     /// <remarks>
-    /// 被覆の観測の probe の回数は thread ごとに別の cache line の欄へ数え、取り出しで合計する。並行するテストが一つの欄を奪い合わないため
+    /// 被覆の観測での probe の回数は thread ごとに別の cache line の欄に数えて取り出し時に合計
+    /// 欄を分ける理由は並行するテストが一つの欄を奪い合わないため
     /// </remarks>
     internal const string Source = $$"""
         namespace {{MutantSwitchSource.Namespace}}

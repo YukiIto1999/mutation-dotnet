@@ -5,8 +5,11 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Msbuild;
 
-/// <summary>`dotnet msbuild -getProperty -getItem` による、project を build しない評価</summary>
-/// <remarks>target framework を並べた project は、並べた target framework ごとの内側の評価を返す。外側の評価は返さない</remarks>
+/// <summary>`dotnet msbuild -getProperty -getItem` による project を build しない評価</summary>
+/// <remarks>
+/// target framework を並べた project が返すのは並べた target framework ごとの内側の評価
+/// 外側の評価は返却対象外
+/// </remarks>
 /// <param name="configuration">評価の構成</param>
 /// <param name="itemType">読む item の種類</param>
 /// <param name="properties">target framework のほかに読む property の名前</param>
@@ -22,7 +25,10 @@ internal sealed class ProjectQuery(
     /// <summary>project ごとの評価</summary>
     /// <param name="projects">project file の絶対 path の列</param>
     /// <param name="cancellation">評価を中断する要求</param>
-    /// <returns>入力と同じ順の、target framework ごとの評価の列か、評価できなかった理由</returns>
+    /// <returns>
+    /// 入力と同じ順に並ぶ結果の列
+    /// 各入力の結果は target framework ごとの評価の列か評価できなかった理由
+    /// </returns>
     public async Task<
         IReadOnlyList<Result<IReadOnlyList<ProjectEvaluation>, PipelineFailure>>
     > EvaluateAsync(IReadOnlyList<string> projects, CancellationToken cancellation)
@@ -34,7 +40,7 @@ internal sealed class ProjectQuery(
             .ConfigureAwait(false);
     }
 
-    /// <summary>project 一件の、target framework ごとの評価</summary>
+    /// <summary>project 一件の target framework ごとの評価</summary>
     private async Task<Result<IReadOnlyList<ProjectEvaluation>, PipelineFailure>> EvaluateAsync(
         string project,
         SemaphoreSlim gate,
@@ -75,8 +81,9 @@ internal sealed class ProjectQuery(
 
     /// <summary>MSBuild への一回の問い合わせ</summary>
     /// <remarks>
-    /// 答えは標準出力でなく file で受ける。標準出力には MSBuild の警告も混ざる。
-    /// 引数は他の利用者にも見えるので、file を差し替えられないよう利用者だけが開ける directory に置く
+    /// 答えの受け取りは標準出力でなく file
+    /// 標準出力には MSBuild の警告も混在
+    /// 引数が他の利用者にも見えるため file の差し替え防止策として利用者だけが開ける directory に配置
     /// </remarks>
     private async Task<Result<ProjectEvaluation, PipelineFailure>> QueryAsync(
         string project,
@@ -100,7 +107,7 @@ internal sealed class ProjectQuery(
             $"-getItem:{itemType}",
             $"-getResultOutputFile:{answer}",
         ];
-        // 取り消しは起動した process の側で受けるので、ここでは待ちを打ち切らない
+        // 取り消しは起動した process の側で受けるのでここでは待ちの打ち切りなし
         await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {

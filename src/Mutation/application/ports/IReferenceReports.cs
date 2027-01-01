@@ -11,7 +11,7 @@ public interface IReferenceReports
 
     /// <summary>単体変異一件の判定の記録の書き出し</summary>
     /// <param name="outputDirectory">出力 directory</param>
-    /// <param name="result">判定と、その根拠の観測</param>
+    /// <param name="result">判定とその根拠となる観測</param>
     /// <returns>書き出した file の path</returns>
     string WriteResult(string outputDirectory, ReferenceResult result);
 
@@ -25,8 +25,8 @@ public interface IReferenceReports
     /// <summary>変異 assembly の差し替えで判定した変異一件の記録の書き出し</summary>
     /// <param name="outputDirectory">出力 directory</param>
     /// <param name="mutant">変異</param>
-    /// <param name="assemblies">検査器が書き、テスト出力で差し替えた全ての assembly。先頭が対象</param>
-    /// <param name="run">差し替えたテスト出力での全名簿の実行。最後に採った実行</param>
+    /// <param name="assemblies">検査器が書きテスト出力で差し替えた全ての assembly(先頭が対象)</param>
+    /// <param name="run">差し替えたテスト出力での全名簿の実行(最後に採った実行)</param>
     /// <param name="verdict">判定</param>
     /// <returns>書き出した file の path</returns>
     string WriteSwap(

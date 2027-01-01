@@ -31,7 +31,7 @@ public sealed class MutationScopeFacts
         await Assert.That(scope.Includes("infrastructure/Db.cs")).IsFalse();
     }
 
-    /// <summary>多数の位置に割り当てられる wildcard でも、末尾が一致しない path を除外すること</summary>
+    /// <summary>多数の位置に割り当てられる wildcard でも末尾が一致しない path を除外すること</summary>
     [Test]
     public async Task Repeated_wildcards_match_without_a_backtracking_deadline()
     {

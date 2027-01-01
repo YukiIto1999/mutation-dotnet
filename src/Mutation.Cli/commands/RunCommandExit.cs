@@ -7,13 +7,13 @@ public static partial class RunCommand
     /// <summary>判定を確定できなかった変異が残って終わった走行の終了コード</summary>
     private const int UnjudgedRemain = 3;
 
-    /// <summary>信号を受けずに取り消された走行の終了コード。SIGTERM の慣例に合わせる</summary>
+    /// <summary>信号を受けずに取り消された走行の終了コード(SIGTERM の慣例に合わせた値)</summary>
     private const int InterruptedWithoutSignal = 143;
 
-    /// <summary>全件の判定を終え、score が --break-at を下回った走行の終了コード</summary>
+    /// <summary>全件の判定を終えて score が --break-at を下回った走行の終了コード</summary>
     private const int BelowBreakAt = 2;
 
-    /// <summary>走行を終えさせた失敗の説明と、その終了コード</summary>
+    /// <summary>走行を終えさせた失敗の説明とその終了コード</summary>
     private static async Task<int> FailAsync(
         PipelineFailure failure,
         TerminationSignals termination

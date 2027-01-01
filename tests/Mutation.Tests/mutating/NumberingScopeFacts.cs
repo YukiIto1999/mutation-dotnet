@@ -5,13 +5,16 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>build の引数から読み込んだ対象の、選別方針に沿った採番の検査</summary>
+/// <summary>build の引数から読み込んだ対象における採番が選別方針に沿うことの検査</summary>
 public sealed class NumberingScopeFacts : IDisposable
 {
-    /// <summary>検査する project の directory。生成物はその下の bin に置く</summary>
+    /// <summary>
+    /// 検査する project の directory
+    /// 生成物の置き場所はその下の bin
+    /// </summary>
     private readonly DirectoryInfo project = Directory.CreateTempSubdirectory("mutation-numbering");
 
-    /// <summary>範囲の glob を出力先でなく project の directory から読み、単体で実行する変異だけの file も落とさないこと</summary>
+    /// <summary>範囲の glob を出力先でなく project の directory から読んで単体で実行する変異だけの file も落とさないこと</summary>
     [Test]
     public async Task Globs_are_read_from_the_project_and_files_with_only_source_mutants_are_kept()
     {
@@ -30,7 +33,7 @@ public sealed class NumberingScopeFacts : IDisposable
             .IsEquivalentTo(["Kept.cs"]);
     }
 
-    /// <summary>式を文の形で織り込む変異も、再現の鍵と編集は元の式の置き換えで記録すること</summary>
+    /// <summary>式を文の形で織り込む変異も再現の鍵と編集は元の式の置き換えで記録すること</summary>
     /// <param name="member">Value += 2 を値の要らない位置に持つ member</param>
     [Test]
     [Arguments("void Bump() { Value += 2; }")]
@@ -52,7 +55,7 @@ public sealed class NumberingScopeFacts : IDisposable
     /// <inheritdoc />
     public void Dispose() => project.Delete(recursive: true);
 
-    /// <summary>project の directory の下に置いた文書の、範囲と演算子を絞った採番</summary>
+    /// <summary>project の directory の下に置いた文書に対する範囲と演算子を絞った採番</summary>
     private async Task<CollectedMutations> CollectAsync(
         string[] globs,
         (string Name, string Text)[] sources,

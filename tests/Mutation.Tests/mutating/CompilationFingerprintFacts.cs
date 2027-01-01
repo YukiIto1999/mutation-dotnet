@@ -3,14 +3,18 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>判定を決める入力の閉包の同一性と、変わった行を加えた全体の指紋の検査</summary>
+/// <summary>
+/// 判定を決める入力の閉包の同一性の検査
+/// 変わった行を加えた全体の指紋の検査
+/// </summary>
 /// <remarks>
-/// 一時 directory に csc の引数が指す実ファイル、test の出力、worker の実体を置き、読める入力の変化が同一性へ届くことと、読めない入力が名指しされることを見る
-/// 同一性は走行のたびに読み直すので、どの検査も、同じ process の中で変更の前後に求めて比べる
+/// 一時 directory に置くのは csc の引数が指す実ファイルと test の出力と worker の実体
+/// 読める入力の変化が同一性へ届くことと読めない入力が名指しされることの確認
+/// 同一性は走行のたびに読み直すのでどの検査でも同じ process の中で変更の前後に同一性を求めて比較
 /// </remarks>
 public sealed partial class CompilationFingerprintFacts
 {
-    /// <summary>読める入力が不変なら、同一性を示せて、何度求めても同じこと</summary>
+    /// <summary>読める入力が不変なら同一性を示せて何度求めても同じこと</summary>
     [Test]
     public async Task Unchanged_inputs_give_the_same_identity()
     {
@@ -22,10 +26,10 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(second).IsEqualTo(first);
     }
 
-    /// <summary>判定へ届く入力のどれが変わっても、閉包の同一性と全体の指紋が変わること</summary>
+    /// <summary>判定へ届く入力のどれが変わっても閉包の同一性と全体の指紋が変わること</summary>
     /// <remarks>
-    /// 対象のソース、他のソース、参照する assembly、generator、additional file、analyzer config、resource、
-    /// テスト assembly、テストの補助 file、テストの directory の下の補助 file
+    /// 対象のソース・他のソース・参照する assembly・generator・additional file・analyzer config・resource
+    /// テスト assembly・テストの補助 file・テストの directory の下の補助 file
     /// </remarks>
     /// <param name="input">変える入力の名前</param>
     /// <returns>検査の完了</returns>
@@ -60,7 +64,7 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
     }
 
-    /// <summary>worker の directory から file が消えると、同一性が変わること</summary>
+    /// <summary>worker の directory から file が消えると同一性が変わること</summary>
     /// <param name="input">消す入力の名前</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -81,7 +85,7 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
     }
 
-    /// <summary>csc の引数の変化が、閉包の同一性を変えること</summary>
+    /// <summary>csc の引数の変化が閉包の同一性を変えること</summary>
     [Test]
     public async Task A_change_of_compiler_arguments_changes_the_closure_identity()
     {
@@ -93,8 +97,8 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(otherArguments.Closure).IsNotEqualTo(baseline.Closure);
     }
 
-    /// <summary>`TestResults` の名の directory に置かれた、test が実行時に読む data が、同一性に入ること</summary>
-    /// <remarks>名前だけでは engine や test の実行体が書いた成果物とは言えず、test の判定を決める入力かもしれない</remarks>
+    /// <summary>`TestResults` の名の directory に置かれた data のうち test が実行時に読むものが同一性に入ること</summary>
+    /// <remarks>名前だけでは engine や test の実行体が書いた成果物とは言えず test の判定を決める入力である可能性</remarks>
     [Test]
     public async Task Runtime_data_under_a_directory_named_TestResults_is_part_of_the_identity()
     {
@@ -108,7 +112,7 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
     }
 
-    /// <summary>engine 自身が成果物を書く directory は、test の directory の中にあっても同一性に入らないこと</summary>
+    /// <summary>engine 自身が成果物を書く directory は test の directory の中にあっても同一性に入らないこと</summary>
     [Test]
     public async Task Only_the_directory_the_engine_owns_is_left_out_of_the_test_closure()
     {
@@ -121,7 +125,7 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(afterOwnedOutput).IsEqualTo(before);
     }
 
-    /// <summary>engine 自身の directory と名前が前方一致するだけの別の directory は、同一性に入ること</summary>
+    /// <summary>engine 自身の directory と名前が前方一致するだけの別の directory は同一性に入ること</summary>
     [Test]
     public async Task A_neighbour_whose_name_only_starts_like_the_owned_directory_is_part_of_the_identity()
     {
@@ -134,8 +138,8 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after.Closure).IsNotEqualTo(before.Closure);
     }
 
-    /// <summary>除外する出力先がテスト assembly を含むときは、不完全な閉包で前回の判定を再利用せず、テスト assembly を理由に挙げること</summary>
-    /// <param name="ancestor">テスト directory 自体ではなく、その親を出力先にするか</param>
+    /// <summary>除外する出力先がテスト assembly を含むときは不完全な閉包で前回の判定を再利用せずテスト assembly を理由に挙げること</summary>
+    /// <param name="ancestor">テスト directory 自体ではなくその親を出力先にするか</param>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -151,7 +155,7 @@ public sealed partial class CompilationFingerprintFacts
             .IsEqualTo(project.PathOf("test-assembly"));
     }
 
-    /// <summary>判定に届かない file の変化は、同一性を変えないこと</summary>
+    /// <summary>判定に届かない file の変化は同一性を変えないこと</summary>
     [Test]
     public async Task A_file_that_is_not_an_input_does_not_change_the_identity()
     {
@@ -164,10 +168,12 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after).IsEqualTo(before);
     }
 
-    /// <summary>test の出力に届かない test project の source の変化は、同一性を変えないこと</summary>
+    /// <summary>test の出力に届かない test project の source の変化は同一性を変えないこと</summary>
     /// <remarks>
-    /// test は出力された assembly と実行時 data を実行する。source は出力へ届いたときだけ判定に届き、届く変更は test assembly の変化として検出される
-    /// 出力が同一のまま判定だけが変わる source の変化は、出力の外の file や network を読む test に限られ、閉包の範囲の外である
+    /// test が実行するのは出力された assembly と実行時 data
+    /// source が判定に届くのは出力へ届いたときだけ
+    /// 判定に届く変更は test assembly の変化として検出
+    /// 出力が同一のまま判定だけが変わる source の変化は出力の外の file や network を読む test に限られ閉包の範囲の外
     /// </remarks>
     [Test]
     public async Task A_test_project_source_that_does_not_reach_the_test_output_does_not_change_the_identity()
@@ -181,8 +187,8 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after).IsEqualTo(before);
     }
 
-    /// <summary>変わった行の範囲は全体の指紋だけを変え、閉包の同一性を変えないこと</summary>
-    /// <remarks>変異ごとの継承は閉包の同一性を鍵にするので、変わった行が違う走行の間でも、入力が同じなら継承できる</remarks>
+    /// <summary>変わった行の範囲は全体の指紋だけを変え閉包の同一性を変えないこと</summary>
+    /// <remarks>変異ごとの継承は閉包の同一性を鍵にするので変わった行が違う走行の間でも入力が同じなら継承可能</remarks>
     [Test]
     public async Task Changed_line_ranges_change_the_fingerprint_but_not_the_closure_identity()
     {
@@ -202,7 +208,7 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(moved.Fingerprint).IsNotEqualTo(narrowed.Fingerprint);
     }
 
-    /// <summary>対象のソースでない file の変わった行は、全体の指紋も変えないこと</summary>
+    /// <summary>対象のソースでない file の変わった行は全体の指紋も変えないこと</summary>
     [Test]
     public async Task Changed_lines_of_a_file_that_is_not_a_source_do_not_change_the_fingerprint()
     {
@@ -216,8 +222,11 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(changed).IsEqualTo(plain);
     }
 
-    /// <summary>差分運用で選んだ候補の範囲は全体の指紋だけを変え、閉包の同一性を変えないこと</summary>
-    /// <remarks>候補の範囲が違う走行の保存を、全体の再構築に使わないためで、変異ごとの継承は候補の範囲によらない</remarks>
+    /// <summary>差分運用で選んだ候補の範囲は全体の指紋だけを変え閉包の同一性を変えないこと</summary>
+    /// <remarks>
+    /// 全体の指紋だけを変えるのは候補の範囲が違う走行の保存を全体の再構築に使わないため
+    /// 変異ごとの継承は候補の範囲によらないこと
+    /// </remarks>
     [Test]
     public async Task The_selected_scope_changes_the_fingerprint_but_not_the_closure_identity()
     {
@@ -229,8 +238,12 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(full.Fingerprint).IsNotEqualTo(none.Fingerprint);
     }
 
-    /// <summary>読めない入力が一つでもあれば、同一性を示せず、その入力の path を返すこと</summary>
-    /// <param name="input">消す入力の名前。test-directory はテスト assembly の directory 自体、worker-directory は worker assembly の directory 自体</param>
+    /// <summary>読めない入力が一つでもあれば同一性を示せずその入力の path を返すこと</summary>
+    /// <param name="input">
+    /// 消す入力の名前
+    /// test-directory はテスト assembly の directory 自体
+    /// worker-directory は worker assembly の directory 自体
+    /// </param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("source")]

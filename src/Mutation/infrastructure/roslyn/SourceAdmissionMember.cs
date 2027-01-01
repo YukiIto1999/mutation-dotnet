@@ -4,10 +4,10 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>一つの組の編集を全て入れた compilation での、各編集の member と型の範囲の検査</summary>
+/// <summary>一つの組の編集を全て入れた compilation を使って各編集の member と型の範囲で行う検査</summary>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>一つの組の編集を全て入れた compilation での、各 member の範囲の検査</summary>
+    /// <summary>一つの組の編集を全て入れた compilation での各 member の範囲の検査</summary>
     private async Task<BatchVerdict[]> CheckBatchAsync(
         Batched[] batch,
         AdmissionReach reach,
@@ -67,7 +67,7 @@ internal sealed partial class SourceAdmission
         return verdicts;
     }
 
-    /// <summary>範囲の検査を通った編集ごとの、member の範囲の analyzer の検査</summary>
+    /// <summary>範囲の検査を通った編集ごとに member の範囲で行う analyzer の検査</summary>
     private async Task MemberVerdictsAsync(
         CompilationWithAnalyzers analysis,
         Dictionary<SyntaxTree, SemanticModel> models,
@@ -89,7 +89,10 @@ internal sealed partial class SourceAdmission
         }
     }
 
-    /// <summary>範囲の検査を通った編集ごとの、編集を含む最も外側の型の全ての宣言の検査。組には一つの型に一編集しかないので、型の宣言の診断はその編集のもの</summary>
+    /// <summary>
+    /// 範囲の検査を通った編集ごとに行う検査(その編集を含む最も外側の型の全ての宣言が対象)
+    /// 組には一つの型に一編集しかないので型の宣言の診断はその編集のもの
+    /// </summary>
     private async Task TypeVerdictsAsync(
         CompilationWithAnalyzers analysis,
         Dictionary<SyntaxTree, SyntaxTree> trees,
@@ -121,7 +124,10 @@ internal sealed partial class SourceAdmission
         }
     }
 
-    /// <summary>member の範囲の compiler の診断による結論。抑止器で外し得る Error だけなら、文書単位の抑止の検査か一件ずつの検査に回す</summary>
+    /// <summary>
+    /// member の範囲の compiler の診断による結論
+    /// 抑止器で外し得る Error だけなら文書単位の抑止の検査か一件ずつの検査に回す処理
+    /// </summary>
     private BatchVerdict CompilerVerdict(
         SemanticModel model,
         TextSpan span,
@@ -136,8 +142,14 @@ internal sealed partial class SourceAdmission
         return suppressibleFound ? BatchVerdict.Undecided : BatchVerdict.Admitted;
     }
 
-    /// <summary>member の範囲の analyzer の診断による結論。ビルドを失敗させる診断が範囲の外に及べば一件ずつの検査に回す</summary>
-    /// <remarks>Roslyn は範囲と交わらない診断を捨てるので、残るのは member を囲む宣言や文書全体への診断で、同じ組の別の編集が原因のこともある</remarks>
+    /// <summary>
+    /// member の範囲の analyzer の診断による結論
+    /// ビルドを失敗させる診断が範囲の外に及べば一件ずつの検査に回す処理
+    /// </summary>
+    /// <remarks>
+    /// Roslyn は範囲と交わらない診断を捨てるので残るのは member を囲む宣言や文書全体への診断
+    /// 同じ組の別の編集が残る診断の原因となる可能性
+    /// </remarks>
     private BatchVerdict AnalyzerVerdict(IEnumerable<Diagnostic> diagnostics, TextSpan span)
     {
         if (Volatile.Read(ref analyzerFailed) != 0)

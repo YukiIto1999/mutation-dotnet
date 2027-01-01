@@ -68,7 +68,10 @@ public sealed class TUnitRoster(
             : null;
     }
 
-    /// <summary>テスト assembly が参照する TUnit.Core。TUnit.Engine か TUnit.Core を参照しないか、両者が対応する同じ版でなければ不在</summary>
+    /// <summary>
+    /// テスト assembly が参照する TUnit.Core
+    /// TUnit.Engine か TUnit.Core を参照しないか両者が対応する同じ版でなければ不在
+    /// </summary>
     private static Assembly? Core(Assembly assembly)
     {
         var references = assembly.GetReferencedAssemblies();
@@ -94,9 +97,10 @@ public sealed class TUnitRoster(
 
     /// <summary>個別テストの本体を実行中の非同期文脈から読み取る UID</summary>
     /// <remarks>
-    /// TUnit は Before(Assembly)・Before(Class)・Before(Test) の hook の間も、TestContext.Current に最初か次のテストの文脈を置く。
-    /// 開始の時刻が無いか終了の時刻がある文脈は、本体の外の hook とみなし持ち主なしにする。到達は特定のテストに帰属させず、全テストの実行で判定する。
-    /// 1.53 と 1.76 の TestContext.Execution(ITestExecution)はどちらも TestStart と TestEnd を持つ
+    /// TUnit が Before(Assembly)・Before(Class)・Before(Test) の hook の間も TestContext.Current に置く最初か次のテストの文脈
+    /// 開始の時刻が無いか終了の時刻がある文脈は本体の外の hook とみなして持ち主なしの扱い
+    /// 到達は特定のテストに帰属させず全テストの実行で判定
+    /// 1.53 と 1.76 の TestContext.Execution(ITestExecution)がどちらも持つ TestStart と TestEnd
     /// </remarks>
     public Func<string?>? BindOwner() => TUnitContextOwner.Compile(metadata, details, id);
 
@@ -139,12 +143,12 @@ public sealed class TUnitRoster(
 
     /// <summary>実行対象の絞り込み前に確定した UID 集合の照合</summary>
     /// <remarks>
-    /// 選択のない session で TUnit が走らせない明示テストは名簿の外に置く。
-    /// TUnit 自身の判別で明示テストのものが名簿にあるか、通常テストのものが名簿に無ければ、名簿の除外と TUnit の判別が食い違っている
+    /// 選択のない session で TUnit が走らせない明示テストは名簿の外
+    /// TUnit 自身が明示テストと判別したものが名簿にあるか通常テストと判別したものが名簿に無ければ名簿の除外と TUnit の判別の食い違い
     /// </remarks>
     /// <param name="expected">元の対照の名簿</param>
     /// <param name="discovered">TUnit が現在の session で発見したテスト</param>
-    /// <returns>名簿不一致の理由。一致時は不在</returns>
+    /// <returns>名簿不一致の理由(一致時は不在)</returns>
     private string? Compare(IReadOnlyList<string> expected, IEnumerable discovered)
     {
         var remaining = expected.ToHashSet(StringComparer.Ordinal);

@@ -3,10 +3,13 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>採番済みの変異を織り込んだ構文木と、それを束ねた compilation の組み立て</summary>
+/// <summary>採番済みの変異を織り込んだ構文木とそれを束ねた compilation の組み立て</summary>
 internal static class SchemataWeaving
 {
-    /// <summary>変異の切り替えを読む生成ソースの構文木。rollback の回をまたいで共有する</summary>
+    /// <summary>
+    /// 変異の切り替えを読む生成ソースの構文木
+    /// rollback の回をまたいでの共有
+    /// </summary>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="count">採番済みの変異の数</param>
     /// <param name="address">この変異 assembly だけの宛先</param>
@@ -18,7 +21,7 @@ internal static class SchemataWeaving
             path: "MutantSwitch.g.cs"
         );
 
-    /// <summary>計装済みの構文木と切り替えの構文木を、元の参照と設定で束ねた compilation</summary>
+    /// <summary>計装済みの構文木と切り替えの構文木を元の参照と設定で束ねた compilation</summary>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="mutatedTrees">元のコンパイル順の計装済み構文木</param>
     /// <param name="switchTree">変異の切り替えを読む生成ソースの構文木</param>
@@ -35,7 +38,11 @@ internal static class SchemataWeaving
             target.OriginalCompilation.Options
         );
 
-    /// <summary>元のコンパイル順を保った計装済み構文木の列。static 初期化は、変異させない文書や生成コードのものも変異へ届くので、全ての文書で包む</summary>
+    /// <summary>
+    /// 元のコンパイル順を保った計装済み構文木の列
+    /// 全ての文書で static 初期化を包む処理
+    /// 理由は変異させない文書や生成コードの初期化も変異へ届くこと
+    /// </summary>
     /// <param name="target">生成ソースを含む元のコンパイル</param>
     /// <param name="collected">手書きソースごとの計装対象</param>
     /// <param name="disabled">rollback で除外する変異番号</param>

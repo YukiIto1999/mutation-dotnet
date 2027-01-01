@@ -4,10 +4,13 @@ using static Mutation.Tests.InputsChangedVerdicts;
 
 namespace Mutation.Tests;
 
-/// <summary>判定の間に入力の内容が置き換わったとき、置き換わる前に確定した判定だけを残し、残りを未判定にすることの検査</summary>
+/// <summary>判定の間に入力の内容が置き換わったときに置き換わる前に確定した判定だけを残して残りを未判定にすることの検査</summary>
 public sealed class InputsChangedFacts
 {
-    /// <summary>変異の実行の途中で配備済みの file が置き換わると、前に確定した判定とその検出の行だけが報告と保存に残り、残りの変異はその file を理由に未判定となり、実行が止まること</summary>
+    /// <summary>
+    /// 変異の実行の途中で配備済みの file が置き換わるとそれまでに確定した判定とその検出の行だけが報告と保存に残ること
+    /// 残りの変異はその file を理由に未判定となり実行が止まること
+    /// </summary>
     [Test]
     public async Task Verdicts_settled_after_a_deployed_file_was_replaced_are_left_unjudged()
     {
@@ -53,8 +56,8 @@ public sealed class InputsChangedFacts
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
 
-    /// <summary>入力が置き換わった後に、先に伝えた判定が取り下げられるか別の判定に代わると、どちらの判定も採らず、記録から取り下げること</summary>
-    /// <param name="withdrawn">取り下げか。偽なら別の判定への置き換え</param>
+    /// <summary>先に伝えた判定が入力の置き換わり後に取り下げられるか別の判定に代わるとどちらの判定も採らず記録から取り下げること</summary>
+    /// <param name="withdrawn">取り下げなら真(偽なら別の判定への置き換え)</param>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -88,8 +91,8 @@ public sealed class InputsChangedFacts
         await Assert.That(Replaced(result)).IsEquivalentTo([(0, "/deployed/Library.dll")]);
     }
 
-    /// <summary>継承の照合の途中で入力が置き換わった走行は、確かめ終えた標本があっても、残りの標本を未判定のまま報告し、残りを実行し直さず、継承した判定を全て次の走行へ残すこと</summary>
-    /// <param name="settled">二件の標本のうち、置き換わる前に継承した判定と一致した件数</param>
+    /// <summary>継承の照合の途中で入力が置き換わった走行は確かめ終えた標本があっても残りの標本を未判定のまま報告し残りを実行し直さず継承した判定を全て次の走行へ残すこと</summary>
+    /// <param name="settled">二件の標本のうち置き換わる前に継承した判定と一致した件数</param>
     [Test]
     [Arguments(0)]
     [Arguments(1)]
@@ -136,7 +139,7 @@ public sealed class InputsChangedFacts
             .IsTrue();
     }
 
-    /// <summary>利用者の取り消しで止まった変異は、その後に入力が置き換わっても取り消しを理由に残すこと</summary>
+    /// <summary>利用者の取り消しで止まった変異はその後に入力が置き換わっても取り消しを理由に残すこと</summary>
     [Test]
     public async Task A_cancelled_mutant_keeps_its_cause_when_the_inputs_change_afterwards()
     {

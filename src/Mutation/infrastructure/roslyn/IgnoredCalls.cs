@@ -5,10 +5,13 @@ using Mutation.Domain;
 namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>変異させない method の呼び出しに属する候補の判定</summary>
-/// <remarks>属するのは呼び出しそのものと引数。受信側は別の処理なので属さない</remarks>
+/// <remarks>
+/// 属するのは呼び出しそのものと引数
+/// 受信側は別の処理なので対象外
+/// </remarks>
 internal static class IgnoredCalls
 {
-    /// <summary>報告範囲が、無視指定の method の呼び出しか、その引数の中かの判定</summary>
+    /// <summary>報告範囲が無視指定の method の呼び出しかその引数の中かの判定</summary>
     /// <param name="reported">候補の報告範囲</param>
     /// <param name="policy">無視する method 名を持つ選別方針</param>
     /// <returns>属するなら真</returns>
@@ -23,7 +26,10 @@ internal static class IgnoredCalls
             .Any(list => list.Parent is InvocationExpressionSyntax call && IsIgnored(call, policy));
 
     /// <summary>無視指定の呼び出しそのものかの判定</summary>
-    /// <remarks><c>await</c> する連なりの末尾は、先の呼び出しが始めた処理の待ち方だけを変えることが多い。連なりの全ての呼び出しが無視指定のときだけ属するとみなす</remarks>
+    /// <remarks>
+    /// <c>await</c> する連なりの末尾で多いのは先の呼び出しが始めた処理の待ち方だけを変える場合
+    /// 属するとみなすのは連なりの全ての呼び出しが無視指定のときだけ
+    /// </remarks>
     private static bool IsCall(SyntaxNode node, MutationPolicy policy) =>
         node switch
         {
@@ -47,7 +53,7 @@ internal static class IgnoredCalls
             _ => false,
         };
 
-    /// <summary>引数の中を除く、式が行う呼び出しの列挙</summary>
+    /// <summary>式が行う呼び出しの列挙(引数の中を除外)</summary>
     private static InvocationExpressionSyntax[] Chain(ExpressionSyntax expression) =>
         [
             .. expression
@@ -55,7 +61,7 @@ internal static class IgnoredCalls
                 .OfType<InvocationExpressionSyntax>(),
         ];
 
-    /// <summary>呼び出し先が単純名を持ち、その名前が無視対象かの判定</summary>
+    /// <summary>呼び出し先が単純名を持ちその名前が無視対象かの判定</summary>
     private static bool IsIgnored(InvocationExpressionSyntax invocation, MutationPolicy policy) =>
         invocation.Expression switch
         {

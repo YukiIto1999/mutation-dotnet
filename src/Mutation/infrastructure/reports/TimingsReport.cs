@@ -58,7 +58,10 @@ public static class TimingsReport
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
     }
 
-    /// <summary>対象一件の帰結の記述。中断した対象は理由の型名だけを残す</summary>
+    /// <summary>
+    /// 対象一件の帰結の記述
+    /// 中断した対象で残すのは理由の型名だけ
+    /// </summary>
     private static object Describe(TargetOutcome outcome) =>
         outcome switch
         {

@@ -1,6 +1,6 @@
 namespace Oracle.Target;
 
-/// null 合体、null 条件、nullable 値型
+/// null 合体・null 条件・nullable 値型
 public sealed class Profile
 {
     public string? Nickname { get; set; }

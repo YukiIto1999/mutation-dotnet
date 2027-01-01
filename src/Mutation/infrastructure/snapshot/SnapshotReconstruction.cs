@@ -4,13 +4,16 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
-/// <summary>生成入力が完全一致したときの、前回実行からの結果の再構築</summary>
+/// <summary>前回実行からの結果の再構築(生成入力が完全一致した場合)</summary>
 public static class SnapshotReconstruction
 {
-    /// <summary>保存が今回の入力と完全一致し、そのまま再利用できるか</summary>
-    /// <remarks>単体の source で判定した変異は、テストと参照先の project を build し直した結果なので、それらの入力の一致も求める</remarks>
+    /// <summary>保存が今回の入力と完全一致してそのまま再利用できるかの判定</summary>
+    /// <remarks>単体の source で判定した変異はテストと参照先の project を build し直した結果なのでそれらの入力の一致も必要条件</remarks>
     /// <param name="document">前回の保存</param>
-    /// <param name="identity">今回の再利用の同一性。確かめられない入力があれば一致を示せない</param>
+    /// <param name="identity">
+    /// 今回の再利用の同一性
+    /// 確かめられない入力があれば一致を示すことは不可能
+    /// </param>
     /// <returns>全段階を省けるなら真</returns>
     public static bool IsFullMatch(
         [NotNullWhen(true)] SnapshotDocument? document,
@@ -80,7 +83,7 @@ public static class SnapshotReconstruction
         return Confirmed(targetName, document, mutants, verdicts, coverage, replayed);
     }
 
-    /// <summary>復元した変異と判定と被覆からの、時間と検出の記録を持たない確定結果</summary>
+    /// <summary>復元した変異と判定と被覆から得た確定結果(時間と検出の記録なし)</summary>
     /// <param name="targetName">対象 project の名前</param>
     /// <param name="document">完全一致した前回の保存</param>
     /// <param name="mutants">復元した変異</param>
@@ -117,7 +120,7 @@ public static class SnapshotReconstruction
         };
     }
 
-    /// <summary>保存した変異の、今回の連番を振った変異への復元</summary>
+    /// <summary>保存した変異に今回の連番を振って行う復元</summary>
     /// <param name="id">今回の実行で振る連番</param>
     /// <param name="path">変異のある source の path</param>
     /// <param name="saved">保存した変異</param>
@@ -136,9 +139,9 @@ public static class SnapshotReconstruction
             ReferenceKey = saved.ReferenceKey,
         };
 
-    /// <summary>前回の判定を引き継いだと示す、確定した判定を持つ変異</summary>
+    /// <summary>確定した判定を持つ変異(前回の判定を引き継いだと示す対象)</summary>
     /// <param name="verdicts">復元した判定</param>
-    /// <returns>殺害、生存、時間切れ、compile 失敗のいずれかと判定した変異の連番</returns>
+    /// <returns>殺害・生存・時間切れ・compile 失敗のいずれかと判定した変異の連番</returns>
     private static HashSet<MutantId> Inherited(Dictionary<MutantId, MutantVerdict> verdicts) =>
         verdicts
             .Where(pair =>

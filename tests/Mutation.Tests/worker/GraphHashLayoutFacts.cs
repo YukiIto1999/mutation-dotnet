@@ -8,10 +8,10 @@ using static Mutation.Tests.GraphHashFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>値の置き方ごとに、書き換えと書き戻しを hash が見分ける検査</summary>
+/// <summary>値の置き方ごとに書き換えと書き戻しを hash が見分ける検査</summary>
 public sealed class GraphHashLayoutFacts
 {
-    /// <summary>値がどの形で置かれていても、書き換えれば hash が変わり、書き戻せば元の hash に戻ること</summary>
+    /// <summary>値がどの形で置かれていても書き換えれば hash が変わり書き戻せば元の hash に戻ること</summary>
     [Test]
     public async Task Every_layout_is_read_and_restored_values_hash_the_same()
     {
@@ -35,7 +35,7 @@ public sealed class GraphHashLayoutFacts
         await Assert.That(missed).IsEmpty();
     }
 
-    /// <summary>値の置き方ごとの、根と、値の書き換えと書き戻しの操作</summary>
+    /// <summary>値の置き方ごとにまとめた根・値を書き換える操作・値を書き戻す操作</summary>
     /// <returns>置き方の名前と根と二つの操作の組の列</returns>
     private static (string Layout, object Root, Action Change, Action Restore)[] Layouts()
     {
@@ -48,7 +48,7 @@ public sealed class GraphHashLayoutFacts
         return layouts;
     }
 
-    /// <summary>object の field へ直に置いた値の、書き換えと書き戻しの操作</summary>
+    /// <summary>object の field へ直に置いた値を書き換える操作と書き戻す操作</summary>
     /// <param name="holder">値を置く object</param>
     /// <returns>置き方の名前と根と二つの操作の組の列</returns>
     private static (string Layout, object Root, Action Change, Action Restore)[] FieldLayouts(
@@ -74,7 +74,7 @@ public sealed class GraphHashLayoutFacts
             ("private field of a base type", holder, () => holder.Seal += 3, () => holder.Seal = 0),
         ];
 
-    /// <summary>配列、list、delegate、object の列を辿って届く値の、書き換えと書き戻しの操作</summary>
+    /// <summary>配列・list・delegate・object の列を辿って届く値を書き換える操作と書き戻す操作</summary>
     /// <param name="holder">値を置く object</param>
     /// <returns>置き方の名前と根と二つの操作の組の列</returns>
     private static (string Layout, object Root, Action Change, Action Restore)[] ReachedLayouts(
@@ -125,7 +125,7 @@ public sealed class GraphHashLayoutFacts
         return layouts;
     }
 
-    /// <summary>最後から最初へ戻る、object の列</summary>
+    /// <summary>最後から最初へ戻る object の列</summary>
     private static ProgramNode[] Chain(int length)
     {
         var nodes = Enumerable.Range(0, length).Select(_ => new ProgramNode()).ToArray();
@@ -171,7 +171,7 @@ public sealed class GraphHashLayoutFacts
         internal readonly List<string> Names = new(4) { "a" };
         internal readonly Func<int>[] Methods = [Constant(1), Constant(2)];
 
-        /// <summary>実行時に生成した、定数を返す method</summary>
+        /// <summary>定数を返すように実行時に生成した method</summary>
         private static Func<int> Constant(int value)
         {
             var method = new DynamicMethod("Constant", typeof(int), []);

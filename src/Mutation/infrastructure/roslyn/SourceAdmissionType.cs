@@ -6,19 +6,20 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>symbol の動作を持つ analyzer の、編集を含む最も外側の型の全ての宣言での検査</summary>
+/// <summary>編集を含む最も外側の型の全ての宣言で symbol の動作を持つ analyzer を走らせる検査</summary>
 /// <remarks>
-/// 型の symbol の動作は型の全ての partial 宣言を読み、編集した member の外の宣言に報告し得る。範囲を絞った解析では、範囲と交わる型の symbol の動作は走るが範囲の外の診断は捨てられる
-/// symbol の動作は自身の symbol の宣言だけを読んで報告するとみなし、最も外側の型の宣言ごとにその範囲を解析する
+/// 型の symbol の動作は型の全ての partial 宣言を読み編集した member の外の宣言に報告し得る動作
+/// 範囲を絞った解析では範囲と交わる型の symbol の動作は走るが範囲の外の診断は破棄
+/// symbol の動作は自身の symbol の宣言だけを読んで報告するとみなして最も外側の型の宣言ごとにその範囲を解析
 /// </remarks>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>編集を含む最も外側の型の宣言に出る、ビルドを失敗させる最初の診断</summary>
+    /// <summary>編集を含む最も外側の型の宣言に出る診断のうちビルドを失敗させる最初の診断</summary>
     /// <param name="analysis">編集を反映した compilation に型の範囲の analyzer をかけた解析</param>
     /// <param name="tree">編集後の文書</param>
-    /// <param name="member">編集を含む member の編集後の範囲。不在なら文書の全ての型と文書全体</param>
+    /// <param name="member">編集を含む member の編集後の範囲(不在なら文書の全ての型と文書全体)</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
+    /// <returns>ビルドを失敗させる最初の診断(無ければ不在)</returns>
     private static async Task<Diagnostic?> TypeRejectionAsync(
         CompilationWithAnalyzers analysis,
         SyntaxTree tree,
@@ -41,7 +42,10 @@ internal sealed partial class SourceAdmission
         return null;
     }
 
-    /// <summary>解析する文書と範囲。member を含む最も外側の型の全ての宣言か、文書全体と文書の型の他の文書の宣言</summary>
+    /// <summary>
+    /// 解析する文書と範囲
+    /// member を含む最も外側の型の全ての宣言か文書全体とその文書の型に対する他の文書での宣言
+    /// </summary>
     private static IEnumerable<(SyntaxTree Tree, TextSpan? Span)> Declarations(
         CSharpCompilation compilation,
         SyntaxTree tree,
@@ -59,7 +63,7 @@ internal sealed partial class SourceAdmission
                 );
         }
 
-        // トップレベル文は、宣言の syntax を持たない Program 型の中身になる
+        // トップレベル文は宣言の syntax を持たない Program 型の中身
         var program = model
             .GetDeclaredSymbol((CompilationUnitSyntax)root, cancellation)
             ?.ContainingType;
@@ -76,7 +80,7 @@ internal sealed partial class SourceAdmission
     }
 
     /// <summary>member を宣言する最も外側の型</summary>
-    /// <remarks>EditScope の member は型に宣言された method、property、event に限るので、必ずある</remarks>
+    /// <remarks>EditScope の member は型に宣言された method・property・event に限られるので最も外側の型は必ず存在</remarks>
     private static INamedTypeSymbol Enclosing(
         SemanticModel model,
         TextSpan member,

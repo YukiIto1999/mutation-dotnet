@@ -1,6 +1,6 @@
 namespace Oracle.Target;
 
-/// async/await、Task.WhenAll、ConfigureAwait、例外の伝播
+/// async/await・Task.WhenAll・ConfigureAwait・例外の伝播
 public static class AsyncPipeline
 {
     public static async Task<int> SumAsync(IEnumerable<int> values)

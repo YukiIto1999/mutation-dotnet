@@ -6,8 +6,11 @@ namespace Mutation.Tests;
 
 public sealed partial class IgnoredInputsFacts
 {
-    /// <summary>作業木に置く file の root 相対 path。`a/b/Source.cs` 以外は Git が無視し、どれも project の生成先でない</summary>
-    /// <remarks>`stale` は無視対象だけを含むので Git は directory 一件に畳む</remarks>
+    /// <summary>
+    /// 作業木に置く file の root 相対 path
+    /// `a/b/Source.cs` 以外は Git が無視しどれも project の生成先ではない構成
+    /// </summary>
+    /// <remarks>`stale` は無視対象だけを含むので Git が directory 一件に畳む対象</remarks>
     private static readonly string[] Files =
     [
         "a/b/Source.cs",
@@ -19,9 +22,12 @@ public sealed partial class IgnoredInputsFacts
         "stale/bin/Old.dll",
     ];
 
-    /// <summary>宣言に合う無視対象だけを省き、生成先でもなく宣言にも合わない無視対象を拒むこと</summary>
+    /// <summary>宣言に合う無視対象だけを省き生成先でもなく宣言にも合わない無視対象を拒むこと</summary>
     /// <param name="declared">`--omit-ignored` に渡す `,` 区切りの glob</param>
-    /// <param name="refused">拒む root 相対の path。wildcard の glob が届く directory は中身を照合するので、診断はその中の path を示しうる。全て省けるなら空</param>
+    /// <param name="refused">
+    /// 拒む root 相対の path(全て省けるなら空)
+    /// wildcard の glob が届く directory は中身を照合するので診断がその中の path を示す可能性
+    /// </param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(".devenv,reports/mutation,reports/other.txt,**/bin,a/b/data", "")]

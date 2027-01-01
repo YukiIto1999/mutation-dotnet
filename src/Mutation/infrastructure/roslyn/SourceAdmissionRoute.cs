@@ -3,15 +3,15 @@ using Microsoft.CodeAnalysis;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>複数の単体編集の、schemata と単体の source と拒否への振り分け</summary>
+/// <summary>複数の単体編集を schemata と単体の source と拒否に振り分ける処理</summary>
 internal sealed partial class SourceAdmission
 {
     /// <summary>複数の単体編集それぞれの実行経路</summary>
     /// <remarks>
-    /// まとめられる編集をまとめて検査し、残りを一件ずつ並行に検査し、拒否しなかった編集の generator の出力を確かめる。
-    /// analyzer を読み込めないか、元版の型か member を compiler が解決できなければ、拒否とも言えないので全て SDK ビルドへ回す
+    /// まとめられる編集をまとめて検査し残りを一件ずつ並行に検査した後に拒否しなかった編集の generator の出力を確かめる処理
+    /// analyzer を読み込めないか元版の型か member を compiler が解決できなければ拒否とも言えないので全て SDK ビルドへ回す処理
     /// </remarks>
-    /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
+    /// <param name="edits">元の文書と一か所を置き換えた文書の組</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>編集ごとの実行経路</returns>
     internal async Task<SourceRoute[]> RouteAsync(
@@ -61,8 +61,11 @@ internal sealed partial class SourceAdmission
         return routes;
     }
 
-    /// <summary>編集ごとの、範囲と全体の検査で拒否したかの印。まとめられる編集はまとめ、決められない編集は一件ずつ検査した結果</summary>
-    /// <param name="edits">元の文書と、一か所を置き換えた文書の組</param>
+    /// <summary>
+    /// 範囲と全体の検査で拒否したかを示す編集ごとの印
+    /// まとめられる編集はまとめて検査し決められない編集は一件ずつ検査した結果
+    /// </summary>
+    /// <param name="edits">元の文書と一か所を置き換えた文書の組</param>
     /// <param name="scopes">範囲ごとの analyzer</param>
     /// <param name="parallel">並行の度合いと取り消しの要求</param>
     /// <returns>拒否した編集の位置で真の配列</returns>

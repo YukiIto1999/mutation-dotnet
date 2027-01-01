@@ -2,7 +2,7 @@ namespace Oracle.Target;
 
 public sealed record Order(string Customer, decimal Total, bool Express);
 
-/// pattern matching、switch 式、record
+/// pattern matching・switch 式・record
 public static class Patterns
 {
     public static string Grade(int score) =>

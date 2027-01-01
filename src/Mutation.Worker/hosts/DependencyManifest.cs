@@ -2,9 +2,12 @@ using System.Text.Json;
 
 namespace Mutation.Worker;
 
-/// <summary>deps.json の targets が載せる一つの library の、managed assembly の単純名</summary>
-/// <param name="IsProject">package や単独の file ではなく、同じ solution の project か</param>
-/// <param name="Assemblies">assembly の単純名の列。RID ごとの資産を含み、重複があり得る</param>
+/// <summary>deps.json の targets が載せる一つの library の managed assembly の単純名</summary>
+/// <param name="IsProject">package や単独の file ではなく同じ solution の project かどうかを示す値</param>
+/// <param name="Assemblies">
+/// assembly の単純名の列
+/// RID ごとの資産を含み重複があり得る列
+/// </param>
 internal sealed record DeclaredLibrary(bool IsProject, IReadOnlyList<string> Assemblies);
 
 /// <summary>テストの deps.json が宣言する依存</summary>
@@ -12,13 +15,13 @@ internal static class DependencyManifest
 {
     /// <summary>テスト assembly の隣の deps.json の path</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
-    /// <returns>deps.json の path。file があるとは限らない</returns>
+    /// <returns>deps.json の path(file が無い可能性)</returns>
     internal static string PathFor(string testAssembly) =>
         Path.ChangeExtension(testAssembly, ".deps.json");
 
     /// <summary>deps.json が載せる library の全体</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
-    /// <returns>テスト自身を含む library の列。deps.json が無ければ不在</returns>
+    /// <returns>テスト自身を含む library の列(deps.json が無ければ不在)</returns>
     internal static IReadOnlyList<DeclaredLibrary>? Read(string testAssembly)
     {
         var path = PathFor(testAssembly);

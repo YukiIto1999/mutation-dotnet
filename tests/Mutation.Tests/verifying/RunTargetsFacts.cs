@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>一回の走行に並べた対象の、置き場と報告での名前と、成り立たない組み合わせの拒否の検査</summary>
+/// <summary>一回の走行に並べた対象の置き場と報告での名前と成り立たない組み合わせの拒否の検査</summary>
 public sealed class RunTargetsFacts
 {
-    /// <summary>対象が一件なら、target framework を指定しても名前は対象 project の file 名のままであること</summary>
+    /// <summary>対象が一件なら target framework を指定しても名前は対象 project の file 名のままであること</summary>
     [Test]
     public async Task A_single_target_keeps_the_project_name()
     {
@@ -16,7 +16,7 @@ public sealed class RunTargetsFacts
         await Assert.That(names).IsEquivalentTo(["Calc"]);
     }
 
-    /// <summary>同じ対象とテストを target framework ごとに並べると、名前と中間物の置き場が target framework で分かれること</summary>
+    /// <summary>同じ対象とテストを target framework ごとに並べると名前と中間物の置き場が target framework で分かれること</summary>
     [Test]
     public async Task Frameworks_of_one_pair_get_separate_names_and_directories()
     {
@@ -43,7 +43,7 @@ public sealed class RunTargetsFacts
         await Assert.That(directories.Length).IsEqualTo(2);
     }
 
-    /// <summary>同じ対象を別のテスト project と組むと、名前がテスト project の file 名で分かれ、並べた順の連番に頼らないこと</summary>
+    /// <summary>同じ対象を別のテスト project と組むと名前がテスト project の file 名で分かれ並べた順の連番に頼らないこと</summary>
     [Test]
     public async Task Test_projects_of_one_target_are_named_by_the_test_project()
     {
@@ -55,7 +55,7 @@ public sealed class RunTargetsFacts
         await Assert.That(names).IsEquivalentTo(["Calc@Calc.Unit", "Calc@Calc.Integration"]);
     }
 
-    /// <summary>同じ compile の対象を別のテスト project で検査した結果は、テスト project の file 名を除いた組の名前の一つの結果に束ねること</summary>
+    /// <summary>同じ compile の対象を別のテスト project で検査した結果はテスト project の file 名を除いた組の名前で一つの結果に束ねること</summary>
     [Test]
     public async Task Suites_of_one_compiled_target_are_merged_under_the_target_name()
     {
@@ -69,7 +69,7 @@ public sealed class RunTargetsFacts
         await Assert.That(names).IsEquivalentTo(["Calc"]);
     }
 
-    /// <summary>名前がそれでも重なる対象は、並べた順の 2 からの連番で分け、同じ変異を検査する suite の組にはその後の名前を付けること</summary>
+    /// <summary>名前がそれでも重なる対象は並べた順の 2 からの連番で分けて同じ変異を検査する suite の組にはその後の名前を付けること</summary>
     [Test]
     public async Task Remaining_collisions_are_numbered_in_order_and_suite_groups_get_their_own_names()
     {
@@ -100,7 +100,7 @@ public sealed class RunTargetsFacts
             new($"{root}/Calc.csproj", $"{testRoot}/{tests}.csproj", "Debug", null);
     }
 
-    /// <summary>build 構成が混在する指定を、最初の構成で build せずに準備の前に拒否すること</summary>
+    /// <summary>build 構成が混在する指定を最初の構成で build せずに準備の前に拒否すること</summary>
     [Test]
     public async Task Mixed_configurations_are_rejected_before_the_build()
     {
@@ -128,7 +128,7 @@ public sealed class RunTargetsFacts
         await Assert.That(pipeline.Prepared).IsEmpty();
     }
 
-    /// <summary>同じ対象とテストと target framework の組の重複を、二度検査せずに拒否すること</summary>
+    /// <summary>同じ対象とテストと target framework の組の重複を二度検査せずに拒否すること</summary>
     /// <param name="first">先の対象の target framework</param>
     /// <param name="second">後の対象の target framework</param>
     /// <param name="shown">拒否の理由に示す target framework</param>
@@ -184,9 +184,9 @@ public sealed class RunTargetsFacts
         await Assert.That(pipeline.Prepared).IsEmpty();
     }
 
-    /// <summary>指定の対象を全て判定まで通した走行の、対象の名前の列</summary>
+    /// <summary>指定の対象を全て判定まで通した走行での対象の名前の列</summary>
     /// <param name="targets">対象とテストの project の指定の列</param>
-    /// <param name="subject">全対象の準備が持つ対象の compile。不在なら compile が分からない対象</param>
+    /// <param name="subject">全対象の準備が持つ対象の compile(不在なら compile が分からない対象)</param>
     private static async Task<string[]> CompletedNamesAsync(
         TargetProjects[] targets,
         CscInvocation? subject = null

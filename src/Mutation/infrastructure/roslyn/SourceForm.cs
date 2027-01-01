@@ -5,13 +5,13 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>試す置換一つと、候補の種類ごとのその導出</summary>
+/// <summary>試す置換一つと候補の種類ごとのその導出</summary>
 /// <param name="Span">元の文書で置き換える範囲</param>
 /// <param name="Text">置き換える text</param>
 /// <param name="Expected">置換後に期待する構文木の根の導出</param>
 internal sealed record SourceForm(TextSpan Span, string Text, Func<SyntaxNode> Expected)
 {
-    /// <summary>候補の種類ごとの、試す text の形と期待する構文木の列</summary>
+    /// <summary>候補の種類ごとに試す text の形と期待する構文木の列</summary>
     internal static IEnumerable<SourceForm> Forms(MutationCandidate candidate, SyntaxNode root) =>
         candidate switch
         {
@@ -34,7 +34,7 @@ internal sealed record SourceForm(TextSpan Span, string Text, Func<SyntaxNode> E
                 : [],
         };
 
-    /// <summary>独立した行の文は改行まで消し、同じ行のコメントや隣の文は残す</summary>
+    /// <summary>独立した行の文は改行まで消し同じ行のコメントや隣の文は残す削除の形</summary>
     private static SourceForm RemoveForm(SyntaxNode root, StatementSyntax statement)
     {
         var text = statement.SyntaxTree.GetText();
@@ -68,7 +68,7 @@ internal sealed record SourceForm(TextSpan Span, string Text, Func<SyntaxNode> E
         return true;
     }
 
-    /// <summary>式の置換の、そのままの形と括弧で包んだ形</summary>
+    /// <summary>式の置換のそのままの形と括弧で包んだ形</summary>
     private static IEnumerable<SourceForm> ExpressionForms(
         SyntaxNode root,
         ExpressionSyntax target,
@@ -116,7 +116,7 @@ internal sealed record SourceForm(TextSpan Span, string Text, Func<SyntaxNode> E
         );
     }
 
-    /// <summary>式本体を持つ member か lambda の本体の式。なければ不在</summary>
+    /// <summary>式本体を持つ member か lambda の本体の式(なければ不在)</summary>
     private static ExpressionSyntax? ArrowBody(SyntaxNode owner) =>
         owner switch
         {

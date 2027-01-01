@@ -4,14 +4,16 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Git;
 
-/// <summary>git の差分による、基点から変わったファイルと行の解決</summary>
+/// <summary>git の差分によるファイルと行の解決(対象は基点から変わったもの)</summary>
 public sealed class ChangedLinesFromGit : IChangedLines
 {
     /// <inheritdoc />
     /// <remarks>
-    /// 未追跡ファイルは全行が変わったものとする。移動したファイルは削除と追加とみなし、移動先の全行が変わったものとする
-    /// 消えたファイルと、行の差分を持たない binary のファイルも、変わったファイルとして空の範囲で含め、消えたファイルは <see cref="ChangedLines.Deleted"/> にも載せる
-    /// git のどの command が失敗しても失敗を返す
+    /// 未追跡ファイルは全行が変わったものとしての扱い
+    /// 移動したファイルは削除と追加とみなして移動先の全行が変わったものとしての扱い
+    /// 消えたファイルも行の差分を持たない binary のファイルも変わったファイルとして空の範囲で収録
+    /// 消えたファイルは <see cref="ChangedLines.Deleted"/> にも掲載
+    /// git のどの command が失敗しても返すのは失敗
     /// </remarks>
     public Result<ChangedLines, PipelineFailure> Resolve(string directory, string sinceRef) =>
         Read(directory, sinceRef).IsFailed(out var failed, out var changes)
@@ -21,7 +23,7 @@ public sealed class ChangedLinesFromGit : IChangedLines
     /// <summary>基点と作業木の差分と未追跡ファイルの読み取り</summary>
     /// <param name="directory">git の作業木の中にある directory</param>
     /// <param name="sinceRef">差分の基点になる git の参照</param>
-    /// <returns>変わったファイルと行か、git の失敗の理由</returns>
+    /// <returns>変わったファイルと行か git の失敗の理由</returns>
     private static Result<ChangedLines, string> Read(string directory, string sinceRef)
     {
         if (GitCommand.TopLevel(directory).IsFailed(out var failed, out var root))
@@ -61,10 +63,10 @@ public sealed class ChangedLinesFromGit : IChangedLines
         return Result.Succeeded(Changes(root, diff, names, untracked));
     }
 
-    /// <summary>基点から作業木までの、新しい側の接頭辞を固定した 0 行文脈の unified diff</summary>
+    /// <summary>基点から作業木までの 0 行文脈の unified diff(新しい側の接頭辞は固定)</summary>
     /// <param name="root">repository の絶対 path</param>
     /// <param name="baseCommit">差分の基点の commit</param>
-    /// <returns>diff の出力か、git の失敗の理由</returns>
+    /// <returns>diff の出力か git の失敗の理由</returns>
     private static Result<string, string> LineDiff(string root, string baseCommit) =>
         GitCommand.Run(
             root,
@@ -82,10 +84,10 @@ public sealed class ChangedLinesFromGit : IChangedLines
             "--"
         );
 
-    /// <summary>基点から作業木までに変わった、行の差分を持たないものも含む追跡済みファイルの名前</summary>
+    /// <summary>基点から作業木までに変わった追跡済みファイルの名前(行の差分を持たないものも対象)</summary>
     /// <param name="root">repository の絶対 path</param>
     /// <param name="baseCommit">差分の基点の commit</param>
-    /// <returns>NUL 区切りの相対 path か、git の失敗の理由</returns>
+    /// <returns>NUL 区切りの相対 path か git の失敗の理由</returns>
     private static Result<string, string> ChangedNames(string root, string baseCommit) =>
         GitCommand.Run(
             root,
@@ -101,7 +103,7 @@ public sealed class ChangedLinesFromGit : IChangedLines
             "--"
         );
 
-    /// <summary>git の三つの出力を合わせた、変わったファイルと行と消えたファイル</summary>
+    /// <summary>git の三つの出力を合わせた変わったファイルと行と消えたファイル</summary>
     /// <param name="root">repository の絶対 path</param>
     /// <param name="diff">追跡済みファイルの unified diff</param>
     /// <param name="names">NUL 区切りの変わった追跡済みファイルの相対 path</param>

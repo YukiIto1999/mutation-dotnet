@@ -5,7 +5,7 @@ using static Mutation.Tests.KeySelectorCandidates;
 
 namespace Mutation.Tests;
 
-/// <summary>キーと取り違える keySelector の候補と、キー選択に似た対象外の呼び出しの排除の検査</summary>
+/// <summary>キーと取り違える keySelector の候補の検査とキー選択に似た対象外の呼び出しが排除されることの検査</summary>
 public sealed class KeySelectorMutatorSelectionFacts
 {
     /// <summary>対象の各 Enumerable メソッドの keySelector に対する同じ置換</summary>

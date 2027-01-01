@@ -6,9 +6,11 @@ namespace Mutation.Worker;
 
 /// <summary>証明付き共有実行の単位ごとの実行</summary>
 /// <remarks>
-/// 単位は collection fixture を持つ collection、class fixture を持つ test class、どちらも無ければテスト一件である
-/// fixture を使うテストを一つの実行要求で走らせるので、fixture の寿命は元の一括実行と揃う
-/// 並べ替えても collection、test class、method の順に続けて走らせ、test class の短い method は一つの単位に束ねる。利用者が順を宣言した範囲 (test class の中の順なら test class、collection の間の順なら全テスト) は、さらに一つの単位にまとめる
+/// 単位は collection fixture を持つ collection・class fixture を持つ test class・どちらも無ければテスト一件
+/// fixture を使うテストを一つの実行要求で走らせるので fixture の寿命は元の一括実行と同じ
+/// 並べ替えても collection・test class・method の順に続けて実行
+/// test class の短い method は一つの単位に束ねて実行
+/// 利用者が順を宣言した範囲 (test class の中の順なら test class・collection の間の順なら全テスト) はさらに一つの単位にまとめて実行
 /// </remarks>
 public sealed partial class XunitTestHost
 {
@@ -57,14 +59,16 @@ public sealed partial class XunitTestHost
 
     /// <summary>xUnit で利用者が宣言した順を共有する範囲</summary>
     /// <remarks>
-    /// collection か test class の間の順は assembly か collection の定義に宣言し、全テストが一つの範囲になる (v2 の TestCollectionOrderer、v3 の TestCollectionOrderer と TestClassOrderer)
-    /// test class の中の順は、基底から継承したものを含む test class、その method、collection の定義、assembly に宣言し、test class が範囲になる
-    /// (v2 と v3 の TestCaseOrderer、v3 の TestMethodOrderer)。既定の順は宣言とみなさない
+    /// collection か test class の間の順は assembly か collection の定義に宣言
+    /// 全テストが一つの範囲 (v2 の TestCollectionOrderer・v3 の TestCollectionOrderer と TestClassOrderer)
+    /// test class の中の順は基底から継承したものを含む test class・その method・collection の定義・assembly に宣言
+    /// 範囲は test class (v2 と v3 の TestCaseOrderer・v3 の TestMethodOrderer)
+    /// 既定の順は宣言とはみなさない扱い
     /// </remarks>
     /// <param name="testClass">テストの class</param>
     /// <param name="definitions">test class が属しうる collection の定義の class</param>
     /// <param name="assembly">テスト assembly の属性</param>
-    /// <returns>テストの属する範囲の名前。順の宣言が無ければ空</returns>
+    /// <returns>テストの属する範囲の名前(順の宣言が無ければ空)</returns>
     public static IEnumerable<string> OrderScopes(
         Type testClass,
         IEnumerable<Type> definitions,
@@ -109,7 +113,7 @@ public sealed partial class XunitTestHost
         return observation;
     }
 
-    /// <summary>テストの属する、fixture を共有する範囲。共有するものが無ければ空</summary>
+    /// <summary>テストが属して fixture を共有する範囲(共有するものが無ければ空)</summary>
     private static IEnumerable<string> Shared(ITestCase testCase)
     {
         var testClass = testCase.TestMethod.TestClass;
@@ -126,7 +130,10 @@ public sealed partial class XunitTestHost
             : [];
     }
 
-    /// <summary>テストの属する、利用者が宣言した順の範囲。in-process の発見が与える reflection の型を引けなければ全体</summary>
+    /// <summary>
+    /// 利用者が宣言した順の範囲のうちテストが属する範囲
+    /// in-process の発見が与える reflection の型を引けなければ全体
+    /// </summary>
     private static IEnumerable<string> Ordered(ITestCase testCase)
     {
         var testClass = testCase.TestMethod.TestClass;

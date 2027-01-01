@@ -5,7 +5,7 @@ namespace Mutation.Infrastructure.Git;
 /// <summary>git が特殊な文字を含む path に付ける C 形式の引用の解除</summary>
 public static class GitPathQuoting
 {
-    /// <summary>逆斜線の後の一文字から、表す byte への対応。それ以外は 3 桁の 8 進数</summary>
+    /// <summary>逆斜線の後の一文字からその文字が表す byte への対応(それ以外は 3 桁の 8 進数)</summary>
     private static readonly Dictionary<char, byte> Escapes = new()
     {
         ['a'] = 0x07,
@@ -19,7 +19,7 @@ public static class GitPathQuoting
         ['\\'] = (byte)'\\',
     };
 
-    /// <summary>引用された path の、元の path への復元。引用されていなければそのまま</summary>
+    /// <summary>引用された path から元の path への復元(引用されていなければそのまま)</summary>
     /// <param name="path">git が出力した path</param>
     /// <returns>引用を解いた path</returns>
     public static string Unquote(string path)

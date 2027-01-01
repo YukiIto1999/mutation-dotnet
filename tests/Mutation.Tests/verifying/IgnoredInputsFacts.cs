@@ -4,7 +4,7 @@ using TUnit.Core;
 namespace Mutation.Tests;
 
 /// <summary>無視対象の省略の根拠にする生成先を binlog の評価から読む境界の検査</summary>
-/// <remarks>StructuredLogger の BinaryLogger は記録の間だけ process の環境変数を書き換えるため他の検査と並行させない</remarks>
+/// <remarks>StructuredLogger の BinaryLogger が記録の間だけ process の環境変数を書き換えるため他の検査と並行させない検査</remarks>
 [NotInParallel]
 public sealed partial class IgnoredInputsFacts
 {
@@ -99,7 +99,7 @@ public sealed partial class IgnoredInputsFacts
         await Assert.That(error.Message).IsNotEmpty();
     }
 
-    /// <summary>評価の終わりの記録の中身を読めない binlog は、終端まで揃っていても、その評価を飛ばさずに拒むこと</summary>
+    /// <summary>評価の終わりの記録の中身を読めない binlog は終端まで揃っていてもその評価を飛ばさずに拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_binlog_with_an_unreadable_evaluation_is_refused()
@@ -117,7 +117,7 @@ public sealed partial class IgnoredInputsFacts
         await Assert.That(error.Message).IsNotEmpty();
     }
 
-    /// <summary>一つの評価に同じ生成先の property が二つある binlog は、後に正しい評価が続いても拒むこと</summary>
+    /// <summary>一つの評価に同じ生成先の property が二つある binlog は後に正しい評価が続いても拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_duplicated_output_property_is_refused()
@@ -153,7 +153,7 @@ public sealed partial class IgnoredInputsFacts
         await Assert.That(error.Message).Contains("評価 1 の終了");
     }
 
-    /// <summary>終端の前で切れた binlog は、読めた範囲に重複があっても、読み切れないことを理由に拒むこと</summary>
+    /// <summary>終端の前で切れた binlog は読めた範囲に重複があっても読み切れないことを理由に拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_cut_binlog_is_refused_as_unreadable_before_any_ambiguity()

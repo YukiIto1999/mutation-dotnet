@@ -4,15 +4,15 @@ using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Tests;
 
-/// <summary>書かれた文字列をコンパイラが別の引数の値にする引数への、織り込みの除外の検査</summary>
+/// <summary>書かれた文字列をコンパイラが別の引数の値にする引数を織り込みから除外するかの検査</summary>
 public sealed class CapturedArgumentsFacts
 {
     /// <summary>
-    /// 織り込んだ assembly は、どの変異も有効でないとき、`CallerArgumentExpression` の引数に元と同じ文字列を渡すこと。
-    /// 文字列を渡す引数の中の変異だけを単体の source で判定し、ほかは織り込むこと
+    /// 織り込んだ assembly はどの変異も有効でないとき `CallerArgumentExpression` の引数に元と同じ文字列を渡すこと
+    /// 文字列を渡す引数の中の変異だけを単体の source で判定しほかは織り込むこと
     /// </summary>
     /// <param name="call">呼び出しの式</param>
-    /// <param name="captured">文字列を受け取る引数の中にある変異元の式。無ければ不在</param>
+    /// <param name="captured">文字列を受け取る引数の中にある変異元の式(無ければ不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("Check(a > 1)", "a > 1")]
@@ -78,7 +78,7 @@ public sealed class CapturedArgumentsFacts
             );
     }
 
-    /// <summary>`CallerArgumentExpression` で文字列を受け取る引数を持つ型を揃え、Run の本体を呼び出しの式とした source</summary>
+    /// <summary>`CallerArgumentExpression` で文字列を受け取る引数を持つ型を揃えて Run の本体を呼び出しの式とした source</summary>
     /// <param name="call">Run の本体に置く呼び出しの式</param>
     /// <returns>検査する断片の C# ソース</returns>
     private static string SourceCalling(string call) =>

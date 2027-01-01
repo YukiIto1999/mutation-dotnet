@@ -11,8 +11,10 @@ namespace Mutation.Tests;
 
 /// <summary>compiler の検査器が csc と同じ analyzer と抑止器と診断の重さで編集を判定することの検査</summary>
 /// <remarks>
-/// 検査用の analyzer は、数値 42 の literal に警告 SV0001 を、呼ばれない private method に compilation の終わりで警告 SV0002 を出す。
-/// 抑止器は method `Quiet` の中の SV0001 を抑える。csc の引数は `/warnaserror+` で警告を error に昇格する
+/// 検査用の analyzer が数値 42 の literal に出す警告 SV0001
+/// 呼ばれない private method に対して compilation の終わりで出す警告 SV0002
+/// 抑止器が抑えるのは method `Quiet` の中の SV0001
+/// csc の引数は `/warnaserror+` で警告を error に昇格
 /// </remarks>
 public sealed partial class CompilerProbeAnalysisFacts
 {
@@ -41,7 +43,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         }
         """;
 
-    /// <summary>compiler が受け入れ analyzer の昇格した警告だけが拒む編集は、検査器が error として返す</summary>
+    /// <summary>compiler が受け入れ analyzer の昇格した警告だけが拒む編集を検査器が error として返すことの検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_edit_only_a_promoted_analyzer_warning_rejects_is_an_error()
@@ -53,7 +55,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0001"]);
     }
 
-    /// <summary>警告を昇格する設定でも、編集で発生した analyzer の例外は拒否の証拠にならないこと</summary>
+    /// <summary>警告を昇格する設定でも編集で発生した analyzer の例外は拒否の証拠にならないこと</summary>
     [Test]
     public async Task An_analyzer_exception_leaves_the_edit_undecided()
     {
@@ -64,7 +66,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         await Assert.That(edited.Errors).IsNull();
     }
 
-    /// <summary>抑止器が抑える診断は、昇格した警告でも編集を拒まない</summary>
+    /// <summary>抑止器が抑える診断は昇格した警告でも編集を拒まないことの検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_diagnostic_the_suppressor_removes_does_not_reject_the_edit()
@@ -75,7 +77,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         await Assert.That(edited.Errors!).IsEmpty();
     }
 
-    /// <summary>compilation の終わりに報告する analyzer の診断は、編集した文書の本体の中の編集でも落とさない</summary>
+    /// <summary>文書の本体の中を編集した場合でも compilation の終わりに報告する analyzer の診断を落とさないことの検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_compilation_end_diagnostic_caused_by_a_body_edit_rejects_the_edit()
@@ -86,7 +88,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         await Assert.That(edited.Errors!.Select(error => error.Id)).IsEquivalentTo(["SV0002"]);
     }
 
-    /// <summary>source を pdb に埋め込む build でも、検査器は開いて編集を判定する</summary>
+    /// <summary>source を pdb に埋め込む build でも検査器が開いて編集を判定することの検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_build_that_embeds_sources_in_the_pdb_is_probed()
@@ -103,7 +105,7 @@ public sealed partial class CompilerProbeAnalysisFacts
     }
 
     /// <summary>検査器を開いて編集一件を調べた応答</summary>
-    /// <param name="find">置き換える text。最初の出現を置き換える</param>
+    /// <param name="find">置き換える text(置き換えの対象は最初の出現)</param>
     /// <param name="replacement">挿入する text</param>
     /// <param name="extra">csc に足す引数</param>
     /// <returns>開く要求と調べる要求の応答</returns>
@@ -148,7 +150,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         }
     }
 
-    /// <summary>警告を error に昇格し、検査用の analyzer を読み込む csc の引数</summary>
+    /// <summary>警告を error に昇格し検査用の analyzer を読み込む csc の引数</summary>
     /// <param name="directory">build の作業 directory</param>
     /// <param name="source">対象の source の path</param>
     /// <param name="analyzer">検査用の analyzer の assembly の path</param>
@@ -172,7 +174,7 @@ public sealed partial class CompilerProbeAnalysisFacts
             source,
         ];
 
-    /// <summary>検査器を一つの compilation で開き、編集一件を調べる要求の行</summary>
+    /// <summary>検査器を一つの compilation で開き編集一件を調べる要求の行</summary>
     /// <param name="directory">build の作業 directory</param>
     /// <param name="arguments">csc に渡す引数</param>
     /// <param name="edit">調べる編集</param>

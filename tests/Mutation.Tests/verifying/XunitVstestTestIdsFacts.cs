@@ -5,8 +5,11 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>worker の xunit v2 UID と、VSTest の xunit adapter の全件実行の TRX の testId の対応</summary>
-/// <remarks>UID と testId は FluentResults 695e9189 の net8.0 で worker が発見した UID と、独立した `dotnet test` の native TRX に表れた値</remarks>
+/// <summary>worker の xunit v2 UID と VSTest の xunit adapter で全件実行したときの TRX にある testId の対応</summary>
+/// <remarks>
+/// UID は FluentResults 695e9189 の net8.0 で worker が発見した UID
+/// testId は独立した `dotnet test` の native TRX に表れた値
+/// </remarks>
 public sealed class XunitVstestTestIdsFacts
 {
     /// <summary>CheckReasonsTests.HasException_WithRootError の worker UID</summary>
@@ -44,7 +47,7 @@ public sealed class XunitVstestTestIdsFacts
             .IsTrue();
     }
 
-    /// <summary>xunit v2 の UID と確認済みの adapter が一つだけ揃わない出力は導出せず、従来の別記録に残すこと</summary>
+    /// <summary>xunit v2 の UID と確認済みの adapter 一つだけが揃うという条件を満たさない出力は導出せず従来の別記録に残すこと</summary>
     [Test]
     public async Task Unverified_deployments_have_no_derivation()
     {
@@ -94,11 +97,11 @@ public sealed class XunitVstestTestIdsFacts
             "xunit-vstest-ids-"
         );
 
-        /// <summary>出力 directory の中のテスト assembly の path。file 自体は作らない</summary>
+        /// <summary>出力 directory の中のテスト assembly の path(file 自体の作成なし)</summary>
         public string TestAssembly => Path.Combine(directory.FullName, "Tests.dll");
 
-        /// <summary>空の file と、ProductVersion を持つ assembly を置いた出力</summary>
-        /// <param name="files">file 名と ProductVersion。版が無ければ空の file</param>
+        /// <summary>空の file を置き ProductVersion を持つ assembly も置いた出力</summary>
+        /// <param name="files">file 名と ProductVersion(版が無ければ空の file)</param>
         /// <returns>出力 directory</returns>
         public static Deployment With(params (string Name, string? Version)[] files)
         {

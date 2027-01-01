@@ -2,16 +2,16 @@ using System.Text.Json;
 
 namespace Mutation.Infrastructure.Snapshot;
 
-/// <summary>止まった走行が残した追記の記録からの、保存の復元</summary>
+/// <summary>止まった走行が残した追記の記録からの保存の復元</summary>
 internal static class SnapshotJournalReplay
 {
     /// <summary>一行 JSON の書式</summary>
     private static readonly JsonSerializerOptions Serializer = new(JsonSerializerDefaults.Web);
 
-    /// <summary>一行目の保存の全体に、続く行の判定を重ねた保存の復元</summary>
-    /// <remarks>書き終える前に止まった最後の行は読めないので捨てる</remarks>
+    /// <summary>後続の行の判定を一行目の保存の全体に重ねた保存の復元</summary>
+    /// <remarks>書き終える前に止まった最後の行は読めないので破棄</remarks>
     /// <param name="journalPath">追記の記録の path</param>
-    /// <returns>確定済みの判定を持つ保存。記録が無いか一行目を読めなければ不在</returns>
+    /// <returns>確定済みの判定を持つ保存(記録が無いか一行目を読めなければ不在)</returns>
     public static SnapshotDocument? Recover(string journalPath)
     {
         string[] lines;
@@ -62,7 +62,7 @@ internal static class SnapshotJournalReplay
         };
     }
 
-    /// <summary>一行の読み取り。読めなければ不在</summary>
+    /// <summary>一行の読み取り(読めなければ不在)</summary>
     private static T? Parse<T>(string line)
         where T : class
     {

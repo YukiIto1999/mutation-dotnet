@@ -2,14 +2,17 @@ using System.Reflection.Metadata;
 
 namespace Mutation.Worker;
 
-/// <summary>assembly を読み込まずに metadata から引く、参照する型と付けた属性と実装した interface</summary>
+/// <summary>
+/// 参照する型と付けた属性と実装した interface の取得
+/// assembly を読み込まずに metadata から取得
+/// </summary>
 internal static class MetadataDeclarations
 {
-    /// <summary>assembly の参照する、名前空間の型の名前</summary>
+    /// <summary>名前空間に属する型のうち assembly が参照する型の名前</summary>
     /// <param name="reader">assembly の metadata</param>
     /// <param name="space">型の名前空間</param>
     /// <param name="selected">型の名前を選ぶ条件</param>
-    /// <returns>型の参照から、その名前への対応</returns>
+    /// <returns>型の参照からその名前への対応</returns>
     internal static Dictionary<EntityHandle, string> References(
         MetadataReader reader,
         string space,
@@ -24,9 +27,9 @@ internal static class MetadataDeclarations
             .Where(reference => selected(reference.Name))
             .ToDictionary(reference => reference.Handle, reference => reference.Name);
 
-    /// <summary>assembly が付けた、指定した型の属性の名前と値</summary>
+    /// <summary>assembly が付けた属性のうち指定した型の属性の名前と値</summary>
     /// <param name="reader">assembly の metadata</param>
-    /// <param name="attributes">属性の型の参照から、その名前への対応</param>
+    /// <param name="attributes">属性の型の参照からその名前への対応</param>
     /// <returns>付けた順の属性の名前と値</returns>
     internal static List<(string Name, BlobHandle Value)> Applied(
         MetadataReader reader,
@@ -57,7 +60,10 @@ internal static class MetadataDeclarations
         return applied;
     }
 
-    /// <summary>構築子の先頭の引数の enum の値。先頭の 2 byte は属性の値の版を表す</summary>
+    /// <summary>
+    /// 構築子の先頭の引数となる enum の値
+    /// 先頭の 2 byte が表すのは属性の値の版
+    /// </summary>
     /// <param name="value">属性の値</param>
     /// <returns>先頭の引数の値</returns>
     internal static int FirstArgument(BlobReader value)
@@ -66,9 +72,9 @@ internal static class MetadataDeclarations
         return value.ReadInt32();
     }
 
-    /// <summary>assembly の型が実装する、指定した interface の名前</summary>
+    /// <summary>assembly の型が実装する指定した interface の名前</summary>
     /// <param name="reader">assembly の metadata</param>
-    /// <param name="interfaces">interface の参照から、その名前への対応</param>
+    /// <param name="interfaces">interface の参照からその名前への対応</param>
     /// <returns>実装の数だけの interface の名前</returns>
     internal static List<string> Implemented(
         MetadataReader reader,

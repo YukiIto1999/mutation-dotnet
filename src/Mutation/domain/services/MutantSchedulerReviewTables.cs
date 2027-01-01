@@ -17,10 +17,10 @@ public static partial class MutantScheduler
         /// <summary>全テストの所要時間昇順の連番</summary>
         private readonly TestIndex[] allOrdered;
 
-        /// <summary>ファイルごとの、その変異群を被覆する全テストの連番</summary>
+        /// <summary>ファイルごとにその変異群を被覆する全テストの連番</summary>
         private readonly Dictionary<string, TestIndex[]> testsByFile;
 
-        /// <summary>変異の連番から、前回それを検出したテストの連番への対応。記録が名簿の一件だけに当たる場合に限る</summary>
+        /// <summary>変異の連番から前回それを検出したテストの連番への対応(記録が名簿の一件だけに当たる場合限定)</summary>
         private readonly Dictionary<MutantId, TestIndex> priorKillerByMutant;
 
         /// <summary>一回の計画に要る表引きの構築</summary>
@@ -56,7 +56,10 @@ public static partial class MutantScheduler
             }
         }
 
-        /// <summary>名簿の一件だけに当たる鍵から、そのテストの連番への対応。前回の検出テストはまず識別子で引き、当たらなければ表示名で引く</summary>
+        /// <summary>
+        /// 名簿の一件だけに当たる鍵からそのテストの連番への対応
+        /// 前回の検出テストはまず識別子で引いて当たらなければ表示名で引く方式
+        /// </summary>
         private static Dictionary<string, TestIndex> Unique(
             IEnumerable<(string Key, TestIndex Index)> entries
         ) =>
@@ -69,8 +72,11 @@ public static partial class MutantScheduler
                     StringComparer.Ordinal
                 );
 
-        /// <summary>変異を被覆するテスト連番の列。前回の検出テストが被覆に含まれればそれを先頭に、残りは所要時間昇順</summary>
-        /// <remarks>前回の検出テストは順序を変えるだけで、被覆しないテストを足すことも、被覆するテストを省くこともしない</remarks>
+        /// <summary>
+        /// 変異を被覆するテスト連番の列
+        /// 前回の検出テストが被覆に含まれれば先頭はそのテストで残りは所要時間昇順
+        /// </summary>
+        /// <remarks>前回の検出テストによる変更は順序だけ(被覆しないテストの追加も被覆するテストの省略もなし)</remarks>
         public TestIndex[] Covering(Mutant mutant)
         {
             var covering = Ordered(coverage.CoveringTests(mutant.Id));
@@ -82,11 +88,17 @@ public static partial class MutantScheduler
         }
 
         /// <summary>テスト列に応じた実行時間予算</summary>
-        /// <remarks>テストは並列に走るので、一件ずつの所要時間の合計は、その全件を含む全テストの実測を超えうる。長い方を使うと、終わらない変異を待つ時間が並列の度合いだけ延びる</remarks>
+        /// <remarks>
+        /// テストは並列に走るので一件ずつの所要時間の合計はその全件を含む全テストの実測を超える可能性
+        /// 長い方を使うと終わらない変異を待つ時間は並列の度合いだけ延長
+        /// </remarks>
         public double Budget(IReadOnlyList<TestIndex> order) =>
             TimeBudget(Math.Min(order.Sum(i => durationByIndex[i]), suiteMs));
 
-        /// <summary>static 文脈の変異の実行形。static 初期化を引き起こしたテスト、被覆するテスト、同じファイルの変異を被覆するテストを先に、全テストを走らせる</summary>
+        /// <summary>
+        /// static 文脈の変異に対して全テストを走らせる実行形
+        /// 先に走らせるのは static 初期化を引き起こしたテスト・被覆するテスト・同じファイルの変異を被覆するテスト
+        /// </summary>
         public MutantExecution.Isolated StaticExecution(Mutant mutant, TestIndex[] covering)
         {
             var isolationOrder = Ordered(coverage.TriggeringTests(mutant.Id))

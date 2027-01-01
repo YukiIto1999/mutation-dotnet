@@ -6,16 +6,16 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>前回の保存から判定を継承できないときに、利用者へ伝える理由の検査</summary>
+/// <summary>前回の保存から判定を継承できないときに利用者へ伝える理由の検査</summary>
 public sealed class InheritanceGapFacts
 {
     /// <summary>保存した走行の同一性</summary>
     private static readonly ReuseIdentity Saved = SnapshotFixture.Identity with { Run = "run" };
 
-    /// <summary>共通の入力の違いと対象の入力の違いを、別の理由に分けること</summary>
+    /// <summary>共通の入力の違いと対象の入力の違いを別の理由に分けること</summary>
     /// <param name="closure">今回の閉包の同一性</param>
-    /// <param name="run">今回の、全対象で共通の部分の同一性</param>
-    /// <param name="expected">伝える理由の種類。継承できれば不在</param>
+    /// <param name="run">全対象に共通する部分の今回の同一性</param>
+    /// <param name="expected">伝える理由の種類(継承できれば不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(SnapshotFixture.ClosureIdentity, "run", null)]
@@ -38,8 +38,8 @@ public sealed class InheritanceGapFacts
         await Assert.That(inheritance.Verdicts.Count).IsEqualTo(expected is null ? 3 : 0);
     }
 
-    /// <summary>確かめられない入力は、保存の有無によらず、その入力を理由に挙げること</summary>
-    /// <remarks>保存が無いことだけを伝えると、次の走行も継承できないことが、もう一度走らせるまで分からない</remarks>
+    /// <summary>確かめられない入力は保存の有無によらずその入力を理由に挙げること</summary>
+    /// <remarks>保存が無いことだけを伝えると次の走行も継承できないことがもう一度走らせるまで分からない状態</remarks>
     /// <param name="saved">前回の保存があるか</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -61,7 +61,7 @@ public sealed class InheritanceGapFacts
         await Assert.That(inheritance.Verdicts).IsEmpty();
     }
 
-    /// <summary>保存が無いことと、同一性を示せなかった走行の保存を、別の理由に分けること</summary>
+    /// <summary>保存が無いことと同一性を示せなかった走行の保存を別の理由に分けること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_missing_save_differs_from_a_save_without_an_identity()
@@ -76,11 +76,11 @@ public sealed class InheritanceGapFacts
         await Assert.That(unverified.Gap).IsEqualTo(new InheritanceGap.SaveUnverified());
     }
 
-    /// <summary>単体の source で判定した変異だけの対象では、build し直す project の入力の違いを理由に挙げ、継承できる変異があれば挙げないこと</summary>
-    /// <param name="saved">保存が持つ、build し直す全 project の入力の同一性。確かめられなかった保存は不在</param>
-    /// <param name="current">今回の同一性。確かめられなければ不在</param>
+    /// <summary>単体の source で判定した変異だけの対象では build し直す project の入力の違いを理由に挙げるが継承できる変異があれば挙げないこと</summary>
+    /// <param name="saved">build し直す全 project の入力について保存が持つ同一性(確かめられなかった保存は不在)</param>
+    /// <param name="current">今回の同一性(確かめられなければ不在)</param>
     /// <param name="replayed">判定を単体の source で求める変異の件数</param>
-    /// <param name="expected">伝える理由の種類。理由が無ければ不在</param>
+    /// <param name="expected">伝える理由の種類(理由が無ければ不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("replay", "another", 3, typeof(InheritanceGap.TargetInputs))]
@@ -116,7 +116,7 @@ public sealed class InheritanceGapFacts
     /// <summary>全ての変異を検出した走行の保存</summary>
     /// <param name="fixture">保存先と変異</param>
     /// <param name="identity">保存する同一性</param>
-    /// <param name="replayed">単体の source で判定した変異。不在なら無い</param>
+    /// <param name="replayed">単体の source で判定した変異(不在なら該当する変異なし)</param>
     private static void Save(
         SnapshotFixture fixture,
         Result<ReuseIdentity, UnverifiedInput> identity,

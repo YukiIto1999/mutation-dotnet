@@ -6,9 +6,9 @@ namespace Mutation.Tests;
 /// <summary>root の外の祖先 directory から build が暗黙に読む設定の照合の検査</summary>
 public sealed class AncestorInputsFacts
 {
-    /// <summary>root の祖先と作業 directory の祖先から読む設定が違えば、違う file だけを挙げて拒むこと</summary>
-    /// <param name="scratchParent">作業 directory を置く、一時 directory の下の directory</param>
-    /// <param name="differing">挙げる file の一時 directory からの相対 path。一致すれば空</param>
+    /// <summary>root の祖先と作業 directory の祖先から読む設定が違えば違う file だけを挙げて拒むこと</summary>
+    /// <param name="scratchParent">一時 directory の下にあり作業 directory を置く directory</param>
+    /// <param name="differing">挙げる file の一時 directory からの相対 path(一致すれば空)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("a", "")]
@@ -26,7 +26,7 @@ public sealed class AncestorInputsFacts
         await Assert.That(tree.Mismatch(scratchParent, "a/root")).IsEqualTo(differing);
     }
 
-    /// <summary>root に置いた設定で探索が終わるときだけ、その外側にある同じ名前の設定を比べないこと</summary>
+    /// <summary>root に置いた設定で探索が終わるときだけその外側にある同じ名前の設定を比べないこと</summary>
     /// <param name="name">外側と root の両方に置く設定の名前</param>
     /// <param name="inner">root に置く設定の内容</param>
     /// <param name="ends">探索が root の中で終わるか</param>
@@ -86,7 +86,7 @@ public sealed class AncestorInputsFacts
         await Assert.That(tree.Mismatch("b", "a/root")).IsEqualTo(ends ? "" : $"a/{name}");
     }
 
-    /// <summary>並んだ root は、それぞれの祖先を作業 directory の祖先と比べること</summary>
+    /// <summary>並んだ root はそれぞれの祖先を作業 directory の祖先と比べること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Every_root_is_compared_with_the_scratch_directory_on_its_own()
@@ -100,7 +100,7 @@ public sealed class AncestorInputsFacts
         await Assert.That(tree.Mismatch("b", "b/root")).IsEqualTo("");
     }
 
-    /// <summary>作業 directory の祖先のうち、まだ無い directory は設定を持たないものとして比べること</summary>
+    /// <summary>作業 directory の祖先のうちまだ無い directory は設定を持たないものとして比べること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Ancestors_that_do_not_exist_yet_hold_no_setting()
@@ -114,7 +114,7 @@ public sealed class AncestorInputsFacts
             .IsEqualTo("b/global.json");
     }
 
-    /// <summary>root の設定を読めず、外側を取り込むか決められなければ、例外で終わらずその file を挙げて拒むこと</summary>
+    /// <summary>root の設定を読めず外側を取り込むか決められなければ例外で終わらずその file を挙げて拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_unreadable_setting_in_the_root_is_reported()
@@ -137,7 +137,7 @@ public sealed class AncestorInputsFacts
         /// <summary>一時 directory</summary>
         private readonly string top = Directory.CreateTempSubdirectory("ancestor-inputs").FullName;
 
-        /// <summary>file の書き込み。親の directory も作る</summary>
+        /// <summary>file の書き込み(親の directory も作成)</summary>
         /// <returns>書いた file の絶対 path</returns>
         public string Write(string relative, string text)
         {
@@ -147,7 +147,7 @@ public sealed class AncestorInputsFacts
             return path;
         }
 
-        /// <summary>食い違いとして挙げられた file の、一時 directory からの相対 path の並び。一致すれば空</summary>
+        /// <summary>食い違いとして挙げられた file ごとに一時 directory からの相対 path を並べたもの(一致すれば空)</summary>
         /// <param name="scratchParent">作業 directory の親</param>
         /// <param name="roots">写す root</param>
         public string Mismatch(string scratchParent, params string[] roots)

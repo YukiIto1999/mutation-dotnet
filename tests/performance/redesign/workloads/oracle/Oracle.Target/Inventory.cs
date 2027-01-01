@@ -1,6 +1,6 @@
 namespace Oracle.Target;
 
-/// instance 状態、event、collection 初期化子
+/// instance 状態・event・collection 初期化子
 public sealed class Inventory
 {
     private readonly Dictionary<string, int> stock = new() { ["apple"] = 3 };

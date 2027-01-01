@@ -4,10 +4,13 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行が伝える進みと、変異ごとに数える走らせたテストの数の検査</summary>
+/// <summary>証明付き共有実行が伝える進みと変異ごとに数える走らせたテストの数の検査</summary>
 public sealed class TestingOrchestratorWalkProgressFacts
 {
-    /// <summary>変異の通らない位置でも、同じ位置の変異の間でも進みを伝え、終えれば全ての仕事を終えたと伝えること</summary>
+    /// <summary>
+    /// 変異の通らない位置でも同じ位置の変異の間でも進みを伝えること
+    /// 終了時には全ての仕事を終えたと伝えること
+    /// </summary>
     [Test]
     public async Task Every_position_and_the_end_of_the_walk_advance_the_reported_progress()
     {
@@ -25,7 +28,7 @@ public sealed class TestingOrchestratorWalkProgressFacts
             Certified(2, 0)
         );
 
-        // 仕事は 不活性の実行と変異の実行で、位置 0 が 3、位置 1 が 1、位置 2 が 2 の計 6
+        // 仕事は不活性の実行と変異の実行で位置 0 が 3・位置 1 が 1・位置 2 が 2 の計 6
         await Assert
             .That(progress.OfType<RunProgress.WalkAdvanced>().Select(advanced => advanced.Percent))
             .IsEquivalentTo(
@@ -34,7 +37,7 @@ public sealed class TestingOrchestratorWalkProgressFacts
             );
     }
 
-    /// <summary>始まりの進みに、証明付きと共有の変異を合わせた数、新規 process の変異の数、並列数を伝えること</summary>
+    /// <summary>始まりの進みに証明付きと共有の変異を合わせた数・新規 process の変異の数・並列数を伝えること</summary>
     [Test]
     public async Task The_start_reports_how_many_mutants_share_a_worker_and_how_many_need_a_fresh_process()
     {
@@ -70,7 +73,7 @@ public sealed class TestingOrchestratorWalkProgressFacts
             .IsEqualTo(new RunProgress.ExecutionStarted(3, 1, 1));
     }
 
-    /// <summary>共有実行で決まった変異の記録を、検出でも生存でも新規 process の実行と区別すること</summary>
+    /// <summary>共有実行で決まった変異の記録を検出でも生存でも新規 process の実行と区別すること</summary>
     [Test]
     public async Task Mutants_decided_by_the_walk_are_not_recorded_as_fresh_process_runs()
     {
@@ -95,7 +98,7 @@ public sealed class TestingOrchestratorWalkProgressFacts
             .IsEquivalentTo([false, false]);
     }
 
-    /// <summary>走らせたテストの数に、単位を途中で打ち切れば始めたテストだけを数え、新規 process に回した変異では共有実行の分も足すこと</summary>
+    /// <summary>走らせたテストの数に単位を途中で打ち切れば始めたテストだけを数え新規 process に回した変異では共有実行の分も足すこと</summary>
     [Test]
     public async Task Executed_tests_count_what_started_and_include_the_walk_before_a_fresh_process()
     {

@@ -6,11 +6,14 @@ using static Mutation.Tests.BatchSuiteScript;
 
 namespace Mutation.Tests;
 
-/// <summary>差し替えた成果物の全テストを worker の一括実行一回で走らせた観測を、native 実行と同じ結末へ写す検査</summary>
-/// <remarks>台本の worker が発見と一括実行に答える。結末は差し替えの判定がそのまま読む</remarks>
+/// <summary>差し替えた成果物の全テストを worker の一括実行一回で走らせた観測を native 実行と同じ結末へ写す検査</summary>
+/// <remarks>
+/// 発見と一括実行に答える台本の worker
+/// 差し替えの判定がそのまま読む結末
+/// </remarks>
 public sealed class BaselineSuiteFacts
 {
-    /// <summary>失敗したテストが一つでもあればテストの失敗で終わり、テストごとの結末と一括実行の所要時間を保つこと</summary>
+    /// <summary>失敗したテストが一つでもあればテストの失敗で終わりテストごとの結末と一括実行の所要時間を保つこと</summary>
     /// <param name="statuses">名簿の順に worker が返す状態名</param>
     /// <param name="completion">期待する結末の種類</param>
     /// <param name="outcomes">名簿の順に期待するテストごとの結末</param>
@@ -68,7 +71,7 @@ public sealed class BaselineSuiteFacts
         await Assert.That(suite.ElapsedMs).IsEqualTo(BatchMs);
     }
 
-    /// <summary>結果を観測できなかったテストは生存の根拠にならず、報告に worker の状態名を残すこと</summary>
+    /// <summary>結果を観測できなかったテストは生存の根拠にならず報告に worker の状態名を残すこと</summary>
     [Test]
     public async Task A_test_without_an_observed_result_cannot_establish_survival()
     {

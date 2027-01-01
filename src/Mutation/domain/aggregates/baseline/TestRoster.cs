@@ -3,7 +3,7 @@ namespace Mutation.Domain;
 /// <summary>連番順に並んだテストの一意識別子と probe 呼び出し回数の名簿</summary>
 public sealed record TestRoster
 {
-    /// <summary>二列の件数の一致を検証する、名簿の構築</summary>
+    /// <summary>名簿の構築(二列の件数の一致を検証)</summary>
     /// <param name="ids">連番からテスト一意識別子への対応</param>
     /// <param name="probeCounts">連番からテスト実行中の probe 呼び出し回数への対応</param>
     /// <exception cref="ArgumentException">二列の件数が食い違うときに送出</exception>

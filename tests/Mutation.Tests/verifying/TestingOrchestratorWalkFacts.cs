@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>直列の対照の順をたどる証明付き共有実行の境界の検査</summary>
 public sealed class TestingOrchestratorWalkFacts
 {
-    /// <summary>事前状態から走らせた被覆テストの失敗と、全ての被覆テストの成功を、新規 process を使わずに確定すること</summary>
+    /// <summary>事前状態から走らせた被覆テストの失敗と全ての被覆テストの成功を新規 process を使わずに確定すること</summary>
     [Test]
     public async Task Covering_tests_settle_kills_and_survivals_in_the_walked_order()
     {
@@ -48,7 +48,7 @@ public sealed class TestingOrchestratorWalkFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>複数のテストを持つ単位を一歩で走らせ、単位の後のテストの失敗も検出にし、同じ単位の被覆テストで歩を重ねないこと</summary>
+    /// <summary>複数のテストを持つ単位を一歩で走らせて単位の後のテストの失敗も検出にし同じ単位の被覆テストで歩を重ねないこと</summary>
     [Test]
     public async Task A_class_unit_runs_its_tests_in_one_step_and_reports_the_failing_member()
     {
@@ -82,7 +82,7 @@ public sealed class TestingOrchestratorWalkFacts
             );
     }
 
-    /// <summary>walker を複数にしても、計画を分けた各 walker が全ての単位をたどり、それぞれの変異を確定すること</summary>
+    /// <summary>walker を複数にしても計画を分けた各 walker が全ての単位をたどりそれぞれの変異を確定すること</summary>
     [Test]
     public async Task Parallel_walkers_each_walk_the_whole_order_for_their_own_mutants()
     {
@@ -120,7 +120,7 @@ public sealed class TestingOrchestratorWalkFacts
             .IsTrue();
     }
 
-    /// <summary>後の位置で変わりうる扱いが残っていなければ、残りの単位を走らせず、捨てた worker を開き直さずに終えること</summary>
+    /// <summary>後の位置で変わりうる扱いが残っていなければ残りの単位を走らせず捨てた worker を開き直さずに終えること</summary>
     [Test]
     public async Task A_walk_with_nothing_left_to_settle_ends_without_another_worker()
     {

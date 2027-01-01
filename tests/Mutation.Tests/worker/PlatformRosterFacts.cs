@@ -5,7 +5,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>Microsoft.Testing.Platform の server mode で受けたテスト状態の、要求した名簿への照合の検査</summary>
+/// <summary>要求した名簿に Microsoft.Testing.Platform の server mode で受けたテスト状態を照合する検査</summary>
 public sealed class PlatformRosterFacts
 {
     /// <summary>同名のデータ行を表示名ではなく UID で照合する全件走査</summary>

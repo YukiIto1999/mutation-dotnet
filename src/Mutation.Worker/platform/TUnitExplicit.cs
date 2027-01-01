@@ -5,13 +5,17 @@ namespace Mutation.Worker;
 
 /// <summary>通常の起動で TUnit が走らせない <c>[Explicit]</c> のテストの判別</summary>
 /// <remarks>
-/// TUnit と同じく、test method の <c>[Explicit]</c> か、test class が基底から継承したものも含めて持つ <c>[Explicit]</c> で決める。
-/// test class と method は発見の node の位置 (<c>location.type</c> と <c>location.method</c>) から引く。
-/// 引けないテストは通常のテストとみなす。選別前の名簿を照合できる版では、TUnit 自身の判別との食い違いを実行の中で失敗にする
+/// TUnit と同じく test method の <c>[Explicit]</c> か test class が基底から継承したものも含めて持つ <c>[Explicit]</c> による判別
+/// test class と method を引く元は発見の node の位置 (<c>location.type</c> と <c>location.method</c>)
+/// 引けないテストは通常のテスト扱い
+/// 選別前の名簿を照合できる版では TUnit 自身の判別との食い違いを実行の中で失敗にする処理
 /// </remarks>
 public sealed class TUnitExplicit
 {
-    /// <summary>test method を探す範囲。基底の public と protected の method を含む</summary>
+    /// <summary>
+    /// test method を探す範囲
+    /// 基底の public と protected の method も範囲内
+    /// </summary>
     [SuppressMessage(
         "Major Vulnerability",
         "S3011:Reflection should not be used to increase accessibility",
@@ -30,7 +34,7 @@ public sealed class TUnitExplicit
     /// <summary>TUnit の <c>[Explicit]</c> の型</summary>
     private readonly Type attribute;
 
-    /// <summary>引数を除いた class 名から解決した型。解決できなければ不在</summary>
+    /// <summary>引数を除いた class 名から解決した型(解決できなければ不在)</summary>
     private readonly Dictionary<string, Type?> types = new(StringComparer.Ordinal);
 
     private TUnitExplicit(Assembly tests, Type attribute)
@@ -51,7 +55,7 @@ public sealed class TUnitExplicit
 
     /// <summary>UID で選ばなければ TUnit が走らせないテストか</summary>
     /// <param name="test">発見したテスト</param>
-    /// <returns>明示テストなら真。test class を引けなければ偽</returns>
+    /// <returns>明示テストなら真(test class を引けなければ偽)</returns>
     public bool Marks(DiscoveredTest test)
     {
         if (test.Type is not { } name || Resolve(name) is not { } type)
@@ -71,7 +75,7 @@ public sealed class TUnitExplicit
     }
 
     /// <summary>位置の class 名からの型の解決</summary>
-    /// <remarks>TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付け、入れ子の class を <c>+</c> でつなぐ</remarks>
+    /// <remarks>TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付けて入れ子の class を <c>+</c> でつなぐ形式</remarks>
     private Type? Resolve(string name)
     {
         var open = name.IndexOf('(', StringComparison.Ordinal);

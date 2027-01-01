@@ -8,7 +8,7 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 /// <summary>関係 pattern の演算子を同系統の別演算子へ置き換える変異の生成</summary>
 public sealed class RelationalPatternMutator : IMutationOperator
 {
-    /// <summary>関係 pattern の演算子から、境界の値の扱いだけが変わる演算子と向きが変わる演算子への対応</summary>
+    /// <summary>関係 pattern の演算子から境界の値の扱いだけが変わる演算子と向きが変わる演算子への対応</summary>
     private static readonly Dictionary<
         SyntaxKind,
         (SyntaxKind Boundary, SyntaxKind Direction)
@@ -68,8 +68,8 @@ public sealed class RelationalPatternMutator : IMutationOperator
     private static RelationalPatternSyntax Swap(RelationalPatternSyntax pattern, SyntaxKind kind) =>
         pattern.WithOperatorToken(SyntaxFactory.Token(kind).WithTriviaFrom(pattern.OperatorToken));
 
-    /// <summary>境界の値を先の腕か隣の条件が除いていて、境界の扱いを変えても何も変わらないかの判定</summary>
-    /// <remarks>not の内側では境界だけの pattern が境界を除いた全ての値を表すため、判定しない</remarks>
+    /// <summary>先の腕か隣の条件が境界の値を除いていて境界の扱いを変えても何も変わらないかの判定</summary>
+    /// <remarks>not の内側では境界だけの pattern が境界を除いた全ての値を表すため判定の対象外</remarks>
     private static bool IsBoundaryUnreachable(
         RelationalPatternSyntax pattern,
         SyntaxNode context,

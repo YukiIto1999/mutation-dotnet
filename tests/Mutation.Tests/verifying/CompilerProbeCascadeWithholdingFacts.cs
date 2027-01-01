@@ -3,10 +3,10 @@ using static Mutation.Tests.RecordedFixture;
 
 namespace Mutation.Tests;
 
-/// <summary>検査器が作り直せない利用側に編集が及ぶとき、出力を返さず build に任せることの検査</summary>
+/// <summary>検査器が作り直せない利用側に編集が及ぶときに出力を返さず build に任せることの検査</summary>
 public sealed class CompilerProbeCascadeWithholdingFacts
 {
-    /// <summary>参照 assembly でなく実行時の assembly を参照する csc は、private な宣言の変化でも作り直し、本体の変化では作り直さないこと</summary>
+    /// <summary>参照 assembly でなく実行時の assembly を参照する csc は private な宣言の変化でも作り直し本体の変化では作り直さないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_consumer_of_the_implementation_follows_private_declarations()
@@ -31,7 +31,7 @@ public sealed class CompilerProbeCascadeWithholdingFacts
         await Assert.That(body.EmitFailure).IsNull();
     }
 
-    /// <summary>編集した文書を additional file としても読む csc があれば、判定も出力も build に任せること</summary>
+    /// <summary>編集した文書を additional file としても読む csc があれば判定も出力も build に任せること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_document_read_as_an_additional_file_is_left_to_the_build()
@@ -49,7 +49,7 @@ public sealed class CompilerProbeCascadeWithholdingFacts
         await Assert.That(target.Failure).IsNotNull();
     }
 
-    /// <summary>利用側を作り直せない編集は、受け入れを認めても出力を返さず、利用側に及ばない編集は出力を返すこと</summary>
+    /// <summary>利用側を作り直せない編集は受け入れを認めても出力を返さず利用側に及ばない編集は出力を返すこと</summary>
     /// <param name="gap">作り直しを妨げる事情</param>
     /// <param name="reason">出力を返さない理由に含む text</param>
     /// <returns>検査の完了</returns>
@@ -98,7 +98,7 @@ public sealed class CompilerProbeCascadeWithholdingFacts
             .IsEquivalentTo(["Subject"]);
     }
 
-    /// <summary>利用側が対象の assembly を参照でない入力として読むなら、同じ file を参照していても、本体の編集で出力を返さないこと</summary>
+    /// <summary>利用側が対象の assembly を参照でない入力として読むなら同じ file を参照していても本体の編集で出力を返さないこと</summary>
     /// <param name="implementation">利用側が参照する file も対象の実行時の assembly か</param>
     /// <returns>検査の完了</returns>
     [Test]

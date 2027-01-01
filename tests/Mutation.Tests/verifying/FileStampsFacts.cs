@@ -3,11 +3,15 @@ using Mutation.Infrastructure;
 
 namespace Mutation.Tests;
 
-/// <summary>内容を読まずに求める file の状態が、statx と .NET の API のどちらで求めても、file の有無と長さと link の指す先を見分けることの検査</summary>
+/// <summary>内容を読まずに file の状態を求める際に statx と .NET の API のどちらでも file の有無と長さと link の指す先を見分けられることの検査</summary>
 public sealed class FileStampsFacts
 {
-    /// <summary>file の状態は長さを持ち、同じ file では等しく、長さの違う書き換えで変わり、消えた file では無い状態になること</summary>
-    /// <param name="native">statx で求めるか。偽なら .NET の API だけで求める</param>
+    /// <summary>
+    /// file の状態が長さを持ち同じ file では等しいこと
+    /// 長さの違う書き換えで状態が変わること
+    /// 消えた file では無い状態になること
+    /// </summary>
+    /// <param name="native">statx で求めるかどうかの指定(偽なら .NET の API だけを使用)</param>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -31,8 +35,8 @@ public sealed class FileStampsFacts
         await Assert.That(scene.OfEntry(new FileInfo(path))).IsEqualTo(FileStamp.Missing);
     }
 
-    /// <summary>link の先の状態は指す先の file と等しく、link 自身の状態は指す先を持ち、指す先の内容によらないこと</summary>
-    /// <param name="native">statx で求めるか。偽なら .NET の API だけで求める</param>
+    /// <summary>link の先の状態は指す先の file と等しく link 自身の状態は指す先を持ち指す先の内容によらないこと</summary>
+    /// <param name="native">statx で求めるかどうかの指定(偽なら .NET の API だけを使用)</param>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -54,8 +58,8 @@ public sealed class FileStampsFacts
         await Assert.That(scene.OfEntry(new FileInfo(link))).IsEqualTo(own);
     }
 
-    /// <summary>指す先の無い link と循環する link は、たどれば無い状態になり、link 自身は指す先を持つこと</summary>
-    /// <param name="native">statx で求めるか。偽なら .NET の API だけで求める</param>
+    /// <summary>指す先の無い link と循環する link はたどれば無い状態になり link 自身は指す先を持つこと</summary>
+    /// <param name="native">statx で求めるかどうかの指定(偽なら .NET の API だけを使用)</param>
     /// <param name="target">link の指す先の名前</param>
     [Test]
     [MatrixDataSource]
@@ -73,9 +77,9 @@ public sealed class FileStampsFacts
             .IsEqualTo(scene.At(target));
     }
 
-    /// <summary>読み取りで内容の決まらないものだけが種類を持ち、link は指す先で見分けること</summary>
-    /// <param name="created">置くもの。それ以外の名前は、その名前を指す link</param>
-    /// <param name="kind">種類。通常の file か、指す先が無ければ不在</param>
+    /// <summary>読み取りで内容の決まらないものだけが種類を持ち link は指す先で見分けること</summary>
+    /// <param name="created">置くもの(それ以外の名前はその名前を指す link)</param>
+    /// <param name="kind">種類(通常の file の場合か指す先が無い場合は不在)</param>
     [Test]
     [Arguments("socket", "socket")]
     [Arguments("fifo", "fifo")]
@@ -101,7 +105,7 @@ public sealed class FileStampsFacts
         await Assert.That(FileStamps.SpecialKind(link.FullName)).IsEqualTo(kind);
     }
 
-    /// <summary>file を置く一時 directory と、状態の求め方</summary>
+    /// <summary>file を置く一時 directory と状態の求め方</summary>
     /// <param name="native">statx で求めるか</param>
     private sealed class Scene(bool native) : IDisposable
     {
@@ -110,7 +114,7 @@ public sealed class FileStampsFacts
             .CreateTempSubdirectory("mutation-file-stamps-facts")
             .FullName;
 
-        /// <summary>statx を呼べる環境でだけ statx で求める</summary>
+        /// <summary>statx で求めるかどうかを示す値(真になるのは statx を呼べる環境だけ)</summary>
         private bool Native => native && StatXStamps.Available;
 
         /// <summary>指す先の file の状態</summary>

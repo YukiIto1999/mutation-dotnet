@@ -5,12 +5,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>元の root 群を、相対の位置関係を保ったまま隔離した作業 directory へ写す adapter</summary>
+/// <summary>元の root 群を相対の位置関係を保ったまま隔離した作業 directory へ写す adapter</summary>
 /// <remarks>
-/// root と project の path は symbolic link を含んではならず、作業 directory は root と重なってはならない。
-/// root の外の祖先 directory から build が暗黙に読む設定は、元と作業領域で同じ file でなければ拒む。
-/// 複写は root と、その中の別の作業木と submodule の git が示す file に限り、link は同じ root の中を指す相対の link だけを link のまま写す。
-/// 無視対象に入力でありうるものが無いことは、build の生成先が分かる元の隔離 build の後に確かめる
+/// root と project の path に symbolic link を含めることの禁止
+/// 作業 directory と root の重なりの禁止
+/// root の外の祖先 directory から build が暗黙に読む設定は元と作業領域で同じ file でなければ拒否
+/// 複写の対象は root とその中の別の作業木と submodule の git が示す file だけ
+/// link のまま写すのは同じ root の中を指す相対の link だけ
+/// 無視対象に入力でありうるものが無いことの確認は build の生成先が分かる元の隔離 build の後
 /// </remarks>
 public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
 {
@@ -44,7 +46,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
             return Result.Failed(problem);
         }
 
-        // 共有の一時 directory に置く source の写しを、他の利用者に読ませない
+        // 共有の一時 directory に置く source の写しを他の利用者に読ませないための制限
         OwnerOnlyDirectory.Create(directory);
         var layout = new ReferenceLayout(
             directory,
@@ -153,7 +155,7 @@ public sealed partial class ReferenceWorkspaces : IReferenceWorkspaces
     {
         try
         {
-            // 写し直しでなく内容を書き戻して更新時刻を進め、次の増分 build に戻した文書の再 compile を気づかせる
+            // 写し直しでなく内容を書き戻して更新時刻を進めるのは戻した文書に再 compile が必要だと次の増分 build に気づかせるため
             File.WriteAllBytes(
                 document,
                 File.ReadAllBytes(

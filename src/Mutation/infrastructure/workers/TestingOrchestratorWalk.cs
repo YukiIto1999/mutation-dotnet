@@ -5,18 +5,19 @@ namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class TestingOrchestrator
 {
-    /// <summary>直列の対照で観測した順と被覆。証明付きの計画を渡すなら要る</summary>
+    /// <summary>直列の対照で観測した順と被覆(証明付きの計画を渡すなら必須)</summary>
     public WalkBasis? Walk { get; init; }
 
-    /// <summary>証明付き共有実行の計画を順をたどって確定し、証明できない変異を新規 process での検査に回す</summary>
+    /// <summary>順をたどって証明付き共有実行の計画を確定し証明できない変異を新規 process での検査に回す処理</summary>
     /// <remarks>
-    /// 取り消しを受けたら未決の変異は結果を採らない。順をたどれなければ未決の変異を新規 process での検査に回す
-    /// walker を複数にすると、計画を被覆テストの数で均した組に分け、それぞれが全ての単位を自分の worker でたどる
+    /// 取り消しを受けたら未決の変異は結果を採らない扱い
+    /// 順をたどれなければ未決の変異は新規 process での検査に回す対象
+    /// walker を複数にすると計画を被覆テストの数で均した組に分けてそれぞれが全ての単位を自分の worker でたどる方式
     /// </remarks>
     /// <param name="plans">証明付きの実行形を持つ計画</param>
     /// <param name="isolated">新規 process で検査する計画の追加先</param>
     /// <param name="tally">確定した判定と worker 再起動の集計先</param>
-    /// <param name="walkers">入場を認められた、同時にたどる worker の数。たどり終えたら枠を返す</param>
+    /// <param name="walkers">入場を認められて同時にたどる worker の数(たどり終えたら枠を返却)</param>
     /// <param name="cancellation">取り消しの要求</param>
     private async Task WalkAsync(
         MutantPlan[] plans,
@@ -74,9 +75,12 @@ public sealed partial class TestingOrchestrator
         }
     }
 
-    /// <summary>たどり終えた walker の作り直しの集計と、未決のまま残った変異の扱い。取り消しなら結果を採らず、たどれなければ新規 process での検査に回す</summary>
+    /// <summary>
+    /// たどり終えた walker の作り直しの集計と未決のまま残った変異の扱い
+    /// 取り消しなら結果を採らずたどれなければ新規 process での検査に回す扱い
+    /// </summary>
     /// <param name="walk">walker とその台帳</param>
-    /// <param name="obstacle">順をたどれなくなった理由。たどり終えれば不在</param>
+    /// <param name="obstacle">順をたどれなくなった理由(たどり終えれば不在)</param>
     /// <param name="isolated">新規 process で検査する計画の追加先</param>
     /// <param name="tally">確定した判定と worker 再起動の集計先</param>
     /// <param name="reasons">新規 process での検査に回した理由の記録先</param>
@@ -110,8 +114,8 @@ public sealed partial class TestingOrchestrator
         }
     }
 
-    /// <summary>新規 process での検査に回した理由ごとの変異の数の通知。多い理由から並べる</summary>
-    /// <param name="reasons">変異ごとの、新規 process での検査に回した理由</param>
+    /// <summary>新規 process での検査に回した理由ごとの変異の数の通知(変異の数が多い理由から順に配列)</summary>
+    /// <param name="reasons">変異ごとに新規 process での検査に回した理由</param>
     private void ReportIsolated(ConcurrentDictionary<MutantId, string> reasons) =>
         progress(
             new RunProgress.WalkIsolated([
@@ -123,7 +127,10 @@ public sealed partial class TestingOrchestrator
             ])
         );
 
-    /// <summary>被覆テストの数の和が均等に近くなる計画の組。重い計画から最も軽い組へ入れる</summary>
+    /// <summary>
+    /// 被覆テストの数の和が均等に近くなる計画の組
+    /// 重い計画から最も軽い組へ入れる方式
+    /// </summary>
     private static List<MutantPlan>[] Partition(MutantPlan[] plans, int walkers)
     {
         var groups = Enumerable.Range(0, walkers).Select(_ => new List<MutantPlan>()).ToArray();
@@ -142,7 +149,10 @@ public sealed partial class TestingOrchestrator
     private static int Load(MutantPlan plan) =>
         ((MutantExecution.Certified)plan.Execution).Observers.Count;
 
-    /// <summary>決まった扱いの記録。証明できない変異は、確定していた判定を取り下げて新規 process での検査に回す</summary>
+    /// <summary>
+    /// 決まった扱いの記録
+    /// 証明できない変異は確定していた判定を取り下げて新規 process での検査に回す扱い
+    /// </summary>
     private static void Settle(
         MutantPlan plan,
         WalkDecision decision,

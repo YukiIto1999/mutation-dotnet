@@ -44,7 +44,10 @@ public sealed class RegexMutatorFacts
         await Assert.That(Patterns(@"\$\.\(")).IsEmpty();
     }
 
-    /// <summary>捕捉と先読みと回数の書き換え。遅延指定は回数を替えても残ること</summary>
+    /// <summary>
+    /// 捕捉と先読みと回数の書き換え
+    /// 遅延指定は回数を替えても残ること
+    /// </summary>
     [Test]
     public async Task Groups_lookarounds_and_bounded_quantifiers_keep_their_boundaries()
     {

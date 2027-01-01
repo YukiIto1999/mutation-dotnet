@@ -5,17 +5,18 @@ namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
-    /// <summary>source の行に帰属できない変異の build の失敗が、変異によるかの確かめ</summary>
+    /// <summary>source の行に帰属できない変異の build の失敗が変異によるかの確かめ</summary>
     /// <remarks>
-    /// 変異した analyzer が利用側の csc で例外を出すか csc を落とすと、error は source の行を指さず、記録だけでは外部の障害と分けられない。
-    /// 無変異の build を同じ期限で挟んで変異の build をやり直し、無変異が通って変異がまた失敗したときだけ変異に帰属する。
-    /// やり直しが通れば最初の失敗は変異によらないので、その build で判定を続ける
+    /// 変異した analyzer が利用側の csc で例外を出すか csc を落とすと error は source の行を指さず記録だけでは外部の障害と区別不能
+    /// 無変異の build を同じ期限で挟んで変異の build を再実行
+    /// 無変異が通って変異がまた失敗したときだけ失敗を変異に帰属
+    /// やり直しが通れば最初の失敗は変異によらないのでやり直した build で判定を続行
     /// </remarks>
     /// <param name="judgement">一件の変異の判定の文脈</param>
     /// <param name="first">最初の失敗</param>
     /// <param name="incremental">元の build を済ませた作業領域で増分 build するか</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>やり直した build のテストの起動、変異に帰属した失敗、または帰属できなかった失敗</returns>
+    /// <returns>やり直した build のテストの起動か変異に帰属した失敗か帰属できなかった失敗</returns>
     private async Task<Result<NativeTestLaunch, ReferenceFailure>> ConfirmFailureAsync(
         ReferenceTrial judgement,
         ReferenceFailure first,
@@ -49,7 +50,7 @@ public sealed partial class ReplayReference
             : again;
     }
 
-    /// <summary>変異の build の失敗の対照とする、今の機での無変異の build の失敗。成功すれば不在</summary>
+    /// <summary>変異の build の失敗の対照とする今の機での無変異の build の失敗(成功すれば不在)</summary>
     private async Task<ReferenceFailure?> ControlFailureAsync(
         ReferenceTrial judgement,
         bool incremental,
@@ -83,7 +84,7 @@ public sealed partial class ReplayReference
         return built.IsFailed(out var failed, out _) ? failed.Failure : null;
     }
 
-    /// <summary>build は始まったが、失敗を source の行に帰属できなかったか</summary>
+    /// <summary>build は始まったが失敗を source の行に帰属できなかったかどうかの判定</summary>
     private static bool Unattributed(ReferenceFailure failure) =>
         failure.Stage
             is IReferenceBuilds.InfrastructureStage

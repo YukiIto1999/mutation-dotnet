@@ -9,10 +9,10 @@ namespace Mutation.Tests;
 /// <summary>framework を指定した走行の build の入口の検査</summary>
 public sealed class BuildEntriesFacts
 {
-    /// <summary>MSBuild の item で escape しなければならない文字のうち、% 以外</summary>
+    /// <summary>MSBuild の item で escape しなければならない文字のうち % 以外</summary>
     private static readonly SearchValues<char> Special = SearchValues.Create("$@';*?");
 
-    /// <summary>MSBuild の item で意味を持つ文字を含むテスト project の path を、MSBuild が元の path へ戻せる形で入口に書くこと</summary>
+    /// <summary>MSBuild の item で意味を持つ文字を含むテスト project の path を MSBuild が元の path へ戻せる形で入口に書くこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Test_project_paths_with_msbuild_special_characters_reach_the_build_literally()

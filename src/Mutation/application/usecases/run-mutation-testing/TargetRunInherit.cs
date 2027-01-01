@@ -5,10 +5,14 @@ namespace Mutation.Application;
 
 internal sealed partial class TargetRun
 {
-    /// <summary>前回の保存から継承する判定と、入力の同一性が一致しない理由。継承を求めない走行では空</summary>
+    /// <summary>
+    /// 前回の保存から継承する判定
+    /// 入力の同一性が一致しない理由
+    /// 継承を求めない走行では空
+    /// </summary>
     /// <remarks>
-    /// 今回の計画が実行を求めた変異と、単体の source の変異だけが継承する。
-    /// 未被覆は、今回の観測でも到達を見ていない変異だけが継承する
+    /// 継承するのは今回の計画が実行を求めた変異と単体の source の変異だけ
+    /// 未被覆を継承するのは今回の観測でも到達を見ていない変異だけ
     /// </remarks>
     private Inheritance Inherited(Judging judging, SchedulingOutcome schedule)
     {
@@ -51,7 +55,7 @@ internal sealed partial class TargetRun
     }
 
     /// <summary>保存と継承で変異ごとの被覆テストを照らし合わせる基準実行</summary>
-    /// <remarks>strict の不活性対照はテストごとの被覆を採らないので、直列の対照の被覆を使う</remarks>
+    /// <remarks>strict の不活性対照はテストごとの被覆を採らないので直列の対照の被覆を使用</remarks>
     private static BaselineProfile ReuseBasis(Judging judging) =>
         judging
             is {
@@ -61,15 +65,15 @@ internal sealed partial class TargetRun
             ? new BaselineProfile(baseline.Tests, baseline.Roster, walk.Coverage, baseline.SuiteMs)
             : judging.Baseline;
 
-    /// <summary>利用者の取り消しか入力の置き換わりで、判定が途中で止まったか</summary>
+    /// <summary>利用者の取り消しか入力の置き換わりで判定が途中で止まったかどうかを示す値</summary>
     private static bool Stopped(PipelineSession session, TargetResult judged) =>
         session.Cancellation.IsCancellationRequested
         || judged.Verdicts.Values.Any(verdict =>
             verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.InputsChanged }
         );
 
-    /// <summary>実行しなかった変異と、確かめ直せなかった標本への、継承した判定の書き入れ</summary>
-    /// <remarks>途中で止まった走行の標本は未判定のまま残し、照合を終えていないことを報告に残す</remarks>
+    /// <summary>実行しなかった変異と確かめ直せなかった標本への継承した判定の書き入れ</summary>
+    /// <remarks>途中で止まった走行の標本は未判定のまま残し照合を終えていないことを報告に記載</remarks>
     private static TargetResult WithInherited(
         TargetResult judged,
         IReadOnlyDictionary<MutantId, MutantVerdict> inherited,
@@ -97,7 +101,10 @@ internal sealed partial class TargetRun
         };
     }
 
-    /// <summary>次回の継承元として保存する内容。今回確定しなかった変異は継承した判定、それも無ければ未判定</summary>
+    /// <summary>
+    /// 次回の継承元として保存する内容
+    /// 今回確定しなかった変異は継承した判定(それも無ければ未判定)
+    /// </summary>
     /// <param name="judging">判定に要る入力一式</param>
     /// <param name="state">判定を持つ対象結果</param>
     /// <param name="inherited">前回の保存から継承した判定</param>

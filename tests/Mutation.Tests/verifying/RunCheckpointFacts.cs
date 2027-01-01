@@ -7,14 +7,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>中断した走行の再開記録が、壊れた記録や別の走行の記録から判定を引き継がないことの検査</summary>
-/// <remarks>未知の token、引数と入力の不一致、完了済みの拒否は tests/e2e/medium/interruption/verify-interruption.sh が観測する</remarks>
+/// <summary>中断した走行の再開記録は壊れた記録や別の走行の記録から判定を引き継がないことの検査</summary>
+/// <remarks>tests/e2e/medium/interruption/verify-interruption.sh が観測する未知の token・引数と入力の不一致・完了済みの拒否</remarks>
 public sealed class RunCheckpointFacts
 {
     /// <summary>中断した走行が確認した入力の指紋</summary>
     private const string Input = "sha-a";
 
-    /// <summary>手で壊した記録は、未知の token と同じ理由で拒否され、壊していない記録だけが再開できること</summary>
+    /// <summary>手で壊した記録は未知の token と同じ理由で拒否され壊していない記録だけが再開できること</summary>
     /// <param name="change">記録の壊し方</param>
     /// <param name="resumable">再開できるべきか</param>
     [Test]
@@ -59,7 +59,7 @@ public sealed class RunCheckpointFacts
         }
     }
 
-    /// <summary>GUID の書式でない token は、同じ directory に解決される記録があっても再開しないこと</summary>
+    /// <summary>GUID の書式でない token は同じ directory に解決される記録があっても再開しないこと</summary>
     /// <param name="prefix">token の前に付ける path</param>
     /// <param name="suffix">token の後に付ける path</param>
     [Test]
@@ -140,7 +140,7 @@ public sealed class RunCheckpointFacts
         return record.ToJsonString();
     }
 
-    /// <summary>開けなかった理由。開けたなら不在</summary>
+    /// <summary>開けなかった理由(開けたなら不在)</summary>
     /// <param name="opened">開いた結果</param>
     /// <returns>開けなかった理由</returns>
     private static PipelineFailure? Refusal(Result<IRunCheckpoint, PipelineFailure> opened) =>

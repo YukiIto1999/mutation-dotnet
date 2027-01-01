@@ -88,7 +88,7 @@ public sealed partial class CompilerProbeAnalysisFacts
         }
         """;
 
-    /// <summary>この process が読み込める assembly のうち、名前を挙げたもの</summary>
+    /// <summary>この process が読み込める assembly のうち名前を挙げたもの</summary>
     /// <param name="names">assembly の file 名</param>
     private static IEnumerable<string> Platform(params string[] names) =>
         ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)

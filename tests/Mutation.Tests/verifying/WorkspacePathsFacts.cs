@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>作業領域の path の link の解決と、包含の判定の検査</summary>
+/// <summary>作業領域の path での link の解決と包含の判定の検査</summary>
 public sealed class WorkspacePathsFacts
 {
-    /// <summary>link を辿った先の実在の path を返し、循環する link は解けないとすること</summary>
+    /// <summary>link を辿った先の実在の path を返し循環する link は解けないとすること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Links_resolve_to_their_targets_and_cycles_do_not_resolve()
@@ -45,7 +45,7 @@ public sealed class WorkspacePathsFacts
         }
     }
 
-    /// <summary>file system の root は末尾の区切りを残したまま扱い、全ての path を含むとすること</summary>
+    /// <summary>file system の root は末尾の区切りを残したまま扱い全ての path を含むとすること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_file_system_root_keeps_its_separator_and_contains_every_path()

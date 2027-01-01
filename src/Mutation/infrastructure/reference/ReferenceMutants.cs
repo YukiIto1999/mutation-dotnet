@@ -5,7 +5,7 @@ using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>Roslyn の演算子の全候補を、単体の source 編集を持つ候補として列挙する adapter</summary>
+/// <summary>Roslyn の演算子の全候補を単体の source 編集を持つ候補として列挙する adapter</summary>
 public sealed class ReferenceMutants : IReferenceMutants
 {
     /// <summary>報告に載せる断片の上限の文字数</summary>

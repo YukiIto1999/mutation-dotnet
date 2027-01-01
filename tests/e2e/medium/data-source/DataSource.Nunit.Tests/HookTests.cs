@@ -14,7 +14,7 @@ public sealed class SharedSetup
     public void Open() => Shared = Seeds.Shared();
 }
 
-/// <summary>Nunit で class と namespace の準備だけが通る値の、最初でないテストでの検査</summary>
+/// <summary>Nunit で class と namespace の準備だけが通る値を最初でないテストで検査するテストクラス</summary>
 public sealed class HookTests
 {
     private int gate;

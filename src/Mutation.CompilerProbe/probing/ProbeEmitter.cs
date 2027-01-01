@@ -7,10 +7,13 @@ using Microsoft.CodeAnalysis.Emit;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>csc と同じ引数での compilation の出力。元の出力の再現の確認と、編集を当てた compilation の出力</summary>
+/// <summary>
+/// csc と同じ引数での compilation の出力
+/// 元の出力の再現の確認と編集を当てた compilation の出力
+/// </summary>
 /// <remarks>
-/// csc の出力の手順に倣い、出力名と pdb の path、既定の Win32 資源、manifest 資源、source link、埋め込む text を引数から決める。
-/// 元の compilation の出力が記録された出力の file と byte 単位で一致したときだけ、編集を当てた compilation の出力を書く
+/// csc の出力の手順に倣って引数から決める出力名と pdb の path・既定の Win32 資源・manifest 資源・source link・埋め込む text
+/// 編集を当てた compilation の出力の書き出しは元の compilation の出力が記録された出力の file と byte 単位で一致した場合に限定
 /// </remarks>
 internal sealed class ProbeEmitter
 {
@@ -23,7 +26,7 @@ internal sealed class ProbeEmitter
     /// <summary>元の compilation の出力</summary>
     private readonly ProbeImages original;
 
-    /// <summary>元の compilation の、method の本体を除いた形</summary>
+    /// <summary>元の compilation から method の本体を除いた形</summary>
     private readonly Lazy<byte[]?> surface;
 
     /// <summary>元の出力を持つ出力の手順の構築</summary>
@@ -44,7 +47,10 @@ internal sealed class ProbeEmitter
     /// <param name="parsed">記録された csc の引数</param>
     /// <param name="original">元の compilation</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>出力の手順と、一致しない理由。一致すれば理由は不在で、一致しなければ手順は不在</returns>
+    /// <returns>
+    /// 出力の手順と不一致の理由
+    /// 一致すれば理由は不在で一致しなければ手順は不在
+    /// </returns>
     internal static (ProbeEmitter? Emitter, string? Mismatch) Open(
         CSharpCommandLineArguments parsed,
         CSharpCompilation original,
@@ -56,7 +62,7 @@ internal sealed class ProbeEmitter
             return (null, "csc の引数が出力の file 名を持たないか、参照 assembly だけを書く");
         }
 
-        // 参照 assembly を常に書くので、csc が `/refout` を受けたときと同じく private member を参照 assembly に含めない
+        // 参照 assembly を常に書くので csc が `/refout` を受けたときと同じく private member を参照 assembly に含めない設定
         var assembly = Path.Combine(parsed.OutputDirectory, parsed.OutputFileName);
         var options = parsed
             .EmitOptions.WithOutputNameOverride(parsed.OutputFileName)
@@ -84,9 +90,9 @@ internal sealed class ProbeEmitter
     }
 
     /// <summary>入力を変えた compilation の出力</summary>
-    /// <param name="compilation">編集を当てたか、参照を差し替えた compilation</param>
+    /// <param name="compilation">編集を当てたか参照を差し替えた compilation</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>出力か、出力できない理由</returns>
+    /// <returns>出力か出力できない理由</returns>
     internal (ProbeEmission? Emission, string? Failure) Emit(
         CSharpCompilation compilation,
         CancellationToken cancellation
@@ -108,7 +114,7 @@ internal sealed class ProbeEmitter
             );
     }
 
-    /// <summary>method の本体を除き、private な宣言を残した assembly の byte 列。出力できなければ不在</summary>
+    /// <summary>method の本体を除き private な宣言を残した assembly の byte 列(出力できなければ不在)</summary>
     private static byte[]? Surface(CSharpCompilation compilation, CancellationToken cancellation)
     {
         using var image = new MemoryStream();
@@ -124,15 +130,16 @@ internal sealed class ProbeEmitter
             : null;
     }
 
-    /// <summary>記録された出力の file が、出力した byte 列と一致するか</summary>
+    /// <summary>出力した byte 列と記録された出力の file が一致するかの判定</summary>
     private static bool Recorded(string path, ImmutableArray<byte> content) =>
         File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(content.AsSpan());
 
     /// <summary>csc と同じ資源と設定での出力</summary>
     /// <remarks>
-    /// build を失敗させる診断は、抑止器を含めて検査が判定済みである。csc は抑止器が抑止した警告を Error に上げずに出力するが、
-    /// <see cref="Compilation.Emit(Stream, Stream?, Stream?, Stream?, IEnumerable{ResourceDescription}?, EmitOptions?, IMethodSymbol?, Stream?, IEnumerable{EmbeddedText}?, Stream?, CancellationToken)"/>
-    /// は抑止器を走らせないので、警告を Error に上げない設定で出力する。診断の重さは出力の byte 列に入らない
+    /// build を失敗させる診断は抑止器を含めて検査が判定済み
+    /// csc では抑止器が抑止した警告を Error に上げずに出力
+    /// 一方で<see cref="Compilation.Emit(Stream, Stream?, Stream?, Stream?, IEnumerable{ResourceDescription}?, EmitOptions?, IMethodSymbol?, Stream?, IEnumerable{EmbeddedText}?, Stream?, CancellationToken)"/>は抑止器を走らせないので警告を Error に上げない設定で出力
+    /// 出力の byte 列に診断の重さの情報なし
     /// </remarks>
     private static (ProbeImages? Images, string? Failure) Emit(
         CSharpCommandLineArguments parsed,
@@ -180,7 +187,10 @@ internal sealed class ProbeEmitter
     private static ImmutableArray<byte> Written(MemoryStream stream) =>
         ImmutableCollectionsMarshal.AsImmutableArray(stream.ToArray());
 
-    /// <summary>csc と同じ path の置き換え。最初に一致した接頭辞だけを置き換える</summary>
+    /// <summary>
+    /// csc と同じ path の置き換え
+    /// 置き換えるのは最初に一致した接頭辞だけ
+    /// </summary>
     private static string PathMapped(string path, ImmutableArray<KeyValuePair<string, string>> map)
     {
         foreach (var (from, to) in map)

@@ -3,20 +3,23 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Processes;
 
-/// <summary>起動した子 process の、終わりか上限か取り消しまでの監視と、止めると決めたときの停止</summary>
+/// <summary>起動した子 process の終わりか上限か取り消しまでの監視と止めると決めたときの停止</summary>
 internal static class ChildWatch
 {
     /// <summary>停止を求めた専用 group が止まるのを待つ上限</summary>
-    /// <remarks>監視は停止を求められれば group へ SIGKILL を送るだけなので、遅れるのは機械の負荷で実行の順番が回らないときに限る。確認できなければ走行全体の失敗になるので長く取る</remarks>
+    /// <remarks>
+    /// 監視は停止を求められれば group へ SIGKILL を送るだけなので遅れは機械の負荷で実行の順番が回らない場合に限定
+    /// 停止を確認できなければ走行全体の失敗になるため待ち時間の上限を長く設定
+    /// </remarks>
     private static readonly TimeSpan StopGrace = TimeSpan.FromMinutes(2);
 
-    /// <summary>終わるか、上限を超えるか、取り消されるまでの監視</summary>
+    /// <summary>終わるか上限を超えるか取り消されるまでの監視</summary>
     /// <param name="process">起動済みの監視 process か直接起動した root</param>
     /// <param name="control">Linux で停止を要求する制御 pipe の書き口</param>
     /// <param name="limits">子を止める上限</param>
     /// <param name="waits">期限を計る時計</param>
     /// <param name="cancellation">走行の取り消し要求</param>
-    /// <returns>超えた上限か、取り消しか、停止確認の失敗と、常駐メモリの最大</returns>
+    /// <returns>超えた上限か取り消しか停止確認の失敗のいずれかと常駐メモリの最大</returns>
     public static async Task<(
         Overrun? Overrun,
         bool Cancelled,
@@ -74,7 +77,10 @@ internal static class ChildWatch
         }
     }
 
-    /// <summary>子孫ごとの停止。期限と同時に終わった process は殺す対象が無い</summary>
+    /// <summary>
+    /// 子孫ごとの停止
+    /// 期限と同時に終わった process には殺す対象なし
+    /// </summary>
     private static void Kill(Process process)
     {
         try
@@ -83,7 +89,7 @@ internal static class ChildWatch
         }
         catch (InvalidOperationException)
         {
-            // 既に終わっている
+            // 既に終わっている状態
         }
     }
 }

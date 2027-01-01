@@ -11,10 +11,10 @@
 BannedSymbols.txt judge
 SonarLint.xml judge
 
-# devenv.nix と Directory.Build.props の宣言が無い理由は、判定器と他の設定の同じ file での同居
+# devenv.nix と Directory.Build.props の宣言が無い理由は判定器と他の設定の同じ file での同居
 # 検証に関わる部分の差分だけが判定器の変更
 
-# E2E の fixture は変異させる対象とそのテストで、E2E の script が判定する入力
+# E2E の fixture は変異させる対象とそのテストで E2E の script が判定する入力
 # tests/ の下にあっても判定器の対象外
 tests/e2e/medium/*/*.Target/** -judge
 tests/e2e/medium/*/*.Tests/** -judge

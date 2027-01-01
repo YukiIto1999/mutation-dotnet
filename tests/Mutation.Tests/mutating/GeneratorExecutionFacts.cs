@@ -104,7 +104,7 @@ public sealed partial class GeneratorExecutionFacts
         }
     }
 
-    /// <summary>marker generator とその依存を読み、global と文書別の設定と追加ファイルを渡す csc の引数</summary>
+    /// <summary>marker generator とその依存を読んで global と文書別の設定と追加ファイルを渡す csc の引数</summary>
     /// <param name="root">generator と設定と追加ファイルを置く directory</param>
     /// <returns>root を基準に解釈した dummy.cs の compile の引数</returns>
     private static async Task<CSharpCommandLineArguments> MarkerArgumentsAsync(string root)

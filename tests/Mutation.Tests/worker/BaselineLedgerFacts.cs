@@ -6,10 +6,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>baseline の台帳と、元の assembly の対照に限った切替の不在の検査</summary>
+/// <summary>baseline の台帳の検査と元の assembly の対照に限った切替の不在の検査</summary>
 public sealed class BaselineLedgerFacts
 {
-    /// <summary>要求した全テストに要求順で一件ずつ結果が付き、種別が成功・失敗・skip・未実行に分かれること</summary>
+    /// <summary>要求した全テストに要求順で一件ずつ結果が付き種別が成功・失敗・skip・未実行に分かれること</summary>
     [Test]
     public async Task Every_requested_test_gets_exactly_one_qualified_result()
     {
@@ -36,7 +36,7 @@ public sealed class BaselineLedgerFacts
         await Assert.That(tests[3].Name).IsEqualTo("T.absent");
     }
 
-    /// <summary>失敗を一件でも観測したテストは、後の成功があっても失敗のままであること</summary>
+    /// <summary>失敗を一件でも観測したテストは後の成功があっても失敗のままであること</summary>
     [Test]
     public async Task Failure_is_not_erased_by_a_later_pass()
     {
@@ -50,7 +50,7 @@ public sealed class BaselineLedgerFacts
             .IsEqualTo(WorkerContract.StatusFailed);
     }
 
-    /// <summary>失敗したテストの結果に最初の失敗の記述が残り、成功したテストには残らないこと</summary>
+    /// <summary>失敗したテストの結果に最初の失敗の記述が残り成功したテストには残らないこと</summary>
     [Test]
     public async Task Failed_result_keeps_the_first_failure_text()
     {
@@ -110,7 +110,7 @@ public sealed class BaselineLedgerFacts
         await Assert.That(faulted.Response() is WorkerResponse.Failed).IsTrue();
     }
 
-    /// <summary>切替クラスのない assembly は、元の assembly の対照を明示したときだけ受け入れ、変異を活性化できないこと</summary>
+    /// <summary>切替クラスのない assembly は元の assembly の対照を明示したときだけ受け入れ変異を活性化できないこと</summary>
     [Test]
     public async Task Missing_switch_is_accepted_only_for_an_explicit_original_baseline()
     {
@@ -129,7 +129,7 @@ public sealed class BaselineLedgerFacts
         await Assert.That(SwitchAccessor.Bind(plain, instruction: null).TakeReached()).IsFalse();
     }
 
-    /// <summary>元の assembly の対照に使う、何も観測しない切替への操作</summary>
+    /// <summary>元の assembly の対照に使う何も観測しない切替への操作</summary>
     private static SwitchAccessor Inert() =>
         SwitchAccessor.Bind(typeof(object).Assembly, instruction: null);
 }

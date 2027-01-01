@@ -14,8 +14,8 @@ public sealed class BaselineSessionFacts
     /// <summary>台本の worker がテスト一件の session に返すミリ秒単位の所要時間</summary>
     private const double SessionMs = 3;
 
-    /// <summary>どの shard も session の所要時間を測れたときだけその合計を使い、測れない shard があればテストごとの合計を使うことの検査</summary>
-    /// <param name="unmeasured">session の所要時間を返さないテストの連番。全て返すならテストの件数</param>
+    /// <summary>どの shard も session の所要時間を測れたときだけその合計を使い測れない shard があればテストごとの合計を使うことの検査</summary>
+    /// <param name="unmeasured">session の所要時間を返さないテストの連番(全て返すならテストの件数)</param>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     [Arguments(TestCount)]

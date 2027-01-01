@@ -9,17 +9,17 @@ internal static class GitFiles
 {
     /// <summary>directory を含む git の作業木の root</summary>
     /// <param name="directory">起点の directory</param>
-    /// <returns>作業木の root の絶対 path か、作業木の外の失敗</returns>
+    /// <returns>作業木の root の絶対 path か作業木の外の失敗</returns>
     public static Result<string, ReferenceFailure> TopLevel(string directory) =>
         Rooted(GitCommand.TopLevel(directory));
 
     /// <summary>複写候補の file と無視 path の列挙</summary>
     /// <remarks>
-    /// 複写候補には作業木で削除済みの追跡 file も含まれる。
-    /// 道具の出力先の追跡していない file は走行中に道具が書き換えるので、複写候補に入れない
+    /// 作業木で削除済みの追跡 file も含む複写候補
+    /// 道具の出力先にある追跡していない file は走行中に道具が書き換えるので複写候補から除外
     /// </remarks>
     /// <param name="root">git の作業木の中の directory</param>
-    /// <param name="output">道具の出力先の絶対 path。入力と区別できなければ不在</param>
+    /// <param name="output">道具の出力先の絶対 path(入力と区別できなければ不在)</param>
     /// <returns>root 相対の複写候補と無視 path の組か git の失敗</returns>
     public static Result<(string[] Files, string[] Ignored), ReferenceFailure> List(
         string root,
@@ -53,7 +53,7 @@ internal static class GitFiles
             return failed;
         }
 
-        // 併合の途中の file は、追跡中の一覧に版ごとに並ぶ
+        // 併合の途中の file が版ごとに並ぶ追跡中の一覧
         string[] files =
         [
             .. Paths(tracked)
@@ -66,7 +66,7 @@ internal static class GitFiles
             output is null || !WorkspacePaths.Contains(output, Path.GetFullPath(path, root));
     }
 
-    /// <summary>Git の出力から得た相対 path の、Git が並べた順の列</summary>
+    /// <summary>Git の出力から得た相対 path の列(Git が並べた順)</summary>
     /// <param name="output">NUL で区切られた path の出力</param>
     /// <returns>実行環境の区切りを使う path の列</returns>
     private static string[] Paths(string output) =>
@@ -82,7 +82,7 @@ internal static class GitFiles
         params IReadOnlyList<string> arguments
     ) => Rooted(GitCommand.Run(root, arguments));
 
-    /// <summary>git の失敗の、作業木を特定できない失敗としての返却</summary>
+    /// <summary>git の失敗を作業木を特定できない失敗として返す処理</summary>
     private static Result<string, ReferenceFailure> Rooted(Result<string, string> run) =>
         run.IsFailed(out var failed, out var output)
             ? Result.Failed(new ReferenceFailure("roots", failed.Failure))

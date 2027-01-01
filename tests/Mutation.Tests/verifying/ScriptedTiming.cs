@@ -4,9 +4,12 @@ namespace Mutation.Tests;
 
 /// <summary>worker が指示を受けた記録に基づいて経過と期限切れを再現する時計</summary>
 /// <remarks>
-/// 応答の内容、読み取り、process の停止は本物の通信を通す。台本に待ちがなければ worker の応答が届くまで期限を進めない
-/// 所要時間は回数を付けたキーを先に引き、無ければ回数のないキーを引く。期限を超える所要時間は、期限の分だけ時計を進めて期限切れにする
-/// baseline の指示は batch-baseline のキーで引く
+/// 応答の内容・読み取り・process の停止には本物の通信を使用
+/// 台本に待ちがなければ worker の応答が届くまで期限の進行を保留
+/// 所要時間を引くときは回数を付けたキーを先に使用
+/// そのキーが無ければ回数のないキーを使用
+/// 所要時間が期限を超える場合は期限の分だけ時計を進めて期限切れにする処理
+/// baseline の指示を引くキーは batch-baseline
 /// </remarks>
 internal sealed class ScriptedTiming(
     Func<Task<List<WorkerCall>>> journal,
@@ -65,13 +68,16 @@ internal sealed class ScriptedTiming(
         return answer;
     }
 
-    /// <summary>回数を付けたキーを先に引いた台本の所要時間。どちらも無ければ 0</summary>
+    /// <summary>回数を付けたキーを先に引いた台本の所要時間(どちらも無ければ 0)</summary>
     private int Elapsed((string Key, int Occurrence) run) =>
         elapsedByRun!.TryGetValue(ScriptedWorkerRun.Nth(run.Key, run.Occurrence), out var nth)
             ? nth
             : elapsedByRun.GetValueOrDefault(run.Key);
 
-    /// <summary>指示が記録されたら、run の実行形と変異連番と、同じ組の run のうち何回目かで台本に対応づける。baseline は batch-baseline のキーに対応づける</summary>
+    /// <summary>
+    /// 指示の記録時に run の実行形・変異連番・同じ組の run のうち何回目かに基づいて行う台本への対応づけ
+    /// baseline の対応先は batch-baseline のキー
+    /// </summary>
     private async Task<(string Key, int Occurrence)?> ObservedRunAsync(int processId, int sequence)
     {
         var calls = await journal();

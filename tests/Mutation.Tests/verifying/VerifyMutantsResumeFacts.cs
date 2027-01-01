@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>止まった走行の確定済みの判定から、同じ入口で続きを実行できることの検査</summary>
+/// <summary>止まった走行の確定済みの判定から同じ入口で続きを実行できることの検査</summary>
 public sealed partial class VerifyMutantsResumeFacts
 {
-    /// <summary>判定を確定した後に落ちた走行の続きが、確定済みの変異を飛ばして残りだけを実行すること</summary>
+    /// <summary>判定を確定した後に落ちた走行の続きが確定済みの変異を飛ばして残りだけを実行すること</summary>
     [Test]
     public async Task The_next_run_executes_only_the_mutants_the_dead_run_never_settled()
     {
@@ -46,7 +46,7 @@ public sealed partial class VerifyMutantsResumeFacts
         await Assert.That(fixture.Rebuild(new Snapshots())).IsNotNull();
     }
 
-    /// <summary>判定を確定できなかった変異を持つ走行の保存が、続きの実行でその変異だけを実行させること</summary>
+    /// <summary>判定を確定できなかった変異を持つ走行の保存が続きの実行でその変異だけを実行させること</summary>
     [Test]
     public async Task Unjudged_mutants_of_a_finished_run_are_the_only_ones_the_next_run_executes()
     {
@@ -84,9 +84,12 @@ public sealed partial class VerifyMutantsResumeFacts
             .IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>入力の閉包の同一性が前回と違う、または示せない走行が、前回の判定を継承せず、全ての変異を実行し直すこと</summary>
-    /// <remarks>前回の保存は同じファイルと同じ被覆を持つので、閉包の同一性だけが継承を止める</remarks>
-    /// <param name="closure">今回の入力の閉包の同一性。空なら入力を読めず、前回の走行が同一性を持たない</param>
+    /// <summary>入力の閉包の同一性が前回と違うか同一性を示せない走行が前回の判定を継承せず全ての変異を実行し直すこと</summary>
+    /// <remarks>前回の保存は同じファイルと同じ被覆を持つので継承を止めるのは閉包の同一性だけ</remarks>
+    /// <param name="closure">
+    /// 今回の入力の閉包の同一性
+    /// 空なら入力を読めず前回の走行が同一性を持たない状態
+    /// </param>
     /// <returns>走行まで含む非同期検査</returns>
     [Test]
     [Arguments("another-closure")]
@@ -128,7 +131,7 @@ public sealed partial class VerifyMutantsResumeFacts
             .IsTrue();
     }
 
-    /// <summary>止まった走行の保存が、入力の閉包の同一性を持ち、同じ同一性の走行だけが続きを実行できること</summary>
+    /// <summary>止まった走行の保存が入力の閉包の同一性を持ち同じ同一性の走行だけが続きを実行できること</summary>
     [Test]
     public async Task A_stopped_run_is_continued_only_by_a_run_with_the_same_closure_identity()
     {
@@ -162,11 +165,14 @@ public sealed partial class VerifyMutantsResumeFacts
         MutantVerdict verdict
     ) => FakePipeline.Verdicts(plans, _ => verdict);
 
-    /// <summary>一度だけ求められた実行の、変異の連番の列</summary>
+    /// <summary>一度だけ求められた実行での変異の連番の列</summary>
     private static IEnumerable<int> Requested(FakePipeline pipeline) =>
         pipeline.Executed.Single().Select(plan => plan.MutantId.Value);
 
-    /// <summary>この環境と違う入力の、再利用の同一性。閉包が違えば、それを含む他の同一性も違う</summary>
+    /// <summary>
+    /// この環境と違う入力の再利用の同一性
+    /// 閉包が違えば閉包を含む他の同一性にも違い
+    /// </summary>
     private static ReuseIdentity WithClosure(string closure) =>
         new(closure, $"fingerprint of {closure}", UnverifiedInputs.Digest($"replay of {closure}"));
 }

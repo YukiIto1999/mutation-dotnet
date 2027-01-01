@@ -1,5 +1,5 @@
 <Project>
-  <!-- PoC は計測用の単独 project であり、root の analyzer 構成と CPM を継承しない -->
+  <!-- PoC は計測用の単独 project で root の analyzer 構成と CPM を継承しない構成 -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
   </PropertyGroup>

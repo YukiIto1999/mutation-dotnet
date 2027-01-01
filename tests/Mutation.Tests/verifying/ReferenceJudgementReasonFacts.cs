@@ -4,10 +4,10 @@ using static Mutation.Tests.JudgedNativeRuns;
 
 namespace Mutation.Tests;
 
-/// <summary>新規 process での基準走行の未判定が、理由の分類名と原因を特定する値を伝えることの検査</summary>
+/// <summary>新規 process での基準走行の未判定が理由の分類名と原因を特定する値を伝えることの検査</summary>
 public sealed class ReferenceJudgementReasonFacts
 {
-    /// <summary>元の実行を基準にできない理由ごとに、分類名と該当するテストか終了コードが残ること</summary>
+    /// <summary>元の実行を基準にできない理由ごとに分類名と該当するテストか終了コードが残ること</summary>
     [Test]
     public async Task An_unusable_baseline_names_its_reason_and_the_tests_involved()
     {
@@ -79,7 +79,7 @@ public sealed class ReferenceJudgementReasonFacts
         );
     }
 
-    /// <summary>途中で終わった実行の未判定が、元と変異のどちらで何が起きたかを区別すること</summary>
+    /// <summary>途中で終わった実行の未判定が元と変異のどちらで何が起きたかを区別すること</summary>
     [Test]
     public async Task Interrupted_runs_name_the_phase_and_the_cause()
     {
@@ -122,7 +122,7 @@ public sealed class ReferenceJudgementReasonFacts
         await ExpectUnjudged(ReferenceJudgement.Judge(Passed(one), cancelled, null), "cancelled");
     }
 
-    /// <summary>該当するテストが多いときは、先頭の十件の名前と識別子を並べ、残りの件数を示すこと</summary>
+    /// <summary>該当するテストが多いときは先頭の十件の名前と識別子を並べ残りの件数を示すこと</summary>
     [Test]
     public async Task Long_test_lists_show_the_first_ten_and_count_the_rest()
     {

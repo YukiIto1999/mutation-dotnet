@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>別の実行に引き継いだ変異の、確定した判定の取り下げの検査</summary>
+/// <summary>別の実行に引き継いだ変異について確定した判定の取り下げの検査</summary>
 public sealed class RunTallyWithdrawFacts
 {
-    /// <summary>確定した判定の取り下げを未判定として伝え、確定した件数から引き、次の記録に費やした分を足すこと</summary>
+    /// <summary>確定した判定の取り下げを未判定として伝え確定した件数から引き次の記録に費やした分を足すこと</summary>
     [Test]
     public async Task Withdrawing_a_settled_verdict_is_announced_and_uncounted()
     {
@@ -47,7 +47,7 @@ public sealed class RunTallyWithdrawFacts
             .IsEqualTo(new MutantTiming(new MutantId(1), 40, 4, true));
     }
 
-    /// <summary>確定していない変異の引き継ぎでは、取り下げを伝えず、件数も変えないこと</summary>
+    /// <summary>確定していない変異の引き継ぎでは取り下げを伝えず件数も変えないこと</summary>
     [Test]
     public async Task Handing_over_an_unsettled_mutant_is_not_announced()
     {

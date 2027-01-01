@@ -3,12 +3,12 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>配備済みのテスト出力の隣に並べる写しの置き場と、使い終わった写しの除去の検査</summary>
+/// <summary>配備済みのテスト出力の隣に並べる写しの置き場と使い終わった写しの除去の検査</summary>
 public sealed class SwapLanesFacts : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("swap-lanes-facts-").FullName;
 
-    /// <summary>写しは配備と同じ親に並び、閉じると配備だけが残ること</summary>
+    /// <summary>写しは配備と同じ親に並び閉じると配備だけが残ること</summary>
     [Test]
     public async Task Lanes_stand_beside_the_deployed_output_and_leave_nothing()
     {
@@ -39,7 +39,7 @@ public sealed class SwapLanesFacts : IDisposable
         await Assert.That(Directory.Exists(results)).IsFalse();
     }
 
-    /// <summary>次の走行が、強制終了した走行の占有の file に書かれた写しだけを消し、使用中の写し、名前の似た別のもの、配備は残すこと</summary>
+    /// <summary>強制終了した走行の占有の file に書かれた写しだけを次の走行が消し使用中の写し・名前の似た別のもの・配備は残すこと</summary>
     [Test]
     public async Task Only_lanes_of_a_run_that_died_are_swept()
     {
@@ -70,9 +70,9 @@ public sealed class SwapLanesFacts : IDisposable
         await Assert.That(File.Exists(Path.Combine(deployed, "Tests.dll"))).IsTrue();
     }
 
-    /// <summary>この道具の記録でない file と、記録の名前でも写しでないものを挙げる file は、挙げられたものごと残ること</summary>
-    /// <param name="record">配備の名前に続く、隣にある file の名前</param>
-    /// <param name="named">その file が挙げる、配備の名前に続く directory の名前</param>
+    /// <summary>この道具の記録でない file と記録の名前でも写しでないものを挙げる file は挙げられたものごと残ること</summary>
+    /// <param name="record">隣にある file の名前で配備の名前に続くもの</param>
+    /// <param name="named">その file が挙げる directory の名前で配備の名前に続くもの</param>
     [Test]
     [Arguments(".mutation-notes.lock", ".mutation-notes-0")]
     [Arguments(".mutation-0BADC0DE.lock", ".mutation-0BADC0DE-0")]
@@ -93,7 +93,7 @@ public sealed class SwapLanesFacts : IDisposable
         await Assert.That(Beside(deployed)).IsEquivalentTo([directory, deployed + record]);
     }
 
-    /// <summary>写しの名前と一緒に別のものも挙げる記録は、この道具の記録と言えないので、挙げられたものを一つも消さないこと</summary>
+    /// <summary>写しの名前と一緒に別のものも挙げる記録はこの道具の記録と言えないので挙げられたものを一つも消さないこと</summary>
     [Test]
     public async Task A_record_that_also_names_something_else_deletes_nothing()
     {
@@ -114,7 +114,7 @@ public sealed class SwapLanesFacts : IDisposable
         await Assert.That(Beside(deployed)).IsEquivalentTo([.. named, record]);
     }
 
-    /// <summary>消せない写しは占有の file とともに残り、消せるようになった後の走行が消すこと</summary>
+    /// <summary>消せない写しは占有の file とともに残り消せるようになった後の走行が消すこと</summary>
     [Test]
     public async Task Lanes_that_cannot_be_removed_are_left_to_the_next_run()
     {
@@ -128,7 +128,7 @@ public sealed class SwapLanesFacts : IDisposable
         var writable = File.GetUnixFileMode(beside);
         using (new SwapLanes(deployed, Path.Combine(root, "results"), 1))
         {
-            // 親に書けない間は、写しの directory そのものを消せない
+            // 親に書けない間は写しの directory そのものを消せない状態
             File.SetUnixFileMode(beside, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         }
 

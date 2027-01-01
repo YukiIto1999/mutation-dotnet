@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>型引数の推論に関わる collection 式の初期化子の除去の検査</summary>
 public sealed partial class InitializerRemovalFacts
 {
-    /// <summary>型引数の推論に要素が要る collection 式を候補にせず、同じ file の残りの schemata が成立すること</summary>
+    /// <summary>型引数の推論に要素が要る collection 式を候補にせず同じ file の残りの schemata が成立すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Collection_expressions_that_drive_type_inference_make_no_candidate()
@@ -72,7 +72,7 @@ public sealed partial class InitializerRemovalFacts
         await Assert.That(observed).IsEqualTo((2221, 2220));
     }
 
-    /// <summary>戻り値の型が宣言で決まる return の生成式は schemata に織り込み、本体から戻り値の型を推論する lambda の return は単体の source で検査すること</summary>
+    /// <summary>戻り値の型が宣言で決まる return の生成式は schemata に織り込む一方で本体から戻り値の型を推論する lambda の return は単体の source で検査すること</summary>
     /// <param name="member">生成式を返す member の宣言</param>
     /// <param name="woven">schemata に織り込むか</param>
     /// <returns>検査の完了</returns>

@@ -2,8 +2,8 @@ using Mutation.Application;
 
 namespace Mutation.Infrastructure.Msbuild;
 
-/// <summary>MSBuild の評価による、build しない project の Compile item の読み取り</summary>
-/// <remarks>restore せずに評価するので、restore の生成物が足す item は現れない</remarks>
+/// <summary>build しない project の Compile item を MSBuild の評価で読み取る処理</summary>
+/// <remarks>restore せずに評価するため評価結果には restore の生成物が足す item なし</remarks>
 public sealed class ProjectEvaluations : IProjectEvaluations
 {
     /// <inheritdoc />

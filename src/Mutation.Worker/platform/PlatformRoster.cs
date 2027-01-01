@@ -9,7 +9,7 @@ public static class PlatformRoster
     /// <param name="expected">対照で発見したテストの UID</param>
     /// <param name="run">打ち切りのない一回の走査</param>
     /// <returns>UID から実行時の最終通知への対応</returns>
-    /// <exception cref="InvalidOperationException">名簿の不一致または実行基盤の異常</exception>
+    /// <exception cref="InvalidOperationException">名簿の不一致か実行基盤の異常</exception>
     public static Dictionary<string, PlatformEvent> Results(
         IReadOnlyList<string> expected,
         PlatformRun run

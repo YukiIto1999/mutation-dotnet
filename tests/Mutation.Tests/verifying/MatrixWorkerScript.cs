@@ -5,7 +5,7 @@ using Mutation.Protocol;
 
 namespace Mutation.Tests;
 
-/// <summary>検出行列の一往復を証跡に記録する台本の worker と、その要求、途中通知、最終応答</summary>
+/// <summary>検出行列の一往復を証跡に記録する台本の worker とその要求・途中通知・最終応答</summary>
 internal static class MatrixWorkerScript
 {
     /// <summary>二件のテストの全ての失敗を集める検出行列の要求</summary>
@@ -27,7 +27,7 @@ internal static class MatrixWorkerScript
         true
     );
 
-    /// <summary>途中通知の一行の後に最終応答を返すか、最終応答の前に終わる台本の worker</summary>
+    /// <summary>途中通知の一行の後に最終応答を返すか最終応答の前に終わる台本の worker</summary>
     internal static ScriptedWorkerRun Script(
         WorkerResponse.MatrixBatch batch,
         WorkerResponse final,

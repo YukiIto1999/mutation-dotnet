@@ -1,7 +1,7 @@
 namespace Mutation.Worker;
 
-/// <summary>一変異の run で、要求したテストごとに観測した開始・成功・失敗・skip と、テスト結果の外の異常の記録</summary>
-/// <remarks>最初の失敗による結末の決定と、生存を言うのに要る全テストの成功の確認</remarks>
+/// <summary>一変異の run での観測の記録(要求したテストごとの開始・成功・失敗・skip とテスト結果の外の異常)</summary>
+/// <remarks>最初の失敗による結末の決定と生存を言うのに要る全テストの成功の確認</remarks>
 public sealed class RunObservation
 {
     /// <summary>要求したテストの一意識別子の要求順の控え</summary>
@@ -35,7 +35,7 @@ public sealed class RunObservation
     private readonly List<string> faults = [];
 
     /// <summary>要求したテスト列に対する観測の始まり</summary>
-    /// <param name="requestedTestIds">要求したテストの一意識別子の列。重複のない検査済みの列</param>
+    /// <param name="requestedTestIds">要求したテストの一意識別子の列(重複のない検査済みの列)</param>
     public RunObservation(IReadOnlyList<string> requestedTestIds)
     {
         requested = requestedTestIds;
@@ -48,7 +48,7 @@ public sealed class RunObservation
     /// <summary>最初の失敗が probe 上限超過によるものか</summary>
     public bool HitLimitExceeded { get; private set; }
 
-    /// <summary>失敗した全テストの観測順の一意識別子。先頭が検出テスト</summary>
+    /// <summary>失敗した全テストの観測順の一意識別子(先頭が検出テスト)</summary>
     public IReadOnlyList<string> FailedTestIds => failed;
 
     /// <summary>成功か失敗の結果まで観測した全テストの観測順の一意識別子</summary>
@@ -60,7 +60,7 @@ public sealed class RunObservation
     /// <summary>開始か結果を観測したテストの件数</summary>
     public int StartedTests => started.Count;
 
-    /// <summary>テストの開始ごとに、開始の記録の前に呼ぶ処理。不要なら不在</summary>
+    /// <summary>テストの開始ごとに開始の記録の前に呼ぶ処理(不要なら不在)</summary>
     public Action? Starting { get; init; }
 
     /// <summary>テスト一件の開始の記録</summary>
@@ -115,7 +115,7 @@ public sealed class RunObservation
         Complete(testId);
     }
 
-    /// <summary>テスト一件の skip か判定不能の結果の記録。成功とは数えない</summary>
+    /// <summary>テスト一件の skip か判定不能の結果の記録(成功とは数えない結果)</summary>
     /// <param name="testId">skip されたテストの一意識別子</param>
     public void Skip(string testId)
     {
@@ -143,7 +143,10 @@ public sealed class RunObservation
             .Where(id => !passed.Contains(id) && !failedSeen.Contains(id) && !skipped.Contains(id))
             .ToArray();
 
-    /// <summary>要求したテストの結果か。要求外のテストの結果は異常として記録する</summary>
+    /// <summary>
+    /// 要求したテストの結果かどうかの判定
+    /// 要求外のテストの結果は異常として記録
+    /// </summary>
     private bool Requested(string testId)
     {
         if (requestedSet.Contains(testId))

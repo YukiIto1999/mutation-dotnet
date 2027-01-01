@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class ChangedLinesGateFacts
 {
-    /// <summary>消えたファイルと、行の差分を持たない binary のファイルが、変わったファイルに含まれ、消えたファイルが消えたものとして載ること</summary>
+    /// <summary>消えたファイルも行の差分を持たない binary のファイルも変わったファイルに含まれ消えたファイルが消えたものとして載ること</summary>
     [Test]
     public async Task Deleted_and_binary_files_are_changed_files_and_the_deleted_one_is_listed_as_deleted()
     {
@@ -27,7 +27,7 @@ public sealed partial class ChangedLinesGateFacts
         await Assert.That(changes.RangesOf(repo.PathOf("src/blob.bin"))).IsEmpty();
     }
 
-    /// <summary>移動したファイルの移動元が消えたものとして載り、移動先が変わった行を持つこと</summary>
+    /// <summary>移動したファイルの移動元が消えたものとして載り移動先が変わった行を持つこと</summary>
     [Test]
     public async Task A_moved_file_leaves_its_old_path_deleted_and_its_new_path_changed()
     {

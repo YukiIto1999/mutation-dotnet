@@ -3,22 +3,26 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一括生成で判定できない候補だけを、同じ鍵の単体ソースと native runner の観測で確定する</summary>
+/// <summary>一括生成で判定できない候補だけを同じ鍵の単体ソースと native runner の観測で確定する処理</summary>
 /// <remarks>
-/// 先に、対象を compile した build の csc と同じ compiler の検査器で、作業領域を作らずに編集の compile の失敗を確かめ、受け入れた変異の assembly を書かせる。
-/// 変異で変わる全ての assembly を検査器が書けた変異は、配備済みのテスト出力のそれらを差し替えて全テストを実行して判定する。
-/// 残った対象外でない鍵付きの候補があれば、対象の元の build と全テストの実行を一度だけ行い、各候補は同じ作業領域で編集を当てた増分 build で判定する
+/// 先に使う検査器は対象を compile した build の csc と同じ compiler の検査器
+/// 作業領域を作らずに検査器で編集の compile の失敗を確かめるとともに受け入れた変異の assembly を書かせる手順
+/// 変異で変わる全ての assembly を検査器が書けた場合は配備済みのテスト出力のそれらを差し替えて全テストを実行し変異を判定
+/// 対象外でない鍵付きの候補が残っていれば対象の元の build と全テストの実行を一度だけ行い各候補を同じ作業領域で編集を当てた増分 build で判定
 /// </remarks>
 internal static partial class SourceFallback
 {
     /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限の下限</summary>
     private static readonly TimeSpan MinimumTimeout = TimeSpan.FromMinutes(10);
 
-    /// <summary>子 process 一つの期限に取る、この走行の build の所要時間の倍数</summary>
-    /// <remarks>基準経路は対象とテストを写した作業領域で一から build するので、走行の build と同じ負荷のもとで同程度かかる</remarks>
+    /// <summary>この走行の build の所要時間を基に子 process 一つの期限を決める倍数</summary>
+    /// <remarks>基準経路は対象とテストを写した作業領域で一から build するので同じ負荷のもとでかかる時間は走行の build と同程度</remarks>
     private const int BuildMultiple = 3;
 
-    /// <summary>単体検査と配備済みの元のテストの対照の子 process 一つの期限。下限と、この走行の build の所要時間の倍数の大きい方</summary>
+    /// <summary>
+    /// 単体検査と配備済みの元のテストの対照で使う子 process 一つの期限
+    /// 下限とこの走行の build の所要時間の倍数を比べて大きい方
+    /// </summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <returns>子 process 一つの期限</returns>
     internal static TimeSpan Timeout(PipelineSession session) =>
@@ -26,15 +30,15 @@ internal static partial class SourceFallback
             ? scaled
             : MinimumTimeout;
 
-    /// <summary>単体の source での候補の判定と、対象結果への合流</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <summary>単体の source での候補の判定と対象結果への合流</summary>
+    /// <param name="engine">基準経路(使えなければ不在)</param>
     /// <param name="workerRuns">差し替えたテスト出力を実行する worker の起動</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="state">これまでの判定を持つ対象結果</param>
     /// <param name="candidates">この回で判定する一件以上の候補</param>
     /// <param name="baseline">全件が成功した元の全テストの観測</param>
-    /// <param name="record">確定した判定の追記先。複数の lane から呼ぶ</param>
+    /// <param name="record">確定した判定の追記先(複数の lane からの呼び出し)</param>
     /// <returns>候補の判定を足した対象結果</returns>
     public static async Task<TargetResult> CompleteAsync(
         ReplayReference? engine,
@@ -96,10 +100,10 @@ internal static partial class SourceFallback
         }
     }
 
-    /// <summary>検査器が変異で変わる全ての assembly を書けた、差し替えで判定できる候補</summary>
+    /// <summary>変異で変わる全ての assembly を検査器が書けて差し替えで判定できる候補</summary>
     /// <param name="candidates">この回で判定する候補</param>
     /// <param name="probed">検査器の結果</param>
-    /// <returns>候補の順の、変異と検査器が書いた assembly</returns>
+    /// <returns>候補の順に並ぶ変異と検査器が書いた assembly の組</returns>
     private static (Mutant Mutant, IReadOnlyList<CompiledAssembly> Outputs)[] Emitted(
         Mutant[] candidates,
         IReadOnlyDictionary<MutantId, ProbeOutcome> probed
@@ -115,7 +119,7 @@ internal static partial class SourceFallback
             .Select(pair => (pair.Mutant, pair.Branch!.Outputs))
             .ToArray();
 
-    /// <summary>単体検査の一つの段の、終えた件数の進行の間引いた通知</summary>
+    /// <summary>単体検査の一つの段で終えた件数の進行を間引いて通知する仕組み</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="total">この段で扱う候補の件数</param>
     /// <param name="describe">終えた件数と総数からの出来事</param>
@@ -131,8 +135,8 @@ internal static partial class SourceFallback
         /// <summary>終えた件数</summary>
         private int done;
 
-        /// <summary>一件を終えたことの加算と、区切りでの通知</summary>
-        /// <remarks>走行を取り消した後の候補は判定せずに通り過ぎるだけなので、終えた件数に入れない</remarks>
+        /// <summary>終えた件数への一件の加算と区切りでの通知</summary>
+        /// <remarks>走行を取り消した後の候補は判定せずに通り過ぎるだけなので終えた件数に入れない扱い</remarks>
         public void Step()
         {
             if (session.Cancellation.IsCancellationRequested)
@@ -147,16 +151,19 @@ internal static partial class SourceFallback
         }
     }
 
-    /// <summary>報告の置き場からの、区切りを `/` にした相対 path</summary>
+    /// <summary>報告の置き場を基準として区切りを `/` にした相対 path</summary>
     private static string Relative(PipelineSession session, string path) =>
         Path.GetRelativePath(session.Layout.ReportsDirectory, path)
             .Replace(Path.DirectorySeparatorChar, '/');
 
-    /// <summary>単体検査一件、共有の元の build、配備済みの元のテストの対照の、報告の出力先と報告が参照しない中間物の置き場</summary>
+    /// <summary>単体検査一件・共有の元の build・配備済みの元のテストの対照における報告の出力先と報告が参照しない中間物の置き場</summary>
     /// <param name="session">実行で共有する文脈</param>
-    /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
-    /// <param name="name">変異の連番か、共有の元の build か配備済みの対照の名前</param>
-    /// <returns>報告の置き場の下の出力先と、今回専用の中間物の置き場があればその下の置き場</returns>
+    /// <param name="batch">報告の置き場の中でこの対象の単体検査を指す相対 path</param>
+    /// <param name="name">変異の連番か共有の元の build の名前か配備済みの対照の名前</param>
+    /// <returns>
+    /// 報告の置き場の下の出力先
+    /// 今回専用の中間物の置き場があればその下の置き場
+    /// </returns>
     internal static (string Output, string? Diagnostics) Placement(
         PipelineSession session,
         string batch,
@@ -170,14 +177,20 @@ internal static partial class SourceFallback
         );
     }
 
-    /// <summary>static 初期化文脈の除外を指定した走行で、判定から外す変異か</summary>
+    /// <summary>static 初期化文脈の除外を指定した走行で判定から外す変異かどうか</summary>
     internal static bool Excluded(PipelineSession session, Mutant mutant) =>
         session.Request.Execution.ExcludeStatic && mutant.InStaticContext;
 
-    /// <summary>TRX 識別子の報告用名前空間。配備済みのテストの元の名簿と、元の名簿に対応しない単体結果が使う</summary>
+    /// <summary>
+    /// 配備済みのテストの元の名簿が使う TRX 識別子の報告用名前空間
+    /// 元の名簿に対応しない単体結果も使う名前空間
+    /// </summary>
     internal static string ReportId(string id) => $"reference/trx/{id}";
 
-    /// <summary>基準経路で確認できなかった結果。score の分母から外し、完了とはしない</summary>
+    /// <summary>
+    /// 基準経路で確認できなかった結果
+    /// score の分母から外して完了とはしない扱い
+    /// </summary>
     private static MutantVerdict.Unjudged Unknown(string reason) =>
         new(new UnjudgedCause.RunnerFailure(reason));
 }

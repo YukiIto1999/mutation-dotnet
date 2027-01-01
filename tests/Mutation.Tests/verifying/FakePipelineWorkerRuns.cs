@@ -4,32 +4,35 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>元の名簿の発見、基準実行、変異の実行を記録する port の代役</summary>
+/// <summary>元の名簿の発見・基準実行・変異の実行を記録する port の代役</summary>
 internal sealed partial class FakePipeline
 {
-    /// <summary>配備済みのテスト実行体からの、元の名簿の発見。既定は基準実行の観測の名簿</summary>
+    /// <summary>配備済みのテスト実行体から元の名簿を発見する処理(既定は基準実行の観測の名簿)</summary>
     public Func<Result<DiscoveredRoster, PipelineFailure>>? OnDiscover { get; init; }
 
-    /// <summary>対象の名前から、基準実行の結果への対応。既定は成功</summary>
+    /// <summary>対象の名前から基準実行の結果への対応(既定は成功)</summary>
     public Func<string, Result<BaselineProfile, PipelineFailure>>? OnObserve { get; init; }
 
-    /// <summary>計画から、実行の結果への対応。既定は計画の全変異を検出</summary>
+    /// <summary>計画から実行の結果への対応(既定は計画の全変異を検出)</summary>
     public Func<IReadOnlyList<MutantPlan>, OrchestrationResult>? OnExecute { get; set; }
 
-    /// <summary>計画と、判定の確定を伝える先を持つ実行の制御から、実行の結果への対応。<see cref="OnExecute"/> より優先する</summary>
+    /// <summary>計画と実行の制御(判定の確定を伝える先を持つもの)から実行の結果への対応(<see cref="OnExecute"/> より優先)</summary>
     public Func<
         IReadOnlyList<MutantPlan>,
         ExecutionControl,
         OrchestrationResult
     >? OnControlled { get; set; }
 
-    /// <summary>基準実行が受けた worker 数と、被覆を直列に辿るかの指定。呼び出しごとに一つ</summary>
+    /// <summary>基準実行が受けた worker 数と被覆を直列に辿るかの指定(呼び出しごとに一つ)</summary>
     public List<(int Concurrency, bool Walk)> Observations { get; } = [];
 
-    /// <summary>基準実行と変異の実行が受けた起動情報。呼び出しごとに一つ</summary>
+    /// <summary>基準実行と変異の実行が受けた起動情報(呼び出しごとに一つ)</summary>
     public List<WorkerLaunchPlan> Launches { get; } = [];
 
-    /// <summary>この環境が worker を起動する host。読むたびに別の値を返すので、走行が一度だけ読んで使い回すかを見分けられる</summary>
+    /// <summary>
+    /// この環境が worker を起動する host
+    /// 読むたびに別の値を返すので走行が一度だけ読んで使い回すかの見分けが可能
+    /// </summary>
     public WorkerHost Host => new("/host/dotnet", $"/worker-{++HostReads}/Mutation.Worker.dll");
 
     /// <inheritdoc />

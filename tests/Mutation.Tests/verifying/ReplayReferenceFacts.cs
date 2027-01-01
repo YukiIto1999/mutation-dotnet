@@ -3,10 +3,10 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>単独の reference が元と変異の build とテストの結末から判定を作り、判定できない入力を止めることの検査</summary>
+/// <summary>単独の reference が元と変異の build とテストの結末から判定を作り判定できない入力を止めることの検査</summary>
 public sealed class ReplayReferenceFacts
 {
-    /// <summary>変異の鍵なしのテスト識別子の指定を、作業領域を作る前に拒むこと</summary>
+    /// <summary>変異の鍵なしのテスト識別子の指定を作業領域を作る前に拒むこと</summary>
     [Test]
     public async Task Test_uids_without_a_mutant_key_are_refused_before_copying()
     {
@@ -38,7 +38,7 @@ public sealed class ReplayReferenceFacts
         await Assert.That(scene.Removed).IsEqualTo(removed);
     }
 
-    /// <summary>一覧は列挙した全候補を数え、鍵を持つ候補だけを実行できる数に数え、文書の指定では列挙をその文書に絞ること</summary>
+    /// <summary>一覧は列挙した全候補を数え鍵を持つ候補だけを実行できる数に数え文書の指定では列挙をその文書に絞ること</summary>
     [Test]
     [Arguments(null, 3, 2)]
     [Arguments("Rules.cs", 2, 1)]
@@ -78,7 +78,7 @@ public sealed class ReplayReferenceFacts
             );
     }
 
-    /// <summary>判定に進めない選択は、変異を build せず判定も書かずに選択の失敗とし、作業領域を消すこと</summary>
+    /// <summary>判定に進めない選択は変異を build せず判定も書かずに選択の失敗とし作業領域を消すこと</summary>
     [Test]
     [Arguments("unknown-key")]
     [Arguments("uncopied-document")]
@@ -112,8 +112,8 @@ public sealed class ReplayReferenceFacts
         await Assert.That(scene.Removed).IsEqualTo(1);
     }
 
-    /// <summary>鍵の一致した候補を、変異の build とテストの結末から判定すること</summary>
-    /// <remarks>build の段の失敗だけを compile error とし、他の段の失敗とテストの起動の変化は未判定にする</remarks>
+    /// <summary>鍵の一致した候補を変異の build とテストの結末から判定すること</summary>
+    /// <remarks>build の段の失敗だけが compile error で他の段の失敗とテストの起動の変化は未判定</remarks>
     [Test]
     [Arguments("killed", "Killed:t-add")]
     [Arguments("survived", "Survived")]
@@ -152,7 +152,10 @@ public sealed class ReplayReferenceFacts
         await Assert.That(scene.Written.Single().Verdict).IsEqualTo(judged.Verdict);
     }
 
-    /// <summary>判定の要約。検出は検出したテスト、compile error は詳細、未判定は理由を添える</summary>
+    /// <summary>
+    /// 判定の要約
+    /// 添えるのは検出なら検出したテスト・compile error なら詳細・未判定なら理由
+    /// </summary>
     internal static string Describe(ReferenceVerdict verdict) =>
         verdict switch
         {

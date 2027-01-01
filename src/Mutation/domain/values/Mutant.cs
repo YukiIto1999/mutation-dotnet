@@ -18,11 +18,21 @@ public sealed record Mutant(
     bool InStaticContext
 )
 {
-    /// <summary>単体の source 編集として再現する変異の鍵。source 編集で表せない変異と、鍵を持たない保存から復元した変異は不在</summary>
-    /// <remarks>schemata の連番と違い、同じ文書への同じ byte 列の変更を同じ鍵で指す。`mutation reference --mutant` が受け取る</remarks>
+    /// <summary>
+    /// 単体の source 編集として再現する変異の鍵
+    /// source 編集で表せない変異では鍵が不在
+    /// 鍵を持たない保存から復元した変異でも不在
+    /// </summary>
+    /// <remarks>
+    /// schemata の連番と違い同じ文書への同じ byte 列の変更を指すのは同じ鍵
+    /// `mutation reference --mutant` が受け取る鍵
+    /// </remarks>
     public string? ReferenceKey { get; init; }
 
-    /// <summary>単体ソースで再現できる編集。表示用の断片と違い挿入テキストを切り詰めない</summary>
+    /// <summary>
+    /// 単体ソースで再現できる編集
+    /// 表示用の断片と違い挿入テキストを切り詰めない編集
+    /// </summary>
     public SourcePatch? SourceEdit { get; init; }
 
     /// <summary>編集の対象と照合した文書の元のバイト列の SHA-256</summary>

@@ -4,10 +4,17 @@ using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
-/// <summary>VSTest adapter での証明付き共有実行の単位と、単位の外で状態を共有するテストの判別</summary>
+/// <summary>
+/// VSTest adapter での証明付き共有実行の単位の判別
+/// 単位の外で状態を共有するテストの判別
+/// </summary>
 /// <remarks>
-/// 単位は一回の executor 呼び出しで直列に走らせる。NUnit は fixture の instance を class の全テストで共有するので test class、MSTest は ClassInitialize か ClassCleanup のある class なら test class、無ければテスト一件が単位である。
-/// 並べ替えても class、method の順に続けて走らせ、class の短い method は一つの単位に束ねる。利用者が fixture の間の順か依存を宣言した範囲 (NUnit の class の Order なら名前空間の suite、MSTest の DependsOn なら依存する class と依存される class) は、さらに一つの単位にまとめる
+/// 一回の executor 呼び出しで直列に走らせる単位
+/// NUnit は fixture の instance を class の全テストで共有するので単位は test class
+/// MSTest の単位は ClassInitialize か ClassCleanup のある class なら test class (どちらも無ければテスト一件)
+/// 並べ替えても class・method の順に続けて走らせて class の短い method を一つの単位に束ねる処理
+/// 利用者が fixture の間の順か依存を宣言した範囲をさらに一つの単位にまとめる処理
+/// 宣言の範囲 (NUnit の class の Order なら名前空間の suite・MSTest の DependsOn なら依存する class と依存される class)
 /// </remarks>
 public sealed partial class VstestTestHost
 {
@@ -79,7 +86,7 @@ public sealed partial class VstestTestHost
     /// <inheritdoc />
     public WorkerResponse Step(WorkerRequest.Step request) => units.Step(request, byId.ContainsKey);
 
-    /// <summary>完全名から test class の部分。括弧の外の最後の区切りより前</summary>
+    /// <summary>完全名から取り出す test class の部分(括弧の外の最後の区切りより前)</summary>
     /// <param name="fullyQualifiedName">adapter が報告した test case の完全名</param>
     /// <returns>引数付きの fixture を含む class の名前</returns>
     internal static string ClassOf(string fullyQualifiedName)
@@ -105,7 +112,7 @@ public sealed partial class VstestTestHost
         return last < 0 ? fullyQualifiedName : fullyQualifiedName[..last];
     }
 
-    /// <summary>完全名から、テストケースの引数と型の引数を除いた method の名前</summary>
+    /// <summary>完全名からテストケースの引数と型の引数を除いた method の名前</summary>
     private static string MethodOf(string fullyQualifiedName)
     {
         var end = fullyQualifiedName.IndexOfAny(['(', '<'], ClassOf(fullyQualifiedName).Length);
@@ -114,12 +121,18 @@ public sealed partial class VstestTestHost
 
     /// <summary>NUnit と MSTest で利用者が宣言した順を共有する範囲</summary>
     /// <remarks>
-    /// NUnit の method の Order は fixture を範囲にする。class の Order は、基底か外側の class から受け継いだものを含め、fixture を子に持つ名前空間の suite を範囲にする。
-    /// NUnit はその suite の子 (fixture と入れ子の名前空間の suite) を並べるので、範囲は入れ子の名前空間の fixture を含む。SetUpFixture は名前空間の suite を置き換えるので、その Order は一つ上の名前空間を範囲にする。
-    /// MSTest の DependsOn は宣言した class を範囲にし、別の class を指すものは依存する class と依存される class を一つの範囲にする
+    /// NUnit の method の Order の範囲は fixture
+    /// 基底か外側の class から受け継いだものも含めた class の Order の範囲は fixture を子に持つ名前空間の suite
+    /// NUnit がその suite の子 (fixture と入れ子の名前空間の suite) を並べるので入れ子の名前空間の fixture も範囲内
+    /// SetUpFixture は名前空間の suite を置き換えるのでその Order の範囲は一つ上の名前空間
+    /// MSTest の DependsOn の範囲は宣言した class
+    /// 別の class を指す場合は依存する class と依存される class が一つの範囲
     /// </remarks>
     /// <param name="types">テスト assembly の型</param>
-    /// <returns>test class の名前から、その class のテストの属する範囲の名前への対応。引数付きの fixture の括弧から後は除いて引く</returns>
+    /// <returns>
+    /// test class の名前からその class のテストが属する範囲の名前への対応
+    /// 引数付きの fixture で対応を引くときの名前は括弧から後を除いたもの
+    /// </returns>
     public static Func<string, IEnumerable<string>> OrderScopes(IReadOnlyCollection<Type> types)
     {
         var spaces = types
@@ -165,7 +178,10 @@ public sealed partial class VstestTestHost
         };
     }
 
-    /// <summary>NUnit が fixture の間の順を宣言した class か。基底の class と外側の class の宣言を受け継ぐ</summary>
+    /// <summary>
+    /// NUnit が fixture の間の順を宣言した class かどうかの判定
+    /// 基底の class と外側の class からの宣言の継承
+    /// </summary>
     private static bool FixtureOrdered(Type type)
     {
         for (Type? current = type; current is not null; current = current.DeclaringType)
@@ -179,7 +195,10 @@ public sealed partial class VstestTestHost
         return false;
     }
 
-    /// <summary>NUnit が class を並べる名前空間の suite。SetUpFixture は自らが名前空間の suite なので一つ上</summary>
+    /// <summary>
+    /// NUnit が class を並べる名前空間の suite
+    /// SetUpFixture は自らが名前空間の suite なので一つ上
+    /// </summary>
     private static string SuiteOf(Type type)
     {
         var space = type.Namespace ?? "";
@@ -203,7 +222,7 @@ public sealed partial class VstestTestHost
                 method.CustomAttributes.Any(attribute => WalkOrder.Is(attribute, NunitOrder))
             );
 
-    /// <summary>MSTest の DependsOn を class か method に宣言した class の、宣言ごとの構築子の引数の値。別の class を指すものは型</summary>
+    /// <summary>MSTest の DependsOn を class か method に宣言した class について宣言ごとに得る構築子の引数の値(別の class を指すものは型)</summary>
     private static IEnumerable<object?> Dependencies(Type type) =>
         type
             .CustomAttributes.Concat(
@@ -215,7 +234,10 @@ public sealed partial class VstestTestHost
                 attribute.ConstructorArguments.Select(argument => argument.Value).DefaultIfEmpty()
             );
 
-    /// <summary>単位のテストを一回の executor 呼び出しで走らせた観測。adapter は途中で止めないので最初の失敗でも打ち切らない</summary>
+    /// <summary>
+    /// 単位のテストを一回の executor 呼び出しで走らせた観測
+    /// adapter が途中で止めないため最初の失敗でも打ち切りなし
+    /// </summary>
     private RunObservation Unit(IReadOnlyList<string> ids, Action? starting)
     {
         var observation = new RunObservation(ids) { Starting = starting };
@@ -223,7 +245,7 @@ public sealed partial class VstestTestHost
         return observation;
     }
 
-    /// <summary>テスト assembly。読み込めなければ不在</summary>
+    /// <summary>テスト assembly(読み込めなければ不在)</summary>
     private Assembly? Assembly()
     {
         try

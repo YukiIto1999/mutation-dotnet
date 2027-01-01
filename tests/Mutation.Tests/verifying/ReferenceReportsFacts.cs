@@ -5,7 +5,10 @@ using static Mutation.Tests.ReferenceRecordSamples;
 
 namespace Mutation.Tests;
 
-/// <summary>基準経路の記録の JSON の形の検査。利用者の script が読む欄の名前と値を固定する</summary>
+/// <summary>
+/// 基準経路の記録で使う JSON の形の検査
+/// 利用者の script が読む欄の名前と値の固定
+/// </summary>
 public sealed class ReferenceReportsFacts : IDisposable
 {
     /// <summary>記録を書き出す一時 directory</summary>
@@ -13,7 +16,7 @@ public sealed class ReferenceReportsFacts : IDisposable
         .CreateTempSubdirectory("reference-reports-")
         .FullName;
 
-    /// <summary>候補の一覧は、鍵を持つ候補だけを実行できる件数に数え、単体の編集で表せない候補と切替 DLL に織り込めない候補に理由を添えること</summary>
+    /// <summary>候補の一覧は鍵を持つ候補だけを実行できる件数に数え単体の編集で表せない候補と切替 DLL に織り込めない候補に理由を添えること</summary>
     [Test]
     public async Task The_catalog_records_every_candidate_and_why_it_cannot_run()
     {
@@ -53,7 +56,7 @@ public sealed class ReferenceReportsFacts : IDisposable
         );
     }
 
-    /// <summary>判定の記録は、元と変異の実行の結末と、判定の種類ごとの根拠を持つこと</summary>
+    /// <summary>判定の記録は元と変異の実行の結末と判定の種類ごとの根拠を持つこと</summary>
     /// <param name="status">判定の種類</param>
     /// <param name="verdict">判定の記述</param>
     /// <param name="mutant">変異の実行か build の失敗の記述</param>
@@ -132,10 +135,10 @@ public sealed class ReferenceReportsFacts : IDisposable
     /// <inheritdoc/>
     public void Dispose() => Directory.Delete(output, recursive: true);
 
-    /// <summary>判定の種類ごとの、記録する判定と変異の実行。build の失敗なら実行は不在</summary>
+    /// <summary>判定の種類ごとに記録する判定と変異の実行(build の失敗なら実行は不在)</summary>
     /// <param name="status">判定の種類</param>
     /// <param name="failed">検出したテストの記録</param>
-    /// <param name="baseline">元の実行。生存では変異の実行にも使う</param>
+    /// <param name="baseline">元の実行(生存では変異の実行にも使用)</param>
     /// <returns>判定と変異の実行</returns>
     private static (ReferenceVerdict Judged, NativeTestRun? Run) JudgedRun(
         string status,

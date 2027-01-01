@@ -10,7 +10,7 @@ namespace Mutation.Tests;
 /// <summary>server mode のテスト実行体との Content-Length 枠付き JSON-RPC の接続の検査</summary>
 public sealed class PlatformChannelFacts
 {
-    /// <summary>初期化は自分の id の応答だけを受け、実行体からの要求には同じ id で未対応と答え、他の id や文字列の id の応答を読み飛ばすこと</summary>
+    /// <summary>初期化は自分の id の応答だけを受け実行体からの要求には同じ id で未対応と答え他の id や文字列の id の応答を読み飛ばすこと</summary>
     [Test]
     public async Task Initialize_answers_host_requests_and_skips_foreign_replies_until_its_own()
     {
@@ -47,7 +47,7 @@ public sealed class PlatformChannelFacts
             .IsEqualTo(-32601);
     }
 
-    /// <summary>初期化の失敗応答、testing の能力のない応答、受け身の controller の接続は、テストを走らせられない接続として失敗すること</summary>
+    /// <summary>初期化の失敗応答・testing の能力のない応答・受け身の controller の接続はテストを走らせられない接続として失敗すること</summary>
     [Test]
     [Arguments("""{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"boom"}}""")]
     [Arguments("""{"jsonrpc":"2.0","id":1}""")]
@@ -66,7 +66,7 @@ public sealed class PlatformChannelFacts
             .IsTrue();
     }
 
-    /// <summary>要求は順に増える id で送り、待つ id の応答までの通知を順に渡し、古い要求の応答を読み飛ばすこと</summary>
+    /// <summary>要求は順に増える id で送り待つ id の応答までの通知を順に渡し古い要求の応答を読み飛ばすこと</summary>
     [Test]
     public async Task Await_hands_over_notifications_in_order_and_returns_the_reply_of_the_awaited_request()
     {
@@ -102,7 +102,7 @@ public sealed class PlatformChannelFacts
             .IsEqualTo("a");
     }
 
-    /// <summary>error の応答は result を持たない失敗として返し、result のない成功は両方を不在で返すこと</summary>
+    /// <summary>error の応答は result を持たない失敗として返し result のない成功は両方を不在で返すこと</summary>
     [Test]
     public async Task Error_replies_and_empty_successes_are_told_apart()
     {
@@ -121,7 +121,7 @@ public sealed class PlatformChannelFacts
         await Assert.That(succeeded.Error).IsNull();
     }
 
-    /// <summary>params のない通知は params を持たず、params のある通知はそれを運ぶこと</summary>
+    /// <summary>params のない通知は params を持たず params のある通知はそれを運ぶこと</summary>
     [Test]
     public async Task Notifications_carry_params_only_when_given()
     {
@@ -139,7 +139,10 @@ public sealed class PlatformChannelFacts
             .IsEqualTo(4);
     }
 
-    /// <summary>header の他の行や小文字の Content-Length を受け入れ、header が閉じる前に切れた接続と Content-Length のない header を失敗にすること</summary>
+    /// <summary>
+    /// header の他の行や小文字の Content-Length を受け入れること
+    /// header が閉じる前に切れた接続と Content-Length のない header を失敗にすること
+    /// </summary>
     [Test]
     [Arguments(
         "Content-Type: application/jsonrpc; charset=utf-8\r\ncontent-length: 24\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1}",
@@ -158,7 +161,10 @@ public sealed class PlatformChannelFacts
         await Assert.That(outcome is InvalidOperationException).IsEqualTo(fails);
     }
 
-    /// <summary>実行体が終わっても届いていた応答は読み、届いていなければ終わった様子を添えて待つのをやめること</summary>
+    /// <summary>
+    /// 実行体が終わっても届いていた応答は読むこと
+    /// 応答が届いていなければ実行体が終わった様子を添えて待つのをやめること
+    /// </summary>
     [Test]
     public async Task A_reply_sent_before_the_host_ended_is_read_and_a_missing_one_stops_the_wait()
     {
@@ -175,7 +181,7 @@ public sealed class PlatformChannelFacts
         await Assert.That(missing?.Message).Contains("exit code 3");
     }
 
-    /// <summary>実行体が接続する前に終われば、その様子を添えて受理をやめること</summary>
+    /// <summary>実行体が接続する前に終わればその様子を添えて受理をやめること</summary>
     [Test]
     public async Task Accept_stops_when_the_host_ends_before_connecting()
     {
@@ -194,7 +200,7 @@ public sealed class PlatformChannelFacts
         }
     }
 
-    /// <summary>操作の例外の捕捉。投げなければ不在</summary>
+    /// <summary>操作の例外の捕捉(投げなければ不在)</summary>
     private static Exception? Capture(Func<object> action)
     {
         try

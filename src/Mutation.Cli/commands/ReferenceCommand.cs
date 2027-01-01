@@ -7,16 +7,25 @@ namespace Mutation.Cli.Commands;
 /// <summary>変異一件を元のソースへ直接当てて判定する基準経路の command</summary>
 public static class ReferenceCommand
 {
-    /// <summary>未検出の終了コード。`changed-lines` の未検出と揃える</summary>
+    /// <summary>
+    /// 未検出の終了コード
+    /// `changed-lines` の未検出と揃えた値
+    /// </summary>
     private const int SurvivedExit = 2;
 
-    /// <summary>判定を確定できなかった終了コード。`run` の未判定と揃える</summary>
+    /// <summary>
+    /// 判定を確定できなかったときの終了コード
+    /// `run` の未判定と揃えた値
+    /// </summary>
     private const int UnjudgedExit = 3;
 
     /// <summary>変異を当てると compile できなかった終了コード</summary>
     private const int CompileErrorExit = 4;
 
-    /// <summary>信号を受けずに取り消された走行の終了コード。SIGTERM の慣例に合わせる</summary>
+    /// <summary>
+    /// 信号を受けずに取り消された走行の終了コード
+    /// SIGTERM の慣例に合わせた値
+    /// </summary>
     private const int InterruptedWithoutSignal = 143;
 
     /// <summary>単体のソース変異を利用側の再ビルドと新規テストプロセスで照合する基準検査</summary>
@@ -27,15 +36,28 @@ public static class ReferenceCommand
     /// <param name="configuration">build 構成の名前</param>
     /// <param name="framework">-f, テスト project の target framework</param>
     /// <param name="output">報告と実行記録の出力先</param>
-    /// <param name="root">複写する git 作業木の root。複数はカンマ区切り</param>
+    /// <param name="root">複写する git 作業木の root(複数はカンマ区切り)</param>
     /// <param name="workspace">この走行専用の未作成の作業 directory</param>
-    /// <param name="testUid">MTP で選択する native test UID。複数はカンマ区切り</param>
+    /// <param name="testUid">MTP で選択する native test UID(複数はカンマ区切り)</param>
     /// <param name="timeout">子 process ごとの期限の秒数</param>
     /// <param name="keepWorkspace">走行後の作業 directory の保持</param>
     /// <param name="operators">列挙する演算子名のカンマ区切りの列</param>
-    /// <param name="document">候補を列挙する一つのソースファイル。相対パスの基点は変異対象 project の directory</param>
-    /// <param name="omitIgnored">build とテストが読まない Git の無視対象の glob。build の生成先と道具の出力先は宣言しなくてよい。現在の directory 相対。複数は `,` 区切り</param>
-    /// <returns>一覧と検出は 0、未検出は 2、未判定は 3、コンパイル不能は 4、不正な入力や準備失敗は 1</returns>
+    /// <param name="document">
+    /// 候補を列挙する一つのソースファイル
+    /// 相対パスの基点は変異対象 project の directory
+    /// </param>
+    /// <param name="omitIgnored">
+    /// build とテストが読まない Git の無視対象の glob
+    /// build の生成先と道具の出力先は宣言不要
+    /// 現在の directory 相対(複数は `,` 区切り)
+    /// </param>
+    /// <returns>
+    /// 一覧と検出は 0
+    /// 未検出は 2
+    /// 未判定は 3
+    /// コンパイル不能は 4
+    /// 不正な入力や準備失敗は 1
+    /// </returns>
     public static async Task<int> Run(
         string project,
         string testProject,

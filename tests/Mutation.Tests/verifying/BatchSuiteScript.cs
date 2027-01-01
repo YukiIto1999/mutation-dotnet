@@ -2,7 +2,7 @@ using Mutation.Protocol;
 
 namespace Mutation.Tests;
 
-/// <summary>三件の名簿を発見し、一括実行一回で全テストに答える台本の worker の答え</summary>
+/// <summary>三件の名簿を発見し一括実行一回で全テストに答える台本の worker の答え</summary>
 internal static class BatchSuiteScript
 {
     /// <summary>台本の worker が発見する名簿</summary>

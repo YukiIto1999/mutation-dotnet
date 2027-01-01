@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>子 process の出力から求めた行の収集の検査</summary>
 public sealed class ChildOutputFacts
 {
-    /// <summary>末尾を超える出力でも、求めた行を出力順に全て集め、上限を超えたら全てとは言わないこと</summary>
+    /// <summary>末尾を超える出力でも求めた行を出力順に全て集め上限を超えたら全てとは言わないこと</summary>
     /// <param name="noise">求めた行の後に出す行の数</param>
     /// <param name="wanted">求める行の数</param>
     /// <param name="complete">全てを集めたと言えるか</param>

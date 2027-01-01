@@ -10,14 +10,14 @@ namespace Mutation.Worker;
 /// <param name="Read">今の値の hash</param>
 public sealed record ProcessProbe(string Name, Func<ulong> Read);
 
-/// <summary>static field の外にある、テストが変え得る process の大域設定と書き込み先の観測</summary>
-/// <remarks>書き込み先はテスト assembly の directory と、CLI が専用に用意して伝えた一時 directory の一覧の名前と大きさと更新時刻と権限を見る</remarks>
+/// <summary>static field の外にありテストが変え得る process の大域設定と書き込み先の観測</summary>
+/// <remarks>書き込み先について見るのはテスト assembly の directory と CLI が専用に用意して伝えた一時 directory の一覧の名前と大きさと更新時刻と権限</remarks>
 public static class ProcessState
 {
     /// <summary>CLI が専用に用意した一時 directory を伝える環境変数</summary>
     private const string WatchedDirectoryVariable = "MUTATION_WALK_WATCH";
 
-    /// <summary>隠し file を含む、読める限りの全ての下位の directory</summary>
+    /// <summary>読める限りの全ての下位の directory (隠し file も対象)</summary>
     private static readonly EnumerationOptions Everything = new()
     {
         RecurseSubdirectories = true,
@@ -25,9 +25,9 @@ public static class ProcessState
         IgnoreInaccessible = true,
     };
 
-    /// <summary>観測の列。どの採取でも同じ順に並ぶ</summary>
+    /// <summary>観測の列(どの採取でも同じ並び順)</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
-    /// <returns>大域設定、書き込み先の順の観測</returns>
+    /// <returns>大域設定・書き込み先の順の観測</returns>
     public static IReadOnlyList<ProcessProbe> Probes(string testAssembly)
     {
         var output = Path.GetDirectoryName(Path.GetFullPath(testAssembly))!;
@@ -81,7 +81,7 @@ public static class ProcessState
         return hash;
     }
 
-    /// <summary>この thread と、新しい thread の既定の culture</summary>
+    /// <summary>culture(この thread の値と新しい thread の既定値)</summary>
     private static ulong Cultures()
     {
         var hash = StateHash.MixString(StateHash.Offset, CultureInfo.CurrentCulture.Name);
@@ -93,8 +93,11 @@ public static class ProcessState
     /// <summary>object の同一性</summary>
     private static ulong Identity(object instance) => (ulong)RuntimeHelpers.GetHashCode(instance);
 
-    /// <summary>directory の下の全 file と directory の名前と大きさと更新時刻と権限。link は指す先を加え、中へは入らない</summary>
-    /// <remarks>テストが残した link は、repository の全体や自分の祖先を指すことがある</remarks>
+    /// <summary>
+    /// directory の下の全 file と directory の名前と大きさと更新時刻と権限
+    /// link は指す先を加えて中へは入らない扱い
+    /// </summary>
+    /// <remarks>テストが残した link が repository の全体や自分の祖先を指す可能性</remarks>
     private static ulong Listing(string directory)
     {
         var hash = StateHash.Offset;
@@ -105,7 +108,7 @@ public static class ProcessState
 
         var root = new DirectoryInfo(directory);
         hash = StateHash.Mix(hash, (ulong)root.UnixFileMode);
-        // 読む権限を外された directory は、中を見られなくてもその権限を見る
+        // 読む権限を外された directory は中を見られなくてもその権限を確認
         var entries = new FileSystemEnumerable<FileSystemInfo>(
             directory,
             static (ref FileSystemEntry entry) => entry.ToFileSystemInfo(),

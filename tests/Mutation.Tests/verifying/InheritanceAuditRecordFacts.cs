@@ -3,11 +3,11 @@ using static Mutation.Tests.InheritingTarget;
 
 namespace Mutation.Tests;
 
-/// <summary>strict の照合が食い違い、取り下げられ、取り消されたときに、判定の記録と保存に残す判定の検査</summary>
+/// <summary>strict の照合が食い違ったとき・取り下げられたとき・取り消されたときに判定の記録と保存に残す判定の検査</summary>
 public sealed class InheritanceAuditRecordFacts
 {
-    /// <summary>標本の食い違いを見つけた時点で、照合の終わりを待たずに、実行で確かめた判定だけの記録に置き換え、その後の判定をそこへ追記すること</summary>
-    /// <remarks>照合の途中で走行が止まっても、否定された前回の判定が記録に残らない</remarks>
+    /// <summary>標本の食い違いを見つけた時点で照合の終わりを待たずに実行で確かめた判定だけの記録に置き換えその後の判定をそこへ追記すること</summary>
+    /// <remarks>照合の途中で走行が止まっても否定された前回の判定は記録に残らないこと</remarks>
     [Test]
     public async Task A_refuted_sample_drops_the_inherited_verdicts_before_the_audit_ends()
     {
@@ -52,7 +52,7 @@ public sealed class InheritanceAuditRecordFacts
             .IsEquivalentTo([sample[0], sample[2]]);
     }
 
-    /// <summary>標本の判定が取り下げられれば、記録を継承した判定に戻すこと</summary>
+    /// <summary>標本の判定が取り下げられれば記録を継承した判定に戻すこと</summary>
     [Test]
     public async Task A_withdrawn_sample_goes_back_to_its_inherited_verdict_in_the_journal()
     {
@@ -84,7 +84,7 @@ public sealed class InheritanceAuditRecordFacts
         await Assert.That(pipeline.Begun.Count).IsEqualTo(1);
     }
 
-    /// <summary>照合の途中で取り消された走行は、標本を未判定のまま報告し、継承した判定は標本の分も次の走行のために保存すること</summary>
+    /// <summary>照合の途中で取り消された走行は標本を未判定のまま報告し継承した判定は標本の分も次の走行のために保存すること</summary>
     [Test]
     public async Task A_cancelled_audit_reports_the_sample_as_unjudged_and_saves_every_inherited_verdict()
     {

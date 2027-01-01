@@ -3,10 +3,12 @@ using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>build の記録からの、検査器に開かせる build の組み立て</summary>
+/// <summary>検査器に開かせる build を build の記録から組み立てる処理</summary>
 /// <remarks>
-/// 同じ build の全ての csc を渡す。どれがテストの実行に届き、どれがほかの csc の出力を読むかは、検査器が file の内容で決める。
-/// file の内容から言えない事情だけを添える。csc の後で出力を書き換えうる task、テストの project が必要とする project、csc の記録が無い project である
+/// 渡すのは同じ build の全ての csc
+/// どれがテストの実行に届きどれがほかの csc の出力を読むかは検査器が file の内容で決める事項
+/// 添えるのは file の内容から言えない事情だけ
+/// 添える事情は csc の後で出力を書き換えうる task とテストの project が必要とする project と csc の記録が無い project
 /// </remarks>
 internal static class ProbeSetups
 {
@@ -16,7 +18,7 @@ internal static class ProbeSetups
     /// <param name="testProject">テスト project の絶対 path</param>
     /// <param name="testOutput">配備済みのテスト出力の directory</param>
     /// <param name="rewrites">csc の後で中間の assembly を書き換えうる task</param>
-    /// <returns>csc を起動した順の記録を持つ build。対象の csc が記録に無ければ不在</returns>
+    /// <returns>csc を起動した順の記録を持つ build(対象の csc が記録に無ければ不在)</returns>
     internal static ProbeSetup? Read(
         RecordedBuild build,
         CompilerSite site,
@@ -64,7 +66,7 @@ internal static class ProbeSetups
             );
     }
 
-    /// <summary>project と、そこから ProjectReference で届く全ての project</summary>
+    /// <summary>project とそこから ProjectReference で届く全ての project</summary>
     private static HashSet<string> Closure(
         IReadOnlyDictionary<string, IReadOnlySet<string>> references,
         string project

@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>元にない nullable の昇格警告は、編集を一件ずつ抑止器に見せ、抑止されない編集だけを拒否すること</summary>
+    /// <summary>元にない nullable の昇格警告は編集を一件ずつ抑止器に見せて抑止されない編集だけを拒否すること</summary>
     [Test]
     public async Task Newly_promoted_warnings_are_decided_by_the_suppressor_on_each_edit()
     {
@@ -27,7 +27,7 @@ public sealed partial class GeneratorExecutionFacts
             );
     }
 
-    /// <summary>同じ文書にある通常の警告、抑止対象外の昇格警告、型の誤りを区別すること</summary>
+    /// <summary>同じ文書にある通常の警告・抑止対象外の昇格警告・型の誤りを区別すること</summary>
     [Test]
     public async Task Only_errors_and_unsuppressed_promotions_reject_members()
     {
@@ -48,7 +48,7 @@ public sealed partial class GeneratorExecutionFacts
             );
     }
 
-    /// <summary>抑止対象の一覧を取得できない場合は、昇格警告を拒否と確定せず、他の編集も含め SDK に回すこと</summary>
+    /// <summary>抑止対象の一覧を取得できない場合は昇格警告を拒否と確定せず他の編集も含め SDK に回すこと</summary>
     [Test]
     public async Task Unreadable_suppressions_leave_promoted_warnings_undecided()
     {
@@ -67,7 +67,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(routes).IsEquivalentTo([SourceRoute.Build, SourceRoute.Build]);
     }
 
-    /// <summary>編集をまとめると隣の宣言の内容が変わる場合は、各編集を単独で検査して型の誤りを拾うこと</summary>
+    /// <summary>編集をまとめると隣の宣言の内容が変わる場合は各編集を単独で検査して型の誤りを拾うこと</summary>
     [Test]
     public async Task Edits_that_disagree_on_the_combined_member_are_checked_separately()
     {
@@ -87,7 +87,7 @@ public sealed partial class GeneratorExecutionFacts
             );
     }
 
-    /// <summary>compiler が拒否した編集を member の analyzer が受け入れても、拒否を取り消さないこと</summary>
+    /// <summary>compiler が拒否した編集を member の analyzer が受け入れても拒否を取り消さないこと</summary>
     [Test]
     public async Task Member_analysis_cannot_override_a_compiler_error()
     {
@@ -107,7 +107,7 @@ public sealed partial class GeneratorExecutionFacts
             );
     }
 
-    /// <summary>compiler が拒否した編集で文書の analyzer が例外を出す場合も、別の編集を巻き込まないこと</summary>
+    /// <summary>compiler が拒否した編集で文書の analyzer が例外を出す場合も別の編集を巻き込まないこと</summary>
     [Test]
     public async Task Document_analysis_skips_rejected_edits()
     {
@@ -127,7 +127,7 @@ public sealed partial class GeneratorExecutionFacts
             );
     }
 
-    /// <summary>analyzer が診断の一覧を返せないとき、検査を省いて候補を受け入れないこと</summary>
+    /// <summary>analyzer が診断の一覧を返せないときに検査を省いて候補を受け入れないこと</summary>
     [Test]
     public async Task Unreadable_supported_diagnostics_require_the_build()
     {
@@ -145,7 +145,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(routes).IsEquivalentTo([SourceRoute.Build]);
     }
 
-    /// <summary>重大度を設定できない警告を持つ analyzer の実行に失敗した場合は、ビルドの成否を確定しないこと</summary>
+    /// <summary>重大度を設定できない警告を持つ analyzer の実行に失敗した場合はビルドの成否を確定しないこと</summary>
     [Test]
     public async Task Non_configurable_warning_analyzers_cannot_be_skipped()
     {
@@ -163,7 +163,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(routes).IsEquivalentTo([SourceRoute.Build]);
     }
 
-    /// <summary>同じ analyzer が Error も出し得る場合でも、編集による通常の警告は拒否や analyzer の例外と区別すること</summary>
+    /// <summary>同じ analyzer が Error も出し得る場合でも編集による通常の警告は拒否や analyzer の例外と区別すること</summary>
     [Test]
     public async Task Ordinary_analyzer_warnings_are_not_failures()
     {
@@ -178,7 +178,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(routes).IsEquivalentTo([SourceRoute.Schemata, SourceRoute.Schemata]);
     }
 
-    /// <summary>一つの文書に対する独立な置換の、SDK での再検査と拒否を区別した実行経路</summary>
+    /// <summary>一つの文書に対する独立な置換について SDK での再検査と拒否を区別した実行経路</summary>
     private static async Task<SourceRoute[]> RoutesAsync(
         string? plugin,
         string[] options,

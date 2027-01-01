@@ -3,15 +3,20 @@ using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>元の build の csc と同じ Roslyn と analyzer を読み込んだ検査器による、編集の compile の判定</summary>
+/// <summary>元の build の csc と同じ Roslyn と analyzer を読み込んだ検査器による編集の compile の判定</summary>
 /// <remarks>
-/// 検査器は記録された csc の引数から compilation を組み立て、編集を当てて generator をかけ直し、
-/// csc と同じ analyzer と抑止器と診断の設定で、抑止されない error を返す。元の compilation に error が無いことは開くときに確かめてある。
-/// error があれば通常の build も拒否し、無ければ受け入れる。error は、対象の出力の変化で作り直すほかの csc の error も含む
+/// 検査器は記録された csc の引数から compilation を組み立てて編集を当てた上で generator をかけ直す仕組み
+/// 検査器が csc と同じ analyzer と抑止器と診断の設定で返すのは抑止されない error
+/// 開くときに確かめてあるのは元の compilation に error が無いこと
+/// 通常の build も error があれば拒否(無ければ受け入れ)
+/// 対象の出力の変化で作り直すほかの csc の error もここでいう error の一部
 /// </remarks>
 internal static class CompilerProbes
 {
-    /// <summary>CLI の directory から見た検査器の配置 directory の名前。MutationCompilerProbePayload.targets と同じ値</summary>
+    /// <summary>
+    /// CLI の directory から見た検査器の配置 directory の名前
+    /// MutationCompilerProbePayload.targets と同じ値
+    /// </summary>
     internal const string DirectoryName = "compiler";
 
     /// <summary>検査器の assembly の file 名</summary>
@@ -23,7 +28,7 @@ internal static class CompilerProbes
 
     /// <summary>検査器の応答からの判定</summary>
     /// <param name="response">編集を調べた応答</param>
-    /// <returns>拒否、受け入れ、確定できない理由のいずれか</returns>
+    /// <returns>拒否・受け入れ・確定できない理由のいずれか</returns>
     internal static ProbeOutcome Judge(ProbeResponse response)
     {
         if (response.Failure is { } failure)

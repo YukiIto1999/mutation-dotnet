@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>拡充した演算子(string / Math / 初期化子)の生成条件の検査</summary>
 public sealed class ExpandedOperatorFacts
 {
-    /// <summary>string method の対の入れ替えと、他型の同名 method の非対象</summary>
+    /// <summary>string method の対を入れ替え他型の同名 method は入れ替えの対象にしないこと</summary>
     [Test]
     public async Task String_method_pairs_swap_only_on_System_String()
     {
@@ -76,7 +76,7 @@ public sealed class ExpandedOperatorFacts
         await Assert.That(inits.Any(c => c.ReplacementText.Contains("new[]"))).IsFalse();
     }
 
-    /// <summary>文字列操作の置換でも条件付きアクセス全体が短絡し、受信側が存在する場合だけ結果が変わること</summary>
+    /// <summary>文字列操作の置換でも条件付きアクセス全体が短絡し受信側が存在する場合だけ結果が変わること</summary>
     [Test]
     public async Task Conditional_access_chains_are_not_wrapped_inside()
     {

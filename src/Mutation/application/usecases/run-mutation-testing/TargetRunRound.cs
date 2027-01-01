@@ -4,10 +4,10 @@ namespace Mutation.Application;
 
 internal sealed partial class TargetRun
 {
-    /// <summary>選んだ変異の、織り込んだ assembly での実行と単体の source での検査</summary>
+    /// <summary>選んだ変異について織り込んだ assembly で実行し単体の source で検査する処理</summary>
     /// <remarks>
-    /// 織り込んだ assembly の実行は配備済みの file だけを読むので、走行の間に source を編集しても結果は変わらない。
-    /// 単体の source での検査は build の入力も読み直すので、全ての入力の内容が置き換わっていないことを前提にする
+    /// 織り込んだ assembly の実行では配備済みの file だけを読むので走行の間に source を編集しても結果は不変
+    /// 単体の source での検査は build の入力も読み直すので全ての入力の内容が置き換わっていないことが前提
     /// </remarks>
     /// <param name="judging">判定に要る入力一式</param>
     /// <param name="schedule">織り込んだ変異の実行計画</param>
@@ -72,7 +72,7 @@ internal sealed partial class TargetRun
             : await ReplayAsync(judging, state, candidates, record).ConfigureAwait(false);
     }
 
-    /// <summary>選んだ変異の、単体の source での検査</summary>
+    /// <summary>選んだ変異を単体の source で検査する処理</summary>
     /// <param name="judging">判定に要る入力一式</param>
     /// <param name="state">これまでの判定を持つ対象結果</param>
     /// <param name="candidates">この回で判定する一件以上の変異</param>
@@ -113,7 +113,7 @@ internal sealed partial class TargetRun
         }
         catch (Exception exception) when (gate.Explains(exception))
         {
-            // 読めなくなった入力の失敗は、確定していなかった変異の未判定の理由として残す
+            // 読めなくなった入力の失敗を確定していなかった変異の未判定の理由として記録
         }
 
         return gate.Settle(judged, candidates.Select(mutant => mutant.Id));

@@ -6,9 +6,10 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 
 /// <summary>LINQ to Objects のキー選択で値のメンバーを同じ型のキーへ取り違える変異の明示指定用の演算子</summary>
 /// <remarks>
-/// 対象は System.Linq.Enumerable の ToLookup・ToDictionary・GroupBy・OrderBy・OrderByDescending・ThenBy・ThenByDescending の
-/// 明示した keySelector 引数だけ。式本体の lambda が KeyValuePair の引数の Value の直接のインスタンスのフィールドかプロパティを返し、
-/// その型が nullable 注釈まで Key と一致するとき、本体を同じ引数の Key へ置き換える
+/// 対象は System.Linq.Enumerable の次のメソッドで明示した keySelector 引数だけ
+/// 対象のメソッドは ToLookup・ToDictionary・GroupBy・OrderBy・OrderByDescending・ThenBy・ThenByDescending
+/// 置き換えの対象は KeyValuePair 型の引数が持つ Value の直接のインスタンスフィールドかプロパティを返す式本体の lambda
+/// 返すフィールドかプロパティの型が nullable 注釈まで Key と一致するときは本体を同じ引数の Key へ置き換え
 /// </remarks>
 public sealed class KeySelectorMutator : IMutationOperator
 {

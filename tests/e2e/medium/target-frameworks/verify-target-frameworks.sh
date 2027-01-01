@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 複数の target framework を持つ対象とテストで --framework の選択を確かめる
-# 指定なしと build していない target framework は失敗になり、指定した target framework ごとに別の名前で、その target framework の compile とテスト assembly を検査する
+# 複数の target framework を持つ対象とテストで --framework の選択を確認
+# 指定なしと build していない target framework は失敗
+# 指定した target framework ごとに別の名前でその target framework の compile とテスト assembly を検査
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,7 +15,7 @@ mkdir -p "$output_root"
 
 fail=0
 
-# 実行して、終了 status と端末への出力を残す
+# 実行して終了 status と端末への出力を保存
 run() {
   local name="$1"
   shift
@@ -26,7 +27,7 @@ run() {
   echo "$status" > "$output_root/$name.status"
 }
 
-# 指定なしは、最初の target framework を黙って選ばず、build した target framework を添えて失敗にする
+# 指定なしは最初の target framework を黙って選ばず build した target framework を添えて失敗
 run unspecified
 if [ "$(cat "$output_root/unspecified.status")" != 1 ]; then
   echo "FAIL 指定なしの終了 status が $(cat "$output_root/unspecified.status")"; fail=1
@@ -37,7 +38,7 @@ else
   echo "ok   指定なしは target framework の選択を求めて失敗"
 fi
 
-# build していない target framework は失敗にする
+# build していない target framework は失敗
 run missing --framework net8.0
 if [ "$(cat "$output_root/missing.status")" != 1 ]; then
   echo "FAIL net8.0 の終了 status が $(cat "$output_root/missing.status")"; fail=1
@@ -47,7 +48,7 @@ else
   echo "ok   build していない target framework は失敗"
 fi
 
-# 二つの target framework を一回の走行で検査する
+# 二つの target framework を一回の走行で検査
 run both --framework net9.0,net10.0 --keep-work
 status="$(cat "$output_root/both.status")"
 timings="$output_root/both/reports/timings.json"
@@ -61,19 +62,20 @@ names=$(jq -c '[.targets[].name]' "$timings")
 failed=$(jq '[.targets[] | select(.failed)] | length' "$timings")
 [ "$failed" = 0 ] || { echo "FAIL 判定に至らなかった対象が $failed 件"; fail=1; }
 
-# net9.0 のテスト assembly は 1 件、net10.0 は 3 件のテストを持つ。取り違えれば件数が入れ替わる
+# net9.0 のテスト assembly が持つテストは 1 件・net10.0 は 3 件
+# 取り違えた場合の件数の入れ替わり
 tests9=$(jq '.targets[] | select(.name == "TargetFrameworks.Target@net9.0") | .tests' "$timings")
 tests10=$(jq '.targets[] | select(.name == "TargetFrameworks.Target@net10.0") | .tests' "$timings")
 [ "$tests9" = 1 ] && [ "$tests10" = 3 ] \
   || { echo "FAIL テスト件数が net9.0 で $tests9、net10.0 で $tests10"; fail=1; }
 
-# net10.0 の compile にだけある Discounted の変異は、net10.0 の対象にだけ現れる
+# net10.0 の compile にだけある Discounted の変異は net10.0 の対象にだけ出現
 mutants9=$(jq '.targets[] | select(.name == "TargetFrameworks.Target@net9.0") | .mutants' "$timings")
 mutants10=$(jq '.targets[] | select(.name == "TargetFrameworks.Target@net10.0") | .mutants' "$timings")
 [ "$mutants9" -gt 0 ] && [ "$mutants10" -gt "$mutants9" ] \
   || { echo "FAIL 変異の件数が net9.0 で $mutants9、net10.0 で $mutants10"; fail=1; }
 
-# 変異 assembly の置き場と報告の連番は target framework ごとに分かれる
+# 変異 assembly の置き場と報告の連番は target framework ごとに分離
 for framework in net9.0 net10.0; do
   [ -f "$output_root/both/mutated/TargetFrameworks.Target@$framework/TargetFrameworks.Target.dll" ] \
     || { echo "FAIL $framework の変異 assembly が無い"; fail=1; }

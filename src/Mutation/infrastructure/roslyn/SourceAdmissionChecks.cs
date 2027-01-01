@@ -5,15 +5,18 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>一つの単体編集の範囲を絞った検査。編集ごとの検査は並行に呼ばれ得る</summary>
+/// <summary>
+/// 一つの単体編集の範囲を絞った検査
+/// 編集ごとの検査が並行に呼ばれる可能性
+/// </summary>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>編集が及ぶ範囲に現れる、ビルドを失敗させる診断</summary>
+    /// <summary>編集が及ぶ範囲に現れてビルドを失敗させる診断</summary>
     /// <param name="original">元の文書</param>
     /// <param name="edited">一か所を置き換えた文書</param>
     /// <param name="reached">範囲ごとの analyzer</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
+    /// <returns>ビルドを失敗させる最初の診断(無ければ不在)</returns>
     private async Task<Diagnostic?> RejectionAsync(
         SyntaxTree original,
         SyntaxTree edited,
@@ -69,11 +72,14 @@ internal sealed partial class SourceAdmission
             : null;
     }
 
-    /// <summary>compilation 全体に analyzer をかけた検査の、ビルドを失敗させる最初の診断</summary>
+    /// <summary>compilation 全体に analyzer をかけた検査で見つかる診断のうちビルドを失敗させる最初の診断</summary>
     /// <param name="compilation">調べる compilation</param>
-    /// <param name="selected">かける analyzer と抑止器。検査器が元の compilation を調べるときは、一つも無いことがある</param>
+    /// <param name="selected">
+    /// かける analyzer と抑止器
+    /// 検査器が元の compilation を調べるときは一つも無い可能性
+    /// </param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>ビルドを失敗させる最初の診断。無ければ不在</returns>
+    /// <returns>ビルドを失敗させる最初の診断(無ければ不在)</returns>
     private async Task<Diagnostic?> RejectionAsync(
         CSharpCompilation compilation,
         ImmutableArray<DiagnosticAnalyzer> selected,
@@ -88,7 +94,7 @@ internal sealed partial class SourceAdmission
                     .ConfigureAwait(false)
         );
 
-    /// <summary>member と型と文書の範囲で走らせる analyzer の検査の、ビルドを失敗させる最初の診断</summary>
+    /// <summary>member と型と文書の範囲で走らせる analyzer の検査で見つかる診断のうちビルドを失敗させる最初の診断</summary>
     private async Task<Diagnostic?> LocalRejectionAsync(
         CSharpCompilation modified,
         SemanticModel model,

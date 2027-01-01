@@ -12,26 +12,32 @@ public enum StateOwner
     Library,
 }
 
-/// <summary>一つの根から辿れる状態の hash を、状態の持ち主で分けたもの</summary>
+/// <summary>一つの根から辿れる状態の hash を状態の持ち主で分けたもの</summary>
 /// <param name="Program">対象とテストの状態の hash</param>
 /// <param name="Library">第三者の library の状態の hash</param>
 public readonly record struct RootHash(ulong Program, ulong Library);
 
-/// <summary>static field の値と、それを持つ assembly の側</summary>
+/// <summary>static field の値とそれを持つ assembly の側</summary>
 /// <param name="Value">static field の値</param>
 /// <param name="Owner">static field を持つ assembly の側</param>
 public readonly record struct GraphRoot(object? Value, StateOwner Owner);
 
 /// <summary>全ての根から辿れる object graph の構造による hash</summary>
 /// <remarks>
-/// 同じ process の中の照合にだけ使うので、識別子に当たる object は identity の hash で表す
-/// object の中身は、型を定義した側の状態とみなす。collection のような標準の型と配列と文字列は、辿り着いた側ごとに一度ずつ読み、その側の状態とみなす。library の cache が抱えているかどうかで、対象とテストの状態の読み方が変わらないためである
-/// 対象とテストの根から library の object を通らずに辿れるものを先に全て辿るので、その番号は library の状態によらない
-/// 参照は、最初に辿り着いた根とその中の順の番号で表すので、根をまたぐ共有も hash に現れる。番号は側ごとに振る
-/// library の根が、別の library の根の先に読んだ object を指すときは、番号の代わりに同一性で表す。cache が伸びるたびに、それと object を共有するだけの根まで変わったことにしないためである。対象とテストの根では、共有する object を等価なものへ作り直すテストを変化とみなさないように、番号のまま表す
-/// library の側の番号は cache が伸び縮みするだけでずれるので、対象とテストの hash には混ぜない。両方の側から辿り着いた object の番号の対応は、library の hash に混ぜる
+/// 同じ process の中の照合にだけ使うので識別子に当たる object の表現は identity の hash
+/// object の中身は型を定義した側の状態とみなすもの
+/// collection のような標準の型と配列と文字列は辿り着いた側ごとに一度ずつ読みその側の状態とみなすもの
+/// 側ごとに読む理由は library の cache が抱えているかどうかで対象とテストの状態の読み方が変わらないようにするため
+/// 対象とテストの根から library の object を通らずに辿れるものを先に全て辿るのでその番号は library の状態とは独立
+/// 参照を最初に辿り着いた根とその中の順の番号で表すので根をまたぐ共有も hash に現れる仕組み
+/// 番号は側ごとに振るもの
+/// library の根が別の library の根の先に読んだ object を指すときの表現は番号の代わりに同一性
+/// 同一性で表す理由は cache が伸びるたびにそれと object を共有するだけの根まで変わったことにしないため
+/// 対象とテストの根では共有する object を等価なものへ作り直すテストを変化とみなさないように番号のままの表現
+/// library の側の番号は cache が伸び縮みするだけでずれるので対象とテストの hash には混ぜない値
+/// 両方の側から辿り着いた object の番号の対応は library の hash に混ぜる情報
 /// </remarks>
-/// <param name="ownerOf">型を定義した側。辿り着いた側の状態とみなす型では不在</param>
+/// <param name="ownerOf">型を定義した側(辿り着いた側の状態とみなす型では不在)</param>
 public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
 {
     /// <summary>その持ち主の状態を何も持たない根の hash</summary>
@@ -62,9 +68,12 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
     private ulong unfinished;
 
     /// <summary>全ての根の hash</summary>
-    /// <remarks>辿る object が上限を超えたら、残りの状態が変わったかを確かめられないので、毎回違う hash にして対象とテストの状態の変化とみなす</remarks>
-    /// <param name="roots">static field の値。前の採取と同じ位置は同じ field を指す</param>
-    /// <returns>根ごとの、持ち主で分けた hash</returns>
+    /// <remarks>辿る object が上限を超えたら残りの状態が変わったかを確かめられないので毎回違う hash にして対象とテストの状態の変化とみなす処理</remarks>
+    /// <param name="roots">
+    /// static field の値
+    /// 前の採取と同じ位置が指すのは同じ field
+    /// </param>
+    /// <returns>根ごとに持ち主で分けた hash</returns>
     public RootHash[] Take(IReadOnlyList<GraphRoot> roots)
     {
         program.Begin(roots.Count);
@@ -88,7 +97,7 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         return hashes;
     }
 
-    /// <summary>一方の側の根を一つずつ、もう一方の側の中身を後に残して辿る</summary>
+    /// <summary>一方の側の根を一つずつ辿る処理(もう一方の側の中身は後回し)</summary>
     /// <returns>上限の中で辿り終えたか</returns>
     private bool Drain(IReadOnlyList<GraphRoot> roots, StateOwner owner, Lane from)
     {
@@ -111,7 +120,10 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         return true;
     }
 
-    /// <summary>積んだ object の中身の読み取り。library の中身から対象とテストの object に辿り着けば、その中身を先に読む</summary>
+    /// <summary>
+    /// 積んだ object の中身の読み取り
+    /// library の中身から対象とテストの object に辿り着いたときはその中身の読み取りが先
+    /// </summary>
     /// <param name="until">積んだものを読み終えたら止まる側</param>
     /// <returns>上限の中で読み終えたか</returns>
     private bool Drain(Lane until)
@@ -133,12 +145,16 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         return true;
     }
 
-    /// <summary>数値と列挙値の混ぜ合わせ。生成した読み取りから呼ぶ</summary>
+    /// <summary>数値と列挙値の混ぜ合わせ(生成した読み取りからの呼び出し)</summary>
     /// <param name="value">値のビット列</param>
     /// <param name="graph">混ぜる先</param>
     internal static void Scalar(ulong value, GraphHash graph) => graph.Mix(graph.lane!, value);
 
-    /// <summary>参照の混ぜ合わせ。中身を持つ object は後で読むために積む。生成した読み取りから呼ぶ</summary>
+    /// <summary>
+    /// 参照の混ぜ合わせ
+    /// 中身を持つ object は後で読むために積む対象
+    /// 生成した読み取りからの呼び出し
+    /// </summary>
     /// <param name="item">参照先</param>
     /// <param name="graph">混ぜる先</param>
     internal static void Reference(object? item, GraphHash graph)
@@ -153,7 +169,7 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         }
     }
 
-    /// <summary>配列の次元ごとの長さの混ぜ合わせ。生成した読み取りから呼ぶ</summary>
+    /// <summary>配列の次元ごとの長さの混ぜ合わせ(生成した読み取りからの呼び出し)</summary>
     /// <param name="array">配列</param>
     /// <param name="graph">混ぜる先</param>
     internal static void Lengths(Array array, GraphHash graph)
@@ -164,7 +180,7 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         }
     }
 
-    /// <summary>object の型と、同一性か番号の混ぜ合わせ</summary>
+    /// <summary>object の型に加えて同一性か番号を混ぜ合わせる処理</summary>
     private void Reach(object item, Lane from)
     {
         var type = item.GetType();
@@ -192,8 +208,14 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         }
     }
 
-    /// <summary>object の番号の混ぜ合わせ。中身を読む側がまだ読んでいなければ、その側で読む</summary>
-    /// <remarks>持ち主の決まった object に別の側から初めて辿り着けば、持ち主の側の番号もその場で振る。library の中身から辿り着いた対象とテストの object どうしの参照も、対象とテストの hash に現れる</remarks>
+    /// <summary>
+    /// object の番号の混ぜ合わせ
+    /// 中身を読む側がまだ読んでいなければその側での読み取り
+    /// </summary>
+    /// <remarks>
+    /// 持ち主の決まった object に別の側から初めて辿り着いたときは持ち主の側の番号もその場で割り振り
+    /// library の中身から辿り着いた対象とテストの object どうしの参照も対象とテストの hash に反映
+    /// </remarks>
     private void Number(object item, Shape shape, Lane from)
     {
         ref var entry = ref visited.Visit(item);
@@ -250,7 +272,7 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         hash = StateHash.Mix(hash, value);
     }
 
-    /// <summary>今の根から辿り着いた、次の object の番号</summary>
+    /// <summary>今の根から辿り着いた次の object の番号</summary>
     private ulong Next(Lane from) => ((ulong)(uint)root << 32) | (uint)++from.Of(root).Count;
 
     /// <summary>一方の側での番号の置き場所</summary>
@@ -273,7 +295,7 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         /// <summary>根ごとの経過</summary>
         private Progress[] roots = [];
 
-        /// <summary>これから中身を読む object と、最初に辿り着いた根の位置</summary>
+        /// <summary>これから中身を読む object と最初に辿り着いた根の位置</summary>
         internal Stack<(object Item, Shape Shape, int Root)> Pending { get; } = new();
 
         /// <summary>採取の始まり</summary>
@@ -289,7 +311,7 @@ public sealed partial class GraphHash(Func<Type, StateOwner?> ownerOf)
         internal ref Progress Of(int root) => ref roots[root];
     }
 
-    /// <summary>一つの根の、一方の持ち主の状態の経過</summary>
+    /// <summary>一つの根における一方の持ち主の状態の経過</summary>
     private struct Progress
     {
         /// <summary>これまでに混ぜた hash</summary>

@@ -7,9 +7,10 @@ namespace Mutation.Infrastructure.Reference;
 
 /// <summary>基準経路の候補の一覧と判定の記録の JSON への書き出し</summary>
 /// <remarks>
-/// 一覧は `reference/candidates.json`(schema `mutation-reference-candidates/1`)、
-/// 判定は `reference/result.json`(schema `mutation-reference-result/1`)、
-/// compile の検査器が拒否を確定した変異は `reference/probe.json`(schema `mutation-compiler-probe/1`)に、出力 directory の下へ上書きで書く
+/// 出力 directory の下に上書きで書く各項目の出力先
+/// 一覧は `reference/candidates.json`(schema `mutation-reference-candidates/1`)
+/// 判定は `reference/result.json`(schema `mutation-reference-result/1`)
+/// compile の検査器が拒否を確定した変異は `reference/probe.json`(schema `mutation-compiler-probe/1`)
 /// </remarks>
 public sealed partial class ReferenceReports : IReferenceReports
 {
@@ -68,13 +69,13 @@ public sealed partial class ReferenceReports : IReferenceReports
 
     /// <summary>基準経路の記録の置き場</summary>
     /// <param name="outputDirectory">基準経路の出力先</param>
-    /// <returns>出力先の中の、基準経路だけが書く directory</returns>
+    /// <returns>出力先の中で基準経路だけが書く directory</returns>
     internal static string DirectoryOf(string outputDirectory) =>
         Path.Combine(outputDirectory, "reference");
 
     /// <summary>判定の記録の状態名</summary>
     /// <param name="verdict">判定</param>
-    /// <returns>`Killed`、`Survived`、`CompileError`、`Unjudged` のいずれか</returns>
+    /// <returns>`Killed`・`Survived`・`CompileError`・`Unjudged` のいずれか</returns>
     public static string StatusName(ReferenceVerdict verdict) =>
         verdict switch
         {

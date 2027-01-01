@@ -7,13 +7,15 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>worker が観測した xunit v2 のテスト UID から、VSTest の xunit adapter の全件実行の TRX が記録する testId への厳密な写像</summary>
+/// <summary>worker が観測した xunit v2 のテスト UID から VSTest の xunit adapter での全件実行時に TRX が記録する testId への厳密な写像</summary>
 /// <remarks>
-/// 写像の入力は UID の文字列と adapter の executor の URI だけで表示名は不使用。
-/// worker の HostSelection は、テスト assembly の隣に xunit.core.dll があれば ITestCase.UniqueID を識別子とする XunitTestHost を選ぶ。
-/// 同じ directory に読む xunit の adapter が一つで、その file 名と版が確認済みのときだけ導出する。それ以外の起動は導出の対象外。
-/// testId が重なる UID の組は対応の証明の対象外。
-/// adapter の発見の設定 (theory の事前展開など) が worker と異なれば UID の集合が一致せず、照合側が未判定にする
+/// 写像の入力は UID の文字列と adapter の executor の URI だけで表示名は不使用
+/// worker の HostSelection はテスト assembly の隣に xunit.core.dll があれば XunitTestHost を選択
+/// このホストが使う識別子は ITestCase.UniqueID
+/// 読み込む xunit の adapter が同じ directory に一つだけありその file 名と版が確認済みのときだけ導出
+/// それ以外の起動は導出の対象外
+/// testId が重なる UID の組は対応の証明の対象外
+/// adapter の発見の設定 (theory の事前展開など) が worker と異なれば UID の集合が一致しないため照合側が未判定として処理
 /// </remarks>
 internal static class XunitVstestTestIds
 {
@@ -24,19 +26,24 @@ internal static class XunitVstestTestIds
     private const string AdapterPattern = "xunit.runner.visualstudio*.testadapter.dll";
 
     /// <summary>識別子の導出で stack に置く符号化の上限の byte 数</summary>
-    /// <remarks>41 文字の URI と 40 文字の SHA-1 の UID を符号化した 162 byte を収める</remarks>
+    /// <remarks>41 文字の URI と 40 文字の SHA-1 の UID を符号化した 162 byte を収める大きさ</remarks>
     private const int StackBytes = 256;
 
     /// <summary>UID からの TestCase.Id の導出を source で確認した adapter の ProductVersion</summary>
     /// <remarks>
-    /// xunit/visualstudio.xunit の tag 2.4.5 と、配布 binary の commit 1caef2f33e は Sinks/VsDiscoverySink.cs と Constants.cs が同じ blob。
-    /// CreateVsTestCase は TestCase.Id を GuidFromString(uri + descriptor.UniqueID) とし、GuidFromString は文字列の UTF-16LE の SHA-1 の先頭 16 byte から Guid(byte[]) を作る。
-    /// 実行時は発見した各 UniqueID の TestCase を結果に付け、重複した UniqueID は後のものを実行しない
+    /// 比較対象は xunit/visualstudio.xunit の tag 2.4.5 と配布 binary の commit 1caef2f33e
+    /// 両版で Sinks/VsDiscoverySink.cs と Constants.cs はそれぞれ同じ blob
+    /// CreateVsTestCase が TestCase.Id に設定する値は GuidFromString(uri + descriptor.UniqueID)
+    /// GuidFromString は文字列を UTF-16LE にしたときの SHA-1 の先頭 16 byte から Guid(byte[]) を作成
+    /// 実行時は発見した各 UniqueID の TestCase を結果に付けて重複した UniqueID は後のものを実行対象から除外
     /// </remarks>
     private const string KnownVersion = "2.4.5+1caef2f33e";
 
-    /// <summary>確認済みの版の adapter の file 名から、その build の Constants.ExecutorUri の文字列表現への対応</summary>
-    /// <remarks>net462 の build が NETFRAMEWORK、netcoreapp3.1 の build が NETCOREAPP の URI を使う。どちらの URI も Uri.ToString() で表記が変わらない</remarks>
+    /// <summary>版を確認済みの adapter の file 名からその build の Constants.ExecutorUri の文字列表現への対応</summary>
+    /// <remarks>
+    /// 使用する URI は net462 の build では NETFRAMEWORK・netcoreapp3.1 の build では NETCOREAPP
+    /// どちらの URI も Uri.ToString() で表記は不変
+    /// </remarks>
     private static readonly Dictionary<string, string> ExecutorUris = new(StringComparer.Ordinal)
     {
         ["xunit.runner.visualstudio.dotnetcore.testadapter.dll"] =
@@ -47,7 +54,7 @@ internal static class XunitVstestTestIds
     /// <summary>配備したテスト出力で xunit v2 の UID と TRX の testId の同一性を証明できる場合の期待値</summary>
     /// <param name="testAssembly">テスト assembly の path</param>
     /// <param name="uids">worker が観測した xunit v2 の UID</param>
-    /// <returns>TRX の識別子に対応する入力 UID の位置か対応を証明できない失敗。導出を確認していない出力では不在</returns>
+    /// <returns>TRX の識別子に対応する入力 UID の位置か対応を証明できない失敗(導出を確認していない出力では不在)</returns>
     public static Result<Dictionary<string, int>, ReferenceFailure>? Map(
         string testAssembly,
         IReadOnlyList<string> uids
@@ -77,7 +84,7 @@ internal static class XunitVstestTestIds
 
     /// <summary>確認済みの adapter の build が TestCase.Id の導出に使う executor の URI</summary>
     /// <param name="directory">テスト assembly の directory</param>
-    /// <returns>xunit.core.dll と確認済みの版の xunit の adapter だけが一つあれば URI、それ以外は不在</returns>
+    /// <returns>xunit.core.dll があり xunit の adapter が一つだけでその版が確認済みなら URI(それ以外は不在)</returns>
     private static string? ExecutorUri(string directory)
     {
         if (!File.Exists(Path.Combine(directory, XunitCore)))
@@ -98,10 +105,12 @@ internal static class XunitVstestTestIds
             : null;
     }
 
-    /// <summary>確認済みの adapter が UID のテストに付け、TRX logger が testId に記録する識別子</summary>
+    /// <summary>確認済みの adapter が UID のテストに付けて TRX logger が testId に記録する識別子</summary>
     /// <remarks>
-    /// adapter は `uri + UniqueID` を Encoding.Unicode で符号化する。URI は ASCII なので、URI と UID を別々に符号化して連ねた byte 列は連結後の符号化と同じ。
-    /// 符号化の結果が <see cref="StackBytes"/> 以下なら stack に、超えればその長さの配列に書く
+    /// adapter は `uri + UniqueID` を Encoding.Unicode で符号化
+    /// URI は ASCII なので URI と UID を別々に符号化して連ねた byte 列は連結後に符号化した結果と一致
+    /// 符号化の結果が <see cref="StackBytes"/> 以下なら stack に書き込み
+    /// 上限を超えたときの書き込み先は符号化の結果と同じ長さの配列
     /// </remarks>
     /// <param name="executorUri">adapter の executor の URI の文字列表現</param>
     /// <param name="uid">xunit v2 の ITestCase.UniqueID</param>

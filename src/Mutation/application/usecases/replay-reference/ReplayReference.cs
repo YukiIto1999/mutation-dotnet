@@ -3,10 +3,10 @@ using TypeModeling.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>変異一件を元のソースへ直接当て、利用側まで通常の build をして新規 process でテストする基準経路</summary>
+/// <summary>変異一件を元のソースへ直接当てて利用側まで通常の build をして新規 process でテストする基準経路</summary>
 /// <remarks>
-/// 元の root 群を隔離した作業領域へ写し、無変異の build と全テストの実行を先に行う。
-/// 変異の build は同じ原本を同じ path へ写し直した作業領域で行い、元の build の成果物や process を共有しない
+/// 元の root 群を隔離した作業領域へ写して先に行う無変異の build と全テストの実行
+/// 同じ原本を同じ path へ写し直した作業領域で行い元の build の成果物や process を共有しない変異の build
 /// </remarks>
 /// <param name="workspaces">作業領域の複写と編集</param>
 /// <param name="builds">通常の build と対象の特定</param>
@@ -25,7 +25,7 @@ public sealed partial class ReplayReference(
     /// <param name="request">操作の入力</param>
     /// <param name="progress">段階の開始の通知</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>一覧か判定、または準備の失敗</returns>
+    /// <returns>一覧か判定か準備の失敗</returns>
     public async Task<Result<ReferenceOutcome, ReferenceFailure>> ExecuteAsync(
         ReferenceRequest request,
         Action<string> progress,
@@ -66,7 +66,7 @@ public sealed partial class ReplayReference(
         }
     }
 
-    /// <summary>用意した作業領域での元の build、候補の列挙、一覧か判定</summary>
+    /// <summary>用意した作業領域での元の build・候補の列挙・一覧か判定</summary>
     private async Task<Result<ReferenceOutcome, ReferenceFailure>> ExecuteInAsync(
         ReferenceRequest request,
         ReferenceLayout layout,
@@ -169,9 +169,9 @@ public sealed partial class ReplayReference(
         );
     }
 
-    /// <summary>指定したテストの識別子に対して、変異の実行が記録すべき結果の識別子。指定が無ければ不在で全件</summary>
+    /// <summary>指定したテストの識別子に対して変異の実行が記録すべき結果の識別子(指定が無ければ不在で全件)</summary>
     /// <param name="judgement">一件の変異の判定の文脈</param>
-    /// <returns>結果の識別子の集合か不在、または識別子で選べない起動の選択の失敗</returns>
+    /// <returns>結果の識別子の集合か不在か識別子で選べない起動の選択の失敗</returns>
     private Result<IReadOnlySet<string>?, ReferenceFailure> ExpectedIds(ReferenceTrial judgement)
     {
         var request = judgement.Request;

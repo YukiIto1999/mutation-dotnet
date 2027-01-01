@@ -7,11 +7,14 @@ using CompilerTask = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>元の build の対象の csc の起動と、その source の file 名を受け取った他の task</summary>
+/// <summary>
+/// 元の build における対象の csc の起動
+/// その source の file 名を受け取った他の task
+/// </summary>
 /// <param name="Compiler">dotnet で実行する csc の dll の path</param>
 /// <param name="Invocation">対象の csc の引数と project</param>
 /// <param name="Sources">csc に渡した source の絶対 path</param>
-/// <param name="Readers">project の assembly を作る csc と file 名だけを使う SDK の task の外で、file 名に触れた target か task の表示。file 名ごと</param>
+/// <param name="Readers">project の assembly を作る csc と file 名だけを使う SDK の task の外で file 名に触れた target か task の表示(file 名ごと)</param>
 internal sealed record CompilerSite(
     string Compiler,
     CscInvocation Invocation,
@@ -19,12 +22,17 @@ internal sealed record CompilerSite(
     IReadOnlyDictionary<string, string> Readers
 );
 
-/// <summary>元の build の対象の csc の場所と、編集した文書を compiler の検査器に任せられるかの判定</summary>
+/// <summary>
+/// 元の build における対象の csc の場所
+/// 編集した文書を compiler の検査器に任せられるかの判定
+/// </summary>
 /// <remarks>
-/// csc の前に対象の source を読む target や task があると、通常の build の csc の入力は元の build と変わり得る。
-/// そこで binlog の target の実行の記録で対象の source の file 名に触れた節点を調べ、file 名だけを使う SDK の task のほかにあれば検査器に任せない。
-/// project の assembly を作る csc は除く。対象でない csc が同じ文書を読むときは、検査器がその出力も作り直す。
-/// 記録に file 名を残さずに source を読む処理は見つけられない
+/// csc の前に対象の source を読む target や task があると通常の build の csc の入力が元の build と変わる可能性
+/// そこで binlog に記録された target の実行から対象の source の file 名に触れた節点を調査
+/// file 名だけを使う SDK の task のほかに該当する節点があれば検査器に任せない方針
+/// project の assembly を作る csc は除外
+/// 対象でない csc が同じ文書を読むときは検査器がその出力も作り直す仕組み
+/// 記録に file 名を残さずに source を読む処理は検出不能
 /// </remarks>
 internal static class CompilerSites
 {
@@ -38,7 +46,7 @@ internal static class CompilerSites
         "Microsoft.Build.Tasks.Git.GetUntrackedFiles",
     };
 
-    /// <summary>SDK の target が source の file 名で作り、内容を読まない task だけに渡す item の種類</summary>
+    /// <summary>SDK の target が source の file 名で作って内容を読まない task だけに渡す item の種類</summary>
     private static readonly HashSet<string> NameOnlyItems = new(StringComparer.Ordinal)
     {
         "CoreCompileCache",
@@ -47,10 +55,13 @@ internal static class CompilerSites
     /// <summary>project の assembly を作る SDK の target の名前</summary>
     private const string CompileTarget = "CoreCompile";
 
-    /// <summary>build の記録からの、対象の csc の起動と source の file 名に触れた target と task の特定</summary>
+    /// <summary>
+    /// build の記録に基づく対象の csc の起動の特定
+    /// 同じ記録に基づく source の file 名に触れた target と task の特定
+    /// </summary>
     /// <param name="build">対象を compile した build の記録</param>
     /// <param name="sut">対象の csc の呼出し</param>
-    /// <returns>特定できた場所か、特定できない理由</returns>
+    /// <returns>特定できた場所か特定できない理由</returns>
     internal static Result<CompilerSite, string> Locate(Build build, CscInvocation sut)
     {
         var compiles = new HashSet<CompilerTask>();
@@ -97,13 +108,13 @@ internal static class CompilerSites
         return Result.Succeeded(new CompilerSite(dll, invocation, sources, readers));
     }
 
-    /// <summary>target の実行の記録のうち、project の assembly を作る csc と file 名だけを使う task の外で source の file 名に触れた節点の記録</summary>
-    /// <remarks>skip した target の条件の評価や、item の追加、task の引数・metadata・出力を含む</remarks>
+    /// <summary>target の実行記録のうち project の assembly を作る csc と file 名だけを使う task の外で source の file 名に触れた節点の記録</summary>
+    /// <remarks>skip した target の条件の評価と item の追加と task の引数・metadata・出力を含む範囲</remarks>
     /// <param name="node">調べる節点</param>
     /// <param name="owner">節点を持つ target か task の表示</param>
     /// <param name="compiles">project の assembly を作る csc</param>
     /// <param name="names">source の file 名</param>
-    /// <param name="readers">file 名ごとの、最初に触れた target か task の表示の記録先</param>
+    /// <param name="readers">file 名ごとに最初に触れた target か task の表示を記録する先</param>
     private static void Scan(
         TreeNode node,
         string owner,
@@ -135,7 +146,7 @@ internal static class CompilerSites
         }
     }
 
-    /// <summary>この文書の編集を検査器に任せられない理由。任せられれば不在</summary>
+    /// <summary>この文書の編集を検査器に任せられない理由(任せられれば不在)</summary>
     /// <param name="site">対象の csc の場所</param>
     /// <param name="document">作業領域での文書の絶対 path</param>
     /// <returns>理由か不在</returns>
@@ -156,7 +167,7 @@ internal static class CompilerSites
         RecordedBuild.Paths.Equals(found.ProjectFile, sut.ProjectFile)
         && RecordedBuild.Paths.Equals(found.OutputPath, sut.OutputPath);
 
-    /// <summary>記録された csc の実行 file に対応する dll。無ければ不在</summary>
+    /// <summary>記録された csc の実行 file に対応する dll(無ければ不在)</summary>
     internal static string? Dll(string? compiler)
     {
         if (compiler is null)
@@ -170,7 +181,11 @@ internal static class CompilerSites
         return File.Exists(dll) ? dll : null;
     }
 
-    /// <summary>節点が持つ文字列。item の名前と message の本文、metadata と property の値</summary>
+    /// <summary>
+    /// 節点が持つ文字列
+    /// item の名前と message の本文
+    /// metadata と property の値
+    /// </summary>
     private static string? Text(BaseNode node) =>
         node switch
         {
@@ -180,7 +195,7 @@ internal static class CompilerSites
             _ => null,
         };
 
-    /// <summary>文字列が source の file 名を path の区切りで含めば、その file 名を受け取った task として記録</summary>
+    /// <summary>文字列が source の file 名を path の区切りで含めばその file 名を受け取った task として記録</summary>
     private static void Record(
         string? text,
         HashSet<string> names,

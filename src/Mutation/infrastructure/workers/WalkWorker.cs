@@ -5,9 +5,13 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>順をたどる常駐 worker の一つ。専用に与えた一時 directory を worker と共に片付ける</summary>
+/// <summary>
+/// 順をたどる常駐 worker の一つ
+/// 専用に与えた一時 directory も worker と共に片付ける対象
+/// </summary>
 /// <remarks>
-/// 一時 directory は見張る書き込み先にする。VSTest adapter が実行の要求ごとに作る結果 directory は、見張らない兄弟の directory に置かせる
+/// 一時 directory は見張る書き込み先
+/// VSTest adapter が実行の要求ごとに作る結果 directory を置かせる先は見張らない兄弟の directory
 /// </remarks>
 internal sealed class WalkWorker : IDisposable
 {
@@ -48,7 +52,7 @@ internal sealed class WalkWorker : IDisposable
     /// <param name="basis">直列の対照の観測</param>
     /// <param name="deadlines">応答を待つ上限の決め方</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>初期化の済んだ worker。開けなければ不在</returns>
+    /// <returns>初期化の済んだ worker(開けなければ不在)</returns>
     internal static async Task<WalkWorker?> OpenAsync(
         WorkerLaunchPlan launch,
         WalkBasis basis,
@@ -83,11 +87,14 @@ internal sealed class WalkWorker : IDisposable
         return null;
     }
 
-    /// <summary>一単位の、変異を活性化しない実行。終わるはずの実行なので、他の走行の負荷による遅れを見込んで待つ</summary>
+    /// <summary>
+    /// 変異を活性化しない一単位の実行
+    /// 終わるはずの実行なので他の走行の負荷による遅れを見込んだ待ち
+    /// </summary>
     /// <param name="position">単位のたどる順の位置</param>
     /// <param name="observe">実行の前後の状態を照合するか</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>全テストが成功した一歩か、成功を確かめられない理由</returns>
+    /// <returns>全テストが成功した一歩か成功を確かめられない理由</returns>
     internal async Task<Result<WorkerResponse.Stepped, string>> InertAsync(
         int position,
         bool observe,
@@ -122,11 +129,15 @@ internal sealed class WalkWorker : IDisposable
         };
     }
 
-    /// <summary>一単位の、変異を活性化した実行。前後の状態を照合する。待つ上限は、同じ単位の直前の不活性の実行の所要時間に合わせる</summary>
+    /// <summary>
+    /// 変異を活性化した一単位の実行
+    /// 前後の状態の照合
+    /// 待つ上限は同じ単位を直前に不活性で実行したときの所要時間に合わせた値
+    /// </summary>
     /// <param name="position">単位のたどる順の位置</param>
     /// <param name="mutant">活性化する変異の連番</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>worker が返した一歩か、応答を得られなかった理由</returns>
+    /// <returns>worker が返した一歩か応答を得られなかった理由</returns>
     internal async Task<Result<WorkerResponse.Stepped, string>> ActivatedAsync(
         int position,
         MutantId mutant,
@@ -152,11 +163,14 @@ internal sealed class WalkWorker : IDisposable
     {
         client.Dispose();
 
-        // 消せなかったものは判定に関わらないので、OS の一時領域の掃除に任せる
+        // 消せなかったものは判定に関わらないので OS の一時領域の掃除に任せる方針
         _ = TestLeftovers.TryDiscard(scratch.FullName);
     }
 
-    /// <summary>一単位の実行時間予算。単位のテストの基準の所要時間の和から決める</summary>
+    /// <summary>
+    /// 一単位の実行時間予算
+    /// 単位に含まれるテストの基準の所要時間の和から決める予算
+    /// </summary>
     private double Budget(int position) => MutantScheduler.TimeBudget(basis.CostMs(position));
 
     /// <summary>人が読むテストの名前</summary>

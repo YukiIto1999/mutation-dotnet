@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 前回の成果物が残る作業木の走行でも、対象の全評価を compiler に通し、判定と成果物が成果物の無い build と一致することを検査する。
-# 増分 build は、更新時刻の古い変更と、generator や analyzer が宣言せずに読む file の変更を見つけられない。どちらも古い assembly を測る原因になる。
+# 前回の成果物が残る作業木の走行でも対象の全評価を compiler に通して判定と成果物が成果物の無い build と一致することを検査
+# 増分 build では更新時刻の古い変更と generator や analyzer が宣言せずに読む file の変更は検出不能
+# どちらの変更も古い assembly を測る原因
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,7 +15,7 @@ discard_on_success "$work"
 tree="$work/tree"
 mkdir -p "$tree/src/Limits" "$tree/src/Clamp/Resources" "$tree/src/Clamp.Tests"
 cp "$fixture_dir/Directory.Build.props" "$tree/"
-# この fixture を workstation の MSBuild 拡張と無関係に保つ
+# この fixture を workstation の MSBuild 拡張と無関係な状態に維持
 export ImportUserLocationsByWildcardBeforeMicrosoftCommonTargets=false
 export ImportUserLocationsByWildcardAfterMicrosoftCommonTargets=false
 # compile の数を数える binlog の再生の文言を作業機の言語設定によらず英語に固定
@@ -41,7 +42,7 @@ public static class Clamper
     public static int Apply(int value) => value > Bounds.Max ? Bounds.Max : value;
 }
 EOF
-# 言語ごとの resource は、同じ project の satellite assembly を別の csc で作らせる
+# 言語ごとの resource により同じ project の satellite assembly は別の csc で作成
 for culture in '' .ja; do
   cat > "$tree/src/Clamp/Resources/Messages$culture.resx" <<EOF
 <root>
@@ -117,7 +118,8 @@ run_cli() {
 
 run_tree() { run_cli "$tree" "$work/out" "$1"; }
 
-# 成果物の無い同じ内容の写しの走行。全 project を実際に compile する基準
+# 成果物の無い同じ内容の写しの走行
+# 全 project を実際に compile する基準
 run_reference() {
   local name="$1"
   rm -rf "$work/ref-$name"
@@ -127,7 +129,7 @@ run_reference() {
   run_cli "$work/ref-$name" "$work/out-ref-$name" "ref-$name"
 }
 
-# 走行の判定を行に並べる。変異が一件も無い報告と読めない報告は失敗にする
+# 行に並べた走行の判定(変異が一件も無い報告と読めない報告は失敗)
 settled() {
   jq -er '[.files[].mutants[] | "\(.location.start.line):\(.location.start.column) \(.replacement) \(.status)"] | sort
     | if length == 0 then error("no mutants") else .[] end' \
@@ -145,21 +147,24 @@ same_verdicts() {
   fi
 }
 
-# 走行が残した binlog の数。対象の特定は一回の build だけに基づく
+# 走行が残した binlog の数
+# 対象の特定の根拠は一回の build だけ
 builds() { find "$work/state-$1" -name '*.binlog' | wc -l | tr -d ' '; }
 
-# binlog を再生し、CoreCompile を実際に走らせた評価の数を数える
+# binlog を再生して CoreCompile を実際に走らせた評価の数を集計
 compiled() {
   local text="$work/state-$1/build.txt"
   dotnet msbuild "$work/state-$1/build.binlog" -noconlog "-flp:logfile=$text;verbosity=diagnostic" > /dev/null
   grep -c 'Building target "CoreCompile"' "$text" || true
 }
 
-# compile の成果物の path と内容 hash。deterministic な compile なので強制再 build と比べられる
+# compile の成果物の path と内容 hash
+# deterministic な compile なので強制再 build と比較可能
 outputs() { find "$tree/src" -path '*/obj/Debug/*' -name '*.dll' -print0 | sort -z | xargs -0 -r sha256sum; }
 
-# 走行が使った成果物と、CLI と同じ入口と構成の強制再 build の成果物の照合
-# 常駐の compiler server は、それを起動した shell の runtime で動き、PDB はその版を記録する。CLI と同じく build server を使わず、compiler の runtime を揃える
+# 走行が使った成果物と CLI と同じ入口と構成の強制再 build の成果物の照合
+# 常駐の compiler server はそれを起動した shell の runtime で動き PDB はその版を記録
+# CLI と同じく build server を使わずに compiler の runtime を揃える構成
 matches_forced() {
   local name="$1"
   outputs > "$work/$name.used"
@@ -169,7 +174,7 @@ matches_forced() {
   if diff "$work/$name.used" <(outputs) > "$work/forced-$name.diff"; then echo same; else cat "$work/forced-$name.diff" >&2; echo different; fi
 }
 
-# 走行の判定と成果物を、成果物の無い写しと強制再 build に照らす
+# 走行の判定と成果物を成果物の無い写しと強制再 build に照らして確認
 matches_clean() {
   local name="$1" label="$2"
   check "$label の走行は全評価を compile する" 3 "$(compiled "$name")"
@@ -187,7 +192,7 @@ run_reference warm
 run_tree warm
 matches_clean warm "無変更"
 
-# 大きさを保ち更新時刻を古くした変更は、増分 build なら参照先も利用側も compile しない
+# 大きさを保ち更新時刻を古くした変更では増分 build なら参照先も利用側も compile なし
 sed -i 's/Max = 10;/Max = 12;/' "$tree/src/Limits/Bounds.cs"
 touch -d '2000-01-01 00:00:00' "$tree/src/Limits/Bounds.cs"
 run_reference const

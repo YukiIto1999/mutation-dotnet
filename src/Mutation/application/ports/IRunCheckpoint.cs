@@ -19,10 +19,10 @@ public interface IRunCheckpoint
 
     /// <summary>対象順の入力指紋の確定と再開元との照合</summary>
     /// <param name="inputs">対象ごとの検証可能な入力指紋の列</param>
-    /// <returns>永続化か照合に失敗した理由。受理したなら不在</returns>
+    /// <returns>永続化か照合に失敗した理由(受理したなら不在)</returns>
     PipelineFailure? AcceptInputs(IReadOnlyList<string> inputs);
 
     /// <summary>中断せず終わった走行を再開不可にする確定</summary>
-    /// <returns>確定に失敗した理由。確定したなら不在</returns>
+    /// <returns>確定に失敗した理由(確定したなら不在)</returns>
     PipelineFailure? Finish();
 }

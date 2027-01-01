@@ -5,10 +5,13 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Msbuild;
 
-/// <summary>成功した build の binlog からの、compile と project の評価の読み取り</summary>
+/// <summary>成功した build の binlog からの compile と project の評価の読み取り</summary>
 /// <remarks>
-/// 数えるのは、CoreCompile の中で起動した csc だけである。satellite assembly や Razor の宣言を作る csc も同じ task を使うが、project の assembly を作らない
-/// task は (node, project context, target) で target と project に、project は評価の id で評価に対応させる。対応が一つに決まらない記録からは何も選ばない
+/// 数えるのは CoreCompile の中で起動した csc だけ
+/// satellite assembly や Razor の宣言を作る csc も同じ task を使うが project の assembly の作成はなし
+/// task は (node, project context, target) で target と project に対応付け
+/// project は評価の id で評価に対応付け
+/// 対応が一つに決まらない記録からの選択はなし
 /// </remarks>
 internal static partial class BinlogCompilations
 {
@@ -16,9 +19,12 @@ internal static partial class BinlogCompilations
     private const string CompileTarget = "CoreCompile";
 
     /// <summary>binlog に記録された全 project の compile と評価の読み取り</summary>
-    /// <remarks>同じ project を target framework ごとに compile した記録を一つに畳まず、評価が示す target framework と出力を添えて全て残す</remarks>
+    /// <remarks>同じ project を target framework ごとに compile した記録は一つに畳まず評価が示す target framework と出力を添えて全て保存</remarks>
     /// <param name="binlogPath">読み取る binlog の path</param>
-    /// <returns>成功なら build の記録、読めないか成功した build の記録でなければその理由</returns>
+    /// <returns>
+    /// 成功なら build の記録
+    /// 読めないか成功した build の記録でなければその理由
+    /// </returns>
     public static Result<RecordedBuild, PipelineFailure> Read(string binlogPath)
     {
         var log = new BuildLog();
@@ -41,13 +47,13 @@ internal static partial class BinlogCompilations
             );
     }
 
-    /// <summary>一回の build の event と、その対応</summary>
+    /// <summary>一回の build の event とその対応</summary>
     private sealed class BuildLog
     {
         /// <summary>評価の id ごとの評価</summary>
         private readonly Dictionary<int, Evaluation> evaluations = [];
 
-        /// <summary>node と project context ごとの、build した評価と project</summary>
+        /// <summary>build した評価と project の組(node と project context ごと)</summary>
         private readonly Dictionary<
             (int Node, int Context),
             (int Evaluation, string? File)
@@ -59,13 +65,13 @@ internal static partial class BinlogCompilations
         /// <summary>CoreCompile の中で起動した csc</summary>
         private readonly List<((int Node, int Context) Project, string CommandLine)> commands = [];
 
-        /// <summary>build が終わったと記録した成否。終わりの記録が無ければ不在</summary>
+        /// <summary>build の終わりに記録された成否(終わりの記録が無ければ不在)</summary>
         private bool? succeeded;
 
         /// <summary>記録同士の食い違い</summary>
         private string? conflict;
 
-        /// <summary>この記録を build の事実として使えない理由。使えれば不在</summary>
+        /// <summary>この記録を build の事実として使えない理由(使えれば不在)</summary>
         public string? Problem =>
             conflict
             ?? succeeded switch
@@ -122,7 +128,10 @@ internal static partial class BinlogCompilations
         }
 
         /// <summary>取り込んだ event の対応から組み立てた build の記録</summary>
-        /// <returns>成功なら build の記録、csc の起動を評価に対応させられなければ失敗</returns>
+        /// <returns>
+        /// 成功なら build の記録
+        /// csc の起動を評価に対応させられなければ失敗
+        /// </returns>
         public Result<RecordedBuild, PipelineFailure> Build()
         {
             var compilations = new List<RecordedCompilation>(commands.Count);

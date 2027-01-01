@@ -21,8 +21,8 @@ public sealed class RunEvidenceFacts
         await Assert.That(verdict).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>完了の欠落、重複、要求外、報告の欠如がある生存は 未判定になること</summary>
-    /// <param name="completed">報告された完了の識別子の `,` 区切り。報告が無ければ不在</param>
+    /// <summary>完了の欠落・重複・要求外・報告の欠如がある生存は未判定になること</summary>
+    /// <param name="completed">報告された完了の識別子の `,` 区切り(報告が無ければ不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("a")]
@@ -41,9 +41,9 @@ public sealed class RunEvidenceFacts
             .IsTrue();
     }
 
-    /// <summary>到達しなかった生存が 計画が許し 到達しなかったと観測したときだけ未被覆になること</summary>
+    /// <summary>到達しなかった生存は計画が許す場合で到達しなかったと観測したときだけ未被覆になること</summary>
     /// <param name="allowed">計画が到達しなかった生存を未被覆にしてよいとしたか</param>
-    /// <param name="reached">新規 host で観測した到達。観測しない host では不在</param>
+    /// <param name="reached">新規 host で観測した到達(観測しない host では不在)</param>
     /// <param name="noCoverage">未被覆になるか</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -72,7 +72,7 @@ public sealed class RunEvidenceFacts
         await Assert.That(verdict is MutantVerdict.Unjudged).IsEqualTo(reached is null);
     }
 
-    /// <summary>probe 上限の超過、識別子の重なる要求、応答の無い process の終了は どれも未判定になること</summary>
+    /// <summary>probe 上限の超過・識別子の重なる要求・応答の無い process の終了はどれも未判定になること</summary>
     [Test]
     public async Task Probe_limits_ambiguous_requests_and_silent_exits_are_unjudged()
     {
@@ -98,7 +98,7 @@ public sealed class RunEvidenceFacts
             .IsTrue();
     }
 
-    /// <summary>worker が約束していない結末の値は、全テストの完了が揃っていても 値を示す未判定になること</summary>
+    /// <summary>worker が約束していない結末の値は全テストの完了が揃っていても値を示す未判定になること</summary>
     [Test]
     public async Task An_unknown_outcome_is_unjudged_and_named()
     {
@@ -116,7 +116,7 @@ public sealed class RunEvidenceFacts
             .IsTrue();
     }
 
-    /// <summary>期限か常駐メモリの上限を超えて止めた run は、crash でなく上限の超過になること</summary>
+    /// <summary>期限か常駐メモリの上限を超えて止めた run は crash でなく上限の超過になること</summary>
     [Test]
     public async Task An_expired_deadline_is_a_timeout()
     {
@@ -138,7 +138,7 @@ public sealed class RunEvidenceFacts
             .IsEqualTo(new MutantVerdict.TimedOut(MemoryJudgement.Describe(2L << 30)));
     }
 
-    /// <summary>対照の run が 要求した全テストをちょうど一度ずつ成功させたときだけ runner の失敗にならないこと</summary>
+    /// <summary>要求した全テストを対照の run がちょうど一度ずつ成功させたときだけ runner の失敗にならないこと</summary>
     [Test]
     public async Task A_control_counts_only_when_every_requested_test_passed_once()
     {

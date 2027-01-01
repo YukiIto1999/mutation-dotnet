@@ -20,7 +20,7 @@ public sealed class CompilerProbesFacts
         "Cannot implicitly convert type 'string' to 'int'"
     );
 
-    /// <summary>検査器が返した error は拒否とし、csc と同じ形の行を証拠に残す</summary>
+    /// <summary>検査器が返した error は拒否とし csc と同じ形の行を証拠に残すことの検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Reported_errors_reject_the_edit()
@@ -37,7 +37,7 @@ public sealed class CompilerProbesFacts
             );
     }
 
-    /// <summary>位置の無い error も、csc が project の診断に使う形で証拠に残す</summary>
+    /// <summary>位置の無い error も csc が project の診断に使う形で証拠に残すことの検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Errors_without_a_document_are_reported_in_the_csc_project_form()
@@ -59,7 +59,7 @@ public sealed class CompilerProbesFacts
             .IsEqualTo("CSC : error CS0006: Metadata file '/repo/obj/Lib.dll' could not be found");
     }
 
-    /// <summary>受け入れた編集の assembly を書けなかったとき、検査器の理由を source build へ回す理由に残し、理由が無ければ書かなかったことを理由にする</summary>
+    /// <summary>受け入れた編集の assembly を書けなかったときに検査器の理由(無ければ書かなかったこと)を source build へ回す理由として残すこと</summary>
     /// <param name="emitFailure">検査器が返した書けなかった理由</param>
     /// <param name="incomplete">source build へ回す理由</param>
     /// <returns>検査の完了</returns>
@@ -78,7 +78,7 @@ public sealed class CompilerProbesFacts
         await Assert.That(branch).IsEqualTo(new ProbeOutcome.Accepted(incomplete));
     }
 
-    /// <summary>検査器の失敗では拒否を確定しない</summary>
+    /// <summary>検査器の失敗では拒否を確定しないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Probe_failures_leave_the_edit_to_the_build()

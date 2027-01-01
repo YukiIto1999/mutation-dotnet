@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class ChangedLinesGateFacts
 {
-    /// <summary>テストだけの変更が、影響なしにならず対象の全範囲を選び、明示した変更行の部分集合では広げずにテストの変更を未分析として報告に残すこと</summary>
+    /// <summary>テストだけの変更が影響なしにならず対象の全範囲を選び明示した変更行の部分集合では広げずにテストの変更を未分析として報告に残すこと</summary>
     [Test, Category(Tiers.Medium)]
     public async Task A_test_only_change_selects_the_whole_scope_and_the_explicit_subset_reports_it_unanalysed()
     {
@@ -50,7 +50,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsEquivalentTo(["test-changed"]);
     }
 
-    /// <summary>関係が不明な未追跡ファイル、build 設定、削除がそれぞれ対象の全範囲を選ぶこと</summary>
+    /// <summary>関係が不明な未追跡ファイルと build 設定と削除がそれぞれ対象の全範囲を選ぶこと</summary>
     [Test, Category(Tiers.Medium)]
     public async Task Unknown_inputs_configuration_and_removed_files_select_the_whole_scope()
     {
@@ -107,8 +107,8 @@ public sealed partial class ChangedLinesGateFacts
             .IsEquivalentTo(["config-changed", "file-removed"]);
     }
 
-    /// <summary>対象が参照する project のソースの変更が、対象のソースが変わらなくても、対象の全範囲を選び、変更行の部分集合では対象を build せずに未分析に残すこと</summary>
-    /// <remarks>build しない対象は参照先の入力を読めないので、参照先の変更を関係不明として残す</remarks>
+    /// <summary>対象が参照する project のソースの変更が対象のソースが変わらなくても対象の全範囲を選び変更行の部分集合では対象を build せずに未分析に残すこと</summary>
+    /// <remarks>build しない対象は参照先の入力を読めないため参照先の変更は関係不明のまま</remarks>
     [Test, Category(Tiers.Medium)]
     public async Task A_change_in_a_referenced_project_selects_the_whole_scope_and_is_left_unanalysed_by_the_subset()
     {

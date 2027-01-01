@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class CompilationFingerprintFacts
 {
-    /// <summary>csc の引数が指す実 file と、テスト assembly の directory と、worker の実体を持つ検査環境</summary>
+    /// <summary>csc の引数が指す実 file とテスト assembly の directory と worker の実体を持つ検査環境</summary>
     private sealed class ClosureProject : IDisposable
     {
         /// <summary>この環境の一時 directory</summary>
@@ -24,7 +24,7 @@ public sealed partial class CompilationFingerprintFacts
         public string TestOutputDirectory => Path.GetDirectoryName(inputs["test-assembly"])!;
 
         /// <summary>全入力の file を初期の内容で置いた環境の作成</summary>
-        /// <param name="outputInsideTests">engine 自身の directory を、テスト assembly の directory の中に置くか</param>
+        /// <param name="outputInsideTests">engine 自身の directory をテスト assembly の directory の中に置くか</param>
         public ClosureProject(bool outputInsideTests = false)
         {
             inputs = new Dictionary<string, string>
@@ -35,7 +35,7 @@ public sealed partial class CompilationFingerprintFacts
                 ["analyzer"] = Path.Combine(root, "analyzers", "Generator.dll"),
                 ["additional-file"] = Path.Combine(root, "src", "data.txt"),
                 ["analyzer-config"] = Path.Combine(root, ".editorconfig"),
-                // 引数の区切りの「,」を名前に含む file を、MSBuild は引用符で囲んで渡す
+                // 引数の区切りの「,」を名前に含む file は MSBuild が引用符で囲んで渡す対象
                 ["resource"] = Path.Combine(root, "src", "strings,en.bin"),
                 ["embedded"] = Path.Combine(root, "src", "embedded.txt"),
                 ["test-assembly"] = Path.Combine(root, "tests", "bin", "Tests.dll"),
@@ -80,7 +80,10 @@ public sealed partial class CompilationFingerprintFacts
             }
         }
 
-        /// <summary>再利用の同一性の計算。走行共通の部分の捕捉からやり直す</summary>
+        /// <summary>
+        /// 再利用の同一性の計算
+        /// 走行共通の部分の捕捉からのやり直し
+        /// </summary>
         public Result<ReuseIdentity, UnverifiedInput> Compute(
             ReuseSettings? settings = null,
             string? extraArgument = null,
@@ -109,8 +112,8 @@ public sealed partial class CompilationFingerprintFacts
                 );
 
         /// <summary>この環境の worker の実体</summary>
-        /// <param name="relativeHost">host 実行体を、現在の directory からの相対 path で示すか</param>
-        /// <param name="relativeAssembly">worker assembly を、現在の directory からの相対 path で示すか</param>
+        /// <param name="relativeHost">host 実行体を現在の directory からの相対 path で示すか</param>
+        /// <param name="relativeAssembly">worker assembly を現在の directory からの相対 path で示すか</param>
         /// <returns>指定の形で同じ file を指す worker</returns>
         public WorkerHost Worker(bool relativeHost = false, bool relativeAssembly = false) =>
             new(
@@ -144,7 +147,10 @@ public sealed partial class CompilationFingerprintFacts
                 unbuilt ? [Path.Combine(root, "native", "Native.vcxproj")] : []
             );
 
-        /// <summary>入力の file の内容の変更。worker-added-file は worker assembly の directory への file の追加</summary>
+        /// <summary>
+        /// 入力の file の内容の変更
+        /// worker-added-file は worker assembly の directory への file の追加
+        /// </summary>
         public void Change(string input)
         {
             if (input == "worker-added-file")
@@ -159,7 +165,7 @@ public sealed partial class CompilationFingerprintFacts
             File.AppendAllText(inputs[input], " changed");
         }
 
-        /// <summary>入力の file、または test-directory と worker-directory の消去</summary>
+        /// <summary>入力の file の消去か test-directory と worker-directory の消去</summary>
         public void Remove(string input)
         {
             switch (input)
@@ -182,7 +188,7 @@ public sealed partial class CompilationFingerprintFacts
             }
         }
 
-        /// <summary>engine 自身の directory への、実行の成果物の追加</summary>
+        /// <summary>実行の成果物を engine 自身の directory に追加する処理</summary>
         public void WriteOwnedOutput()
         {
             var results = Path.Combine(ownedDirectory, "work", "T", "test-results");
@@ -190,7 +196,7 @@ public sealed partial class CompilationFingerprintFacts
             File.WriteAllText(Path.Combine(results, "run.trx"), "results");
         }
 
-        /// <summary>engine 自身の directory と名前が前方一致するだけの別の directory への、file の追加</summary>
+        /// <summary>engine 自身の directory と名前が前方一致するだけの別の directory への file の追加</summary>
         public void WriteNeighbourOfOwnedDirectory()
         {
             var neighbour = ownedDirectory + "-data";
@@ -198,11 +204,11 @@ public sealed partial class CompilationFingerprintFacts
             File.WriteAllText(Path.Combine(neighbour, "data.txt"), "neighbour");
         }
 
-        /// <summary>csc の引数にも、テストの出力の directory にも現れない file の追加</summary>
+        /// <summary>csc の引数にもテストの出力の directory にも現れない file の追加</summary>
         public void WriteUnrelatedFile() =>
             File.WriteAllText(Path.Combine(root, "src", "README.md"), "unrelated");
 
-        /// <summary>テスト project の directory にあり、テストの出力の directory の外にある source の追加</summary>
+        /// <summary>テスト project の directory にありテストの出力の directory の外にある source の追加</summary>
         public void WriteTestProjectSource() =>
             File.WriteAllText(
                 Path.Combine(root, "tests", "CalculatorTests.cs"),
@@ -216,7 +222,7 @@ public sealed partial class CompilationFingerprintFacts
         /// <inheritdoc />
         public void Dispose() => Directory.Delete(root, recursive: true);
 
-        /// <summary>絶対 path か、それを現在の directory からの相対で示した path</summary>
+        /// <summary>絶対 path かそれを現在の directory からの相対で示した path</summary>
         private static string Shown(string path, bool relative) =>
             relative ? Path.GetRelativePath(Environment.CurrentDirectory, path) : path;
 

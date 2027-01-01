@@ -11,7 +11,7 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
     /// <summary>rollback で候補を特定するための注釈種別</summary>
     public const string AnnotationKind = "mutation.id";
 
-    /// <summary>変異元 node から、そこへ織り込む採番済み候補への対応</summary>
+    /// <summary>変異元 node からそこへ織り込む採番済み候補への対応</summary>
     private readonly IReadOnlyDictionary<
         SyntaxNode,
         List<(int Id, MutationCandidate Candidate)>
@@ -90,7 +90,7 @@ public sealed class SchemataRewriter : CSharpSyntaxRewriter
         return WithBlockBody(visited, SyntaxFactory.Block(woven));
     }
 
-    /// <summary>宣言の式本体の取り出し。なければ不在</summary>
+    /// <summary>宣言の式本体の取り出し(なければ不在)</summary>
     private static ArrowExpressionClauseSyntax? ArrowOf(SyntaxNode owner) =>
         owner switch
         {

@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>単体検査の子 process 一つに与える期限の検査</summary>
 public sealed class SourceFallbackFacts
 {
-    /// <summary>子 process 一つの期限は、10 分と、この走行の build の所要時間の 3 倍の大きい方であること</summary>
+    /// <summary>子 process 一つの期限は 10 分とこの走行の build の所要時間を 3 倍した値のうち大きい方であること</summary>
     /// <param name="buildSeconds">この走行の build の所要秒数</param>
     /// <param name="timeoutSeconds">期限の秒数</param>
     [Test]

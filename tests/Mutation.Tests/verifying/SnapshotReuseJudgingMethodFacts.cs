@@ -10,11 +10,14 @@ namespace Mutation.Tests;
 public sealed class SnapshotReuseJudgingMethodFacts
 {
     /// <summary>
-    /// 単体の source で判定した変異と被覆を観測していない変異は、元のテストの名簿の全件が前回と同じときだけ継承し、
+    /// 単体の source で判定した変異と被覆を観測していない変異は元のテストの名簿の全件が前回と同じときだけ継承すること
     /// compiler の拒否はテストによらず継承すること
     /// </summary>
     /// <param name="status">保存した判定</param>
-    /// <param name="replayed">単体の source で判定する変異か。偽なら、織り込んだが被覆を観測していない変異</param>
+    /// <param name="replayed">
+    /// 単体の source で判定する変異かどうかを示す真偽値
+    /// 偽なら織り込んだが被覆を観測していない変異
+    /// </param>
     /// <param name="roster">今回の元のテストの名簿</param>
     /// <param name="inherits">継承するか</param>
     [Test]
@@ -69,10 +72,10 @@ public sealed class SnapshotReuseJudgingMethodFacts
             .IsEqualTo(inherits);
     }
 
-    /// <summary>判定の方法が前回と違う変異と、被覆の観測の有無が前回と違う変異は、継承されないこと</summary>
-    /// <param name="savedReplayed">前回、単体の source で判定したか</param>
-    /// <param name="savedCoverage">前回、被覆を観測したか</param>
-    /// <param name="replayed">今回、単体の source で判定するか</param>
+    /// <summary>判定の方法が前回と違う変異と被覆の観測の有無が前回と違う変異は継承されないこと</summary>
+    /// <param name="savedReplayed">前回の判定が単体の source によるものかどうかを示す真偽値</param>
+    /// <param name="savedCoverage">前回の被覆の観測の有無</param>
+    /// <param name="replayed">今回の判定が単体の source によるものかどうかを示す真偽値</param>
     [Test]
     [Arguments(true, false, false)]
     [Arguments(false, true, true)]
@@ -97,9 +100,9 @@ public sealed class SnapshotReuseJudgingMethodFacts
         await Assert.That(SnapshotReuse.Inheritable(ReuseFixture.Document(saved), query)).IsEmpty();
     }
 
-    /// <summary>単体の source で判定した変異は、テストと参照先の project の入力も前回と一致すると示せるときだけ継承し、織り込んだ変異の継承はそれによらないこと</summary>
-    /// <param name="saved">保存が持つ、build し直す全 project の入力の同一性。確かめられなかった保存は不在</param>
-    /// <param name="current">今回の同一性。入力を確かめられなければ不在</param>
+    /// <summary>単体の source で判定した変異はテストと参照先の project の入力も前回と一致すると示せるときだけ継承し織り込んだ変異の継承はそれによらないこと</summary>
+    /// <param name="saved">build し直す全 project の入力について保存が持つ同一性(確かめられなかった保存は不在)</param>
+    /// <param name="current">今回の同一性(入力を確かめられなければ不在)</param>
     /// <param name="replayInherits">単体の source で判定した変異を継承するか</param>
     [Test]
     [Arguments("replay", "replay", true)]

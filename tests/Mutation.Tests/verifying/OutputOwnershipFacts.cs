@@ -6,7 +6,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>一つの出力先へ書く走行が、同時には一つだけであることの検査</summary>
+/// <summary>一つの出力先へ書く走行が同時には一つだけであることの検査</summary>
 public sealed class OutputOwnershipFacts : IDisposable
 {
     /// <summary>この検査の走行の出力先</summary>
@@ -15,7 +15,7 @@ public sealed class OutputOwnershipFacts : IDisposable
         "out"
     );
 
-    /// <summary>使用中の出力先は、その path を示して断り、手放した後は前の走行の file が残っていても占有できること</summary>
+    /// <summary>使用中の出力先はその path を示して断り手放した後は前の走行の file が残っていても占有できること</summary>
     [Test]
     public async Task An_output_directory_serves_one_run_at_a_time()
     {
@@ -31,7 +31,7 @@ public sealed class OutputOwnershipFacts : IDisposable
         using var next = Owned(OutputOwnership.Acquire(output));
     }
 
-    /// <summary>変異検査と基準経路は同じ出力先を並べて使え、基準経路どうしは並べて使えないこと</summary>
+    /// <summary>変異検査と基準経路は同じ出力先を並べて使えるが基準経路どうしは並べて使えないこと</summary>
     [Test]
     public async Task A_replay_shares_the_output_with_a_run_but_not_with_another_replay()
     {
@@ -41,7 +41,7 @@ public sealed class OutputOwnershipFacts : IDisposable
         await Assert.That(Refusal(BuildReference.OwnOutput(output))).IsNotNull();
     }
 
-    /// <summary>出力先を作れなければ、例外でなく、占有できない理由を返すこと</summary>
+    /// <summary>出力先を作れなければ例外でなく占有できない理由を返すこと</summary>
     [Test]
     public async Task A_path_that_cannot_become_a_directory_is_refused()
     {
@@ -61,7 +61,7 @@ public sealed class OutputOwnershipFacts : IDisposable
             ? throw new InvalidOperationException(failure.Failure.ToString())
             : ownership;
 
-    /// <summary>占有を断られた理由。占有できたなら不在</summary>
+    /// <summary>占有を断られた理由(占有できたなら不在)</summary>
     /// <param name="acquired">占有の結果</param>
     /// <returns>断られた理由</returns>
     private static PipelineFailure.OutputUnavailable? Refusal(

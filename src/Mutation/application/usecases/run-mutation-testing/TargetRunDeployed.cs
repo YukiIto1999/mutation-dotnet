@@ -7,19 +7,24 @@ namespace Mutation.Application;
 
 internal sealed partial class TargetRun
 {
-    /// <summary>切替 DLL を一度も使わない対象の、配備済みのテスト実行体による元の名簿の native 対照と単体検査</summary>
+    /// <summary>切替 DLL を一度も使わない対象で配備済みのテスト実行体による元の名簿の native 対照と単体検査</summary>
     /// <remarks>
-    /// 元の build が配備したテスト実行体を server mode の新規 process で全件実行し、その名簿を各単体検査の元の build の名簿と一対一に照合させる。
-    /// worker は元の UID の発見だけに使い、native 実行が発見済みの全 UID を一度ずつ記録したことを確かめる。照合できなければ、
-    /// 単体ビルドの元の build が個別に通っても判定の基準にならないので、一件も検査せず対象の失敗にする。
-    /// 結果が UID を記録する MTP の起動に限り、それ以外は worker の元の名簿を使う
+    /// 元の build が配備したテスト実行体を server mode の新規 process で全件実行
+    /// 全件実行で得た名簿と各単体検査での元の build の名簿との一対一の照合
+    /// worker は元の UID の発見だけに使い native 実行が発見済みの全 UID を一度ずつ記録したことを確認
+    /// 照合できなければ単体ビルドの元の build が個別に通っても判定の基準にならないので一件も検査せず対象の失敗として処理
+    /// 対象は結果が UID を記録する MTP の起動だけ
+    /// それ以外の起動では worker の元の名簿を使用
     /// </remarks>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="layout">対象名に対応する保存先</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="artifact">変異の生成成果</param>
     /// <param name="discovery">元の成果物で発見だけを行う起動情報</param>
-    /// <returns>単体検査後の対象結果か、対象の失敗。切替 DLL がある対象、基準経路が無い対象、照合を証明できない起動では不在</returns>
+    /// <returns>
+    /// 単体検査後の対象結果か対象の失敗
+    /// 切替 DLL がある対象・基準経路が無い対象・照合を証明できない起動では不在
+    /// </returns>
     private async Task<Result<TargetResult, PipelineFailure>?> DeployedOriginalAsync(
         PipelineSession session,
         TargetLayout layout,
@@ -78,13 +83,16 @@ internal sealed partial class TargetRun
         );
     }
 
-    /// <summary>worker による元の UID の発見と、native 実行の結果が記録する識別子への対応</summary>
+    /// <summary>worker による元の UID の発見と native 実行の結果が記録する識別子への対応</summary>
     /// <param name="reference">基準経路</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="launch">配備済みのテスト実行体の起動の特定</param>
     /// <param name="discovery">元の成果物で発見だけを行う起動情報</param>
-    /// <returns>発見した名簿と、記録される識別子から発見順の位置への対応か、取り消し、入力の置き換え、発見や対応の失敗</returns>
+    /// <returns>
+    /// 成功時は発見した名簿と対応の組(記録される識別子から発見順の位置への対応)
+    /// 失敗時は取り消しか入力の置き換えか発見や対応の失敗
+    /// </returns>
     private async Task<
         Result<(DiscoveredRoster Roster, Dictionary<string, int> Ids), PipelineFailure>
     > DiscoverAsync(
@@ -119,7 +127,10 @@ internal sealed partial class TargetRun
         return Result.Succeeded((roster, ids));
     }
 
-    /// <summary>配備済みのテスト実行体の、元の名簿を決める新規 process での実行。trait で除いたテストがあれば発見した名簿に絞る</summary>
+    /// <summary>
+    /// 配備済みのテスト実行体を新規 process で実行して元の名簿を決める処理
+    /// trait で除いたテストがあれば発見した名簿への絞り込み
+    /// </summary>
     /// <param name="reference">基準経路</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="launch">配備済みのテスト実行体の起動の特定</param>
@@ -147,7 +158,10 @@ internal sealed partial class TargetRun
         );
     }
 
-    /// <summary>元の native 実行を判定の基準にできない理由。取り消し、入力の置き換え、全件成功の不成立の順に見て、基準にできれば不在</summary>
+    /// <summary>
+    /// 元の native 実行を判定の基準にできない理由
+    /// 取り消し・入力の置き換え・全件成功の不成立の順での確認(基準にできれば不在)
+    /// </summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="run">元の native 実行</param>
@@ -180,7 +194,10 @@ internal sealed partial class TargetRun
             : null;
     }
 
-    /// <summary>元の native 実行を判定の基準に使えない失敗。理由に実行の command と終了コードを添えて一行にする</summary>
+    /// <summary>
+    /// 元の native 実行を判定の基準に使えない失敗
+    /// 理由に実行の command と終了コードを添えた一行
+    /// </summary>
     /// <param name="run">元の native 実行</param>
     /// <param name="problem">基準に使えない理由</param>
     /// <returns>対象の失敗</returns>
@@ -194,8 +211,11 @@ internal sealed partial class TargetRun
             )
         );
 
-    /// <summary>全件成功した native 実行を、発見した元の UID 順に復元した名簿</summary>
-    /// <param name="run">重複のない全件成功の記録を持つ実行。テストごとの所要時間は記録に無いので、実行全体の所要時間だけを引き継ぐ</param>
+    /// <summary>全件成功した native 実行を元の UID の発見順に復元した名簿</summary>
+    /// <param name="run">
+    /// 重複のない全件成功の記録を持つ実行
+    /// テストごとの所要時間は記録に無いので引き継ぐのは実行全体の所要時間だけ
+    /// </param>
     /// <param name="uids">発見順の UID</param>
     /// <param name="positions">対応を確認した結果の UID から発見順の位置への対応</param>
     /// <returns>被覆を持たない元のテストの名簿</returns>

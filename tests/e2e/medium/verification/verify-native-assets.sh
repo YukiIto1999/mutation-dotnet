@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# テストの deps.json が載せる package の RID 別資産(runtimes/<rid>/native の native library と runtimes/<rid>/lib の managed assembly)を、
-# worker が自分の deps.json で起動しても、テスト本来の実行と同じく解決して基準のテストを通すことの検査
-# host が決める AppContext の値を読むテスト(メタデータ参照を TRUSTED_PLATFORM_ASSEMBLIES から組み立てる Roslyn のテストなど)が、テスト自身の配置を読むことの検査
+# テストの deps.json が載せる package の RID 別資産
+# 資産の内訳(runtimes/<rid>/native の native library と runtimes/<rid>/lib の managed assembly)
+# worker が自分の deps.json で起動してもテスト本来の実行と同じく資産を解決して基準のテストを通すことの検査
+# host が決める AppContext の値を読むテストがテスト自身の配置を読むことの検査
+# 該当するテストの例(メタデータ参照を TRUSTED_PLATFORM_ASSEMBLIES から組み立てる Roslyn のテストなど)
 set -euo pipefail
 if [[ $(uname -s) != Linux ]]; then
     echo 'skip: the fixture copies a Linux native library of the runtime'
@@ -18,9 +20,11 @@ test -n "$rid" && test -f "$runtime/libSystem.Native.so"
 mkdir -p "$root/Asset/Rid" "$root/Target" "$root/Tests" "$root/feed" "$out"
 git -C "$root" init -q; printf 'bin/\nobj/\npackages/\nfeed/\n' >"$root/.gitignore"
 
-# 名前を変えた runtime の native library を、package の native 資産とする。テストの directory の直下にも runtime の directory にも無い名前になる
+# 名前を変えた runtime の native library を package の native 資産として使用
+# 変更後の名前はテストの directory の直下にも runtime の directory にも無い名前
 cp "$runtime/libSystem.Native.so" "$root/Asset/libFixtureNativeLib.so"
-# fixture の package は走行ごとの置き場へ展開し、前の走行の展開を使わない。テスト基盤の package は既定の置き場から読む
+# fixture の package は前の走行の展開を使わず走行ごとの置き場へ展開
+# テスト基盤の package の読み込み元は既定の置き場
 cat >"$root/nuget.config" <<XML
 <configuration>
   <config><add key="globalPackagesFolder" value="$root/packages" /></config>
@@ -28,7 +32,7 @@ cat >"$root/nuget.config" <<XML
   <packageSources><add key="fixture" value="$root/feed" /></packageSources>
 </configuration>
 XML
-# 同じ名前の assembly を、portable の lib と RID 別の runtimes/<rid>/lib に置く。portable の版を読めば失敗する
+# 同じ名前の assembly を portable の lib と RID 別の runtimes/<rid>/lib に配置(portable の版を読めば失敗)
 cat >"$root/Asset/Asset.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -110,7 +114,7 @@ public class NativeAssetTests
             ((string)System.AppContext.GetData("APP_CONTEXT_DEPS_FILES")!).Split(';')[0]);
 }
 CS
-# 元のテストが本来の実行で通ることを先に確かめ、worker の側だけの失敗を検査する
+# 元のテストが本来の実行で通ることを先に確かめて worker の側だけの失敗を検査
 dotnet test "$root/Tests/Checks.csproj" --nologo -v q
 dotnet "$cli" run --project "$root/Target/Calc.csproj" --test-project "$root/Tests/Checks.csproj" --mutate Calc.cs --operators BinaryOperatorMutator --output "$out/run"
 jq -e '.run.complete and ([.testFiles[].tests[]] | length == 4) and ([.files[].mutants[]] | length == 1 and .[0].status == "Killed" and (.[0].killedBy | length) >= 1)' "$out/run/reports/mutation-report.json" >/dev/null \

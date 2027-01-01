@@ -4,10 +4,10 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>単体の基準経路が走らせるテストの組と証跡の置き場、および元の名簿との照合の検査</summary>
+/// <summary>単体の基準経路が走らせるテストの組・証跡の置き場・元の名簿との照合の検査</summary>
 public sealed class ReplayReferenceSelectionFacts
 {
-    /// <summary>テスト識別子を指定した実行は、元と変異の両方で指定を渡し、変異の実行が指定外のテストを記録すれば検出にしないこと</summary>
+    /// <summary>テスト識別子を指定した実行は元と変異の両方で指定を渡し変異の実行が指定外のテストを記録すれば検出にしないこと</summary>
     [Test]
     public async Task A_uid_selected_mutant_run_that_records_other_tests_is_unjudged()
     {
@@ -28,7 +28,7 @@ public sealed class ReplayReferenceSelectionFacts
             .IsEquivalentTo([ReferenceScene.TestId, ReferenceScene.TestId]);
     }
 
-    /// <summary>trait で除いたテストがある実行は、元の名簿だけを走らせ、名簿の外のテストを記録した変異の実行を判定しないこと</summary>
+    /// <summary>trait で除いたテストがある実行は元の名簿だけを走らせ名簿の外のテストを記録した変異の実行を判定しないこと</summary>
     [Test]
     [Arguments(true, ReferenceScene.TestId, "Unjudged:uid-selection-mismatch")]
     [Arguments(false, "", "Survived")]
@@ -54,7 +54,7 @@ public sealed class ReplayReferenceSelectionFacts
             .IsEquivalentTo([uids, uids]);
     }
 
-    /// <summary>build とテストの証跡は中間物の置き場か出力先の reference/evidence に段ごとに置き、中間物の置き場を使う走行だけが結果を出力先へ公開すること</summary>
+    /// <summary>build とテストの証跡は中間物の置き場か出力先の reference/evidence に段ごとに置き中間物の置き場を使う走行だけが結果を出力先へ公開すること</summary>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -93,8 +93,8 @@ public sealed class ReplayReferenceSelectionFacts
             .IsEquivalentTo(publications);
     }
 
-    /// <summary>元の名簿と単体ビルドの基準実行の照合で、名簿の種類ごとに対応を確かめられない場合を未判定の理由で区別すること</summary>
-    /// <remarks>配備済みの名簿は導出を確かめられなければ未判定にし、worker の名簿は導出できない起動なら別のテストとして記録する</remarks>
+    /// <summary>元の名簿と単体ビルドの基準実行の照合で名簿の種類ごとに対応を確かめられない場合を未判定の理由で区別すること</summary>
+    /// <remarks>配備済みの名簿は導出を確かめられなければ未判定とし worker の名簿は導出できない起動なら別のテストとして記録</remarks>
     [Test]
     [Arguments("deployed-count", "deployed-baseline-mismatch")]
     [Arguments("deployed-unverifiable", "deployed-baseline-identity")]
@@ -143,7 +143,7 @@ public sealed class ReplayReferenceSelectionFacts
         await Assert.That(positions is not null).IsEqualTo(roster == "worker-mapped");
     }
 
-    /// <summary>名簿の一件。配備済みなら native の識別子も持つ</summary>
+    /// <summary>名簿の一件(配備済みなら native の識別子も保持)</summary>
     private static TestCaseInfo Observed(int index, string? uid, bool deployed) =>
         new(new TestIndex(index), ReferenceScene.TestId, 1, uid)
         {

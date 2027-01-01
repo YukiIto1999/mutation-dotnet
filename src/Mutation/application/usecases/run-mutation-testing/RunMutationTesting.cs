@@ -21,16 +21,19 @@ public sealed class RunMutationTesting(
     /// <summary>対象一件の遂行</summary>
     private readonly TargetRun targetRun = new(workerRuns, snapshots, reference);
 
-    /// <summary>全対象の全段階の実行による確定結果の算出。成功も失敗も報告を書き出す</summary>
+    /// <summary>
+    /// 全対象の全段階の実行による確定結果の算出
+    /// 成功時も失敗時も行う報告の書き出し
+    /// </summary>
     /// <remarks>
-    /// 取り消しの要求を受けて止まった走行も、判定を確定した変異を報告に残し、止まったことを報告の run に書く
-    /// 全対象に及ぶ準備の失敗は、前の走行の報告を失敗した走行の状態で置き換えてから、その失敗のまま返す
-    /// 準備の後に取り消しの要求があれば、その失敗より取り消しを優先し、全対象を中断した確定結果を返す
+    /// 取り消しの要求を受けて止まった走行でも判定を確定した変異を報告に残し止まったことを報告の run に記載
+    /// 全対象に及ぶ準備の失敗時は前の走行の報告を失敗した走行の状態で置き換えてからその失敗をそのまま返却
+    /// 準備の後に取り消しの要求があればその失敗より取り消しを優先して全対象を中断した確定結果を返却
     /// </remarks>
     /// <param name="request">一回の変異検査の公開入力</param>
     /// <param name="progress">進行を伝える通知先</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>成功なら確定結果、失敗なら中断理由</returns>
+    /// <returns>成功なら確定結果(失敗なら中断理由)</returns>
     public async Task<Result<MutationRunResult, PipelineFailure>> ExecuteAsync(
         RunRequest request,
         Action<RunProgress> progress,
@@ -92,14 +95,18 @@ public sealed class RunMutationTesting(
         return Record(request, layout, outcomes, buildMs, started);
     }
 
-    /// <summary>全対象に及ぶ準備の失敗の帰結。取り消しの要求があれば取り消しを優先し、再開でない走行では前の報告を置き換える</summary>
+    /// <summary>
+    /// 全対象に及ぶ準備の失敗の帰結
+    /// 取り消しの要求があれば取り消しを優先
+    /// 再開でない走行では前の報告の置き換え
+    /// </summary>
     /// <param name="request">一回の変異検査の公開入力</param>
     /// <param name="layout">走行の置き場</param>
     /// <param name="preparationFailure">準備の失敗</param>
     /// <param name="cancelled">準備の後に取り消しの要求があったか</param>
     /// <param name="buildMs">build に要した時間</param>
     /// <param name="started">走行の開始の時刻</param>
-    /// <returns>全対象を中断した確定結果か、準備の失敗か取り消し</returns>
+    /// <returns>全対象を中断した確定結果か準備の失敗か取り消し</returns>
     private Result<MutationRunResult, PipelineFailure> PreparationFailed(
         RunRequest request,
         RunLayout layout,
@@ -127,7 +134,10 @@ public sealed class RunMutationTesting(
         return cancelled ? abandoned : preparationFailure;
     }
 
-    /// <summary>対象ごとの帰結の確定結果への束ねと、報告への書き出し。前の走行の報告は、この走行の報告で置き換わる</summary>
+    /// <summary>
+    /// 対象ごとの帰結を確定結果に束ねて行う報告への書き出し
+    /// 前の走行の報告からこの走行の報告への置き換え
+    /// </summary>
     private Result<MutationRunResult, PipelineFailure> Record(
         RunRequest request,
         RunLayout layout,
@@ -163,13 +173,16 @@ public sealed class RunMutationTesting(
         return Result.Succeeded(result);
     }
 
-    /// <summary>全対象に及ぶ準備の失敗の、全対象が判定に至らなかった帰結の列への展開。理由は全対象で同じ</summary>
+    /// <summary>全対象に及ぶ準備の失敗から全対象が判定に至らなかったことを示す帰結の列への展開(理由は全対象で共通)</summary>
     private static IReadOnlyList<TargetOutcome> AbandonAll(
         IReadOnlyList<TargetProjects> targets,
         PipelineFailure cause
     ) => [.. RunTargets.Names(targets).Select(name => new TargetOutcome.Failed(name, cause, 0))];
 
-    /// <summary>対象を順に検査しての帰結の収集。一件の中断は残りの検査を妨げない形</summary>
+    /// <summary>
+    /// 対象を順に検査して行う帰結の収集
+    /// 一件の中断が残りの検査を妨げない形
+    /// </summary>
     private async Task<IReadOnlyList<TargetOutcome>> RunEachAsync(
         PipelineSession session,
         IReadOnlyList<Result<PreparedTarget, PipelineFailure>> targets,
@@ -188,7 +201,7 @@ public sealed class RunMutationTesting(
         return outcomes;
     }
 
-    /// <summary>対象一件の帰結の算出。準備の失敗はそのまま中断として記録</summary>
+    /// <summary>対象一件の帰結の算出(準備の失敗はそのまま中断として記録)</summary>
     private async Task<TargetOutcome> OutcomeAsync(
         PipelineSession session,
         Result<PreparedTarget, PipelineFailure> target,
@@ -220,7 +233,7 @@ public sealed class RunMutationTesting(
         return new TargetOutcome.Completed(completed);
     }
 
-    /// <summary>対象一件の中断の記録。残る対象の検査への影響なし</summary>
+    /// <summary>対象一件の中断の記録(残る対象の検査への影響なし)</summary>
     private static TargetOutcome.Failed Abandon(
         PipelineSession session,
         string name,

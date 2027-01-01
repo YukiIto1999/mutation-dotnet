@@ -36,7 +36,7 @@ for parallel in true false; do
     if [[ $parallel == true ]]; then
         [[ $native == 0 && $public == 0 ]]
         jq -e '([.testFiles[].tests[]] | INDEX(.id)) as $t | .run.complete and ([.files[].mutants[]] | length==1 and (.[0] | .matrixComplete and .testsCompleted==2 and .notRunTestIds==[] and .status=="Killed" and (.killedBy | map($t[.].name))==["FirstCollection.Adds"]))' "$out/$parallel/reports/mutation-report.json" >/dev/null
-        # 一件ずつ順に走らせる対照では互いを待つテストが通らないので、共有の実行で証明せず、全名簿の新規 process で判定する
+        # 一件ずつ順に走らせる対照では互いを待つテストが通らないので共有の実行で証明せず全名簿の新規 process で判定
         dotnet "$cli" run --project "$sut" --test-project "$suite" --mode strict --recheck --ignore-operators MethodBodyNullifier --output "$out/ordered" >"$out/public-ordered.log" 2>&1
         jq -e '([.testFiles[].tests[]] | INDEX(.id)) as $t | .run.complete and ([.files[].mutants[]] | length==1 and (.[0] | .status=="Killed" and .proof=="isolated" and (.killedBy | map($t[.].name))==["FirstCollection.Adds"]))' "$out/ordered/reports/mutation-report.json" >/dev/null
         printf '%s\n' "${original/a + b/a - b}" >Oracle.Target/Calculator.cs

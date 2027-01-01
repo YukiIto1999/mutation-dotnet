@@ -13,29 +13,33 @@ public static class SnapshotStore
     /// <summary>出力 directory 内での保存先</summary>
     public const string FileName = "snapshot.json";
 
-    /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の拡張子</summary>
+    /// <summary>保存先に並べて置き判定が確定するごとに追記する記録の拡張子</summary>
     private const string JournalExtension = ".verdicts.jsonl";
 
     /// <summary>保存の書式と判定の意味の版</summary>
     /// <remarks>
-    /// 版 2 で、strict と review の判定を検査の方式ごとの同一性へ分け、新規 host での到達の観測による未被覆を加えた。
-    /// 版 3 で、単体の source で判定した変異の印と診断、元のテストの観測の名簿の件数、単体の source での検査の入力の同一性を加え、同一性が含む file ごとの hash を除いた。
-    /// 判定の意味が変わったので、版を持たない前の保存と違う版の保存は、再構築にも継承にも順序の手がかりにも使わず、捨てて走らせ直す
+    /// 版 2 で strict と review の判定を検査の方式ごとの同一性へ分けて新規 host での到達の観測による未被覆を追加
+    /// 版 3 で単体の source で判定した変異の印と診断を追加
+    /// 同じ版で元のテストの観測を記した名簿の件数と単体の source での検査に使う入力の同一性を追加
+    /// 同じ版で同一性が含む file ごとの hash を除外
+    /// 判定の意味が変わったので版のない以前の保存と今回とは違う版の保存を再構築にも継承にも順序の手がかりにも使わずに捨てて再走行
     /// </remarks>
     public const int SchemaVersion = 3;
 
-    /// <summary>保存先に並べて置く、判定の確定ごとの追記の記録の path</summary>
+    /// <summary>保存先に並べて置き判定が確定するごとに追記する記録の path</summary>
     /// <param name="snapshotPath">保存 file の path</param>
     /// <returns>追記の記録の path</returns>
     public static string JournalPathOf(string snapshotPath) =>
         Path.ChangeExtension(snapshotPath, JournalExtension);
 
-    /// <summary>実行全体の判定の、次回の継承元としての保存形への写像</summary>
+    /// <summary>実行全体の判定を次回の継承元としての保存形に写す写像</summary>
     /// <remarks>
-    /// 判定を確定できなかった変異が残る保存は、生成入力の全体の指紋を持たない。全体の再構築に一致せず、変異ごとの継承だけが使える
-    /// 変異ごとの継承に使う同一性は、判定を確定できなかった変異が残る保存も持つ。止まった走行の続きを、同じ入力に対してだけ許すため
+    /// 判定を確定できなかった変異が残る保存には生成入力全体の指紋なし
+    /// 全体の再構築に一致せず使えるのは変異ごとの継承だけ
+    /// 変異ごとの継承に使う同一性は判定を確定できなかった変異が残る保存も持つ情報
+    /// 同一性を持つ理由は止まった走行の続きを同じ入力に対してだけ許すため
     /// </remarks>
-    /// <param name="request">判定と被覆の観測と、再利用の同一性を持つ保存要求</param>
+    /// <param name="request">判定と被覆の観測と再利用の同一性を持つ保存要求</param>
     /// <returns>書き出す保存形</returns>
     public static SnapshotDocument Describe(SnapshotSaveRequest request)
     {
@@ -84,7 +88,10 @@ public static class SnapshotStore
         File.Delete(JournalPathOf(snapshotPath));
     }
 
-    /// <summary>保存の書き出し。途中で止まっても前の保存を壊さないよう、別 file へ書いてから置き換える</summary>
+    /// <summary>
+    /// 保存の書き出し
+    /// 途中で止まっても前の保存を壊さないよう別 file へ書いてからの置き換え
+    /// </summary>
     /// <param name="document">保存する内容</param>
     /// <param name="path">書き出す file の path</param>
     public static void Write(SnapshotDocument document, string path)
@@ -95,10 +102,16 @@ public static class SnapshotStore
         File.Move(pending, path, overwrite: true);
     }
 
-    /// <summary>前回の保存を読み出す。保存の前に止まった走行の追記の記録があれば、それを優先する</summary>
-    /// <remarks>版が今回の SchemaVersion と違う保存は、読めても不在にする。止まった走行の記録の版が違うときも、それより古い保存へは戻らない</remarks>
+    /// <summary>
+    /// 前回の保存の読み出し
+    /// 保存の前に止まった走行の追記の記録があればその記録を優先
+    /// </summary>
+    /// <remarks>
+    /// 版が今回の SchemaVersion と違う保存は読めても不在扱い
+    /// 止まった走行の記録の版が違うときもその記録より古い保存へは戻らない扱い
+    /// </remarks>
     /// <param name="path">保存 file の path</param>
-    /// <returns>前回の判定一式。読めないか版が違えば不在</returns>
+    /// <returns>前回の判定一式(読めないか版が違えば不在)</returns>
     public static SnapshotDocument? Load(string path)
     {
         if (SnapshotJournalReplay.Recover(JournalPathOf(path)) is { } recovered)
@@ -123,7 +136,7 @@ public static class SnapshotStore
         }
     }
 
-    /// <summary>今回の版の保存だけの通過。違う版と版のない保存は不在</summary>
+    /// <summary>今回の版の保存だけの通過(違う版と版のない保存は不在)</summary>
     private static SnapshotDocument? Current(SnapshotDocument? document) =>
         document?.SchemaVersion == SchemaVersion ? document : null;
 

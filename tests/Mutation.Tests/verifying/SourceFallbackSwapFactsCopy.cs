@@ -4,7 +4,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>元の bytes のままの写しで元の全テストが成功しなければ、写しの場所のせいで失敗するテストを検出と数えず、理由を添えて増分 build へ回すこと</summary>
+    /// <summary>元の bytes のままの写しで元の全テストが成功しなければ写しの場所のせいで失敗するテストを検出と数えずに理由を添えて増分 build へ回すこと</summary>
     /// <param name="control">元の bytes のままの写しでの実行の結末</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
@@ -28,7 +28,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Beside).IsEmpty();
     }
 
-    /// <summary>元の全テストが成功しない写しが一つでもあれば、その写しで走る変異だけを検出と数えないよう、差し替えで判定しないこと</summary>
+    /// <summary>元の全テストが成功しない写しが一つでもあればその写しで走る変異だけを検出と数えないよう差し替えで判定しないこと</summary>
     /// <param name="lane">元の全テストが失敗する写しの名前の末尾</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
@@ -48,7 +48,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Beside).IsEmpty();
     }
 
-    /// <summary>配備済みのテスト出力を写せなければ、差し替えずに理由を添えて増分 build へ回すこと</summary>
+    /// <summary>配備済みのテスト出力を写せなければ差し替えずに理由を添えて増分 build へ回すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task An_original_that_cannot_be_copied_is_never_swapped()

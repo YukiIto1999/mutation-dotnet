@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>走行が報告へ書き出す確定結果の、相対 path の基準と worker の証跡の置き場の検査</summary>
+/// <summary>走行が報告へ書き出す確定結果における相対 path の基準と worker の証跡の置き場の検査</summary>
 public sealed class RunMutationTestingRecordFacts
 {
-    /// <summary>報告内の相対 path の基準は、並べた順によらず全対象 project を含む最も深い directory で、共有する directory が root だけなら root であること</summary>
+    /// <summary>報告内の相対 path の基準は並べた順によらず全対象 project を含む最も深い directory であり共有する directory が root だけなら root であること</summary>
     /// <param name="first">先に並べた対象 project の path</param>
     /// <param name="second">後に並べた対象 project の path</param>
     /// <param name="root">報告の書き出しが受ける基準の directory</param>
@@ -42,7 +42,7 @@ public sealed class RunMutationTestingRecordFacts
         await Assert.That(pipeline.Written.Single().ProjectRoot).IsEqualTo(root);
     }
 
-    /// <summary>証跡を求めた走行だけが、報告から辿る証跡の path を結果に記し、worker に報告の置き場の下の対象ごとの証跡の置き場を渡すこと</summary>
+    /// <summary>証跡を求めた走行だけが報告から辿る証跡の path を結果に記し worker に報告の置き場の下にある対象ごとの証跡の置き場を渡すこと</summary>
     /// <param name="recordEvidence">worker の証跡を残す指定</param>
     [Test]
     [Arguments(true)]

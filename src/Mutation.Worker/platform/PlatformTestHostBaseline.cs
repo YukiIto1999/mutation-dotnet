@@ -61,7 +61,7 @@ public sealed partial class PlatformTestHost
 
     /// <summary>全件の最終結果を一度ずつ求める一括対照</summary>
     /// <param name="ids">観測した結果と照合する対照の名簿</param>
-    /// <param name="selection">明示選択の必要なテスト。選択のない走査では不在</param>
+    /// <param name="selection">明示選択の必要なテスト(選択のない走査では不在)</param>
     /// <returns>対照の順序に戻したテスト結果と実行全体の被覆</returns>
     private WorkerResponse.Baselined FullBaseline(
         IReadOnlyList<string> ids,

@@ -4,7 +4,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>期限を超えた変異は、元の bytes に戻した同じ lane の対照の所要時間から予算を作り直して再実行し、また超えたときだけ期限切れとすること</summary>
+    /// <summary>期限を超えた変異は元の bytes に戻した同じ lane の対照の所要時間から予算を作り直して再実行しまた超えたときだけ期限切れとすること</summary>
     /// <param name="assembly">検査器が書く変異の assembly の中身</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
@@ -37,7 +37,7 @@ public sealed partial class SourceFallbackSwapFacts
             .IsEqualTo("original");
     }
 
-    /// <summary>常駐メモリの上限を超えた変異は、上限を課さない対照の実測から上限を作り直して再実行し、また超えたときだけその上限を添えた検出とすること</summary>
+    /// <summary>常駐メモリの上限を超えた変異は上限を課さない対照の実測から上限を作り直して再実行しまた超えたときだけその上限を添えた検出とすること</summary>
     /// <param name="assembly">検査器が書く変異の assembly の中身</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
@@ -73,7 +73,7 @@ public sealed partial class SourceFallbackSwapFacts
             );
     }
 
-    /// <summary>期限を超えた変異の対照が今の機での所要時間を与えなければ、再実行せず、対照の結末に応じた未判定にすること</summary>
+    /// <summary>期限を超えた変異の対照が今の機での所要時間を与えなければ再実行せずに対照の結末に応じた未判定にすること</summary>
     /// <param name="control">対照の結末</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]

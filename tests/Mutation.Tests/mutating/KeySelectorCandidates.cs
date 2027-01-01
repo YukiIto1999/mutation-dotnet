@@ -4,7 +4,7 @@ using Mutation.Infrastructure.Roslyn.Operators;
 
 namespace Mutation.Tests;
 
-/// <summary>キー選択の取り違えの検査で共有する、断片からの候補の生成</summary>
+/// <summary>断片から候補を生成する処理(キー選択の取り違えの検査で共有)</summary>
 internal static class KeySelectorCandidates
 {
     /// <summary>断片からキー選択の演算子が生成する全候補</summary>

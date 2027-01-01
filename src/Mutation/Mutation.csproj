@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Mutation</RootNamespace>
-    <!-- 配布物は CLI の tool package 一つで、engine はその中に入る -->
+    <!-- 配布物は CLI の tool package 一つで engine はその中に収録 -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

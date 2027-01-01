@@ -3,7 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace DataSource.Mstest.Tests;
 
-/// <summary>Mstest で class と assembly の初期化だけが通る値の、最初でないテストでの検査</summary>
+/// <summary>Mstest で class と assembly の初期化だけが通る値を最初でないテストで検査するテストクラス</summary>
 [TestClass]
 public sealed class HookTests
 {

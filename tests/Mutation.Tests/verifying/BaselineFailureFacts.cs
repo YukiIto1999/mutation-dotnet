@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>全テストが成功しなかった基準観測の理由の検査</summary>
 public sealed class BaselineFailureFacts
 {
-    /// <summary>落ちたテストの名前と worker が伝えた失敗の記述が理由に残り、全件が成功すれば理由が無いこと</summary>
+    /// <summary>落ちたテストの名前と worker が伝えた失敗の記述が理由に残り全件が成功すれば理由が無いこと</summary>
     [Test]
     public async Task The_reason_carries_the_failure_text_of_the_failing_test()
     {
@@ -35,7 +35,7 @@ public sealed class BaselineFailureFacts
         await Assert.That(BaselineFailure.Describe([passed], original: true)).IsNull();
     }
 
-    /// <summary>落ちたテストが多ければ、名前は 50 件までを並べて残りの件数を添え、失敗の記述は先頭の 3 件だけにすること</summary>
+    /// <summary>落ちたテストが多ければ名前は 50 件までを並べて残りの件数を添え失敗の記述は先頭の 3 件だけにすること</summary>
     /// <param name="count">落ちたテストの数</param>
     /// <param name="rest">名前の列の後に続く文字列</param>
     [Test]

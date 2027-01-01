@@ -5,7 +5,7 @@ using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>分岐と繰り返しの条件式を定数または否定へ置き換える変異の生成</summary>
+/// <summary>分岐と繰り返しの条件式を定数か否定へ置き換える変異の生成</summary>
 public sealed class ConditionMutator : IMutationOperator
 {
     /// <inheritdoc />
@@ -183,7 +183,10 @@ public sealed class ConditionMutator : IMutationOperator
             SyntaxFactory.ParenthesizedExpression(condition)
         );
 
-    /// <summary>置き換えてよい条件式かの判定。リテラルと定数と bool 以外の除外</summary>
+    /// <summary>
+    /// 置き換えてよい条件式かの判定
+    /// リテラルと定数と bool 以外の除外
+    /// </summary>
     private static bool IsMutableCondition(ExpressionSyntax condition, SemanticModel model)
     {
         if (
@@ -199,7 +202,7 @@ public sealed class ConditionMutator : IMutationOperator
             == SpecialType.System_Boolean;
     }
 
-    /// <summary>out 引数または pattern 変数を宣言する条件かの判定</summary>
+    /// <summary>out 引数か pattern 変数を宣言する条件かの判定</summary>
     private static bool DeclaresVariables(ExpressionSyntax condition) =>
         condition.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Any()
         || ContainsOutDeclaration(condition);

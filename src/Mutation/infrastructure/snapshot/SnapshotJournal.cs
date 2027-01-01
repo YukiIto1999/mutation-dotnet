@@ -4,10 +4,11 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Snapshot;
 
-/// <summary>判定の確定ごとに一行ずつ追記する、保存に畳む前の記録</summary>
+/// <summary>保存に畳む前の記録(判定の確定ごとに一行ずつ追記)</summary>
 /// <remarks>
-/// 一行目は走行の前に分かっている判定を持つ保存の全体、二行目からは確定した判定の一件ずつである。
-/// 一行を書くごとに flush するので、process が殺されても、書き終えた行は残る
+/// 一行目は走行の前に分かっている判定を持つ保存の全体
+/// 二行目からは一行に確定した判定一件ずつ
+/// 一行を書くごとに flush するので process が殺されても書き終えた行は残存
 /// </remarks>
 internal sealed class SnapshotJournal : IVerdictJournal
 {
@@ -17,17 +18,17 @@ internal sealed class SnapshotJournal : IVerdictJournal
     /// <summary>中断記録と同じ対象の最終保存先</summary>
     private readonly string snapshotPath;
 
-    /// <summary>変異の連番から、保存の中での file と順番への対応</summary>
+    /// <summary>変異の連番から保存の中での file と順番への対応</summary>
     private readonly Dictionary<MutantId, (string File, int Index)> places;
 
-    /// <summary>追記の書き込み口。始め直しで置き換わる</summary>
+    /// <summary>追記の書き込み口(始め直しでの置き換え)</summary>
     private StreamWriter writer;
 
     /// <summary>複数の lane からの追記を一行ずつにする排他</summary>
     private readonly object gate = new();
 
     /// <summary>実行の前の判定を一行目に書いた記録の開始</summary>
-    /// <param name="checkpoint">実行の前に分かっている判定を持つ、保存する内容</param>
+    /// <param name="checkpoint">実行の前に分かっている判定を持つ保存内容</param>
     public SnapshotJournal(SnapshotSaveRequest checkpoint)
     {
         snapshotPath = checkpoint.SnapshotPath;
@@ -84,7 +85,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
         }
     }
 
-    /// <summary>一行目に保存の全体を書いた、追記できる記録の用意</summary>
+    /// <summary>追記できる記録の用意(一行目に保存の全体を書き込み)</summary>
     /// <param name="document">一行目に書く保存の全体</param>
     /// <returns>二行目からの書き込み口</returns>
     private StreamWriter Open(SnapshotDocument document)
@@ -106,7 +107,7 @@ internal sealed class SnapshotJournal : IVerdictJournal
         };
     }
 
-    /// <summary>保存形が file ごとに連番順で並べる変異の、file と順番の控え</summary>
+    /// <summary>保存形が file ごとに連番順で並べる変異についての file と順番の控え</summary>
     private static Dictionary<MutantId, (string File, int Index)> Places(
         IReadOnlyList<Mutant> mutants
     ) =>
@@ -118,17 +119,20 @@ internal sealed class SnapshotJournal : IVerdictJournal
             .ToDictionary(pair => pair.Id, pair => pair.Item2);
 }
 
-/// <summary>追記の記録の一行目。走行の前に分かっている判定を持つ保存の全体</summary>
+/// <summary>
+/// 追記の記録の一行目
+/// 走行の前に分かっている判定を持つ保存の全体
+/// </summary>
 /// <param name="Begin">保存の全体</param>
 internal sealed record JournalBegin(SnapshotDocument Begin);
 
-/// <summary>追記の記録の二行目からの、確定した判定の一件</summary>
+/// <summary>追記の記録の二行目以降にある確定した判定の一件</summary>
 /// <param name="File">変異を置いたファイルの絶対 path</param>
 /// <param name="Index">保存の中でのファイル内の順番</param>
 /// <param name="Status">判定の状態名</param>
-/// <param name="KilledBy">検出したテストの識別子。検出以外は不在</param>
-/// <param name="KillerName">変異で増えた検出テストの表示名。元の名簿にあるテストと検出以外は不在</param>
-/// <param name="Detail">compile の失敗の診断。それ以外の判定は不在</param>
+/// <param name="KilledBy">検出したテストの識別子(検出以外は不在)</param>
+/// <param name="KillerName">変異で増えた検出テストの表示名(元の名簿にあるテストと検出以外は不在)</param>
+/// <param name="Detail">compile の失敗の診断(それ以外の判定は不在)</param>
 internal sealed record JournalEntry(
     string File,
     int Index,

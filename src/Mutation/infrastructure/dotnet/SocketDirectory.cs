@@ -4,13 +4,13 @@ using System.Text;
 
 namespace Mutation.Infrastructure.Dotnet;
 
-/// <summary>Unix domain socket の path の上限に収まる、利用者だけが開ける directory</summary>
+/// <summary>Unix domain socket の path の上限に収まり利用者だけが開ける directory</summary>
 internal static class SocketDirectory
 {
     /// <summary>名前の重ならない directory の作成</summary>
-    /// <remarks>一時 directory の path が長い環境では、XDG_RUNTIME_DIR、/tmp、利用者の local の data の directory の順に代わりを探す</remarks>
+    /// <remarks>一時 directory の path が長い環境で代わりを探す順は XDG_RUNTIME_DIR・/tmp・利用者の local の data の directory</remarks>
     /// <param name="prefix">directory の名前の先頭</param>
-    /// <param name="maxBytes">socket の名前を足す余白を残した、directory の path の長さの上限</param>
+    /// <param name="maxBytes">socket の名前を足す余白を残した directory の path の長さの上限</param>
     /// <returns>作った directory の絶対 path</returns>
     /// <exception cref="IOException">上限に収まる置き場が無い</exception>
     [SuppressMessage(
@@ -30,10 +30,13 @@ internal static class SocketDirectory
             ]
         );
 
-    /// <summary>上限に収まり作成できる最初の置き場への、名前の重ならない directory の作成</summary>
+    /// <summary>上限に収まり作成できる最初の置き場に名前の重ならない directory を作成する処理</summary>
     /// <param name="prefix">directory の名前の先頭</param>
     /// <param name="maxBytes">作る directory の path の長さの上限</param>
-    /// <param name="parents">優先する順の置き場。不在、相対 path、存在しない directory、作成を断られた directory は飛ばす</param>
+    /// <param name="parents">
+    /// 優先する順の置き場
+    /// 飛ばす置き場は不在・相対 path・存在しない directory・作成を断られた directory
+    /// </param>
     /// <returns>作った directory の絶対 path</returns>
     /// <exception cref="IOException">上限に収まり作成できる置き場が無い</exception>
     internal static string Create(string prefix, int maxBytes, IReadOnlyList<string?> parents)

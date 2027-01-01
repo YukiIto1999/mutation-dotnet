@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>終わりの通知を受けずに途切れた検出行列の実行の行の検査</summary>
 public sealed class MatrixReceiptGapFacts
 {
-    /// <summary>途中結果を受けていないテストを、通ったとも失敗したともせず未実行に残すこと</summary>
+    /// <summary>途中結果を受けていないテストは通ったとも失敗したともせず未実行に残すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Tests_without_a_received_cell_stay_not_run_in_an_interrupted_row()

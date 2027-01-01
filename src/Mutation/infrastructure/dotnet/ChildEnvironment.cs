@@ -3,13 +3,13 @@ using System.Diagnostics;
 
 namespace Mutation.Infrastructure.Dotnet;
 
-/// <summary>build とテストを動かす子 process へ渡す環境変数の、親の環境からの調整</summary>
+/// <summary>build とテストを動かす子 process へ渡す環境変数を親の環境から調整する処理</summary>
 internal static class ChildEnvironment
 {
-    /// <summary>起動した session、端末、shell の一回分だけを名指す環境変数の名前</summary>
+    /// <summary>起動した session・端末・shell の一回分だけを名指す環境変数の名前</summary>
     /// <remarks>
-    /// 同じ command でも起動のたびに値が変わるので、子へ渡せばテストから見える入力が毎回変わり、前回の判定を継承できない。
-    /// 働きを持つ socket や directory を指す変数は、渡さないと動かないテストがあり得るので入れない
+    /// 同じ command でも起動のたびに値が変わるので子へ渡せばテストから見える入力が毎回変わり前回の判定は継承不可
+    /// 働きを持つ socket や directory を指す変数を入れない理由は渡さないと動かないテストがあり得るため
     /// </remarks>
     private static readonly FrozenSet<string> LaunchIdentifiers = FrozenSet.ToFrozenSet(
         [
@@ -37,15 +37,18 @@ internal static class ChildEnvironment
         StringComparer.Ordinal
     );
 
-    /// <summary>子 process へ渡さない環境変数か。判定の再利用の同一性にも入れない</summary>
+    /// <summary>
+    /// 子 process へ渡さない環境変数かどうかの判定
+    /// 該当する環境変数は判定の再利用の同一性からも除外
+    /// </summary>
     /// <param name="name">環境変数の名前</param>
     public static bool Withholds(string name) => LaunchIdentifiers.Contains(name);
 
     /// <summary>子 process とその子孫が受け継ぐ環境の調整</summary>
     /// <remarks>
-    /// 起動ごとに変わる識別子を除き、診断の socket と debugger の pipe を作らせない。
-    /// SIGKILL で止めた .NET の process は $TMPDIR の dotnet-diagnostic-* と clr-debug-pipe-* を消さずに残す。
-    /// 親の環境が診断の値を決めていればそれに従うため、debugger や dotnet-trace で調べる走行ではその変数を設定して起動する
+    /// 起動ごとに変わる識別子を除いて診断の socket と debugger の pipe を作らせない調整
+    /// SIGKILL で止めた .NET の process が消さずに残す $TMPDIR の dotnet-diagnostic-* と clr-debug-pipe-*
+    /// 親の環境が診断の値を決めていればそれに従うため debugger や dotnet-trace で調べる走行ではその変数を設定して起動
     /// </remarks>
     /// <param name="start">子 process の起動情報</param>
     public static void Prepare(ProcessStartInfo start)

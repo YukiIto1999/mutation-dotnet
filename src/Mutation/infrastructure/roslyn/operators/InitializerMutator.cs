@@ -46,7 +46,7 @@ public sealed class InitializerMutator : IMutationOperator
         };
     }
 
-    /// <summary>構文の種類ごとに要素や初期化子を空にする置換。空にできる要素がない構文では不在</summary>
+    /// <summary>構文の種類ごとに要素や初期化子を空にする置換(空にできる要素がない構文では不在)</summary>
     /// <param name="node">候補を探す構文</param>
     /// <param name="model">配列宣言の型を確かめる意味解析</param>
     /// <returns>schemata 適用時の構文へ同じ除去を施す関数</returns>
@@ -82,9 +82,12 @@ public sealed class InitializerMutator : IMutationOperator
             _ => null,
         };
 
-    /// <summary>除去で消える初期化子。除去後の束縛を元の位置で確かめる必要がある構文に限る</summary>
+    /// <summary>
+    /// 除去で消える初期化子
+    /// 対象は除去後の束縛を元の位置で確かめる必要がある構文だけ
+    /// </summary>
     /// <param name="expression">候補の式</param>
-    /// <returns>配列の初期化子かオブジェクト初期化子。それ以外は不在</returns>
+    /// <returns>配列の初期化子かオブジェクト初期化子(それ以外は不在)</returns>
     private static InitializerExpressionSyntax? RemovedInitializer(ExpressionSyntax expression) =>
         expression switch
         {
@@ -97,7 +100,7 @@ public sealed class InitializerMutator : IMutationOperator
             _ => null,
         };
 
-    /// <summary>schemata に織り込めず source 上でだけ検査する理由。織り込めれば不在</summary>
+    /// <summary>schemata に織り込めず source 上でだけ検査する理由(織り込めれば不在)</summary>
     /// <param name="model">元の構文木の意味解析</param>
     /// <param name="expression">候補の式</param>
     /// <param name="removed">除去で消える初期化子</param>
@@ -156,7 +159,7 @@ public sealed class InitializerMutator : IMutationOperator
     /// <param name="collection">元の collection 式</param>
     /// <param name="replacement">要素を除いた collection 式</param>
     /// <returns>schemata と同じ形の三項式が error なく元と同じ型になれば真</returns>
-    /// <remarks>型引数を推論する呼び出しの引数では、自然な型を持たない三項式が推論の手掛かりを消す</remarks>
+    /// <remarks>型引数を推論する呼び出しで引数が自然な型を持たない三項式だと推論の手掛かりが消失</remarks>
     private static bool KeepsSchemataBinding(
         SemanticModel model,
         CollectionExpressionSyntax collection,

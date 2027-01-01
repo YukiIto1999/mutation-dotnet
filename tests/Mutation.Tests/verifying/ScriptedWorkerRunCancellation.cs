@@ -4,15 +4,18 @@ using Mutation.Infrastructure.Workers;
 
 namespace Mutation.Tests;
 
-/// <summary>一本の lane での変異実行を、途中か実行の前に取り消す台本の実行</summary>
+/// <summary>一本の lane での変異実行を途中か実行の前に取り消す台本の実行</summary>
 internal sealed partial class ScriptedWorkerRun
 {
-    /// <summary>worker が指示を受けた時点で取り消す、一本の lane での変異実行と worker の終了の観測</summary>
+    /// <summary>
+    /// 一本の lane での変異実行と worker の終了の観測
+    /// 変異実行を取り消すのは worker が指示を受けた時点
+    /// </summary>
     /// <param name="roster">連番順のテストの名簿</param>
-    /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>
+    /// <param name="reached">受信した指示の記録から取り消す時点に至ったかを決める条件</param>
     /// <param name="settled">判定が確定するたびに呼ぶ通知先</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態</returns>
     public async Task<ScriptedExecution> ExecuteCancellingAsync(
         TestRoster roster,
         Func<IReadOnlyList<WorkerCall>, bool> reached,
@@ -40,10 +43,10 @@ internal sealed partial class ScriptedWorkerRun
         return new ScriptedExecution(result, calls, await StillRunningAsync(calls));
     }
 
-    /// <summary>実行の前に取り消し済みの token を渡した、変異実行と worker の終了の観測</summary>
+    /// <summary>実行の前に取り消し済みの token を渡した変異実行と worker の終了の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態</returns>
     public async Task<ScriptedExecution> ExecuteAlreadyCancelledAsync(
         TestRoster roster,
         params MutantPlan[] plans

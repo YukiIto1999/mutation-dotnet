@@ -9,7 +9,7 @@ public sealed class Drift
     public int Total { get; set; }
 }
 
-/// <summary>Tunit で前のテストが class で共有する data source の object に残した値の、後のテストでの検査</summary>
+/// <summary>Tunit で前のテストが class で共有する data source の object に残した値を後のテストで検査するテストクラス</summary>
 [NotInParallel]
 public sealed class DriftTests
 {

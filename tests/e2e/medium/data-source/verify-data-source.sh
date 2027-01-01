@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# data source の列挙だけが通る変異と、class と assembly(か collection)の hook だけが通る変異を、5 基盤の strict と review で検出することを確かめる
-# 前のテストが fixture の object に残した値で後のテストだけが失敗する変異も、fixture の寿命を分けずに検出することを確かめる
-# hook の値を確かめるテストは class の最初に置かず、hook を起こしたテストだけを被覆とみなす誤りが未検出として現れるようにする
+# 検出を確かめる対象は data source の列挙だけが通る変異と class と assembly(か collection)の hook だけが通る変異
+# 5 基盤の strict と review で両方の変異を検出することの確認
+# 前のテストが fixture の object に残した値で後のテストだけが失敗する変異も fixture の寿命を分けずに検出することの確認
+# hook の値を確かめるテストは hook を起こしたテストだけを被覆とみなす誤りが未検出として現れるように class の最初を避けて配置
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +22,8 @@ for framework in Mstest Nunit Xunit2 Xunit3 Tunit; do
       --test-project "$fixture_dir/DataSource.$framework.Tests/DataSource.$framework.Tests.csproj" \
       --mode "$mode" "${extra[@]}" --operators BinaryOperatorMutator \
       --output "$out" > "$out.log" 2>&1 || { echo "FAIL $framework $mode run"; tail -5 "$out.log"; fail=1; continue; }
-    # 一つの変異が、その値を確かめるテストだけで検出されること。ほかのテストの検出は、hook の失敗などの別の理由を示す
+    # 一つの変異がその値を確かめるテストだけで検出されることの確認
+    # ほかのテストによる検出は hook の失敗などの別の理由を示すもの
     while IFS='|' read -r original killer; do
       found=$(jq -r --arg o "$original" \
         '([.testFiles[].tests[] | { key: .id, value: .name }] | from_entries) as $names

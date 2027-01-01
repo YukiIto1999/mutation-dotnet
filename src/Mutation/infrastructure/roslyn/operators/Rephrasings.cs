@@ -5,25 +5,30 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>変異と同じ振る舞いを、到達しないコードと空の block を残さずに書く編集の導出</summary>
+/// <summary>到達しないコードと空の block を残さずに変異と同じ振る舞いを書く編集の導出</summary>
 /// <remarks>
-/// 条件だけを定数にした編集や本体の先頭へ return を挿す編集は、到達しないコードを残す。警告を Error にする project ではその警告が変異の中身と関係なく build を失敗させる。
-/// 振る舞いは同じなので、演算子の編集が build で拒否されたときに代わりに使う。
-/// 残したコードの字面は元の文書から写す。範囲にディレクティブがあれば導かない
+/// 条件だけを定数にした編集や本体の先頭へ return を挿す編集では到達しないコードが残存
+/// 警告を Error にする project では到達しないコードの警告により変異の中身と関係なく build が失敗
+/// 振る舞いは同じなので演算子の編集が build で拒否されたときに代わりに使用
+/// 残したコードの字面は元の文書から写したもの
+/// 範囲にディレクティブがあれば編集の導出なし
 /// </remarks>
 internal static class Rephrasings
 {
-    /// <summary>取り除いた跡に置く comment。空の block を咎める検査は、中の comment を意図の表明とみなす</summary>
+    /// <summary>
+    /// 取り除いた跡に置く comment
+    /// 空の block を咎める検査にとって中の comment は意図の表明
+    /// </summary>
     private const string Removed = "/* removed */";
 
     /// <summary>取り除いた跡の block</summary>
     private const string Emptied = $"{{ {Removed} }}";
 
-    /// <summary>条件を定数にした分岐か繰り返しの、実行する側だけを残す編集</summary>
+    /// <summary>条件を定数にした分岐か繰り返しで実行する側だけを残す編集</summary>
     /// <param name="owner">条件を持つ文か式</param>
     /// <param name="value">条件に置く定数</param>
     /// <param name="model">元の構文木の意味解析</param>
-    /// <returns>元の文書への編集。別の書き方が無ければ不在</returns>
+    /// <returns>元の文書への編集(別の書き方が無ければ不在)</returns>
     internal static TextChange? ConstantCondition(
         SyntaxNode owner,
         bool value,
@@ -45,9 +50,9 @@ internal static class Rephrasings
             _ => null,
         };
 
-    /// <summary>文を取り除くと空になる block に、取り除いた跡を残す編集</summary>
+    /// <summary>文を取り除くと空になる block に取り除いた跡を残す編集</summary>
     /// <param name="statement">取り除く文</param>
-    /// <returns>元の文書への編集。block に他の文が残れば不在</returns>
+    /// <returns>元の文書への編集(block に他の文が残れば不在)</returns>
     internal static TextChange? Omission(StatementSyntax statement) =>
         statement.Parent switch
         {
@@ -56,16 +61,16 @@ internal static class Rephrasings
             _ => new TextChange(statement.Span, Emptied),
         };
 
-    /// <summary>複数の文を持つ block を、取り除いた跡だけの block にする編集</summary>
+    /// <summary>複数の文を持つ block から文を取り除いてその跡だけの block にする編集</summary>
     /// <param name="block">空にする block</param>
     /// <returns>元の文書への編集</returns>
     internal static TextChange? Emptying(BlockSyntax block) => new TextChange(block.Span, Emptied);
 
-    /// <summary>member の本体を、先頭で脱出する文だけにする編集</summary>
+    /// <summary>member の本体を先頭で脱出する文だけにする編集</summary>
     /// <param name="body">member の本体</param>
     /// <param name="guard">本体の先頭で脱出する文</param>
     /// <param name="isAsync">await の無い本体を compiler が警告する member か</param>
-    /// <returns>元の文書への編集。本体がディレクティブを含めば不在</returns>
+    /// <returns>元の文書への編集(本体がディレクティブを含めば不在)</returns>
     internal static TextChange? GuardedBody(BlockSyntax body, StatementSyntax guard, bool isAsync)
     {
         if (HasDirective(body))
@@ -80,11 +85,11 @@ internal static class Rephrasings
         return new TextChange(body.Span, statements.Length == 0 ? Emptied : $"{{ {statements} }}");
     }
 
-    /// <summary>文を、その中の一つの文か取り除いた跡へ置き換え、それで到達しなくなる後続の文も取り除く編集</summary>
+    /// <summary>文をその中の一つの文か取り除いた跡へ置き換えてそれで到達しなくなる後続の文も取り除く編集</summary>
     /// <param name="statement">置き換える文</param>
-    /// <param name="kept">残す文。何も実行しなければ不在</param>
+    /// <param name="kept">残す文(何も実行しなければ不在)</param>
     /// <param name="model">元の構文木の意味解析</param>
-    /// <returns>変える範囲の全体を覆う一つの編集。範囲にディレクティブかラベルがあれば不在</returns>
+    /// <returns>変える範囲の全体を覆う一つの編集(範囲にディレクティブかラベルがあれば不在)</returns>
     private static TextChange? Keep(
         StatementSyntax statement,
         StatementSyntax? kept,
@@ -117,8 +122,11 @@ internal static class Rephrasings
         );
     }
 
-    /// <summary>文の位置に、残す文か取り除いた跡を置く編集</summary>
-    /// <remarks>文の列では残す block の中身を並べ、入れ子の block を増やさない。if の枝では block で囲み、後に続く else の相手を変えない</remarks>
+    /// <summary>文の位置に残す文か取り除いた跡を置く編集</summary>
+    /// <remarks>
+    /// 文の列では残す block の中身を並べて入れ子の block を増やさない配置
+    /// if の枝では block で囲んで後に続く else の相手を変えない配置
+    /// </remarks>
     private static TextChange Place(
         StatementSyntax statement,
         StatementSyntax? kept,
@@ -149,7 +157,10 @@ internal static class Rephrasings
             _ => new TextChange(statement.Span, $"{{ {text.ToString(kept.Span)} }}"),
         };
 
-    /// <summary>block が、外へ出すと外側の名前の意味を変え得る名前を宣言するかの判定。式の中の変数の宣言も含む</summary>
+    /// <summary>
+    /// 外へ出すと外側の名前の意味を変え得る名前を block が宣言するかの判定
+    /// 式の中の変数の宣言も判定の対象
+    /// </summary>
     private static bool Declares(BlockSyntax block) =>
         block.Statements.Any(static inner =>
             inner
@@ -159,13 +170,13 @@ internal static class Rephrasings
             || inner.DescendantNodes().Any(static node => node is SingleVariableDesignationSyntax)
         );
 
-    /// <summary>終わりへ達しなくなった文の後続のうち、到達しなくなる文を取り除く編集の追加</summary>
+    /// <summary>終わりへ達しなくなった文の後続のうち到達しなくなる文を取り除く編集の追加</summary>
     /// <remarks>
-    /// 外側の if は、反対側の枝も終わりへ達しないときだけ終わりへ達しなくなる。
-    /// 残る文から呼ばれ得る local 関数の宣言は残す
+    /// 外側の if が終わりへ達しなくなるのは反対側の枝も終わりへ達しないときだけ
+    /// 残る文から呼ばれ得る local 関数の宣言は残す対象
     /// </remarks>
     /// <param name="statement">終わりへ達しなくなった文</param>
-    /// <param name="changes">編集の追加先。文書の順に並ぶ</param>
+    /// <param name="changes">編集の追加先(並びは文書の順)</param>
     /// <param name="model">元の構文木の意味解析</param>
     /// <returns>到達しなくなる文がディレクティブかラベルを含めば偽</returns>
     private static bool DropUnreachable(
@@ -198,7 +209,7 @@ internal static class Rephrasings
         }
     }
 
-    /// <summary>文の列の、終わりへ達しない文より後の文を取り除く編集の追加</summary>
+    /// <summary>文の列で終わりへ達しない文より後の文を取り除く編集の追加</summary>
     /// <returns>取り除く文がディレクティブかラベルを含めば偽</returns>
     private static bool Drop(
         SyntaxList<StatementSyntax> statements,
@@ -246,7 +257,7 @@ internal static class Rephrasings
     private static bool Completes(StatementSyntax statement, SemanticModel model) =>
         model.AnalyzeControlFlow(statement) is not { Succeeded: true, EndPointIsReachable: false };
 
-    /// <summary>一度も回らない for の見出しに、残すべき作用がないかの判定</summary>
+    /// <summary>一度も回らない for の見出しに残すべき作用がないかの判定</summary>
     private static bool StartsWithoutEffect(ForStatementSyntax loop, SemanticModel model) =>
         loop.Initializers.Count == 0
         && (

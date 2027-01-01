@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>fixture と hook を共有するテストを一つの単位にまとめる検査</summary>
 public sealed class SharedLifetimesFacts
 {
-    /// <summary>test class の中で一度だけ作るものを共有するテストだけを、class ごとに一つの単位にすること</summary>
+    /// <summary>test class の中で一度だけ作るものを共有するテストだけを class ごとに一つの単位にすること</summary>
     /// <param name="source">テスト assembly の代役の source</param>
     /// <param name="units">単位の並び</param>
     [Test]
@@ -64,7 +64,7 @@ public sealed class SharedLifetimesFacts
         await Assert.That(Describe(source)).IsEqualTo($"{units} | ");
     }
 
-    /// <summary>collection の fixture を共有する class を、collection の名前ごとに一つの単位にすること</summary>
+    /// <summary>collection の fixture を共有する class を collection の名前ごとに一つの単位にすること</summary>
     /// <param name="source">テスト assembly の代役の source</param>
     /// <param name="units">単位の並び</param>
     [Test]
@@ -93,7 +93,7 @@ public sealed class SharedLifetimesFacts
             .IsEqualTo($"{units} | ");
     }
 
-    /// <summary>属性の無い定義でも、collection の属性が型で指せば、その fixture を共有する class を一つの単位にすること</summary>
+    /// <summary>属性の無い定義でも collection の属性が型で指せばその fixture を共有する class を一つの単位にすること</summary>
     [Test]
     public async Task Collections_named_by_type_need_no_definition_attribute()
     {
@@ -106,7 +106,7 @@ public sealed class SharedLifetimesFacts
             .IsEqualTo("A1,A2,B1,B2 | ");
     }
 
-    /// <summary>fixture の instance を共有する NUnit では、宣言が無くても class を一つの単位にし、managed でない file を読み飛ばすこと</summary>
+    /// <summary>fixture の instance を共有する NUnit では宣言が無くても class を一つの単位にし managed でない file を読み飛ばすこと</summary>
     [Test]
     public async Task Frameworks_sharing_the_instance_keep_the_class_together()
     {
@@ -115,7 +115,7 @@ public sealed class SharedLifetimesFacts
             .IsEqualTo("A1,A2 B1,B2 | ");
     }
 
-    /// <summary>この検査自身のテスト assembly と TUnit の配置には、class をまたぐ hook も class の hook も無いこと</summary>
+    /// <summary>この検査自身のテスト assembly と TUnit の配置には class をまたぐ hook も class の hook も無いこと</summary>
     [Test]
     public async Task The_deployed_framework_alone_declares_no_lifetime()
     {

@@ -5,10 +5,14 @@ using static Mutation.Tests.VerifyMutantsFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>strict の判定を逆の順の新規 process で判定し直し、食い違いを未判定にする判定し直しの検査</summary>
+/// <summary>strict の判定を逆の順の新規 process で判定し直し食い違いを未判定にする判定し直しの検査</summary>
 public sealed class VerifyMutantsRecheckFacts
 {
-    /// <summary>判定し直しで検出と未検出が食い違った変異だけが未判定になり、記録には判定し直しで決めた判定だけを追記し、判定し直しは全名簿を逆の順に並べた新規 process で行い、件数を通知すること</summary>
+    /// <summary>
+    /// 判定し直しで検出と未検出が食い違った変異だけが未判定になること
+    /// 記録には判定し直しで決めた判定だけを追記すること
+    /// 判定し直しは全名簿を逆の順に並べた新規 process で行い件数を通知すること
+    /// </summary>
     [Test]
     public async Task A_verdict_that_flips_on_the_reversed_recheck_becomes_unstable()
     {
@@ -69,7 +73,7 @@ public sealed class VerifyMutantsRecheckFacts
             );
     }
 
-    /// <summary>判定し直しの前か途中で取り消された走行は、判定し直していない変異を一回目の判定で報告も記録もせず、判定し直した変異だけを残すこと</summary>
+    /// <summary>判定し直しの前か途中で取り消された走行は判定し直していない変異を一回目の判定で報告も記録もせず判定し直した変異だけを残すこと</summary>
     /// <param name="pass">取り消しが届く実行の回</param>
     /// <param name="executed">実行の回数</param>
     /// <param name="settled">判定し直しまで済んだ変異の件数</param>
@@ -134,7 +138,7 @@ public sealed class VerifyMutantsRecheckFacts
             .IsEquivalentTo(Enumerable.Repeat((settled, 0), settled));
     }
 
-    /// <summary>判定し直しが runner の失敗で終わった変異は、一回目の判定を採らず、それを理由に未判定になること</summary>
+    /// <summary>判定し直しが runner の失敗で終わった変異は一回目の判定を採らずそれを理由に未判定になること</summary>
     [Test]
     public async Task A_recheck_that_did_not_settle_leaves_the_mutant_unjudged()
     {
@@ -165,7 +169,7 @@ public sealed class VerifyMutantsRecheckFacts
             .IsEqualTo(new RunProgress.VerdictsRechecked(1, 1));
     }
 
-    /// <summary>実行で検出か未検出と決まった変異が無ければ、判定し直しを起動せず、決まらなかった判定をそのまま記録すること</summary>
+    /// <summary>実行で検出か未検出と決まった変異が無ければ判定し直しを起動せず決まらなかった判定をそのまま記録すること</summary>
     [Test]
     public async Task A_recheck_without_settled_verdicts_runs_nothing()
     {
@@ -186,7 +190,7 @@ public sealed class VerifyMutantsRecheckFacts
         await Assert.That(progress.OfType<RunProgress.VerdictsRechecked>()).IsEmpty();
     }
 
-    /// <summary>計画ごとの判定を、確定した時点で伝えてから返す実行の結果</summary>
+    /// <summary>計画ごとの判定を確定した時点で伝えてから返す実行の結果</summary>
     private static OrchestrationResult Settling(
         IReadOnlyList<MutantPlan> plans,
         ExecutionControl control,

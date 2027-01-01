@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>次の変異の worker を、前の変異の実行の間に起動しておく段取りの検査</summary>
+/// <summary>次の変異の worker を前の変異の実行の間に起動しておく段取りの検査</summary>
 public sealed class IsolationRunsStagingFacts
 {
-    /// <summary>先に起動した worker が枠を占めていても、今の計画の別の worker を待たせ続けず、止めた計画も順番が来れば検査すること</summary>
+    /// <summary>先に起動した worker が枠を占めていても今の計画の別の worker を待たせ続けず止めた計画も順番が来れば検査すること</summary>
     [Test]
     public async Task A_worker_started_ahead_gives_its_room_to_the_current_mutant()
     {
@@ -41,7 +41,7 @@ public sealed class IsolationRunsStagingFacts
         await Assert.That(later.Verdict).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>次の計画を渡した実行は、その worker を今の計画の実行の間に開いておくこと</summary>
+    /// <summary>次の計画を渡した実行はその worker を今の計画の実行の間に開いておくこと</summary>
     [Test]
     public async Task The_worker_of_the_next_mutant_is_opened_during_the_current_run()
     {
@@ -55,7 +55,7 @@ public sealed class IsolationRunsStagingFacts
         await Assert.That(await run.OpenedAsync()).IsEqualTo(2);
     }
 
-    /// <summary>先に起動した worker が出番を待つ間の起動の求めは無視し、両方の計画を検査できること</summary>
+    /// <summary>先に起動した worker が出番を待つ間の起動の求めは無視し両方の計画を検査できること</summary>
     [Test]
     public async Task A_second_worker_is_not_started_ahead_of_the_waiting_one()
     {
@@ -73,7 +73,7 @@ public sealed class IsolationRunsStagingFacts
         await Assert.That(await run.OpenedAsync()).IsEqualTo(2);
     }
 
-    /// <summary>取り消した後の求めでは先に起動せず、後の計画を取り消し済みの worker で走らせないこと</summary>
+    /// <summary>取り消した後の求めでは先に起動せず後の計画を取り消し済みの worker で走らせないこと</summary>
     [Test]
     public async Task No_worker_is_started_ahead_after_a_cancellation()
     {
@@ -87,7 +87,7 @@ public sealed class IsolationRunsStagingFacts
         await Assert.That(outcome.Verdict).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>先行起動した worker の初期化が中断しても process を残さず、後の計画は検査できること</summary>
+    /// <summary>先行起動した worker の初期化が中断しても process を残さず後の計画は検査できること</summary>
     [Test]
     public async Task Discarding_a_failed_initialization_releases_its_worker_and_admission()
     {
@@ -137,7 +137,7 @@ public sealed class IsolationRunsStagingFacts
             ),
         ]);
 
-    /// <summary>一本の lane の、メモリで待たせない隔離実行</summary>
+    /// <summary>メモリで待たせない隔離実行(lane は一本)</summary>
     private static IsolationRuns Isolations(ScriptedWorkerRun run) =>
         new(
             run.Launch,

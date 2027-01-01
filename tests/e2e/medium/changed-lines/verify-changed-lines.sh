@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一時 repository に置いた検証フィクスチャへ run --since と changed-lines を通し、変わった行の判定と終了コードを照合する
+# 一時 repository に置いた検証フィクスチャへ run --since と changed-lines を通して変わった行の判定と終了コードを照合
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,18 +16,18 @@ cp -r "$fixture_dir/Fixture.Target" "$fixture_dir/Fixture.Target.Tests" "$work/s
 rm -rf "$work"/src/*/bin "$work"/src/*/obj
 printf 'bin/\nobj/\nout/\n' > "$work/.gitignore"
 
-# git の hook の中から起動されても一時 repository だけを操作するよう、呼び出し元の repository を指す環境変数を外す
+# git の hook の中から起動されても一時 repository だけを操作するように呼び出し元の repository を指す環境変数を外す処理
 mapfile -t repository_variables < <(git rev-parse --local-env-vars)
 unset "${repository_variables[@]}"
 
-# 基点の commit は hook を起こさない commit-tree で作り、利用者の git 設定はそのまま使う
+# 基点の commit は hook を起こさない commit-tree で作成し利用者の git 設定はそのまま使用
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
 export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
 git -C "$work" init -q
 git -C "$work" add -A
 base="$(git -C "$work" commit-tree -m base "$(git -C "$work" write-tree)")"
 
-# 生存する 11 行目の書き換えと、project の subdirectory に置く未追跡で未被覆のファイル
+# 生存する 11 行目の書き換えと project の subdirectory に置く未追跡で未被覆のファイル
 calculator="$work/src/Fixture.Target/Calculator.cs"
 sed -i '11s|$| // changed|' "$calculator"
 cat > "$work/src/Fixture.Target/Extra.cs" <<'EOF'
@@ -79,7 +79,7 @@ check "変更行の未検出は gate で失敗" 2 "$(judge "$base" "$lines_repor
 check "変更行の生存" 1 "$(grep -c '^src/Fixture.Target/Calculator.cs:11:[0-9]* Survived ' "$work/stdout" || true)"
 check "未追跡ファイルの未被覆" 1 "$(grep -c '^src/Fixture.Target/Extra.cs:5:[0-9]* NoCoverage ' "$work/stdout" || true)"
 
-# 変更行の変異が全て Pending で未検出がなければ、合格にも未検出にもならず、判定の外に残った影響範囲を失敗の説明に添える
+# 変更行の変異が全て Pending で未検出がなければ合格にも未検出にもならず判定の外に残った影響範囲を失敗の説明に付記
 pending_report="$work/pending-report.json"
 jq '.files |= map_values(.mutants |= map(.status = "Pending"))
   | .run.selection = [{target: "Fixture.Target", scope: "changed-lines", reasons: [], unanalysed: [{relation: "test-changed", paths: ["tests/CalculatorTests.cs"]}]}]' \
@@ -106,10 +106,11 @@ else
 fi
 check "無効な基点の失敗理由" 0 "$(grep -q 'no-such-ref' "$work/run-bad-base.log" && echo 0 || echo 1)"
 
-# git の hook の中では呼び出し元の repository が GIT_DIR で export される。その値に引かれず、報告の repository を読む
+# git の hook の中で GIT_DIR で export されるのは呼び出し元の repository
+# その値に引かれずに読むのは報告の repository
 check "呼び出し元の GIT_DIR の下での終了コード" 2 "$(GIT_DIR="$(git -C "$repo_root" rev-parse --absolute-git-dir)" judge "$base")"
 
-# 基点を今の内容へ進め、検出される 5 行目と 20 行目だけを書き換える
+# 基点を今の内容へ進めた後の書き換えは検出される 5 行目と 20 行目だけに限定
 git -C "$work" add -A
 next="$(git -C "$work" commit-tree -p "$base" -m next "$(git -C "$work" write-tree)")"
 sed -i -e '5s|$| // changed|' -e '20s|$| // changed|' "$calculator"
@@ -132,7 +133,7 @@ check "変異不能行の生成 0 件" 0 "$(jq '.counters.mutants' "$work/out-em
 check "変異不能行の走行は全件の判定が確定した完了" completed "$(jq -r '.run.state' "$work/out-empty/reports/mutation-report.json")"
 check "変異不能行の gate 成功" 0 "$(judge "$empty_base" "$work/out-empty/reports/mutation-report.json")"
 
-# commit 済みのファイルを内容を変えずに移動すると、移動先の全行が変わった行になり、生成と gate の両方が拾う
+# commit 済みのファイルを内容を変えずに移動すると移動先の全行が変わった行になり生成と gate の両方が拾う挙動
 git -C "$work" add -A
 moved_base="$(git -C "$work" commit-tree -p "$empty_base" -m moved-base "$(git -C "$work" write-tree)")"
 mkdir -p "$work/src/Fixture.Target/moved"
@@ -150,7 +151,7 @@ check "移動したファイルの全行の生成" "$(calculator_mutants "$work/
 check "移動したファイルの未検出は gate で失敗" 2 "$(judge "$moved_base" "$work/out-moved/reports/mutation-report.json")"
 check "移動したファイルの生存" 1 "$(grep -c '^src/Fixture.Target/moved/Calculator.cs:11:[0-9]* Survived ' "$work/stdout" || true)"
 
-# build が失敗した走行は、同じ出力の成功した報告を失敗の報告に置き換え、その報告は変更行の合格にならない
+# build が失敗した走行は同じ出力の成功した報告を失敗の報告に置き換えその報告は変更行の合格にならない扱い
 printf 'this does not compile\n' > "$work/src/Fixture.Target/Broken.cs"
 if dotnet "$cli" run \
   --project "$work/src/Fixture.Target/Fixture.Target.csproj" \

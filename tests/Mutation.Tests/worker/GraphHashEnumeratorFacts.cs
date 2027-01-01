@@ -6,10 +6,10 @@ using static Mutation.Tests.GraphHashFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>列挙子の hash が、作った後の collection の変更を、同じ中身へ戻しても区別する検査</summary>
+/// <summary>列挙子を作った後に collection を変更して同じ中身へ戻しても列挙子の hash が変更を区別する検査</summary>
 public sealed class GraphHashEnumeratorFacts
 {
-    /// <summary>作った後に collection が変わった列挙子は、collection を同じ中身に戻しても別の hash になり、collection だけなら同じ hash に戻ること</summary>
+    /// <summary>作った後に collection が変わった列挙子は collection を同じ中身に戻しても別の hash になり collection だけなら同じ hash に戻ること</summary>
     [Test]
     public async Task Enumerators_invalidated_by_a_restored_change_hash_differently()
     {
@@ -30,7 +30,7 @@ public sealed class GraphHashEnumeratorFacts
         await Assert.That(missed).IsEmpty();
     }
 
-    /// <summary>collection の種類ごとの、collection と列挙子と同じ中身に入れ直す操作</summary>
+    /// <summary>collection の種類ごとにまとめた collection・列挙子・同じ中身に入れ直す操作</summary>
     /// <returns>種類の名前と collection と列挙子と操作の組の列</returns>
     private static (string Kind, object Collection, object Enumerator, Action Refill)[] Cursors()
     {
@@ -42,7 +42,7 @@ public sealed class GraphHashEnumeratorFacts
         return cursors;
     }
 
-    /// <summary>List の列挙子を、そのままと struct の field に置いたときの組</summary>
+    /// <summary>List の列挙子をそのままにした場合と struct の field に置いた場合の組</summary>
     /// <returns>種類の名前と collection と列挙子と操作の組の列</returns>
     private static (
         string Kind,
@@ -124,7 +124,7 @@ public sealed class GraphHashEnumeratorFacts
             ),
         ];
 
-    /// <summary>中身を一度入れた collection と、その列挙子と、同じ中身に入れ直す操作</summary>
+    /// <summary>中身を一度入れた collection・その列挙子・同じ中身に入れ直す操作</summary>
     private static (string Kind, object Collection, object Enumerator, Action Refill) Cursor<T>(
         string kind,
         T collection,

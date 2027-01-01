@@ -4,15 +4,15 @@ using static Mutation.Tests.TimeoutScript;
 
 namespace Mutation.Tests;
 
-/// <summary>一つの変異が、期限切れと worker の異常終了の両方を見せるときの判定の検査</summary>
-/// <remarks>終わらない再帰は、機の混み具合で、期限に届くのと stack を使い切って process が落ちるのとの順が入れ替わる</remarks>
+/// <summary>一つの変異が期限切れと worker の異常終了の両方を見せるときの判定の検査</summary>
+/// <remarks>終わらない再帰で機の混み具合によって入れ替わるのは期限に届くのと stack を使い切って process が落ちるのとの順</remarks>
 [NotInParallel]
 public sealed class TestingOrchestratorOverrunCrashFacts
 {
     /// <summary>名簿の二番目のテスト名</summary>
     private const string SubTest = "Calc.Sub";
 
-    /// <summary>期限を超えた共有の実行の後、測り直した予算での再実行が落ちれば、テストを絞って検出にすること</summary>
+    /// <summary>共有の実行が期限を超えた場合にその後の再実行が測り直した予算で落ちればテストを絞って検出にすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_timeout_whose_re_run_crashes_is_narrowed_to_the_crashing_test()
@@ -37,7 +37,7 @@ public sealed class TestingOrchestratorOverrunCrashFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>落ちた変異をテストの半分で走らせ直して、対照から作り直した期限を超えれば、timeout の検出にすること</summary>
+    /// <summary>落ちた変異をテストの半分で走らせ直して対照から作り直した期限を超えれば timeout の検出にすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_crash_whose_narrowed_run_exceeds_the_remeasured_budget_is_a_timeout()

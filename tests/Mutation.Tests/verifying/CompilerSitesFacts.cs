@@ -13,7 +13,10 @@ public sealed partial class CompilerSitesFacts
     /// <summary>csc に渡した source の絶対 path</summary>
     private static readonly string Source = Path.Combine(Directory, "domain", "Result.cs");
 
-    /// <summary>対象の csc と、その source の file 名を受け取った task の記録</summary>
+    /// <summary>
+    /// 対象の csc の記録
+    /// その source の file 名を受け取った task の記録
+    /// </summary>
     private static readonly CompilerSite Site = new(
         "/sdk/Roslyn/bincore/csc.dll",
         new CscInvocation(
@@ -25,7 +28,7 @@ public sealed partial class CompilerSitesFacts
         new Dictionary<string, string>(StringComparer.Ordinal) { ["Generated.cs"] = "CodeGen" }
     );
 
-    /// <summary>csc の source に無い文書と、他の task が file 名を受け取った文書は検査器に任せない</summary>
+    /// <summary>csc の source に無い文書と他の task が file 名を受け取った文書は検査器に任せないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Documents_read_outside_the_compiler_are_not_probed()

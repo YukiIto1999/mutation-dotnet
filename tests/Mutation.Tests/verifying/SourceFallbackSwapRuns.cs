@@ -6,25 +6,25 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>lane の対象 assembly の中身で結末を決め、実行ごとに lane の assembly と pdb の中身を記録する worker の代役</summary>
+    /// <summary>lane の対象 assembly の中身で結末を決めて実行ごとに lane の assembly と pdb の中身を記録する worker の代役</summary>
     private sealed class Runs : IWorkerRuns
     {
-        /// <summary>"slow" の変異の所要。元の実行から決めた予算には収まらない</summary>
+        /// <summary>"slow" の変異の所要(元の実行から決めた予算には収まらない値)</summary>
         public const double SlowMs = 100_000;
 
         /// <summary>元の bytes の対照が成功したときの所要</summary>
         public double ControlMs { get; set; } = Stage.BatchMs;
 
-        /// <summary>"tight" の変異が使う常駐メモリ。元の実行から決めた上限には収まらない</summary>
+        /// <summary>"tight" の変異が使う常駐メモリ(元の実行から決めた上限には収まらない量)</summary>
         public const long TightBytes = 4L << 30;
 
-        /// <summary>元の bytes の対照の常駐メモリの最大。測れなければ不在</summary>
+        /// <summary>元の bytes の対照での常駐メモリの最大(測れなければ不在)</summary>
         public long? ControlPeakBytes { get; set; }
 
-        /// <summary>実行ごとの、起動情報が課した常駐メモリの上限。課さなければ不在</summary>
+        /// <summary>実行ごとに起動情報が課した常駐メモリの上限(課さなければ不在)</summary>
         public List<long?> MemoryLimits { get; } = [];
 
-        /// <summary>元の bytes の対照が、元の名簿と違うテストだけを走らせて成功したことにする結末の名前</summary>
+        /// <summary>元の bytes の対照が元の名簿と違うテストだけを走らせて成功したことにする結末の名前</summary>
         public const string OtherRoster = nameof(OtherRoster);
 
         /// <summary>"added" の変異が増やすテストの識別子</summary>
@@ -39,25 +39,25 @@ public sealed partial class SourceFallbackSwapFacts
             "original-pdb"
         );
 
-        /// <summary>期限切れの後に測る、元の bytes の対照の結末</summary>
+        /// <summary>期限切れの後に測る元の bytes の対照の結末</summary>
         public string Control { get; set; } = nameof(NativeTestCompletion.Passed);
 
-        /// <summary>差し替えの前に写しを確かめる、写しごとの元の bytes の最初の実行の結末</summary>
+        /// <summary>写しごとに元の bytes で行う最初の実行の結末(差し替えの前に写しを確かめる実行)</summary>
         public string Displaced { get; set; } = nameof(NativeTestCompletion.Passed);
 
-        /// <summary>最初の実行が Displaced の結末になる写しの名前の末尾。空なら全ての写し</summary>
+        /// <summary>最初の実行が Displaced の結末になる写しの名前の末尾(空なら全ての写し)</summary>
         public string DisplacedLane { get; set; } = "";
 
-        /// <summary>実行ごとの lane の対象 assembly と pdb の中身。pdb が無ければ空</summary>
+        /// <summary>実行ごとの lane の対象 assembly と pdb の中身(pdb が無ければ空)</summary>
         public List<(string Assembly, string Symbols)> Seen { get; } = [];
 
-        /// <summary>実行ごとの、始まる前の lane の全 file の相対 path と中身</summary>
+        /// <summary>各実行が始まる前の lane の全 file の相対 path と中身</summary>
         public List<string> Lanes { get; } = [];
 
-        /// <summary>テストが自分の出力 directory の file を足し、書き換え、消したことにするか</summary>
+        /// <summary>テストが自分の出力 directory の file を追加・書き換え・削除したことにするかどうかの設定</summary>
         public bool Litters { get; set; }
 
-        /// <summary>実行ごとの、起動情報が strict を指定したか</summary>
+        /// <summary>実行ごとの起動情報による strict 指定の有無</summary>
         public List<bool> Strict { get; } = [];
 
         /// <summary>実行を記録した後に呼ぶ処理</summary>
@@ -89,7 +89,10 @@ public sealed partial class SourceFallbackSwapFacts
             );
         }
 
-        /// <summary>実行一件の lane の中身と起動情報の記録。返すのはこの実行に当てる元の bytes の結末</summary>
+        /// <summary>
+        /// 実行一件の lane の中身と起動情報の記録
+        /// 返すのはこの実行に当てる元の bytes の結末
+        /// </summary>
         private string Record(WorkerLaunchPlan launch, string lane, string assembly)
         {
             var pdb = Path.Combine(lane, "Target.pdb");
@@ -110,7 +113,7 @@ public sealed partial class SourceFallbackSwapFacts
             }
         }
 
-        /// <summary>テストが自分の出力 directory に残す file の追加、書き換え、削除</summary>
+        /// <summary>テストが自分の出力 directory に残す file の追加・書き換え・削除</summary>
         private static void Litter(string lane)
         {
             File.AppendAllText(Path.Combine(lane, "Tests.dll"), "-changed");
@@ -120,7 +123,7 @@ public sealed partial class SourceFallbackSwapFacts
             File.WriteAllText(Path.Combine(lane, "run.log"), "ran");
         }
 
-        /// <summary>変異の assembly の中身で決まらない実行の、元の bytes の結末に従う結末</summary>
+        /// <summary>変異の assembly の中身では決まらず元の bytes の結末に従う実行の結末</summary>
         private NativeTestRun ControlRun(string control, double budgetMs) =>
             control switch
             {

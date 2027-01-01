@@ -6,11 +6,14 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>build が拒否する編集に代える、別の書き方の編集の検査</summary>
+/// <summary>build が拒否する編集に代える別の書き方の編集の検査</summary>
 public sealed class RephrasingFacts
 {
-    /// <summary>検査する method の本体。引数 x と、呼び出しの順を記録する Log を使える</summary>
-    /// <returns>本体と、別の書き方を持つ変異の数</returns>
+    /// <summary>呼び出しの順を記録する Log と引数 x を使える検査対象の method の本体</summary>
+    /// <returns>
+    /// 本体
+    /// 別の書き方を持つ変異の数
+    /// </returns>
     public static IEnumerable<(string Body, int Rephrased)> Bodies() =>
         [
             ("{ if (x > 1) { Log(1); } else { Log(2); } Log(3); return x; }", 5),
@@ -28,7 +31,7 @@ public sealed class RephrasingFacts
             ("{ while (x > 0) { Log(x); x--; } return x; }", 2),
             ("{ for (var i = 0; i < x; i++) { Log(i); Log(x); } return x; }", 3),
             ("{ for (; x > 0; x--) { Log(x); } return x; }", 3),
-            // 見出しが作用を持たない for だけは、一度も回らない繰り返しごと取り除ける
+            // 一度も回らない繰り返しごと取り除けるのは見出しが作用を持たない for だけ
             ("{ for (var i = x; i > 0; i--) { Log(i); } return x; }", 3),
             ("{ for (var i = Math.Abs(x); i > 0; i--) { Log(i); } return x; }", 2),
             (
@@ -45,12 +48,12 @@ public sealed class RephrasingFacts
                 "{ if (x > 0) { int.TryParse(\"4\", out var held); Log(held); } Log(held); return x; }",
                 3
             ),
-            // 取り除く範囲にラベルかディレクティブがあれば、別の書き方を作らない
+            // 取り除く範囲にラベルかディレクティブがあれば別の書き方の作成なし
             ("{ if (x > 1) return 1; if (x > 0) goto end; Log(1); end: return 2; }", 3),
             ("{\n#if DEBUG\n Log(1);\n#endif\n Log(2); return x; }", 0),
         ];
 
-    /// <summary>戻り値のないメソッドの早期脱出は、処理を一つも残さない本体で書けること</summary>
+    /// <summary>戻り値のないメソッドの早期脱出は処理を一つも残さない本体で書けること</summary>
     [Test]
     public async Task A_void_early_exit_can_be_written_as_an_empty_body()
     {
@@ -74,7 +77,7 @@ public sealed class RephrasingFacts
             .IsEmpty();
     }
 
-    /// <summary>別の書き方が演算子の編集と同じ振る舞いをし、到達しないコードを残さないこと</summary>
+    /// <summary>別の書き方が演算子の編集と同じ振る舞いをし到達しないコードを残さないこと</summary>
     /// <param name="body">変異させる method の本体</param>
     /// <param name="expected">別の書き方を持つ変異の数</param>
     /// <returns>変異ごとに両方を実行する非同期検査</returns>
@@ -98,7 +101,7 @@ public sealed class RephrasingFacts
         await Assert.That(rephrased).IsEqualTo(expected);
     }
 
-    /// <summary>本体の候補のうち別の書き方を持つものの、両方の編集を当てた文書の列挙</summary>
+    /// <summary>本体の候補のうち別の書き方を持つものについて両方の編集を当てた文書の列挙</summary>
     private static IEnumerable<(
         MutationCandidate Candidate,
         SyntaxTree Primary,
@@ -128,7 +131,7 @@ public sealed class RephrasingFacts
         }
     }
 
-    /// <summary>本体を持つ method を、引数ごとの戻り値か例外と記録の列として実行する program</summary>
+    /// <summary>本体を持つ method を引数ごとの戻り値か例外と記録の列として実行する program</summary>
     private static string Program(string body) =>
         $$"""
             using System;

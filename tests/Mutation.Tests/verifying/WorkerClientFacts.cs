@@ -6,11 +6,11 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>worker の止め方が、一時 directory とテストのコードの後始末に残すものの検査</summary>
-/// <remarks>台本の worker を本物の WorkerClient で起動し、TMPDIR を検査ごとの directory へ向ける</remarks>
+/// <summary>worker の止め方が一時 directory とテストのコードの後始末に残すものの検査</summary>
+/// <remarks>台本の worker を本物の WorkerClient で起動し TMPDIR を検査ごとの directory へ向ける手順</remarks>
 public sealed partial class WorkerClientFacts
 {
-    /// <summary>期限で殺されても、.NET の runtime が一時 directory に診断の socket と debugger の pipe を残さないこと</summary>
+    /// <summary>期限で殺されても .NET の runtime が一時 directory に診断の socket と debugger の pipe を残さないこと</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_killed_at_its_deadline_leaves_no_runtime_files_in_the_temporary_directory()
@@ -28,7 +28,7 @@ public sealed partial class WorkerClientFacts
         await Assert.That(fixture.RuntimeLeftovers()).IsEmpty();
     }
 
-    /// <summary>応答を終えた worker は破棄で自分で終わり、テストのコードが ProcessExit に置いた後始末が走ること</summary>
+    /// <summary>応答を終えた worker は破棄で自分で終わりテストのコードが ProcessExit に置いた後始末が走ること</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_disposed_after_answering_ends_by_itself_and_runs_its_exit_time_cleanup()
@@ -41,11 +41,11 @@ public sealed partial class WorkerClientFacts
 
         await Assert.That(File.Exists(fixture.ExitMarker)).IsTrue();
 
-        // 片付けの途中の失敗を伝える呼び手は、同じ worker をもう一度解放することがある
+        // 片付けの途中の失敗を伝える呼び手が同じ worker をもう一度解放する可能性
         client.Dispose();
     }
 
-    /// <summary>自分で終わり始めたまま猶予を過ぎても終わらない worker は、破棄が殺して残さないこと</summary>
+    /// <summary>自分で終わり始めたまま猶予を過ぎても終わらない worker は破棄が殺して残さないこと</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_stuck_in_its_exit_time_cleanup_is_killed_after_the_grace()
@@ -75,11 +75,12 @@ public sealed partial class WorkerClientFacts
 
         await Assert.That(ended).IsTrue();
 
-        // 殺すには process の一覧を数えるので時間がかかり、猶予を与えずに殺しても、後始末の短い worker は先に終わる。猶予は回数で確かめる
+        // 殺すには process の一覧を数えるので時間がかかり猶予を与えずに殺しても後始末の短い worker は先に終了
+        // 回数による猶予の確認
         await Assert.That(timing.Waits).IsEqualTo(2);
     }
 
-    /// <summary>接続していない worker はテストのコードを動かしていないので、破棄が猶予を与えずに殺すこと</summary>
+    /// <summary>接続していない worker はテストのコードを動かしていないので破棄が猶予を与えずに殺すこと</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_that_never_connected_is_killed_without_a_grace()
@@ -103,7 +104,7 @@ public sealed partial class WorkerClientFacts
         await Assert.That(timing.Waits).IsEqualTo(1);
     }
 
-    /// <summary>テストが stdout と stderr へ pipe に入り切らない量を書いても、読み捨てて応答まで進むこと</summary>
+    /// <summary>テストが stdout と stderr へ pipe に入り切らない量を書いても読み捨てて応答まで進むこと</summary>
     /// <returns>交換の結果まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_writing_more_than_a_pipe_holds_still_answers()
@@ -114,7 +115,7 @@ public sealed partial class WorkerClientFacts
         await Fixture.OpenAsync(client);
     }
 
-    /// <summary>接続する前に終わった worker は、期限を待たずに応答なしの終了として届くこと</summary>
+    /// <summary>接続する前に終わった worker は期限を待たずに応答なしの終了として届くこと</summary>
     /// <returns>交換の結果まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_that_ends_before_connecting_ends_the_exchange_at_once()
@@ -129,7 +130,7 @@ public sealed partial class WorkerClientFacts
         await Assert.That(client.HasExited).IsTrue();
     }
 
-    /// <summary>接続していない worker にも最初の要求の期限が効き、期限で止まること</summary>
+    /// <summary>接続していない worker にも最初の要求の期限が効いて期限で止まること</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task The_deadline_of_the_first_request_covers_the_start_of_the_worker()
@@ -144,17 +145,20 @@ public sealed partial class WorkerClientFacts
         await Assert.That(File.Exists(fixture.ExitMarker)).IsFalse();
     }
 
-    /// <summary>混んだ機でも、worker を殺さずに自分で終わるまで待つ時計</summary>
+    /// <summary>混んだ機でも worker を殺さずに自分で終わるまで待つ時計</summary>
     private sealed class PatientExit : WorkerTiming
     {
         /// <inheritdoc />
         public override TimeSpan ExitGrace => Patience.Limit;
     }
 
-    /// <summary>worker が自分で終わるのはほとんど待たず、殺した worker の終わりは十分に待つ時計</summary>
+    /// <summary>worker が自分で終わるのはほとんど待たず殺した worker の終わりは十分に待つ時計</summary>
     private sealed class HurriedExit : WorkerTiming
     {
-        /// <summary>worker の終わりを待った回数。猶予を与えてから殺すと、殺した後の待ちと合わせて 2 になる</summary>
+        /// <summary>
+        /// worker の終わりを待った回数
+        /// 猶予を与えてから殺した場合の回数は殺した後の待ちと合わせて 2
+        /// </summary>
         public int Waits { get; private set; }
 
         /// <summary>応答を待った worker の process 番号</summary>

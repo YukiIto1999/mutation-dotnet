@@ -91,7 +91,8 @@ public sealed class SchemataCompilerFacts
     }
 
     /// <summary>
-    /// 変異させない文書の static 初期化から変異へ届く実行も、初期化への帰属と見分けること。帰属を必要としない走査では計装しないこと
+    /// 変異させない文書の static 初期化から変異へ届く実行も初期化への帰属と見分けること
+    /// 帰属を必要としない走査では計装しないこと
     /// </summary>
     /// <param name="aggregate">個別テストや初期化への帰属を必要としない走査か</param>
     /// <returns>検査の完了</returns>
@@ -159,7 +160,7 @@ public sealed class SchemataCompilerFacts
     }
 
     /// <summary>独立した出力先を持つコンパイル入力の組み立て</summary>
-    /// <param name="source">成功またはコンパイラ診断を生じる対象ソース</param>
+    /// <param name="source">成功かコンパイラ診断を生じる対象ソース</param>
     /// <param name="directory">検査が所有する出力先</param>
     /// <returns>同じ source と参照を持つ元コンパイル付きの入力</returns>
     internal static LoadedTarget Target(string source, string directory)

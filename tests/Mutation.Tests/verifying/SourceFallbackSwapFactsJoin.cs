@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>差し替え、検査器の拒否、増分 build の三つに分かれた候補を、振り分けの内訳、判定、根拠、時間として一つの結果に合流し、確定した判定だけを追記し、検査器の書き出しを消すこと</summary>
+    /// <summary>差し替え・検査器の拒否・増分 build の三つに分かれた候補について振り分けの内訳・判定・根拠・時間を一つの結果にまとめて確定した判定だけを追記し検査器の書き出しを消すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Swapped_rejected_and_rebuilt_mutants_join_one_result()
@@ -65,7 +65,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(Directory.Exists(stage.Builds.EmitDirectory)).IsFalse();
     }
 
-    /// <summary>検査器にかける前に取り消されたら、どの変異も検査器にかけず、その理由で増分 build へ振り分けたことを伝え、判定した件数には数えないこと</summary>
+    /// <summary>検査器にかける前に取り消されたらどの変異も検査器にかけずにその理由で増分 build へ振り分けたことを伝え判定した件数には数えないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Cancelling_before_the_probe_is_reported_as_unprobed()
@@ -86,7 +86,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Progress.OfType<RunProgress.SourceRebuilt>()).IsEmpty();
     }
 
-    /// <summary>元の全テストの写しでの確認の後に取り消されたら、どの変異も差し替えて実行せず、未実行として返すこと</summary>
+    /// <summary>写しで元の全テストを確認した後に取り消されたらどの変異も差し替えて実行せずに未実行として返すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Cancelling_after_the_copy_check_runs_no_swap()
@@ -107,7 +107,7 @@ public sealed partial class SourceFallbackSwapFacts
             .IsEquivalentTo([("差し替えの判定が取り消された", 2)]);
     }
 
-    /// <summary>差し替えたテスト出力の実行は、走行の判定の厳密さが strict のときだけ strict の起動にすること</summary>
+    /// <summary>差し替えたテスト出力の実行は走行の判定の厳密さが strict のときだけ strict の起動にすること</summary>
     /// <param name="mode">走行の判定の厳密さ</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]

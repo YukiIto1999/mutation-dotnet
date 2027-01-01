@@ -4,10 +4,10 @@ using static Mutation.Tests.SourceFallbackHarness;
 
 namespace Mutation.Tests;
 
-/// <summary>source の行に帰属できない変異の build の失敗を、無変異の build を挟んだやり直しで変異に帰属させることの検査</summary>
+/// <summary>source の行に帰属できない変異の build の失敗を無変異の build を挟んだやり直しで変異に帰属させることの検査</summary>
 public sealed class ReplayReferenceConfirmationFacts
 {
-    /// <summary>無変異の build が通り変異の build がまた失敗したら compile error とし、三つの build の根拠を別々に残すこと</summary>
+    /// <summary>無変異の build が通り変異の build がまた失敗したら compile error として三つの build の根拠を別々に残すこと</summary>
     /// <param name="stage">変異の build の失敗の段階</param>
     [Test]
     [Arguments(IReferenceBuilds.InfrastructureStage)]
@@ -40,7 +40,7 @@ public sealed class ReplayReferenceConfirmationFacts
             );
     }
 
-    /// <summary>やり直した build が通れば、最初の失敗を変異に帰属させず、その build のテストから判定すること</summary>
+    /// <summary>やり直した build が通れば最初の失敗を変異に帰属させずその build のテストから判定すること</summary>
     [Test]
     public async Task A_failure_that_does_not_recur_is_judged_from_the_retried_build()
     {
@@ -58,7 +58,7 @@ public sealed class ReplayReferenceConfirmationFacts
         await Assert.That(judged.Observation.MutantBuildFailure).IsNull();
     }
 
-    /// <summary>無変異の build も失敗したら未判定とし、変異の build をやり直さず、両方の理由を残すこと</summary>
+    /// <summary>無変異の build も失敗したら未判定とし変異の build をやり直さず両方の理由を残すこと</summary>
     [Test]
     public async Task A_failing_control_leaves_the_mutant_unjudged()
     {
@@ -88,7 +88,7 @@ public sealed class ReplayReferenceConfirmationFacts
         await Assert.That(scene.Builds.Count(build => build.Built == "k1")).IsEqualTo(1);
     }
 
-    /// <summary>やり直しが別の段階で終わったら、その段階の判定にすること</summary>
+    /// <summary>やり直しが別の段階で終わったらその段階の判定にすること</summary>
     /// <param name="stage">やり直した build の失敗の段階</param>
     /// <param name="verdict">期待する判定</param>
     [Test]
@@ -112,7 +112,7 @@ public sealed class ReplayReferenceConfirmationFacts
         await Assert.That(ReplayReferenceFacts.Describe(judged.Verdict)).IsEqualTo(verdict);
     }
 
-    /// <summary>候補群でも、書き戻した作業領域の無変異の build を挟んで確かめ、残りの変異の判定を続けること</summary>
+    /// <summary>候補群でも書き戻した作業領域の無変異の build を挟んで確かめてから残りの変異の判定を続けること</summary>
     [Test]
     public async Task A_cohort_member_is_confirmed_in_the_shared_workspace()
     {

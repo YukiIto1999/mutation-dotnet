@@ -5,7 +5,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli=${MUTATION_CLI_DLL:-"$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"}
 output=$(realpath -m "${1:-$here/.mutation-output/uid}")
-# 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
+# 子 process (build とテスト) ごとの期限の秒数
+# 期限切れはこの検査の対象でないので混んだ機の build も収まる上限に設定
 child_timeout=1800
 source "$repo/tests/e2e/medium/scratch.sh"
 work=$(mktemp -d)
@@ -80,7 +81,8 @@ invoke missing 3 --mutant "$key" --test-uid '11111111-2222-3333-4444-55555555555
 jq -e '.verdict.status == "Unjudged" and (.mutant | not)' "$output/missing/reference/result.json" >/dev/null
 printf '%s\n' 'ok: MTP executed exactly the requested GUID UID; missing UID stayed unjudged'
 
-# MSTest は entry assembly からテストを発見する。実行体の直接起動と変異 worker で UID と検出行が一致すること。
+# MSTest は entry assembly からテストを発見
+# 実行体の直接起動と変異 worker での UID と検出行の一致
 dotnet "$cli" run --mode strict --detection-matrix --project "$project" --test-project "$tests" \
   --mutate Calculator.cs --operators BinaryOperatorMutator --output "$output/worker" > "$output/worker.log" 2>&1
 jq -e --slurpfile native "$output/full/reference/result.json" '
@@ -93,8 +95,9 @@ jq -e --slurpfile native "$output/full/reference/result.json" '
 ' "$output/worker/reports/mutation-report.json" >/dev/null
 printf '%s\n' 'ok: MSTest worker discovery and both kills matched the native application UIDs'
 
-# TUnit の UID は GUID として読めない。TRX 拡張を参照しないテスト実行体で、server mode の結果が UID そのものを記録すること
-# 表示名が同じ二件を製品の名簿の UID だけで選び分けた、二つの版の TUnit での検出と生存の分岐
+# TUnit の UID は GUID として読み取り不可
+# TRX 拡張を参照しないテスト実行体で server mode の結果が UID そのものを記録
+# 二つの版の TUnit で表示名が同じ二件を製品の名簿の UID だけで選び分けたときの検出と生存の分岐
 tunit() {
   local version=$1
   local root="$work/tunit-$version" label="tunit-$version"

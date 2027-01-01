@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# review の継承は SIGTERM と SIGKILL と入力の置き換わりの後に確認し、strict の明示的な再開は中断した同じ走行に限って新しく全件を判定することを確認する
+# review の継承は SIGTERM と SIGKILL と入力の置き換わりの後に確認し strict の明示的な再開は中断した同じ走行に限って新しく全件を判定することを確認
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,7 +18,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 判定に 0.4 秒かかる 6 件のテストを持つ対象と、速く終わる検証フィクスチャの対象を、一つの走行で順に検査する
+# 判定に 0.4 秒かかる 6 件のテストを持つ対象と速く終わる検証フィクスチャの対象を一つの走行で順に検査
 cp "$medium/interruption/Directory.Build.props" "$work/"
 cp -r "$medium/interruption/Pauses.Target" "$medium/interruption/Pauses.Target.Tests" \
   "$medium/verification/Fixture.Target" "$medium/verification/Fixture.Target.Tests" "$work/"
@@ -37,24 +37,25 @@ check() {
   fi
 }
 
-# bash の exec は `_` を更新しないため、通常起動と再開の環境同一性がずれないよう dotnet の path に固定する。
+# bash の exec は `_` を更新しないため通常起動と再開の環境同一性がずれないよう dotnet の path に固定
 run_cli() {
   exec env _="$(command -v dotnet)" dotnet "$cli" run --mode review --project "$projects" --test-project "$tests" --concurrency 1 "$@"
 }
 
 
-# 時間のかかる対象の変異ごとの判定。位置と置換と status を並べ替えた一行ずつ。Pending は含めない
+# 時間のかかる対象の変異ごとの判定
+# 位置と置換と status を並べ替えた一行ずつの判定(Pending は除外)
 settled() {
   jq -r '[.files | to_entries[] | select(.key | startswith("Pauses.Target/")) | .value.mutants[]
           | select(.status != "Pending")
           | "\(.location.start.line):\(.location.start.column) \(.replacement) \(.status)"] | sort | .[]' "$1"
 }
 
-# 走行の log の「共有ホスト N 件 / 隔離 process M 件」の和と、「前回の保存から K 件の判定を継承」の和
+# 走行の log の「共有ホスト N 件 / 隔離 process M 件」の和と「前回の保存から K 件の判定を継承」の和
 executed_total() { { grep -oE '共有ホスト [0-9]+ 件 / 隔離 process [0-9]+ 件' "$1" || true; } | grep -oE '[0-9]+' | awk '{ s += $1 } END { print s + 0 }'; }
 inherited_total() { { grep -oE '前回の保存から [0-9]+ 件の判定を継承' "$1" || true; } | grep -oE '[0-9]+' | awk '{ s += $1 } END { print s + 0 }'; }
 
-# 時間のかかる対象の追記の記録が、一行目の保存と三件の判定の行を持つまで待つ
+# 時間のかかる対象の追記の記録が一行目の保存と三件の判定の行を持つまで待機
 wait_for_three_verdicts() {
   local journal="$1" pid="$2" waited=0
   while [ "$waited" -lt 1200 ]; do
@@ -89,8 +90,9 @@ total=$(wc -l < "$work/full.settled")
 echo "     時間のかかる対象の変異 $total 件"
 [ "$total" -ge 8 ] || { echo "FAIL 時間のかかる対象の変異が少なすぎる"; fail=1; }
 
-# SIGTERM: 三件の判定を確定した後に送る。二つ目の対象には取りかからない
-# timeout は一度の停止を子 process とその group へ二重に送るので、続けて届いた二つ目の信号で強制的に終わらないことも確かめる
+# SIGTERM: 三件の判定を確定した後に送信
+# 二つ目の対象には取りかからずに停止
+# timeout は一度の停止を子 process とその group へ二重に送るので続けて届いた二つ目の信号で強制的に終わらないことも確認
 (run_cli --output "$work/term") > "$work/term.log" 2>&1 &
 background=$!
 wait_for_three_verdicts "$work/term/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
@@ -120,7 +122,7 @@ check "snapshot が残る" true "$([ -f "$work/term/work/Pauses.Target/snapshot.
 check "追記の記録は snapshot に畳まれて消える" false "$([ -f "$work/term/work/Pauses.Target/snapshot.verdicts.jsonl" ] && echo true || echo false)"
 check "SIGTERM の後に残る worker" 0 "$(leftover_workers)"
 
-# 続き: 同じ command に --with-baseline を足すと、確定済みの判定を継承して残りだけを実行する
+# 続き: 同じ command に --with-baseline を足すと確定済みの判定を継承して残りだけを実行
 (run_cli --output "$work/term" --with-baseline) > "$work/term-resume.log" 2>&1 || { echo "FAIL SIGTERM の続きの走行"; tail -20 "$work/term-resume.log"; exit 1; }
 resume_report="$work/term/reports/mutation-report.json"
 check "続きの走行の状態" completed "$(jq -r '.run.state' "$resume_report")"
@@ -128,7 +130,7 @@ check "続きの走行の判定は、止めない走行の判定と同じ" "" "$
 check "続きの走行が継承した判定の件数" "$kept" "$(inherited_total "$work/term-resume.log")"
 check "続きの走行が実行した変異は、残りだけ" "$(( $(executed_total "$work/full.log") - kept ))" "$(executed_total "$work/term-resume.log")"
 
-# SIGKILL: 報告は書けないが、追記の記録が判定を残し、続きの走行が使う
+# SIGKILL: 報告は書けないが追記の記録が残した判定を続きの走行が使用
 (run_cli --output "$work/kill") > "$work/kill.log" 2>&1 &
 background=$!
 wait_for_three_verdicts "$work/kill/work/Pauses.Target/snapshot.verdicts.jsonl" "$background" || exit 1
@@ -145,7 +147,7 @@ check "SIGKILL の続きの走行の状態" completed "$(jq -r '.run.state' "$ki
 check "SIGKILL の続きの走行の判定は、止めない走行の判定と同じ" "" "$(diff <(settled "$kill_report") "$work/full.settled" || true)"
 check "SIGKILL の続きの走行が継承した判定の件数" "$kept_by_journal" "$(inherited_total "$work/kill-resume.log")"
 
-# 走行の間に配備済みの assembly が別の内容に置き換わると、前に確定した判定だけを残して止まり、元の内容に戻せば続きから判定できる
+# 走行の間に配備済みの assembly が別の内容に置き換わると前に確定した判定だけを残して停止し元の内容に戻せば続きから判定可能
 deployed=$(find "$work/Pauses.Target.Tests/bin" -name Pauses.Target.dll)
 check "配備済みの対象の assembly の数" 1 "$(printf '%s\n' "$deployed" | grep -c .)"
 (run_cli --output "$work/replaced") > "$work/replaced.log" 2>&1 &
@@ -178,7 +180,8 @@ check "続きの走行が Pauses.Target から継承した判定の件数" "$kep
   "$(jq '[.files | to_entries[] | select(.key | startswith("Pauses.Target/")) | .value.mutants[] | select(.proof == "inherited")] | length' "$replaced_report")"
 
 strict_output="$work/strict"
-# SIGKILL で止めた走行は、証明付き共有実行の一時 directory を消せない。作業領域の中に置き、後始末で一緒に消す
+# SIGKILL で止めた走行では証明付き共有実行の一時 directory を削除不可
+# 作業領域の中に置いて後始末で一緒に削除
 strict_temporary="$work/temporary"
 mkdir "$strict_temporary"
 run_strict() {

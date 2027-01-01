@@ -5,8 +5,12 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>一時 directory に置いた、変異三件を持つ一対象の保存の検査環境</summary>
-/// <remarks>変異は一つのソースに置き、どれも名簿の先頭のテストが被覆する。保存は一時 directory の中に置く</remarks>
+/// <summary>変異三件を持つ一対象の保存を一時 directory に置いた検査環境</summary>
+/// <remarks>
+/// 全ての変異を一つのソースに配置
+/// 名簿の先頭のテストが全ての変異を被覆
+/// 保存の置き場所は一時 directory の中
+/// </remarks>
 internal sealed class SnapshotFixture : IDisposable
 {
     /// <summary>この環境の一時 directory</summary>
@@ -54,7 +58,10 @@ internal sealed class SnapshotFixture : IDisposable
     /// <summary>変異を置いたソースの絶対 path</summary>
     public string SourcePath => Path.Combine(directory, "Target.cs");
 
-    /// <summary>この環境を出力先とする走行の、出力先の絶対 path。対象の名前は <see cref="TargetName"/></summary>
+    /// <summary>
+    /// この環境を出力先とする走行での出力先の絶対 path
+    /// 対象の名前は <see cref="TargetName"/>
+    /// </summary>
     public string OutputDirectory => directory;
 
     /// <summary>保存 file の絶対 path</summary>
@@ -88,41 +95,41 @@ internal sealed class SnapshotFixture : IDisposable
             SnapshotPath
         );
 
-    /// <summary>この環境の変異と観測で、保存から継承できる判定を求める入力</summary>
-    /// <param name="identity">今回の再利用の同一性か、確かめられなかった入力</param>
+    /// <summary>この環境の変異と観測で保存から継承できる判定を求める入力</summary>
+    /// <param name="identity">今回の再利用の同一性か確かめられなかった入力のどちらか</param>
     /// <returns>この環境の対象の継承の入力</returns>
     public InheritanceQuery Query(Result<ReuseIdentity, UnverifiedInput> identity) =>
         new(SnapshotPath, identity, Mutants, Baseline);
 
-    /// <summary>この環境の変異と観測で、指定の再利用の同一性で継承できる判定を求める入力</summary>
+    /// <summary>この環境の変異と観測を使い指定の再利用の同一性で継承できる判定を求める入力</summary>
     /// <param name="identity">今回の再利用の同一性</param>
     /// <returns>この環境の対象の継承の入力</returns>
     public InheritanceQuery Query(ReuseIdentity identity) => Query(Result.Succeeded(identity));
 
-    /// <summary>この環境の保存との完全一致で再構築した、前回の結果。一致しなければ不在</summary>
+    /// <summary>この環境の保存との完全一致で再構築した前回の結果(一致しなければ不在)</summary>
     /// <param name="snapshots">保存の読み書き</param>
-    /// <param name="identity">今回の再利用の同一性か、確かめられなかった入力</param>
+    /// <param name="identity">今回の再利用の同一性か確かめられなかった入力のどちらか</param>
     /// <returns>再構築した結果</returns>
     public TargetResult? Rebuild(
         Snapshots snapshots,
         Result<ReuseIdentity, UnverifiedInput> identity
     ) => snapshots.TryRebuild(SnapshotPath, identity, TargetName);
 
-    /// <summary>この環境の再利用の同一性で再構築した、前回の結果。一致しなければ不在</summary>
+    /// <summary>この環境の再利用の同一性で再構築した前回の結果(一致しなければ不在)</summary>
     /// <param name="snapshots">保存の読み書き</param>
     /// <returns>再構築した結果</returns>
     public TargetResult? Rebuild(Snapshots snapshots) =>
         Rebuild(snapshots, Result.Succeeded(Identity));
 
-    /// <summary>この環境の保存と追記の記録から、この環境の再利用の同一性で継承できる判定</summary>
+    /// <summary>この環境の保存と追記の記録からこの環境の再利用の同一性で継承できる判定</summary>
     /// <param name="snapshots">保存の読み書き</param>
     /// <returns>継承できる判定</returns>
     public IReadOnlyDictionary<MutantId, MutantVerdict> Inherit(Snapshots snapshots) =>
         snapshots.Inherit(Query(Identity)).Verdicts;
 
-    /// <summary>この環境の変異と実ファイルの保存を使い、判定まで workflow を通す一対象の代役</summary>
-    /// <param name="behavior">計画と実行の制御から、変異の実行の結果への対応</param>
-    /// <param name="identity">対象の再利用の同一性。不在ならこの環境の同一性</param>
+    /// <summary>この環境の変異と実ファイルの保存を使って判定まで workflow を通す一対象の代役</summary>
+    /// <param name="behavior">計画と実行の制御から変異の実行の結果への対応</param>
+    /// <param name="identity">対象の再利用の同一性(不在ならこの環境の同一性)</param>
     /// <returns>この環境を出力先とする代役</returns>
     public FakePipeline Pipeline(
         Func<IReadOnlyList<MutantPlan>, ExecutionControl, OrchestrationResult> behavior,
@@ -144,7 +151,7 @@ internal sealed class SnapshotFixture : IDisposable
     /// <inheritdoc />
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    /// <summary>連番と置換だけが違う、同じ範囲の変異</summary>
+    /// <summary>連番と置換だけが違う同じ範囲の変異</summary>
     private Mutant Mutant(int id, string replacement) =>
         new(
             new MutantId(id),

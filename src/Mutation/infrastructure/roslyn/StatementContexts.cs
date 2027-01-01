@@ -4,13 +4,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>三項演算子を置けない「文としての式」の文脈にある候補の、文の形への正規化</summary>
+/// <summary>三項演算子を置けない「文としての式」の文脈にある候補を文の形に正規化</summary>
 public static class StatementContexts
 {
-    /// <summary>式の置換候補の、置かれた文脈で compile できる形への正規化</summary>
+    /// <summary>式の置換候補をその候補が置かれた文脈で compile できる形に正規化</summary>
     /// <param name="candidate">演算子が生成した候補</param>
     /// <param name="model">対象ファイルの意味解析</param>
-    /// <returns>そのまま置ける候補は元のまま。文脈上置けなければ文か本体の候補</returns>
+    /// <returns>そのまま置ける場合は元の候補(文脈上置けなければ文か本体の候補)</returns>
     public static MutationCandidate Normalize(MutationCandidate candidate, SemanticModel model)
     {
         if (candidate is not MutationCandidate.ExpressionSwap swap)

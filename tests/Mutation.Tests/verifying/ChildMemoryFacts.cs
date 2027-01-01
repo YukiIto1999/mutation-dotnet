@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>子 process の木に課した常駐メモリの上限の検査</summary>
 public sealed class ChildMemoryFacts
 {
-    /// <summary>子孫が課した常駐メモリの上限を超えて確保し続けたら、期限を待たずに木ごと止め、超えた上限と測った最大を終わり方に残すこと</summary>
+    /// <summary>子孫が課した常駐メモリの上限を超えて確保し続けたら期限を待たずに木ごと止めて超えた上限と測った最大を終わり方に残すこと</summary>
     [Test]
     public async Task A_descendant_that_outgrows_the_memory_limit_stops_the_whole_tree()
     {

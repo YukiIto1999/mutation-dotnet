@@ -5,16 +5,22 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>識別子を消す編集が診断を変え得る型の、参照の数の差による特定</summary>
+/// <summary>識別子を消す編集が診断を変え得る型を参照の数の差で特定する処理</summary>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>識別子を消す編集が診断を変え得る型。編集を含む最も外側の型と、参照を減らした source の宣言の最も外側の型</summary>
+    /// <summary>
+    /// 識別子を消す編集が診断を変え得る型
+    /// 編集を含む最も外側の型と参照を減らした source の宣言の最も外側の型
+    /// </summary>
     /// <param name="original">元の文書</param>
     /// <param name="edited">一か所を置き換えた文書</param>
     /// <param name="member">編集を含む member の編集後の範囲</param>
     /// <param name="change">元の文書に対する置き換え</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>最も外側の型の名前の集合。source の型か member への参照を増やすなら不在</returns>
+    /// <returns>
+    /// 最も外側の型の名前の集合
+    /// source の型か member への参照を増やすなら不在
+    /// </returns>
     private HashSet<string>? Touched(
         SyntaxTree original,
         SyntaxTree edited,
@@ -42,15 +48,18 @@ internal sealed partial class SourceAdmission
         return [own, .. reduced.Where(pair => pair.Value > 0).Select(pair => pair.Key.Type)];
     }
 
-    /// <summary>編集を含む member の、元の文書での範囲</summary>
+    /// <summary>編集を含む member の元の文書での範囲</summary>
     private static TextSpan OriginalSpan(TextSpan member, TextChange change) =>
         new(member.Start, member.Length - change.NewText!.Length + change.Span.Length);
 
-    /// <summary>compilation をまたいで symbol を比べる名前。文書注釈 ID を持たない symbol では表示の名前</summary>
+    /// <summary>
+    /// compilation をまたいで symbol を比べる名前
+    /// 文書注釈 ID を持たない symbol では表示の名前
+    /// </summary>
     private static string Name(ISymbol symbol) =>
         symbol.GetDocumentationCommentId() ?? symbol.ToDisplayString();
 
-    /// <summary>範囲の中の source の型と member への参照の数。暗黙の変換の演算子を含む</summary>
+    /// <summary>範囲の中での source の型と member への参照の数(暗黙の変換の演算子への参照も対象)</summary>
     private static Dictionary<(string Symbol, string Type), int> References(
         SemanticModel model,
         TextSpan span,

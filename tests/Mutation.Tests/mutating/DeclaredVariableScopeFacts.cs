@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>変数を宣言する式の変異を、変数の見える範囲に応じて切替 DLL か単体のソースのどちらかで必ず実行に回すことの検査</summary>
+/// <summary>変数を宣言する式の変異を変数の見える範囲に応じて切替 DLL か単体のソースのどちらかで必ず実行に回すことの検査</summary>
 public sealed class DeclaredVariableScopeFacts
 {
-    /// <summary>宣言が lambda か switch 式の腕の中に閉じる式の変異は切替 DLL に載り、活性化すると結果が変わること</summary>
+    /// <summary>宣言が lambda か switch 式の腕の中に閉じる式の変異は切替 DLL に載り活性化すると結果が変わること</summary>
     /// <param name="body">変異する式を持つ member の本体</param>
     /// <param name="replacement">対象の変異の置換</param>
     /// <param name="original">元の結果</param>
@@ -51,7 +51,7 @@ public sealed class DeclaredVariableScopeFacts
         await Assert.That(run()).IsEqualTo(mutated);
     }
 
-    /// <summary>宣言が式の外から見える変異は、捨てずに単体のソースの経路へ回すこと</summary>
+    /// <summary>宣言が式の外から見える変異は捨てずに単体のソースの経路へ回すこと</summary>
     /// <param name="body">変異する式を持つ member の本体</param>
     /// <param name="operatorName">候補を生成する演算子</param>
     /// <param name="replacement">対象の変異の置換</param>

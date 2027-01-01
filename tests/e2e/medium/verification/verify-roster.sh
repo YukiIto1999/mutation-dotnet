@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 同じ UID の従来行を通しても、変異を読み込むと theory の行が増える場合は生存と断定できない。
-# run も基準経路も、変異後の名簿の全行を新規 process で走らせ、増えた行の失敗で検出する。
+# 同じ UID の従来行を通しても変異を読み込むと theory の行が増える場合は生存と断定不可
+# run も基準経路も変異後の名簿の全行を新規 process で走らせて増えた行の失敗で検出
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 fixture="$repo/tests/performance/redesign/workloads/oracle"

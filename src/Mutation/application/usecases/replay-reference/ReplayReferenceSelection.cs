@@ -5,10 +5,13 @@ namespace Mutation.Application;
 
 public sealed partial class ReplayReference
 {
-    /// <summary>候補を列挙する作業領域の文書。選んだ文書があればその一件、無ければ複写した全 file</summary>
+    /// <summary>
+    /// 候補を列挙する作業領域の文書
+    /// 選んだ文書があればその一件(無ければ複写した全 file)
+    /// </summary>
     /// <param name="request">操作の入力</param>
     /// <param name="layout">作業領域の配置</param>
-    /// <returns>列挙する文書の集合か、選んだ文書を複写していない選択の失敗</returns>
+    /// <returns>列挙する文書の集合か選んだ文書を複写していない場合の選択の失敗</returns>
     private static Result<IReadOnlySet<string>, ReferenceFailure> SelectedDocuments(
         ReferenceRequest request,
         ReferenceLayout layout
@@ -29,11 +32,11 @@ public sealed partial class ReplayReference
         );
     }
 
-    /// <summary>元の build の compile から、選んだ文書と演算子の和について一度だけ列挙した候補による各変異の選択</summary>
+    /// <summary>選んだ文書と演算子の和について元の build の compile から一度だけ列挙した候補による各変異の選択</summary>
     /// <param name="layout">作業領域の配置</param>
     /// <param name="baseline">元の build の成果</param>
     /// <param name="members">候補群</param>
-    /// <returns>members と同じ順の、選んだ候補か、その変異だけの選択の失敗</returns>
+    /// <returns>members と同じ順に並べた各変異の結果(選んだ候補かその変異だけの選択の失敗)</returns>
     private Result<ReferenceMutant, ReferenceFailure>[] SelectMembers(
         ReferenceLayout layout,
         ReferenceBuild baseline,
@@ -76,11 +79,11 @@ public sealed partial class ReplayReference
         return selected;
     }
 
-    /// <summary>候補群の一件に鍵、文書、演算子が全て一致する候補</summary>
+    /// <summary>候補群の一件に鍵・文書・演算子が全て一致する候補</summary>
     /// <param name="keyed">鍵から候補への対応</param>
     /// <param name="member">候補群の一件</param>
     /// <param name="path">その一件の文書の作業領域での path</param>
-    /// <returns>一致した候補か、現在の source に無い選択の失敗</returns>
+    /// <returns>一致した候補か選択した候補が現在の source に無い場合の失敗</returns>
     private static Result<ReferenceMutant, ReferenceFailure> Matched(
         Dictionary<string, ReferenceMutant> keyed,
         CohortMember member,
@@ -97,7 +100,7 @@ public sealed partial class ReplayReference
     /// <summary>集約走行で選ばれた文書の作業領域での絶対 path</summary>
     /// <param name="layout">作業領域の配置</param>
     /// <param name="document">元の文書の絶対 path</param>
-    /// <returns>写した通常の file の作業領域での path か、複写していない選択の失敗</returns>
+    /// <returns>写した通常の file の作業領域での path か複写していない場合の選択の失敗</returns>
     private static Result<string, ReferenceFailure> CopiedDocument(
         ReferenceLayout layout,
         string document

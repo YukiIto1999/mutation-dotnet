@@ -7,7 +7,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Mutation.Tests;
 
-/// <summary>csc の後で中間の assembly を書き換えうる task を、swap を禁じる疑いとして見つける条件の検査</summary>
+/// <summary>swap を禁じる疑いとして csc の後で中間の assembly を書き換えうる task を見つける条件の検査</summary>
 public sealed class AssemblyRewritesFacts
 {
     /// <summary>対象の project の file</summary>
@@ -22,9 +22,9 @@ public sealed class AssemblyRewritesFacts
     /// <summary>記録された対象の csc の呼出し</summary>
     private static readonly CscInvocation Invocation = new(ProjectFile, [], Output);
 
-    /// <summary>csc の終了以後に始まり、読むか写すだけと知られていない task が中間の assembly を受け取るときだけ疑うこと</summary>
+    /// <summary>csc の終了以後に始まり読むか写すだけと知られていない task が中間の assembly を受け取るときだけ疑うこと</summary>
     /// <param name="task">csc の後の task の名前</param>
-    /// <param name="startedAfter">csc の開始からその task の開始までの秒数。csc は 10 秒で終わる</param>
+    /// <param name="startedAfter">csc の開始からその task の開始までの秒数(csc は 10 秒で終了)</param>
     /// <param name="node">task が assembly の path を持つ節点の種類</param>
     /// <param name="suspected">疑うか</param>
     /// <returns>検査の完了</returns>
@@ -56,7 +56,7 @@ public sealed class AssemblyRewritesFacts
         }
     }
 
-    /// <summary>同じ出力の csc が二度あれば最後の csc の後だけを調べ、他の project の task は見ないこと</summary>
+    /// <summary>同じ出力の csc が二度あれば最後の csc の後だけを調べて他の project の task は見ないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Only_tasks_after_the_last_compile_of_the_same_project_are_examined()
@@ -75,7 +75,7 @@ public sealed class AssemblyRewritesFacts
         await Assert.That(new AssemblyRewrites(elsewhere).Suspect(Invocation)).IsNull();
     }
 
-    /// <summary>対象の csc が記録に無ければ、書き換えが無いとは判定しないこと</summary>
+    /// <summary>対象の csc が記録に無ければ書き換えが無いとは判定しないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_missing_compile_is_not_taken_as_no_rewrite()
@@ -128,7 +128,7 @@ public sealed class AssemblyRewritesFacts
         return project;
     }
 
-    /// <summary>指定の秒に始まり 10 秒で終わる、中間の assembly を書く csc の target</summary>
+    /// <summary>指定の秒に始まって中間の assembly を書き 10 秒で終わる csc の target</summary>
     private static Target Compile(int startedAfter) =>
         Timed(
             "CoreCompile",
@@ -140,7 +140,7 @@ public sealed class AssemblyRewritesFacts
             startedAfter
         );
 
-    /// <summary>指定の秒に始まり、指定の形で path を持つ task の target</summary>
+    /// <summary>指定の秒に始まり指定の形で path を持つ task の target</summary>
     private static Target Later(string name, int startedAfter, string node)
     {
         var task = new LoggedTask { Name = name };
@@ -164,7 +164,7 @@ public sealed class AssemblyRewritesFacts
         return Timed($"{name}Target", task, startedAfter);
     }
 
-    /// <summary>task 一つを持ち、task が指定の秒に始まり 10 秒で終わる target</summary>
+    /// <summary>task を一つ持ちその task が指定の秒に始まり 10 秒で終わる target</summary>
     private static Target Timed(string name, LoggedTask task, int startedAfter)
     {
         task.StartTime = Start.AddSeconds(startedAfter);

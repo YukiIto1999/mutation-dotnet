@@ -6,7 +6,10 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>作業領域での通常の `dotnet build` と、binlog と MSBuild の評価による対象とテストの特定</summary>
+/// <summary>
+/// 作業領域での通常の `dotnet build`
+/// binlog と MSBuild の評価による対象とテストの特定
+/// </summary>
 /// <remarks>警告の扱いを含む project の build 設定を変えずに元と変異を同じ条件で比較</remarks>
 public sealed partial class ReferenceBuilds : IReferenceBuilds
 {
@@ -89,7 +92,7 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             cancellation
         );
 
-    /// <summary>テスト project の build と、失敗の段階の分類</summary>
+    /// <summary>テスト project の build と失敗の段階の分類</summary>
     private static async Task<ReferenceFailure?> CompileAsync(
         TargetProjects projects,
         string evidenceDirectory,
@@ -120,7 +123,7 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
     }
 
     /// <summary>選んだ build 入口を build server を残さず実行する引数</summary>
-    /// <param name="entry">テスト project または framework を選ぶ traversal project</param>
+    /// <param name="entry">テスト project か framework を選ぶ traversal project</param>
     /// <param name="configuration">ビルド構成</param>
     /// <param name="binlog">binlog の path</param>
     /// <returns>dotnet へ渡す引数</returns>
@@ -137,9 +140,9 @@ public sealed partial class ReferenceBuilds : IReferenceBuilds
             "-nodeReuse:false",
         ];
 
-    /// <summary>子 process の終わり方の失敗への写像。正常に終われば不在</summary>
+    /// <summary>子 process の終わり方から失敗への写像(正常に終われば不在)</summary>
     /// <param name="exit">build の子 process の終わり方</param>
-    /// <param name="unattributed">終了コード 1 を source の拒否に帰属できなかった理由。帰属できたか、別の終わり方なら不在</param>
+    /// <param name="unattributed">終了コード 1 を source の拒否に帰属できなかった理由(帰属できた場合か別の終わり方なら不在)</param>
     internal static ReferenceFailure? Failure(ChildExit exit, string? unattributed) =>
         exit switch
         {

@@ -24,7 +24,7 @@ public sealed record OrchestrationResult(
         );
 
     /// <summary>再検証した変異の暫定結果を置き換えた集計</summary>
-    /// <param name="later">再検証した変異だけの集計。未判定も暫定結果の置換対象</param>
+    /// <param name="later">再検証した変異だけの集計(未判定も暫定結果の置換対象)</param>
     /// <returns>両方の実行を反映した集計</returns>
     public OrchestrationResult Overlaid(OrchestrationResult later)
     {

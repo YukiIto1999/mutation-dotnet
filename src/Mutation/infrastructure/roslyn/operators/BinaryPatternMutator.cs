@@ -47,7 +47,10 @@ public sealed class BinaryPatternMutator : IMutationOperator
         return candidate is null ? [] : [candidate];
     }
 
-    /// <summary>結合子を替えた pattern。元の木の結合を文字列化と再解析の後も保つよう括弧を補う形</summary>
+    /// <summary>
+    /// 結合子を替えた pattern
+    /// 元の木の結合を文字列化と再解析の後も保つよう括弧を補う形
+    /// </summary>
     private static PatternSyntax Swap(BinaryPatternSyntax pattern, SyntaxKind replacementKind)
     {
         var keyword =
@@ -72,7 +75,7 @@ public sealed class BinaryPatternMutator : IMutationOperator
     }
 
     /// <summary>結合子を替えた pattern が親の結合から外れるかの判定</summary>
-    /// <remarks>and の operand になる or と、同じ結合子の右 operand は、括弧がなければ再解析で別の木になる</remarks>
+    /// <remarks>and の operand になる or も同じ結合子の右 operand も括弧がなければ再解析で別の木</remarks>
     private static bool NeedsParentheses(BinaryPatternSyntax pattern, SyntaxKind replacementKind)
     {
         if (pattern.Parent is not BinaryPatternSyntax parent)

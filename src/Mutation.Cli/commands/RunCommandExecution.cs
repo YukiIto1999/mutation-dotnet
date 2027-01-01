@@ -5,12 +5,15 @@ namespace Mutation.Cli.Commands;
 
 public static partial class RunCommand
 {
-    /// <summary>占有した出力先での走行。作業を残す指定も証拠の保存も checkpoint もなければ、回収する作業領域を使う</summary>
+    /// <summary>
+    /// 占有した出力先での走行
+    /// 作業を残す指定も証拠の保存も checkpoint もなければ回収する作業領域を使用
+    /// </summary>
     /// <param name="request">出力先を確定した走行の入力</param>
     /// <param name="breakAt">終了判定に使う score の下限</param>
     /// <param name="keepWork">完了した走行の作業も出力先に残す指定</param>
     /// <param name="checkpoint">再開できる走行を始めるか</param>
-    /// <param name="resume">再開する走行の token。新しい走行なら不在</param>
+    /// <param name="resume">再開する走行の token(新しい走行なら不在)</param>
     /// <param name="termination">走行を止める信号</param>
     private static async Task<int> StartAsync(
         RunRequest request,
@@ -70,7 +73,7 @@ public static partial class RunCommand
                 )
                 .ConfigureAwait(false);
 
-            // 報告は公開し終えているので、作業先を消せなくても走行の結果は変えない
+            // 報告は公開し終えているので作業先を消せなくても走行の結果を維持
             cleaned =
                 status is 0 or BelowBreakAt && TestLeftovers.TryDiscard(owned.FullName) is null;
             return status;
@@ -86,11 +89,11 @@ public static partial class RunCommand
         }
     }
 
-    /// <summary>checkpoint を開いた走行の実行と、要約の出力と終了コードの決定</summary>
+    /// <summary>checkpoint を開いた走行の実行と要約の出力と終了コードの決定</summary>
     /// <param name="request">出力先を確定した走行の入力</param>
     /// <param name="breakAt">終了判定に使う score の下限</param>
     /// <param name="checkpoint">再開できる走行を始めるか</param>
-    /// <param name="resume">再開する走行の token。新しい走行なら不在</param>
+    /// <param name="resume">再開する走行の token(新しい走行なら不在)</param>
     /// <param name="termination">走行を止める信号</param>
     private static async Task<int> ExecuteAsync(
         RunRequest request,

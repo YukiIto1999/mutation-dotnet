@@ -9,10 +9,10 @@ namespace Mutation.Tests;
 
 public sealed partial class CompilerSitesFacts
 {
-    /// <summary>project の assembly を作る csc と file 名だけを使う task の外で source の file 名に触れた節点だけを、触れた target か task として記録すること</summary>
+    /// <summary>触れた target か task として記録するのは project の assembly を作る csc と file 名だけを使う task の外で source の file 名に触れた節点だけであること</summary>
     /// <param name="kind">CoreCompile の後に足す target の中身の種類</param>
     /// <param name="target">足す target の名前</param>
-    /// <param name="reader">`Result.cs` に触れたと記録される表示。記録されなければ空</param>
+    /// <param name="reader">`Result.cs` に触れたと記録される表示(記録されなければ空)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("exec", "Generate", "Exec task")]
@@ -50,7 +50,7 @@ public sealed partial class CompilerSitesFacts
         }
     }
 
-    /// <summary>file 名は path の区切りか文字列の端で挟まれたときだけ、触れたと数えること</summary>
+    /// <summary>file 名は path の区切りか文字列の端で挟まれたときだけ触れたと数えること</summary>
     /// <param name="text">target の message の本文</param>
     /// <param name="mentioned">`Result.cs` に触れたと数えるか</param>
     /// <returns>検査の完了</returns>
@@ -74,7 +74,7 @@ public sealed partial class CompilerSitesFacts
         await Assert.That(Located(log).Readers.ContainsKey("Result.cs")).IsEqualTo(mentioned);
     }
 
-    /// <summary>複数の target が触れたら、最初に触れた target を記録すること</summary>
+    /// <summary>複数の target が触れたら最初に触れた target を記録すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_first_reader_is_kept()
@@ -87,8 +87,8 @@ public sealed partial class CompilerSitesFacts
         await Assert.That(Located(log).Readers["Result.cs"]).IsEqualTo("Lint target");
     }
 
-    /// <summary>対象と同じ出力の csc がちょうど一つあり、その実行 file の dll があるときだけ場所を特定し、source を project からの絶対 path にすること</summary>
-    /// <param name="compilers">対象と同じ出力の csc の数。0 なら別の出力の csc だけを記録する</param>
+    /// <summary>対象と同じ出力の csc がちょうど一つありその実行 file の dll があるときだけ場所を特定して source を project からの絶対 path にすること</summary>
+    /// <param name="compilers">対象と同じ出力の csc の数(0 なら別の出力の csc だけを記録)</param>
     /// <param name="recorded">csc の task が記録した実行 file の名前</param>
     /// <param name="present">置いてある file の名前</param>
     /// <param name="located">場所を特定するか</param>
@@ -134,7 +134,7 @@ public sealed partial class CompilerSitesFacts
             ? throw new InvalidOperationException(missing.Failure)
             : site;
 
-    /// <summary>種類ごとの、`domain/Result.cs` に触れる節点</summary>
+    /// <summary>`domain/Result.cs` に触れる節点(種類別)</summary>
     /// <param name="kind">節点の種類</param>
     /// <returns>target に足す節点</returns>
     private static BaseNode Node(string kind) =>
@@ -158,7 +158,7 @@ public sealed partial class CompilerSitesFacts
             ),
         };
 
-    /// <summary>節点を親から子への一本の鎖につないだ、先頭の節点</summary>
+    /// <summary>節点を親から子へと一本につないだ鎖の先頭の節点</summary>
     /// <param name="head">先頭の節点</param>
     /// <param name="chain">後に続く節点</param>
     /// <returns>先頭の節点</returns>
@@ -180,7 +180,7 @@ public sealed partial class CompilerSitesFacts
         /// <summary>記録した project</summary>
         private readonly Project project;
 
-        /// <summary>project の directory を作り、指定の file を置く</summary>
+        /// <summary>project の directory を作って指定の file を置く処理</summary>
         /// <param name="present">project の directory に置く file の名前</param>
         public SiteLog(string present = "csc.dll")
         {
@@ -202,7 +202,7 @@ public sealed partial class CompilerSitesFacts
         /// <summary>project の directory の中の絶対 path</summary>
         public string PathOf(string relative) => Path.Combine(Root, relative);
 
-        /// <summary>target の中で、二つの source を引数と item の両方で受け取った csc の記録</summary>
+        /// <summary>target の中で二つの source を引数と item の両方で受け取った csc の記録</summary>
         /// <param name="target">target の名前</param>
         /// <param name="output">csc の出力の project 相対 path</param>
         /// <param name="compiler">引数の前に記録する実行 file の名前</param>

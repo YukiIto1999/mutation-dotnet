@@ -4,10 +4,10 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行で変異が第三者の library の状態を変えたとき、後の変異の証明の前に worker を作り直すかの判断の検査</summary>
+/// <summary>証明付き共有実行で変異が第三者の library の状態を変えたときに後の変異の証明の前に worker を作り直すかの判断の検査</summary>
 public sealed class TestingOrchestratorWalkLibraryReplacementFacts
 {
-    /// <summary>不活性の実行では変わらない library の状態を変異が変えれば、その状態を後の変異に見せずに worker を作り直し、生き残ったその変異を新規 process で検査すること</summary>
+    /// <summary>不活性の実行では変わらない library の状態を変異が変えればその状態を後の変異に見せずに worker を作り直し生き残ったその変異を新規 process で検査すること</summary>
     [Test]
     public async Task A_mutant_that_alone_changes_library_state_is_rechecked_and_its_worker_replaced()
     {
@@ -39,7 +39,7 @@ public sealed class TestingOrchestratorWalkLibraryReplacementFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(1);
     }
 
-    /// <summary>変異が library の状態を変えても、後に証明できる変異がなければ worker を作り直さず、失敗する単位を同じ worker で探し続けること</summary>
+    /// <summary>変異が library の状態を変えても後に証明できる変異がなければ worker を作り直さず失敗する単位を同じ worker で探し続けること</summary>
     [Test]
     public async Task A_library_change_keeps_the_worker_while_no_later_mutant_can_be_certified()
     {
@@ -92,7 +92,7 @@ public sealed class TestingOrchestratorWalkLibraryReplacementFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
-    /// <summary>変異が続けて library の状態を変えても、後の変異を証明する前に worker を作り直すこと</summary>
+    /// <summary>変異が続けて library の状態を変えても後の変異を証明する前に worker を作り直すこと</summary>
     [Test]
     public async Task Repeated_library_changes_still_replace_the_worker_before_a_certified_mutant()
     {

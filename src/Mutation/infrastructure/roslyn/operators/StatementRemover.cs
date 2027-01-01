@@ -146,7 +146,7 @@ public sealed class StatementRemover : IMutationOperator
             .OfType<VariableDeclaratorSyntax>()
             .Any(declarator => declarator.Initializer is not null);
 
-    /// <summary>out 変数宣言など、除去が束縛へ波及する文かの判定</summary>
+    /// <summary>out 変数宣言など除去が束縛へ波及する文かの判定</summary>
     private static bool HasBindingImpact(StatementSyntax statement) =>
         statement
             .DescendantNodes()

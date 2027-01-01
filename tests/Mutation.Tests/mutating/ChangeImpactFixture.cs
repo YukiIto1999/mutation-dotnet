@@ -2,8 +2,8 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>変更の影響の検査に使う、build graph が示す入力と、変えたファイルの変更</summary>
-/// <remarks>build graph が示す入力は、対象一件、対にしたテスト一件、参照する project 一件で組み立てる</remarks>
+/// <summary>変更の影響の検査に使うもの(build graph が示す入力と変えたファイルの変更)</summary>
+/// <remarks>build graph が示す入力は対象一件・対にしたテスト一件・参照する project 一件で組み立てたもの</remarks>
 internal static class ChangeImpactFixture
 {
     /// <summary>対象の project の directory</summary>
@@ -51,7 +51,7 @@ internal static class ChangeImpactFixture
     /// <summary>内容が変わったファイルの変更</summary>
     public static ChangedLines Changed(params string[] present) => ChangedWithDeleted(present);
 
-    /// <summary>内容が変わったファイルと、消えたファイルの変更</summary>
+    /// <summary>内容が変わったファイルと消えたファイルの変更</summary>
     public static ChangedLines ChangedWithDeleted(string[] present, params string[] deleted)
     {
         var ranges = new Dictionary<string, IReadOnlyList<LineRange>>(StringComparer.Ordinal);

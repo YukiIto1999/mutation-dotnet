@@ -5,15 +5,21 @@ using Mutation.Infrastructure.Roslyn;
 namespace Mutation.Infrastructure.Msbuild;
 
 /// <summary>MSBuild の project 参照と compiler 入力からの対象依存関係の導出</summary>
-/// <remarks>参照関係は MSBuild の評価の ProjectReference から読み、assembly 名や出力 directory の推測で代用しない</remarks>
+/// <remarks>
+/// 参照関係の読み取り元は MSBuild の評価の ProjectReference
+/// assembly 名や出力 directory の推測による代用なし
+/// </remarks>
 internal static class TargetGraphs
 {
-    /// <summary>対象とテストと、それらが参照する project の入力の組み立て</summary>
+    /// <summary>対象とテストとそれらが参照する project の入力の組み立て</summary>
     /// <param name="sut">対象 project の csc 呼び出し</param>
     /// <param name="test">テスト project の csc 呼び出し</param>
     /// <param name="compiled">build に含まれた全 project の csc 呼び出し</param>
-    /// <param name="references">project の絶対 path ごとの、直接参照する project の絶対 path</param>
-    /// <returns>対象とテストと参照する project の入力。C# でない project のように csc の記録を持たない参照先は、入力の不明な project として残る</returns>
+    /// <param name="references">project の絶対 path ごとに示す直接参照先の project の絶対 path</param>
+    /// <returns>
+    /// 対象とテストと参照する project の入力
+    /// C# でない project のように csc の記録を持たない参照先は入力の不明な project として保持
+    /// </returns>
     public static TargetGraph Build(
         CscInvocation sut,
         CscInvocation test,

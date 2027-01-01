@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# --exclude-test-trait が、条件に一致するテストを対照からも変異の検査からも外し、そのテストだけが殺していた変異を Survived にすることを、
-# TUnit (MTP) と xUnit v2 の実 SDK で確かめる。除外なしで保存した判定は、除外ありの --with-baseline に継承されず、同じ条件の再走行には継承される
+# TUnit (MTP) と xUnit v2 の実 SDK で確かめる --exclude-test-trait の動作
+# 条件に一致するテストを対照からも変異の検査からも外し除外したテストだけが殺していた変異を Survived にする動作
+# 除外なしで保存した判定は除外ありの --with-baseline には継承されず同じ条件の再走行には継承
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -31,8 +32,9 @@ public static class Calc
     public static int Div(int a, int b) => a / b;
 }
 EOF
-# 除かないテスト Adds は Mul と Sub を通るが結果を見ないので、除いたテストだけが殺す変異は除外ありで Survived になる。
-# 除いたテストが走れば印の file を残す。除外なしの走行で残ることも確かめ、印が子 process に届くことを示す
+# 除かないテスト Adds は Mul と Sub を通るが結果を見ないので除いたテストだけが殺す変異は除外ありで Survived
+# 除いたテストが走れば残す印の file
+# 印が子 process に届くことを示すために除外なしの走行で印が残ることも確認
 export TRAIT_EXCLUSION_MARKER="$fixture/excluded-ran"
 cat > "$fixture/TunitTests/TunitTests.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
@@ -86,22 +88,22 @@ run() {
     --operators BinaryOperatorMutator --output "$output/$tests" "$@" > "$output/$label.log" 2>&1 || { tail -n 30 "$output/$label.log"; exit 1; }
   cp "$output/$tests/reports/mutation-report.json" "$output/$label.json"
 }
-# Add は 3 行目、Mul は 4 行目、Sub は 5 行目、Div は 6 行目
+# Add は 3 行目・Mul は 4 行目・Sub は 5 行目・Div は 6 行目
 status() { jq -r --argjson line "$2" '[.files[].mutants[] | select(.location.start.line == $line)] | map(.status) | unique | join(",")' "$output/$1.json"; }
 
-# TUnit は trait を key 一つの object の列で報告し、Category は value の無い key になる
+# TUnit は trait を key 一つの object の列で報告(Category は value の無い key)
 run TunitTests tunit-all --with-baseline
 [[ $(status tunit-all 3) == Killed && $(status tunit-all 4) == Killed && $(status tunit-all 5) == Killed && $(status tunit-all 6) == Killed ]]
 [[ -s $TRAIT_EXCLUSION_MARKER ]]
 rm -f "$TRAIT_EXCLUSION_MARKER"
-# 除外なしの保存は閉包の同一性が違うので、完全一致の再構築にも変異ごとの継承にも使わない
+# 除外なしの保存は閉包の同一性が違うので完全一致の再構築にも変異ごとの継承にも不使用
 run TunitTests tunit-excluded --with-baseline --exclude-test-trait Medium,Size=Large
 grep -q 'テスト 2 件 (trait で 2 件を除外)' "$output/tunit-excluded.log"
 grep -q '前回の保存から継承できる判定はない' "$output/tunit-excluded.log"
 [[ $(grep -c '前回の保存と生成入力が完全一致' "$output/tunit-excluded.log" || true) == 0 ]]
 [[ $(status tunit-excluded 3) == Killed && $(status tunit-excluded 4) == Survived && $(status tunit-excluded 5) == Survived && $(status tunit-excluded 6) == Killed ]]
 [[ ! -e $TRAIT_EXCLUSION_MARKER ]]
-# 同じ条件の保存は、並べ方が違っても同じ条件として継承し、判定は変わらない
+# 同じ条件の保存は並べ方が違っても同じ条件として継承(判定は不変)
 run TunitTests tunit-again --with-baseline --exclude-test-trait Size=Large,Medium
 grep -qE '前回の保存から [1-9][0-9]* 件の判定を継承' "$output/tunit-again.log"
 [[ $(status tunit-again 4) == Survived && $(status tunit-again 5) == Survived && $(status tunit-again 6) == Killed ]]

@@ -4,14 +4,14 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>CLI と同じ MutationWorkerPayload.targets で test の出力に置いた worker/ の、既定の起動経路と依存の分離の検査</summary>
+/// <summary>CLI と同じ MutationWorkerPayload.targets で test の出力に置いた worker/ について既定の起動経路と依存の分離を確かめる検査</summary>
 public sealed class WorkerDeploymentFacts
 {
     /// <summary>test の出力の worker の配置 directory</summary>
     private static string WorkerDirectory =>
         Path.Combine(AppContext.BaseDirectory, DefaultWorkerHost.DirectoryName);
 
-    /// <summary>既定の host が、明示の path なしで出力の worker/ にある worker assembly を開くこと</summary>
+    /// <summary>既定の host が明示の path なしで出力の worker/ にある worker assembly を開くこと</summary>
     [Test]
     public async Task Default_host_opens_the_worker_assembly_in_the_isolated_directory()
     {
@@ -23,7 +23,7 @@ public sealed class WorkerDeploymentFacts
         await Assert.That(File.Exists(host.DllPath)).IsTrue();
     }
 
-    /// <summary>worker/ が自分の deps と runtimeconfig で依存を解き、engine の依存も doc の xml も apphost も持たないこと</summary>
+    /// <summary>worker/ が自分の deps と runtimeconfig で依存を解き engine の依存も doc の xml も apphost も持たないこと</summary>
     [Test]
     public async Task Isolated_directory_carries_only_the_worker_runtime()
     {

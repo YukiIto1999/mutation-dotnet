@@ -8,14 +8,17 @@ namespace Mutation.Tests;
 /// <summary>順をたどる走行の進み具合の見積もりの検査</summary>
 public sealed class WalkMeterFacts
 {
-    /// <summary>位置を通る変異の数で重み付けし、進んだときだけ伝え、たどり直しで戻らないこと</summary>
+    /// <summary>
+    /// 位置を通る変異の数で重み付けし進んだときだけ伝えること
+    /// たどり直しで戻らないこと
+    /// </summary>
     [Test]
     public async Task Progress_weighs_each_position_by_its_mutants_and_never_goes_back()
     {
         List<int> reported = [];
         var advanced = Meter(reported).Add([Certified(1, 0), Certified(2, 0), Certified(3, 0, 1)]);
 
-        // 仕事は 位置 0 が 4、位置 1 が 2、位置 2 が 1 の計 7
+        // 仕事は位置 0 が 4・位置 1 が 2・位置 2 が 1 の計 7
         advanced(0, 0);
         advanced(0, 1);
         advanced(0, 0);
@@ -28,7 +31,7 @@ public sealed class WalkMeterFacts
             .IsEquivalentTo([14, 28, 57, 85], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
-    /// <summary>複数の worker では、全ての受け持ちの和に対する割合を伝えること</summary>
+    /// <summary>複数の worker では全ての受け持ちの和に対する割合を伝えること</summary>
     [Test]
     public async Task Progress_of_parallel_walkers_is_the_share_of_their_total_work()
     {
@@ -47,7 +50,7 @@ public sealed class WalkMeterFacts
             .IsEquivalentTo([25, 50, 62], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
-    /// <summary>全ての変異の扱いが決まって途中の位置でたどるのを終えれば、残りの仕事も終えたとみなすこと</summary>
+    /// <summary>全ての変異の扱いが決まって途中の位置でたどるのを終えれば残りの仕事も終えたとみなすこと</summary>
     [Test]
     public async Task A_walk_that_ends_early_reports_its_whole_work()
     {

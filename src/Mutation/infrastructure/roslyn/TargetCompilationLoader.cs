@@ -9,7 +9,10 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>csc 引数からの変異対象コンパイルの再構築</summary>
 public static class TargetCompilationLoader
 {
-    /// <summary>csc 呼び出しの解析と、生成コードも織り込んだコンパイルの組み立て</summary>
+    /// <summary>
+    /// csc 呼び出しの解析
+    /// 生成コードも織り込んだコンパイルの組み立て
+    /// </summary>
     /// <param name="invocation">binlog から回収した対象 project の csc 呼び出し</param>
     /// <param name="aggregateCoverageOnly">実行全体の到達だけを使い初期化区間を計装しない指定</param>
     /// <returns>変異対象のコンパイル入力一式</returns>

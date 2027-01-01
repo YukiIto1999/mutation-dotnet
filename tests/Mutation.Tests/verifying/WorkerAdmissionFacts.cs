@@ -8,10 +8,10 @@ namespace Mutation.Tests;
 /// <summary>実測したメモリによる host の起動の待たせの検査</summary>
 public sealed class WorkerAdmissionFacts
 {
-    /// <summary>動く host が無ければ必ず起動し、使えるメモリか必要量を測れない機では止めず、測れる機では足りるときだけ重ねること</summary>
+    /// <summary>動く host が無ければ必ず起動し使えるメモリか必要量を測れない機では止めず測れる機では足りるときだけ重ねること</summary>
     /// <param name="running">動いている host の数</param>
-    /// <param name="available">使えるメモリ。測れなければ負</param>
-    /// <param name="peak">host 一つ分の必要量。測れなければ負</param>
+    /// <param name="available">使えるメモリ(測れなければ負)</param>
+    /// <param name="peak">host 一つ分の必要量(測れなければ負)</param>
     /// <param name="admits">起動を認めるか</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -40,7 +40,7 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(verdict).IsEqualTo(admits);
     }
 
-    /// <summary>一つ分しか空きが無ければ、同時に入場を求めても一つずつしか入場させず、出た枠を次に渡すこと</summary>
+    /// <summary>一つ分しか空きが無ければ同時に入場を求めても一つずつしか入場させず出た枠を次に渡すこと</summary>
     [Test]
     public async Task Concurrent_entrants_are_admitted_one_at_a_time_when_memory_holds_one_host()
     {
@@ -70,7 +70,7 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(outcomes.Count(entered => entered)).IsEqualTo(2);
     }
 
-    /// <summary>最初の host が終わる前から、空きが必要量に足りる間だけ重ねて入場させること</summary>
+    /// <summary>最初の host が終わる前から空きが必要量に足りる間だけ重ねて入場させること</summary>
     [Test]
     public async Task Hosts_overlap_from_the_start_while_memory_suffices()
     {
@@ -85,7 +85,7 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(await admission.EnterAsync(cancellation.Token)).IsFalse();
     }
 
-    /// <summary>メモリを待つ間の取り消しでは検査せず、続く計画が起動できるよう同時実行の枠を返すこと</summary>
+    /// <summary>メモリを待つ間の取り消しでは検査せず続く計画が起動できるよう同時実行の枠を返すこと</summary>
     [Test]
     public async Task Cancelled_memory_waits_leave_the_lane_available()
     {
@@ -123,7 +123,7 @@ public sealed class WorkerAdmissionFacts
         await Assert.That(next.Verdict).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>使えるメモリを測れない機では、同時に入場させること</summary>
+    /// <summary>使えるメモリを測れない機では同時に入場させること</summary>
     [Test]
     public async Task Without_a_memory_reading_entrants_are_not_held()
     {

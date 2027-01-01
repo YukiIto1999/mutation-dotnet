@@ -144,7 +144,7 @@ public sealed class RelationalPatternMutatorFacts
         }
     }
 
-    /// <summary>先行する分岐本体の変異が複製されても、後続の case pattern だけを交換すること</summary>
+    /// <summary>先行する分岐本体の変異が複製されても後続の case pattern だけを交換すること</summary>
     [Test]
     public async Task Later_case_swap_targets_its_own_label_after_body_mutations()
     {

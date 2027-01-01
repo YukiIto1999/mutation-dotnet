@@ -5,12 +5,17 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>単体編集が通常の build で拒否されるかの検査。csc と同じ analyzer、抑止器、診断の重さを使う</summary>
+/// <summary>
+/// 単体編集が通常の build で拒否されるかの検査
+/// 使うのは csc と同じ analyzer・抑止器・診断の重さ
+/// </summary>
 /// <remarks>
-/// 編集ごとに compilation 全体へ全 analyzer をかけず、Error になり得る診断だけを編集の及ぶ範囲で調べる
-/// 範囲の決め方は <see cref="AdmissionReach"/> と <see cref="EditScope"/> による
-/// この file と、範囲を絞った検査の file は CLI と compiler の検査器の両方に compile される。
-/// CLI は候補を schemata と単体の source のどちらで実行するかの振り分けを、検査器は記録された csc と同じ Roslyn の上での拒否の確定を、それぞれの project の file で足す
+/// 編集ごとに compilation 全体へ全 analyzer をかけず Error になり得る診断だけを編集の及ぶ範囲で調べる検査
+/// 範囲の決め方は <see cref="AdmissionReach"/> と <see cref="EditScope"/> によるもの
+/// この file と範囲を絞った検査の file は CLI と compiler の検査器の両方に compile されるもの
+/// それぞれの project の file で足す機能
+/// CLI は候補を schemata と単体の source のどちらで実行するかの振り分け
+/// 検査器は記録された csc と同じ Roslyn の上での拒否の確定
 /// </remarks>
 internal sealed partial class SourceAdmission
 {
@@ -25,7 +30,7 @@ internal sealed partial class SourceAdmission
     private int analyzerFailed;
 
     /// <summary>読み込み済みの analyzer による検査</summary>
-    /// <param name="ordinary">csc と同じ設定と analyzer config の診断の設定を持つ、生成した source を含む元の compilation</param>
+    /// <param name="ordinary">生成した source を含み csc と同じ設定と analyzer config の診断の設定を持つ元の compilation</param>
     /// <param name="loaded">対象の analyzer と設定</param>
     internal SourceAdmission(CSharpCompilation ordinary, TargetAnalyzers loaded)
     {
@@ -43,10 +48,10 @@ internal sealed partial class SourceAdmission
             );
     }
 
-    /// <summary>読み込みか analyzer の実行に失敗し、以後の検査を信頼できないか</summary>
+    /// <summary>読み込みか analyzer の実行に失敗して以後の検査を信頼できないかどうかを示す値</summary>
     private bool Failed => unloaded || Volatile.Read(ref analyzerFailed) != 0;
 
-    /// <summary>範囲の算出の、最初の呼び出しでの開始</summary>
+    /// <summary>最初の呼び出しでの範囲の算出開始</summary>
     /// <returns>範囲ごとの analyzer</returns>
     private Task<AdmissionReach> ReachAsync(CancellationToken cancellation)
     {
@@ -65,7 +70,10 @@ internal sealed partial class SourceAdmission
     private static Diagnostic? Failing(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics.FirstOrDefault(IsFailure);
 
-    /// <summary>抑止されない Error か。analyzer の例外は診断にならず、analyzerFailed に残る</summary>
+    /// <summary>
+    /// 抑止されない Error かどうかの判定
+    /// analyzer の例外は診断にならず analyzerFailed に記録
+    /// </summary>
     private static bool IsFailure(Diagnostic diagnostic) =>
         !diagnostic.IsSuppressed && diagnostic.Severity == DiagnosticSeverity.Error;
 }

@@ -2,7 +2,10 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure;
 
-/// <summary>.NET の API だけでの file の状態の取得。inode を調べられないので、更新日時を戻した同じ長さの書き換えは見分けられない</summary>
+/// <summary>
+/// .NET の API だけを使った file の状態の取得
+/// inode を調べられないので更新日時を戻した同じ長さの書き換えを見分けられない方式
+/// </summary>
 internal static class PortableStamps
 {
     /// <inheritdoc cref="FileStamps.Of" />
@@ -19,8 +22,11 @@ internal static class PortableStamps
     public static FileStamp OfEntry(FileSystemInfo entry) => Read(() => entry);
 
     /// <summary>file か link の状態</summary>
-    /// <param name="find">状態を求める file か link。file でなければ不在</param>
-    /// <returns>link の指す先を添えた状態。link の指す先が循環するなど、読めなければ Missing</returns>
+    /// <param name="find">状態を求める file か link(file でなければ不在)</param>
+    /// <returns>
+    /// link の指す先を添えた状態
+    /// link の指す先が循環するなどして読めなければ Missing
+    /// </returns>
     private static FileStamp Read(Func<FileSystemInfo?> find)
     {
         try

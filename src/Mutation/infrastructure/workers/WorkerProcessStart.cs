@@ -14,11 +14,11 @@ public sealed partial class WorkerClient
             $"worker process が起動しなかった: {start.FileName}"
         );
 
-    /// <summary>配備されている file と起動条件から決まる、worker の実行体と引数と標準入出力と環境</summary>
+    /// <summary>配備されている file と起動条件から決まる worker の実行体と引数と標準入出力と環境</summary>
     /// <param name="launch">worker の配置とテスト</param>
-    /// <param name="mount">配備先に対象を重ねる bwrap の絶対 path。重ねなければ不在</param>
+    /// <param name="mount">配備先に対象を重ねる bwrap の絶対 path(重ねなければ不在)</param>
     /// <param name="channel">worker が接続する先</param>
-    /// <param name="environment">この worker だけに渡す環境変数。無ければ不在</param>
+    /// <param name="environment">この worker だけに渡す環境変数(無ければ不在)</param>
     /// <param name="exists">file があるか</param>
     internal static ProcessStartInfo StartInfo(
         WorkerLaunchPlan launch,
@@ -63,7 +63,7 @@ public sealed partial class WorkerClient
         return start;
     }
 
-    /// <summary>受け継ぐ環境の調整と、この worker だけの環境変数の追加</summary>
+    /// <summary>受け継ぐ環境の調整とこの worker だけの環境変数の追加</summary>
     private static void SetEnvironment(
         ProcessStartInfo start,
         WorkerHost host,

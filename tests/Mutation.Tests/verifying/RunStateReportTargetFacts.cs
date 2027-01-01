@@ -4,10 +4,13 @@ using static Mutation.Tests.RunStateReports;
 
 namespace Mutation.Tests;
 
-/// <summary>判定に至らなかった対象とその理由が、二つの報告にどう残るかの検査</summary>
+/// <summary>判定に至らなかった対象とその理由が二つの報告にどう残るかの検査</summary>
 public sealed class RunStateReportTargetFacts
 {
-    /// <summary>入力の置き換わりで判定しなかった変異と対象が、置き換わった file を先頭の三件と残りの件数で挙げて報告に残り、走行を完了にしないこと</summary>
+    /// <summary>
+    /// 入力の置き換わりで判定しなかった変異と対象が報告に残り走行を完了にしないこと
+    /// その変異と対象の報告で置き換わった file を先頭の三件と残りの件数で挙げること
+    /// </summary>
     [Test]
     public async Task Replaced_inputs_are_named_in_the_mutants_and_the_targets_they_left_unjudged()
     {
@@ -98,7 +101,7 @@ public sealed class RunStateReportTargetFacts
             .IsEqualTo("Interrupted");
     }
 
-    /// <summary>取り消しではない失敗で判定に至らなかった対象が、run を failed かつ complete でないものにし、名前を failedTargets に残すこと</summary>
+    /// <summary>取り消しではない失敗で判定に至らなかった対象が run を failed かつ complete でないものにし名前を failedTargets に残すこと</summary>
     [Test]
     public async Task Targets_that_failed_before_judgement_are_named_and_the_run_is_not_complete()
     {

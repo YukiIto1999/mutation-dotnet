@@ -7,12 +7,12 @@ namespace Mutation.Infrastructure.Reference;
 
 /// <summary>csc の後で中間の assembly を書き換えうる task の検出</summary>
 /// <remarks>
-/// project の csc より後に始まった task のうち、読むか写すだけと知られた task 以外が中間の assembly の path を受け取れば、IL の書き換えや署名の疑いとする。
-/// 疑いのある project の出力は、csc が書く assembly と一致するとは限らない
+/// project の csc より後に始まった task のうち読むか写すだけと知られた task 以外が中間の assembly の path を受け取れば IL の書き換えや署名の疑い
+/// 疑いのある project の出力は csc が書く assembly と一致するとは限らないもの
 /// </remarks>
 internal sealed class AssemblyRewrites
 {
-    /// <summary>assembly を読むだけか写すだけで、書き換えない task の名前</summary>
+    /// <summary>assembly を読むだけか写すだけで書き換えない task の名前</summary>
     private static readonly HashSet<string> ReadingTasks = new(StringComparer.OrdinalIgnoreCase)
     {
         "Copy",
@@ -46,7 +46,7 @@ internal sealed class AssemblyRewrites
         "Error",
     };
 
-    /// <summary>project の絶対 path ごとの、書き換えないと知られた task のほかの全ての task</summary>
+    /// <summary>書き換えないと知られた task 以外の全ての task(project の絶対 path ごと)</summary>
     private readonly ILookup<string, CompilerTask> tasks;
 
     /// <summary>build の記録からの構築</summary>
@@ -67,9 +67,9 @@ internal sealed class AssemblyRewrites
         tasks = found.ToLookup(pair => pair.Project, pair => pair.Task, RecordedBuild.Paths);
     }
 
-    /// <summary>csc が書いた中間の assembly を、後から書き換えうる task の表示</summary>
+    /// <summary>csc が書いた中間の assembly を後から書き換えうる task の表示</summary>
     /// <param name="invocation">記録された csc の呼出し</param>
-    /// <returns>書き換えの疑いか判定できない理由。疑いが無ければ不在</returns>
+    /// <returns>書き換えの疑い・判定できない理由のいずれか(疑いが無ければ不在)</returns>
     internal string? Suspect(CscInvocation invocation)
     {
         var project = tasks[invocation.ProjectFile];
@@ -97,7 +97,7 @@ internal sealed class AssemblyRewrites
             : null;
     }
 
-    /// <summary>task の引数か出力の記録が、中間の assembly の path を含むか</summary>
+    /// <summary>task の引数か出力の記録が中間の assembly の path を含むかの判定</summary>
     private static bool Receives(CompilerTask task, string output, string relative)
     {
         var found = false;

@@ -64,7 +64,7 @@ public sealed class WorkerEvidenceFacts
         await Assert.That(Directory.GetFiles(evidence, "*.jsonl").Length).IsEqualTo(2);
     }
 
-    /// <summary>共有側と隔離側の証跡を保存できないとき、後続の各計画も理由付きの未判定にすること</summary>
+    /// <summary>共有側と隔離側の証跡を保存できないときは後続の各計画も理由付きの未判定にすること</summary>
     /// <returns>両方の実行形の証跡を検査する非同期操作</returns>
     [Test]
     public async Task Evidence_failure_leaves_affected_matrix_plans_unjudged()
@@ -130,7 +130,7 @@ public sealed class WorkerEvidenceFacts
             .IsEquivalentTo([1, 4]);
     }
 
-    /// <summary>応答を待つ間に mutation が落ちても、待っていた要求が証跡に残っていること</summary>
+    /// <summary>応答を待つ間に mutation が落ちても待っていた要求が証跡に残っていること</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task The_request_is_on_disk_while_its_answer_is_awaited()

@@ -4,8 +4,11 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>基準経路の port を一つで演じ、適用中の変異ごとに build とテストの結末を決めて呼び出しを記録する代役</summary>
-/// <remarks>file system には触れない。path は実在しない一時 directory の下の文字列として扱う</remarks>
+/// <summary>基準経路の port を一つで演じ適用中の変異ごとに build とテストの結末を決めて呼び出しを記録する代役</summary>
+/// <remarks>
+/// file system には触れない代役
+/// path は実在しない一時 directory の下の文字列としての扱い
+/// </remarks>
 internal sealed partial class ReferenceScene
     : IReferenceWorkspaces,
         IReferenceBuilds,
@@ -19,7 +22,7 @@ internal sealed partial class ReferenceScene
     /// <summary>元の build と変異の build が既定で記録するテストの識別子</summary>
     public const string TestId = "t-add";
 
-    /// <summary>作業領域に適用中の変異の鍵。原本のままなら不在</summary>
+    /// <summary>作業領域に適用中の変異の鍵(原本のままなら不在)</summary>
     private string? applied;
 
     /// <summary>最後に build した変異の鍵か <see cref="Original"/></summary>
@@ -42,7 +45,10 @@ internal sealed partial class ReferenceScene
     /// <summary>複写から除いた Git の無視対象の絶対 path</summary>
     public IReadOnlyList<string> IgnoredPaths { get; set; } = [];
 
-    /// <summary>作業領域の配置。対象の二つの文書と二つの project を写す</summary>
+    /// <summary>
+    /// 作業領域の配置
+    /// 対象の二つの文書と二つの project を写す配置
+    /// </summary>
     public ReferenceLayout Layout =>
         new(
             Path.Combine(Root, "scratch"),
@@ -84,31 +90,34 @@ internal sealed partial class ReferenceScene
     /// <summary><see cref="Original"/> か鍵ごとの build の失敗</summary>
     public Dictionary<string, ReferenceFailure> BuildFailures { get; } = [];
 
-    /// <summary>build の結末を返すたびに、build した鍵か <see cref="Original"/> を受けて呼ぶ処理。次の build の結末を変えられる</summary>
+    /// <summary>
+    /// build の結末を返すたびに build した鍵か <see cref="Original"/> を受けて呼ぶ処理
+    /// 次の build の結末を変えられる処理
+    /// </summary>
     public Action<string> OnBuilt { get; set; } = _ => { };
 
-    /// <summary>鍵ごとの、元と異なるテストの起動</summary>
+    /// <summary>元と異なるテストの起動(鍵ごと)</summary>
     public Dictionary<string, NativeTestLaunch> Launches { get; } = [];
 
-    /// <summary><see cref="Original"/> か鍵ごとのテストの実行。無ければ <see cref="TestId"/> 一件の成功</summary>
+    /// <summary><see cref="Original"/> か鍵ごとのテストの実行(無ければ <see cref="TestId"/> 一件の成功)</summary>
     public Dictionary<string, NativeTestRun> Outcomes { get; } = [];
 
-    /// <summary>元の名簿の UID から導いた識別子の対応。不在なら導出を確かめられない起動</summary>
+    /// <summary>元の名簿の UID から導いた識別子の対応(不在なら導出を確かめられない起動)</summary>
     public Result<Dictionary<string, int>, ReferenceFailure>? Roster { get; set; }
 
     /// <summary>元の名簿の UID を結果の識別子へ対応させられない理由</summary>
     public ReferenceFailure? UnmappedIds { get; set; }
 
-    /// <summary>集約走行の対象を compile した csc。不在なら検査器にかけない</summary>
+    /// <summary>集約走行の対象を compile した csc(不在なら検査器にかけない扱い)</summary>
     public CscInvocation? Subject { get; set; }
 
-    /// <summary>鍵ごとの検査器の結果。無ければ検査器を使えない</summary>
+    /// <summary>鍵ごとの検査器の結果(無ければ検査器の使用不可)</summary>
     public Dictionary<string, ProbeOutcome> Probes { get; } = [];
 
     /// <summary>検査器にかけた変異の鍵</summary>
     public List<string?> Probed { get; } = [];
 
-    /// <summary>テストを実行するたびに、build した鍵か <see cref="Original"/> を受けて呼ぶ処理</summary>
+    /// <summary>テストを実行するたびに呼ぶ処理(受け取るのは build した鍵か <see cref="Original"/>)</summary>
     public Action<string> OnRun { get; set; } = _ => { };
 
     /// <summary>作業領域を用意した回数</summary>
@@ -143,7 +152,7 @@ internal sealed partial class ReferenceScene
     public string Document(string name) => Path.Combine(Root, "src", "Target", name);
 
     /// <summary>鍵を持つか持たない候補</summary>
-    /// <param name="key">鍵。単体の編集で表せなければ不在</param>
+    /// <param name="key">鍵(単体の編集で表せなければ不在)</param>
     /// <param name="document">Target の下の file 名</param>
     /// <param name="operatorName">演算子の名前</param>
     /// <returns>作業領域の文書を指す候補</returns>
@@ -166,7 +175,7 @@ internal sealed partial class ReferenceScene
         );
 
     /// <summary>単独の reference の入力</summary>
-    /// <param name="key">変異の鍵。一覧なら不在</param>
+    /// <param name="key">変異の鍵(一覧なら不在)</param>
     /// <param name="uids">実行するテストの識別子</param>
     /// <returns>出力先を Root の下に置いた入力</returns>
     public ReferenceRequest Request(string? key, params string[] uids) =>

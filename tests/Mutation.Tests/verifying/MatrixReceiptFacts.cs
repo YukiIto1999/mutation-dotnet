@@ -46,7 +46,7 @@ public sealed class MatrixReceiptFacts
             .IsFalse();
     }
 
-    /// <summary>変異に触れる前と触れた後の成功だけの通知は受け取り、触れた後に触れていないと伝える通知は矛盾とすること</summary>
+    /// <summary>変異に触れる前と触れた後の成功だけの通知は受け取り触れた後に触れていないと伝える通知は矛盾とすること</summary>
     [Test]
     public async Task Reach_never_goes_back_between_batches_of_passing_tests()
     {

@@ -30,7 +30,7 @@ public sealed class MutationPolicyFacts
         await Assert.That(policy.IncludesFile("/repo/app/Money.cs", "app/Money.cs")).IsFalse();
     }
 
-    /// <summary>変異の報告範囲と変更行の閉区間が重なる候補だけを選ぶ</summary>
+    /// <summary>変異の報告範囲と変更行の閉区間が重なる候補だけの選択</summary>
     [Test]
     public async Task Changed_line_filter_uses_report_span_and_keeps_since_file_scope()
     {

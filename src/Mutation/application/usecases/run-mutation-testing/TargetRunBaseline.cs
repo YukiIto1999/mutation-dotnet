@@ -7,7 +7,7 @@ namespace Mutation.Application;
 internal sealed partial class TargetRun
 {
     /// <summary>baseline 観測から判定確定までの遂行</summary>
-    /// <remarks>元のテストが全件成功しなければ、変異のもとでの失敗を元からの失敗と見分けられないので、どの変異も検査せず対象の失敗にする</remarks>
+    /// <remarks>元のテストが全件成功しなければ変異のもとでの失敗を元からの失敗と見分けられないのでどの変異も検査せず対象の失敗として処理</remarks>
     private async Task<Result<TargetResult, PipelineFailure>> TestAsync(
         PipelineSession session,
         TargetLayout layout,

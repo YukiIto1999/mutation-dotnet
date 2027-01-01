@@ -18,8 +18,11 @@ public sealed class TargetLocations : ILocateTargets
                 .. projects.Select(project => Locate(build, project)),
             ]);
 
-    /// <summary>読み取った build の記録からの、対象一件の特定</summary>
-    /// <remarks>テスト assembly は、選んだテストの compile の評価が示す TargetPath。obj から bin への置換で推測しない</remarks>
+    /// <summary>読み取った build の記録からの対象一件の特定</summary>
+    /// <remarks>
+    /// テスト assembly は選んだテストの compile の評価が示す TargetPath
+    /// obj から bin への置換による推測なし
+    /// </remarks>
     /// <param name="build">成功した build の記録</param>
     /// <param name="projects">対象とテストの project の特定</param>
     /// <returns>成功なら対象の csc 呼び出しとテスト assembly と project の入力</returns>

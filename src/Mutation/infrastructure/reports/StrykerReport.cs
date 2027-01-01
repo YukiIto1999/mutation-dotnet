@@ -15,7 +15,10 @@ public static partial class StrykerReport
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    /// <summary>確定結果の互換 schema での書き出し。対象をまたいで一つの報告にまとめる</summary>
+    /// <summary>
+    /// 確定結果の互換 schema での書き出し
+    /// 対象をまたいで一つの報告にまとめる形式
+    /// </summary>
     /// <param name="result">実行全体の確定結果</param>
     /// <param name="projectRoot">報告内の相対 path の基準</param>
     /// <param name="outputPath">書き出す file の path</param>
@@ -68,7 +71,11 @@ public static partial class StrykerReport
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
     }
 
-    /// <summary>元の名簿に無いテストによる検出。変異で増えたテストだけが失敗した変異で起き、テストごとに最初の一件を返す</summary>
+    /// <summary>
+    /// 元の名簿に無いテストによる検出
+    /// 変異で増えたテストだけが失敗した変異で起きる検出
+    /// テストごとに返す最初の一件
+    /// </summary>
     private static IEnumerable<MutantVerdict.Killed> AddedKillers(TargetResult target)
     {
         var known = target.Tests.Select(Uid).ToHashSet(StringComparer.Ordinal);
@@ -78,7 +85,10 @@ public static partial class StrykerReport
             .Where(killed => known.Add(killed.KillerTest));
     }
 
-    /// <summary>変異一件の互換 schema での記述。連番は対象名で修飾して一意にする</summary>
+    /// <summary>
+    /// 変異一件の互換 schema での記述
+    /// 連番は対象名で修飾して一意にしたもの
+    /// </summary>
     /// <remarks>検出行列の行を持つ変異での killedBy と coveredBy と testsCompleted と statusReason への行の書き出し</remarks>
     private static object Describe(TargetResult target, Mutant mutant, bool qualify, Proofs proofs)
     {
@@ -143,8 +153,8 @@ public static partial class StrykerReport
     }
 
     /// <summary>
-    /// 判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする、変異の statusReason。
-    /// compile の検査器が判定できなかった変異では、その理由を続ける
+    /// 判定を確定できなかった理由か build の拒否の診断を示しどちらもなければ検出行列の未実行のテストを名指しする変異の statusReason
+    /// compile の検査器が判定できなかった変異では判定できなかった理由を続ける形式
     /// </summary>
     private static string? StatusReason(
         MutantVerdict verdict,
@@ -159,7 +169,7 @@ public static partial class StrykerReport
             (var reason, var probe) => $"{reason}; compiler probe unavailable ({probe})",
         };
 
-    /// <summary>判定を確定できなかった理由か build の拒否の診断、なければ検出行列の未実行のテストを名指しする記述</summary>
+    /// <summary>判定を確定できなかった理由か build の拒否の診断を示しどちらもなければ検出行列の未実行のテストを名指しする記述</summary>
     private static string? VerdictReason(
         MutantVerdict verdict,
         TargetResult target,
@@ -179,7 +189,7 @@ public static partial class StrykerReport
             _ => null,
         };
 
-    /// <summary>行に含まれない、別 suite が証明した検出も残す</summary>
+    /// <summary>行に含まれず別 suite が証明した検出も残す一覧</summary>
     private static string[] Killers(
         TargetResult target,
         DetectionRow? row,
@@ -207,10 +217,10 @@ public static partial class StrykerReport
             .Select(index => ReportId(target, Uid(target.Tests[index.Value]), qualify))
             .ToArray();
 
-    /// <summary>テストの識別子。識別子を持たない名簿では表示名</summary>
+    /// <summary>テストの識別子(識別子を持たない名簿では表示名)</summary>
     private static string Uid(TestCaseInfo test) => test.Id ?? test.DisplayName;
 
-    /// <summary>別のテスト project や TFM で同じ runner UID を返しても、報告内の参照が一つのテストを指すための名前</summary>
+    /// <summary>別のテスト project や TFM で同じ runner UID を返しても報告内の参照が一つのテストを指すための名前</summary>
     private static string ReportId(TargetResult target, string uid, bool qualify) =>
         qualify ? $"{Uri.EscapeDataString(target.Name)}/{uid}" : uid;
 
@@ -219,8 +229,12 @@ public static partial class StrykerReport
         indexes.Select(index => target.Tests[index.Value].DisplayName).ToArray();
 
     /// <summary>報告の `testFiles` のテスト一件</summary>
-    /// <param name="Id">`killedBy` などが参照する、報告内で一意の識別子</param>
-    /// <param name="RuntimeId">元の build の runner が返す識別子。suite をまとめた対象と、変異で増えたテストには無い</param>
+    /// <param name="Id">報告内で一意の識別子(`killedBy` などの参照先)</param>
+    /// <param name="RuntimeId">
+    /// 元の build の runner が返す識別子
+    /// suite をまとめた対象では不在
+    /// 変異で増えたテストでも不在
+    /// </param>
     /// <param name="Name">表示名</param>
     private sealed record ReportedTest(string Id, string? RuntimeId, string Name);
 }

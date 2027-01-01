@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>単項演算子の変異が成り立つかを決める、被演算子の型の分類</summary>
+/// <summary>単項演算子の変異が成り立つかを決める被演算子の型の分類</summary>
 internal static class UnaryOperandTypes
 {
     /// <summary>静的に演算を変更できる被演算子の型</summary>

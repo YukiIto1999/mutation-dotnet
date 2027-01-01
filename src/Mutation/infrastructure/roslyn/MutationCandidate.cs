@@ -6,7 +6,7 @@ using TypeModeling.Domain;
 namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>構文木上の一箇所に適用できる変異の候補</summary>
-/// <remarks>構文 node と変換の関数を参照で持ち、内容の等しさを決められないので、値でなく個体として比べる</remarks>
+/// <remarks>構文 node と変換の関数を参照で持ち内容の等しさを決められないので値でなく個体としての比較</remarks>
 /// <param name="target">変異元となる元の構文木上の node</param>
 /// <param name="operatorName">候補を生成した演算子の名前</param>
 /// <param name="replacementText">報告に載せる変異後のコード断片</param>
@@ -34,15 +34,18 @@ public abstract class MutationCandidate(
     /// <summary>報告上の位置と元コードに使う構文 node</summary>
     public SyntaxNode ReportTarget { get; init; } = target;
 
-    /// <summary>文脈への正規化の前に演算子が生成した候補。正規化で作り直していなければ不在</summary>
-    /// <remarks>単体の source 編集と鍵は、schemata の織り込み方によらないこの候補から導く</remarks>
+    /// <summary>文脈への正規化の前に演算子が生成した候補(正規化で作り直していなければ不在)</summary>
+    /// <remarks>単体の source 編集と鍵の導出元は schemata の織り込み方によらないこの候補</remarks>
     public MutationCandidate? Origin { get; init; }
 
-    /// <summary>同じ振る舞いを、到達しないコードと空の block を残さずに書く、元の文書への編集の導出。別の書き方が無い候補では不在</summary>
-    /// <remarks>演算子の編集を build が拒否したときだけ使うので、要るまで導かない</remarks>
+    /// <summary>到達しないコードと空の block を残さずに同じ振る舞いを書くための元の文書への編集の導出(別の書き方が無い候補では不在)</summary>
+    /// <remarks>演算子の編集を build が拒否したときだけ使うので要るまで導出を保留</remarks>
     internal Func<TextChange?>? Rephrase { get; init; }
 
-    /// <summary>式を別の式へ置き換える候補。三項演算子の schemata への織り込み</summary>
+    /// <summary>
+    /// 式を別の式へ置き換える候補
+    /// 三項演算子の schemata への織り込み
+    /// </summary>
     /// <param name="expression">変異元の式</param>
     /// <param name="apply">変異元の式から変異後の式を作る変換</param>
     /// <param name="operatorName">候補を生成した演算子の名前</param>
@@ -72,7 +75,10 @@ public abstract class MutationCandidate(
         public string? SourceOnlyReason { get; init; }
     }
 
-    /// <summary>文を別の文へ置き換える候補。if の分岐の schemata への織り込み</summary>
+    /// <summary>
+    /// 文を別の文へ置き換える候補
+    /// if の分岐の schemata への織り込み
+    /// </summary>
     /// <param name="statement">変異元の文</param>
     /// <param name="apply">子孫の schemata 化が済んだ文から変異後の文を作る変換</param>
     /// <param name="operatorName">候補を生成した演算子の名前</param>
@@ -92,7 +98,7 @@ public abstract class MutationCandidate(
         /// <summary>子孫の schemata 化が済んだ文から変異後の文を作る変換</summary>
         public Func<StatementSyntax, StatementSyntax> Apply { get; } = apply;
 
-        /// <summary>単体ソースでは制御用の空ブロックを置かず、文リストから取り除く変異</summary>
+        /// <summary>単体ソースでは制御用の空ブロックを置かずに文リストから取り除く変異</summary>
         internal bool OmitFromSourceList { get; init; }
     }
 
@@ -117,7 +123,10 @@ public abstract class MutationCandidate(
         public StatementSyntax Guard { get; } = guard;
     }
 
-    /// <summary>値を返さない式本体の式を置き換える候補。block に開いた if の分岐への織り込み</summary>
+    /// <summary>
+    /// 値を返さない式本体の式を置き換える候補
+    /// block に開いた if の分岐への織り込み
+    /// </summary>
     /// <param name="owner">式本体を持つ member か lambda</param>
     /// <param name="apply">子孫の schemata 化が済んだ本体の式から変異後の式を作る変換</param>
     /// <param name="operatorName">候補を生成した演算子の名前</param>

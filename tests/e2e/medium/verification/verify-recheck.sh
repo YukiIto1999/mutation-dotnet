@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# --recheck が、新規 process で判定し直すと結果が変わる変異を Pending にし、再現する判定は残すことを実 SDK で確かめる。
-# Gate.Open は、変異を環境変数で事前に活性化した新規 process の中でだけ結果が変わる。
-# 実行の環境に左右される変異の代わりで、証明付き共有実行では生存し、判定し直しでは検出される
+# --recheck が新規 process で判定し直すと結果が変わる変異を Pending にし再現する判定は残すことを実 SDK で確認
+# Gate.Open は変異を環境変数で事前に活性化した新規 process の中でだけ結果が変わる仕組み
+# 実行の環境に左右される変異の代わりで証明付き共有実行では生存し判定し直しでは検出
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -56,7 +56,7 @@ run() {
     --operators BinaryOperatorMutator --output "$output/$label" "$@" > "$output/$label.log" 2>&1 || status=$?
   echo "$status"
 }
-# Gate.Open は 3 行目、Gate.Add は 4 行目
+# Gate.Open は 3 行目・Gate.Add は 4 行目
 status() { jq -r --argjson line "$2" '[.files[].mutants[] | select(.location.start.line == $line)] | map(.status) | unique | join(",")' "$output/$1/reports/mutation-report.json"; }
 
 [[ $(run plain) == 0 ]]

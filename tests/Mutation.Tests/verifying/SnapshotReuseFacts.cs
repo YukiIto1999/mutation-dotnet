@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>前回判定の継承条件の検査</summary>
 public sealed class SnapshotReuseFacts
 {
-    /// <summary>入力の閉包の同一性、変異列、被覆集合が不変なら判定が継承されること</summary>
+    /// <summary>入力の閉包の同一性・変異列・被覆集合が不変なら判定が継承されること</summary>
     [Test]
     public async Task Unchanged_inputs_inherit_verdicts()
     {
@@ -32,8 +32,8 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited[new MutantId(1)] is MutantVerdict.Survived).IsTrue();
     }
 
-    /// <summary>入力の閉包の同一性が前回と違えば、変異列と被覆が前回と同じ変異でも継承されないこと</summary>
-    /// <remarks>変異を置いたファイル、テスト assembly、設定、参照する assembly、analyzer と generator、テストの補助 file の変化は、どれも同一性を変える</remarks>
+    /// <summary>入力の閉包の同一性が前回と違えば変異列と被覆が前回と同じ変異でも継承されないこと</summary>
+    /// <remarks>変異を置いたファイル・テスト assembly・設定・参照する assembly・analyzer と generator・テストの補助 file のどれが変わっても同一性は変化</remarks>
     [Test]
     public async Task A_different_closure_identity_inherits_nothing_even_when_the_mutants_and_coverage_match()
     {
@@ -54,9 +54,12 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 
-    /// <summary>入力の閉包の同一性を示せない側があれば、継承されないこと</summary>
-    /// <param name="saved">保存が持つ同一性。前の版が書いた保存や同一性を求めなかった走行の保存は不在</param>
-    /// <param name="current">今回の同一性。入力を読めなかったときは不在</param>
+    /// <summary>入力の閉包の同一性を示せない側があれば継承されないこと</summary>
+    /// <param name="saved">
+    /// 保存が持つ同一性
+    /// 前の版が書いた保存や同一性を求めなかった走行の保存では同一性は不在
+    /// </param>
+    /// <param name="current">今回の同一性(入力を読めなかったときは不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(null, "closure")]
@@ -114,7 +117,7 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited.ContainsKey(new MutantId(1))).IsFalse();
     }
 
-    /// <summary>演算子、位置、置換のどれか一つだけでも前回と違う変異があるファイルは、丸ごと継承されないこと</summary>
+    /// <summary>演算子・位置・置換のどれか一つだけでも前回と違う変異があるファイルは丸ごと継承されないこと</summary>
     /// <param name="changed">二件目の変異で前回と変えるもの</param>
     [Test]
     [Arguments("operator")]
@@ -140,7 +143,7 @@ public sealed class SnapshotReuseFacts
         await Assert.That(inherited.Count).IsEqualTo(0);
     }
 
-    /// <summary>保存が知らないファイル、変異が減ったファイル、被覆するテストが分からない変異は、継承されないこと</summary>
+    /// <summary>保存が知らないファイル・変異が減ったファイル・被覆するテストが分からない変異は継承されないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task What_the_saved_run_cannot_vouch_for_inherits_nothing()

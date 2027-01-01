@@ -9,10 +9,10 @@ namespace Mutation.Infrastructure.Reports;
 public static partial class StrykerReport
 {
     /// <summary>書き出した互換 schema の報告の読み戻し</summary>
-    /// <remarks>未知の status は判定を偽らないよう、読めない報告として扱う</remarks>
+    /// <remarks>未知の status は読めない報告扱い(判定を偽らないため)</remarks>
     /// <param name="json">報告の内容</param>
     /// <param name="reportPath">失敗の説明に添える報告の path</param>
-    /// <returns>成功なら報告の内容、形が合わなければ理由</returns>
+    /// <returns>成功なら報告の内容(形が合わなければ理由)</returns>
     public static Result<RecordedReport, PipelineFailure> Parse(string json, string reportPath)
     {
         try
@@ -48,7 +48,7 @@ public static partial class StrykerReport
         }
     }
 
-    /// <summary>報告の変異一件の、記録された変異への復元</summary>
+    /// <summary>報告の変異一件を記録された変異に復元する処理</summary>
     private static RecordedMutant Recorded(string filePath, JsonElement mutant)
     {
         var location = mutant.GetProperty("location");
@@ -69,7 +69,7 @@ public static partial class StrykerReport
         );
     }
 
-    /// <summary>status と最初の検出テストからの確定結果の復元。互換の状態名でなければ失敗</summary>
+    /// <summary>status と最初の検出テストからの確定結果の復元(互換の状態名でなければ失敗)</summary>
     private static MutantVerdict Verdict(JsonElement mutant)
     {
         var status = RequiredString(mutant, "status");
@@ -83,7 +83,10 @@ public static partial class StrykerReport
             : throw new FormatException($"未知の status {status}");
     }
 
-    /// <summary>報告の run が残した、`--since` の選別で未分析にした関係の記述。差分運用でない報告や前の版の報告では空</summary>
+    /// <summary>
+    /// `--since` の選別で未分析にした関係について報告の run が残した記述
+    /// 差分運用でない報告や前の版の報告では空
+    /// </summary>
     private static string[] Unanalysed(JsonElement root) =>
         root.TryGetProperty("run", out var run)
         && run.TryGetProperty("selection", out var selection)
@@ -100,8 +103,8 @@ public static partial class StrykerReport
                 $"{RequiredString(target, "target")}: {RequiredString(reason, "relation")} {reason.GetProperty("paths").GetArrayLength().ToString(CultureInfo.InvariantCulture)} 件"
             );
 
-    /// <summary>報告の run が残した走行の状態の復元。この道具が状態を書かなかった報告では不在</summary>
-    /// <remarks>未知の状態は、全対象の判定に至った走行と取り違えないよう、読めない報告として扱う</remarks>
+    /// <summary>報告の run が残した走行の状態の復元(この道具が状態を書かなかった報告では不在)</summary>
+    /// <remarks>未知の状態は全対象の判定に至った走行と取り違えないよう読めない報告としての扱い</remarks>
     private static RecordedRun? Run(JsonElement root)
     {
         if (!root.TryGetProperty("run", out var run) || !run.TryGetProperty("state", out var state))
@@ -119,7 +122,7 @@ public static partial class StrykerReport
         };
     }
 
-    /// <summary>報告の run の欄にある対象の名前の列。欄がなければ空</summary>
+    /// <summary>報告の run の欄にある対象の名前の列(欄がなければ空)</summary>
     private static string[] TargetNames(JsonElement run, string field) =>
         run.TryGetProperty(field, out var targets)
             ?
@@ -132,7 +135,7 @@ public static partial class StrykerReport
             ]
             : [];
 
-    /// <summary>必須の文字列の欄の値。null なら読めない報告として失敗させる</summary>
+    /// <summary>必須の文字列の欄の値(null なら読めない報告として失敗)</summary>
     private static string RequiredString(JsonElement element, string name) =>
         element.GetProperty(name).GetString() ?? throw new FormatException($"{name} が null");
 }

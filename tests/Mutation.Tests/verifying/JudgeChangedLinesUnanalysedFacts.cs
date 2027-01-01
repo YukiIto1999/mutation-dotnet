@@ -6,10 +6,10 @@ using static Mutation.Tests.ChangedLinesJudgeScene;
 
 namespace Mutation.Tests;
 
-/// <summary>報告が未分析として残した影響の関係が、変わった行の判定の失敗と合格のどちらにも添えられることの検査</summary>
+/// <summary>変わった行の判定の失敗と合格のどちらにも報告が未分析として残した影響の関係が添えられることの検査</summary>
 public sealed class JudgeChangedLinesUnanalysedFacts
 {
-    /// <summary>未判定だけが変わった行にあり合否を決められないときも、報告が未分析にした影響の関係が失敗に残ること</summary>
+    /// <summary>変わった行に未判定だけがあり合否を決められないときも報告が未分析にした影響の関係が失敗に残ること</summary>
     [Test]
     public async Task Indeterminate_gate_keeps_the_unanalysed_scope_of_the_report()
     {
@@ -40,7 +40,7 @@ public sealed class JudgeChangedLinesUnanalysedFacts
             .IsTrue();
     }
 
-    /// <summary>報告が未分析として残した影響の関係が、合格の判定にも添えられ、判定が影響する範囲を含まないことを示せること</summary>
+    /// <summary>報告が未分析として残した影響の関係が合格の判定にも添えられ判定が影響する範囲を含まないことを示せること</summary>
     [Test]
     public async Task Unanalysed_scope_recorded_by_the_report_accompanies_the_verdicts()
     {

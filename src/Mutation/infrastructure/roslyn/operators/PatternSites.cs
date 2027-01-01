@@ -4,12 +4,15 @@ using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>pattern の変異を schemata へ織り込む置換単位と、その単位が自ら持つ pattern の位置付け</summary>
+/// <summary>pattern の変異を schemata へ織り込む置換単位とその単位が自ら持つ pattern の位置付け</summary>
 internal static class PatternSites
 {
-    /// <summary>pattern を含む置換単位の取り出し。is 式、switch 式、switch 文のいずれか</summary>
+    /// <summary>
+    /// pattern を含む置換単位の取り出し
+    /// 置換単位は is 式・switch 式・switch 文のいずれか
+    /// </summary>
     /// <param name="pattern">変異元の pattern</param>
-    /// <returns>置換単位。どれにも属さなければ不在</returns>
+    /// <returns>置換単位(どれにも属さなければ不在)</returns>
     internal static SyntaxNode? Context(PatternSyntax pattern)
     {
         var owner = pattern
@@ -30,7 +33,10 @@ internal static class PatternSites
     }
 
     /// <summary>置換単位が自ら持つ pattern の内側の T の文書順の列</summary>
-    /// <remarks>switch の分岐本体と when 句は数えない。schemata が分岐本体の変異を複製しても位置がずれない形</remarks>
+    /// <remarks>
+    /// switch の分岐本体と when 句を数えない形
+    /// schemata が分岐本体の変異を複製しても位置がずれない形
+    /// </remarks>
     /// <param name="context">置換単位</param>
     /// <returns>文書順の T の列</returns>
     internal static IEnumerable<T> Own<T>(SyntaxNode context)
@@ -40,7 +46,7 @@ internal static class PatternSites
     /// <summary>置換単位の中での pattern の位置</summary>
     /// <param name="context">置換単位</param>
     /// <param name="pattern">位置を求める pattern</param>
-    /// <returns>文書順の位置。置換単位が自ら持たなければ -1</returns>
+    /// <returns>文書順の位置(置換単位が自ら持たなければ -1)</returns>
     internal static int IndexOf<T>(SyntaxNode context, T pattern)
         where T : PatternSyntax
     {
@@ -58,7 +64,7 @@ internal static class PatternSites
         return -1;
     }
 
-    /// <summary>置換単位の、指定位置の pattern だけを書き換えた再構築</summary>
+    /// <summary>指定位置の pattern だけを書き換えて行う置換単位の再構築</summary>
     /// <param name="context">元か訪問済みの置換単位</param>
     /// <param name="index">書き換える pattern の位置</param>
     /// <param name="rewrite">pattern から置換後の pattern を作る変換</param>
@@ -80,7 +86,7 @@ internal static class PatternSites
     /// <param name="operatorName">候補を生成した演算子の名前</param>
     /// <param name="replacementText">報告に載せる変異後のコード断片</param>
     /// <param name="reportTarget">報告上の位置と元コードに使う pattern</param>
-    /// <returns>式か文の候補。どちらでもなければ不在</returns>
+    /// <returns>式か文の候補(どちらでもなければ不在)</returns>
     internal static MutationCandidate? Candidate(
         SyntaxNode context,
         Func<SyntaxNode, SyntaxNode> rebuild,

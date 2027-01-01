@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 検証フィクスチャへ CLI を実行し、既知の期待判定と照合する
+# 検証フィクスチャへ CLI を実行して既知の期待判定と照合
 set -euo pipefail
 
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,11 +8,11 @@ source "$fixture_dir/../contention.sh"
 output_dir="${1:-$fixture_dir/.mutation-output}"
 cli="$repo_root/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 
-# apphost 自身を build や worker の dotnet host と誤認する経路を検査するため、SDK が渡す host path は外す。
-# Nix の runtime は既定の探索先に無いので、導入済みの .NET 10 の所在を apphost へ渡す。
+# apphost 自身を build や worker の dotnet host と誤認する経路を検査するために SDK が渡す host path を除外
+# Nix の runtime は既定の探索先に無いので apphost へ渡すのは導入済みの .NET 10 の所在
 runtime="$(dotnet --list-runtimes | awk '$1 == "Microsoft.NETCore.App" && $2 ~ /^10\./ {gsub(/\[|\]/, "", $3); print $3 "/../.."; exit}')"
 test -n "$runtime"
-# shellcheck disable=SC2120 # 走らせ直しで settle_contended が引数を渡す
+# shellcheck disable=SC2120 # 走らせ直しで引数を渡すのは settle_contended
 run_fixture() {
   env -u DOTNET_HOST_PATH DOTNET_ROOT="$(realpath "$runtime")" "${cli%.dll}" run \
     --project "$fixture_dir/Fixture.Target/Fixture.Target.csproj" \
@@ -22,7 +22,7 @@ run_fixture() {
 status=0
 run_fixture || status=$?
 [ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
-# 走らせ直しは確定した判定を継承し、競合で未判定の変異だけを判定する
+# 走らせ直しでは確定した判定を継承して競合で未判定の変異だけを判定
 settle_contended "$output_dir" run_fixture --with-baseline
 
 report="$output_dir/reports/mutation-report.json"

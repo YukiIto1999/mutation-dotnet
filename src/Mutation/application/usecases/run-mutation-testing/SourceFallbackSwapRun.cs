@@ -5,7 +5,7 @@ namespace Mutation.Application;
 
 internal static partial class SourceFallback
 {
-    /// <summary>一つの lane での、変異で変わる assembly の差し替え、全テストの実行、元の内容への復元と判定</summary>
+    /// <summary>変異で変わる assembly の差し替え・全テストの実行・元の内容への復元と判定(全て一つの lane 内)</summary>
     private static async Task<(MutantVerdict, string, DetectionRow?)> SwapOneAsync(
         SwapContext context,
         SwapLane lane,
@@ -18,7 +18,8 @@ internal static partial class SourceFallback
         UnjudgedCause? unmeasured = null;
         if (run.Completion is NativeTestCompletion.TimedOut or NativeTestCompletion.MemoryExceeded)
         {
-            // 元の内容に戻した同じ lane で対照を測り、測れたら変異を今の機に合わせた資源でもう一度走らせる
+            // 元の内容に戻した同じ lane での対照の測定
+            // 対照を測れたら今の機に合わせた資源で変異をもう一度走らせる手順
             var limitMs = TimeoutJudgement.ControlCeiling(context.Allowance.BudgetMs);
             var control = await RunSuiteAsync(context, lane, [], new RunAllowance(limitMs, null))
                 .ConfigureAwait(false);
@@ -51,11 +52,14 @@ internal static partial class SourceFallback
         );
     }
 
-    /// <summary>差し替えた実行の判定の、互換判定への写像。期限か上限で止まった実行は、対照を測れなければ未判定</summary>
+    /// <summary>
+    /// 差し替えた実行の判定から互換判定への写像
+    /// 期限か上限で止まった実行は対照を測れなければ未判定
+    /// </summary>
     /// <param name="context">差し替えの文脈</param>
     /// <param name="verdict">元の全テストの観測と比べた判定</param>
     /// <param name="run">差し替えた全テストの実行</param>
-    /// <param name="unmeasured">対照が今の機での所要時間を与えなかった理由。与えたか測っていなければ不在</param>
+    /// <param name="unmeasured">対照が今の機での所要時間を与えなかった理由(与えたか測っていなければ不在)</param>
     /// <returns>互換判定</returns>
     private static MutantVerdict SwapVerdict(
         SwapContext context,
@@ -86,10 +90,10 @@ internal static partial class SourceFallback
             ReferenceVerdict.Unjudged unknown => Unknown($"{unknown.Reason}: {unknown.Detail}"),
         };
 
-    /// <summary>一つの lane での、assembly の差し替え、全テストの実行と、元の内容への復元</summary>
+    /// <summary>一つの lane での assembly の差し替え・全テストの実行と元の内容への復元</summary>
     /// <param name="context">差し替えの文脈</param>
     /// <param name="lane">テスト出力の写し</param>
-    /// <param name="replaced">差し替える assembly。空なら元の内容のまま走らせる</param>
+    /// <param name="replaced">差し替える assembly(空なら元の内容のまま実行)</param>
     /// <param name="allowance">実行に許す資源</param>
     private static async Task<NativeTestRun> RunSuiteAsync(
         SwapContext context,
@@ -127,11 +131,11 @@ internal static partial class SourceFallback
         }
     }
 
-    /// <summary>対照が、今の機での所要時間を与えなかった理由。元の全テストが同じ結末で終わっていれば不在</summary>
+    /// <summary>対照が今の機での所要時間を与えなかった理由(元の全テストが同じ結末で終わっていれば不在)</summary>
     /// <param name="context">差し替えの文脈</param>
     /// <param name="control">元の内容の lane での全テストの実行</param>
     /// <param name="limitMs">対照が終わるのを待った長さ</param>
-    /// <returns>終わらなければ競合、止められたら中断、それ以外で元と違えば runner の失敗</returns>
+    /// <returns>終わらなければ競合・止められたら中断・それ以外で元と違えば runner の失敗</returns>
     private static UnjudgedCause? Unmeasured(
         SwapContext context,
         NativeTestRun control,
@@ -156,7 +160,7 @@ internal static partial class SourceFallback
             },
         };
 
-    /// <summary>元の名簿に、差し替えた実行で観測した失敗と未完了を対応させる</summary>
+    /// <summary>差し替えた実行で観測した失敗と未完了を元の名簿に対応させる処理</summary>
     private static DetectionRow Row(SwapContext context, NativeTestRun run)
     {
         var after = run.Results.ToDictionary(test => test.TestId, StringComparer.Ordinal);

@@ -4,10 +4,10 @@ using static Mutation.Tests.SourceFallbackHarness;
 
 namespace Mutation.Tests;
 
-/// <summary>単体ソース候補のうち、選べない、取り消された、共有の基準が崩れた、または観測が欠けた変異だけが未判定になることの検査</summary>
+/// <summary>単体ソース候補のうち選べないか取り消されたか共有の基準が崩れたか観測が欠けた変異だけが未判定になることの検査</summary>
 public sealed class SourceFallbackCohortUnjudgedFacts
 {
-    /// <summary>作業領域に無い文書、消えた鍵、別の文書の鍵、鍵の無い変異は、その変異だけを未判定にし、列挙は写した文書の和に絞ること</summary>
+    /// <summary>作業領域に無い文書・消えた鍵・別の文書の鍵・鍵の無い変異についてはその変異だけを未判定にし列挙は写した文書の和に絞ること</summary>
     [Test]
     public async Task Unselectable_members_are_unjudged_alone()
     {
@@ -61,7 +61,7 @@ public sealed class SourceFallbackCohortUnjudgedFacts
         await Assert.That(scene.Runs).IsEmpty();
     }
 
-    /// <summary>元のテストの最中の取り消しは、その変異を中断とし、残りの変異を実行しないこと</summary>
+    /// <summary>元のテストの最中の取り消しはその変異を中断とし残りの変異を実行しないこと</summary>
     [Test]
     public async Task Cancelling_during_the_original_tests_interrupts_the_member_and_skips_the_rest()
     {
@@ -96,7 +96,7 @@ public sealed class SourceFallbackCohortUnjudgedFacts
             );
     }
 
-    /// <summary>元の build の失敗と元の名簿との不一致は、一度だけ確かめて全変異を build せずに未判定にすること</summary>
+    /// <summary>元の build の失敗と元の名簿との不一致は一度だけ確かめて全変異を build せずに未判定にすること</summary>
     [Test]
     [Arguments("build", "Unjudged:build: MSB3030", 1)]
     [Arguments("roster", "Unjudged:worker-baseline-mismatch: ", 2)]
@@ -153,7 +153,7 @@ public sealed class SourceFallbackCohortUnjudgedFacts
         await Assert.That(Verdicts(result)).IsEquivalentTo([verdict]);
     }
 
-    /// <summary>検出行列を求めた走行では、元のテストの一部を観測できなかった生存を未判定にすること</summary>
+    /// <summary>検出行列を求めた走行では元のテストの一部を観測できなかった生存を未判定にすること</summary>
     [Test]
     [Arguments(true, "Unjudged:単体変異で全テストの完了を観測できない")]
     [Arguments(false, "Survived")]

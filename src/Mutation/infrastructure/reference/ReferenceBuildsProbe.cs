@@ -73,7 +73,7 @@ public sealed partial class ReferenceBuilds
     }
 
     /// <summary>検査器に開かせる build の組み立て</summary>
-    /// <returns>対象の csc の場所と開く build。場所を特定できなければ理由</returns>
+    /// <returns>対象の csc の場所と開く build(場所を特定できなければ理由)</returns>
     private static Result<(CompilerSite Site, ProbeSetup Setup), string> Opening(
         ProbeSubject subject
     )
@@ -106,7 +106,7 @@ public sealed partial class ReferenceBuilds
             : Result.Failed("対象の csc が build の compile の記録に無い");
     }
 
-    /// <summary>変異一件の、検査器に調べさせる編集。調べさせられなければ理由</summary>
+    /// <summary>検査器に調べさせる変異一件の編集(調べさせられなければ理由)</summary>
     private static Result<ProbeEdit, string> Edit(CompilerSite site, Mutant mutant)
     {
         if (mutant is not { SourceEdit: { } patch, SourceDocumentSha256: { } sha })

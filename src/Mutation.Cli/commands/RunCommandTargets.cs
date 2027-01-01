@@ -6,7 +6,7 @@ namespace Mutation.Cli.Commands;
 
 public static partial class RunCommand
 {
-    /// <summary>対象の指定の組み合わせが成り立たない理由。成り立てば不在</summary>
+    /// <summary>対象の指定の組み合わせが成り立たない理由(成り立てば不在)</summary>
     /// <param name="projects">--project の値</param>
     /// <param name="tests">--test-project の値</param>
     /// <param name="solution">--solution の値</param>
@@ -20,7 +20,7 @@ public static partial class RunCommand
                 $"--project と --test-project は同数を同じ順で指定するか、--project を一件にする (project {projects.Length} 件、test-project {tests.Length} 件)",
         };
 
-    /// <summary>--solution か、--project と --test-project からの、検査する対象の列</summary>
+    /// <summary>--solution か --project と --test-project から得る検査対象の列</summary>
     private static async Task<Result<IReadOnlyList<TargetProjects>, PipelineFailure>> TargetsAsync(
         string[] projects,
         string[] tests,
@@ -37,7 +37,7 @@ public static partial class RunCommand
                 .SolutionTargetsAsync(solution, configuration, frameworks, cancellation)
                 .ConfigureAwait(false);
 
-    /// <summary>一つの対象と複数 suite、または一対一の対象と suite を、選ばれた各 framework で検査する指定</summary>
+    /// <summary>一つの対象と複数 suite の組み合わせか対象と suite の一対一の組み合わせを選ばれた各 framework で検査する指定</summary>
     private static TargetProjects[] Targets(
         string[] projects,
         string[] tests,

@@ -3,7 +3,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>`--omit-ignored` の glob の解決と照合の、file system に触れない検査</summary>
+/// <summary>file system に触れずに行う `--omit-ignored` の glob の解決と照合の検査</summary>
 public sealed class IgnoredOmissionsPatternFacts
 {
     /// <summary>宣言が無ければどの path も省かないこと</summary>
@@ -17,7 +17,7 @@ public sealed class IgnoredOmissionsPatternFacts
         await Assert.That(omissions.Reaches("/repo/bin")).IsFalse();
     }
 
-    /// <summary>先頭の `\` は絶対 path として拒み、末尾の区切りの `\` は受けること</summary>
+    /// <summary>先頭の `\` は絶対 path として拒み末尾の区切りの `\` は受けること</summary>
     [Test]
     public async Task A_leading_backslash_is_absolute_and_a_trailing_one_is_not()
     {
@@ -25,7 +25,7 @@ public sealed class IgnoredOmissionsPatternFacts
         await Assert.That(IgnoredOmissions.Problem([@"obj\"])).IsNull();
     }
 
-    /// <summary>再利用の同一性に使う宣言を、指定の順と重複によらない昇順の列にすること</summary>
+    /// <summary>再利用の同一性に使う宣言を指定の順と重複によらない昇順の列にすること</summary>
     [Test]
     public async Task Recorded_patterns_are_sorted_and_distinct()
     {
@@ -34,7 +34,7 @@ public sealed class IgnoredOmissionsPatternFacts
         await Assert.That(omissions.Patterns.SequenceEqual(["/repo/bin", "/repo/obj"])).IsTrue();
     }
 
-    /// <summary>末尾に区切りを付けた glob も directory とその中に合い、root だけの glob は root のまま残ること</summary>
+    /// <summary>末尾に区切りを付けた glob も directory とその中に合い root だけの glob は root のまま残ること</summary>
     [Test]
     public async Task A_trailing_separator_does_not_change_the_directory_named()
     {
@@ -45,7 +45,7 @@ public sealed class IgnoredOmissionsPatternFacts
         await Assert.That(IgnoredOmissions.From(["."], "/").Patterns.Single()).IsEqualTo("/");
     }
 
-    /// <summary>宣言に届く directory を path の区画の単位で決め、名前の途中までの一致を含めないこと</summary>
+    /// <summary>宣言に届く directory を path の区画の単位で決め名前の途中までの一致を含めないこと</summary>
     [Test]
     public async Task Only_directories_on_the_way_to_a_pattern_are_reached()
     {

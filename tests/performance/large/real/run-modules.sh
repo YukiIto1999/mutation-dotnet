@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 実プロジェクトの module 群へ本ツールを順に流し、module ごとの実測をまとめる
+# 実プロジェクトの module 群へ本ツールを順に流して module ごとの実測を集計
 # usage: run-modules.sh RESULTS_DIR "<project> <test-project>"...
-# 追加の CLI 引数(--mutate など)は MUTATION_EXTRA_ARGS で渡す
+# 追加の CLI 引数(--mutate など)を渡すために MUTATION_EXTRA_ARGS を使用
 set -uo pipefail
 
 results="$1"; shift

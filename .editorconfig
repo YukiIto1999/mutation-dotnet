@@ -10,7 +10,7 @@ indent_size = 2
 
 [*.cs]
 indent_size = 4
-# file と関数の行数、入れ子の深さ、認知的複雑度の上限（値は SonarLint.xml）
+# file と関数の行数・入れ子の深さ・認知的複雑度の上限（値は SonarLint.xml）
 dotnet_diagnostic.S104.severity = error
 dotnet_diagnostic.S138.severity = error
 dotnet_diagnostic.S134.severity = error
@@ -19,5 +19,5 @@ dotnet_diagnostic.S3776.severity = error
 # 書いたコメントの形の検査は GenerateDocumentationFile の他の診断の担当
 dotnet_diagnostic.CS1591.severity = none
 
-# CA1716(予約語との衝突)を外す理由は、worker への指示と操作の名前 Step(予約語なのは Visual Basic だけ)
+# CA1716(予約語との衝突)を外す理由は worker への指示と操作の名前 Step(Visual Basic だけの予約語)
 dotnet_diagnostic.CA1716.severity = none

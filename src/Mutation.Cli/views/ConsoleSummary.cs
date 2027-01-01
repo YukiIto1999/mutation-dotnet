@@ -7,7 +7,7 @@ namespace Mutation.Cli;
 /// <summary>実行結果の要約文の組み立て</summary>
 public static class ConsoleSummary
 {
-    /// <summary>対象ごとの帰結と、状態別件数と検出率と段階別時間の一枚への集約</summary>
+    /// <summary>対象ごとの帰結と状態別件数と検出率と段階別時間を一枚に集約する処理</summary>
     /// <param name="result">実行全体の確定結果</param>
     /// <returns>端末へ出す複数行の要約</returns>
     public static string Render(MutationRunResult result)
@@ -26,7 +26,7 @@ public static class ConsoleSummary
         return builder.ToString();
     }
 
-    /// <summary>対象ごとの帰結の行と、`--since` で選別した対象の選別の行</summary>
+    /// <summary>対象ごとの帰結の行と `--since` で選別した対象の選別の行</summary>
     private static void AppendTargets(StringBuilder builder, MutationRunResult result)
     {
         foreach (var outcome in result.Outcomes)
@@ -43,7 +43,7 @@ public static class ConsoleSummary
         }
     }
 
-    /// <summary>判定の状態の名前ごとの件数の行。名前の序数順</summary>
+    /// <summary>判定の状態を名前ごとに数えた件数の行(名前の序数順)</summary>
     private static void AppendStatusCounts(StringBuilder builder, MutationRunResult result)
     {
         var byStatus = result
@@ -59,7 +59,10 @@ public static class ConsoleSummary
         }
     }
 
-    /// <summary>判定がそろわなかった理由の行。中断、入力の置き換え、判定に至らなかった対象、test runner の失敗</summary>
+    /// <summary>
+    /// 判定がそろわなかった理由の行
+    /// 判定がそろわなかった理由は中断・入力の置き換え・判定に至らなかった対象・test runner の失敗
+    /// </summary>
     private static void AppendUnjudgedReasons(StringBuilder builder, MutationRunResult result)
     {
         if (result.IsInterrupted || result.UnjudgedCount > 0)
@@ -131,7 +134,7 @@ public static class ConsoleSummary
             EmptyReason.NoMutableCode => "指定した範囲に変異できる箇所がない",
         };
 
-    /// <summary>`--since` の実行で、対象の変異候補を選んだ範囲と理由の一行</summary>
+    /// <summary>`--since` の実行で対象の変異候補を選んだ範囲と理由の一行</summary>
     private static string Selection(CandidateSelection selection) =>
         selection.Scope switch
         {
@@ -142,7 +145,7 @@ public static class ConsoleSummary
                 $"changed-lines: 変更行に重なる変異だけの明示した部分集合で、影響する範囲の分析ではない。未分析: {Relations(selection.Unanalysed)}",
         };
 
-    /// <summary>変更した file が対象へ届く関係と件数の列挙。なければ「なし」</summary>
+    /// <summary>変更した file が対象へ届く関係と件数の列挙(なければ「なし」)</summary>
     private static string Relations(IReadOnlyList<ImpactReason> reasons) =>
         reasons.Count == 0
             ? "なし"
@@ -151,13 +154,13 @@ public static class ConsoleSummary
                 reasons.Select(reason => $"{reason.Relation.Name} {reason.Paths.Count} 件")
             );
 
-    /// <summary>対象一件の検出率。検出も非検出もなければ不在</summary>
+    /// <summary>対象一件の検出率(検出も非検出もなければ不在)</summary>
     private static double? Score(TargetResult target) =>
         target.DetectedCount + target.UndetectedCount == 0
             ? null
             : (double)target.DetectedCount / (target.DetectedCount + target.UndetectedCount);
 
-    /// <summary>検出率の百分率表記。不在なら横棒</summary>
+    /// <summary>検出率の百分率表記(不在なら横棒)</summary>
     private static string Percent(double? score) =>
         score is { } value ? value.ToString("P2", CultureInfo.InvariantCulture) : "-";
 }

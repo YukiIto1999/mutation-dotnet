@@ -5,8 +5,11 @@ namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class IsolationRuns
 {
-    /// <summary>同時本数の絞りとメモリの入場を待ってからの、新規 worker での一巡。取り消しで待ちを抜けたら不在</summary>
-    /// <remarks>この変異の worker を先に起動していれば、その worker が占めた枠のまま使う。枠を得てから次の計画の worker を起動しておく</remarks>
+    /// <summary>同時本数の絞りとメモリの入場を待ってからの新規 worker での一巡(取り消しで待ちを抜けたら不在)</summary>
+    /// <remarks>
+    /// この変異の worker を先に起動していればその worker が占めた枠のまま使用
+    /// 枠を得てから次の計画の worker を先行起動
+    /// </remarks>
     private async Task<Attempt?> AttemptAsync(
         WorkerRequest.Run request,
         RunAllowance allowance,
@@ -44,7 +47,10 @@ public sealed partial class IsolationRuns
         }
     }
 
-    /// <summary>同時本数の絞りとメモリの入場の待機。取り消しで待ちを抜けたら偽で、枠は持たない</summary>
+    /// <summary>
+    /// 同時本数の絞りとメモリの入場の待機
+    /// 取り消しで待ちを抜けたら偽(枠の保有なし)
+    /// </summary>
     private async Task<bool> EnterAsync(CancellationToken cancellation)
     {
         try

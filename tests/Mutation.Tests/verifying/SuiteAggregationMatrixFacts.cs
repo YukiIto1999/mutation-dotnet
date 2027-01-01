@@ -5,7 +5,7 @@ using static Mutation.Tests.SuiteAggregationFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>同じ compile と変異を複数 suite で検査したときの、束ねた検出行列の行と報告のテスト参照の契約</summary>
+/// <summary>同じ compile と変異を複数 suite で検査したときの束ねた検出行列の行と報告のテスト参照の契約</summary>
 public sealed class SuiteAggregationMatrixFacts
 {
     /// <summary>行を集約した報告が両 suite のテストを別々に識別し raw UID を個別の報告へ保存する検査</summary>
@@ -65,7 +65,7 @@ public sealed class SuiteAggregationMatrixFacts
         }
     }
 
-    /// <summary>ある suite の失敗を変異に帰属できなければ、別の suite の有効な検出と一緒に報告しないこと</summary>
+    /// <summary>ある suite の失敗を変異に帰属できなければ別の suite の有効な検出と一緒に報告しないこと</summary>
     [Test]
     public async Task Unattributed_failures_are_not_killers_of_another_suites_mutant()
     {
@@ -104,7 +104,7 @@ public sealed class SuiteAggregationMatrixFacts
         await Assert.That(run.IsComplete).IsFalse();
     }
 
-    /// <summary>単独の suite の時間超過は判定を確定しても、不在の行や未観測セルを確定しない検査</summary>
+    /// <summary>単独の suite の時間超過は判定を確定しても不在の行や未観測セルを確定しないことの検査</summary>
     [Test]
     public async Task Timeout_is_a_verdict_but_not_a_completed_detection_matrix()
     {
@@ -125,7 +125,7 @@ public sealed class SuiteAggregationMatrixFacts
         }
     }
 
-    /// <summary>計画したテストと途中で終わった実行の観測が、束ねた後の通し番号でテストを指すこと</summary>
+    /// <summary>計画したテストと途中で終わった実行の観測が束ねた後の通し番号でテストを指すこと</summary>
     [Test]
     public async Task Rows_and_interrupted_runs_refer_to_the_merged_test_numbers()
     {

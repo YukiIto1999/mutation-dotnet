@@ -3,7 +3,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>テストのコードが書いた場所の、残されたものの種類と権限によらない除去の検査</summary>
+/// <summary>テストのコードが書いた場所を残されたものの種類と権限によらず除去する処理の検査</summary>
 public sealed class TestLeftoversFacts : IDisposable
 {
     /// <summary>検査ごとの作業領域</summary>
@@ -12,7 +12,7 @@ public sealed class TestLeftoversFacts : IDisposable
     /// <inheritdoc />
     public void Dispose() => _ = TestLeftovers.TryDiscard(root);
 
-    /// <summary>途中で終わったテストが権限を外したまま残した directory も、中身ごと消えること</summary>
+    /// <summary>途中で終わったテストが権限を外したまま残した directory も中身ごと消えること</summary>
     [Test]
     public async Task A_directory_a_test_locked_is_removed_with_its_contents()
     {
@@ -32,7 +32,7 @@ public sealed class TestLeftoversFacts : IDisposable
         await Assert.That(Directory.EnumerateFileSystemEntries(root)).IsEmpty();
     }
 
-    /// <summary>外を指す link は、中にあっても消す場所そのものでも、link だけが消えて指す先は残ること</summary>
+    /// <summary>外を指す link は消す場所の中にあっても消す場所そのものでも link だけが消えて指す先は残ること</summary>
     /// <param name="nested">消す directory の中に link があるか</param>
     [Test]
     [Arguments(true)]
@@ -57,7 +57,7 @@ public sealed class TestLeftoversFacts : IDisposable
             .IsEqualTo("kept");
     }
 
-    /// <summary>指す先の無い link は消え、何も無い path は成功として扱うこと</summary>
+    /// <summary>指す先の無い link は消え何も無い path は成功として扱うこと</summary>
     [Test]
     public async Task A_dangling_link_is_removed_and_a_missing_path_is_accepted()
     {

@@ -4,7 +4,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SwapLaneFacts
 {
-    /// <summary>写しへの変更が何であっても、復元で写しが配備と同じ木に戻り、写しの外は変わらないこと</summary>
+    /// <summary>写しへの変更が何であっても復元で写しが配備と同じ木に戻り写しの外は変わらないこと</summary>
     /// <param name="change">一件の実行が写しに残した変更</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -37,28 +37,28 @@ public sealed partial class SwapLaneFacts
     /// <summary>一件の実行が写しに残す変更</summary>
     public enum Change
     {
-        /// <summary>同じ長さの別の内容で file を書き換えた</summary>
+        /// <summary>同じ長さの別の内容で file を書き換えた場合</summary>
         FileRewritten,
 
-        /// <summary>同じ長さの別の内容で file を書き換え、更新時刻を元に戻した</summary>
+        /// <summary>同じ長さの別の内容で file を書き換えて更新時刻を元に戻した場合</summary>
         FileRewrittenKeepingTime,
 
-        /// <summary>file を消し、同じ名前の directory を作った</summary>
+        /// <summary>file を消して同じ名前の directory を作った場合</summary>
         FileBecameDirectory,
 
-        /// <summary>directory を消し、同じ名前の file を作った</summary>
+        /// <summary>directory を消して同じ名前の file を作った場合</summary>
         DirectoryBecameFile,
 
-        /// <summary>directory を消し、写しの外の directory への link を同じ名前で作った</summary>
+        /// <summary>directory を消して写しの外の directory への link を同じ名前で作った場合</summary>
         DirectoryBecameLinkOutside,
 
-        /// <summary>写しの外の directory への link を足した</summary>
+        /// <summary>写しの外の directory への link を足した場合</summary>
         LinkToOutsideAdded,
 
-        /// <summary>file を消し、写しの外の file への link を同じ名前で作った</summary>
+        /// <summary>file を消して写しの外の file への link を同じ名前で作った場合</summary>
         FileBecameLinkOutside,
 
-        /// <summary>出力 directory を丸ごと消した</summary>
+        /// <summary>出力 directory を丸ごと消した場合</summary>
         OutputRemoved,
     }
 

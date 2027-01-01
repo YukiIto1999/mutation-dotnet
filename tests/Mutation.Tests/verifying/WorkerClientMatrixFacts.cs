@@ -6,13 +6,16 @@ using static Mutation.Tests.MatrixWorkerScript;
 
 namespace Mutation.Tests;
 
-/// <summary>検出行列の一往復を途中で打ち切ったときの、受理済みのセルと証跡の検査</summary>
+/// <summary>検出行列の一往復を途中で打ち切ったときの受理済みのセルと証跡の検査</summary>
 public sealed class WorkerClientMatrixFacts
 {
     /// <summary>台本の worker に課す常駐メモリの上限</summary>
     private const long MemoryLimit = 100;
 
-    /// <summary>取り消しだけは受理済みの行を捨て、どの停止でも途中通知と停止理由を同じ要求の証跡に残すこと</summary>
+    /// <summary>
+    /// 取り消しのときだけ受理済みの行を捨てること
+    /// どの停止でも途中通知と停止理由を同じ要求の証跡に残すこと
+    /// </summary>
     [Test]
     [Arguments("deadline")]
     [Arguments("memory")]
@@ -82,7 +85,7 @@ public sealed class WorkerClientMatrixFacts
             .IsEqualTo(1);
     }
 
-    /// <summary>不正な途中通知の後で期限が尽きても、時間切れでなく通知の不備として未判定にすること</summary>
+    /// <summary>不正な途中通知の後で期限が尽きても時間切れでなく通知の不備として未判定にすること</summary>
     [Test]
     public async Task An_invalid_cell_takes_precedence_over_a_later_deadline()
     {
@@ -104,17 +107,17 @@ public sealed class WorkerClientMatrixFacts
             .IsEqualTo("deadline");
     }
 
-    /// <summary>途中通知の一行だけを読み終えた時点で予算か常駐メモリの上限を使い切るか、次の読み取りを中断する時計</summary>
+    /// <summary>途中通知の一行だけを読み終えた時点で予算か常駐メモリの上限を使い切るか次の読み取りを中断する時計</summary>
     private sealed class InterruptedAfterCell(string stop, CancellationTokenSource source)
         : WorkerTiming
     {
         private readonly ScriptedTiming.LogicalClock clock = new();
         private volatile bool received;
 
-        /// <summary>途中通知の後に、台本の常駐メモリが上限を超えているか</summary>
+        /// <summary>途中通知の後に台本の常駐メモリが上限を超えているかを示す値</summary>
         public bool Bloated => received && stop == "memory";
 
-        // 台本が装う切断では worker は生きているので、終了の通知は届かない
+        // 台本が装う切断では worker が生きているため終了の通知なし
         public override TimeSpan ExitNotice =>
             stop == "broken-pipe" ? TimeSpan.Zero : base.ExitNotice;
 
@@ -132,7 +135,7 @@ public sealed class WorkerClientMatrixFacts
                 throw new IOException("response pipe");
             if (Bloated)
             {
-                // 見張りが worker を止めた後の、最終応答の無い接続の終わり
+                // 最終応答の無い接続の終わり(見張りが worker を止めた後)
                 while (ScriptedWorkerRun.IsRunning(processId))
                     await Task.Delay(25, cancellation);
                 return null;

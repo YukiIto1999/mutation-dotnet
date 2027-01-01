@@ -5,10 +5,14 @@ namespace Mutation.Tests;
 
 public sealed partial class MutantSchedulerFacts
 {
-    /// <summary>証明付き共有実行を妨げる性質を一つでも持つ変異は、被覆するテストがあっても新規 process に回すこと</summary>
+    /// <summary>証明付き共有実行を妨げる性質を一つでも持つ変異は被覆するテストがあっても新規 process に回すこと</summary>
     /// <remarks>
-    /// 全変異をテスト 0 が被覆する。連番 0 は妨げなし、1 は source 上の static 文脈、2 は fixture を共有するテスト 1 も被覆、
-    /// 3 はテストの外でも到達、4 は static 初期化を引き起こしたテストを持つ
+    /// 全変異をテスト 0 が被覆
+    /// 連番 0 は妨げなし
+    /// 1 は source 上の static 文脈
+    /// 2 は fixture を共有するテスト 1 も被覆
+    /// 3 はテストの外でも到達
+    /// 4 は static 初期化を引き起こしたテストを持つ変異
     /// </remarks>
     [Test]
     public async Task Each_single_obstacle_to_certification_forces_a_fresh_process()
@@ -50,7 +54,7 @@ public sealed partial class MutantSchedulerFacts
             .IsTrue();
     }
 
-    /// <summary>同じ単位の被覆テストを、観測の順によらず連番の順に走らせること</summary>
+    /// <summary>同じ単位の被覆テストを観測の順によらず連番の順に走らせること</summary>
     [Test]
     public async Task Certified_observers_within_a_unit_follow_the_roster_order()
     {
@@ -75,7 +79,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(execution.Observers.SequenceEqual(Order(0, 1))).IsTrue();
     }
 
-    /// <summary>先に試すテストを、全名簿の所要時間が下限ちょうど、選んだ合計が上限ちょうどでも添え、部分だけの実行と示すこと</summary>
+    /// <summary>全名簿の所要時間が下限ちょうどで選んだ合計が上限ちょうどでも先に試すテストを添えて部分だけの実行と示すこと</summary>
     [Test]
     public async Task Likely_tests_are_tried_at_the_exact_duration_limits()
     {
@@ -93,7 +97,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(likely.Partial).IsTrue();
     }
 
-    /// <summary>単位の長さを最も長い一件でなく全件の和で測り、上限を超える単位を先に試さないこと</summary>
+    /// <summary>単位の長さを最も長い一件でなく全件の和で測り上限を超える単位を先に試さないこと</summary>
     [Test]
     public async Task A_unit_whose_tests_together_exceed_the_limit_is_not_tried_first()
     {
@@ -124,8 +128,12 @@ public sealed partial class MutantSchedulerFacts
             .IsNull();
     }
 
-    /// <summary>source 上の static 文脈とテストの外での到達のどちらか一方だけでも、同じ file の変異を通るテストを先に試すこと</summary>
-    /// <remarks>連番 0 はテスト 0 が被覆、1 は static 文脈でテスト 1 が被覆、2 はテストの外でだけ到達</remarks>
+    /// <summary>source 上の static 文脈とテストの外での到達のどちらか一方だけでも同じ file の変異を通るテストを先に試すこと</summary>
+    /// <remarks>
+    /// 連番 0 はテスト 0 が被覆
+    /// 1 は static 文脈でテスト 1 が被覆
+    /// 2 はテストの外でだけ到達
+    /// </remarks>
     [Test]
     public async Task Static_context_or_ambient_reach_alone_adds_the_tests_of_the_same_file()
     {
@@ -151,7 +159,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(likely[2]!.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
     }
 
-    /// <summary>長さの等しい単位を、観測の順によらず直列の対照の順に先に試すこと</summary>
+    /// <summary>長さの等しい単位を観測の順によらず直列の対照の順に先に試すこと</summary>
     [Test]
     public async Task Equally_long_likely_units_keep_the_walk_order()
     {
@@ -168,7 +176,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(likely!.TestOrder.SequenceEqual(Order(0, 1))).IsTrue();
     }
 
-    /// <summary>review の static 文脈の変異で、初期化を引き起こしたテスト、被覆テスト、同じ file のテスト、残りの順に走らせること</summary>
+    /// <summary>review の static 文脈の変異では初期化を引き起こしたテスト・被覆テスト・同じ file のテスト・残りの順に走らせること</summary>
     [Test]
     public async Task Static_mutants_run_the_closest_tests_first_in_review()
     {

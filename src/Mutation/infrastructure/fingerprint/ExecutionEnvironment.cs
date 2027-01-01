@@ -15,8 +15,11 @@ internal static class ExecutionEnvironment
         Identity(Environment.GetEnvironmentVariables(), Environment.CurrentDirectory);
 
     /// <summary>環境変数と作業 directory の同一性の計算</summary>
-    /// <remarks>子 process へ渡さない環境変数は、テストから見えず判定を変えないので含めない</remarks>
-    /// <param name="environment">環境変数の名前から値への対応。列挙の順は同一性に影響しない</param>
+    /// <remarks>子 process へ渡さない環境変数はテストから見えず判定を変えないので同一性の計算に含めないもの</remarks>
+    /// <param name="environment">
+    /// 環境変数の名前から値への対応
+    /// 同一性は列挙の順によらず一定
+    /// </param>
     /// <param name="directory">作業 directory の path</param>
     /// <returns>値そのものを保存しない実行環境の SHA-256</returns>
     internal static string Identity(IDictionary environment, string directory)
@@ -60,7 +63,7 @@ internal static class ExecutionEnvironment
     /// <summary>NUL を含まない実行環境の値の区切り付き hash への追加</summary>
     /// <param name="hash">更新する SHA-256</param>
     /// <param name="buffer">UTF-8 の値と末尾の NUL が収まる作業領域</param>
-    /// <param name="value">環境変数の名前か値または作業 directory</param>
+    /// <param name="value">環境変数の名前か値か作業 directory</param>
     private static void Append(IncrementalHash hash, byte[] buffer, string value)
     {
         var count = Encoding.UTF8.GetBytes(value, buffer);

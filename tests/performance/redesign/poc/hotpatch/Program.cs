@@ -11,8 +11,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 
-// PoC: mutant を schemata ではなく EnC の差分(EmitDifference)として生成し、MetadataUpdater.ApplyUpdate で
-// 常駐 process 内のメソッド本体を差し替える → 判定 → 逆差分で元に戻す、の費用と実現性を測る。
+// PoC: mutant を schemata ではなく EnC の差分(EmitDifference)として生成する工程を含む一連の処理の費用と実現性の測定
+// 生成後の手順は MetadataUpdater.ApplyUpdate で常駐 process 内のメソッド本体を差し替え → 判定 → 逆差分で元に戻す処理
 static class Program
 {
     static readonly Guid EncLocalSlotMap = new("755F52A8-91C5-45BE-B4B8-209571E552BD");

@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>一時 git repository の作業木と報告からの、変わった行の判定の組み立て済み経路の検査</summary>
+/// <summary>一時 git repository の作業木と報告から変わった行を判定する組み立て済み経路の検査</summary>
 public sealed partial class ChangedLinesGateFacts
 {
-    /// <summary>書き換えた行と未追跡ファイルの変異だけが選ばれ、そのうち生存と未被覆が未検出になること</summary>
+    /// <summary>書き換えた行と未追跡ファイルの変異だけが選ばれそのうち生存と未被覆が未検出になること</summary>
     [Test]
     public async Task Rewritten_and_untracked_lines_select_their_undetected_mutants()
     {
@@ -36,7 +36,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsEquivalentTo(["A:2", "New:1"]);
     }
 
-    /// <summary>`--since` の選別が、subdirectory から解いても内容の変わったファイルと未追跡ファイルだけを返すこと</summary>
+    /// <summary>`--since` の選別が subdirectory から解いても内容の変わったファイルと未追跡ファイルだけを返すこと</summary>
     [Test]
     public async Task Since_selects_changed_and_untracked_files_from_a_subdirectory()
     {
@@ -82,7 +82,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsEquivalentTo(["inserted", "changed"]);
     }
 
-    /// <summary>移動したファイルが、内容を変えていない行も含めて全行を変わった行として選ばれること</summary>
+    /// <summary>移動したファイルでは内容を変えていない行も含めて全行が変わった行として選ばれること</summary>
     [Test]
     public async Task Moved_files_count_every_line_as_changed()
     {
@@ -109,7 +109,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsEquivalentTo(["kept", "edited-elsewhere"]);
     }
 
-    /// <summary>解けない基点が、変わった行の無い合格でなく、git の失敗を伝える差分の失敗になること</summary>
+    /// <summary>基点を解けない場合は変わった行の無い合格ではなく git の失敗を伝える差分の失敗になること</summary>
     [Test]
     public async Task Unknown_base_ref_fails_instead_of_passing()
     {
@@ -147,7 +147,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>git が移動の前後を対にできるほど似た、語と行番号を並べた 10 行</summary>
+    /// <summary>語と行番号が並び git が移動の前後を対にできるほど似た 10 行</summary>
     private static string NumberedLines(string word) =>
         string.Concat(Enumerable.Range(1, 10).Select(number => $"{word} {number}\n"));
 }

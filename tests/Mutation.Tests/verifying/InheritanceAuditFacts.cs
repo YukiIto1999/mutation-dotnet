@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class InheritanceFacts
 {
-    /// <summary>strict が継承した判定の一割を切り上げた件数だけ実行し直して一致を確かめ、残りを継承し、前回の検出テストは読まないこと</summary>
+    /// <summary>strict が継承した判定の一割を切り上げた件数だけ実行し直して一致を確かめ残りを継承し前回の検出テストは読まないこと</summary>
     /// <param name="inherited">継承できた判定の件数</param>
     /// <param name="sampled">実行し直す件数</param>
     [Test]
@@ -42,7 +42,7 @@ public sealed partial class InheritanceFacts
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
 
-    /// <summary>照合が食い違えば、織り込んだ変異と単体の source の変異のどちらが標本でも、両方の継承をやめて全件を実行し、確かめた判定だけを記録に残すこと</summary>
+    /// <summary>照合が食い違えば織り込んだ変異と単体の source の変異のどちらが標本でも両方の継承をやめて全件を実行し確かめた判定だけを記録に残すこと</summary>
     [Test]
     public async Task A_disagreeing_sample_reruns_every_inherited_mutant_of_both_kinds()
     {
@@ -96,8 +96,8 @@ public sealed partial class InheritanceFacts
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
 
-    /// <summary>織り込んだ変異 5 件は生存を、単体の source の変異はコンパイルエラーを継承する一対象</summary>
-    /// <remarks>どちらの標本も、実行すれば継承した判定と食い違う</remarks>
+    /// <summary>織り込んだ変異 5 件は生存を継承し単体の source の変異はコンパイルエラーを継承する一対象</summary>
+    /// <remarks>どちらの標本を実行しても結果は継承した判定と不一致</remarks>
     /// <param name="scene">単体の source の変異を差し替える参照の場</param>
     /// <param name="replayed">単体の source の変異</param>
     private static FakePipeline InheritingBothKinds(ReferenceScene scene, Mutant[] replayed) =>
@@ -116,7 +116,7 @@ public sealed partial class InheritanceFacts
                 ),
         };
 
-    /// <summary>機の負荷で確かめられなかった標本は継承した判定を保ち、一件も確かめられなければ継承を裏付けられないので全件を実行すること</summary>
+    /// <summary>機の負荷で確かめられなかった標本は継承した判定を保ち一件も確かめられなければ継承を裏付けられないので全件を実行すること</summary>
     /// <param name="settled">二件の標本のうち判定を確かめられた件数</param>
     /// <param name="executed">実行の回ごとの変異の件数</param>
     [Test]

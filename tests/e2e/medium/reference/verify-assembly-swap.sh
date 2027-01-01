@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# run の単体ソース経路で、編集で変わる assembly を compiler の検査器が全て書いて配備済みのテスト出力へ差し替え、
-# 作業領域も build も使わずに検出・生存・期限切れを判定し、csc の後に中間 assembly を受け取る task がある対象では増分の SDK の build に戻すことを、実 SDK で確かめる。
-# 既定の引数と公開の const の編集は対象の参照用の形を変えるので、それを写す利用側とテストの assembly も差し替え、利用側の compile が拒む編集は build せずに CompileError とする
-# 増分 build では参照用の形が変わらないので利用側の csc が省かれ、テストの起動は元の build の特定を使う
-# データの行を増減させる const の編集は、変異の下で発見したテストの全てを走らせ、増えた行の失敗でも検出し、行が増減しただけなら生存とする
-# method の中の const は schemata が注入できず、参照用の assembly にも現れない
-# 対象は SDK の regex の generator の出力を持ち、csc はそれを常に pdb に埋め込むので、検査器の出力もそれを再現しないと差し替えられない
-# 対象は SHA-1 の checksum の text を足す generator の出力も持ち、csc はその算法を `/checksumalgorithm` (既定は SHA-256) で上書きするので、
-# 検査器もそれを再現しないと差し替えられない
-# テストは自分の出力の場所から上へ辿って project を探す。差し替えの写しが配備と違う深さにあると、変異と関係なく失敗して検出に見える
-# 出力の directory の名前に依るテストは写しで必ず失敗するので、その対象は差し替えずに増分の build で判定する
+# 実 SDK での run の単体ソース経路の確認
+# 編集で変わる assembly を compiler の検査器が全て書いて配備済みのテスト出力へ差し替え
+# 作業領域も build も使わずに検出・生存・期限切れを判定
+# csc の後に中間 assembly を受け取る task がある対象では増分の SDK の build に復帰
+# 既定の引数と公開の const の編集は対象の参照用の形を変えるのでその形を写す利用側とテストの assembly も差し替え
+# 利用側の compile が拒む編集は build せずに CompileError
+# 増分 build では参照用の形が変わらないので利用側の csc が省かれテストの起動は元の build の特定を使用
+# データの行を増減させる const の編集では変異の下で発見したテストの全てを走らせて増えた行の失敗でも検出し行が増減しただけなら生存
+# method の中の const は schemata が注入できず参照用の assembly にも出現なし
+# 対象は SDK の regex の generator の出力を持ち csc はその出力を常に pdb に埋め込むので検査器の出力もその埋め込みを再現しないと差し替え不可
+# 対象は SHA-1 の checksum の text を足す generator の出力も保持
+# csc はその算法を `/checksumalgorithm` (既定は SHA-256) で上書きするので検査器もその上書きを再現しないと差し替え不可
+# テストは自分の出力の場所から上へ辿って project を探索
+# 差し替えの写しが配備と違う深さにあると変異と関係なくテストが失敗して見かけ上は検出
+# 出力の directory の名前に依るテストは写しで必ず失敗するのでその対象は差し替えずに増分の build で判定
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -21,7 +25,9 @@ discard_on_success "$scratch"
 output=$(realpath -m "${1:-$scratch/out}")
 mkdir -p "$output"
 
-# 符号化だけを指定した text を足す generator。その text の checksum の算法は SHA-1 で、csc が上書きする
+# 符号化だけを指定した text を足す generator
+# その text の checksum の算法は SHA-1
+# その算法を csc が上書き
 mkdir -p "$scratch/Generator"
 cat > "$scratch/Generator/Generator.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
@@ -51,7 +57,8 @@ public sealed class MarkerGenerator : IIncrementalGenerator
 EOF
 dotnet build "$scratch/Generator/Generator.csproj" -c Debug --nologo -v:q > "$output/generator.log" 2>&1 || { tail -n 30 "$output/generator.log"; exit 1; }
 
-# 対象と利用側の fixture。$1 は置き場、$2 は対象 project に足す MSBuild の要素
+# 対象と利用側の fixture
+# $1 は置き場で $2 は対象 project に足す MSBuild の要素
 fixture() {
   local root=$1 target_extra=$2
   mkdir -p "$root"/{Target,Client,Tests}
@@ -168,7 +175,7 @@ public sealed class RuleTests
 EOF
 }
 
-# 一回の走行。$1 は名前、残りは追加の引数
+# 一回の走行($1 は名前で残りは追加の引数)
 run() {
   local name=$1 status=0
   shift
@@ -186,7 +193,7 @@ verdict() {
     "$(jq -r .schema "$reports/$evidence")"
 }
 
-# 元の式の変異で差し替えた、テスト出力に配備された assembly の名前
+# テスト出力に配備され元の式の変異で差し替えた assembly の名前
 swapped() {
   local reports="$output/$1/reports"
   jq -r '[.assemblies[] | select(.deployed | length > 0) | .name] | sort | join(" ")' "$reports/$(jq -er --arg original "$2" \
@@ -204,7 +211,7 @@ run swap
 [[ $(verdict swap '9 - 7') == 'Killed mutation-assembly-swap/2' ]]
 [[ $(verdict swap '8 - 7') == 'Survived mutation-assembly-swap/2' ]]
 [[ $(swapped swap '50 + 10') == 'Target.dll' ]]
-# csc は参照した assembly の MVID を pdb に、pdb の id を assembly に書くので、参照用の形の変わった対象を参照する assembly は全て変わる
+# csc は参照した assembly の MVID を pdb に書き pdb の id を assembly に書くので参照用の形の変わった対象を参照する assembly は全て変化
 [[ $(swapped swap '6 + 4') == 'Client.dll Target.dll Tests.dll' ]]
 [[ $(swapped swap '4 + 3') == 'Client.dll Target.dll Tests.dll' ]]
 if find "$output/swap" -name '*.binlog' -path '*source*' | grep -q .; then
@@ -217,7 +224,7 @@ if find "$scratch/swap" -name '*.mutation-*' | grep .; then
 fi
 echo 'ok: swapped assemblies settled a kill, a survivor, a timeout, edits reaching dependents, changed theory rows and an edit a dependent rejects, all without a source build'
 
-# csc の後に、写すだけでない task が対象の中間 assembly を受け取る
+# csc の後に対象の中間 assembly を受け取るのは写すだけでない task
 fixture "$scratch/rewrite" \
   '<Target Name="StampAssembly" AfterTargets="CoreCompile"><Exec Command="echo @(IntermediateAssembly->'"'"'%(FullPath)'"'"')" /></Target>'
 run rewrite --mutate Rules.cs
@@ -225,7 +232,7 @@ run rewrite --mutate Rules.cs
 [[ $(verdict rewrite '5 + 1') == 'Survived mutation-reference-result/1' ]]
 echo 'ok: a task receiving the intermediate assembly after csc kept the source build'
 
-# 出力の directory の名前に依るテストは、変異が無くても写しで失敗する
+# 出力の directory の名前に依るテストは変異が無くても写しで失敗
 fixture "$scratch/named" ''
 cat > "$scratch/named/Tests/PlaceTests.cs" <<'EOF'
 using Xunit;

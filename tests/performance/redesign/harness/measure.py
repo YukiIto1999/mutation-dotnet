@@ -82,7 +82,7 @@ def main():
                             stdout=open(a.out + ".log", "w"), stderr=subprocess.STDOUT)
     rc = proc.wait()
     wall = time.monotonic() - t0
-    # 残存する子孫(build server 等)を検出して記録してから止める
+    # 残存する子孫(build server 等)を検出して記録してから停止
     leftover = [x for x in rd(os.path.join(paths["cpuset"], "cgroup.procs")).split() if x]
     time.sleep(0.2)
     stop.set(); th.join()

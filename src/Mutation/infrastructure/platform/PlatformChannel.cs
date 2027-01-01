@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace Mutation.Platform;
 
-/// <summary>Microsoft.Testing.Platform の server mode のテスト実行体との、Content-Length 枠付き JSON-RPC の一接続</summary>
+/// <summary>Microsoft.Testing.Platform の server mode のテスト実行体との Content-Length 枠付き JSON-RPC の一接続</summary>
 public sealed partial class PlatformChannel : IDisposable
 {
     /// <summary>実行体が接続してくるまで待つ上限</summary>
@@ -19,7 +19,7 @@ public sealed partial class PlatformChannel : IDisposable
     /// <summary>接続の読み書きの流れ</summary>
     private readonly NetworkStream stream;
 
-    /// <summary>実行体が終わっていればその様子、動いていれば不在を返す問い合わせ</summary>
+    /// <summary>実行体が終わっていればその様子を返し動いていれば不在を返す問い合わせ</summary>
     private readonly Func<string?> serverGone;
 
     /// <summary>最後に送った要求の id</summary>
@@ -33,9 +33,12 @@ public sealed partial class PlatformChannel : IDisposable
         stream = client.GetStream();
     }
 
-    /// <summary>実行体からの接続の受理。実行体が先に終わるか、時間内に来なければ失敗</summary>
+    /// <summary>
+    /// 実行体からの接続の受理
+    /// 実行体が先に終わるか時間内に接続が来なければ失敗
+    /// </summary>
     /// <param name="listener">実行体に --client-port で教えた待ち受け</param>
-    /// <param name="serverGone">実行体が終わっていればその様子、動いていれば不在を返す問い合わせ</param>
+    /// <param name="serverGone">実行体が終わっていればその様子を返し動いていれば不在を返す問い合わせ</param>
     /// <returns>受理した接続</returns>
     public static PlatformChannel Accept(TcpListener listener, Func<string?> serverGone)
     {
@@ -58,8 +61,8 @@ public sealed partial class PlatformChannel : IDisposable
         return new PlatformChannel(listener.AcceptTcpClient(), serverGone);
     }
 
-    /// <summary>initialize の握手と、実行体の testing の能力の取得</summary>
-    /// <remarks>受け身の controller 接続はテストの発見も実行も受け付けないため、その接続なら失敗させる</remarks>
+    /// <summary>initialize の握手と実行体の testing の能力の取得</summary>
+    /// <remarks>受け身の controller 接続はテストの発見も実行も受け付けないためその接続なら失敗させる処理</remarks>
     /// <returns>初期化応答の capabilities.testing</returns>
     public JsonElement Initialize()
     {
@@ -132,7 +135,7 @@ public sealed partial class PlatformChannel : IDisposable
 
     /// <summary>通知の送信</summary>
     /// <param name="method">通知の method</param>
-    /// <param name="parameters">通知の params。なければ不在</param>
+    /// <param name="parameters">通知の params(なければ不在)</param>
     public void Notify(string method, JsonObject? parameters)
     {
         var message = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method };
@@ -144,9 +147,15 @@ public sealed partial class PlatformChannel : IDisposable
         Send(message);
     }
 
-    /// <summary>指定 id の応答までの読み進め。途中の通知は受け口へ渡し、実行体からの要求は未対応として断る</summary>
+    /// <summary>
+    /// 指定 id の応答までの読み進め
+    /// 途中の通知は受け口へ渡し実行体からの要求は未対応として断る処理
+    /// </summary>
     /// <param name="id">待つ応答の id</param>
-    /// <param name="onNotification">通知一件ごとに呼ぶ受け口。通知の message 全体を受け取る</param>
+    /// <param name="onNotification">
+    /// 通知一件ごとに呼ぶ受け口
+    /// 受け取るのは通知の message 全体
+    /// </param>
     /// <returns>応答の result か error</returns>
     public RpcReply Await(int id, Action<JsonElement> onNotification)
     {
@@ -197,7 +206,7 @@ public sealed partial class PlatformChannel : IDisposable
         client.Dispose();
     }
 
-    /// <summary>実行体からの要求への、method 未対応の error 応答</summary>
+    /// <summary>実行体からの要求への method 未対応の error 応答</summary>
     private void Decline(JsonElement id) =>
         Send(
             new JsonObject
@@ -214,6 +223,6 @@ public sealed partial class PlatformChannel : IDisposable
 }
 
 /// <summary>JSON-RPC の要求への応答</summary>
-/// <param name="Result">成功時の result。result のない成功では不在</param>
-/// <param name="Error">失敗時の error の JSON 文字列。成功なら不在</param>
+/// <param name="Result">成功時の result(result のない成功では不在)</param>
+/// <param name="Error">失敗時の error の JSON 文字列(成功なら不在)</param>
 public sealed record RpcReply(JsonElement? Result, string? Error);

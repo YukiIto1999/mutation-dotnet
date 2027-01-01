@@ -5,10 +5,10 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行での、第三者の library の状態の変化に応じた変異と worker の扱いの検査</summary>
+/// <summary>証明付き共有実行で第三者の library の状態の変化に応じた変異と worker の扱いの検査</summary>
 public sealed class TestingOrchestratorWalkLibraryFacts
 {
-    /// <summary>不活性の実行で第三者の library の状態が変わった単位から後の失敗を、そのまま検出とせず、その単位を先に試す新規 process で確かめること</summary>
+    /// <summary>不活性の実行で第三者の library の状態が変わった単位から後の失敗をそのまま検出とせずその単位を先に試す新規 process で確かめること</summary>
     [Test]
     public async Task A_failure_in_a_changed_library_state_is_confirmed_in_a_fresh_process()
     {
@@ -66,7 +66,7 @@ public sealed class TestingOrchestratorWalkLibraryFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
-    /// <summary>不活性の実行で第三者の library の状態を変える被覆テストの後も生き残った変異を、新規 process の全件検査で確かめ、変異によらないその変化では worker を作り直さないこと</summary>
+    /// <summary>不活性の実行で第三者の library の状態を変える被覆テストの後も生き残った変異を新規 process の全件検査で確かめ変異によらないその変化では worker を作り直さないこと</summary>
     [Test]
     public async Task A_survival_in_a_changed_library_state_is_rechecked_in_a_fresh_process()
     {
@@ -108,7 +108,7 @@ public sealed class TestingOrchestratorWalkLibraryFacts
         await Assert.That(execution.Result.WorkerRestarts).IsEqualTo(0);
     }
 
-    /// <summary>新規 process に回した理由に、変異が変えた第三者の library の状態の名前を先頭の三つまで挙げること</summary>
+    /// <summary>新規 process に回した理由に変異が変えた第三者の library の状態の名前を先頭の三つまで挙げること</summary>
     [Test]
     public async Task The_reason_names_the_first_three_library_states_the_mutant_changed()
     {

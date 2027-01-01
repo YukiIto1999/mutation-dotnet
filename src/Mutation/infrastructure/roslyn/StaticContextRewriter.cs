@@ -7,8 +7,11 @@ namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>static 初期化の実行区間を切替クラスへ通知する計装の織り込み</summary>
 /// <remarks>
-/// 一つでも計装から漏れた初期化は、変異への到達を、たまたま最初に型へ触れたテストだけの到達として記録し、残りのテストを走らせずに生存と判定させる。
-/// 包み方は宣言の形だけで決め、包めないものを黙って外す分岐を持たない。包んだ結果がコンパイルできなければ、対象の変異は全て単体のソースで判定される
+/// 初期化が一つでも計装から漏れると変異への到達をたまたま最初に型へ触れたテストだけの到達として記録
+/// その結果として残りのテストを走らせずに生存と判定
+/// 包み方は宣言の形だけで決定
+/// 包めないものを黙って外す分岐のない構成
+/// 包んだ結果がコンパイルできなければ対象の変異は全て単体のソースで判定
 /// </remarks>
 public static class StaticContextRewriter
 {
@@ -25,9 +28,9 @@ public static class StaticContextRewriter
     );
 
     /// <summary>static 初期化で実行される本体と初期化子を包む計装の追加</summary>
-    /// <param name="root">変異を織り込んだ後の構文木の根。変異させない文書では元の根</param>
+    /// <param name="root">変異を織り込んだ後の構文木の根(変異させない文書では元の根)</param>
     /// <param name="original">変異を織り込む前の文書の意味解析</param>
-    /// <returns>計装を足した根。対象がなければ元のまま</returns>
+    /// <returns>計装を足した根(対象がなければ元のまま)</returns>
     public static SyntaxNode Rewrite(SyntaxNode root, SemanticModel original)
     {
         var members = Members(root)
@@ -39,7 +42,7 @@ public static class StaticContextRewriter
             return root;
         }
 
-        // 織り込みは宣言を増減しないので、元の文書の同じ宣言を順番で引ける
+        // 織り込みは宣言を増減しないため元の文書の同じ宣言を順番で参照可能
         var declarations = Members(original.SyntaxTree.GetRoot()).ToArray();
         return root.ReplaceNodes(
             members.Keys,
@@ -47,7 +50,7 @@ public static class StaticContextRewriter
         );
     }
 
-    /// <summary>文書の順に並べた、型とその member の宣言</summary>
+    /// <summary>文書の順に並べた型とその member の宣言</summary>
     private static IEnumerable<SyntaxNode> Members(SyntaxNode root) =>
         root.DescendantNodes(node =>
                 node
@@ -87,8 +90,11 @@ public static class StaticContextRewriter
                         or "ModuleInitializerAttribute"
             );
 
-    /// <summary>評価にコードの実行を伴いうる初期化子か。組み込みの型の定数は変異に届かず、包めば元に無い型初期化子を生むだけになる</summary>
-    /// <remarks>ほかの型では、定数からの変換が利用者の定めた演算子のことがある</remarks>
+    /// <summary>
+    /// 評価にコードの実行を伴いうる初期化子かの判定
+    /// 組み込みの型の定数は変異に届かず包んだ場合の唯一の効果は元に無い型初期化子の生成
+    /// </summary>
+    /// <remarks>ほかの型では定数からの変換が利用者の定めた演算子である可能性</remarks>
     private static bool Computes(EqualsValueClauseSyntax? initializer, TypeSyntax declared) =>
         initializer is not null
         && !(
@@ -138,7 +144,10 @@ public static class StaticContextRewriter
             _ => member,
         };
 
-    /// <summary>宣言に書かれた配列の型。別名で書かれていれば、別名の指す配列の型を書き下す</summary>
+    /// <summary>
+    /// 宣言に書かれた配列の型
+    /// 別名で書かれていれば別名の指す配列の型を書き下した形
+    /// </summary>
     private static ArrayTypeSyntax ArrayAt(TypeSyntax declared, SemanticModel original) =>
         NotNull(declared) as ArrayTypeSyntax
         ?? (ArrayTypeSyntax)ParseTypeName(
@@ -167,14 +176,18 @@ public static class StaticContextRewriter
         );
     }
 
-    /// <summary>値を static 初期化の中で評価したまま、評価の間だけ初期化文脈に入る初期化子</summary>
+    /// <summary>値を static 初期化の中で評価したまま評価の間だけ初期化文脈に入る初期化子</summary>
     /// <param name="initializer">宣言の初期化子</param>
-    /// <param name="declared">宣言に書かれた型。値を包む前と同じ変換を値へ掛ける</param>
+    /// <param name="declared">
+    /// 宣言に書かれた型
+    /// 値へ掛けるのは値を包む前と同じ変換
+    /// </param>
     /// <param name="array">宣言でしか書けない `{ … }` の配列初期化子が作る配列の型</param>
     /// <returns>値を `CloseStatic&lt;T&gt;(OpenStatic(), 値)` の第二引数へ移した初期化子</returns>
     /// <remarks>
-    /// 引数は左から評価されるので、値の評価の間だけ初期化文脈に入る。値を delegate に移さないので、初期化中の reflection が見る呼び出し元も元の初期化のままになる。
-    /// 値の評価が例外で終われば文脈を出ないので、以後のその thread の hit は static とみなす
+    /// 引数は左から評価されるので初期化文脈に入る期間は値の評価中に限定
+    /// 値を delegate に移さないので初期化中の reflection が見る呼び出し元も元の初期化のまま
+    /// 値の評価が例外で終われば文脈を出ないので以後のその thread の hit は static 扱い
     /// </remarks>
     private static EqualsValueClauseSyntax Enclosed(
         EqualsValueClauseSyntax initializer,

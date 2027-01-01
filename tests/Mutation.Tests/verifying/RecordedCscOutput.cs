@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mutation.Tests;
 
-/// <summary>記録された csc の引数を解釈した compilation から、csc と同じ設定で書く出力</summary>
+/// <summary>記録された csc の引数を解釈した compilation から csc と同じ設定で書く出力</summary>
 internal static class RecordedCscOutput
 {
     /// <summary>csc の引数一つ分の compile と出力</summary>

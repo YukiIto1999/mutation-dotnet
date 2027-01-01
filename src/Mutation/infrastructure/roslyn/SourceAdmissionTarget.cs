@@ -3,22 +3,25 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>候補の振り分けのための、対象の analyzer と generator の読み込みと、元の compilation の確認</summary>
+/// <summary>候補を振り分けるための対象の analyzer と generator の読み込みと元の compilation の確認</summary>
 internal sealed partial class SourceAdmission : IDisposable
 {
     /// <summary>analyzer と generator を読み込んだ load context</summary>
     private GeneratorExecution.GeneratorLoadContext? Context { get; init; }
 
-    /// <summary>編集が generator の出力を変えるかの検査。generator が無ければ不在</summary>
+    /// <summary>編集が generator の出力を変えるかの検査(generator が無ければ不在)</summary>
     private EditedGeneratorInputs? GeneratorInputs { get; init; }
 
-    /// <summary>元の compilation に compiler が解決できない型か member があるかの、一度だけの検査</summary>
+    /// <summary>元の compilation に compiler が解決できない型か member があるかを一度だけ調べる検査</summary>
     private Task<bool>? unresolved;
 
     /// <summary>対象の analyzer と generator の読み込み</summary>
     /// <param name="target">元の compilation とコンパイラ引数</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>検査。csc と同じ analyzer を読み込めなければ、全ての編集を SDK ビルドへ回す検査</returns>
+    /// <returns>
+    /// 検査
+    /// csc と同じ analyzer を読み込めなければ全ての編集を SDK ビルドへ回す検査
+    /// </returns>
     internal static SourceAdmission Open(LoadedTarget target, CancellationToken cancellation)
     {
         var arguments = target.Arguments;
@@ -57,10 +60,11 @@ internal sealed partial class SourceAdmission : IDisposable
         }
     }
 
-    /// <summary>元の compilation に、設定で重さを変えられない compiler の Error があるか</summary>
+    /// <summary>元の compilation に設定で重さを変えられない compiler の Error があるかの判定</summary>
     /// <remarks>
-    /// 解決できない型は、それを使う別の member の Error を compiler に黙らせるので、範囲の検査を信頼できない。
-    /// analyzer の Error と警告から昇格した Error は他の場所の診断を消さない。範囲に入る編集は拒否と結論し、入らない編集の結論は変わらないので、ここでは調べない
+    /// 解決できない型はそれを使う別の member の Error を compiler に黙らせるので範囲の検査は信頼不可
+    /// analyzer の Error と警告から昇格した Error は他の場所の診断を消さないもの
+    /// 範囲に入る編集は拒否と結論し入らない編集の結論は変わらないのでどちらの診断もここでは調査対象外
     /// </remarks>
     private Task<bool> UnresolvedAsync(CancellationToken cancellation)
     {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# --solution が、テスト project と、それが直接参照する solution 内の非テスト project の組を全て検査し、
-# どのテストからも参照されない project を変異させないことと、SARIF に生存した変異を載せることを実 SDK で確かめる
+# --solution がテスト project とそれが直接参照する solution 内の非テスト project の組を全て検査することを実 SDK で確認
+# どのテストからも参照されない project を変異させないことと SARIF に生存した変異を載せることも確認
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -68,7 +68,7 @@ dotnet "$cli" run --solution "$fixture/Sample.slnx" --output "$output/run" > "$o
 report="$output/run/reports/mutation-report.json"
 jq -e '(.files | keys | map(split("/")[-1]) | sort) == ["Arith.cs", "Words.cs"]
   and ([.files[].mutants[]] | length > 0)' "$report" >/dev/null
-# Words は二つのテスト project から参照されるので、二つの suite の判定を束ねる
+# Words は二つのテスト project から参照されるので二つの suite の判定を束ねる処理
 jq -e '[.run.suiteGroups[] | select(.target | startswith("Words"))] | length == 1 and (.[0].members | length) == 2' "$report" >/dev/null
 sarif="$output/run/reports/mutation-report.sarif"
 jq -e --slurpfile report "$report" '
@@ -77,7 +77,7 @@ jq -e --slurpfile report "$report" '
   and all(.runs[0].results[]; .locations[0].physicalLocation.artifactLocation.uriBaseId == "PROJECTROOT")' "$sarif" >/dev/null
 echo 'ok: --solution checked every library a test project references, skipped the unreferenced one, and wrote SARIF'
 
-# 変更行の部分集合の走行は、変わった .cs を Compile item に持たない対象を build の前に外し、その試験 project を build しない
+# 変更行の部分集合の走行では変わった .cs を Compile item に持たない対象を build の前に外しその試験 project は build の対象外
 mapfile -t repository_variables < <(git rev-parse --local-env-vars)
 unset "${repository_variables[@]}"
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
@@ -96,12 +96,12 @@ jq -e '(.files | keys | map(split("/")[-1])) == ["Arith.cs"] and ([.files[].muta
 grep -q '^Words.* build せず  no-changed-source' "$output.scoped.log"
 replayed="$output/scoped.build.txt"
 dotnet msbuild "$output/scoped/work/build.binlog" -noconlog "-flp:logfile=$replayed;verbosity=diagnostic" > /dev/null
-# 先の走行が同じ場所へ build した後なので、compile の要否でなく project が build に入ったかで比べる
+# 先の走行が同じ場所へ build した後なので compile の要否でなく project が build に入ったかで比較
 grep -q 'Arith.Tests/Arith.Tests.csproj' "$replayed"
 if grep -q 'Words.Tests/Words.Tests.csproj' "$replayed"; then echo 'FAIL: the unbuilt target still built Words.Tests'; exit 1; fi
 echo 'ok: --changed-lines left the target without a changed source unbuilt and reported why'
 
-# P の置き場の外の共有の入力だけの変更は、どの対象の Compile item にも当たらず、build せずに変異の無い走行で終える
+# P の置き場の外にある共有の入力だけの変更はどの対象の Compile item にも当たらず build せずに変異の無い走行で終了
 git -C "$fixture" add -A
 shared_base=$(git -C "$fixture" commit-tree -p "$base" -m shared-base "$(git -C "$fixture" write-tree)")
 sed -i 's|<PropertyGroup>|<!-- shared input changed -->\n  <PropertyGroup>|' "$fixture/Directory.Build.props"

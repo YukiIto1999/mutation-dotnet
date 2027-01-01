@@ -3,7 +3,10 @@ using Mutation.Protocol;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>一行ずつの要求への応答。最初の要求で compilation を開き、以後の要求で編集を一件ずつ調べる</summary>
+/// <summary>
+/// 一行ずつの要求への応答
+/// 最初の要求で compilation を開き以後の要求で編集を一件ずつ調べる処理
+/// </summary>
 internal static class ProbeLoop
 {
     /// <summary>入力の終わりまでの要求への応答</summary>
@@ -46,7 +49,7 @@ internal static class ProbeLoop
         return 0;
     }
 
-    /// <summary>一つの要求への応答と、開いた後の build</summary>
+    /// <summary>一つの要求への応答と開いた後の build</summary>
     private static async Task<(ProbeBuild? Build, ProbeResponse Response)> AnswerAsync(
         ProbeBuild? build,
         ProbeRequest request,

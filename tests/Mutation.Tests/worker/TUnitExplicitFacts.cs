@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>名簿から除く TUnit の明示テストの判別の検査</summary>
 public sealed class TUnitExplicitFacts
 {
-    /// <summary>入れ子の class と constructor の引数の付いた class 名から、class か method の <c>[Explicit]</c> を見分けること</summary>
+    /// <summary>入れ子の class と constructor の引数の付いた class 名から class か method の <c>[Explicit]</c> を見分けること</summary>
     [Test]
     [Arguments(typeof(ExplicitFixture), "Run", true)]
     [Arguments(typeof(DerivedFromExplicitFixture), "Again", true)]
@@ -68,7 +68,10 @@ public sealed class TUnitExplicitFacts
             .IsFalse();
     }
 
-    /// <summary>このテスト assembly への束縛。型の解決を蓄えるので、並列のテストで共有しない</summary>
+    /// <summary>
+    /// このテスト assembly への束縛
+    /// 型の解決を蓄えるので並列のテストで共有しない束縛
+    /// </summary>
     private static TUnitExplicit Bound() =>
         TUnitExplicit.Bind(typeof(TUnitExplicitFacts).Assembly)!;
 

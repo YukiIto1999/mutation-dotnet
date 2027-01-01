@@ -8,15 +8,16 @@ namespace Mutation.Worker;
 /// <summary>テスト assembly を自 process へ読み込むための環境の整備</summary>
 public static class HostEnvironment
 {
-    /// <summary>CLI がテストの deps を指定し、対象 DLL を配備先にマウントして起動した worker</summary>
+    /// <summary>CLI がテストの deps を指定し対象 DLL を配備先にマウントして起動した worker かどうかを示す値</summary>
     internal static bool RunsInTestDeployment { get; } =
         Array.IndexOf(Environment.GetCommandLineArgs(), "--test-deployment") >= 0;
 
-    /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う、変異 assembly の読み込み</summary>
+    /// <summary>assembly 解決の差し替えと基準 directory の付け替えを伴う変異 assembly の読み込み</summary>
     /// <remarks>
-    /// worker は自分の deps.json で起動するので、テストの依存はテストの deps.json から引く。runtimes/&lt;rid&gt; の managed と native の資産を含め、
-    /// テスト本来の実行と同じ file を選ぶ。deps.json が載せない assembly だけをテストの directory の直下から探す。
-    /// 配備先にマウントした worker は初めからテストの deps.json で起動しており、host が決めた値を書き換えない
+    /// worker は自分の deps.json で起動するのでテストの依存を引く元はテストの deps.json
+    /// runtimes/&lt;rid&gt; の managed と native の資産を含めて選ぶのはテスト本来の実行と同じ file
+    /// テストの directory の直下から探すのは deps.json が載せない assembly だけ
+    /// 配備先にマウントした worker は初めからテストの deps.json で起動しており host が決めた値はそのまま
     /// </remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
@@ -64,7 +65,7 @@ public static class HostEnvironment
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(mutatedPath);
     }
 
-    /// <summary>専用 worker の managed entry assembly を本来の MTP テスト実行体に合わせる</summary>
+    /// <summary>専用 worker の managed entry assembly を本来の MTP テスト実行体に合わせる処理</summary>
     /// <param name="testAssembly">実行するテスト DLL の絶対 path</param>
     /// <returns>発見と検査に使う同じテスト実行体の入口</returns>
     internal static MethodInfo OpenPlatformEntry(string testAssembly)
@@ -91,7 +92,10 @@ public static class HostEnvironment
     }
 
     /// <summary>読み込んだ assembly の path と MVID</summary>
-    /// <remarks>実際に default の読込文脈へ載った差し替え対象の assembly を名前で探す。複数の版が載っていれば取り違えを避けて失敗させる</remarks>
+    /// <remarks>
+    /// 実際に default の読込文脈へ載った差し替え対象の assembly を名前で探す処理
+    /// 複数の版が載っている場合は取り違えを避けるために処理を失敗させる仕様
+    /// </remarks>
     /// <param name="simpleName">assembly の単純名</param>
     /// <returns>読み込んだ assembly の素性</returns>
     public static AssemblyIdentity Loaded(string simpleName)
@@ -108,7 +112,10 @@ public static class HostEnvironment
             );
     }
 
-    /// <summary>assembly の file の path と MVID。読み込まずに metadata から読む</summary>
+    /// <summary>
+    /// assembly の file の path と MVID
+    /// 読み込まずに metadata から読む値
+    /// </summary>
     /// <param name="assemblyPath">assembly の絶対 path</param>
     /// <returns>file の素性</returns>
     public static AssemblyIdentity OfFile(string assemblyPath)
@@ -128,7 +135,7 @@ public static class HostEnvironment
     public static bool IsTestingPlatform(string testAssembly)
     {
         var testDirectory = Path.GetDirectoryName(testAssembly)!;
-        // VSTest 用に build した MSTest も MTP の assembly を同梱するため、実行体である(entry point を持つ)ことまで求める
+        // VSTest 用に build した MSTest も MTP の assembly を同梱するため実行体であること(entry point を持つこと)まで要求
         return File.Exists(Path.Combine(testDirectory, "Microsoft.Testing.Platform.dll"))
             && !File.Exists(Path.Combine(testDirectory, "xunit.core.dll"))
             && HasEntryPoint(testAssembly);

@@ -4,12 +4,15 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>関係 pattern の交換を、compiler の束縛に照らして過不足なく生成することの検査</summary>
+/// <summary>関係 pattern の交換を compiler の束縛に照らして過不足なく生成することの検査</summary>
 public sealed class RelationalPatternBindingFacts
 {
-    /// <summary>生成した交換は全て compile でき、届く値の変わらない境界の交換と網羅性を失う交換だけを省くこと</summary>
+    /// <summary>
+    /// 生成した交換は全て compile できること
+    /// 届く値の変わらない境界の交換と網羅性を失う交換だけを省くこと
+    /// </summary>
     /// <param name="member">関係 pattern を含む member</param>
-    /// <param name="expected">生成されるべき交換の、昇順に ; で連結した置換</param>
+    /// <param name="expected">生成されるべき交換の置換を昇順に ; で連結した値</param>
     [Test]
     [Arguments("int M(uint v) => v switch { > 0 => 1, _ => 0 };", "")]
     [Arguments("int M(byte v) => v switch { >= 255 => 1, _ => 0 };", "")]

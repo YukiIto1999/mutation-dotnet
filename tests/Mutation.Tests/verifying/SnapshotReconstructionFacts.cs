@@ -11,7 +11,7 @@ namespace Mutation.Tests;
 /// <summary>完全一致短絡の判定と再構築の検査</summary>
 public sealed class SnapshotReconstructionFacts
 {
-    /// <summary>単体の source で判定した変異と、実行で決まった変異が、再構築した結果でも区別され、診断と、再現に使う鍵を保つこと</summary>
+    /// <summary>単体の source で判定した変異と実行で決まった変異が再構築した結果でも区別されて診断を保ち再現に使う鍵も保つこと</summary>
     [Test]
     public async Task Rebuild_restores_the_judging_method_and_the_diagnostic()
     {
@@ -108,7 +108,7 @@ public sealed class SnapshotReconstructionFacts
         await Assert.That(later[1].GetProperty("killedBy")[0].GetString()).IsEqualTo("test-0");
     }
 
-    /// <summary>名前の同じテスト二件と、被覆の有る変異・不明な変異・名簿外を指す変異を z.cs に、被覆の無い変異を a.cs に置いた完全一致の保存</summary>
+    /// <summary>名前の同じテスト二件と被覆の有る変異・不明な変異・名簿外を指す変異を z.cs に置き被覆の無い変異を a.cs に置いた完全一致の保存</summary>
     /// <param name="root">保存した file を置く project root</param>
     private static SnapshotDocument CoveringDocument(string root)
     {

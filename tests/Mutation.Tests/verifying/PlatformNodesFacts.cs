@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>Microsoft.Testing.Platform の server mode の testUpdates からのテスト実行状態の取り出しの検査</summary>
 public sealed class PlatformNodesFacts
 {
-    /// <summary>action の node の状態と失敗の内容を観測順に取り出し、group・発見だけ・置き換えられた再試行を除くこと</summary>
+    /// <summary>action の node の状態と失敗の内容を観測順に取り出し group・発見だけ・置き換えられた再試行を除くこと</summary>
     [Test]
     public async Task Action_states_are_taken_in_order_without_groups_discoveries_or_superseded_retries()
     {
@@ -33,7 +33,7 @@ public sealed class PlatformNodesFacts
         await Assert.That(events[2].Detail).IsEmpty();
     }
 
-    /// <summary>テスト単位の時間切れと例外は失敗、skip と取り消しは失敗でないこと</summary>
+    /// <summary>テスト単位の時間切れと例外は失敗であり skip と取り消しは失敗でないこと</summary>
     [Test]
     [Arguments("failed", true)]
     [Arguments("timed-out", true)]
@@ -52,7 +52,7 @@ public sealed class PlatformNodesFacts
         await Assert.That(update.Failure is not null).IsEqualTo(failure);
     }
 
-    /// <summary>失敗の通知から、種別と message と stack trace を失敗の記述に残し、時間切れは message がなくても時間切れと分かること</summary>
+    /// <summary>失敗の通知から種別と message と stack trace を失敗の記述に残し時間切れは message がなくても時間切れと分かること</summary>
     [Test]
     public async Task Failure_text_keeps_kind_message_and_stack_and_names_a_timeout()
     {
@@ -75,7 +75,7 @@ public sealed class PlatformNodesFacts
         await Assert.That(events[2].ErrorStackTrace).IsNull();
     }
 
-    /// <summary>失敗の記述は例外の型を種別に続け、空の message を省き、stack trace は空行を除いた先頭の六行に留めること</summary>
+    /// <summary>失敗の記述は例外の型を種別に続け空の message を省き stack trace は空行を除いた先頭の六行に留めること</summary>
     [Test]
     [Arguments(
         "System.InvalidOperationException",
@@ -107,7 +107,7 @@ public sealed class PlatformNodesFacts
             .IsEqualTo(head);
     }
 
-    /// <summary>testUpdates 以外の通知と、変化の列を持たない testUpdates からは何も取り出さないこと</summary>
+    /// <summary>testUpdates 以外の通知からも変化の列を持たない testUpdates からも何も取り出さないこと</summary>
     [Test]
     [Arguments(
         """{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x","changes":[{"node":{"uid":"a","execution-state":"passed"}}]}}"""
@@ -129,7 +129,7 @@ public sealed class PlatformNodesFacts
         await Assert.That(PlatformNodes.Events(notification.RootElement)).IsEmpty();
     }
 
-    /// <summary>テスト通知は待っている要求の runId と変化の列を持つときだけ帰属し、テスト通知でない通知は妨げないこと</summary>
+    /// <summary>テスト通知は待っている要求の runId と変化の列を持つときだけ帰属しテスト通知でない通知は妨げないこと</summary>
     [Test]
     [Arguments(
         """{"jsonrpc":"2.0","method":"client/log","params":{"level":"info","message":"x"}}""",
@@ -172,7 +172,7 @@ public sealed class PlatformNodesFacts
             .IsEqualTo(belongs);
     }
 
-    /// <summary>名簿を求める走査は発見だけの node と状態のない node も空の状態で残し、group と置き換えられた再試行は除くこと</summary>
+    /// <summary>名簿を求める走査は発見だけの node と状態のない node も空の状態で残し group と置き換えられた再試行は除くこと</summary>
     [Test]
     public async Task A_roster_sweep_keeps_discovered_and_stateless_tests_but_not_groups_or_superseded_retries()
     {
@@ -197,7 +197,7 @@ public sealed class PlatformNodesFacts
             .IsEqualTo("a:discovered,b:,c:passed");
     }
 
-    /// <summary>所要時間は有限で負でない数値のときだけ取り、文字列や負の値は記録なしとすること</summary>
+    /// <summary>所要時間は有限で負でない数値のときだけ取り文字列や負の値は記録なしとすること</summary>
     [Test]
     [Arguments("12.5", 12.5)]
     [Arguments("0", 0d)]

@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>判定を確定できなかった変異の、数え方と走行の状態の検査</summary>
+/// <summary>判定を確定できなかった変異の数え方と走行の状態の検査</summary>
 public sealed class UnjudgedVerdictFacts
 {
-    /// <summary>三つの理由の未判定。連番 0 から 2</summary>
+    /// <summary>三つの理由の未判定(連番 0 から 2)</summary>
     private static readonly MutantVerdict[] UnjudgedOfEveryCause =
     [
         new MutantVerdict.Unjudged(new UnjudgedCause.NotRun()),
@@ -14,7 +14,7 @@ public sealed class UnjudgedVerdictFacts
         new MutantVerdict.Unjudged(new UnjudgedCause.ContendedTimeout(300_000)),
     ];
 
-    /// <summary>未判定が Pending の名前を持ち、検出にも未検出にも数えられないこと</summary>
+    /// <summary>未判定が Pending の名前を持ち検出にも未検出にも数えられないこと</summary>
     [Test]
     public async Task Unjudged_is_pending_and_neither_detected_nor_undetected()
     {
@@ -33,7 +33,7 @@ public sealed class UnjudgedVerdictFacts
             .IsEqualTo(0.5);
     }
 
-    /// <summary>実行に至らなかった未判定と実行の途中の未判定が走行を途中にし、競合の未判定は完了した走行に残ること</summary>
+    /// <summary>実行に至らなかった未判定と実行の途中の未判定が走行を途中にし競合の未判定は完了した走行に残ること</summary>
     [Test]
     [Arguments(0, "interrupted")]
     [Arguments(1, "interrupted")]
@@ -81,7 +81,7 @@ public sealed class UnjudgedVerdictFacts
         await Assert.That(result.State).IsEqualTo("interrupted");
     }
 
-    /// <summary>複数の対象のうち一つだけが実行に至らなかった変異を持っても 走行を途中にすること</summary>
+    /// <summary>複数の対象のうち一つだけが実行に至らなかった変異を持っても走行を途中にすること</summary>
     [Test]
     public async Task One_target_with_mutants_that_never_ran_makes_a_multi_target_run_interrupted()
     {
@@ -98,7 +98,7 @@ public sealed class UnjudgedVerdictFacts
         await Assert.That(result.State).IsEqualTo("interrupted");
     }
 
-    /// <summary>取り消しではない失敗で判定に至らなかった対象があれば、他の対象が全件確定していても、走行を完了と言わず failed にすること</summary>
+    /// <summary>取り消しではない失敗で判定に至らなかった対象があれば他の対象が全件確定していても走行を完了と言わず failed にすること</summary>
     [Test]
     public async Task A_target_that_failed_before_judgement_makes_the_run_failed_not_completed()
     {
@@ -117,7 +117,7 @@ public sealed class UnjudgedVerdictFacts
             .IsEquivalentTo(["B"]);
     }
 
-    /// <summary>取り消しと失敗の対象が並ぶ走行は、取り消しを優先して interrupted にし、失敗の対象を失わないこと</summary>
+    /// <summary>取り消しと失敗の対象が並ぶ走行は取り消しを優先して interrupted にし失敗の対象を失わないこと</summary>
     [Test]
     public async Task Interruption_takes_precedence_over_a_failed_target_in_the_state()
     {

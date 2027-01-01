@@ -1,9 +1,12 @@
 namespace Mutation.Tests;
 
-/// <summary>記録された build の一時の置き場。compile ごとに、source と csc の引数と出力を持つ</summary>
+/// <summary>
+/// 記録された build の一時の置き場
+/// compile ごとに持つのは source と csc の引数と出力
+/// </summary>
 /// <remarks>
-/// 記録された build は、対象の Subject、それを参照する Consumer、両方を参照する Tests の三つの compile である。
-/// 出力は csc の引数を解釈した compilation から、csc と同じ設定で書く
+/// 記録された build は対象の Subject とそれを参照する Consumer と両方を参照する Tests の三つの compile
+/// csc の引数を解釈した compilation から csc と同じ設定で書く出力
 /// </remarks>
 internal sealed partial class RecordedFixture : IDisposable
 {
@@ -17,7 +20,7 @@ internal sealed partial class RecordedFixture : IDisposable
         }
         """;
 
-    /// <summary>対象の既定値と定数を、compile のときに自分の assembly へ写す利用側の source</summary>
+    /// <summary>対象の既定値と定数を compile のときに自分の assembly へ写す利用側の source</summary>
     private const string Consumer = """
         public static class Shop
         {
@@ -27,7 +30,7 @@ internal sealed partial class RecordedFixture : IDisposable
         }
         """;
 
-    /// <summary>対象を参照するが、対象の定数も既定値も写さないテストの source</summary>
+    /// <summary>対象を参照するが対象の定数も既定値も写さないテストの source</summary>
     private const string Tests =
         "public static class ShopTests { public static bool Sells() => Shop.Total(1) == Rates.Price(1, 2); }";
 
@@ -36,11 +39,11 @@ internal sealed partial class RecordedFixture : IDisposable
         .CreateTempSubdirectory("mutation-probe-cascade-")
         .FullName;
 
-    /// <summary>csc を起動する順の compile の名前と、csc の引数</summary>
+    /// <summary>csc を起動する順の compile の名前と csc の引数</summary>
     private readonly List<(string Name, List<string> Arguments)> compiles = [];
 
-    /// <summary>三つの compile と、足した compile の build と、テスト出力への配備</summary>
-    /// <param name="undeployed">Subject を参照し、テスト出力に配備しない compile の名前と source</param>
+    /// <summary>三つの compile と足した compile の build とテスト出力への配備</summary>
+    /// <param name="undeployed">Subject を参照しテスト出力に配備しない compile の名前と source</param>
     public RecordedFixture(params (string Name, string Source)[] undeployed)
     {
         Add("Subject", Subject);
@@ -57,7 +60,7 @@ internal sealed partial class RecordedFixture : IDisposable
     /// <summary>Consumer の出力を検査器で作り直せないことにする理由</summary>
     public string? DependentObstacle { get; set; }
 
-    /// <summary>対象を参照するのに csc の記録が無い project の file 名。無ければ不在</summary>
+    /// <summary>対象を参照するのに csc の記録が無い project の file 名(無ければ不在)</summary>
     public string? Unrecorded { get; set; }
 
     /// <summary>対象の compile の名前</summary>
@@ -75,7 +78,7 @@ internal sealed partial class RecordedFixture : IDisposable
     /// <summary>テスト出力に配備した assembly の path</summary>
     public string Deployed(string name) => Path.Combine(TestOutput, name + ".dll");
 
-    /// <summary>同じ文書の、複数の compile の source への追加と build のやり直し</summary>
+    /// <summary>複数の compile の source に同じ文書を追加する処理と build のやり直し</summary>
     public void Share(string source, params string[] owners)
     {
         var path = Path.Combine(root, "Shared.cs");
@@ -106,7 +109,7 @@ internal sealed partial class RecordedFixture : IDisposable
         Build([]);
     }
 
-    /// <summary>compile の Subject への参照の、参照 assembly から実行時の assembly への付け替えと build のやり直し</summary>
+    /// <summary>compile が持つ Subject への参照を参照 assembly から実行時の assembly に付け替えて行う build のやり直し</summary>
     /// <param name="name">compile の名前</param>
     public void LinkImplementation(string name)
     {
@@ -116,7 +119,7 @@ internal sealed partial class RecordedFixture : IDisposable
         Build([]);
     }
 
-    /// <summary>対象を参照するのに csc の記録が無い assembly の、テスト出力への配備</summary>
+    /// <summary>対象を参照するのに csc の記録が無い assembly をテスト出力に配備する処理</summary>
     public void DeployUnrecorded(string name)
     {
         Add(
@@ -129,11 +132,11 @@ internal sealed partial class RecordedFixture : IDisposable
         File.Copy(Output(name), Deployed(name));
     }
 
-    /// <summary>source を編集した、全ての compile のやり直し。テスト出力は変えない</summary>
+    /// <summary>source を編集した全ての compile のやり直し(テスト出力は変更なし)</summary>
     /// <param name="find">置き換える text</param>
     /// <param name="replacement">挿入する text</param>
-    /// <param name="document">編集する文書の、root からの相対 path。省略時は対象の source</param>
-    /// <returns>compile の名前と、書いた assembly の内容</returns>
+    /// <param name="document">編集する文書を示す root からの相対 path(省略時は対象の source)</param>
+    /// <returns>compile の名前・書いた assembly の内容</returns>
     public IReadOnlyList<(string Name, byte[] Assembly)> Rebuild(
         string find,
         string replacement,
@@ -158,7 +161,7 @@ internal sealed partial class RecordedFixture : IDisposable
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    /// <summary>source の書き出しと、csc の引数の組み立て</summary>
+    /// <summary>source の書き出しと csc の引数の組み立て</summary>
     private void Add(string name, string source, params string[] references)
     {
         var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
@@ -182,7 +185,7 @@ internal sealed partial class RecordedFixture : IDisposable
         );
     }
 
-    /// <summary>全ての compile と、指定しない compile の出力のテスト出力への配備</summary>
+    /// <summary>全ての compile を実行し指定しない compile の出力をテスト出力に配備する処理</summary>
     private void Build(HashSet<string> undeployed)
     {
         Directory.CreateDirectory(TestOutput);
@@ -209,7 +212,7 @@ internal sealed partial class RecordedFixture : IDisposable
     /// <summary>csc が書く参照 assembly の path</summary>
     private string Reference(string name) => Path.Combine(root, name, "obj", "ref", name + ".dll");
 
-    /// <summary>この process が読み込める、object を持つ assembly</summary>
+    /// <summary>object を持ちこの process が読み込める assembly</summary>
     private static IEnumerable<string> Platform() =>
         ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)

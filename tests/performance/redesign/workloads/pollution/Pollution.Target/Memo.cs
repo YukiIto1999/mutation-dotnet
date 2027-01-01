@@ -1,6 +1,6 @@
 namespace Pollution.Target;
 
-/// process 内 static memo。Compute は key ごとに process で一度だけ通る
+/// process 内 static memo(Compute を通るのは key ごとに process で一度だけ)
 public static class Memo
 {
     private static readonly Dictionary<int, int> Cache = new();

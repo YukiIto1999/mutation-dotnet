@@ -2,11 +2,12 @@ using System.Globalization;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>.NET の正規表現の pattern を先頭から読み、変異の対象の構成要素ごとに書き換えた pattern を集める走査</summary>
+/// <summary>.NET の正規表現の pattern を先頭から読んで変異の対象の構成要素ごとに書き換えた pattern を集める走査</summary>
 /// <remarks>
-/// 構築できる pattern だけを読む。閉じ忘れや範囲外の escape は構築の検査が除いている
+/// 読むのは構築できる pattern だけ
+/// 閉じ忘れや範囲外の escape は構築の検査で除外済み
 /// 文字クラスの減算や後方参照を保った要素ごとの置換を証明できない構文は対象外
-/// comment と条件分岐と x または n の inline option も対象外
+/// comment と条件分岐と x か n の inline option も対象外
 /// </remarks>
 internal sealed partial class RegexPatternScanner
 {
@@ -23,8 +24,8 @@ internal sealed partial class RegexPatternScanner
 
     /// <summary>pattern の全構成要素の書き換えの列挙</summary>
     /// <param name="pattern">構築できる元の pattern</param>
-    /// <param name="capturesNumberedGroups">名前のない括弧が捕捉するか。ExplicitCapture なら偽</param>
-    /// <returns>書き換えた pattern の列。扱わない構文を含めば不在</returns>
+    /// <param name="capturesNumberedGroups">名前のない括弧が捕捉するか(ExplicitCapture なら偽)</param>
+    /// <returns>書き換えた pattern の列(扱わない構文を含めば不在)</returns>
     internal static IReadOnlyList<string>? Variants(string pattern, bool capturesNumberedGroups)
     {
         var scanner = new RegexPatternScanner(pattern, capturesNumberedGroups);
@@ -95,7 +96,10 @@ internal sealed partial class RegexPatternScanner
         }
     }
 
-    /// <summary>{n}、{n,}、{n,m} の量指定子。形が違えば文字の { として読む</summary>
+    /// <summary>
+    /// {n}・{n,}・{n,m} の量指定子
+    /// 形が違えば文字の { としての読み取り
+    /// </summary>
     private bool ScanBraces()
     {
         var close = pattern.IndexOf('}', position);

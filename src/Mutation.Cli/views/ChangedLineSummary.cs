@@ -7,7 +7,7 @@ namespace Mutation.Cli;
 /// <summary>変わった行に重なる変異の判定結果の要約文の組み立て</summary>
 public static class ChangedLineSummary
 {
-    /// <summary>未検出の変異の一覧と、変わった行に重なる変異の件数の一枚への集約</summary>
+    /// <summary>未検出の変異の一覧と変わった行に重なる変異の件数を一枚に集約する処理</summary>
     /// <param name="verdicts">変わった行に重なる変異の確定結果</param>
     /// <param name="baseDirectory">表示する path の基準になる directory</param>
     /// <returns>端末へ出す複数行の要約</returns>
@@ -39,9 +39,12 @@ public static class ChangedLineSummary
         return builder.ToString();
     }
 
-    /// <summary>判定が含まない影響範囲の一文。確定した判定にも、確定できなかった失敗にも同じ文を添える</summary>
+    /// <summary>
+    /// 判定が含まない影響範囲を示す一文
+    /// 確定した判定にも確定できなかった失敗にも添える同じ文
+    /// </summary>
     /// <param name="unanalysed">変更行の選別が未分析として残した影響の関係と件数</param>
-    /// <returns>未分析の影響範囲を挙げ、判定がそれらを含まないと断る一行</returns>
+    /// <returns>未分析の影響範囲を挙げて判定がそれらを含まないと断る一行</returns>
     public static string OmittedImpact(IReadOnlyList<string> unanalysed) =>
         $"未分析の影響範囲 {string.Join(", ", unanalysed)}。この判定は変更行の変異だけの結果で、影響する範囲を含まない";
 }

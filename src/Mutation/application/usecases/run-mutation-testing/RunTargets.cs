@@ -2,7 +2,10 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一回の走行に並べた対象の指定の検査と、置き場と報告で対象と suite の組を指す名前と、報告の相対 path の基準の決定</summary>
+/// <summary>
+/// 一回の走行に並べた対象の指定の検査
+/// 置き場と報告で対象と suite の組を指す名前と報告の相対 path の基準の決定
+/// </summary>
 internal static class RunTargets
 {
     /// <summary>名前の中で対象 project とテスト project と target framework を区切る文字</summary>
@@ -10,11 +13,12 @@ internal static class RunTargets
 
     /// <summary>一回の走行として成り立たない指定の組み合わせの検出</summary>
     /// <remarks>
-    /// target framework の名前は置き場の path と build の property に入るので、TFM に使う文字だけを受ける
-    /// build は全対象で一回なので構成を一つしか渡せない。同じ組の重複は同じ置き場と報告を二度書く
+    /// target framework の名前は置き場の path と build の property に入るので受けるのは TFM に使う文字だけ
+    /// build は全対象で一回なので渡せる構成は一つだけ
+    /// 同じ組が重複した場合は同じ置き場と報告への二度の書き込み
     /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
-    /// <returns>成り立たなければその理由、成り立てば不在</returns>
+    /// <returns>成り立たなければその理由(成り立てば不在)</returns>
     public static PipelineFailure.TargetsConflict? Conflict(IReadOnlyList<TargetProjects> targets)
     {
         var illegal = targets.FirstOrDefault(target =>
@@ -54,19 +58,24 @@ internal static class RunTargets
             );
     }
 
-    /// <summary>置き場と報告で対象を指す名前の、指定と同じ順の列</summary>
+    /// <summary>置き場と報告で対象を指す名前を指定と同じ順に並べた列</summary>
     /// <remarks>
-    /// 名前は対象 project の file 名。同じ file 名の対象が複数あれば、その中で異なるテスト project の file 名と target framework を `@` で添えて区別する
-    /// それでも重なる名前だけ、並べた順に連番を付ける。対象 project の file 名が他と重ならなければ名前はその file 名のまま
+    /// 名前は対象 project の file 名
+    /// 同じ file 名の対象が複数あればその中で異なるテスト project の file 名と target framework を `@` で添えて区別
+    /// それでも重なる名前だけに並べた順に連番を付加
+    /// 対象 project の file 名が他と重ならなければ名前はその file 名のまま
     /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <returns>対象ごとに一意の名前</returns>
     public static string[] Names(IReadOnlyList<TargetProjects> targets) => Plan(targets).Names;
 
-    /// <summary>同じ対象 project と構成と target framework の指定を、別々のテスト project で検査する対象の組</summary>
-    /// <remarks>組の名前は、対象の名前からテスト project の file 名を除いた名前。対象の名前や他の組と重なれば連番を付ける</remarks>
+    /// <summary>同じ対象 project と構成と target framework の指定を別々のテスト project で検査する対象の組</summary>
+    /// <remarks>
+    /// 組の名前は対象の名前からテスト project の file 名を除いた名前
+    /// 対象の名前や他の組と重なる場合は連番の付加
+    /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
-    /// <returns>二件以上の対象を持つ組の列。組に入る対象は指定の順</returns>
+    /// <returns>二件以上の対象を持つ組の列(組に入る対象は指定の順)</returns>
     public static SuiteGroup[] Groups(IReadOnlyList<TargetProjects> targets) =>
         Plan(targets).Groups;
 
@@ -116,7 +125,7 @@ internal static class RunTargets
         TargetProjects target
     ) => (target.ProjectPath, target.Configuration, target.TargetFramework?.ToUpperInvariant());
 
-    /// <summary>対象 project の file 名に、区別に要るテスト project の file 名と target framework を添えた名前</summary>
+    /// <summary>対象 project の file 名に区別に要るテスト project の file 名と target framework を添えた名前</summary>
     private static string Qualified(
         string stem,
         TargetProjects target,
@@ -142,7 +151,7 @@ internal static class RunTargets
         return name;
     }
 
-    /// <summary>重なる名前への、並べた順の連番の付加</summary>
+    /// <summary>重なる名前に並べた順に連番を付ける処理</summary>
     private static string[] Unique(string[] proposed)
     {
         var used = new HashSet<string>(StringComparer.Ordinal);
@@ -166,7 +175,7 @@ internal static class RunTargets
     /// <summary>project file の拡張子を除いた file 名</summary>
     private static string Stem(string projectPath) => Path.GetFileNameWithoutExtension(projectPath);
 
-    /// <summary>報告内の相対 path の基準になる、全対象 project を含む directory</summary>
+    /// <summary>全対象 project を含み報告内の相対 path の基準になる directory</summary>
     public static string ReportRoot(IReadOnlyList<TargetProjects> targets)
     {
         var common = Segments(targets[0]);
@@ -188,7 +197,7 @@ internal static class RunTargets
         return root.Length == 0 ? Path.DirectorySeparatorChar.ToString() : root;
     }
 
-    /// <summary>対象 project が居る directory の、区切りで割った要素列</summary>
+    /// <summary>対象 project が居る directory を区切りで割った要素列</summary>
     private static string[] Segments(TargetProjects target) =>
         Path.GetDirectoryName(target.ProjectPath)!.Split(Path.DirectorySeparatorChar);
 }

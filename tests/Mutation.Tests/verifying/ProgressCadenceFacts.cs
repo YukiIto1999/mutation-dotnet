@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>進行を伝える間引きの検査</summary>
 public sealed class ProgressCadenceFacts
 {
-    /// <summary>短い間は総数の 20 分の 1 進むまで伝えず、1 分経てば一件の進みでも伝え、その時刻から測り直すこと</summary>
+    /// <summary>短い間は総数の 20 分の 1 進むまで伝えず 1 分経てば一件の進みでも伝えてその時刻から測り直すこと</summary>
     [Test]
     public async Task A_minute_without_a_report_lets_the_smallest_step_through()
     {
@@ -36,7 +36,7 @@ public sealed class ProgressCadenceFacts
             .IsEquivalentTo([50, 52, 102], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
-    /// <summary>時間が経っても、進みが無いか前に伝えた値より減っていれば伝えないこと</summary>
+    /// <summary>時間が経っても進みが無いか前に伝えた値より減っていれば伝えないこと</summary>
     [Test]
     public async Task A_count_that_did_not_grow_is_never_told()
     {

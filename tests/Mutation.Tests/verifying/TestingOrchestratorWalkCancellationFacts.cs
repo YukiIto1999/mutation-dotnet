@@ -4,13 +4,13 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行を途中で取り消したとき、確定を待つ変異とたどっていない変異を未実行に残すことの検査</summary>
+/// <summary>証明付き共有実行を途中で取り消したときに確定を待つ変異とたどっていない変異を未実行に残すことの検査</summary>
 public sealed class TestingOrchestratorWalkCancellationFacts
 {
-    /// <summary>変異 1 を走らせた後の、W.A の不活性の対照の台本のキー</summary>
+    /// <summary>変異 1 を走らせた後に W.A の不活性の対照を行う台本のキー</summary>
     private const string ControlAfterKill = "step:-1:W.A|after:1";
 
-    /// <summary>同じ位置の次の変異の一歩で取り消したら、確定を待つ生存も未判定のままにすること</summary>
+    /// <summary>同じ位置の次の変異の一歩で取り消したら確定を待つ生存も未判定のままにすること</summary>
     [Test]
     public async Task Cancellation_during_activation_does_not_confirm_a_pending_survivor()
     {
@@ -39,8 +39,11 @@ public sealed class TestingOrchestratorWalkCancellationFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>対照を待つ検出と、まだたどっていない位置の変異は、取り消すと結果を採らない未判定として残り、新規 process に回したとも報告しないこと</summary>
-    /// <remarks>W.A で検出した変異 1 の対照の一歩が応えない間に取り消す。変異 2 の W.C にはたどり着かない</remarks>
+    /// <summary>対照を待つ検出とまだたどっていない位置の変異は取り消すと結果を採らない未判定として残り新規 process に回したとも報告しないこと</summary>
+    /// <remarks>
+    /// W.A で検出した変異 1 の対照の一歩が応えない間の取り消し
+    /// 変異 2 の W.C には未到達
+    /// </remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Cancelling_a_walk_leaves_held_and_unreached_mutants_not_run()

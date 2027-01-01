@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>SARIF の報告の書き出しの検査</summary>
 public sealed class SarifReportFacts
 {
-    /// <summary>テストが検出しなかった変異と判定を確定できなかった変異だけを、project root 相対の位置で載せること</summary>
+    /// <summary>テストが検出しなかった変異と判定を確定できなかった変異だけを project root 相対の位置で載せること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Only_undetected_and_unjudged_mutants_become_results_at_their_source_spans()
@@ -50,7 +50,7 @@ public sealed class SarifReportFacts
         }
     }
 
-    /// <summary>判定の種類ごとに一つずつ、行を一つずつずらした変異を持つ対象の確定結果</summary>
+    /// <summary>行を一つずつずらした変異を判定の種類ごとに一つずつ持つ対象の確定結果</summary>
     private static TargetResult TargetWithEveryVerdict()
     {
         MutantVerdict[] verdicts =
@@ -89,7 +89,7 @@ public sealed class SarifReportFacts
         );
     }
 
-    /// <summary>SARIF の版と schema、道具の名前、project root の基準 URI の確認</summary>
+    /// <summary>SARIF の版と schema・道具の名前・project root の基準 URI の確認</summary>
     private static async Task AssertSarifHeaderAsync(JsonElement root, JsonElement run)
     {
         await Assert
@@ -108,7 +108,7 @@ public sealed class SarifReportFacts
             .IsEqualTo("file:///repo/");
     }
 
-    /// <summary>結果の位置が project root 相対の file と、変異の開始行と終了列を指すことの確認</summary>
+    /// <summary>結果の位置が project root 相対の file と変異の開始行と終了列を指すことの確認</summary>
     private static async Task AssertFirstLocationAsync(JsonElement result)
     {
         var location = result.GetProperty("locations")[0].GetProperty("physicalLocation");
@@ -125,7 +125,7 @@ public sealed class SarifReportFacts
             .IsEqualTo(14);
     }
 
-    /// <summary>結果ごとの変異の識別子と、判定を述べる文の確認</summary>
+    /// <summary>結果ごとの変異の識別子の確認と判定を述べる文の確認</summary>
     private static async Task AssertMutantsAndMessagesAsync(JsonElement[] results)
     {
         await Assert

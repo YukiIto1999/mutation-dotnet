@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class MutantSchedulerFacts
 {
-    /// <summary>strict は被覆にかかわらず全変異を、発見した全テストを発見の順に並べた新規 host の計画にし、即時の未被覆を出さないこと</summary>
+    /// <summary>strict は被覆にかかわらず全変異について発見した全テストを発見の順に並べた新規 host の計画を立て即時の未被覆を出さないこと</summary>
     [Test]
     public void Strict_plans_every_mutant_in_a_fresh_host_over_the_whole_roster_in_discovery_order()
     {
@@ -64,8 +64,13 @@ public sealed partial class MutantSchedulerFacts
             .IsEqualTo(((30d + 10d) * 2) + 2000);
     }
 
-    /// <summary>strict が新規 host での到達の観測による未被覆を、基準実行のどの観測にも現れなかった変異にだけ許すこと</summary>
-    /// <remarks>連番 0 は被覆なし、1 はテストが被覆、2 は境界外で観測、3 は static 初期化を引き起こしたテストを持つ</remarks>
+    /// <summary>strict が新規 host での到達の観測による未被覆を基準実行のどの観測にも現れなかった変異にだけ許すこと</summary>
+    /// <remarks>
+    /// 連番 0 は被覆のない変異
+    /// 連番 1 はテストが被覆
+    /// 連番 2 は境界外で観測
+    /// 連番 3 は static 初期化を引き起こしたテストを持つ変異
+    /// </remarks>
     [Test]
     public async Task Strict_allows_no_coverage_only_for_mutants_the_baseline_never_observed()
     {
@@ -87,7 +92,7 @@ public sealed partial class MutantSchedulerFacts
             .IsEquivalentTo([true, false, false, false]);
     }
 
-    /// <summary>strict の static 除外が source 上の static 文脈の変異だけを外し、境界外で観測された変異は実行すること</summary>
+    /// <summary>strict の static 除外が source 上の static 文脈の変異だけを外し境界外で観測された変異は実行すること</summary>
     [Test]
     public async Task Strict_exclusion_follows_the_source_static_context_not_the_coverage()
     {
@@ -113,7 +118,7 @@ public sealed partial class MutantSchedulerFacts
             .IsEquivalentTo([1]);
     }
 
-    /// <summary>前回の検出テストを先に回す指定は review でだけ受け付け、strict では構築を拒むこと</summary>
+    /// <summary>前回の検出テストを先に回す指定は review でだけ受け付けて strict では構築を拒むこと</summary>
     [Test]
     public async Task Prior_killers_first_is_rejected_outside_review()
     {
@@ -132,7 +137,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(ReviewWithPriorKillers.PriorKillersFirst).IsTrue();
     }
 
-    /// <summary>既定の方式が strict で、方式とテストの順序の指定が再利用の同一性へ畳む名前を分けること</summary>
+    /// <summary>既定の方式が strict であり方式とテストの順序の指定が再利用の同一性へ畳む名前を分けること</summary>
     [Test]
     public async Task Strict_is_the_default_and_each_policy_has_its_own_name()
     {

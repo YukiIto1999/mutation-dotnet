@@ -7,7 +7,7 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <remarks>
 /// 識別の形は `相対 path@文書 hash:開始-終了:演算子:置換 hash`
 /// 開始と終了は UTF-16 での最小の置換範囲
-/// 鍵は比較だけに使い分解して path や置換を取り出さない
+/// 鍵は分解して path や置換を取り出さず比較だけに使うもの
 /// </remarks>
 public static class ReferenceKeys
 {

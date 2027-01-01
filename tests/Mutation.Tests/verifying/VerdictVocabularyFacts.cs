@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>状態名の相互変換と probe 上限方針の検査</summary>
 public sealed class VerdictVocabularyFacts
 {
-    /// <summary>全ての確定結果が、名前と説明を経由して同じ結果に戻ること</summary>
+    /// <summary>全ての確定結果が名前と説明を経由して同じ結果に戻ること</summary>
     [Test]
     public async Task Every_verdict_roundtrips_through_its_name()
     {
@@ -52,7 +52,7 @@ public sealed class VerdictVocabularyFacts
             .IsEqualTo("Killed Survived Timeout NoCoverage CompileError Ignored Pending");
     }
 
-    /// <summary>build しなかった理由ごとに、報告に書く名前が決まること</summary>
+    /// <summary>build しなかった理由ごとに報告に書く名前が決まること</summary>
     [Test]
     public async Task Unbuilt_reasons_have_their_recorded_names()
     {

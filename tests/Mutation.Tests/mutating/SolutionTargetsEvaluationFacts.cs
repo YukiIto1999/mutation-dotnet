@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>実際の solution を構成と target framework ごとに評価して組を選ぶ検査</summary>
 public sealed class SolutionTargetsEvaluationFacts
 {
-    /// <summary>実際の solution の、構成と target framework で決まるテストの印と参照を読むこと</summary>
+    /// <summary>実際の solution で構成と target framework によって決まるテストの印と参照を読むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     [Category(Tiers.Medium)]
@@ -28,7 +28,7 @@ public sealed class SolutionTargetsEvaluationFacts
                 core,
                 """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"""
             );
-            // 並びが一つの TargetFrameworks でも、外側の評価では印も参照も決まらない
+            // 並びが一つの TargetFrameworks でも外側の評価では印も参照も未決定
             await File.WriteAllTextAsync(
                 tests,
                 """

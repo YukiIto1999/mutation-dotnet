@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>対象の build の起動の検査</summary>
 public sealed class BinlogBuildsFacts
 {
-    /// <summary>検査の作業 directory をどこに置いても、テスト project の側の global.json が SDK を選ぶこと</summary>
+    /// <summary>検査の作業 directory をどこに置いてもテスト project の側の global.json が SDK を選ぶこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_test_project_decides_the_sdk()
@@ -34,7 +34,7 @@ public sealed class BinlogBuildsFacts
         }
     }
 
-    /// <summary>始める前に取り消された build が、失敗でなく中断になること</summary>
+    /// <summary>始める前に取り消された build が失敗でなく中断になること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_cancelled_build_is_an_interruption()

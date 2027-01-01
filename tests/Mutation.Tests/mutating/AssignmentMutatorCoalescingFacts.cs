@@ -9,7 +9,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>null 合体代入を単純代入へ置換した候補のソース、束縛、実行時評価の検査</summary>
+/// <summary>null 合体代入を単純代入へ置換した候補のソース・束縛・実行時評価の検査</summary>
 public sealed class AssignmentMutatorCoalescingFacts
 {
     /// <summary>文字列と参照型の null 合体代入を単純代入にしたソースと束縛</summary>

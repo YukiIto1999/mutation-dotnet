@@ -24,7 +24,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(execution.TestOrder.SequenceEqual(Order(1, 2, 0))).IsTrue();
     }
 
-    /// <summary>並列に走ったテストの所要時間の合計が全テストの実測を超えるとき、予算が実測から決まること</summary>
+    /// <summary>並列に走ったテストの所要時間の合計が全テストの実測を超えるとき予算が実測から決まること</summary>
     /// <param name="suiteMs">全テストの実測</param>
     /// <param name="basisMs">予算の基になる所要時間</param>
     [Test]
@@ -72,7 +72,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(outcome.Plans[0].NoCoverageIfUnreached).IsFalse();
     }
 
-    /// <summary>通常のテストからも通る初期化経路を、変異を有効にした新規プロセスで検査すること</summary>
+    /// <summary>通常のテストからも通る初期化経路を変異を有効にした新規プロセスで検査すること</summary>
     [Test]
     public async Task Static_hits_require_pre_activation_even_with_regular_coverage()
     {

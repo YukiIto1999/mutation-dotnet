@@ -4,14 +4,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>変異コンパイルの emit と、失敗時の診断材料の書き出し</summary>
+/// <summary>変異コンパイルの emit と失敗時の診断材料の書き出し</summary>
 public static class SchemataEmission
 {
     /// <summary>コンパイルの emit と assembly の書き出し</summary>
     /// <param name="compilation">織り込み済みのコンパイル</param>
     /// <param name="target">変異対象のコンパイル入力一式</param>
     /// <param name="outputDirectory">変異 assembly を書き出す directory</param>
-    /// <returns>成功なら書き出した path、失敗なら error 診断の列</returns>
+    /// <returns>成功なら書き出した path(失敗なら error 診断の列)</returns>
     public static Result<string, IReadOnlyList<Diagnostic>> Emit(
         CSharpCompilation compilation,
         LoadedTarget target,
@@ -66,7 +66,7 @@ public static class SchemataEmission
         return directory;
     }
 
-    /// <summary>error 診断の先頭の、人が読む形への変換</summary>
+    /// <summary>error 診断の先頭を人が読む形に変換</summary>
     /// <param name="errors">emit が返した error 診断の列</param>
     /// <returns>先頭 20 件を並べた複数行の説明</returns>
     public static string Render(IReadOnlyList<Diagnostic> errors) =>

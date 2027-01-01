@@ -4,11 +4,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>string.Empty を空でない文字列へ、string.IsNullOrEmpty と IsNullOrWhiteSpace を個別の条件へ置き換える変異の生成</summary>
+/// <summary>string.Empty を空でない文字列へ置き換える変異と string.IsNullOrEmpty と IsNullOrWhiteSpace を個別の条件へ置き換える変異の生成</summary>
 /// <remarks>
 /// 置き換えの形は Stryker.NET 5.2 の StringEmptyMutator に準拠
 /// 呼び出し先と field は System.String の member に解決するものに限定
-/// 分解後の条件はどれも引数を一度だけ評価するため、引数の形は不問
+/// 分解後の条件はどれも引数を一度だけ評価するため引数の形は不問
 /// </remarks>
 public sealed class StringEmptyMutator : IMutationOperator
 {
@@ -34,7 +34,7 @@ public sealed class StringEmptyMutator : IMutationOperator
             _ => [],
         };
 
-    /// <summary>識別子か member access の名前部分の綴り。意味解析の前の絞り込み用</summary>
+    /// <summary>識別子か member access の名前部分の綴り(意味解析の前の絞り込み用)</summary>
     private static string? SimpleName(ExpressionSyntax expression) =>
         expression switch
         {
@@ -76,10 +76,10 @@ public sealed class StringEmptyMutator : IMutationOperator
         );
     }
 
-    /// <summary>判定を null、空、空白だけの各条件へ分けた候補</summary>
+    /// <summary>判定を null・空・空白だけの各条件へ分けた候補</summary>
     /// <param name="invocation">元の構文木上の呼び出し</param>
     /// <param name="model">元の構文木の意味解析</param>
-    /// <returns>束縛が成立する置き換えごとの候補。対象外なら空</returns>
+    /// <returns>束縛が成立する置き換えごとの候補(対象外なら空)</returns>
     private static IEnumerable<MutationCandidate> Decompositions(
         InvocationExpressionSyntax invocation,
         SemanticModel model
@@ -98,7 +98,8 @@ public sealed class StringEmptyMutator : IMutationOperator
             yield break;
         }
 
-        // 定数の引数は判定結果が一定で、型変換を伴う引数は比較の束縛が変わるため対象外
+        // 定数の引数は判定結果が一定のため対象外
+        // 型変換を伴う引数は比較の束縛が変わるため対象外
         var value = invocation.ArgumentList.Arguments[0].Expression;
         if (
             model.GetTypeInfo(value).Type?.SpecialType != SpecialType.System_String
@@ -139,7 +140,11 @@ public sealed class StringEmptyMutator : IMutationOperator
         }
     }
 
-    /// <summary>Stryker.NET と同じ順の分解後の条件。(x != null)、(x != "")、空白の判定なら (x.Trim() != "")</summary>
+    /// <summary>
+    /// Stryker.NET と同じ順の分解後の条件
+    /// 分解後の条件は (x != null) と (x != "") の順
+    /// 空白の判定なら続いて (x.Trim() != "") を追加
+    /// </summary>
     private static IEnumerable<ExpressionSyntax> Replacements(
         ExpressionSyntax operand,
         bool whiteSpace
@@ -181,7 +186,7 @@ public sealed class StringEmptyMutator : IMutationOperator
 
     /// <summary>比較と member access の左側に置いても結合が変わらない引数の形</summary>
     /// <param name="value">元の引数の式</param>
-    /// <returns>一次式ならそのまま、それ以外は括弧で包んだ式</returns>
+    /// <returns>一次式ならそのままの式でそれ以外は括弧で包んだ式</returns>
     private static ExpressionSyntax Operand(ExpressionSyntax value) =>
         value
             is IdentifierNameSyntax

@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# 変異の build の失敗を、変異による失敗 (CompileError) と外部の障害 (Unjudged) に分ける実 SDK の検査。
-# 方針の拒否は code が CS で始まらない analyzer の診断で作り、一度の build の記録だけで CompileError になることを固定する。
-# source の行を指さない失敗は、無変異の build を挟んで再現すれば CompileError、一度きりなら再試行の build からの判定、無変異も失敗すれば Unjudged になることを固定する
+# 変異の build の失敗を変異による失敗 (CompileError) と外部の障害 (Unjudged) に分ける実 SDK の検査
+# 方針の拒否は code が CS で始まらない analyzer の診断で作り一度の build の記録だけで CompileError になることを固定
+# source の行を指さない失敗は無変異の build を挟んで再現すれば CompileError・一度きりなら再試行の build からの判定・無変異も失敗すれば Unjudged に固定
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 output=$(realpath -m "${1:-$here/.mutation-output/build-failure}")
-# 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
+# 子 process (build とテスト) ごとの期限の秒数
+# 期限切れはこの検査の対象でないので混んだ機の build も収まる上限に設定
 child_timeout=1800
 source "$repo/tests/e2e/medium/scratch.sh"
 scratch=$(mktemp -d)
 discard_on_success "$scratch"
 fixture=$scratch/fixture
-# 障害の印は、作業領域の写し直しで消えないよう fixture の外に置く。MSBuild は環境変数を property として読む
+# 障害の印は作業領域の写し直しで消えないよう fixture の外に配置
+# MSBuild は環境変数を property として読み込み
 export FAULT_MARKS=$scratch/marks
 mkdir -p "$output" "$FAULT_MARKS" "$fixture"/{Target,Tests}
 git -C "$fixture" init -q
@@ -28,7 +30,8 @@ cat > "$fixture/Directory.Build.props" <<'EOF'
   </PropertyGroup>
 </Project>
 EOF
-# 未使用の引数を警告にする方針を二つの file にだけ置く。TreatWarningsAsErrors がこれを error にする
+# 未使用の引数を警告にする方針を二つの file にだけ配置
+# TreatWarningsAsErrors が未使用の引数の警告を error に昇格
 cat > "$fixture/.editorconfig" <<'EOF'
 root = true
 
@@ -40,11 +43,12 @@ dotnet_code_quality_unused_parameters = all
 dotnet_diagnostic.IDE0060.severity = warning
 dotnet_code_quality_unused_parameters = all
 EOF
-# 元の build では何もしない四つの障害の注入。変異で file の内容が変わった build だけが発火する。
-# Faults.cs の `value + 5` を `-` にすると、存在しない参照を compiler へ渡す。
-# Mixed.cs の `[value]` を消すと、compiler の外の error を記録して build を続ける。
-# Once.cs の `value + 6` を `-` にすると、最初の build だけが失敗する。
-# Lasting.cs の `value + 7` を `-` にすると、その build から後は無変異の build も失敗する
+# 元の build では何もしない四つの障害の注入
+# 変異で file の内容が変わった build だけが発火
+# Faults.cs の `value + 5` を `-` にすると存在しない参照を compiler へ引き渡し
+# Mixed.cs の `[value]` を消すと compiler の外の error を記録して build を続行
+# Once.cs の `value + 6` を `-` にすると最初の build だけが失敗
+# Lasting.cs の `value + 7` を `-` にするとその build から後は無変異の build も失敗
 cat > "$fixture/Target/Target.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild></PropertyGroup>
@@ -127,21 +131,21 @@ fault_key=$(key Faults.cs 'value + 5' 'value - 5')
 once_key=$(key Once.cs 'value + 6' 'value - 6')
 lasting_key=$(key Lasting.cs 'value + 7' 'value - 7')
 
-# 方針の拒否: CS で始まらない analyzer の診断だけが、変異した source の行を指す
+# 方針の拒否: 変異した source の行を指すのは CS で始まらない analyzer の診断のみ
 invoke policy 4 --mutant "$policy_key"
 jq -e '
   .verdict.status == "CompileError" and .mutant == null and
   .mutantBuildFailure.stage == "build" and (.mutantBuildFailure.detail | contains("IDE0060"))
 ' "$output/policy/reference/result.json" >/dev/null
 
-# 再現する失敗: source に位置を持たない参照の欠落も、無変異の build が通り変異の build がまた失敗すれば変異による
+# 再現する失敗: source に位置を持たない参照の欠落も無変異の build が通り変異の build がまた失敗すれば変異による失敗
 invoke missing-reference 4 --mutant "$fault_key"
 jq -e '
   .verdict.status == "CompileError" and .mutant == null and
   .mutantBuildFailure.stage == "build-reproduced" and (.mutantBuildFailure.detail | contains("CS0006"))
 ' "$output/missing-reference/reference/result.json" >/dev/null
 
-# 混在: 方針の拒否と同じ build に compiler の外の error があれば、記録だけでは帰属させず、再現を確かめる
+# 混在: 方針の拒否と同じ build に compiler の外の error があれば記録だけでは帰属させず再現を確認
 invoke mixed 4 --mutant "$mixed_key"
 jq -e '
   .verdict.status == "CompileError" and .mutant == null and
@@ -149,12 +153,13 @@ jq -e '
   (.mutantBuildFailure.detail | contains("FIXTURE1") and contains("IDE0060"))
 ' "$output/mixed/reference/result.json" >/dev/null
 
-# 一度きりの障害: 変異に帰属させず、やり直した build のテストから判定する
+# 一度きりの障害: 変異に帰属させずやり直した build のテストから判定
 invoke once 0 --mutant "$once_key"
 [[ -e "$FAULT_MARKS/once" ]]
 jq -e '.verdict.status == "Killed" and .mutantBuildFailure == null' "$output/once/reference/result.json" >/dev/null
 
-# 続く障害: 無変異の build も失敗するなら判定しない。印が残るので最後に行う
+# 続く障害: 無変異の build も失敗するなら判定なし
+# 印が残るので続く障害の検査は最後に実施
 invoke lasting 3 --mutant "$lasting_key"
 jq -e '
   .verdict.status == "Unjudged" and .verdict.reason == "mutant-build-infrastructure" and .mutant == null and

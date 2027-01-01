@@ -3,10 +3,11 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>判定の一つの段の間の入力の見張りと、入力が置き換わってから確定した判定の差し止め</summary>
+/// <summary>判定の一つの段の間に行う入力の見張りと入力が置き換わってから確定した判定の差し止め</summary>
 /// <remarks>
-/// 判定が確定するたびに入力を照合する。照合より前に確定した判定は、捕捉したときの内容だけから得たので残す。
-/// 置き換わりを見つけたら段を止め、それより後の判定は、どの内容に対する結果か決められないので採らず、記録もしない
+/// 判定が確定するたびに行う入力の照合
+/// 照合より前に確定した判定は捕捉したときの内容だけから得たので残す方針
+/// 置き換わりを見つけたら段を止めてそれより後の判定はどの内容に対する結果か決められないので採らず記録もしない方針
 /// </remarks>
 internal sealed class InputGate : IAsyncDisposable
 {
@@ -22,25 +23,28 @@ internal sealed class InputGate : IAsyncDisposable
     /// <summary>確定した判定の追記先</summary>
     private readonly Action<MutantId, MutantVerdict> record;
 
-    /// <summary>利用者の取り消しか、入力の置き換わりで段を止める要求</summary>
+    /// <summary>利用者の取り消しか入力の置き換わりで段を止める要求</summary>
     private readonly CancellationTokenSource stop;
 
     /// <summary>入力が置き換わる前に確定した判定</summary>
     private readonly ConcurrentDictionary<MutantId, MutantVerdict> admitted = new();
 
-    /// <summary>複数の lane が同時に見つけた置き換わりを、一度だけ段の停止に移す排他</summary>
+    /// <summary>複数の lane が同時に見つけた置き換わりを一度だけ段の停止に移す排他</summary>
     private readonly object gate = new();
 
-    /// <summary>置き換わった入力。見つけていなければ空</summary>
+    /// <summary>置き換わった入力(見つけていなければ空)</summary>
     private volatile IReadOnlyList<string> replaced = [];
 
-    /// <summary>段を止める要求の、受け手への通知</summary>
+    /// <summary>段を止める要求を受け手に伝える通知</summary>
     private Task stopping = Task.CompletedTask;
 
-    /// <summary>段の開始。入力が既に置き換わっていれば、始めから止まっている</summary>
+    /// <summary>
+    /// 段の開始
+    /// 入力が既に置き換わっていれば始めから停止状態
+    /// </summary>
     /// <param name="inputs">入力の見張り</param>
     /// <param name="scope">この段の判定が前提にする入力の範囲</param>
-    /// <param name="record">確定した判定の追記先。複数の lane から呼ぶ</param>
+    /// <param name="record">複数の lane から呼ぶ確定した判定の追記先</param>
     /// <param name="requested">利用者の取り消しの要求</param>
     public InputGate(
         IInputWatch inputs,
@@ -60,10 +64,11 @@ internal sealed class InputGate : IAsyncDisposable
     /// <summary>段を止める要求</summary>
     public CancellationToken Cancellation => stop.Token;
 
-    /// <summary>確定した判定一件の、入力が置き換わっていないことを確かめてからの追記</summary>
+    /// <summary>入力が置き換わっていないことを確かめてから行う確定した判定一件の追記</summary>
     /// <remarks>
-    /// 実行していない扱いの判定は、先に伝えた判定の取り下げである。取り下げは入力の内容に依らないので、置き換わった後でも伝える。
-    /// 置き換わった後に、先に伝えた判定に代わる判定が届いたときは、代わりの判定は採れず、先の判定も使えないと分かっているので取り下げる
+    /// 実行していない扱いの判定は先に伝えた判定の取り下げ
+    /// 取り下げは入力の内容に依らないので置き換わった後でも伝えるもの
+    /// 先に伝えた判定に代わる判定が入力の置き換わり後に届いたときは代わりの判定は採れず先の判定も使えないと分かっているので先の判定を取り下げ
     /// </remarks>
     /// <param name="id">判定を確定した変異の連番</param>
     /// <param name="verdict">確定した判定</param>
@@ -85,16 +90,19 @@ internal sealed class InputGate : IAsyncDisposable
         }
     }
 
-    /// <summary>段が投げた file の例外が、入力の置き換わりによるものか</summary>
+    /// <summary>段が投げた file の例外が入力の置き換わりによるものかの判定</summary>
     /// <param name="exception">段が投げた例外</param>
-    /// <returns>file を読み書きできなかった例外で、入力が置き換わっていれば真</returns>
+    /// <returns>file を読み書きできなかった例外であり入力が置き換わっていれば真</returns>
     public bool Explains(Exception exception) =>
         exception is IOException or UnauthorizedAccessException && IsReplaced();
 
-    /// <summary>段の結果の、入力が置き換わる前に確定した判定だけを残す仕上げ</summary>
-    /// <param name="state">段の判定を足した対象結果。段が例外で終わったなら、段の前の対象結果</param>
+    /// <summary>入力が置き換わる前に確定した判定だけを段の結果に残す仕上げ</summary>
+    /// <param name="state">段の判定を足した対象結果(段が例外で終わったなら段の前の対象結果)</param>
     /// <param name="ids">段で判定する変異</param>
-    /// <returns>置き換わっていなければ受けた結果のまま。置き換わっていれば、確定していなかった変異をその理由の未判定にした結果</returns>
+    /// <returns>
+    /// 置き換わっていなければ受けた結果のまま
+    /// 置き換わっていれば確定していなかった変異を入力の置き換わりを理由とする未判定にした結果
+    /// </returns>
     public TargetResult Settle(TargetResult state, IEnumerable<MutantId> ids)
     {
         if (!IsReplaced())
@@ -128,8 +136,13 @@ internal sealed class InputGate : IAsyncDisposable
         stop.Dispose();
     }
 
-    /// <summary>入力が置き換わった段での、変異一件の判定</summary>
-    /// <remarks>置き換わる前に確定した判定は、段の結果でなく記録した判定を採る。段の結果は、その後の入力で変わっていることがある。指定で外した変異は実行の結果に依らない。利用者の取り消しで止まった変異は、その理由を残す</remarks>
+    /// <summary>入力が置き換わった段での変異一件の判定</summary>
+    /// <remarks>
+    /// 置き換わる前に確定した判定は段の結果でなく記録した判定を採る方針
+    /// その後の入力で段の結果が変わっている可能性
+    /// 指定で外した変異は実行の結果に依らないもの
+    /// 利用者の取り消しで止まった変異はその理由を残す方針
+    /// </remarks>
     private MutantVerdict Settled(MutantId id, MutantVerdict? verdict)
     {
         if (admitted.TryGetValue(id, out var before))
@@ -152,8 +165,8 @@ internal sealed class InputGate : IAsyncDisposable
             : new MutantVerdict.Unjudged(new UnjudgedCause.InputsChanged(replaced));
     }
 
-    /// <summary>入力の照合と、初めて置き換わりを見つけたときの段の停止</summary>
-    /// <remarks>判定の確定を伝える lane の中で受け手の後始末を走らせないよう、停止は待たずに伝える</remarks>
+    /// <summary>入力の照合と初めて置き換わりを見つけたときの段の停止</summary>
+    /// <remarks>判定の確定を伝える lane の中で受け手の後始末を走らせないように待たずに行う停止の通知</remarks>
     private bool IsReplaced()
     {
         if (replaced.Count > 0)

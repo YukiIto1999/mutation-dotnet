@@ -20,11 +20,11 @@ public static class MethodPairSwaps
 {
     private static readonly SyntaxAnnotation Counterpart = new();
 
-    /// <summary>呼び出しが仕様の型に解決するときの、名前を入れ替える候補の生成</summary>
+    /// <summary>名前を入れ替える候補の生成(呼び出しが仕様の型に解決するとき)</summary>
     /// <param name="node">走査中 node</param>
     /// <param name="model">対象ファイルの意味解析</param>
     /// <param name="spec">入れ替え仕様</param>
-    /// <returns>入れ替え先ごとの候補。条件を満たさなければ空</returns>
+    /// <returns>入れ替え先ごとの候補(条件を満たさなければ空)</returns>
     public static IEnumerable<MutationCandidate> Candidates(
         SyntaxNode node,
         SemanticModel model,

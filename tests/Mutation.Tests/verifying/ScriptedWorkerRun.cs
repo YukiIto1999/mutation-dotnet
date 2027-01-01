@@ -25,7 +25,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>Mutation.ScriptedWorker と共有する応答前の待ちの台本の file 名</summary>
     private const string DelayFileName = "delays.json";
 
-    /// <summary>台本の待ちに指定する、殺されるまで応えない値</summary>
+    /// <summary>台本の待ちに指定する値(殺されるまで応えない指定)</summary>
     public const int NeverAnswers = -1;
 
     /// <summary>共有の worker が init に答える台本のキー</summary>
@@ -46,7 +46,10 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>worker の起動情報</summary>
     private WorkerLaunchPlan launch;
 
-    /// <summary>run 応答を待つ上限の決め方。期限を縮めた検査が置き換える</summary>
+    /// <summary>
+    /// run 応答を待つ上限の決め方
+    /// 期限を縮めた検査が置き換える上限の決め方
+    /// </summary>
     public RunDeadlines Deadlines { get; init; } = RunDeadlines.Standard;
 
     /// <summary>台本の書き込みと起動情報の組み立て</summary>
@@ -71,13 +74,16 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
             SwitchAddress: "scripted"
         )
         {
-            // 台本が期限切れを決めない限り、機の混み具合で応答が遅れても期限切れにしない
+            // 台本が期限切れを決めない限り機の混み具合で応答が遅れても期限切れにしない設定
             Timing = new ScriptedTiming(ReadJournalAsync),
         };
     }
 
-    /// <summary>応答の前に待つ指示を持つ台本。待ちのキーは SharedKey などで作る</summary>
-    /// <param name="delaysMs">台本のキーから応答の前に待つ ms への対応。NeverAnswers なら応えない</param>
+    /// <summary>
+    /// 応答の前に待つ指示を持つ台本
+    /// 待ちのキーの作成には SharedKey などを使用
+    /// </summary>
+    /// <param name="delaysMs">台本のキーから応答の前に待つ ms への対応(NeverAnswers なら応えない指定)</param>
     /// <param name="script">指示のキーに対する応答の台本</param>
     public ScriptedWorkerRun(
         IReadOnlyDictionary<string, int> delaysMs,
@@ -89,7 +95,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
             JsonSerializer.Serialize(delaysMs, Serializer)
         );
 
-    /// <summary>要求を受けた記録に基づいて、実時間ではなく台本で run の所要時間と期限切れを与える</summary>
+    /// <summary>要求を受けた記録に基づいて実時間ではなく台本で run の所要時間と期限切れを与える仕組み</summary>
     public static ScriptedWorkerRun WithScriptedTiming(
         IReadOnlyDictionary<string, int> elapsedByRun,
         RunDeadlines deadlines,
@@ -115,8 +121,8 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>隔離 process での一件の実行と worker の起動の記録の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="plan">隔離の実行形の変異計画</param>
-    /// <param name="cancellation">取り消しの要求。取り消し済みも渡せる</param>
-    /// <returns>確定結果と実行の記録および受信順の worker 指示の記録</returns>
+    /// <param name="cancellation">取り消しの要求(取り消し済みも指定可能)</param>
+    /// <returns>確定結果と実行の記録と受信順の worker 指示の記録</returns>
     public async Task<(IsolationOutcome Outcome, IReadOnlyList<WorkerCall> Calls)> IsolateAsync(
         TestRoster roster,
         MutantPlan plan,
@@ -138,7 +144,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>一本の lane での変異実行と worker の終了の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態</returns>
     public Task<ScriptedExecution> ExecuteAsync(TestRoster roster, params MutantPlan[] plans) =>
         RunAsync(roster, detectionMatrix: false, ExecutionControl.None, plans);
 
@@ -146,7 +152,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="settled">判定が確定するたびに呼ぶ通知先</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態</returns>
     public Task<ScriptedExecution> ExecuteSettlingAsync(
         TestRoster roster,
         Action<MutantId, MutantVerdict> settled,
@@ -162,18 +168,18 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <summary>検出行列を求める一本の lane での変異実行と worker の終了の観測</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
-    /// <returns>判定と行と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と行と操作の記録と終了後の process の状態</returns>
     public Task<ScriptedExecution> ExecuteDetectionMatrixAsync(
         TestRoster roster,
         params MutantPlan[] plans
     ) => RunAsync(roster, detectionMatrix: true, ExecutionControl.None, plans);
 
-    /// <summary>直列の対照の順をたどる証明付き共有実行を含む、指定の数の walker での変異実行と worker の終了の観測</summary>
+    /// <summary>直列の対照の順をたどる証明付き共有実行を含む変異実行を指定の数の walker で行い worker の終了を観測する処理</summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="walk">直列の対照の観測</param>
     /// <param name="walkers">同時にたどる worker の数</param>
     /// <param name="plans">変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態</returns>
     public async Task<ScriptedExecution> ExecuteWalkAsync(
         TestRoster roster,
         WalkBasis walk,
@@ -207,7 +213,7 @@ internal sealed partial class ScriptedWorkerRun : IDisposable
     /// <param name="control">実行に添える通知先</param>
     /// <param name="plans">共有の計画を実行順に並べた変異計画</param>
     /// <param name="lanes">同時に走らせる worker 数</param>
-    /// <returns>判定と操作の記録および終了後の process の状態</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態</returns>
     private async Task<ScriptedExecution> RunAsync(
         TestRoster roster,
         bool detectionMatrix,

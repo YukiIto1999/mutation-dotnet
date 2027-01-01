@@ -1,8 +1,9 @@
 <Project>
   <!--
-    compiler の検査器を参照側の出力の compiler/ へ、自分の deps と runtimeconfig ごと置く配置
-    参照側はこの file を import するだけでよい。build の出力と publish の出力(tool package の中身)は同じ file の組を同じ相対 path に置く
-    検査器は Roslyn を同梱せず、記録された csc と同じ directory の Roslyn を実行時に読むので、CLI の Roslyn とも混ざらない
+    compiler の検査器を自分の deps と runtimeconfig ごと参照側の出力の compiler/ へ配置
+    参照側はこの file を import するだけで十分
+    build の出力と publish の出力(tool package の中身)は同じ file の組を同じ相対 path に配置
+    検査器は Roslyn を同梱せず記録された csc と同じ directory の Roslyn を実行時に読むので CLI の Roslyn とも混在なし
   -->
   <PropertyGroup>
     <!-- CompilerProbes.DirectoryName と同じ値 -->
@@ -19,7 +20,10 @@
     />
   </ItemGroup>
 
-  <!-- 検査器の起動に要る file の組。欠けた配置は起動できないので build を止める -->
+  <!--
+    検査器の起動に要る file の組
+    欠けた配置では起動できないので build を停止
+  -->
   <Target
     Name="ResolveMutationCompilerProbePayload"
     DependsOnTargets="ResolveProjectReferences"
@@ -65,7 +69,10 @@
     </Copy>
   </Target>
 
-  <!-- publish の出力への配置。tool package にも同じ compiler/ が入る -->
+  <!--
+    publish の出力への配置
+    tool package にも同じ compiler/ を収録
+  -->
   <Target
     Name="AddMutationCompilerProbeToPublish"
     AfterTargets="ComputeResolvedFilesToPublishList"

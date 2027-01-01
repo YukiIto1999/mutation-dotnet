@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>実行と判定の制御の検証と、報告に書く方式の名前の検査</summary>
+/// <summary>実行と判定の制御の検証と報告に書く方式の名前の検査</summary>
 public sealed class ExecutionSettingsFacts
 {
-    /// <summary>方式とテストの順序の指定ごとに、再利用の照合と報告に使う名前が決まること</summary>
+    /// <summary>方式とテストの順序の指定ごとに再利用の照合と報告に使う名前が決まること</summary>
     [Test]
     public async Task Each_policy_has_its_recorded_name()
     {
@@ -29,7 +29,7 @@ public sealed class ExecutionSettingsFacts
             .IsEqualTo("review+prior-killers-first");
     }
 
-    /// <summary>定義のない方式を、渡された値を示して拒むこと</summary>
+    /// <summary>渡された値を示して定義のない方式を拒むこと</summary>
     [Test]
     public async Task An_undefined_mode_is_rejected_with_its_value()
     {
@@ -39,7 +39,7 @@ public sealed class ExecutionSettingsFacts
         await Assert.That(error.Message).Contains("99");
     }
 
-    /// <summary>strict で前回の検出テストを先に回す指定を、使える方式を示して拒むこと</summary>
+    /// <summary>strict で前回の検出テストを先に回す指定があれば使える方式を示してその指定を拒むこと</summary>
     [Test]
     public async Task Prior_killers_first_outside_review_names_the_mode_that_accepts_it()
     {
@@ -49,7 +49,7 @@ public sealed class ExecutionSettingsFacts
         await Assert.That(error.Message).Contains("review");
     }
 
-    /// <summary>strict の同時検査数を 1 から受け付け、0 を下限を示して拒むこと</summary>
+    /// <summary>strict の同時検査数は 1 から受け付けて 0 は下限を示して拒むこと</summary>
     [Test]
     public async Task Strict_concurrency_starts_at_one()
     {

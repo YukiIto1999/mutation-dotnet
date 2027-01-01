@@ -109,8 +109,11 @@ public sealed class StatementContextFacts
             .IsEqualTo(5);
     }
 
-    /// <summary>値を返さない式本体の宣言と async lambda と for の initializer の代入の変異を、文の形で織り込み、その代入だけを変えること</summary>
-    /// <param name="member">代入を式の位置に持つ宣言。Run が 10 から始まる Value へ 3 を足した値を返す</param>
+    /// <summary>値を返さない式本体の宣言と async lambda と for の initializer にある代入の変異を文の形で織り込んでその代入だけを変えること</summary>
+    /// <param name="member">
+    /// 代入を式の位置に持つ宣言
+    /// Run が返すのは 10 から始まる Value へ 3 を足した値
+    /// </param>
     /// <param name="shape">候補の形</param>
     /// <returns>検査の完了</returns>
     [Test]

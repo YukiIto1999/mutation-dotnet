@@ -65,7 +65,7 @@ public sealed class AssignmentMutatorFacts
             .IsFalse();
     }
 
-    /// <summary>イベントの初期化と動的に束縛される代入は変えず、通常の delegate の初期化だけを置換すること</summary>
+    /// <summary>イベントの初期化と動的に束縛される代入は変えず通常の delegate の初期化だけを置換すること</summary>
     [Test]
     public async Task Dynamic_updates_and_event_initialization_are_not_assignment_swaps()
     {

@@ -3,7 +3,7 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Reports;
 
-/// <summary>走行が全件の判定を確定したかの、二つの報告への記述</summary>
+/// <summary>走行が全件の判定を確定したかどうかを二つの報告に記述するクラス</summary>
 internal static class RunStateReport
 {
     /// <summary>runner の失敗の理由を報告へ残す長さの上限</summary>
@@ -12,7 +12,10 @@ internal static class RunStateReport
     /// <summary>置き換わった入力の path を一件の理由に並べる件数の上限</summary>
     private const int MaxListedPaths = 3;
 
-    /// <summary>走行の状態と、判定を確定できなかった変異の内訳の記述</summary>
+    /// <summary>
+    /// 走行の状態と変異の内訳の記述
+    /// 内訳の対象は判定を確定できなかった変異
+    /// </summary>
     /// <param name="result">実行全体の確定結果</param>
     /// <returns>mutation-report.json と timings.json の run の欄</returns>
     public static object Describe(MutationRunResult result)
@@ -79,7 +82,7 @@ internal static class RunStateReport
         };
     }
 
-    /// <summary>`--since` の実行で、対象の変異候補を選んだ範囲と理由と未分析の関係の記述</summary>
+    /// <summary>`--since` の実行で対象の変異候補を選んだ範囲と理由と未分析の関係の記述</summary>
     private static object Selection(string target, CandidateSelection selection) =>
         new
         {
@@ -99,9 +102,12 @@ internal static class RunStateReport
             }),
         ];
 
-    /// <summary>対象が判定に至らなかった理由の、種類の名前と詳細の記述</summary>
+    /// <summary>対象が判定に至らなかった理由の記述(種類の名前と詳細)</summary>
     /// <param name="failure">対象を中断した失敗</param>
-    /// <returns>failureReasons に書く文。種類の名前は timings.json の対象の reason と同じ</returns>
+    /// <returns>
+    /// failureReasons に書く文
+    /// 種類の名前は timings.json の対象の reason と同じ名前
+    /// </returns>
     private static string Reason(PipelineFailure failure)
     {
         var detail = failure switch
@@ -141,7 +147,7 @@ internal static class RunStateReport
             : failure.GetType().Name;
     }
 
-    /// <summary>判定を確定できなかった理由の、報告の statusReason への記述</summary>
+    /// <summary>判定を確定できなかった理由を報告の statusReason に記述する処理</summary>
     /// <param name="cause">確定できなかった理由</param>
     /// <returns>変異の statusReason に書く英文</returns>
     public static string Reason(UnjudgedCause cause) =>
@@ -164,7 +170,7 @@ internal static class RunStateReport
                 $"Unjudged: these inputs were replaced while the run was judging, so the result would not describe the version the run started from: {Listed(changed.Paths)}",
         };
 
-    /// <summary>file の列の、先頭の数件と残りの件数での記述</summary>
+    /// <summary>file の列の記述(先頭の数件と残りの件数)</summary>
     private static string Listed(IReadOnlyList<string> paths) =>
         paths.Count <= MaxListedPaths
             ? string.Join(", ", paths)
@@ -173,7 +179,10 @@ internal static class RunStateReport
                 $"{string.Join(", ", paths.Take(MaxListedPaths))} and {paths.Count - MaxListedPaths} more"
             );
 
-    /// <summary>runner の失敗の理由の、変異ごとに残す先頭一行への切り詰め。全文は対象ごとの failureReasons に一度だけ書く</summary>
+    /// <summary>
+    /// runner の失敗の理由を変異ごとに残す先頭一行に切り詰める処理
+    /// 全文を対象ごとの failureReasons に書くのは一度だけ
+    /// </summary>
     private static string Summary(string detail)
     {
         var firstLine = detail.Trim().Split('\n', 2)[0].TrimEnd('\r');

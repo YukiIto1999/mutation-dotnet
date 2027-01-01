@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>判定に至らなかった対象と変異の理由が、報告を読む人に届く形の検査</summary>
+/// <summary>判定に至らなかった対象と変異の理由が報告を読む人に届く形の検査</summary>
 public sealed class RunStateReasonFacts
 {
-    /// <summary>判定に至らなかった対象の理由が、種類の名前と、人が次に見るべき値を持つこと</summary>
+    /// <summary>判定に至らなかった対象の理由が種類の名前と人が次に見るべき値を持つこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_failed_target_names_the_kind_of_failure_and_what_to_look_at()
@@ -47,7 +47,7 @@ public sealed class RunStateReasonFacts
             ]);
     }
 
-    /// <summary>未判定の変異の理由が、判定しなかった suite と、食い違った二つの判定を名指しすること</summary>
+    /// <summary>未判定の変異の理由が判定しなかった suite と互いに食い違った二つの判定を名指しすること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_unjudged_mutant_names_the_missing_suites_and_the_conflicting_verdicts()
@@ -70,7 +70,7 @@ public sealed class RunStateReasonFacts
             ]);
     }
 
-    /// <summary>runner の失敗の理由は、変異ごとには最初の一行を 200 文字まで残し、切ったときだけ省略の印を付けること</summary>
+    /// <summary>runner の失敗の理由は変異ごとには最初の一行を 200 文字まで残して途中で切ったときだけ省略の印を付けること</summary>
     /// <param name="length">理由の一行目の長さ</param>
     /// <param name="kept">残す文字数</param>
     /// <param name="mark">一行目の後に続く印</param>

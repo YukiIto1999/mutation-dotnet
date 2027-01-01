@@ -36,7 +36,7 @@ public sealed partial class GraphHash
     {
         foreach (var part in callback.GetInvocationList())
         {
-            // 実行時に生成した method は metadata を持たないので、method の同一性で表す
+            // 実行時に生成した method は metadata を持たないので method の同一性による表現
             var method = part.Method;
             Scalar(
                 method.HasMetadataToken()
@@ -79,7 +79,7 @@ public sealed partial class GraphHash
         return new Shape(Form.Content, ownerOf(type), numbers ? Numbers : GraphReaders.For(type));
     }
 
-    /// <summary>数値の配列の長さと、要素のバイト列の混ぜ合わせ</summary>
+    /// <summary>数値の配列の長さと要素のバイト列の混ぜ合わせ</summary>
     private static void Numbers(object item, GraphHash graph)
     {
         var array = (Array)item;
@@ -94,8 +94,12 @@ public sealed partial class GraphHash
         );
     }
 
-    /// <summary>中身ではなく同一性で表す型か。実行基盤の資源と反映の情報と、正規表現。箱に入った値は読むたびに別の object になるので、同一性では表さない</summary>
-    /// <remarks>正規表現は作った後に意味が変わらず、照合のたびに書き換わるのは作業用の runner の cache だけなので、別の instance への差し替えだけを変化とみなす</remarks>
+    /// <summary>
+    /// 中身ではなく同一性で表す型かどうかの判定
+    /// 同一性で表す型は実行基盤の資源と反映の情報と正規表現
+    /// 箱に入った値は読むたびに別の object になるため同一性による表現の対象外
+    /// </summary>
+    /// <remarks>正規表現は作った後に意味が変わらず照合のたびに書き換わるのは作業用の runner の cache だけなので別の instance への差し替えだけを変化と判定</remarks>
     private static bool Opaque(Type type) =>
         !type.IsValueType
         && (
@@ -113,22 +117,25 @@ public sealed partial class GraphHash
     /// <summary>object の表し方</summary>
     private enum Form
     {
-        /// <summary>中身を読む</summary>
+        /// <summary>中身の読み取り</summary>
         Content,
 
-        /// <summary>同一性で表す</summary>
+        /// <summary>同一性による表現</summary>
         Identity,
 
-        /// <summary>同一性と完了の状態で表す</summary>
+        /// <summary>同一性と完了の状態による表現</summary>
         Task,
 
-        /// <summary>呼び出し先と捕捉した object で表す</summary>
+        /// <summary>呼び出し先と捕捉した object による表現</summary>
         Callback,
     }
 
     /// <summary>型の扱い</summary>
     /// <param name="Form">object の表し方</param>
-    /// <param name="Owner">中身の持ち主。辿り着いた側の状態とみなす型と、中身を読まない型では不在</param>
-    /// <param name="Read">中身の読み取り。中身を読まない型では不在</param>
+    /// <param name="Owner">
+    /// 中身の持ち主
+    /// 辿り着いた側の状態とみなす型と中身を読まない型では不在
+    /// </param>
+    /// <param name="Read">中身の読み取り(中身を読まない型では不在)</param>
     private sealed record Shape(Form Form, StateOwner? Owner, GraphReader? Read);
 }

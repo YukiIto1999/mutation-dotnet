@@ -10,7 +10,10 @@ public static class HostSelection
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">テスト実行体が成果物を書く directory</param>
-    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
+    /// <param name="instruction">
+    /// 対象の切替クラスが起動時に従ったはずの指示
+    /// 切替コードのない元の assembly を使う対照では不在
+    /// </param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <param name="testingPlatformApplication">この assembly に対応するビルド評価が MTP 実行体と明示したか</param>
     /// <returns>実行準備の整ったホスト</returns>
@@ -48,7 +51,7 @@ public static class HostSelection
             );
         }
 
-        // Test.Sdk は VSTest 用の出力にも MTP assembly と自動 entry point を同梱するため、adapter の存在を先に見る
+        // Test.Sdk は VSTest 用の出力にも MTP assembly と自動 entry point を同梱するため先に見るのは adapter の存在
         if (VstestTestHost.AdapterPath(directory) is { } adapterPath)
         {
             return VstestTestHost.Open(

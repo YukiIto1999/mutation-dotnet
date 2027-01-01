@@ -6,8 +6,11 @@ namespace Mutation.Infrastructure.Reports;
 
 /// <summary>テストが検出しなかった変異と判定を確定できなかった変異の SARIF 2.1.0 での書き出し</summary>
 /// <remarks>
-/// 生存と未被覆は warning、判定を確定できなかった変異は note にする。検出、時間超過、compile error、除外は載せない。
-/// 位置は互換レポートと同じ project root からの相対 path と 1 始まりの行と桁で、終わりの桁は範囲の直後を指す
+/// 生存と未被覆は warning
+/// 判定を確定できなかった変異は note
+/// 載せない判定は検出・時間超過・compile error・除外
+/// 位置は互換レポートと同じく project root からの相対 path と 1 始まりの行と桁
+/// 終わりの桁が指すのは範囲の直後
 /// </remarks>
 public static class SarifReport
 {
@@ -17,7 +20,7 @@ public static class SarifReport
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    /// <summary>規則の識別子と、利用者に示す一行の説明と既定の重大度</summary>
+    /// <summary>規則の識別子と利用者に示す一行の説明と既定の重大度</summary>
     private static readonly (string Id, string Text, string Level)[] Rules =
     [
         ("mutant-survived", "A mutant passed every test that reached it", "warning"),
@@ -25,7 +28,7 @@ public static class SarifReport
         ("mutant-unjudged", "The mutant could not be judged", "note"),
     ];
 
-    /// <summary>確定結果の SARIF での書き出し。対象をまたいで一つの run にまとめる</summary>
+    /// <summary>対象をまたいで確定結果を一つの run にまとめて SARIF で書き出す処理</summary>
     /// <param name="result">実行全体の確定結果</param>
     /// <param name="projectRoot">位置の相対 path の基準</param>
     /// <param name="outputPath">書き出す file の path</param>
@@ -78,7 +81,7 @@ public static class SarifReport
         File.WriteAllText(outputPath, JsonSerializer.Serialize(report, Serializer));
     }
 
-    /// <summary>変異一件の SARIF の結果。載せない判定なら不在</summary>
+    /// <summary>変異一件の SARIF の結果(載せない判定なら不在)</summary>
     private static object? Finding(TargetResult target, Mutant mutant, string projectRoot)
     {
         var (rule, message) = target.Verdicts[mutant.Id] switch
@@ -138,7 +141,7 @@ public static class SarifReport
         };
     }
 
-    /// <summary>project root からの、区切りを `/` にして各部分を URI の規則で符号化した相対 path</summary>
+    /// <summary>project root からの相対 path (区切りは `/` で各部分は URI の規則で符号化)</summary>
     private static string RelativeUri(string projectRoot, string path) =>
         string.Join(
             '/',

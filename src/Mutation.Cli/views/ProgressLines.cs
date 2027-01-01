@@ -5,7 +5,7 @@ namespace Mutation.Cli;
 /// <summary>進行の出来事から端末へ出す一行への変換</summary>
 public static class ProgressLines
 {
-    /// <summary>一つの出来事の、人が読む一行への変換</summary>
+    /// <summary>一つの出来事を人が読む一行に変換する処理</summary>
     /// <param name="progress">実行中に起きた出来事</param>
     /// <returns>端末へ出す一行</returns>
     public static string Describe(RunProgress progress) =>
@@ -40,7 +40,7 @@ public static class ProgressLines
             RunProgress.VerdictProgress verdicts => $"  {verdicts.Done}/{verdicts.Total} 件判定",
         };
 
-    /// <summary>再開記録の所在と、再開したときに前の判定を継がないことの知らせ</summary>
+    /// <summary>再開記録の所在と再開したときに前の判定を継がないことの知らせ</summary>
     private static string Checkpoint(RunProgress.CheckpointReady checkpoint) =>
         $"checkpoint token: {checkpoint.Token}; attempt: {checkpoint.AttemptDirectory}"
         + (
@@ -49,7 +49,7 @@ public static class ProgressLines
                 : ""
         );
 
-    /// <summary>作った変異の件数と、織り込めなかったときの理由</summary>
+    /// <summary>作った変異の件数と織り込めなかったときの理由</summary>
     private static string Generated(RunProgress.MutantsGenerated generated) =>
         $"変異 {generated.Mutants} 件生成 (compile error {generated.CompileErrors} 件) "
         + $"mutate {generated.MutateMs:F0}ms compile {generated.CompileMs:F0}ms"
@@ -59,7 +59,7 @@ public static class ProgressLines
                 : ""
         );
 
-    /// <summary>原本の計測の時間と件数と、直列の対照を使えないときの理由</summary>
+    /// <summary>原本の計測の時間と件数と直列の対照を使えないときの理由</summary>
     private static string Baseline(RunProgress.BaselineCompleted baseline) =>
         $"baseline 完了 {baseline.Ms:F0}ms テスト {baseline.Tests} 件"
         + (baseline.ExcludedByTrait > 0 ? $" (trait で {baseline.ExcludedByTrait} 件を除外)" : "")
@@ -69,7 +69,7 @@ public static class ProgressLines
                 : ""
         );
 
-    /// <summary>実行する変異と、実行せずに確定した変異の件数</summary>
+    /// <summary>実行する変異と実行せずに確定した変異の件数</summary>
     private static string Planned(RunProgress.ExecutionPlanned planned) =>
         $"実行対象 {planned.Planned} 件 (被覆なし {planned.NoCoverage} 件は即確定"
         + (planned.ExcludedStatic > 0 ? $"、static 除外 {planned.ExcludedStatic} 件" : "")
@@ -80,13 +80,13 @@ public static class ProgressLines
                 : ""
         );
 
-    /// <summary>前回の保存から継承した判定の件数か、一件も継承できない理由</summary>
+    /// <summary>前回の保存から継承した判定の件数か一件も継承できない理由</summary>
     private static string Inherited(RunProgress.VerdictsInherited inherited) =>
         inherited.Count > 0
             ? $"前回の保存から {inherited.Count} 件の判定を継承"
             : "前回の保存から継承できる判定はない: " + Reason(inherited.Gap);
 
-    /// <summary>判定を一件も継承できない理由の、利用者が直せる言葉</summary>
+    /// <summary>判定を一件も継承できない理由を利用者が直せる言葉で示す説明</summary>
     private static string Reason(InheritanceGap? gap) =>
         gap switch
         {
@@ -107,7 +107,7 @@ public static class ProgressLines
         $"直列の順で判定を証明できず、新規 process で検査する変異 {walk.Reasons.Sum(entry => entry.Count)} 件"
         + string.Concat(walk.Reasons.Select(entry => $"\n理由 ({entry.Count} 件): {entry.Reason}"));
 
-    /// <summary>単体の source で判定する候補の、判定の経路ごとの件数と理由</summary>
+    /// <summary>単体の source で判定する候補について判定の経路ごとに示す件数と理由</summary>
     private static string Routed(RunProgress.SourceRouted routed) =>
         $"単体の source の候補 {routed.Candidates} 件: 検査器の拒否 {routed.Rejected} 件、差し替え {routed.Swapped} 件、"
         + $"増分 build {routed.Rebuilt.Sum(rebuilt => rebuilt.Count)} 件"

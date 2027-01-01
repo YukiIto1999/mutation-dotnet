@@ -63,7 +63,7 @@ public sealed partial class ReferenceWorkspaces
                 TestLeftovers.Discard(added);
             }
 
-            // file は一つも消えていないので、消えた directory は中身を持っていなかった
+            // file が一つも消えていないので消えた directory は空だったと判断
             foreach (
                 var removed in mark.Directories.Except(
                     entries.Where(IsPlainDirectory).Select(directory => directory.FullName)
@@ -81,14 +81,23 @@ public sealed partial class ReferenceWorkspaces
         }
     }
 
-    /// <summary>link でない directory か。directory を指す link は、指す先でなく link 自身の状態を見る</summary>
+    /// <summary>
+    /// link でない directory かの判定
+    /// directory を指す link で見るのは指す先でなく link 自身の状態
+    /// </summary>
     private static bool IsPlainDirectory(FileSystemInfo entry) =>
         (entry.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint))
         == FileAttributes.Directory;
 
-    /// <summary>作業領域の file と directory。隠し file を含み、directory の symbolic link はたどらない</summary>
+    /// <summary>
+    /// 作業領域の file と directory
+    /// 隠し file を含み directory の symbolic link はたどらない列挙
+    /// </summary>
     /// <param name="layout">作業領域の配置</param>
-    /// <param name="known">中を調べる directory の絶対 path の集合。不在なら全て調べる。テストが足した directory は権限を外されていることがあり、中を調べずに丸ごと消す</param>
+    /// <param name="known">
+    /// 中を調べる directory の絶対 path の集合(不在なら全てが対象)
+    /// テストが足した directory は権限を外されていることがあるため中を調べずに丸ごと削除
+    /// </param>
     private static FileSystemEnumerable<FileSystemInfo> Entries(
         ReferenceLayout layout,
         IReadOnlySet<string>? known = null

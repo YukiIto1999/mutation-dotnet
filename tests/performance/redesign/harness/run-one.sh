@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# 一件の計測: 対象を clean にし build server を止めてから、cgroup 計測下で一回実行する
-# usage: run-one.sh TOOL(ours|stryker) NAME WORKDIR PROJECT TESTPROJECT CONCURRENCY [--keep] [--mem MB] [--cpus LIST] -- [extra args]
-# env: OUT_ROOT(計測結果の置き場)、BENCH_OUTDIR(ツール出力を固定する増分シナリオ用。OUTDIR は MSBuild の OutDir と衝突するため使わない)、MUTATION_CLI、STRYKER_CLI
+# 一件の計測: 対象を clean にし build server を止めてから cgroup 計測下で一回実行
+# usage: run-one.sh TOOL(ours|stryker) NAME WORKDIR PROJECT TESTPROJECT CONCURRENCY
+# [--keep] [--mem MB] [--cpus LIST] -- [extra args]
+# env: OUT_ROOT(計測結果の置き場)・BENCH_OUTDIR(ツール出力を固定する増分シナリオ用)・MUTATION_CLI・STRYKER_CLI
+# OUTDIR は MSBuild の OutDir と衝突するため不使用
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/../../../.." && pwd)"

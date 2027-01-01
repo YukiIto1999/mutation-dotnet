@@ -6,7 +6,10 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 /// <summary>LINQ メソッドを同じ型の別の LINQ メソッドへ置き換える変異の生成</summary>
 public sealed class LinqMethodMutator : IMutationOperator
 {
-    /// <summary>Enumerable / Queryable の入れ替え仕様。戻り値の型が変わる入れ替えは束縛の検査が落とす</summary>
+    /// <summary>
+    /// Enumerable / Queryable の入れ替え仕様
+    /// 戻り値の型が変わる入れ替えは束縛の検査で除外
+    /// </summary>
     private static readonly MethodPairSpec Spec = new(
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {

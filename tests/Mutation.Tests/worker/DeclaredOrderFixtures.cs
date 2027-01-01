@@ -1,5 +1,5 @@
-// 名前空間の suite で宣言した順の検査に使う、名前空間ごとの test class の代役。どれもテストとしては走らない
-// TUnit の DependsOn と区別するため、属性は完全名で付ける
+// 名前空間の suite で宣言した順の検査に使う名前空間ごとの test class の代役(どれもテストとしての走行なし)
+// TUnit の DependsOn と区別するために属性は完全名で指定
 
 namespace Mutation.Tests.OrderedSuite
 {
@@ -14,7 +14,7 @@ namespace Mutation.Tests.OrderedSuite
         public void Run() => Runs++;
     }
 
-    /// <summary>順を宣言しない、順を宣言した名前空間の fixture</summary>
+    /// <summary>順を宣言した名前空間に属し自身は順を宣言しない fixture</summary>
     public sealed class PlainFixture
     {
         /// <summary>走った回数</summary>
@@ -27,7 +27,7 @@ namespace Mutation.Tests.OrderedSuite
 
 namespace Mutation.Tests.OrderedSuite.Nested
 {
-    /// <summary>順を宣言した名前空間の、入れ子の名前空間の fixture</summary>
+    /// <summary>順を宣言した名前空間内にある入れ子の名前空間の fixture</summary>
     public sealed class NestedFixture
     {
         /// <summary>走った回数</summary>
@@ -123,7 +123,7 @@ namespace Mutation.Tests.SetUpScope.Inner
 
 namespace Mutation.Tests.SetUpScopeSibling
 {
-    /// <summary>順を宣言した名前空間と名前の先頭だけが同じ、別の名前空間の fixture</summary>
+    /// <summary>順を宣言した名前空間と名前の先頭だけが同じ別の名前空間の fixture</summary>
     public sealed class SiblingFixture
     {
         /// <summary>走った回数</summary>

@@ -62,7 +62,7 @@ public sealed partial class ChangedLinesGateFacts
             .Contains("--since");
     }
 
-    /// <summary>`--with-baseline` の差分運用が、同じ名前の基点の移動と消失を解き直し、前回の結果を流用しないこと</summary>
+    /// <summary>`--with-baseline` の差分運用が同じ名前の基点の移動と消失を解き直し前回の結果を流用しないこと</summary>
     [Test, Category(Tiers.Medium)]
     public async Task Baseline_run_resolves_a_moved_or_deleted_base_again()
     {
@@ -93,7 +93,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsTrue();
     }
 
-    /// <summary>同じ出力先での差分運用の実行が全量の実行の保存を上書きせず、次の全量の review の実行が前回の結果を再利用すること</summary>
+    /// <summary>同じ出力先での差分運用の実行が全量の実行の保存を上書きせず次の全量の review の実行が前回の結果を再利用すること</summary>
     [Test, Category(Tiers.Medium)]
     public async Task Since_runs_keep_the_whole_run_snapshot_reusable()
     {
@@ -107,8 +107,8 @@ public sealed partial class ChangedLinesGateFacts
             true
         );
         var first = await RunAsync(whole);
-        // 機が混んで変異のない対照の実行が予算に収まらないと、競合で未判定の変異が残り、その保存は完全一致の再利用に使えない (製品の設計)
-        // 再利用を確かめる前提として、判定を継承しながら同じ全量の実行を、競合で未判定の変異が無くなるまで続ける
+        // 機が混んで変異のない対照の実行が予算に収まらないと競合で未判定の変異が残りその保存は完全一致の再利用に使用不可(製品の設計)
+        // 再利用を確かめる前提として判定を継承しながら競合で未判定の変異が無くなるまで同じ全量の実行を反復
         for (var attempt = 0; Contended(first) > 0 && attempt < ContentionPatience; attempt++)
         {
             first = await RunAsync(whole);
@@ -135,7 +135,7 @@ public sealed partial class ChangedLinesGateFacts
             .IsEqualTo(first.Completed.Single().Mutants.Count);
     }
 
-    /// <summary>検証フィクスチャを書いて commit し、生存する 11 行目だけを作業木で書き換えた、その commit の id</summary>
+    /// <summary>検証フィクスチャを書いて commit した後に生存する 11 行目だけを作業木で書き換えたときのその commit の id</summary>
     private static async Task<string> CommitFixtureAsync(TempRepository repo)
     {
         await WriteFixtureAsync(repo);
@@ -147,7 +147,7 @@ public sealed partial class ChangedLinesGateFacts
         return baseRef;
     }
 
-    /// <summary>検証フィクスチャと .gitignore の作業木への書き込み。commit はしない</summary>
+    /// <summary>検証フィクスチャと .gitignore の作業木への書き込み(commit なし)</summary>
     private static async Task WriteFixtureAsync(TempRepository repo)
     {
         var fixture = FixturePath();
@@ -188,7 +188,7 @@ public sealed partial class ChangedLinesGateFacts
             "Debug"
         );
 
-    /// <summary>組み立て済みの経路での一回の実行と、成功したときの確定結果</summary>
+    /// <summary>組み立て済みの経路での一回の実行と成功したときの確定結果</summary>
     private static async Task<MutationRunResult> RunAsync(
         RunRequest options,
         Action<RunProgress>? progress = null

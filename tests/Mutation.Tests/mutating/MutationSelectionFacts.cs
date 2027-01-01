@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>変異の選別の指定ごとに保存を分ける鍵の検査</summary>
 public sealed class MutationSelectionFacts
 {
-    /// <summary>選んだ演算子の集合だけが違う指定も別の鍵になり、並びと重複は鍵を変えないこと</summary>
+    /// <summary>選んだ演算子の集合だけが違う指定も別の鍵になり並びと重複は鍵を変えないこと</summary>
     [Test]
     public async Task Selected_operators_separate_the_generation_key_as_a_set()
     {

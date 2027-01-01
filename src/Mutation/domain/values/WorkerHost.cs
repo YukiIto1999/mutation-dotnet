@@ -1,9 +1,13 @@
 namespace Mutation.Domain;
 
-/// <summary>worker process を起動する実体。host 実行体と worker assembly の組</summary>
+/// <summary>
+/// worker process を起動する実体
+/// host 実行体と worker assembly の組
+/// </summary>
 /// <remarks>
-/// MTP のテスト実行体ではテストの runtimeconfig を使い、その他の worker は自身の runtimeconfig を使う
-/// 走行は一度だけ決めた組を、再利用の同一性の捕捉と worker の起動の両方へ渡す。同じ値なので、捕捉した実体と実行した実体は一致する
+/// MTP のテスト実行体ではテストの runtimeconfig を使いその他の worker は自身の runtimeconfig を使う構成
+/// 走行では一度だけ決めた組を再利用の同一性の捕捉と worker の起動の両方へ受け渡し
+/// 同じ値なので捕捉した実体と実行した実体は一致
 /// </remarks>
 /// <param name="ExecutablePath">worker を起動する host 実行体の絶対 path</param>
 /// <param name="DllPath">worker assembly の絶対 path</param>

@@ -7,8 +7,8 @@ using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>compiler の検査器の process 一つと、一行ずつの要求と応答</summary>
-/// <remarks>応答を期限までに受け取れなければ process を止め、以後の要求には答えない</remarks>
+/// <summary>compiler の検査器の process 一つと一行ずつの要求と応答</summary>
+/// <remarks>応答を期限までに受け取れなければ process を止めて以後の要求には答えない動作</remarks>
 internal sealed class CompilerProbeClient : IDisposable
 {
     /// <summary>入力を閉じてから終わりを待つ時間</summary>
@@ -33,12 +33,17 @@ internal sealed class CompilerProbeClient : IDisposable
 
     /// <summary>検査器の起動</summary>
     /// <remarks>
-    /// Roslyn と、csc が読む analyzer と generator は、csc を動かした runtime 向けに作られている。csc の求める runtime が検査器自身の runtime より新しければ、csc の設定で起動する。
-    /// csc の設定は server GC を選ぶ。検査器は要求を一件ずつ処理するので、core ごとの heap を持たせない
+    /// Roslyn も csc が読む analyzer と generator も csc を動かした runtime 向け
+    /// csc の求める runtime が検査器自身の runtime より新しければ csc の設定での起動
+    /// csc の設定が選ぶのは server GC
+    /// 検査器は要求を一件ずつ処理するので core ごとの heap を持たせない構成
     /// </remarks>
     /// <param name="probe">検査器の assembly の絶対 path</param>
-    /// <param name="compiler">記録された csc の dll の絶対 path。同じ directory の Roslyn を読み込ませる</param>
-    /// <returns>起動した検査器。起動できなければ不在</returns>
+    /// <param name="compiler">
+    /// 記録された csc の dll の絶対 path
+    /// 読み込ませるのは同じ directory の Roslyn
+    /// </param>
+    /// <returns>起動した検査器(起動できなければ不在)</returns>
     internal static CompilerProbeClient? Start(string probe, string compiler)
     {
         var start = new ProcessStartInfo(DotnetHost.Resolve())
@@ -78,7 +83,7 @@ internal sealed class CompilerProbeClient : IDisposable
     /// <param name="request">要求</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>応答。受け取れなければ理由を持つ応答</returns>
+    /// <returns>応答(受け取れなければ理由を持つ応答)</returns>
     internal async Task<ProbeResponse> SendAsync(
         ProbeRequest request,
         TimeSpan timeout,
@@ -135,7 +140,7 @@ internal sealed class CompilerProbeClient : IDisposable
             }
             catch (IOException)
             {
-                // 既に終わった process の入力は閉じられない
+                // 既に終わった process の入力は閉じられない状態
             }
 
             if (!process.WaitForExit(ExitGrace))
@@ -147,7 +152,7 @@ internal sealed class CompilerProbeClient : IDisposable
         process.Dispose();
     }
 
-    /// <summary>process を止め、以後の要求を断る応答</summary>
+    /// <summary>process を止めて以後の要求を断る応答</summary>
     private ProbeResponse Stop(string reason)
     {
         Kill();
@@ -155,7 +160,7 @@ internal sealed class CompilerProbeClient : IDisposable
         return new ProbeResponse(reason);
     }
 
-    /// <summary>process の木の停止。既に終わっていれば何もしない</summary>
+    /// <summary>process の木の停止(既に終わっていれば何もせずに終了)</summary>
     private void Kill()
     {
         try
@@ -164,7 +169,7 @@ internal sealed class CompilerProbeClient : IDisposable
         }
         catch (InvalidOperationException)
         {
-            // 既に終わっている
+            // 既に終了済み
         }
     }
 }

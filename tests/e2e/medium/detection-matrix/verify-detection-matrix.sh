@@ -36,7 +36,7 @@ incomplete() {
        | select((.plannedTestIds | length) == 0 or .testsCompleted != (.plannedTestIds | length) or has("statusReason"))] | length' "$1"
 }
 
-# 名前と対象と test project と、期待する終了コード(既定 0)での --detection-matrix の走行
+# 名前と対象と test project と期待する終了コード(既定 0)での --detection-matrix の走行
 run_matrix() {
   local name="$1" project="$2" test_project="$3" expected_exit="${4:-0}" status=0
   matrix_once() {
@@ -44,7 +44,7 @@ run_matrix() {
       --detection-matrix --concurrency 2 --output "$output_root/$name" > "$output_root/$name.log" 2>&1
   }
   matrix_once || status=$?
-  # 検出行列の走行は判定を継承しないので、競合で未判定の変異があれば全体を走らせ直す
+  # 検出行列の走行は判定を継承しないので競合で未判定の変異があれば全体の走らせ直し
   if [ "$status" = 3 ]; then
     contention_status=$status
     settle_contended "$output_root/$name" matrix_once || { fail=1; return 1; }
@@ -55,7 +55,7 @@ run_matrix() {
 }
 
 # xunit v2 での既定の run と同じ判定と 3 件のテストが検出する変異と 1 件だけが検出する変異
-# Timeout の 2 件は行列の残りのテストが走らないので、走行は判定の残りを示す 3 で終わる
+# Timeout の 2 件は行列の残りのテストが走らないので走行は判定の残りを示す 3 で終了
 if run_matrix Xunit2 "$verification/Fixture.Target/Fixture.Target.csproj" "$verification/Fixture.Target.Tests/Fixture.Target.Tests.csproj" 3; then
   report="$output_root/Xunit2/reports/mutation-report.json"
   timings="$output_root/Xunit2/reports/timings.json"

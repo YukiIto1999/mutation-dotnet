@@ -3,14 +3,15 @@ using System.Runtime.Loader;
 
 namespace Mutation.Worker;
 
-/// <summary>.NET host がテスト実行体の起動時に決める AppContext の値の、worker の中での再現</summary>
+/// <summary>.NET host がテスト実行体の起動時に決める AppContext の値を worker の中で再現するクラス</summary>
 /// <remarks>
-/// worker は自分の deps.json で起動するので、host が決めた値は worker の配置を指す。テストが読むのはテストの配置を指す値である
-/// CLR の束縛は起動時の値で決まり、ここでの書き換えの影響を受けない
+/// worker は自分の deps.json で起動するので host が決めた値が指すのは worker の配置
+/// テストが読むのはテストの配置を指す値
+/// CLR の束縛は起動時の値で決まりここでの書き換えによる影響はなし
 /// </remarks>
 internal static class TestHostProperties
 {
-    /// <summary>worker の配置を指す値の、テストの配置を指す値への置き換え</summary>
+    /// <summary>worker の配置を指す値からテストの配置を指す値への置き換え</summary>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="dependencies">テストの deps.json の解決</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
@@ -57,8 +58,8 @@ internal static class TestHostProperties
         }
     }
 
-    /// <summary>この process が使う共有 framework の assembly と、テストの依存の assembly の path の列</summary>
-    /// <remarks>共有 framework とテストの依存が同じ名前を持てば、この process が読み込む共有 framework の側だけを残す</remarks>
+    /// <summary>この process が使う共有 framework の assembly とテストが依存する assembly の path の列</summary>
+    /// <remarks>共有 framework とテストの依存が同じ名前を持つ場合に残すのはこの process が読み込む共有 framework の側だけ</remarks>
     private static IEnumerable<string> TrustedAssemblies(
         string worker,
         string testDirectory,
@@ -74,7 +75,7 @@ internal static class TestHostProperties
         var names = shared
             .Select(path => Path.GetFileNameWithoutExtension(path))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // deps.json が無いテストでは、host はテストの directory の全 assembly をテストの依存とみなす
+        // deps.json が無いテストで host がテストの依存とみなすのはテストの directory の全 assembly
         var declared =
             libraries?.SelectMany(library => library.Assemblies)
             ?? Directory

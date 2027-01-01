@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>配備済みのテスト出力と、検査器が書く変異の assembly を置いた一時の対象</summary>
+    /// <summary>配備済みのテスト出力と検査器が書く変異の assembly を置いた一時の対象</summary>
     private sealed class Stage : IDisposable
     {
         /// <summary>元の一括実行の所要</summary>
@@ -17,7 +17,7 @@ public sealed partial class SourceFallbackSwapFacts
         private readonly Mutant[] mutants;
 
         /// <summary>変異ごとに検査器が書く assembly と pdb の中身を決めた対象</summary>
-        /// <param name="emitted">連番 1 からの変異ごとの、assembly の中身と pdb の中身。pdb を書かなければ不在</param>
+        /// <param name="emitted">連番 1 からの変異ごとの assembly の中身と pdb の中身(pdb を書かなければ不在)</param>
         public Stage(params (string Assembly, string? Symbols)[] emitted)
         {
             Directory.CreateDirectory(Deployed);
@@ -58,13 +58,13 @@ public sealed partial class SourceFallbackSwapFacts
         public IEnumerable<string> Beside =>
             Directory.EnumerateFileSystemEntries(root, "deployed.mutation-*");
 
-        /// <summary>検査器が作り直した利用側の assembly の中身。利用側が変わらなければ不在</summary>
+        /// <summary>検査器が作り直した利用側の assembly の中身(利用側が変わらなければ不在)</summary>
         public string? Consumer { get; init; }
 
         /// <summary>strict の同時検査数</summary>
         public int Lanes { get; init; } = 1;
 
-        /// <summary>元の実行の常駐メモリの最大。測れなければ不在</summary>
+        /// <summary>元の実行の常駐メモリの最大(測れなければ不在)</summary>
         public long? HostPeakBytes { get; init; }
 
         /// <summary>走行の判定の厳密さ</summary>
@@ -82,7 +82,7 @@ public sealed partial class SourceFallbackSwapFacts
         /// <summary>差し替えたテスト出力を実行する worker の代役</summary>
         public Runs Runs { get; } = new();
 
-        /// <summary>単体検査の段の進行の出来事。振り分けの一行は除く</summary>
+        /// <summary>単体検査の段の進行の出来事(振り分けの一行は除外)</summary>
         public ConcurrentQueue<RunProgress> Progress { get; } = new();
 
         /// <summary>確定するたびに追記された判定</summary>
@@ -137,7 +137,7 @@ public sealed partial class SourceFallbackSwapFacts
             );
         }
 
-        /// <summary>元の一括実行の所要と常駐メモリを測った、元のテストの基準</summary>
+        /// <summary>元の一括実行の所要と常駐メモリを測った元のテストの基準</summary>
         private BaselineProfile Baseline(TestCaseInfo[] tests) =>
             new(
                 tests,
@@ -156,7 +156,7 @@ public sealed partial class SourceFallbackSwapFacts
                 HostPeakBytes = HostPeakBytes,
             };
 
-        /// <summary>この対象の厳密さと同時検査数で走り、振り分けの一行を Routed に、残りの進行を Progress に分ける走行</summary>
+        /// <summary>この対象の厳密さと同時検査数で走り振り分けの一行は Routed に分けて残りの進行は Progress に分ける走行</summary>
         private PipelineSession Session(TargetProjects projects)
         {
             var execution = new ExecutionSettings(1, false, false, false, Mode)

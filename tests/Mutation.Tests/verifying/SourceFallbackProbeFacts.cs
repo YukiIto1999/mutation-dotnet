@@ -4,10 +4,10 @@ using static Mutation.Tests.SourceFallbackHarness;
 
 namespace Mutation.Tests;
 
-/// <summary>単体ソース候補を compiler の検査器にかけ、拒否を build なしで確定し、残りを増分 build に回すことの検査</summary>
+/// <summary>単体ソース候補を compiler の検査器にかけて拒否を build なしで確定し残りを増分 build に回すことの検査</summary>
 public sealed class SourceFallbackProbeFacts
 {
-    /// <summary>検査器が拒否した変異は build せずに compile error とし、検査器を使えない変異は理由を残して増分 build で判定すること</summary>
+    /// <summary>検査器が拒否した変異は build せずに compile error とし検査器を使えない変異は理由を残して増分 build で判定すること</summary>
     [Test]
     public async Task Probe_rejections_become_compile_errors_and_only_the_rest_are_rebuilt()
     {
@@ -49,7 +49,7 @@ public sealed class SourceFallbackProbeFacts
         await Assert.That(result.SourceEvidence![new MutantId(1)]).EndsWith("/1/probe.json");
     }
 
-    /// <summary>対象を compile した csc の記録が無ければ検査器にかけず、理由を残して増分 build で判定すること</summary>
+    /// <summary>対象を compile した csc の記録が無ければ検査器にかけずに理由を残して増分 build で判定すること</summary>
     [Test]
     public async Task Without_a_compile_record_nothing_is_probed()
     {
@@ -65,7 +65,7 @@ public sealed class SourceFallbackProbeFacts
             .IsEquivalentTo(["1:対象を compile した csc の記録が無い"]);
     }
 
-    /// <summary>継承の照合が食い違って二回に分けて判定しても、先の回の検査器の結果と根拠が、後の回の結果と並んで残ること</summary>
+    /// <summary>継承の照合が食い違って二回に分けて判定しても先の回の検査器の結果と根拠が後の回の結果と並んで残ること</summary>
     [Test]
     public async Task A_second_round_keeps_what_the_first_round_learned()
     {
@@ -110,7 +110,7 @@ public sealed class SourceFallbackProbeFacts
             .IsEquivalentTo([1, 2, 3, 4]);
     }
 
-    /// <summary>検査器を使えなかった変異の連番と理由の、連番順の要約</summary>
+    /// <summary>検査器を使えなかった変異の連番と理由を連番順にまとめた要約</summary>
     private static IEnumerable<string> Unavailable(TargetResult result) =>
         result
             .ProbeUnavailable!.OrderBy(pair => pair.Key.Value)

@@ -2,10 +2,10 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>入力の置き換わりを理由に未判定となった変異の、走行の結果からの抜き出し</summary>
+/// <summary>入力の置き換わりを理由に未判定となった変異を走行の結果から抜き出す処理</summary>
 internal static class InputsChangedVerdicts
 {
-    /// <summary>入力の置き換わりを理由に未判定となった変異の連番と、置き換わった file</summary>
+    /// <summary>入力の置き換わりを理由に未判定となった変異の連番と置き換わった file</summary>
     internal static (int Id, string Paths)[] Replaced(TargetResult result) =>
         [
             .. result

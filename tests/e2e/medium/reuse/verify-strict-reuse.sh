@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# strict の --with-baseline が、入力の閉包が同じ、継承を求めなかった走行の判定も、単体の source で判定した変異も含めて継承しつつ一部を実行し直して照合し、
-# テストを書き換えて閉包が変われば何も継承しないことを、実 SDK で確かめる
+# strict の --with-baseline は入力の閉包が同じで継承を求めなかった走行の判定も継承(単体の source で判定した変異も継承対象)
+# 判定を継承しつつ一部を実行し直して照合
+# テストを書き換えて閉包が変われば何も継承しないことを含めて一連の動作を実 SDK で確認
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -15,7 +16,7 @@ mkdir -p "$work/src" "$output"
 cp "$fixtures/Directory.Build.props" "$work/"
 cp -r "$fixtures/Fixture.Target" "$fixtures/Fixture.Target.Tests" "$work/src/"
 rm -rf "$work"/src/*/bin "$work"/src/*/obj
-# 既定引数の変異は、一括の織り込みに入らず単体の source で判定する
+# 既定引数の変異は一括の織り込みに入らず単体の source で判定
 cat > "$work/src/Fixture.Target/Scaling.cs" <<'EOF'
 namespace Fixture.Target;
 
@@ -45,16 +46,16 @@ inherited() { grep -oE '前回の保存から [0-9]+ 件の判定を継承' "$ou
 run first
 [[ $(inherited first) == 0 ]]
 (( $(sources) > 0 ))
-# 成功した走行は、次の走行が継承する判定だけを出力先に残し、中間物を残さない
+# 成功した走行は次の走行が継承する判定だけを出力先に残し中間物を残さない扱い
 [[ -s "$output/run/work/Fixture.Target/snapshot.json" && ! -e "$output/run/mutated" ]]
 [[ -z $(find "$output/run" -maxdepth 1 -name 'run-*') ]]
 run second --with-baseline
-# 継承した判定の一部を実行し直して一致を確かめ、判定は一回目と同じ
+# 継承した判定の一部を実行し直して一致を確認(判定は一回目と同一)
 (( $(inherited second) > 0 ))
 grep -q '件を実行し直して一致を確認' "$output/second.log"
 diff "$output/first.verdicts" "$output/second.verdicts"
 (( $(sources) > 0 ))
-# テスト assembly を変えると入力の閉包が変わり、前回の判定を継承しない
+# テスト assembly を変えると入力の閉包が変わり前回の判定を継承しない動作
 printf '\npublic sealed class AddedLater { [Xunit.Fact] public void Passes() { } }\n' >> "$work/src/Fixture.Target.Tests/CalculatorTests.cs"
 run third --with-baseline
 grep -q '前回の保存から継承できる判定はない' "$output/third.log"

@@ -5,9 +5,10 @@ namespace Mutation.Worker;
 
 /// <summary>同じテスト文脈を引き継いだ複数の task が通過した変異</summary>
 /// <remarks>
-/// probe ごとに呼ばれるので、記録は変異の連番を添字にした bit の表への比較交換だけで、lock も割り当ても持たない。表は最初の記録で一度だけ作る
+/// probe ごとに呼ばれるので記録は lock も割り当ても持たず変異の連番を添字にした bit の表への比較交換だけ
+/// 最初の記録で一度だけ作る表
 /// </remarks>
-/// <param name="mutantCount">切替クラスが持つ変異の総数。記録する連番はこれより小さい</param>
+/// <param name="mutantCount">切替クラスが持つ変異の総数(記録する連番はこの総数より小さい値)</param>
 internal sealed class ContextHits(int mutantCount)
 {
     private int[]? hits;
@@ -63,7 +64,10 @@ internal sealed class ContextHits(int mutantCount)
             Interlocked.Read(ref probes)
         );
 
-    /// <summary>最初の記録での表の作成。競合した側は先に置かれた表を使う</summary>
+    /// <summary>
+    /// 最初の記録での表の作成
+    /// 競合した側が使うのは先に置かれた表
+    /// </summary>
     private int[] Create(ref int[]? slot) =>
         Interlocked.CompareExchange(ref slot, new int[(mutantCount + 31) / 32], null) ?? slot;
 
@@ -90,12 +94,10 @@ internal sealed class ContextHits(int mutantCount)
 }
 
 /// <summary>probe を今のテスト文脈の記録へ振り分ける観測者</summary>
-/// <remarks>
-/// テストの一意識別子は同じテストの間は同じ文字列の実体なので、thread ごとに直前の識別子と記録先を覚え、参照の一致なら文字列の hash を引かない
-/// </remarks>
+/// <remarks>テストの一意識別子は同じテストの間は同じ文字列の実体なので thread ごとに直前の識別子と記録先を覚え参照が一致すれば文字列の hash を引かない処理</remarks>
 /// <param name="entries">要求したテストの一意識別子ごとの記録先</param>
-/// <param name="ambient">テストの文脈の外か、要求していないテストの通過の記録先</param>
-/// <param name="owner">今の非同期文脈で走っているテストの一意識別子。テストの外では不在</param>
+/// <param name="ambient">テストの文脈の外か要求していないテストでの通過の記録先</param>
+/// <param name="owner">今の非同期文脈で走っているテストの一意識別子(テストの外では不在)</param>
 internal sealed class ContextAttribution(
     IReadOnlyDictionary<string, ContextHits> entries,
     ContextHits ambient,
@@ -114,7 +116,7 @@ internal sealed class ContextAttribution(
     [ThreadStatic]
     private static ContextHits? cachedEntry;
 
-    /// <summary>一回の probe の、今のテスト文脈の記録への振り分け</summary>
+    /// <summary>一回の probe を今のテスト文脈の記録へ振り分ける処理</summary>
     /// <param name="site">通過した変異の連番</param>
     /// <param name="inStatic">static 初期化の文脈での通過か</param>
     public void Record(int site, bool inStatic)
@@ -128,7 +130,7 @@ internal sealed class ContextAttribution(
         Entry(this, uid).Record(site, inStatic);
     }
 
-    /// <summary>この thread が直前に引いた記録先か、識別子から引き直した記録先</summary>
+    /// <summary>この thread が直前に引いた記録先か識別子から引き直した記録先</summary>
     /// <param name="by">振り分けを行う観測者</param>
     /// <param name="uid">今の非同期文脈で走っているテストの一意識別子</param>
     private static ContextHits Entry(ContextAttribution by, string uid)

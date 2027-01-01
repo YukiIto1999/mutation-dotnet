@@ -6,10 +6,12 @@ namespace Mutation.Infrastructure.Workers;
 
 public static partial class BaselineExecution
 {
-    /// <summary>元の成果物の対照と同じ形の新規 worker での、そこで発見した全テストの一括実行一回</summary>
+    /// <summary>元の成果物の対照と同じ形の新規 worker での一括実行一回(対象はそこで発見した全テスト)</summary>
     /// <remarks>
-    /// 起動、初期化、発見、一括実行、終了の指示を一つの worker で行う。一括実行の応答だけに期限を掛け、超えたら worker を止めて時間切れとする。起動情報が常駐メモリの上限を持てば、超えた worker も止める。
-    /// worker を開けない、テストを発見できない、応答が無い、発見したテストを一度ずつ記録しない応答は、テストの結果と言えないので異常な終わり方にする
+    /// 一つの worker での起動・初期化・発見・一括実行・終了の指示
+    /// 一括実行の応答だけに期限を掛けて期限を超えたら worker を止めて時間切れとする処理
+    /// 起動情報が常駐メモリの上限を持てば上限を超えた worker も停止
+    /// worker を開けない場合・テストを発見できない場合・応答が無い場合・発見したテストを一度ずつ記録していない応答の場合はテストの結果と言えないので異常な終わり方
     /// </remarks>
     /// <param name="launch">切替コードの無い assembly として読む起動情報</param>
     /// <param name="deadline">一括実行の応答を待つ上限</param>
@@ -84,7 +86,10 @@ public static partial class BaselineExecution
             Overrun.Memory exceeded => new NativeTestCompletion.MemoryExceeded(exceeded.LimitBytes),
         };
 
-    /// <summary>テストの結果と言える応答の無い一括実行の終わり方。証跡を保存できなかった理由を優先する</summary>
+    /// <summary>
+    /// テストの結果と言える応答の無い一括実行の終わり方
+    /// 優先するのは証跡を保存できなかった理由
+    /// </summary>
     private static NativeTestCompletion.Abnormal Unanswered(WorkerExchange exchange) =>
         new(
             exchange.EvidenceFailure
@@ -95,7 +100,7 @@ public static partial class BaselineExecution
                 )
         );
 
-    /// <summary>発見した各テストを一度ずつ記録した一括実行の観測。一件でも失敗すれば失敗の終わり方</summary>
+    /// <summary>発見した各テストを一度ずつ記録した一括実行の観測(一件でも失敗すれば失敗の終わり方)</summary>
     private static NativeTestRun Observed(
         WorkerResponse.Baselined baselined,
         long? peakBytes,

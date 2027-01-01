@@ -4,7 +4,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>元のソースに analyzer の Error があっても、Error の範囲の外の編集を SDK へ回さないこと</summary>
+    /// <summary>元のソースに analyzer の Error があっても Error の範囲の外の編集を SDK へ回さないこと</summary>
     [Test]
     public async Task Analyzer_errors_in_the_original_route_only_the_edits_that_keep_them()
     {
@@ -20,7 +20,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).Contains("n * 3");
     }
 
-    /// <summary>元のソースの型を compiler が解決できなければ、その型に触れない編集も SDK へ回すこと</summary>
+    /// <summary>元のソースの型を compiler が解決できなければその型に触れない編集も SDK へ回すこと</summary>
     [Test]
     public async Task Unresolved_types_in_the_original_route_every_edit()
     {

@@ -5,8 +5,13 @@ namespace Mutation.Tests;
 
 public sealed partial class VerifyMutantsFacts
 {
-    /// <summary>strict が 被覆されない変異も即時の未被覆にせず 織り込めた全変異を新規 host で実行すること</summary>
-    /// <remarks>連番 0 は static で除外 1 は無効化 2 は被覆される 3 は被覆されない</remarks>
+    /// <summary>strict が被覆されない変異も即時の未被覆にせず織り込めた全変異を新規 host で実行すること</summary>
+    /// <remarks>
+    /// 連番 0 は static で除外
+    /// 連番 1 は無効化
+    /// 連番 2 は被覆される変異
+    /// 連番 3 は被覆されない変異
+    /// </remarks>
     [Test]
     public async Task Strict_runs_every_valid_mutant_in_a_fresh_host_and_settles_nothing_from_coverage()
     {
@@ -37,7 +42,7 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts[new MutantId(0)]).IsEqualTo(new MutantVerdict.Ignored());
     }
 
-    /// <summary>strict の生存の再検証が 既に新規 host の判定なので 二度目の実行を求めないこと</summary>
+    /// <summary>strict の生存の再検証では既に新規 host の判定なので二度目の実行を求めないこと</summary>
     [Test]
     public async Task Strict_survivors_are_not_run_twice_when_validation_is_requested()
     {

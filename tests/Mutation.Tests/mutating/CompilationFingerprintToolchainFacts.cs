@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class CompilationFingerprintFacts
 {
-    /// <summary>worker の host 実行体か worker assembly を相対 path で示すと、起動する実体を確かめられないので同一性を示せず、その path を返すこと</summary>
+    /// <summary>worker の host 実行体か worker assembly を相対 path で示すと起動する実体を確かめられないので同一性を示せずその path を返すこと</summary>
     /// <param name="relativeHost">host 実行体を相対 path で示すか</param>
     /// <param name="relativeAssembly">worker assembly を相対 path で示すか</param>
     /// <returns>検査の完了</returns>
@@ -28,7 +28,7 @@ public sealed partial class CompilationFingerprintFacts
             .IsEqualTo(relativeHost ? worker.ExecutablePath : worker.DllPath);
     }
 
-    /// <summary>走行共通の記述が、engine と compiler の assembly を内容 hash とともに含むこと</summary>
+    /// <summary>走行共通の記述が engine と compiler の assembly を内容 hash とともに含むこと</summary>
     /// <param name="assembly">engine 側の assembly の型</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -49,7 +49,7 @@ public sealed partial class CompilationFingerprintFacts
             );
     }
 
-    /// <summary>csc が埋め込む file の内容の変化が、閉包の同一性を変えること</summary>
+    /// <summary>csc が埋め込む file の内容の変化が閉包の同一性を変えること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_change_to_an_embedded_file_changes_the_closure_identity()

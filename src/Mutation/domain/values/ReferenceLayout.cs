@@ -1,13 +1,19 @@
 namespace Mutation.Domain;
 
-/// <summary>基準経路の作業領域の配置。元の root 群を相対の位置関係のまま写した複写を持つ</summary>
-/// <param name="Scratch">基準経路が所有する作業 directory。走行の前には存在しなかった</param>
-/// <param name="Source">元の root 群から一度だけ複写した、build しない原本の directory</param>
+/// <summary>
+/// 基準経路の作業領域の配置
+/// 元の root 群を相対の位置関係のまま写した複写を持つ配置
+/// </summary>
+/// <param name="Scratch">基準経路が所有する作業 directory(走行の前には存在しなかったもの)</param>
+/// <param name="Source">元の root 群から一度だけ複写した build しない原本の directory</param>
 /// <param name="Workspace">原本から写し直して build とテストを行う directory</param>
-/// <param name="Base">元の root 群に共通する祖先 directory。複写の相対 path の基点</param>
+/// <param name="Base">元の root 群に共通する祖先 directory(複写の相対 path の基点)</param>
 /// <param name="Roots">複写した元の root の絶対 path</param>
-/// <param name="Files">複写した通常の file の、基点からの相対 path</param>
-/// <param name="Links">複写した symbolic link の、基点からの相対 path。link 先は同じ root の中の相対 path に限る</param>
+/// <param name="Files">複写した通常の file への基点からの相対 path</param>
+/// <param name="Links">
+/// 複写した symbolic link への基点からの相対 path
+/// link 先は同じ root の中の相対 path だけ
+/// </param>
 public sealed record ReferenceLayout(
     string Scratch,
     string Source,
@@ -22,7 +28,10 @@ public sealed record ReferenceLayout(
     /// <value>全体が無視された directory を含む照合対象</value>
     public IReadOnlyList<string> IgnoredPaths { get; init; } = [];
 
-    /// <summary>道具が報告と中間物を書く directory の絶対 path。複写する project を含むなら入力と区別できないので不在</summary>
+    /// <summary>
+    /// 道具が報告と中間物を書く directory の絶対 path
+    /// 複写する project を含むなら入力と区別できないので不在
+    /// </summary>
     public string? OutputRoot { get; init; }
 
     /// <summary>根拠を確かめずに省くと利用者が宣言した無視対象</summary>
@@ -43,13 +52,13 @@ public sealed record ReferenceLayout(
             .ToHashSet(StringComparer.Ordinal);
 }
 
-/// <summary>テストを新規 process で実行する、テスト基盤ごとの起動の形</summary>
+/// <summary>テストを新規 process で実行するテスト基盤ごとの起動の形</summary>
 public enum NativeRunner
 {
-    /// <summary>Microsoft.Testing.Platform のテスト実行体を直接起動する</summary>
+    /// <summary>Microsoft.Testing.Platform のテスト実行体の直接起動</summary>
     TestingPlatformApplication,
 
-    /// <summary>VSTest の `dotnet test` でテスト project を実行する</summary>
+    /// <summary>VSTest の `dotnet test` でのテスト project の実行</summary>
     Vstest,
 }
 
@@ -65,7 +74,7 @@ public sealed record NativeTestLaunch(
     string Configuration
 )
 {
-    /// <summary>一つの framework を選んだ走行で、native VSTest の再実行にも適用する framework</summary>
+    /// <summary>一つの framework を選んだ走行で native VSTest の再実行にも適用する framework</summary>
     public string? TargetFramework { get; init; }
 
     /// <summary>テスト基盤自身がテスト識別子による選択を受け付けるか</summary>

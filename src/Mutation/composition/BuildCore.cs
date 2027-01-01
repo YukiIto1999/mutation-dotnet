@@ -62,12 +62,15 @@ public static class BuildCore
         return $"{problem}指定できる演算子名: {string.Join(", ", available)}";
     }
 
-    /// <summary>solution のテスト project と、それが直接参照する solution 内の非テスト project の組</summary>
+    /// <summary>solution のテスト project とそれが直接参照する solution 内の非テスト project の組</summary>
     /// <param name="solution">`.sln` か `.slnx` の path</param>
     /// <param name="configuration">build 構成の名前</param>
-    /// <param name="frameworks">検査する target framework の指定。空なら、テスト project が一つだけ持つ target framework</param>
+    /// <param name="frameworks">
+    /// 検査する target framework の指定
+    /// 空ならテスト project が一つだけ持つ target framework
+    /// </param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>対象の列か、解決できない理由</returns>
+    /// <returns>対象の列か解決できない理由</returns>
     public static Task<Result<IReadOnlyList<TargetProjects>, PipelineFailure>> SolutionTargetsAsync(
         string solution,
         string configuration,
@@ -75,17 +78,20 @@ public static class BuildCore
         CancellationToken cancellation
     ) => SolutionTargets.ResolveAsync(solution, configuration, frameworks, cancellation);
 
-    /// <summary>出力先の占有。同じ出力先を使う二つの走行は、互いの中間物と報告と判定の保存を壊す</summary>
-    /// <param name="outputDirectory">走行の出力先の絶対 path。無ければ作る</param>
-    /// <returns>走行の間だけ持ち、破棄すると手放す占有か、占有できない理由</returns>
+    /// <summary>
+    /// 出力先の占有
+    /// 二つの走行が同じ出力先を使うと互いの中間物と報告と判定の保存を破壊
+    /// </summary>
+    /// <param name="outputDirectory">走行の出力先の絶対 path(無ければ作成)</param>
+    /// <returns>走行の間だけ持って破棄すると手放す占有か占有できない理由</returns>
     public static Result<IDisposable, PipelineFailure> OwnOutput(string outputDirectory) =>
         OutputOwnership.Acquire(outputDirectory);
 
-    /// <summary>占有した出力先での、明示的な走行の再開記録の作成と照合</summary>
+    /// <summary>占有した出力先での明示的な走行の再開記録の作成と照合</summary>
     /// <param name="request">再開の指定を除いた実効引数</param>
     /// <param name="scoreThresholdBits">終了判定の閾値のビット列</param>
-    /// <param name="resume">再開元の識別子。不在なら新しい走行</param>
-    /// <returns>走行の再開記録または開けなかった理由</returns>
+    /// <param name="resume">再開元の識別子(不在なら新しい走行)</param>
+    /// <returns>走行の再開記録か開けなかった理由</returns>
     public static Result<IRunCheckpoint, PipelineFailure> OpenCheckpoint(
         RunRequest request,
         long scoreThresholdBits,

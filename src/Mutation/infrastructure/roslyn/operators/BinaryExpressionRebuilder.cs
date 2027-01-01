@@ -44,7 +44,10 @@ internal static class BinaryExpressionRebuilder
     }
 
     /// <summary>置換後の演算子の下で元の結合を保つ被演算子</summary>
-    /// <remarks>左結合の演算子なので、左は置換後より弱い二項式、右は置換後より強くない二項式を括弧で保護</remarks>
+    /// <remarks>
+    /// 左結合の演算子なので左は置換後より弱い二項式を括弧で保護
+    /// 右は置換後より強くない二項式を括弧で保護
+    /// </remarks>
     /// <param name="operand">元の二項式の被演算子</param>
     /// <param name="replacementKind">置換先の構文 kind</param>
     /// <param name="right">置換後の二項式の右側か</param>
@@ -62,7 +65,10 @@ internal static class BinaryExpressionRebuilder
             ? SyntaxFactory.ParenthesizedExpression(operand.WithoutTrivia()).WithTriviaFrom(operand)
             : operand;
 
-    /// <summary>二項演算子の優先順位。大きいほど強く結び付き、null 合体を最も弱い 0 とする</summary>
+    /// <summary>
+    /// 二項演算子の優先順位
+    /// 大きいほど強く結び付き null 合体の優先順位は最も弱い 0
+    /// </summary>
     private static int Precedence(SyntaxKind kind) =>
         kind switch
         {

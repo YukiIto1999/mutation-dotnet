@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace DataSource.Nunit.Tests;
 
-/// <summary>Nunit で前のテストが共有の instance に残した値の、後のテストでの検査</summary>
+/// <summary>Nunit で前のテストが共有の instance に残した値を後のテストで検査するテストクラス</summary>
 public sealed class DriftTests
 {
     private int total;

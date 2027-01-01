@@ -88,7 +88,7 @@ public sealed partial class GeneratorExecutionFacts
         }
     }
 
-    /// <summary>減算を含む文書を、追加ファイルが subtract のとき報告する analyzer と文書別の設定で compile する csc の起動</summary>
+    /// <summary>追加ファイルが subtract のときに報告する analyzer と文書別の設定を使って減算を含む文書を compile する csc の起動</summary>
     /// <param name="root">analyzer と文書と追加ファイルを置く directory</param>
     /// <param name="config">文書別の重大度を書く .editorconfig の path</param>
     /// <returns>Number.csproj の compile の起動</returns>

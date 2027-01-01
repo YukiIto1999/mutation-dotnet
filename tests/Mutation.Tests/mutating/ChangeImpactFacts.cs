@@ -4,10 +4,10 @@ using static Mutation.Tests.ChangeImpactFixture;
 
 namespace Mutation.Tests;
 
-/// <summary>基点から変わったファイルが対象の変異候補へ届く関係と、候補の範囲の選択の検査</summary>
+/// <summary>基点から変わったファイルが対象の変異候補へ届く関係と候補の範囲の選択の検査</summary>
 public sealed class ChangeImpactFacts
 {
-    /// <summary>対象のソースの変更が、対象の全範囲を候補にし、変えたソースの未変更の呼び出し元を関係として残すこと</summary>
+    /// <summary>対象のソースの変更が対象の全範囲を候補にして変えたソースの未変更の呼び出し元を関係として残すこと</summary>
     [Test]
     public async Task A_production_change_selects_the_whole_production_scope_because_callers_cannot_be_selected()
     {
@@ -25,7 +25,7 @@ public sealed class ChangeImpactFacts
         await Assert.That(assessment.Selection.Unanalysed).IsEmpty();
     }
 
-    /// <summary>関係の理由が、その関係に当たる全てのファイルを、変更の並びに依らない順で挙げること</summary>
+    /// <summary>関係の理由がその関係に当たる全てのファイルを変更の並びに依らない順で挙げること</summary>
     [Test]
     public async Task Each_reason_lists_every_file_of_its_relation_in_a_stable_order()
     {
@@ -47,7 +47,7 @@ public sealed class ChangeImpactFacts
         await Assert.That(production.Paths.SequenceEqual(sources)).IsTrue();
     }
 
-    /// <summary>テストだけの変更が、影響なしにならず、対象の全範囲を候補にすること</summary>
+    /// <summary>テストだけの変更が影響なしにならず対象の全範囲を候補にすること</summary>
     [Test]
     public async Task A_test_only_change_selects_the_whole_production_scope()
     {
@@ -62,7 +62,7 @@ public sealed class ChangeImpactFacts
         await Assert.That(Relations(assessment.Selection.Reasons)).IsEquivalentTo(["test-changed"]);
     }
 
-    /// <summary>build の設定と依存の版の変更が、対象とテストの project の directory の祖先にあっても、対象の全範囲を候補にすること</summary>
+    /// <summary>build の設定と依存の版の変更が対象とテストの project の directory の祖先にあっても対象の全範囲を候補にすること</summary>
     /// <param name="path">変えたファイルの絶対 path</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -91,7 +91,7 @@ public sealed class ChangeImpactFacts
             .IsEquivalentTo(["config-changed"]);
     }
 
-    /// <summary>参照する project のソースの変更が、対象の全範囲を候補にすること</summary>
+    /// <summary>参照する project のソースの変更が対象の全範囲を候補にすること</summary>
     [Test]
     public async Task A_change_in_a_referenced_project_selects_the_whole_production_scope()
     {
@@ -107,7 +107,7 @@ public sealed class ChangeImpactFacts
             .IsEquivalentTo(["dependency-changed"]);
     }
 
-    /// <summary>消えたファイルを、project の外や bin と obj の中であっても影響なしにしないこと</summary>
+    /// <summary>消えたファイルを project の外や bin と obj の中であっても影響なしにしないこと</summary>
     /// <param name="path">消えたファイルの絶対 path</param>
     /// <returns>対象全体を選ぶことの検査</returns>
     [Test]
@@ -128,7 +128,7 @@ public sealed class ChangeImpactFacts
         await Assert.That(Relations(assessment.Selection.Reasons)).IsEquivalentTo(["file-removed"]);
     }
 
-    /// <summary>compiler 入力との関係が不明な変更を、project の内外や拡張子だけで影響なしにしないこと</summary>
+    /// <summary>compiler 入力との関係が不明な変更を project の内外や拡張子だけで影響なしにしないこと</summary>
     /// <param name="path">関係を判定できない変更ファイル</param>
     /// <returns>対象全体を選ぶことの検査</returns>
     [Test]
@@ -158,7 +158,7 @@ public sealed class ChangeImpactFacts
             .IsEquivalentTo(["unknown-input"]);
     }
 
-    /// <summary>候補の範囲を見分ける鍵が、範囲と変異させるファイルで変わること</summary>
+    /// <summary>候補の範囲を見分ける鍵が範囲と変異させるファイルで変わること</summary>
     [Test]
     public async Task The_selection_key_tells_the_scope_and_the_files_apart()
     {

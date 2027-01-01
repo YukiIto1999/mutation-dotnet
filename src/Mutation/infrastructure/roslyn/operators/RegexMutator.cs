@@ -7,10 +7,11 @@ using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>Regex の pattern 引数の文字列リテラルを、構成要素ごとに書き換えた正規表現へ置き換える変異の生成</summary>
+/// <summary>Regex の pattern 引数の文字列リテラルを構成要素ごとに書き換えた正規表現へ置き換える変異の生成</summary>
 /// <remarks>
-/// 対象は System.Text.RegularExpressions.Regex の constructor と static method の pattern 引数に直接書いた文字列リテラルに限る。
-/// 定数や補間文字列、GeneratedRegex 属性、利用者の method へ渡す pattern、定数でない RegexOptions と IgnorePatternWhitespace は扱わない
+/// 対象は System.Text.RegularExpressions.Regex の constructor と static method の pattern 引数に直接書いた文字列リテラルだけ
+/// 定数・補間文字列・GeneratedRegex 属性・利用者の method へ渡す pattern は対象外
+/// 定数でない RegexOptions と IgnorePatternWhitespace も対象外
 /// </remarks>
 public sealed class RegexMutator : IMutationOperator
 {
@@ -51,8 +52,8 @@ public sealed class RegexMutator : IMutationOperator
             });
     }
 
-    /// <summary>引数が Regex の pattern 引数のときの、同じ呼び出しの RegexOptions</summary>
-    /// <returns>pattern 引数でないか、option が定数でないか空白を無視する指定なら不在</returns>
+    /// <summary>引数が Regex の pattern 引数なら同じ呼び出しの RegexOptions</summary>
+    /// <returns>pattern 引数でないか option が定数でないか空白を無視する指定なら不在</returns>
     private static RegexOptions? PatternOptions(
         SyntaxNode call,
         ArgumentSyntax argument,
@@ -110,13 +111,13 @@ public sealed class RegexMutator : IMutationOperator
         && type.Locations.Any(location => location.IsInMetadata);
 }
 
-/// <summary>正規表現の pattern の変異の列挙と、Regex の構築による検査</summary>
+/// <summary>正規表現の pattern の変異の列挙と Regex の構築による検査</summary>
 internal static class RegexPatternMutations
 {
-    /// <summary>元の pattern が構築でき、扱える構文だけからなるときの、構築できる書き換えの列</summary>
+    /// <summary>元の pattern が構築できて扱える構文だけからなるときの構築できる書き換えの列</summary>
     /// <param name="pattern">元の pattern</param>
     /// <param name="options">pattern と共に Regex へ渡す option</param>
-    /// <returns>重複と元と同じものを除いた書き換えの文書順の列。扱えなければ空</returns>
+    /// <returns>重複と元と同じものを除いて文書順に並べた書き換えの列(扱えなければ空)</returns>
     internal static IEnumerable<string> Mutate(string pattern, RegexOptions options)
     {
         if (
@@ -135,7 +136,10 @@ internal static class RegexPatternMutations
             .Where(variant => Constructs(variant, options));
     }
 
-    /// <summary>pattern と option で Regex を構築できるかの判定。照合はせず、コンパイル済み化の指定は外す</summary>
+    /// <summary>
+    /// pattern と option で Regex を構築できるかの判定
+    /// 照合はせずコンパイル済み化の指定を外しての判定
+    /// </summary>
     private static bool Constructs(string pattern, RegexOptions options)
     {
         try

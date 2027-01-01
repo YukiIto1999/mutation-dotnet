@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>solution の評価から変異の対象とテストの組を選ぶ規則の検査</summary>
 public sealed class SolutionTargetsFacts
 {
-    /// <summary>テストが直接参照する solution 内の非テストだけを組にし、テストの補助にテストの印があれば対象にしないこと</summary>
+    /// <summary>テストが直接参照する solution 内の非テストだけを組にしテストの補助にテストの印があれば対象にしないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Tests_pair_with_the_production_projects_they_reference_directly()
@@ -41,7 +41,7 @@ public sealed class SolutionTargetsFacts
             .IsEqualTo("AppTests>App CoreTests>Core CoreTests>App");
     }
 
-    /// <summary>参照する assembly を使わない project への参照は、変異の対象にしないこと</summary>
+    /// <summary>参照する assembly を使わない project への参照は変異の対象にしないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_reference_that_only_orders_the_build_is_not_a_target()
@@ -61,7 +61,10 @@ public sealed class SolutionTargetsFacts
             .IsEqualTo("Tests>Core");
     }
 
-    /// <summary>target framework の一つだけがテストの印を持つ project もテストとし、solution 内の非テストを参照しないテストは target framework が決まらなくても失敗にしないこと</summary>
+    /// <summary>
+    /// target framework の一つだけがテストの印を持つ project もテストとすること
+    /// solution 内の非テストを参照しないテストは target framework が決まらなくても失敗にしないこと
+    /// </summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Tests_without_a_production_reference_need_no_framework()
@@ -83,7 +86,7 @@ public sealed class SolutionTargetsFacts
             .IsEqualTo("Tests>Core");
     }
 
-    /// <summary>指定した target framework のうちテスト project が持つものだけを、その評価の参照で検査すること</summary>
+    /// <summary>指定した target framework のうちテスト project が持つものだけをその評価の参照で検査すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Each_test_project_is_checked_at_the_requested_frameworks_it_has()
@@ -115,7 +118,7 @@ public sealed class SolutionTargetsFacts
             .IsEqualTo("/s/Tests.csproj lacks a choice: net8.0,net9.0,net10.0");
     }
 
-    /// <summary>選んだ組か、target framework を決められない理由の一行</summary>
+    /// <summary>選んだ組か target framework を決められない理由の一行</summary>
     private static string Pairs(
         IReadOnlyList<EvaluatedProject> projects,
         params string[] frameworks
@@ -139,7 +142,10 @@ public sealed class SolutionTargetsFacts
         );
     }
 
-    /// <summary>project の評価。各評価の `?` をテストの印に置き換える</summary>
+    /// <summary>
+    /// project の評価
+    /// 各評価の `?` からテストの印への置き換え
+    /// </summary>
     private static EvaluatedProject Project(
         string path,
         bool isTest,
@@ -157,7 +163,10 @@ public sealed class SolutionTargetsFacts
             ]
         );
 
-    /// <summary>target framework 一つの評価の JSON。`-` で始まる参照は assembly を使わない</summary>
+    /// <summary>
+    /// target framework 一つの評価の JSON
+    /// `-` で始まる参照は assembly 不使用
+    /// </summary>
     private static string At(string framework, params string[] references) =>
         $$"""
             {

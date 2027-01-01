@@ -3,7 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace DataSource.Mstest.Tests;
 
-/// <summary>Mstest で前のテストが class の初期化で作った object に残した値の、後のテストでの検査</summary>
+/// <summary>Mstest で前のテストが class の初期化で作った object に残した値を後のテストで検査するテストクラス</summary>
 [TestClass]
 public sealed class DriftTests
 {

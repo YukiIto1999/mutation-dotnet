@@ -8,14 +8,19 @@ namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>範囲の検査を通った識別子を消す編集をまとめた compilation 全体の検査</summary>
 /// <remarks>
-/// 組の中のどの編集も source の型と member への参照を減らすだけなので、単独の編集で出る未使用の宣言の診断はまとめた compilation でも出る
-/// 範囲の診断は範囲の検査で済んでいるので、置き換えの範囲が重ならない限り同じ文書と member の編集も一つの組に入れる
-/// 全体の診断は、編集の属する型と参照を減らした宣言の属する型で編集へ帰属させる。帰属した編集の組は分けて検査し直し、一件の組で残る診断はその編集の拒否とする
-/// 診断の無い組の編集は、単独でも全体の診断を出さない
+/// 組の中のどの編集も source の型と member への参照を減らすだけなので単独の編集で出る未使用の宣言の診断はまとめた compilation でも発生
+/// 範囲の診断は範囲の検査で済んでいるので置き換えの範囲が重ならない限り同じ文書と member の編集も一つの組に編入
+/// 全体の診断を編集へ帰属させる基準は編集の属する型と参照を減らした宣言の属する型
+/// 診断が帰属した編集の組を分けて再検査
+/// 一件の組で残る診断はその編集の拒否
+/// 診断の無い組の編集を単独で適用した場合も全体の診断は無し
 /// </remarks>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>範囲の検査を通った識別子を消す編集の全体検査。拒否は記録し、決められない編集は一件ずつの検査へ回す</summary>
+    /// <summary>
+    /// 範囲の検査を通った識別子を消す編集の全体検査
+    /// 拒否は記録し決められない編集は一件ずつの検査へ回す処理
+    /// </summary>
     private async Task SettleWideAsync(
         IReadOnlyCollection<Batched> admitted,
         bool[] requires,
@@ -54,7 +59,10 @@ internal sealed partial class SourceAdmission
         return [.. groups.Select(group => group.Edits.ToArray())];
     }
 
-    /// <summary>一つの組の全体検査。診断を帰属させた編集が組の一部なら組み直し、全てなら二つに分けて検査し直す</summary>
+    /// <summary>
+    /// 一つの組の全体検査
+    /// 診断を帰属させた編集が組の一部なら組み直し全てなら二つに分けて再検査
+    /// </summary>
     private async Task SettleAsync(
         Batched[] group,
         bool[] requires,
@@ -85,8 +93,11 @@ internal sealed partial class SourceAdmission
         }
     }
 
-    /// <summary>組の編集を全て入れた compilation 全体の検査で、ビルドを失敗させる診断を帰属させた編集</summary>
-    /// <remarks>analyzer の全体検査が無ければ compiler の診断を見る。一件の組でそれが残れば、抑止器を含む一件ずつの検査で決める</remarks>
+    /// <summary>組の編集を全て入れた compilation 全体の検査でビルドを失敗させる診断を帰属させた編集</summary>
+    /// <remarks>
+    /// analyzer の全体検査が無ければ compiler の診断を確認
+    /// 一件の組でその診断が残れば抑止器を含む一件ずつの検査で決定
+    /// </remarks>
     private async Task<Batched[]> WideOwnersAsync(
         Batched[] group,
         AdmissionReach reach,
@@ -124,7 +135,10 @@ internal sealed partial class SourceAdmission
         return modified;
     }
 
-    /// <summary>診断を帰属させる編集。診断の位置の最も外側の型に触れる編集で、無ければ全ての編集</summary>
+    /// <summary>
+    /// 診断を帰属させる編集
+    /// 診断の位置の最も外側の型に触れる編集(無ければ全ての編集)
+    /// </summary>
     private static Batched[] Owners(
         CSharpCompilation compilation,
         Diagnostic diagnostic,
@@ -139,7 +153,7 @@ internal sealed partial class SourceAdmission
         return owners.Length == 0 ? group : owners;
     }
 
-    /// <summary>診断の位置を含む最も外側の型の名前。型の外か、文書の位置を持たなければ不在</summary>
+    /// <summary>診断の位置を含む最も外側の型の名前(型の外か文書の位置を持たなければ不在)</summary>
     private static string? TopLevelType(
         CSharpCompilation compilation,
         Location location,

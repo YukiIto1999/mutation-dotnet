@@ -9,7 +9,7 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 /// <summary>真偽値と文字列のリテラルを裏返す変異の生成</summary>
 public sealed class LiteralMutator : IMutationOperator
 {
-    /// <summary>空文字列の置き換えに使う目立つ値。string.Empty の置き換えと共有</summary>
+    /// <summary>空文字列の置き換えに使う目立つ値(string.Empty の置き換えと共有)</summary>
     internal const string FilledReplacement = "MUTATED";
 
     /// <inheritdoc />
@@ -81,7 +81,7 @@ public sealed class LiteralMutator : IMutationOperator
         );
     }
 
-    /// <summary>loop や分岐の条件そのものかの判定。無限 loop 化を避ける形</summary>
+    /// <summary>loop や分岐の条件そのものかの判定(無限 loop 化を避ける形)</summary>
     private static bool IsLoopOrBranchCondition(LiteralExpressionSyntax literal) =>
         literal.Parent switch
         {
@@ -92,8 +92,11 @@ public sealed class LiteralMutator : IMutationOperator
             _ => false,
         };
 
-    /// <summary>task の <c>ConfigureAwait</c> に渡す、続きを元の文脈へ戻す指定かの判定</summary>
-    /// <remarks>違いは SynchronizationContext か既定でない TaskScheduler の下でだけ現れ、テストの結果には出ない</remarks>
+    /// <summary>続きを元の文脈へ戻すために task の <c>ConfigureAwait</c> に渡す指定かの判定</summary>
+    /// <remarks>
+    /// 違いが現れるのは SynchronizationContext か既定でない TaskScheduler の下だけ
+    /// テストの結果には違いが出ないこと
+    /// </remarks>
     private static bool IsContinuationContext(
         LiteralExpressionSyntax literal,
         SemanticModel model

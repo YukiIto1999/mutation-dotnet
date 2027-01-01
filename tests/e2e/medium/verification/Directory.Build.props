@@ -1,5 +1,5 @@
 <Project>
-  <!-- fixture は変異検査の入力であり、root の analyzer 構成と CPM を継承しない -->
+  <!-- fixture は root の analyzer 構成と CPM を継承しない変異検査の入力 -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

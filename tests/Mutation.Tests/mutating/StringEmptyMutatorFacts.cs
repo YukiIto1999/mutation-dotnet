@@ -7,7 +7,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>string.Empty の置換と、空文字列の判定の個別の条件への分解の検査</summary>
+/// <summary>
+/// string.Empty の置換の検査
+/// 空文字列の判定を個別の条件に分解する処理の検査
+/// </summary>
 public sealed class StringEmptyMutatorFacts
 {
     /// <summary>置換ごとの結果を文字列で観測する断片</summary>
@@ -79,7 +82,7 @@ public sealed class StringEmptyMutatorFacts
         await Assert.That(Run(assembly, witness, input)).IsEqualTo(mutated);
     }
 
-    /// <summary>同名の独自型の member、nameof、定数の引数を変えず、System.String に解決する参照だけを置換</summary>
+    /// <summary>同名の独自型の member・nameof・定数の引数を変えず System.String に解決する参照だけを置換</summary>
     [Test]
     public async Task Only_System_String_members_with_varying_arguments_are_replaced()
     {

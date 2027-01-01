@@ -3,18 +3,18 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>今使えるメモリを、この process の cgroup の全ての段と機の残りの最小とする検査</summary>
-/// <remarks>どれか一段でも数え落とすと、残りより多くの worker を起こし、cgroup の上限で走行ごと止められる</remarks>
+/// <summary>この process が属する cgroup の全ての段と機について残りを比べて最小の値を今使えるメモリとする検査</summary>
+/// <remarks>どれか一段でも数え落とすと残りより多くの worker を起こして cgroup の上限で走行ごと止められる結果</remarks>
 public sealed class HostMemoryAvailableFacts
 {
-    /// <summary>cgroup v1 の行と、二段の cgroup v2 の行を並べた /proc/self/cgroup</summary>
+    /// <summary>cgroup v1 の行と二段の cgroup v2 の行を並べた /proc/self/cgroup</summary>
     private const string Unified = "12:memory:/legacy\n0::/user.slice/run.scope\n";
 
     /// <summary>1 MiB が使える /proc/meminfo</summary>
     private const string OneMebibyte = "MemTotal:       2048 kB\nMemAvailable:    1024 kB\n";
 
-    /// <summary>Linux では、置き場を指定しなくても、この機の使えるメモリを読めること</summary>
-    /// <remarks>読めないまま不在を返すと、worker の数がメモリで制限されない</remarks>
+    /// <summary>Linux では置き場を指定しなくてもこの機の使えるメモリを読めること</summary>
+    /// <remarks>読めないまま不在を返すと worker の数にメモリによる制限なし</remarks>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_available_memory_of_this_machine_is_readable_on_linux() =>
@@ -22,11 +22,15 @@ public sealed class HostMemoryAvailableFacts
             .That(HostMemory.AvailableBytes() is not null)
             .IsEqualTo(OperatingSystem.IsLinux());
 
-    /// <summary>最も残りの少ない段か機の残りを返し、回収できる cache を足し、上限の無い段と読めない値を数えないこと</summary>
-    /// <param name="membership">/proc/self/cgroup の内容。不在なら file を置かない</param>
-    /// <param name="meminfo">/proc/meminfo の内容。不在なら file を置かない</param>
-    /// <param name="levels">`段 上限 使用量 回収できる cache` を `;` で区切った cgroup の階層。上限は `memory.max` か `memory.max/memory.high`、`-` は根</param>
-    /// <param name="expected">使えるメモリの byte 数。測れなければ不在</param>
+    /// <summary>最も残りの少ない段か機の残りを返し回収できる cache を足して上限の無い段と読めない値を数えないこと</summary>
+    /// <param name="membership">/proc/self/cgroup の内容(不在なら file は未配置)</param>
+    /// <param name="meminfo">/proc/meminfo の内容(不在なら file は未配置)</param>
+    /// <param name="levels">
+    /// `段 上限 使用量 回収できる cache` を `;` で区切った cgroup の階層
+    /// 上限は `memory.max` か `memory.max/memory.high`
+    /// `-` は根
+    /// </param>
+    /// <param name="expected">使えるメモリの byte 数(測れなければ不在)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(

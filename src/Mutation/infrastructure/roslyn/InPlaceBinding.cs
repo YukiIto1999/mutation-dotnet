@@ -18,11 +18,11 @@ internal static class InPlaceBinding
         SyntaxNode replacement
     ) => BindReplacement(model, original, replacement) is not null;
 
-    /// <summary>pattern を置き換えると、その位置へ届く値がなくなるかの判定</summary>
+    /// <summary>pattern を置き換えるとその位置へ届く値がなくなるかの判定</summary>
     /// <param name="model">元の構文木の意味解析</param>
     /// <param name="original">元の構文木上の pattern</param>
     /// <param name="replacement">置換後の pattern</param>
-    /// <returns>先の腕か case が全てを受けるか、式の値が決して一致しないと compiler が断定すれば真</returns>
+    /// <returns>先の腕か case が全てを受けるか式の値が決して一致しないと compiler が断定すれば真</returns>
     internal static bool IsUnreachable(
         SemanticModel model,
         PatternSyntax original,
@@ -70,7 +70,7 @@ internal static class InPlaceBinding
     /// <param name="model">元の構文木の意味解析</param>
     /// <param name="original">元の構文木上の置換元 node</param>
     /// <param name="replacement">置換後の node</param>
-    /// <returns>置換後の node と意味解析。不成立なら不在</returns>
+    /// <returns>置換後の node と意味解析(不成立なら不在)</returns>
     private static (SemanticModel Model, SyntaxNode Node)? BindReplacement(
         SemanticModel model,
         SyntaxNode original,
@@ -82,8 +82,8 @@ internal static class InPlaceBinding
             ? (placed.Model, placed.Node)
             : null;
 
-    /// <summary>元の位置へ置いた node と、それを含む member の compiler の Error</summary>
-    /// <returns>置いた node と意味解析と Error。member の外の node なら不在</returns>
+    /// <summary>元の位置へ置いた node とそれを含む member の compiler の Error</summary>
+    /// <returns>置いた node と意味解析と Error(member の外の node なら不在)</returns>
     private static (SemanticModel Model, SyntaxNode Node, IEnumerable<Diagnostic> Errors)? Place(
         SemanticModel model,
         SyntaxNode original,
@@ -115,7 +115,10 @@ internal static class InPlaceBinding
             : null;
     }
 
-    /// <summary>switch 式の pattern の置換が網羅性を失わせないか。元から網羅的でない式は失わない</summary>
+    /// <summary>
+    /// switch 式の pattern の置換が網羅性を失わせないかの判定
+    /// 元から網羅的でない式は網羅性を失わない扱い
+    /// </summary>
     private static bool KeepsSwitchCoverage(
         SemanticModel model,
         SyntaxNode original,
@@ -126,7 +129,7 @@ internal static class InPlaceBinding
         || IsExhaustive(mutatedModel, mutated)
         || !IsExhaustive(model, original);
 
-    /// <summary>pattern を含む switch 式が網羅的か。switch 式の腕の外なら真</summary>
+    /// <summary>pattern を含む switch 式が網羅的かの判定(switch 式の腕の外なら真)</summary>
     private static bool IsExhaustive(SemanticModel model, SyntaxNode pattern) =>
         pattern.Ancestors().OfType<SwitchExpressionArmSyntax>().FirstOrDefault()?.Parent
             is not SwitchExpressionSyntax expression

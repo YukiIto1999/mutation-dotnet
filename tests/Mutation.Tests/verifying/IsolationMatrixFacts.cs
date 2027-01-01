@@ -5,7 +5,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>strict の検出行列で、新規 process の途中結果と最終応答を突き合わせた判定と行の検査</summary>
+/// <summary>strict の検出行列で新規 process の途中結果と最終応答を突き合わせた判定と行の検査</summary>
 public sealed class IsolationMatrixFacts
 {
     /// <summary>名簿の先頭のテスト名</summary>
@@ -32,7 +32,10 @@ public sealed class IsolationMatrixFacts
         new MutantExecution.Isolated([new(0), new(1)], BudgetMs)
     );
 
-    /// <summary>先頭が成功し二番目が失敗した途中結果。RunId は worker が要求の識別子へ置き換える</summary>
+    /// <summary>
+    /// 先頭が成功し二番目が失敗した途中結果
+    /// RunId は worker が要求の識別子へ置き換える値
+    /// </summary>
     private static readonly WorkerResponse.MatrixBatch[] Cells =
     [
         new(Guid.Empty, [AddTest], [], true),
@@ -50,7 +53,7 @@ public sealed class IsolationMatrixFacts
         [AddTest, SubTest]
     );
 
-    /// <summary>途中結果と最終応答がそろって一致したときだけ、検出を確定し行を完成とする</summary>
+    /// <summary>途中結果と最終応答がそろって一致したときだけ検出を確定し行を完成とすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Agreeing_cells_and_final_settle_the_detection_and_complete_the_row()
@@ -69,7 +72,7 @@ public sealed class IsolationMatrixFacts
         await Assert.That(outcome.Detection.InterruptedRuns).IsEmpty();
     }
 
-    /// <summary>途中結果に欠陥があるか、最終応答が途中結果と食い違えば、どちらの判定も採らず runner の失敗にする</summary>
+    /// <summary>途中結果に欠陥があるか最終応答が途中結果と食い違う場合はどちらの判定も採らず runner の失敗にすること</summary>
     /// <param name="kind">途中結果か最終応答の食い違いの種類</param>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
@@ -110,7 +113,7 @@ public sealed class IsolationMatrixFacts
         await Assert.That(outcome.Detection.Failed).IsEmpty();
     }
 
-    /// <summary>最終応答の前に worker が落ちたら、未判定のまま受け取った途中結果を中断した実行として行に残す</summary>
+    /// <summary>最終応答の前に worker が落ちたら受け取った途中結果を未判定のまま中断した実行として行に残すこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_that_dies_after_cells_keeps_them_as_an_interrupted_run()
@@ -129,7 +132,7 @@ public sealed class IsolationMatrixFacts
         await Assert.That(interrupted.Failed.Single()).IsEqualTo(new TestIndex(1));
     }
 
-    /// <summary>review の検出行列では、worker が落ちた変異に途中結果を残さず、全テストを未観測とすること</summary>
+    /// <summary>review の検出行列では worker が落ちた変異に途中結果を残さず全テストを未観測とすること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_review_run_keeps_no_cells_of_a_worker_that_dies()
@@ -143,7 +146,7 @@ public sealed class IsolationMatrixFacts
         await Assert.That(outcome.Detection.NotRun).IsEquivalentTo([new TestIndex(0), new(1)]);
     }
 
-    /// <summary>途中結果を送れる worker でも、対照の run と一部のテストに絞った run は途中結果を求めず、落ちたテストの検出まで進むこと</summary>
+    /// <summary>途中結果を送れる worker でも対照の run と一部のテストに絞った run は途中結果を求めず落ちたテストの検出まで進むこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_crash_is_attributed_without_asking_the_control_or_a_narrowed_run_for_cells()
@@ -178,7 +181,7 @@ public sealed class IsolationMatrixFacts
             new(WorkerContract.OutcomeSurvived, null, null, 1, true);
     }
 
-    /// <summary>途中結果を全て送った後、最終応答の前に落ちる worker の台本</summary>
+    /// <summary>途中結果を全て送った後に最終応答の前に落ちる worker の台本</summary>
     private static ScriptedWorkerRun Dying() =>
         ScriptedWorkerRun.WithMatrixBatches(
             Batches(Cells),

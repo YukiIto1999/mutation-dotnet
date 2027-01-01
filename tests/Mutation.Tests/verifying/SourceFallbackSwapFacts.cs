@@ -3,10 +3,19 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>単体ソースの候補を、配備済みのテスト出力の対象 assembly の差し替えで判定するか、増分 build へ回すかの検査</summary>
+/// <summary>単体ソースの候補を配備済みのテスト出力の対象 assembly の差し替えで判定するか増分 build へ回すかの検査</summary>
 /// <remarks>
-/// 検査器が書いた assembly の中身で、代役の worker の実行の結末が決まる。
-/// "kill" は元の名簿のテストが失敗し、"added" は変異で増えたテストだけが失敗し、"survive" は全テストが成功し、"hang" は必ず期限を超え、"cancel" は止められ、"vanish" は元のテストの代わりに増えたテストだけが成功し、"slow" は渡された予算が所要に足りれば失敗を観測し、"bloat" は必ず常駐メモリの上限を超え、"tight" は課された上限が使用量に足りれば失敗を観測し、元の bytes ("original") は対照の結末になる
+/// 検査器が書いた assembly の中身で決まる代役の worker の実行の結末
+/// "kill" は元の名簿のテストの失敗
+/// "added" は変異で増えたテストだけの失敗
+/// "survive" は全テストの成功
+/// "hang" は必ず期限を超える実行
+/// "cancel" は止められる実行
+/// "vanish" は元のテストの代わりに増えたテストだけの成功
+/// "slow" は渡された予算が所要に足りる場合の失敗の観測
+/// "bloat" は必ず常駐メモリの上限を超える実行
+/// "tight" は課された上限が使用量に足りる場合の失敗の観測
+/// 元の bytes ("original") は対照の結末
 /// </remarks>
 public sealed partial class SourceFallbackSwapFacts
 {
@@ -14,8 +23,8 @@ public sealed partial class SourceFallbackSwapFacts
     private const string TestId = "test-0";
 
     /// <summary>
-    /// 変わる assembly を検査器が全て書いた編集は、build を使わずに差し替えで検出と生存を判定し、前の変異の assembly と pdb を次の変異に残さないこと。
-    /// 変異で増えたテストによる検出は、元の名簿に無いそのテストの表示名を添えること
+    /// 変わる assembly を検査器が全て書いた編集は build を使わずに差し替えで検出と生存を判定し前の変異の assembly と pdb を次の変異に残さないこと
+    /// 変異で増えたテストによる検出は元の名簿に無いそのテストの表示名を添えること
     /// </summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
@@ -71,7 +80,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(stage.Beside).IsEmpty();
     }
 
-    /// <summary>作り直した利用側を含む全ての assembly を配備された全ての場所で差し替え、テストが書いた file を次の変異に残さないこと</summary>
+    /// <summary>作り直した利用側を含む全ての assembly を配備された全ての場所で差し替えてテストが書いた file を次の変異に残さないこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Every_mutant_runs_against_the_deployed_output_with_only_its_own_assemblies_replaced()
@@ -104,7 +113,7 @@ public sealed partial class SourceFallbackSwapFacts
         }
     }
 
-    /// <summary>変わる assembly の全ては書けなかった編集は、差し替えずに候補群の増分 build へ回すこと</summary>
+    /// <summary>変わる assembly を全ては書けなかった編集は差し替えずに候補群の増分 build へ回すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task An_edit_without_every_changed_assembly_goes_to_the_incremental_build()
@@ -150,7 +159,7 @@ public sealed partial class SourceFallbackSwapFacts
         await Assert.That(result.Detections).IsEmpty();
     }
 
-    /// <summary>変異で消えた元のテストを、検出の行に未完了として残すこと</summary>
+    /// <summary>変異で消えた元のテストを検出の行に未完了として残すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task An_original_test_the_mutant_removed_is_recorded_as_not_run()

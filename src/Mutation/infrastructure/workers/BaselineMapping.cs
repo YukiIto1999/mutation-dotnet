@@ -6,11 +6,14 @@ namespace Mutation.Infrastructure.Workers;
 /// <summary>worker が返したテスト結果から被覆表と素性への写像</summary>
 public static class BaselineMapping
 {
-    /// <summary>観測結果への連番の付与と、被覆表と static hit の帰属の組み立て</summary>
-    /// <param name="observed">全 worker のテスト結果を連ねた、全件が成功した列</param>
+    /// <summary>観測結果への連番の付与と被覆表と static hit の帰属の組み立て</summary>
+    /// <param name="observed">全 worker のテスト結果を連ねた列(全件が成功)</param>
     /// <param name="ambient">個々のテストには帰属させない観測で得た変異の連番</param>
-    /// <param name="batchMs">一括対照の所要時間。分担観測では不在</param>
-    /// <param name="sessionMs">被覆をテストごとに帰属させた、全件で一つの session の所要時間。それ以外の観測では不在</param>
+    /// <param name="batchMs">一括対照の所要時間(分担観測では不在)</param>
+    /// <param name="sessionMs">
+    /// 全件で一つの session の所要時間(被覆をテストごとに帰属させた場合)
+    /// それ以外の観測では不在
+    /// </param>
     /// <returns>被覆とテストの素性</returns>
     public static BaselineProfile Map(
         IReadOnlyList<WorkerTestResult> observed,
@@ -57,7 +60,7 @@ public static class BaselineMapping
         );
     }
 
-    /// <summary>観測された変異の、そのテスト連番への帰属</summary>
+    /// <summary>観測された変異をそのテスト連番に帰属させる処理</summary>
     private static void Attribute(
         Dictionary<MutantId, List<TestIndex>> byMutant,
         IReadOnlyList<int> mutantIds,

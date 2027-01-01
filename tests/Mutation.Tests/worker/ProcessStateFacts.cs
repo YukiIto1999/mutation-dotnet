@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>static field の外の状態の観測の検査</summary>
 public sealed class ProcessStateFacts
 {
-    /// <summary>テスト出力の中の変化が観測に現れ、元に戻せば同じ値に戻ること</summary>
+    /// <summary>テスト出力の中の変化が観測に現れ元に戻せば同じ値に戻ること</summary>
     /// <param name="change">テスト出力の中の変化</param>
     [Test]
     [Arguments("add")]
@@ -35,7 +35,7 @@ public sealed class ProcessStateFacts
         await Assert.That(output.Read()).IsEqualTo(before);
     }
 
-    /// <summary>directory を指す link の中へは入らず、自分の祖先を指す link が並んでいても観測が終わること</summary>
+    /// <summary>directory を指す link の中へは入らず自分の祖先を指す link が並んでいても観測が終わること</summary>
     [Test]
     public async Task Links_to_directories_are_not_entered()
     {
@@ -50,7 +50,7 @@ public sealed class ProcessStateFacts
         await Assert.That(output.Read()).IsEqualTo(before);
     }
 
-    /// <summary>file と directory と、外の directory を指す link を持つテスト出力</summary>
+    /// <summary>外の directory を指す link と file と directory を持つテスト出力</summary>
     private sealed class Output : IDisposable
     {
         /// <summary>directory の元の権限</summary>
@@ -86,7 +86,7 @@ public sealed class ProcessStateFacts
         /// <summary>テスト出力の directory</summary>
         public string Root { get; }
 
-        /// <summary>link の指す、テスト出力の外の directory</summary>
+        /// <summary>テスト出力の外にある directory (link の指す先)</summary>
         public string Outside { get; }
 
         /// <summary>今の観測の値</summary>
@@ -95,14 +95,14 @@ public sealed class ProcessStateFacts
         /// <summary>テスト出力の中の絶対 path</summary>
         public string PathOf(string relative) => Path.Combine(Root, relative);
 
-        /// <summary>file を足し、消す操作を返す</summary>
+        /// <summary>file を足す処理 (戻り値はそれを消す操作)</summary>
         public Action Add(string relative)
         {
             File.WriteAllText(PathOf(relative), "");
             return () => File.Delete(PathOf(relative));
         }
 
-        /// <summary>file を書き換え、元の内容へ戻す操作を返す</summary>
+        /// <summary>file を書き換える処理 (戻り値は元の内容へ戻す操作)</summary>
         public Action Write(string relative, string content)
         {
             var original = File.ReadAllText(PathOf(relative));
@@ -110,7 +110,7 @@ public sealed class ProcessStateFacts
             return () => File.WriteAllText(PathOf(relative), original);
         }
 
-        /// <summary>directory の権限を変え、所有者だけの権限へ戻す操作を返す</summary>
+        /// <summary>directory の権限を変える処理 (戻り値は所有者だけの権限へ戻す操作)</summary>
         public Action Allow(string relative, UnixFileMode mode)
         {
             if (!OperatingSystem.IsWindows())
@@ -121,7 +121,7 @@ public sealed class ProcessStateFacts
             return () => Allow(relative, OwnerOnly);
         }
 
-        /// <summary>directory を指す link を置き直し、元の指す先へ戻す操作を返す</summary>
+        /// <summary>directory を指す link を置き直す処理 (戻り値は元の指す先へ戻す操作)</summary>
         public Action Link(string relative, string target)
         {
             var original = new DirectoryInfo(PathOf(relative)).LinkTarget;
@@ -130,7 +130,7 @@ public sealed class ProcessStateFacts
             return () => Link(relative, original!);
         }
 
-        /// <summary>読める全ての更新時刻を同じ値に揃える</summary>
+        /// <summary>読める全ての更新時刻を同じ値に揃える処理</summary>
         public void Touch()
         {
             var readable = new EnumerationOptions { AttributesToSkip = 0 };

@@ -6,10 +6,10 @@ using static Mutation.Tests.MatrixWorkerScript;
 
 namespace Mutation.Tests;
 
-/// <summary>検出行列の最終応答のうち証跡に残すものと、証跡を保存できないときの判定の検査</summary>
+/// <summary>検出行列の最終応答のうち証跡に残すものと証跡を保存できないときの判定の検査</summary>
 public sealed class WorkerClientMatrixFinalAnswerFacts
 {
-    /// <summary>最終応答が失敗ならその診断を保存し、実行と違う種類の応答なら不正な停止として記録すること</summary>
+    /// <summary>最終応答が失敗ならその診断を保存し実行と違う種類の応答なら不正な停止として記録すること</summary>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -43,7 +43,7 @@ public sealed class WorkerClientMatrixFinalAnswerFacts
         }
     }
 
-    /// <summary>途中通知を書けない、または最終応答の証跡を閉じられないときは結果を採らず、最初の保存失敗を伝えて worker を止めること</summary>
+    /// <summary>途中通知を書けないか最終応答の証跡を閉じられないときは結果を採らず最初の保存失敗を伝えて worker を止めること</summary>
     [Test]
     [Arguments(true, "write", "disk full")]
     [Arguments(false, "close", "not saved")]
@@ -87,7 +87,7 @@ public sealed class WorkerClientMatrixFinalAnswerFacts
         await Assert.That(File.Exists(marker)).IsFalse();
     }
 
-    /// <summary>途中通知の書き込みか、最終応答の後の閉じで失敗する証跡の書き手</summary>
+    /// <summary>途中通知の書き込みか最終応答の後の閉じで失敗する証跡の書き手</summary>
     private sealed class BrokenEvidence(bool failProgress) : StreamWriter(Stream.Null)
     {
         public override Task WriteLineAsync(string? value) =>

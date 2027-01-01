@@ -2,50 +2,52 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>証明付き共有実行の進み具合と、変異ごとの判定の決め方</summary>
+/// <summary>証明付き共有実行の進み具合と変異ごとの判定の決め方</summary>
 /// <remarks>
-/// 直列の対照の単位の順の位置ごとに、その単位のテストが通る未決の変異を持つ
-/// 検出は事前状態が元の実行と同じことだけで決まり、生存は被覆する全単位の成功と状態の復帰で決まる
-/// 状態の指紋には見えない所がある。後に続く不活性の対照が失敗すれば、同じ worker で確かめた成功は状態が戻った証明を失うので取り下げる
-/// 検出は、同じ単位の不活性の実行が直前と直後に成功したことで裏付けるので、後の対照の失敗では取り下げない
-/// 不活性の実行でも対象とテストの状態が変わる位置は、一度走らせると事前状態に戻せないので、変異を走らせない位置として外す
-/// 外した位置の後と、不活性の実行で第三者の library の状態が変わった位置から後では、変異を活性化した元の実行と違いうる状態から変異が走る
-/// 一度だけ登録するための条件を変えた変異は、登録の済んだ状態から走ると、元の実行では起きない二重の登録で失敗する
-/// そこでの検出も生存も確定せず、失敗した単位を新規 process で先に試す
+/// 直列の対照で単位が並ぶ順の位置ごとに持つのはその単位のテストが通る未決の変異
+/// 検出は事前状態が元の実行と同じことだけで決まる判定
+/// 生存は被覆する全単位の成功と状態の復帰で決まる判定
+/// 状態の指紋には見えない所も存在
+/// 後に続く不活性の対照が失敗すれば同じ worker で確かめた成功は状態が戻った証明を失うので取り下げ
+/// 検出は同じ単位の不活性の実行が直前と直後に成功したことで裏付けるので後の対照の失敗では取り下げない扱い
+/// 不活性の実行でも対象とテストの状態が変わる位置は一度走らせると事前状態に戻せないので変異を走らせない位置として除外
+/// 外した位置の後と不活性の実行で第三者の library の状態が変わった位置から後では変異を活性化した元の実行とは異なる状態から変異が走る可能性
+/// 一度だけ登録するための条件を変えた変異は登録の済んだ状態から走ると元の実行では起きない二重の登録で失敗
+/// そこでの検出も生存も確定せず失敗した単位を新規 process で先に試す扱い
 /// </remarks>
 public sealed partial class WalkLedger
 {
-    /// <summary>直列の対照の観測。単位を走らせた順を持つ</summary>
+    /// <summary>直列の対照の観測(単位を走らせた順を保持)</summary>
     private readonly WalkBasis basis;
 
-    /// <summary>位置ごとの、そのテストが通る変異の計画</summary>
+    /// <summary>位置ごとにまとめた変異の計画(その位置のテストが通る変異が対象)</summary>
     private readonly Dictionary<int, List<MutantPlan>> byPosition = [];
 
-    /// <summary>変異ごとの、まだ成功を確かめていない被覆テストの位置</summary>
+    /// <summary>変異ごとにまだ成功を確かめていない被覆テストの位置</summary>
     private readonly Dictionary<MutantId, HashSet<int>> remaining = [];
 
-    /// <summary>変異ごとの、事前状態に戻せないので変異を走らせずに外した被覆テストの位置</summary>
+    /// <summary>変異ごとにまとめた被覆テストの位置(事前状態に戻せないので変異を走らせずに外した位置)</summary>
     private readonly Dictionary<MutantId, HashSet<int>> barred = [];
 
-    /// <summary>変異ごとの、走らせた時間とテストの数</summary>
+    /// <summary>変異ごとに走らせた時間とテストの数</summary>
     private readonly Dictionary<MutantId, (double ElapsedMs, int Executed)> effort = [];
 
-    /// <summary>元の実行と違いうる状態から走るので、結果を確定できない変異と、その理由</summary>
+    /// <summary>元の実行と違いうる状態から走るので結果を確定できない変異とその理由</summary>
     private readonly Dictionary<MutantId, string> doubts = [];
 
-    /// <summary>元の実行と違いうる状態から走って失敗した変異と、失敗した単位の位置</summary>
+    /// <summary>元の実行と違いうる状態から走って失敗した変異と失敗した単位の位置</summary>
     private readonly Dictionary<MutantId, int> suspects = [];
 
     /// <summary>扱いを決めた変異</summary>
     private readonly HashSet<MutantId> decided = [];
 
-    /// <summary>今の位置で得た、対照を待つ扱い</summary>
+    /// <summary>今の位置で得た対照待ちの扱い</summary>
     private readonly List<(MutantPlan Plan, WalkDecision Decision)> held = [];
 
     /// <summary>今の worker での成功と状態の復帰に扱いが基づく変異の計画</summary>
     private readonly Dictionary<MutantId, MutantPlan> resting = [];
 
-    /// <summary>証明付きで検査する計画と、たどる順からの台帳の構築</summary>
+    /// <summary>証明付きで検査する計画とたどる順からの台帳の構築</summary>
     /// <param name="plans">証明付きの実行形を持つ計画</param>
     /// <param name="basis">直列の対照の観測</param>
     public WalkLedger(IReadOnlyList<MutantPlan> plans, WalkBasis basis)
@@ -75,7 +77,7 @@ public sealed partial class WalkLedger
         }
     }
 
-    /// <summary>この位置のテストが通り、この位置でまだ成功を確かめていない未決の変異の計画</summary>
+    /// <summary>この位置のテストが通りこの位置でまだ成功を確かめていない未決の変異の計画</summary>
     /// <param name="position">たどる順の位置</param>
     /// <returns>未決の計画</returns>
     public IReadOnlyList<MutantPlan> Pending(int position) =>
@@ -87,7 +89,10 @@ public sealed partial class WalkLedger
                 .ToArray()
             : [];
 
-    /// <summary>扱いの決まっていない全ての計画。対照を待つ扱いの計画は決まっていないものに含める</summary>
+    /// <summary>
+    /// 扱いの決まっていない全ての計画
+    /// 対照を待つ扱いの計画も扱いの決まっていない計画
+    /// </summary>
     /// <returns>未決の計画</returns>
     public IReadOnlyList<MutantPlan> Undecided() =>
         byPosition
@@ -99,8 +104,8 @@ public sealed partial class WalkLedger
             .DistinctBy(plan => plan.MutantId)
             .ToArray();
 
-    /// <summary>扱いを全て決め終え、今の worker でこの先を走らせても取り下げうる扱いがないか</summary>
-    /// <remarks>生存は後に続く不活性の実行を対照に使うので、生存を確かめた worker では順の最後までたどる</remarks>
+    /// <summary>扱いを全て決め終え今の worker でこの先を走らせても取り下げうる扱いがないかどうかを示す値</summary>
+    /// <remarks>生存は後に続く不活性の実行を対照に使うので生存を確かめた worker では順の最後までたどる仕組み</remarks>
     public bool Finished =>
         decided.Count == remaining.Count && held.Count == 0 && resting.Count == 0;
 
@@ -110,7 +115,10 @@ public sealed partial class WalkLedger
     public (double ElapsedMs, int Executed) Effort(MutantId mutant) => effort[mutant];
 
     /// <summary>新規 process での検査の実行形</summary>
-    /// <remarks>たどる間に失敗した単位があれば、その単位だけを先に試す。なければ、変異を活性化してすでに成功した単位のテストを、検出しそうにないので先に試すテストから外す</remarks>
+    /// <remarks>
+    /// たどる間に失敗した単位があれば先に試す対象をその単位だけに限定
+    /// たどる間に失敗した単位がなければ変異を活性化してすでに成功した単位のテストは検出しそうにないので先に試すテストから除外
+    /// </remarks>
     /// <param name="plan">証明付きの実行形を持つ計画</param>
     /// <returns>新規 process での検査の実行形</returns>
     public MutantExecution.Isolated Fallback(MutantPlan plan)
@@ -143,8 +151,8 @@ public sealed partial class WalkLedger
         };
     }
 
-    /// <summary>今の位置で得た扱いに検出があり、単位を不活性でもう一度走らせて確かめる必要があるか</summary>
-    /// <remarks>単位が見えない状態を通して繰り返しに耐えなければ、変異を活性化した二度目の実行の失敗は変異の検出ではない</remarks>
+    /// <summary>今の位置で得た扱いに検出があり単位を不活性でもう一度走らせて確かめる必要があるかどうかを示す値</summary>
+    /// <remarks>単位が見えない状態を通して繰り返しに耐えなければ変異を活性化した二度目の実行の失敗は変異の検出に非該当</remarks>
     public bool NeedsControl => held.Exists(entry => entry.Decision is WalkDecision.Killed);
 
     /// <summary>今の位置の扱いの確定</summary>
@@ -156,19 +164,22 @@ public sealed partial class WalkLedger
         return confirmed;
     }
 
-    /// <summary>今の位置で対照が失敗したときの、この位置で走らせた変異の扱いの取り下げ</summary>
+    /// <summary>今の位置で走らせた変異の扱いをその位置で対照が失敗したときに取り下げる処理</summary>
     /// <returns>新規 process での検査に回す計画</returns>
     public IReadOnlyList<MutantPlan> RefutePosition() =>
         Withdraw([.. held.Select(entry => entry.Plan)]);
 
-    /// <summary>後の位置の不活性の実行が失敗したときの、今の worker での成功に基づく全ての扱いの取り下げ</summary>
-    /// <returns>新規 process での検査に回す計画。生存の確定を伝え終えたものと、残りの単位を待つものを含む</returns>
+    /// <summary>後の位置の不活性の実行が失敗したときに今の worker での成功に基づく全ての扱いを取り下げる処理</summary>
+    /// <returns>
+    /// 新規 process での検査に回す計画
+    /// 生存の確定を伝え終えた計画と残りの単位を待つ計画も対象
+    /// </returns>
     public IReadOnlyList<MutantPlan> RefuteWorker() => Withdraw([.. resting.Values]);
 
-    /// <summary>worker を替えた後の、前の worker での成功に基づく扱いの記録の締め</summary>
+    /// <summary>worker を替えた後に前の worker での成功に基づく扱いの記録を締める処理</summary>
     public void ChangeWorker() => resting.Clear();
 
-    /// <summary>計画を決まったものにし、対照を待つ記録と worker に基づく記録から外す</summary>
+    /// <summary>計画を決まったものにして対照を待つ記録と worker に基づく記録から外す処理</summary>
     private MutantPlan[] Withdraw(MutantPlan[] plans)
     {
         foreach (var mutant in plans.Select(plan => plan.MutantId))
@@ -180,7 +191,7 @@ public sealed partial class WalkLedger
         return plans;
     }
 
-    /// <summary>証明できない変異を新規 process での検査に回す</summary>
+    /// <summary>証明できない変異を新規 process での検査に回す処理</summary>
     /// <param name="mutant">変異の連番</param>
     public void Isolate(MutantId mutant)
     {
@@ -188,12 +199,15 @@ public sealed partial class WalkLedger
         resting.Remove(mutant);
     }
 
-    /// <summary>今の位置までの状態が元の実行と同じで、単位の失敗か全ての単位の成功で判定を確定できる変異か</summary>
+    /// <summary>今の位置までの状態が元の実行と同じで単位の失敗か全ての単位の成功で判定を確定できる変異かどうかの判定</summary>
     /// <param name="mutant">変異の連番</param>
     /// <returns>結果を確定できない理由がなければ真</returns>
     public bool Certifiable(MutantId mutant) => !doubts.ContainsKey(mutant);
 
-    /// <summary>元の実行と違いうる状態で走る変異の記録。ここから後の失敗と、全ての被覆テストの成功を、新規 process での検査に回す</summary>
+    /// <summary>
+    /// 元の実行と違いうる状態で走る変異の記録
+    /// 新規 process での検査に回すのはここから後の失敗と全ての被覆テストの成功
+    /// </summary>
     /// <param name="plans">変異の計画</param>
     /// <param name="reason">結果を確定できない理由</param>
     public void Doubt(IReadOnlyList<MutantPlan> plans, string reason)
@@ -204,11 +218,11 @@ public sealed partial class WalkLedger
         }
     }
 
-    /// <summary>不活性の実行でも対象とテストの状態が変わる位置を、変異を走らせない位置として外す。残りの位置は、失敗する単位を探すためだけに走らせる</summary>
+    /// <summary>不活性の実行でも対象とテストの状態が変わる位置を変異を走らせない位置として外し残りの位置は失敗する単位を探すためだけに走らせる処理</summary>
     /// <param name="plans">その位置で未決の変異の計画</param>
     /// <param name="position">たどる順の位置</param>
     /// <param name="reason">結果を確定できない理由</param>
-    /// <returns>試す位置が残らないので、新規 process での検査に回す計画</returns>
+    /// <returns>試す位置が残らないので新規 process での検査に回す計画</returns>
     public IReadOnlyList<MutantPlan> Bar(
         IReadOnlyList<MutantPlan> plans,
         int position,

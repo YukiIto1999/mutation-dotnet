@@ -6,13 +6,13 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>原本から作業領域を写し直し、写した文書だけに変異を当てて戻す操作の検査</summary>
+/// <summary>原本から作業領域を写し直して写した文書だけに変異を当てて戻す操作の検査</summary>
 public sealed class ReferenceWorkspacesApplyFacts
 {
     /// <summary>変異させる文書の内容</summary>
     private const string Original = "class Real { int F() => 1 + 2; }";
 
-    /// <summary>写し直しは前の build が残した file を消し、原本の file と相対の link を作り直すこと</summary>
+    /// <summary>写し直しは前の build が残した file を消して原本の file と相対の link を作り直すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Materializing_again_drops_leftovers_and_recreates_files_and_links()
@@ -47,7 +47,7 @@ public sealed class ReferenceWorkspacesApplyFacts
             .IsEqualTo("Real.cs");
     }
 
-    /// <summary>編集と文書の識別を持ち、作業領域へ写した通常の file で、内容が列挙時と同じ文書だけに変異を当てること</summary>
+    /// <summary>編集と文書の識別を持ち作業領域へ写した通常の file で内容が列挙時と同じ文書だけに変異を当てること</summary>
     /// <param name="shape">変異の形</param>
     /// <param name="applied">当てるか</param>
     /// <returns>検査の完了</returns>
@@ -111,7 +111,7 @@ public sealed class ReferenceWorkspacesApplyFacts
         }
     }
 
-    /// <summary>当てた変異を戻すと、作業領域の文書は原本の内容に戻ること</summary>
+    /// <summary>当てた変異を戻すと作業領域の文書は原本の内容に戻ること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Restoring_puts_the_original_content_back()
@@ -126,7 +126,7 @@ public sealed class ReferenceWorkspacesApplyFacts
         await Assert.That(await File.ReadAllTextAsync(document)).IsEqualTo(Original);
     }
 
-    /// <summary>`src/Real.cs` と、それを指す相対の link `src/Alias.cs` を原本に持つ一時の配置</summary>
+    /// <summary>`src/Real.cs` とそれを指す相対の link `src/Alias.cs` を原本に持つ一時の配置</summary>
     private sealed class Scratch : IDisposable
     {
         /// <summary>作業 directory</summary>
@@ -134,7 +134,7 @@ public sealed class ReferenceWorkspacesApplyFacts
             .CreateTempSubdirectory("reference-apply-")
             .FullName;
 
-        /// <summary>原本を作る</summary>
+        /// <summary>原本の作成</summary>
         public Scratch()
         {
             var source = Path.Combine(root, "source");

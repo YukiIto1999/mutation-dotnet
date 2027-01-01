@@ -9,7 +9,7 @@ public sealed partial class WorkerClient
     /// <param name="request">送る指示</param>
     /// <param name="timeout">応答を待つ上限</param>
     /// <param name="cancellation">worker の取り消しの要求</param>
-    /// <returns>証跡を保存した交換または保存失敗の理由</returns>
+    /// <returns>証跡を保存した交換か保存失敗の理由</returns>
     private async Task<WorkerExchange> SendWithEvidenceAsync(
         string directory,
         WorkerRequest request,
@@ -41,7 +41,10 @@ public sealed partial class WorkerClient
             .ConfigureAwait(false);
     }
 
-    /// <summary>判定の前にこの交換専用の証跡を閉じる。書き込みと終了の両方が失敗したら先の失敗を伝える</summary>
+    /// <summary>
+    /// 判定の前にこの交換専用の証跡を閉じる処理
+    /// 書き込みと終了の両方が失敗したら伝えるのは先の失敗
+    /// </summary>
     internal async Task<WorkerExchange> ExchangeAndCloseAsync(
         WorkerRequest request,
         TimeSpan timeout,
@@ -78,13 +81,13 @@ public sealed partial class WorkerClient
             : exchange;
     }
 
-    /// <summary>応答または停止理由の証跡への確定</summary>
+    /// <summary>応答か停止理由の証跡への確定</summary>
     /// <param name="writer">この交換だけが所有する書き込み口</param>
     /// <param name="seq">交換の連番</param>
     /// <param name="accepted">応答行を解釈できたか</param>
     /// <param name="line">worker から読んだ応答行</param>
     /// <param name="stop">応答が無い場合の既知の停止理由</param>
-    /// <returns>記録できなかった理由または成功なら不在</returns>
+    /// <returns>記録できなかった理由(成功なら不在)</returns>
     private Task<string?> WriteOutcomeAsync(
         StreamWriter writer,
         int seq,
@@ -104,7 +107,7 @@ public sealed partial class WorkerClient
     /// <param name="writer">この交換だけが所有する書き込み口</param>
     /// <param name="line">要求か応答か停止理由を表す JSON</param>
     /// <param name="flush">要求を送る前に証跡を file へ反映する指定</param>
-    /// <returns>記録できなかった理由または成功なら不在</returns>
+    /// <returns>記録できなかった理由(成功なら不在)</returns>
     private async Task<string?> WriteEvidenceAsync(StreamWriter writer, string line, bool flush)
     {
         try

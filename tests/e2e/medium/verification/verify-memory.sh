@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 際限なくメモリを確保する変異を、基準実行の実測から決めた常駐メモリの上限で止め、確かめ直してから timeout とすること
-# 共有 worker と被覆で選ぶ review、常駐 worker で単位をたどる strict、単体ソースの差し替えの三つの経路で、残りの変異の判定を保つこと
-# 期限で止まったのでは確かめにならないので、報告の理由が上限を示すことまで見る
+# 際限なくメモリを確保する変異を基準実行の実測から決めた常駐メモリの上限で止めて確かめ直してから timeout と判定
+# 共有 worker と被覆で選ぶ review と常駐 worker で単位をたどる strict と単体ソースの差し替えの三つの経路で残りの変異の判定を維持
+# 期限で止まったのでは確かめにならないので報告の理由が上限を示すことまで確認
 set -euo pipefail
 if [[ $(uname -s) != Linux ]]; then
     echo 'skip: resident memory is only measured on Linux'
@@ -16,8 +16,9 @@ cat >"$root/Directory.Build.props" <<'XML'
 <Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>
 XML
 printf '<Project Sdk="Microsoft.NET.Sdk"/>\n' >"$root/Hoard/Hoard.csproj"
-# 一周で 16 MiB を書き込んで抱える。`i -= 1` の変異は終わらず、毎周の確保が実際に常駐する
-# const の初期値は切替を埋め込めないので、`0 - 1` の変異は単体ソースの差し替えで判定する
+# 一周で 16 MiB を書き込んで保持
+# `i -= 1` の変異は終わらず毎周の確保が実際に常駐
+# const の初期値は切替を埋め込めないので `0 - 1` の変異は単体ソースの差し替えで判定
 cat >"$root/Hoard/Hoard.cs" <<'CS'
 namespace Hoards;
 
@@ -79,7 +80,7 @@ public class HoardFacts
     [Fact] public void Values_are_added() => Assert.Equal(3, Hoard.Total([1, 2]));
 }
 CS
-# 行、置換、状態、上限を示す理由の有無
+# 行・置換・状態・上限を示す理由の有無
 expected='[
     "8|i <= count|Killed|", "8|i > count|Killed|", "8|i >= count|Killed|", "8|i -= 1|Timeout|memory",
     "18|0 - 1|Timeout|memory",

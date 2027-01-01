@@ -8,7 +8,7 @@ using static Mutation.Tests.MatrixWorkerScript;
 
 namespace Mutation.Tests;
 
-/// <summary>検出行列の一往復で worker との接続が切れたときの、切れ方の区別の検査</summary>
+/// <summary>検出行列の一往復で worker との接続が切れたときの切れ方の区別の検査</summary>
 public sealed class WorkerClientMatrixDisconnectionFacts
 {
     /// <summary>応答側の終端を見た worker にさらに要求を書けないときは送信の切断を区別すること</summary>
@@ -29,7 +29,7 @@ public sealed class WorkerClientMatrixDisconnectionFacts
         await Assert.That(records[^1].GetProperty("stop").GetString()).IsEqualTo("broken-pipe");
     }
 
-    /// <summary>接続の終わりが worker の終了より先に届いても、終了を待ち、終わった worker として伝えること</summary>
+    /// <summary>接続の終わりが worker の終了より先に届いても終了を待って終わった worker として伝えること</summary>
     [Test]
     public async Task A_connection_that_ends_before_the_worker_is_reported_after_the_exit()
     {
@@ -49,7 +49,7 @@ public sealed class WorkerClientMatrixDisconnectionFacts
         await Assert.That(exchange.Overrun).IsNull();
     }
 
-    /// <summary>テストのコードが起動した process が worker より長く残っても、worker の異常終了が期限を待たずに接続の終わりとして届くこと</summary>
+    /// <summary>テストのコードが起動した process が worker より長く残っても worker の異常終了が期限を待たずに接続の終わりとして届くこと</summary>
     [Test]
     public async Task A_crash_ends_the_exchange_while_a_process_the_worker_started_lives_on()
     {
@@ -80,7 +80,7 @@ public sealed class WorkerClientMatrixDisconnectionFacts
             .IsEqualTo("end-of-stream");
     }
 
-    /// <summary>混んだ機でも、接続を閉じた worker の終了を十分に待つ時計</summary>
+    /// <summary>混んだ機でも接続を閉じた worker の終了を十分に待つ時計</summary>
     private sealed class PatientNotice : WorkerTiming
     {
         /// <inheritdoc />

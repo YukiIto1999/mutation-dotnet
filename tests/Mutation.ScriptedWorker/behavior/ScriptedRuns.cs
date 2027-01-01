@@ -2,7 +2,7 @@ using Mutation.Protocol;
 
 namespace Mutation.ScriptedWorker;
 
-/// <summary>run のキーの解決と、検出かつ未到達の応答で汚れる共有 worker の再現</summary>
+/// <summary>run のキーの解決と検出かつ未到達の応答で汚れる共有 worker の再現</summary>
 internal sealed partial class ScriptedBehavior
 {
     /// <summary>stack overflow で落ちた .NET の process と同じ終了コード</summary>
@@ -16,7 +16,7 @@ internal sealed partial class ScriptedBehavior
 
     /// <summary>台本と process の汚染状態に応じた変異実行の応答</summary>
     /// <param name="run">活性化する変異とテスト列の指示</param>
-    /// <returns>変異の検査結果または台本不足の失敗</returns>
+    /// <returns>変異の検査結果か台本不足の失敗</returns>
     private async Task<WorkerResponse> RunAsync(WorkerRequest.Run run)
     {
         var mode = run.HitLimit is null ? "isolated" : "shared";
@@ -70,7 +70,7 @@ internal sealed partial class ScriptedBehavior
         };
 
     /// <summary>短縮台本の「全件成功」「この一件が失敗」を wire 上の UID 記録へ展開した応答</summary>
-    /// <remarks>明示的に指定された不完全・矛盾した配列は変更しない</remarks>
+    /// <remarks>明示的に指定された不完全・矛盾した配列は変更なし</remarks>
     private static WorkerResponse Expanded(WorkerResponse answer, WorkerRequest.Run run) =>
         answer switch
         {

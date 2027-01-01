@@ -3,7 +3,7 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>変異候補の収集と、schemata の連番の割り当て</summary>
+/// <summary>変異候補の収集と schemata の連番の割り当て</summary>
 public static partial class MutationNumbering
 {
     private readonly record struct Identified(
@@ -112,8 +112,11 @@ public static partial class MutationNumbering
     /// <summary>元の候補の単体編集による識別</summary>
     /// <param name="candidate">正規化前の候補</param>
     /// <param name="document">元のソース文書</param>
-    /// <param name="patch">元の文書への単体編集。表せなければ不在</param>
-    /// <returns>単体編集と識別に使った文書。元のバイト列を照合できなければ鍵と編集は不在</returns>
+    /// <param name="patch">元の文書への単体編集(表せなければ不在)</param>
+    /// <returns>
+    /// 単体編集と識別に使った文書
+    /// 元のバイト列を照合できなければ鍵と編集は不在
+    /// </returns>
     private static Identified Identify(
         MutationCandidate candidate,
         SourceDocument document,
@@ -128,7 +131,7 @@ public static partial class MutationNumbering
             )
             : new(candidate, null, null, null);
 
-    /// <summary>候補から報告用の変異の素性への写像。断片は 200 字で切る</summary>
+    /// <summary>候補から報告用の変異の素性への写像(断片は 200 字で切り詰め)</summary>
     private static Mutant ToMutant(int id, Identified entry, SyntaxTree tree)
     {
         var candidate = entry.Candidate;
@@ -169,6 +172,9 @@ public sealed record CollectedMutations(
     IReadOnlyList<Mutant> Mutants
 )
 {
-    /// <summary>高速経路で意味を保てず、単体で実行する候補。ID は高速経路と重ならない</summary>
+    /// <summary>
+    /// 高速経路で意味を保てず単体で実行する候補
+    /// ID は高速経路と重ならない値
+    /// </summary>
     public IReadOnlyList<Mutant> SourceOnly { get; init; } = [];
 }

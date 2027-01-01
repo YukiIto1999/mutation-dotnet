@@ -6,22 +6,25 @@ using CompilerTask = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>build の非零終了を、project の compile 方針による source の拒否に帰属できるかの判定</summary>
+/// <summary>build の非零終了を project の compile 方針による source の拒否に帰属できるかの判定</summary>
 /// <remarks>
-/// binlog の error が持つのは、記録した task と code と位置だけである。
-/// code の接頭辞では、方針による拒否と外部の障害を分けられない。
-/// 参照の欠落 (CS0006) や generator の失敗 (CS8785) は CS で始まり、`TreatWarningsAsErrors` や analyzer の重大度で error にした診断は S1172 のように CS で始まらない。
-/// Roslyn は source に位置を持たない診断を位置なしで出力し、MSBuild はその位置を task 名の `CSC` として記録する。
-/// analyzer の例外 (AD0001) もこの形になる。task が位置を付けない error (MSB6006 など) には、MSBuild が task 要素の project file と行を補う。
-/// そこで code は見ない。各 error が csc に渡した source の行を指すことと、
-/// その csc の引数が同じ作業領域の配置で成功した無変異の対照と一致することを求める
+/// binlog の error が持つのは記録した task と code と位置だけ
+/// 方針による拒否と外部の障害は code の接頭辞では区別不能
+/// 参照の欠落 (CS0006) や generator の失敗 (CS8785) は CS で始まる例
+/// `TreatWarningsAsErrors` や analyzer の重大度で error にした診断は S1172 のように CS で始まらない診断
+/// Roslyn は source に位置を持たない診断を位置なしで出力
+/// MSBuild はその位置を task 名の `CSC` として記録
+/// analyzer の例外 (AD0001) も同じ形
+/// task が位置を付けない error (MSB6006 など) には MSBuild が task 要素の project file と行を補足
+/// そこで code は見ない方針
+/// 各 error に求める条件は csc に渡した source の行を指すこととその csc の引数が同じ作業領域の配置で成功した無変異の対照と一致すること
 /// </remarks>
 internal static class ReferenceCompilerErrors
 {
     /// <summary>失敗した build の error を source の拒否に帰属できない理由</summary>
     /// <param name="binlog">失敗した build の binlog の path</param>
-    /// <param name="control">同じ配置で成功した無変異の build の binlog の path。不在なら compiler の引数を照合しない</param>
-    /// <returns>全ての error を帰属できれば不在、できなければ最初に確かめられなかった理由</returns>
+    /// <param name="control">同じ配置で成功した無変異の build の binlog の path(不在なら compiler の引数の照合なし)</param>
+    /// <returns>全ての error を帰属できれば不在(できなければ最初に確かめられなかった理由)</returns>
     public static string? Unattributable(string binlog, string? control)
     {
         if (Read(binlog) is not { } failed)
@@ -42,8 +45,8 @@ internal static class ReferenceCompilerErrors
 
     /// <summary>読み取った build の error を source の拒否に帰属できない理由</summary>
     /// <param name="failed">失敗した build</param>
-    /// <param name="control">同じ配置で成功した無変異の build。不在なら compiler の引数を照合しない</param>
-    /// <returns>全ての error を帰属できれば不在、できなければ最初に確かめられなかった理由</returns>
+    /// <param name="control">同じ配置で成功した無変異の build(不在なら compiler の引数の照合なし)</param>
+    /// <returns>全ての error を帰属できれば不在(できなければ最初に確かめられなかった理由)</returns>
     internal static string? Unattributable(Build failed, Build? control) =>
         Rejecting(failed, out var invocations)
         ?? (control is null ? null : Changed(invocations, control));
@@ -51,7 +54,7 @@ internal static class ReferenceCompilerErrors
     /// <summary>全ての error が csc に渡した source の行を指すことの確認</summary>
     /// <param name="failed">失敗した build</param>
     /// <param name="invocations">error を記録した csc 呼出し</param>
-    /// <returns>全ての error を source の行に帰属できれば不在、できなければ最初の理由</returns>
+    /// <returns>全ての error を source の行に帰属できれば不在(できなければ最初の理由)</returns>
     private static string? Rejecting(
         Build failed,
         out IReadOnlyCollection<CompilerTask> invocations
@@ -59,7 +62,7 @@ internal static class ReferenceCompilerErrors
     {
         var rejecting = new Dictionary<CompilerTask, (string Directory, HashSet<string> Sources)>();
         invocations = rejecting.Keys;
-        // BuildError は StructuredLogger が失敗した build に足す要約で、MSBuild の error の記録ではない
+        // BuildError は MSBuild の error の記録ではなく StructuredLogger が失敗した build に足す要約
         var errors = failed.FindChildrenRecursive<Error>(error => error is not BuildError);
         return errors.Count == 0
             ? "失敗した build に error の記録が無い"
@@ -68,10 +71,10 @@ internal static class ReferenceCompilerErrors
                 .FirstOrDefault(reason => reason is not null);
     }
 
-    /// <summary>error を記録した csc 呼出しが、成功した無変異の対照に同じ project と引数の列で記録されていることの確認</summary>
+    /// <summary>error を記録した csc 呼出しについて成功した無変異の対照にも同じ project と引数の列で記録されていることの確認</summary>
     /// <param name="invocations">error を記録した csc 呼出し</param>
     /// <param name="control">同じ配置で成功した無変異の build</param>
-    /// <returns>全て対照と一致すれば不在、できなければ理由</returns>
+    /// <returns>全て対照と一致すれば不在(確認できなければ理由)</returns>
     private static string? Changed(IReadOnlyCollection<CompilerTask> invocations, Build control)
     {
         if (!control.Succeeded)
@@ -96,9 +99,9 @@ internal static class ReferenceCompilerErrors
             : $"{unconfirmed.First().ProjectFile} の compiler 呼出しが無変異の対照と異なる";
     }
 
-    /// <summary>error 一件を、csc に渡した source の行への診断として帰属できない理由</summary>
+    /// <summary>error 一件を csc に渡した source の行への診断として帰属できない理由</summary>
     /// <param name="error">MSBuild が記録した error</param>
-    /// <param name="rejecting">error を記録した csc と、その source の絶対 path の集合</param>
+    /// <param name="rejecting">error を記録した csc とその source の絶対 path の集合</param>
     /// <returns>帰属できれば不在</returns>
     private static string? Unattributable(
         Error error,
@@ -142,7 +145,7 @@ internal static class ReferenceCompilerErrors
     private static string Describe(Error error) =>
         $"{error.Code} {error.File}({error.LineNumber}): {error.Text}";
 
-    /// <summary>binlog の読み取り。無いか読めなければ不在</summary>
+    /// <summary>binlog の読み取り(無いか読めなければ不在)</summary>
     internal static Build? Read(string binlog)
     {
         if (!File.Exists(binlog))

@@ -3,10 +3,10 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>走行の状態の検査が書き出して読み戻す、二つの報告とその run の記録の照合</summary>
+/// <summary>走行の状態の検査が書き出して読み戻す二つの報告とその run の記録の照合</summary>
 internal static class RunStateReports
 {
-    /// <summary>run の記録が、状態と未判定の内訳を持つこと</summary>
+    /// <summary>run の記録が状態と未判定の内訳を持つこと</summary>
     public static async Task AssertRunAsync(
         JsonElement run,
         string state,

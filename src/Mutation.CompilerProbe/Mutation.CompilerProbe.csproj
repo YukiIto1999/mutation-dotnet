@@ -1,16 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- .NET 10 の runtime が無い機械でも起動する。csc が新しい runtime を求めるときは CompilerProbeClient が csc の設定で起動する -->
+    <!--
+      .NET 10 の runtime が無い機械でも起動
+      csc が新しい runtime を求めるときは CompilerProbeClient が csc の設定で起動
+    -->
     <RollForward>Major</RollForward>
-    <!-- 検査器は単独の package にせず、CLI の tool package の compiler/ に入る -->
+    <!-- 検査器は単独の package にせず CLI の tool package の compiler/ に配置 -->
     <IsPackable>false</IsPackable>
-    <!-- 常に dotnet host が assembly を開いて起動する。apphost は要らない -->
+    <!-- 常に dotnet host が assembly を開いて起動(apphost は不要) -->
     <UseAppHost>false</UseAppHost>
     <PublishDocumentationFile>false</PublishDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <!-- 型だけを参照し、実行時は引数で渡された、記録された csc と同じ directory の Roslyn を読む -->
+    <!-- 型だけを参照し実行時に読むのは記録されて引数で渡された csc と同じ directory の Roslyn -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.CodeAnalysis.Common" ExcludeAssets="runtime" />
   </ItemGroup>
@@ -19,7 +22,7 @@
     <Compile Include="../Mutation/infrastructure/roslyn/CompilerInputs.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorOptions.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/GeneratorExecution.cs" LinkBase="roslyn" />
-    <!-- analyzer の読み込みと拒否の検査は、CLI の候補の振り分けと同じ実装を使う -->
+    <!-- analyzer の読み込みと拒否の検査には CLI の候補の振り分けと同じ実装を使用 -->
     <Compile Include="../Mutation/infrastructure/roslyn/TargetAnalyzers.cs" LinkBase="roslyn" />
     <Compile Include="../Mutation/infrastructure/roslyn/SourceAdmission.cs" LinkBase="roslyn" />
     <Compile
@@ -37,8 +40,9 @@
   </ItemGroup>
 
   <!--
-    参照側の compiler/ へ置く file の組。MutationCompilerProbePayload.targets の ProjectReference が Build の後にこの target を呼ぶ
-    publish と同じ ComputeFilesToPublish の結果で、RelativePath は publish の出力での相対 path
+    参照側の compiler/ へ置く file の組
+    MutationCompilerProbePayload.targets の ProjectReference が Build の後にこの target を呼び出し
+    publish と同じ ComputeFilesToPublish の結果で RelativePath は publish の出力での相対 path
   -->
   <Target
     Name="GetMutationCompilerProbePayload"

@@ -6,7 +6,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>worker が一変異の run で観測した記録と、そこから組む応答の検査</summary>
+/// <summary>worker が一変異の run で観測した記録とそこから組む応答の検査</summary>
 public sealed class RunObservationFacts
 {
     /// <summary>最初の失敗が検出テストと probe 上限超過の有無を決め後続の失敗で変わらないこと</summary>
@@ -39,7 +39,7 @@ public sealed class RunObservationFacts
             .IsEqualTo("id-a,id-c,id-b");
     }
 
-    /// <summary>全テストの成功を観測した run だけが生存になり、一意識別子の一覧も持つこと</summary>
+    /// <summary>全テストの成功を観測した run だけが生存になり一意識別子の一覧も持つこと</summary>
     [Test]
     public async Task Run_where_every_requested_test_passed_survives()
     {
@@ -64,7 +64,10 @@ public sealed class RunObservationFacts
         await Assert.That(completed.FailedTestIds!).IsEmpty();
     }
 
-    /// <summary>検出した run が、最初の失敗の一意識別子を失敗一覧の先頭に持つこと。全失敗を求めない run でも一覧を持つ</summary>
+    /// <summary>
+    /// 検出した run が最初の失敗の一意識別子を失敗一覧の先頭に持つこと
+    /// 全失敗を求めない run でも失敗一覧を持つこと
+    /// </summary>
     [Test]
     public async Task Killed_run_names_the_killer_by_its_stable_id()
     {
@@ -89,7 +92,7 @@ public sealed class RunObservationFacts
             .IsEqualTo("id-b");
     }
 
-    /// <summary>assertion の失敗と runner の障害が同時に届いたときは、帰属を証明できないため検出にしない</summary>
+    /// <summary>assertion の失敗と runner の障害が同時に届いたときは帰属を証明できないため検出にしないこと</summary>
     [Test]
     public async Task Runner_fault_invalidates_an_otherwise_witnessed_failure()
     {
@@ -166,7 +169,7 @@ public sealed class RunObservationFacts
             .IsTrue();
     }
 
-    /// <summary>要求外のテストの失敗は検出に数えず、異常として生存も妨げること</summary>
+    /// <summary>要求外のテストの失敗は検出に数えず異常として生存も妨げること</summary>
     [Test]
     public async Task Failure_of_an_unrequested_test_is_neither_a_kill_nor_a_survival()
     {
@@ -181,7 +184,7 @@ public sealed class RunObservationFacts
             .IsTrue();
     }
 
-    /// <summary>失敗の観測があれば、他のテストの結果が欠けても検出になること</summary>
+    /// <summary>失敗の観測があれば他のテストの結果が欠けても検出になること</summary>
     [Test]
     public async Task Failure_settles_a_kill_even_when_other_results_are_missing()
     {

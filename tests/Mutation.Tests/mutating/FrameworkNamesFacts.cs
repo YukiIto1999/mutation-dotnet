@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>置き場の path と MSBuild の property に入れる target framework の名前の検査</summary>
 public sealed class FrameworkNamesFacts
 {
-    /// <summary>英数字で始まる名前だけを受け、親の directory や option と読める名前、空、区切りを含む名前を拒むこと</summary>
+    /// <summary>英数字で始まる名前だけを受けて親の directory や option と読める名前・空の名前・区切りを含む名前を拒むこと</summary>
     /// <param name="framework">利用者が指定した名前</param>
     /// <param name="valid">受けるか</param>
     /// <returns>検査の完了</returns>

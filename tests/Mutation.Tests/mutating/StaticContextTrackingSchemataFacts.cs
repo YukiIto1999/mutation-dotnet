@@ -2,10 +2,13 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>schemata に織り込んだ static 追跡の probe の記録と、初期化の意味の保持の検査</summary>
+/// <summary>
+/// schemata に織り込んだ static 追跡の probe の記録に関する検査
+/// 初期化の意味が保たれるかの検査
+/// </summary>
 public sealed class StaticContextTrackingSchemataFacts
 {
-    /// <summary>static 初期化中の probe は static hit にだけ記録され、通常の hit から分かれること</summary>
+    /// <summary>static 初期化中の probe は static hit にだけ記録されて通常の hit から分かれること</summary>
     [Test]
     public async Task Probes_hit_during_static_initialization_are_reported_as_static()
     {
@@ -35,7 +38,7 @@ public sealed class StaticContextTrackingSchemataFacts
         await Assert.That(staticHits.Length).IsEqualTo(1);
     }
 
-    /// <summary>static 初期化子の計装は値を delegate に移さず、初期化中の reflection が見る呼び出し元を元の初期化のまま保つこと</summary>
+    /// <summary>static 初期化子の計装は値を delegate に移さず初期化中の reflection が見る呼び出し元を元の初期化のまま保つこと</summary>
     [Test]
     public async Task Tracked_initializers_keep_their_containing_method()
     {
@@ -62,7 +65,7 @@ public sealed class StaticContextTrackingSchemataFacts
         await Assert.That(staticHits).IsNotEmpty();
     }
 
-    /// <summary>module initializer の中で通る変異を、本体の形によらず static の被覆として記録し、終わった後の呼び出しと分けること</summary>
+    /// <summary>module initializer の中で通る変異を本体の形によらず static の被覆として記録して終わった後の呼び出しと分けること</summary>
     /// <param name="body">module initializer の本体</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -103,7 +106,7 @@ public sealed class StaticContextTrackingSchemataFacts
         await Assert.That(after.Item2).IsEmpty();
     }
 
-    /// <summary>別名の型で宣言した空の配列は、計装の後も宣言ごとに別の object であること</summary>
+    /// <summary>別名の型で宣言した空の配列は計装の後も宣言ごとに別の object であること</summary>
     [Test]
     public async Task Empty_arrays_of_an_aliased_type_stay_separate_objects()
     {

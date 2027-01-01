@@ -6,18 +6,25 @@ namespace Mutation.Infrastructure.Workers;
 
 /// <summary>次の隔離実行の worker を前の実行の間に起動して初期化しておく段取り</summary>
 /// <remarks>
-/// 新規 process の起動、assembly の読み込み、テストの発見を前の変異のテストと重ねる。次の変異のテストは前の実行が終わるまで走らせない
-/// 先に起動した worker は同時本数とメモリの枠を一つ占める。枠が空いていなければ先に起動せず、出番の前に別の worker がメモリの枠を待てば止めて明け渡す。lane が一つのときだけ先に起動する
+/// 新規 process の起動・assembly の読み込み・テストの発見は前の変異のテストと並行
+/// 次の変異のテストは前の実行が終わるまで開始を保留
+/// 先に起動した worker が占めるのは同時本数とメモリの枠一つ
+/// 枠が空いていなければ先行起動なし
+/// 出番の前に別の worker がメモリの枠を待ったときの先行起動分の停止と枠の明け渡し
+/// lane が一つのときだけの先行起動
 /// </remarks>
 public sealed partial class IsolationRuns
 {
     /// <summary>先に起動した worker の排他</summary>
     private readonly Lock staging = new();
 
-    /// <summary>先に起動した worker と、その活性化した変異の連番</summary>
+    /// <summary>先に起動した worker とそれが活性化した変異の連番</summary>
     private (int MutantId, Task<Started> Ready)? staged;
 
-    /// <summary>次に走らせる計画の worker の先行起動。取り消し済みか、既に先行起動した worker があるか、枠が空いていなければ何もしない</summary>
+    /// <summary>
+    /// 次に走らせる計画の worker の先行起動
+    /// 取り消し済みか既に先行起動した worker があるか枠が空いていなければ処理なし
+    /// </summary>
     /// <param name="plan">次に走らせる計画</param>
     /// <param name="cancellation">取り消しの要求</param>
     public void Prepare(MutantPlan plan, CancellationToken cancellation)
@@ -44,7 +51,10 @@ public sealed partial class IsolationRuns
         }
     }
 
-    /// <summary>この変異のために先に起動した worker の引き取り。引き取った側が枠を返す</summary>
+    /// <summary>
+    /// この変異のために先に起動した worker の引き取り
+    /// 引き取った側による枠の返却
+    /// </summary>
     /// <param name="mutantId">これから走らせる変異の連番</param>
     /// <param name="ready">初期化を始めた worker</param>
     /// <returns>先に起動していれば真</returns>
@@ -60,7 +70,10 @@ public sealed partial class IsolationRuns
     }
 
     /// <summary>引き取られなかった worker の停止と枠の返却</summary>
-    /// <remarks>引き取られないのは、取り消しのときと、出番の前に別の worker がその枠を要するときである。止めた計画は、順番が来たときに自分の worker を起動する</remarks>
+    /// <remarks>
+    /// 引き取られないのは取り消しのときと出番の前に別の worker がその枠を要するとき
+    /// 止めた計画は順番が来たときに自分の worker を起動
+    /// </remarks>
     /// <returns>停止の完了</returns>
     internal async Task DiscardStagedAsync()
     {
@@ -71,7 +84,7 @@ public sealed partial class IsolationRuns
         gate.Release();
     }
 
-    /// <summary>引き取られなかった worker の、待たずに済ませる停止。枠は返さない</summary>
+    /// <summary>引き取られなかった worker の停止(待機も枠の返却もなし)</summary>
     private void AbandonStaged()
     {
         if (TryUnstage(out var ready))
@@ -98,13 +111,13 @@ public sealed partial class IsolationRuns
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
-            // 起動に失敗した worker には止めるものがない
+            // 起動に失敗した worker には止めるものなし
         }
     }
 
     /// <summary>変異を事前に活性化した新規 worker の起動と初期化</summary>
-    /// <param name="mutantId">活性化する変異の連番。対照なら NoMutant</param>
-    /// <param name="memoryBytes">worker に課す常駐メモリの上限。課さなければ不在</param>
+    /// <param name="mutantId">活性化する変異の連番(対照なら NoMutant)</param>
+    /// <param name="memoryBytes">worker に課す常駐メモリの上限(課さなければ不在)</param>
     /// <param name="cancellation">取り消しの要求</param>
     /// <returns>初期化の応答を得た worker</returns>
     private async Task<Started> StartAsync(

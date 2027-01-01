@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 単体ビルドの元のテストが配備済みの元のテストと別なら判定せず、一致すれば検出したテストを元の UID で報告する
-# 対象は csc の後に中間 assembly を受け取る task を持つので、assembly を差し替えずに単体ビルドで判定する
+# 単体ビルドの元のテストが配備済みの元のテストと別なら判定せず一致すれば検出したテストを元の UID で報告
+# 対象は csc の後に中間 assembly を受け取る task を持つので assembly を差し替えずに単体ビルドで判定
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
@@ -49,7 +49,8 @@ run() {
   printf '%s\n' "$status" > "$dest/exit"
   [[ $status == "$expected" ]] || { cat "$dest/"{stdout,stderr} >&2; return 1; }
 }
-# 単体ビルドの記録の置き場。配備済みのテストの対照の分は除く。置き場ごと無ければ、単体ビルドは一件も始まっていない
+# 単体ビルドの記録の置き場(配備済みのテストの対照の分は除外)
+# 置き場ごと無ければ開始した単体ビルドは一件もなし
 source_builds() {
   local records="$out/$1/run/reports/source"
   [[ ! -d $records ]] || find "$records" -mindepth 2 -maxdepth 2 ! -name original
@@ -59,7 +60,7 @@ for scenario in different different-source; do
   if [[ $scenario == different-source ]]; then scope=Calc.cs; fi
   run "$scenario" 3 "$scope"
   report="$out/$scenario/run/reports/mutation-report.json"
-  # 単体ソースだけなら worker を通さず、配備済みのテストの native 名簿と照合する
+  # 単体ソースだけなら worker を通さず配備済みのテストの native 名簿と照合
   reason=worker-baseline-mismatch
   if [[ $scenario == different-source ]]; then reason=deployed-baseline-mismatch; fi
   row=$(jq -er '[.files[].mutants[]|select(.engine=="source" and .original=="9 + 1")]|select(length==1)|.[0]|select(.status=="Pending")|.sourceEvidence' "$report")
@@ -67,7 +68,7 @@ for scenario in different different-source; do
   jq -e --arg reason "$reason" '.verdict.reason==$reason and (.mutant|not) and [.baseline.results[].name]==["Unrelated"]' "$(dirname "$report")/$row" >/dev/null
   if [[ $scenario == different-source ]]; then jq -e '[.files[].mutants[].engine]==["source"]' "$report" >/dev/null; fi
 done
-# 同じ仕組みで両方の build に同じテストを出せば、実際の検出に戻る
+# 同じ仕組みで両方の build に同じテストを出せば実際の検出に復帰
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project><PropertyGroup><DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants></PropertyGroup></Project>
 XML
@@ -79,7 +80,7 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]|select(.engine=="s
 jq -e '[.baseline.results[].name]==["RequiresLimit"] and [.mutant.results[]|select(.outcome=="Failed")|.testId]==[.baseline.results[].testId]' "$(dirname "$report")/$row" >/dev/null
 printf '%s\n' 'ok: equally large but different native and worker rosters stayed pending; matching roster identified the killer'
 
-# 変異側で別のテストが増えても、元からある UID の失敗を検出とし、元の名簿の行列は完了する
+# 変異側で別のテストが増えても元からある UID の失敗を検出とし元の名簿の行列は完了
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project>
   <PropertyGroup>
@@ -123,7 +124,7 @@ for mode in strict review; do
     all($tests[]; .id==.runtimeId) and
     ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete and (.killedBy|length)==1) and
     ($mutants|map(.killedBy[0])|unique|length)==2' "$report" >/dev/null
-  # 同じ表示名でも、検出したテストを replay に渡せる元の UID で報告する
+  # 同じ表示名でも検出したテストを replay に渡せる元の UID で報告
   for pair in '9 + 1:ReadsLimit' '4 + 1:ReadsOther'; do
     mutant=$(jq -c --arg original "${pair%%:*}" '[.files[].mutants[]|select(.original==$original)]|select(length==1)|.[0]' "$report")
     runtime=$(jq -er --argjson m "$mutant" '[.testFiles[].tests[]|select(.id==$m.killedBy[0])]|select(length==1)|.[0].runtimeId' "$report")
@@ -132,7 +133,7 @@ for mode in strict review; do
 done
 printf '%s\n' 'ok: each source mutant identified its own native test among equal display names in strict and review'
 
-# 単体ソースだけの対象は worker が実行できないテストでも、配備済みのテストの native 対照で判定する
+# 単体ソースだけの対象は worker が実行できないテストでも配備済みのテストの native 対照で判定
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
 public class Checks
 {
@@ -149,13 +150,13 @@ jq -e '[.testFiles[].tests[]] as $tests | [.files[].mutants[]] as $mutants |
   ($mutants|length)==2 and all($mutants[]; .engine=="source" and .status=="Killed" and .matrixComplete) and
   all($mutants[]; . as $m | any($tests[]; .id==$m.killedBy[0] and (.name=="RequiresLimit" or .name=="ReadsOther")))' "$report" >/dev/null
 [[ -n $(source_builds native-control) ]]
-# 切替 DLL を使う対象は従来どおり worker の元の対照を通し、その失敗を隠さない
+# 切替 DLL を使う対象は従来どおり worker の元の対照を通しその失敗を隠さない扱い
 run worker-control 1
 jq -e '.run.state=="failed" and (.run.failureReasons|to_entries|length==1 and (.[0].value|contains("original baseline did not pass")))' \
   "$out/worker-control/run/reports/mutation-report.json" >/dev/null
 printf '%s\n' 'ok: a source-only target used the deployed native control the worker could not run; a mixed target kept the worker control'
 
-# 名前と件数が同じでも UID の違うテストは配備済みの名簿に対応させない
+# 名前と件数が同じでも UID の違うテストは配備済みの名簿との対応付けの対象外
 cat > "$input/Directory.Build.targets" <<'XML'
 <Project><PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory).git')"><DefineConstants>$(DefineConstants);WITH_WORKTREE</DefineConstants></PropertyGroup></Project>
 XML
@@ -173,7 +174,7 @@ for row in $(jq -r '.files[].mutants[].sourceEvidence' "$report"); do
   jq -e '.verdict.reason=="deployed-baseline-mismatch" and (.mutant|not) and [.baseline.results[].name]==["SameName"]' "$(dirname "$report")/$row" >/dev/null
 done
 
-# 配備済みの元のテストが失敗すれば、単体ビルドの元のテストが通るとしても単体ビルドを始めず、対象の失敗として終える
+# 配備済みの元のテストが失敗すれば単体ビルドの元のテストが通るとしても単体ビルドを始めず対象の失敗として終了
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
 public class Checks { [Test] public async Task SameName() => await Assert.That(Calc.Limit + OtherConstant.Expected).IsEqualTo(15); }
 #if WITH_WORKTREE
@@ -187,7 +188,7 @@ jq -e '.run.state=="failed" and (.run.complete|not) and .files=={} and
 [[ -z $(source_builds deployed-failure) ]]
 printf '%s\n' 'ok: a same-named test with another UID stayed pending; a failing deployed original ended the target without source builds'
 
-# 名簿は通常起動と同じく Explicit を除くので、通常起動の単体ビルドで Explicit だけが検出する変異は Survived になる
+# 名簿は通常起動と同じく Explicit を除くので通常起動の単体ビルドで Explicit だけが検出する変異は Survived 扱い
 cat > "$input/Frameworks.Tunit.Tests/Checks.cs" <<'CS'
 public class Ordinary { [Test] public async Task Passes() => await Assert.That(Calc.Limit).IsGreaterThan(0); }
 [Explicit]

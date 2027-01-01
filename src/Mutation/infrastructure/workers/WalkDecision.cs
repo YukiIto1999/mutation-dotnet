@@ -2,7 +2,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>証明付き共有実行の一歩から導く、変異の扱い</summary>
+/// <summary>証明付き共有実行の一歩から導く変異の扱い</summary>
 [Closed]
 public abstract record WalkDecision
 {
@@ -13,13 +13,13 @@ public abstract record WalkDecision
     /// <param name="TestId">最初に失敗したテストの一意識別子</param>
     public sealed record Killed(string TestId) : WalkDecision;
 
-    /// <summary>全ての被覆テストが事前状態から成功し、状態も事前に戻った生存</summary>
+    /// <summary>全ての被覆テストが事前状態から成功し状態も事前に戻った生存</summary>
     public sealed record Survived : WalkDecision;
 
     /// <summary>残りの被覆テストを待つ途中</summary>
     public sealed record Pending : WalkDecision;
 
-    /// <summary>証明できず新規 process での全件検査に回す</summary>
+    /// <summary>証明できず新規 process での全件検査に回す扱い</summary>
     /// <param name="Reason">証明できなかった理由</param>
     public sealed record Isolate(string Reason) : WalkDecision;
 }

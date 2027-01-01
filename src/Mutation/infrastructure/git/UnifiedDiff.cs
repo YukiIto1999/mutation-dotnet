@@ -3,20 +3,26 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Git;
 
-/// <summary>`git diff -U0` の出力からの、新しい側で変わった行の読み取り</summary>
+/// <summary>新しい側で変わった行の読み取り(読み取り元は `git diff -U0` の出力)</summary>
 public static class UnifiedDiff
 {
-    /// <summary>差分を出させるときに新しい側の path へ付けさせる接頭辞。`--dst-prefix` に渡す値</summary>
+    /// <summary>
+    /// 差分を出させるときに新しい側の path へ付けさせる接頭辞
+    /// `--dst-prefix` に渡す値
+    /// </summary>
     public const string NewSidePrefix = "b/";
 
     /// <summary>新しい側の file 名を示す見出しの接頭辞</summary>
     private const string NewFileHeader = "+++ ";
 
-    /// <summary>差分の出力から、ファイルごとの変わった行の範囲の読み取り</summary>
-    /// <remarks>見出しの path は <see cref="NewSidePrefix"/> 付きで出させた形を前提にする。削除されたファイルは含めない</remarks>
+    /// <summary>ファイルごとに変わった行の範囲の読み取り(読み取り元は差分の出力)</summary>
+    /// <remarks>
+    /// 見出しの path は <see cref="NewSidePrefix"/> 付きで出させた形が前提
+    /// 削除されたファイルは対象外
+    /// </remarks>
     /// <param name="root">差分の path の基準になる repository の root</param>
     /// <param name="lines">`git diff -U0 --dst-prefix=b/` の出力の行</param>
-    /// <returns>ファイルの絶対 path から、変わった行の範囲の列への対応</returns>
+    /// <returns>ファイルの絶対 path から変わった行の範囲の列への対応</returns>
     public static IReadOnlyDictionary<string, IReadOnlyList<LineRange>> Parse(
         string root,
         IEnumerable<string> lines
@@ -49,7 +55,7 @@ public static class UnifiedDiff
         );
     }
 
-    /// <summary>見出しが指す新しい側のファイルの、空の範囲の列の登録。削除されたファイルなら不在</summary>
+    /// <summary>見出しが指す新しい側のファイルに対する空の範囲の列の登録(削除されたファイルなら不在)</summary>
     private static List<LineRange>? NewSide(
         string root,
         string headerPath,
@@ -70,7 +76,10 @@ public static class UnifiedDiff
         return list;
     }
 
-    /// <summary>hunk 見出し `@@ -a,b +c,d @@` の新しい側の範囲。行数 0 は削除だけの hunk で範囲を持たない</summary>
+    /// <summary>
+    /// hunk 見出し `@@ -a,b +c,d @@` の新しい側の範囲
+    /// 行数 0 の hunk は削除だけで範囲なし
+    /// </summary>
     private static IEnumerable<LineRange> AddedLines(string hunkHeader)
     {
         var newSide = hunkHeader.Split(' ')[2][1..].Split(',');

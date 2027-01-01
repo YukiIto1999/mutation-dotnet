@@ -10,7 +10,7 @@ namespace Mutation.Domain;
 /// <param name="Text">挿入する text</param>
 public sealed record SourcePatch(int Start, int Length, string Text)
 {
-    /// <summary>元の文書での置換の終了位置(UTF-16、排他)</summary>
+    /// <summary>元の文書での置換の終了位置(UTF-16・排他)</summary>
     public int End => Start + Length;
 
     /// <summary>置換の位置と挿入 text の SHA-256 の 16 進小文字</summary>

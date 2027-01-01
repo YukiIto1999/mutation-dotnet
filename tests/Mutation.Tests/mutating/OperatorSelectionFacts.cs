@@ -2,10 +2,10 @@ using Mutation.Composition;
 
 namespace Mutation.Tests;
 
-/// <summary>明示した演算子の指定の、実行できない理由の検査</summary>
+/// <summary>明示した演算子の指定で実行できない理由の検査</summary>
 public sealed class OperatorSelectionFacts
 {
-    /// <summary>登録された名前だけの指定と、指定の無い走行には理由が無く、名前の大文字小文字を区別しないこと</summary>
+    /// <summary>登録された名前だけの指定と指定の無い走行には理由が無く名前の大文字小文字を区別しないこと</summary>
     [Test]
     public async Task Registered_names_are_accepted()
     {
@@ -15,8 +15,8 @@ public sealed class OperatorSelectionFacts
             .IsNull();
     }
 
-    /// <summary>空の指定と、登録されていない名前を含む指定は、登録されていない名前と、指定できる名前の一覧を伝えること</summary>
-    /// <param name="names">指定した名前。カンマ区切り</param>
+    /// <summary>指定が空の場合と登録されていない名前が指定に含まれる場合に登録されていない名前に加えて指定できる名前の一覧を伝えること</summary>
+    /// <param name="names">指定した名前(カンマ区切り)</param>
     /// <param name="problem">伝える問題</param>
     [Test]
     [Arguments("", "--operators に演算子名がありません。")]

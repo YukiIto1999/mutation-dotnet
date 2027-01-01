@@ -12,7 +12,10 @@ public abstract class VstestRecorder : IFrameworkHandle
 
     /// <summary>VSTest の結果の種別から結果の種別への写像</summary>
     /// <param name="outcome">adapter が報告した結果</param>
-    /// <returns>成功・失敗・skip。None と NotFound は結果を得られなかったものとして不在</returns>
+    /// <returns>
+    /// 成功・失敗・skip
+    /// None と NotFound は結果を得られなかったものとして不在
+    /// </returns>
     public static TestResultKind? State(TestOutcome outcome) =>
         outcome switch
         {
@@ -43,7 +46,7 @@ public abstract class VstestRecorder : IFrameworkHandle
     ) => throw new NotSupportedException("debugger 起動には応じない");
 
     /// <inheritdoc />
-    /// <remarks>Error の message は adapter がテスト結果の外で異常を報告したものとして記録する</remarks>
+    /// <remarks>Error の message は adapter がテスト結果の外で異常を報告したものとして記録</remarks>
     public void SendMessage(TestMessageLevel testMessageLevel, string? message)
     {
         if (testMessageLevel >= TestMessageLevel.Warning && message is not null)

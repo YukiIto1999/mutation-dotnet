@@ -5,12 +5,12 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>対象の csc の引数が読み込む analyzer、抑止器、generator と、analyzer に渡す設定</summary>
-/// <remarks>この file は compiler の検査器の project にも compile され、CLI の候補の振り分けと検査器が同じ読み込み方を使う</remarks>
-/// <param name="Analyzers">抑止器を含む analyzer。analyzer の実行を省く引数では空</param>
+/// <summary>対象の csc の引数が読み込む analyzer・抑止器・generator と analyzer に渡す設定</summary>
+/// <remarks>この file は compiler の検査器の project にも compile され CLI の候補の振り分けと検査器は同じ読み込み方を使用</remarks>
+/// <param name="Analyzers">抑止器を含む analyzer(analyzer の実行を省く引数では空)</param>
 /// <param name="Generators">source generator</param>
 /// <param name="Options">追加 file と analyzer config</param>
-/// <param name="Failure">csc と同じ組を読み込めなかった理由。読み込めれば不在</param>
+/// <param name="Failure">csc と同じ組を読み込めなかった理由(読み込めれば不在)</param>
 internal sealed record TargetAnalyzers(
     ImmutableArray<DiagnosticAnalyzer> Analyzers,
     ImmutableArray<ISourceGenerator> Generators,
@@ -19,9 +19,12 @@ internal sealed record TargetAnalyzers(
 )
 {
     /// <summary>csc の引数の analyzer 参照の読み込み</summary>
-    /// <remarks>analyzer の実行を省く引数では、csc と同じく analyzer も抑止器も読まない。一つでも読めない参照があれば、csc と同じ診断を言えないので失敗にする</remarks>
+    /// <remarks>
+    /// analyzer の実行を省く引数では csc と同じく analyzer も抑止器も読み込みの対象外
+    /// 一つでも読めない参照があれば csc と同じ診断を言えないので失敗
+    /// </remarks>
     /// <param name="arguments">記録された csc の引数の解析結果</param>
-    /// <param name="config">引数の analyzer config を読んだ設定。無ければ不在</param>
+    /// <param name="config">引数の analyzer config を読んだ設定(無ければ不在)</param>
     /// <param name="context">analyzer の assembly を読み込む load context</param>
     /// <returns>読み込んだ組</returns>
     internal static TargetAnalyzers Load(
@@ -51,7 +54,7 @@ internal sealed record TargetAnalyzers(
     }
 
     /// <summary>参照ごとの analyzer と generator の取り出し</summary>
-    /// <remarks>読み込みの失敗を Roslyn は例外でなく、未解決の参照か AnalyzerLoadFailed で知らせる</remarks>
+    /// <remarks>読み込みの失敗を Roslyn が知らせる手段は例外でなく未解決の参照か AnalyzerLoadFailed</remarks>
     private static TargetAnalyzers Resolve(
         CSharpCommandLineArguments arguments,
         AnalyzerOptions options,

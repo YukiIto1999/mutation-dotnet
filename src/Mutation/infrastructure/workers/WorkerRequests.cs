@@ -8,7 +8,7 @@ public static class WorkerRequests
 {
     /// <summary>ホストを開く init 指示の組み立て</summary>
     /// <param name="launch">worker の起動情報</param>
-    /// <param name="instruction">worker の起動時に環境変数で渡した、切替クラスへの指示</param>
+    /// <param name="instruction">切替クラスへの指示(worker の起動時に環境変数で渡したもの)</param>
     /// <returns>起動直後の worker へ送る指示</returns>
     public static WorkerRequest.Init Init(
         WorkerLaunchPlan launch,
@@ -32,10 +32,10 @@ public static class WorkerRequests
             ],
         };
 
-    /// <summary>起動時の指示を、変異 assembly の宛先を付けて切替クラスへ渡す環境変数の組み立て</summary>
+    /// <summary>起動時の指示に変異 assembly の宛先を付けて切替クラスへ渡す環境変数の組み立て</summary>
     /// <param name="launch">worker の起動情報</param>
     /// <param name="instruction">切替クラスへの指示</param>
-    /// <returns>worker の process に足す環境変数。切替クラスのない元の成果物なら空</returns>
+    /// <returns>worker の process に足す環境変数(切替クラスのない元の成果物なら空)</returns>
     public static IReadOnlyDictionary<string, string> Environment(
         WorkerLaunchPlan launch,
         string instruction

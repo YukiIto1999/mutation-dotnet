@@ -3,11 +3,11 @@ using TypeModeling.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一回の変異検査で使う対象の準備、同一性の算出、変異の生成</summary>
+/// <summary>一回の変異検査で使う対象の準備・同一性の算出・変異の生成</summary>
 /// <param name="prepareTarget">対象の準備</param>
 /// <param name="generateMutants">変異の生成</param>
 /// <param name="fingerprints">再利用の同一性の計算</param>
-/// <param name="evaluations">build の前に対象を外す判定に使う、project の評価</param>
+/// <param name="evaluations">build の前に対象を外す判定に使う project の評価</param>
 public sealed partial class MutationSource(
     PrepareTarget prepareTarget,
     GenerateMutants generateMutants,
@@ -71,11 +71,11 @@ public sealed partial class MutationSource(
         return Result.Succeeded<IReadOnlyList<Result<PreparedTarget, PipelineFailure>>>(results);
     }
 
-    /// <summary>対象一件の差分と候補の範囲の解決、同一性の算出、生成入力を保持した準備結果の作成</summary>
+    /// <summary>対象一件の差分と候補の範囲の解決・同一性の算出・生成入力を保持した準備結果の作成</summary>
     /// <param name="target">元の対象指定</param>
     /// <param name="project">build で特定した project の情報か特定できなかった理由</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="run">走行で共通の入力指紋の部分か、確かめられなかった入力</param>
+    /// <param name="run">走行で共通の入力指紋の部分と確かめられなかった入力のどちらか</param>
     /// <param name="execution">実行時の被覆の用途を決める設定</param>
     /// <returns>変異生成に進める対象の情報か準備できなかった理由</returns>
     private Result<PreparedTarget, PipelineFailure> Describe(
@@ -91,7 +91,7 @@ public sealed partial class MutationSource(
             return projectFailure;
         }
 
-        // build の間に編集された行も差分に入るよう、build の前の解決を使い回さずに解き直す
+        // build の間に編集された行も差分に入るよう build の前の解決を使い回さずに行う解き直し
         var resolved = generateMutants.ResolveChanges(selection, target.ProjectPath);
         if (resolved.IsFailed(out var changeFailure, out var changes))
         {
@@ -147,7 +147,10 @@ public sealed partial class MutationSource(
     /// <param name="MutationSelection">変異対象の選別</param>
     /// <param name="Changes">解決済みの差分</param>
     /// <param name="Impact">変更の影響から選んだ候補の範囲</param>
-    /// <param name="AggregateCoverageOnly">全名簿の実行全体に対する到達の観測だけを使う指定。証明付き共有実行を使わない MTP 実行体の strict の検出行列だけが使う</param>
+    /// <param name="AggregateCoverageOnly">
+    /// 全名簿の実行全体に対する到達の観測だけを使う指定
+    /// 証明付き共有実行を使わない MTP 実行体の strict の検出行列だけが使う指定
+    /// </param>
     private sealed record PreparedMutation(
         TargetProjects Request,
         string TestAssemblyPath,

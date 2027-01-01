@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>一回の走行が残す報告の組と、対象をまたぐ集計の検査</summary>
+/// <summary>一回の走行が残す報告の組の検査と対象をまたぐ集計の検査</summary>
 public sealed class ReportBundleFacts
 {
-    /// <summary>束ねた対象があれば、束ねる前の判定と実測が suite ごとに別の報告に残り、束ねていない対象もそこに並ぶこと</summary>
+    /// <summary>束ねた対象があれば束ねる前の判定と実測が suite ごとに別の報告に残り束ねていない対象もそこに並ぶこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_merged_target_is_also_reported_suite_by_suite()
@@ -34,7 +34,7 @@ public sealed class ReportBundleFacts
             .IsEqualTo("Unit,Integration,Alone");
     }
 
-    /// <summary>束ねた対象の無い走行が、前の走行の suite ごとの報告を残さないこと</summary>
+    /// <summary>束ねた対象の無い走行が前の走行の suite ごとの報告を残さないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_run_without_suites_removes_the_suite_reports_of_the_previous_run()
@@ -49,7 +49,7 @@ public sealed class ReportBundleFacts
             .IsEquivalentTo(["mutation-report.json", "mutation-report.sarif", "timings.json"]);
     }
 
-    /// <summary>束ねた対象の構成が run に残り、変更範囲の選択は束ねる前の suite ごとに残ること</summary>
+    /// <summary>束ねた対象の構成が run に残り変更範囲の選択は束ねる前の suite ごとに残ること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_run_names_the_suites_of_a_merged_target_and_their_selections()
@@ -79,7 +79,7 @@ public sealed class ReportBundleFacts
             .IsEqualTo("Unit,Integration,Alone");
     }
 
-    /// <summary>実測が変異を遅い順に並べ、対象ごとに score と、判定に至らなかったかを書くこと</summary>
+    /// <summary>実測が変異を遅い順に並べ対象ごとに score を書き判定に至らなかったかどうかも書くこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Timings_list_the_slowest_mutants_first_and_mark_failed_targets()
@@ -126,7 +126,7 @@ public sealed class ReportBundleFacts
             .IsEquivalentTo(["0.67", "0.50", "-"]);
     }
 
-    /// <summary>実測の異なる三つの変異を持つ対象と、二つの変異の対象と、未判定の対象と、判定に至らなかった対象の走行</summary>
+    /// <summary>実測の異なる三つの変異を持つ対象と二つの変異の対象と未判定の対象と判定に至らなかった対象の走行</summary>
     private static MutationRunResult TimedRun()
     {
         var failure = new PipelineFailure.NativeBaselineFailed("red");

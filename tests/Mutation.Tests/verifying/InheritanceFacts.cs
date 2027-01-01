@@ -4,12 +4,15 @@ using static Mutation.Tests.InheritingTarget;
 
 namespace Mutation.Tests;
 
-/// <summary>前回の判定を継承する一対象の走行が、今回の観測で決まる判定を優先し、strict では無作為な標本を実行し直して照合することの検査</summary>
-/// <remarks>標本は走行ごとに無作為に選ぶので、どの変異が選ばれても同じ結果になる入力だけを使う</remarks>
+/// <summary>前回の判定を継承する一対象の走行が今回の観測で決まる判定を優先し strict では無作為な標本を実行し直して照合することの検査</summary>
+/// <remarks>標本は走行ごとに無作為に選ぶので使うのはどの変異が選ばれても同じ結果になる入力だけ</remarks>
 public sealed partial class InheritanceFacts
 {
-    /// <summary>今回の観測で決まる未被覆と static 除外は前回の判定より優先し、実行を求めた変異だけが継承し、その内訳を実行の前に伝えること</summary>
-    /// <remarks>連番 0 は被覆され、1 と 4 は被覆されず、2 と 3 は static で除外する。3 は単体の source の変異</remarks>
+    /// <summary>今回の観測で決まる未被覆と static 除外は前回の判定より優先し実行を求めた変異だけが継承しその内訳を実行の前に伝えること</summary>
+    /// <remarks>
+    /// 連番 0 は被覆・1 と 4 は未被覆・2 と 3 は static で除外
+    /// 3 は単体の source の変異
+    /// </remarks>
     [Test]
     public async Task Only_mutants_the_current_plan_would_execute_inherit()
     {
@@ -65,7 +68,7 @@ public sealed partial class InheritanceFacts
         await Assert.That(pipeline.Executed).IsEmpty();
     }
 
-    /// <summary>前回の未被覆は、直列の対照が無く新規 process で到達を確かめる走行でも、今回の基準実行が到達を見ていない変異だけが継承すること</summary>
+    /// <summary>前回の未被覆は直列の対照が無く新規 process で到達を確かめる走行でも今回の基準実行が到達を見ていない変異だけが継承すること</summary>
     /// <param name="reached">今回の基準実行がこの変異を通ったか</param>
     [Test]
     [Arguments(true)]
@@ -91,7 +94,7 @@ public sealed partial class InheritanceFacts
             .IsEqualTo(reached ? 0 : 9);
     }
 
-    /// <summary>strict の継承の照合は、不活性対照でなく直列の対照で観測した被覆を使うこと</summary>
+    /// <summary>strict の継承の照合は不活性対照でなく直列の対照で観測した被覆を使うこと</summary>
     [Test]
     public async Task Strict_compares_the_coverage_of_the_serial_control()
     {
@@ -107,7 +110,10 @@ public sealed partial class InheritanceFacts
             .IsEqualTo(pipeline.Baseline.Walk.Coverage);
     }
 
-    /// <summary>単体の source で判定する変異を持つ対象も前回の判定を継承し、残る候補だけを件数に数えて伝え、継承した変異のために基準経路を使わず、残りの判定を確定するたびに記録に追記すること</summary>
+    /// <summary>
+    /// 単体の source で判定する変異を持つ対象も前回の判定を継承し残る候補だけを件数に数えて伝えること
+    /// 継承した変異のために基準経路を使わず残りの判定を確定するたびに記録に追記すること
+    /// </summary>
     [Test]
     public async Task A_target_with_source_mutants_inherits_and_judges_only_the_rest()
     {
@@ -158,7 +164,7 @@ public sealed partial class InheritanceFacts
         await Assert.That(pipeline.Saved.Single().Verdicts).IsEquivalentTo(result.Verdicts);
     }
 
-    /// <summary>不活性対照は被覆を持たず、直列の対照が指定の変異の被覆を持つ観測</summary>
+    /// <summary>不活性対照は被覆を持たず直列の対照が指定の変異の被覆を持つ観測</summary>
     /// <param name="reached">直列の対照で名簿の先頭のテストが通った変異</param>
     private static BaselineProfile Walked(IEnumerable<Mutant> reached)
     {

@@ -5,24 +5,31 @@ namespace Mutation.Platform;
 /// <summary>server mode の testUpdates が伝えたテスト一件の実行状態</summary>
 /// <param name="Uid">テストの一意識別子</param>
 /// <param name="DisplayName">テストの表示名</param>
-/// <param name="State">実行状態。in-progress / passed / skipped / failed / timed-out / error / canceled</param>
-/// <param name="Detail">失敗の message と stack trace。なければ空</param>
+/// <param name="State">
+/// 実行状態
+/// in-progress / passed / skipped / failed / timed-out / error / canceled
+/// </param>
+/// <param name="Detail">失敗の message と stack trace(なければ空)</param>
 public sealed record PlatformEvent(string Uid, string DisplayName, string State, string Detail)
 {
     /// <summary>runner が最終通知に記録したテスト一件の所要時間</summary>
     internal double? DurationMs { get; init; }
 
-    /// <summary>runner が失敗に付けた message。失敗でなければ不在</summary>
+    /// <summary>runner が失敗に付けた message(失敗でなければ不在)</summary>
     internal string? ErrorMessage { get; init; }
 
-    /// <summary>runner が失敗に付けた stack trace。失敗でなければ不在</summary>
+    /// <summary>runner が失敗に付けた stack trace(失敗でなければ不在)</summary>
     internal string? ErrorStackTrace { get; init; }
 
-    /// <summary>失敗の種別と message と stack trace の先頭の記述。失敗でなければ不在</summary>
+    /// <summary>失敗の種別と message と stack trace の先頭の記述(失敗でなければ不在)</summary>
     public string? Failure =>
         IsFailure ? TestFailureText.Of(State, null, ErrorMessage, ErrorStackTrace) : null;
 
-    /// <summary>テストの失敗を表す状態か。error はテスト内の例外、timed-out はテスト単位の時間切れ</summary>
+    /// <summary>
+    /// テストの失敗を表す状態かの判定
+    /// error はテスト内の例外
+    /// timed-out はテスト単位の時間切れ
+    /// </summary>
     public bool IsFailure => State is "failed" or "error" or "timed-out";
 }
 
@@ -32,7 +39,7 @@ public static class PlatformNodes
     /// <summary>実行要求に帰属するテスト通知の照合</summary>
     /// <param name="notification">受信した通知</param>
     /// <param name="runId">応答を待っている要求の実行 ID</param>
-    /// <returns>テスト通知でない場合または同一要求のテスト通知である場合に真</returns>
+    /// <returns>テスト通知でない場合か同一要求のテスト通知である場合に真</returns>
     internal static bool MatchesRequest(JsonElement notification, string runId) =>
         Text(notification, "method") != "testing/testUpdates/tests"
         || (
@@ -42,7 +49,7 @@ public static class PlatformNodes
             && changes.ValueKind is JsonValueKind.Array or JsonValueKind.Null
         );
 
-    /// <summary>testUpdates 通知一件の node の列。他の通知なら空</summary>
+    /// <summary>testUpdates 通知一件の node の列(他の通知なら空)</summary>
     /// <param name="notification">通知の message 全体</param>
     /// <returns>変化を伝えた node</returns>
     public static IEnumerable<JsonElement> Of(JsonElement notification)
@@ -68,7 +75,7 @@ public static class PlatformNodes
     }
 
     /// <summary>testUpdates 通知一件からのテストの実行状態の取り出し</summary>
-    /// <remarks>group の node、発見だけの状態、後の再試行に置き換えられた結果は除く</remarks>
+    /// <remarks>group の node と発見だけの状態と後の再試行に置き換えられた結果の除外</remarks>
     /// <param name="notification">通知の message 全体</param>
     /// <returns>テストの実行状態の観測順の列</returns>
     public static IReadOnlyList<PlatformEvent> Events(JsonElement notification) =>
@@ -99,7 +106,10 @@ public static class PlatformNodes
         }
     }
 
-    /// <summary>テスト一件の node からの実行状態。失敗なら message と stack trace を添える</summary>
+    /// <summary>
+    /// テスト一件の node からの実行状態
+    /// 失敗なら message と stack trace を添付
+    /// </summary>
     private static PlatformEvent Event(JsonElement node, string state)
     {
         var failed = state is "failed" or "error" or "timed-out";
@@ -125,7 +135,7 @@ public static class PlatformNodes
         };
     }
 
-    /// <summary>node の文字列 property。なければ不在</summary>
+    /// <summary>node の文字列 property(なければ不在)</summary>
     private static string? Text(JsonElement node, string name) =>
         node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()

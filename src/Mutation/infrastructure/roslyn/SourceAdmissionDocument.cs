@@ -4,11 +4,14 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>一文書一編集の組での、文書単位の検査</summary>
-/// <remarks>組の中でその文書の編集は一つだけなので、文書の診断と抑止の結果は単独の編集と同じになる</remarks>
+/// <summary>一文書一編集の組での文書単位の検査</summary>
+/// <remarks>組の中でその文書の編集は一つだけなので文書の診断と抑止の結果は単独の編集と同じ結果</remarks>
 internal sealed partial class SourceAdmission
 {
-    /// <summary>抑止器で外し得る Error を含む文書の編集の、文書単位の抑止の検査。文書単位で検査できなければ一件ずつの検査に回す</summary>
+    /// <summary>
+    /// 抑止器で外し得る Error を含む文書の編集に対する文書単位の抑止の検査
+    /// 文書単位で検査できなければ一件ずつの検査に回す処理
+    /// </summary>
     private async Task SuppressionVerdictsAsync(
         CSharpCompilation modified,
         Dictionary<SyntaxTree, SyntaxTree> trees,
@@ -41,7 +44,7 @@ internal sealed partial class SourceAdmission
         }
     }
 
-    /// <summary>文書範囲の analyzer の検査。Error はその編集の拒否</summary>
+    /// <summary>文書範囲の analyzer の検査(Error はその編集の拒否)</summary>
     private async Task DocumentVerdictsAsync(
         CSharpCompilation modified,
         Dictionary<SyntaxTree, SyntaxTree> trees,

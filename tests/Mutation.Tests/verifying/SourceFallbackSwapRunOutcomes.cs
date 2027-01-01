@@ -4,10 +4,13 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>worker の代役が返す実行の結末。変異の assembly の中身だけで決まるものと、対照が使う部品</summary>
+    /// <summary>
+    /// worker の代役が返す実行の結末
+    /// 変異の assembly の中身だけで決まるものと対照が使う部品
+    /// </summary>
     private static class RunOutcomes
     {
-        /// <summary>変異の assembly の中身だけで決まる実行の結末。対照の結末に委ねるなら不在</summary>
+        /// <summary>変異の assembly の中身だけで決まる実行の結末(対照の結末に委ねるなら不在)</summary>
         public static NativeTestRun? ForMutant(
             string assembly,
             WorkerLaunchPlan launch,
@@ -80,7 +83,7 @@ public sealed partial class SourceFallbackSwapFacts
                 ],
             };
 
-        /// <summary>元のテストは成功し、変異で増えたテストだけが失敗した実行</summary>
+        /// <summary>元のテストは成功して変異で増えたテストだけが失敗した実行</summary>
         private static NativeTestRun Added() =>
             new(
                 new NativeTestCompletion.TestsFailed(1),
@@ -100,7 +103,7 @@ public sealed partial class SourceFallbackSwapFacts
                 Stage.BatchMs
             );
 
-        /// <summary>元のテストが消え、変異で増えたテストだけが成功した実行</summary>
+        /// <summary>元のテストが消えて変異で増えたテストだけが成功した実行</summary>
         private static NativeTestRun Vanished() =>
             Ran(new NativeTestCompletion.Passed(), NativeTestOutcome.Passed, Stage.BatchMs) with
             {

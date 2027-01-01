@@ -2,20 +2,23 @@ using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
-/// <summary>テストの一意識別子の一意性と、要求されたテストの選択の検査</summary>
+/// <summary>テストの一意識別子の一意性と要求されたテストの選択の検査</summary>
 public static class TestSelection
 {
     /// <summary>理由の文に並べる一意識別子の上限</summary>
     private const int SampleSize = 5;
 
-    /// <summary>trait の除外の条件に一致するテストを除いた、発見したテストの一意識別子による索引の構築</summary>
-    /// <remarks>どの基盤のホストも名簿をここで決め、対照、被覆、変異の検査、隔離実行は全てこの名簿だけを使う</remarks>
+    /// <summary>発見したテストのうち trait の除外の条件に一致しないテストの一意識別子による索引の構築</summary>
+    /// <remarks>
+    /// どの基盤のホストもここで名簿を決定
+    /// 対照・被覆・変異の検査・隔離実行のいずれもこの名簿だけを使用
+    /// </remarks>
     /// <typeparam name="T">発見したテストの型</typeparam>
     /// <param name="discovered">発見順のテスト</param>
     /// <param name="id">テストの一意識別子の取り出し</param>
     /// <param name="traits">テスト基盤が報告したテストの trait の取り出し</param>
     /// <param name="exclusion">名簿から除く trait の条件</param>
-    /// <returns>除いた後の索引と、除いたテストの件数</returns>
+    /// <returns>除いた後の索引と除いたテストの件数</returns>
     public static (IReadOnlyList<string> Order, Dictionary<string, T> ById, int Excluded) Index<T>(
         IEnumerable<T> discovered,
         Func<T, string> id,
@@ -41,12 +44,12 @@ public static class TestSelection
         return (order, byId, excluded);
     }
 
-    /// <summary>発見したテストの一意識別子による索引の構築。重複か空の識別子があれば失敗</summary>
-    /// <remarks>同じ識別子を持つテストは、要求・実行・結果のどれでも区別できないため、どれかを黙って捨てずに発見を失敗させる</remarks>
+    /// <summary>発見したテストの一意識別子による索引の構築(重複か空の識別子があれば失敗)</summary>
+    /// <remarks>同じ識別子を持つテストは要求・実行・結果のどれでも区別できないためどれかを黙って捨てずに発見を失敗させる処理</remarks>
     /// <typeparam name="T">発見したテストの型</typeparam>
     /// <param name="discovered">発見順のテスト</param>
     /// <param name="id">テストの一意識別子の取り出し</param>
-    /// <returns>発見順を保った一意識別子の列と、一意識別子からテストへの対応</returns>
+    /// <returns>発見順を保った一意識別子の列と一意識別子からテストへの対応</returns>
     public static (IReadOnlyList<string> Order, Dictionary<string, T> ById) Index<T>(
         IEnumerable<T> discovered,
         Func<T, string> id
@@ -86,7 +89,7 @@ public static class TestSelection
     }
 
     /// <summary>テストの trait のどれかが条件のどれかに一致するか</summary>
-    /// <param name="exclusion">除外の条件の列。空なら何も除かない</param>
+    /// <param name="exclusion">除外の条件の列(空なら除外なし)</param>
     /// <param name="traits">テスト基盤が報告したテストの trait の key と value の列</param>
     /// <returns>名簿から除くテストなら真</returns>
     private static bool Excludes(
@@ -104,10 +107,10 @@ public static class TestSelection
             )
         );
 
-    /// <summary>要求されたテスト列が、空でも重複でも未知でもないことの検査</summary>
+    /// <summary>要求されたテスト列が空でも重複でも未知でもないことの検査</summary>
     /// <param name="requested">要求されたテストの一意識別子の列</param>
     /// <param name="known">発見済みのテストの一意識別子か</param>
-    /// <returns>選択に問題があればその理由、なければ不在</returns>
+    /// <returns>選択に問題があればその理由(なければ不在)</returns>
     public static string? Problem(IReadOnlyList<string> requested, Func<string, bool> known)
     {
         if (requested.Count == 0)

@@ -19,7 +19,7 @@ public abstract record TargetOutcome
         public override string Name => Result.Name;
     }
 
-    /// <summary>途中での中断。他の対象の検査は継続</summary>
+    /// <summary>途中での中断(他の対象の検査は継続)</summary>
     /// <param name="Target">対象 project の名前</param>
     /// <param name="Failure">中断の理由</param>
     /// <param name="ElapsedMs">対象の検査を始めてから中断までに費やした時間</param>

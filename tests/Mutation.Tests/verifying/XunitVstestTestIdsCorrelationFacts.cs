@@ -6,8 +6,11 @@ using static Mutation.Tests.XunitVstestTestIdsFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>worker の名簿と、全件成功した単体ビルドの TRX の testId を対応させる照合の検査</summary>
-/// <remarks>UID と testId は FluentResults 695e9189 の net8.0 で worker が発見した UID と、独立した `dotnet test` の native TRX に表れた値</remarks>
+/// <summary>worker の名簿と全件成功した単体ビルドの TRX の testId を対応させる照合の検査</summary>
+/// <remarks>
+/// UID は FluentResults 695e9189 の net8.0 で worker が発見した UID
+/// testId は独立した `dotnet test` の native TRX に表れた値
+/// </remarks>
 public sealed class XunitVstestTestIdsCorrelationFacts
 {
     /// <summary>CheckReasonsTests.HasExceptionInNestedError_WithRootError の native TRX の testId</summary>
@@ -25,7 +28,7 @@ public sealed class XunitVstestTestIdsCorrelationFacts
     private const string MtpUid =
         "Tec.Core.Assigning.Tests.OrderAssigning.1.1.Handing_an_order_to_a_member_stacks_who_holds_it_and_the_day_it_was_handed.1.1.0";
 
-    /// <summary>表示名が同じ別の UID を、記録順に関係なくそれぞれの worker のテストへ対応させること</summary>
+    /// <summary>表示名が同じ別の UID を記録順に関係なくそれぞれの worker のテストへ対応させること</summary>
     [Test]
     public async Task Same_named_tests_follow_their_own_uids()
     {
@@ -36,14 +39,14 @@ public sealed class XunitVstestTestIdsCorrelationFacts
         await Assert.That(positions[SecondTrx]).IsEqualTo(1);
     }
 
-    /// <summary>別の build の adapter が付けた識別子や別のテストの記録を、件数と表示名が同じでも元の名簿に対応させないこと</summary>
+    /// <summary>別の build の adapter が付けた識別子や別のテストの記録を件数と表示名が同じでも元の名簿に対応させないこと</summary>
     [Test]
     public async Task Mismatched_source_identity_stays_pending()
     {
         using var deployment = Deployment.With(("xunit.core.dll", null), (CoreAdapter, Known));
         string[][] recorded =
         [
-            ["7aff8999-3900-7ab4-d040-96b985027aab", SecondTrx], // FirstUid を .NET Framework の executor で導出した値。
+            ["7aff8999-3900-7ab4-d040-96b985027aab", SecondTrx], // FirstUid を .NET Framework の executor で導出した値
             [FirstTrx, ThirdTrx],
         ];
         foreach (var ids in recorded)
@@ -57,7 +60,7 @@ public sealed class XunitVstestTestIdsCorrelationFacts
         await Assert.That(duplicatePositions).IsNull();
     }
 
-    /// <summary>導出を確認できない adapter では単体の結果を元の名簿へ対応させず、未判定にもしないこと</summary>
+    /// <summary>導出を確認できない adapter では単体の結果を元の名簿へ対応させず未判定にもしないこと</summary>
     [Test]
     public async Task Unverified_adapter_keeps_the_separate_roster()
     {
@@ -70,7 +73,7 @@ public sealed class XunitVstestTestIdsCorrelationFacts
         await Assert.That(positions).IsNull();
     }
 
-    /// <summary>導出した UID が一致しても、その UID の表示名が元の名簿と異なれば対応させず、異なる表示名を示して未判定にすること</summary>
+    /// <summary>導出した UID が一致してもその UID の表示名が元の名簿と異なれば対応させず異なる表示名を示して未判定にすること</summary>
     [Test]
     public async Task Changed_display_name_at_a_matching_uid_stays_pending()
     {
@@ -93,7 +96,7 @@ public sealed class XunitVstestTestIdsCorrelationFacts
         await Assert.That(positions).IsNull();
     }
 
-    /// <summary>MTP の worker の名簿は server mode の結果の UID だけで対応させ、表示名の違いで未判定にしないこと</summary>
+    /// <summary>MTP の worker の名簿は server mode の結果の UID だけで対応させ表示名の違いで未判定にしないこと</summary>
     [Test]
     public async Task Mtp_worker_roster_keeps_matching_by_identifier()
     {
@@ -113,7 +116,7 @@ public sealed class XunitVstestTestIdsCorrelationFacts
         await Assert.That(positions![MtpUid]).IsEqualTo(0);
     }
 
-    /// <summary>同じ表示名の二件の worker の名簿と、同じ表示名を記録して全件成功した単体ビルドの TRX の照合</summary>
+    /// <summary>表示名が同じ二件からなる worker の名簿とその表示名を記録して全件成功した単体ビルドの TRX の照合</summary>
     private static ReferenceVerdict.Unjudged? Correlate(
         Deployment deployment,
         string[] recorded,
@@ -126,7 +129,7 @@ public sealed class XunitVstestTestIdsCorrelationFacts
             out positions
         );
 
-    /// <summary>worker の名簿と、全件成功した単体ビルドの TRX の照合</summary>
+    /// <summary>worker の名簿と全件成功した単体ビルドの TRX の照合</summary>
     /// <param name="launch">単体ビルドのテストの起動の特定</param>
     /// <param name="observed">worker が観測した UID と表示名の発見順の列</param>
     /// <param name="recorded">TRX が記録した testId と表示名の列</param>

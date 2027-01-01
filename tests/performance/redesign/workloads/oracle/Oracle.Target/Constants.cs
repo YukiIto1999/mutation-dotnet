@@ -8,7 +8,7 @@ public enum Level
     High = 10,
 }
 
-/// schemata で扱いにくい位置(const、既定引数、属性、case ラベル、enum 値)
+/// schemata で扱いにくい位置(const・既定引数・属性・case ラベル・enum 値)
 public static class Constants
 {
     public const int Limit = 5 + 5;

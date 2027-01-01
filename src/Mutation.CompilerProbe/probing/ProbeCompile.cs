@@ -4,16 +4,16 @@ using Mutation.Protocol;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>記録された csc の起動一つの、解釈した引数と入出力の file と、要るときに一度だけ開く compilation</summary>
+/// <summary>記録された csc の起動一つについて解釈した引数と入出力の file と要るときに一度だけ開く compilation</summary>
 internal sealed class ProbeCompile
 {
-    /// <summary>この compile の出力を作り直せない理由。作り直せれば不在</summary>
+    /// <summary>この compile の出力を作り直せない理由(作り直せれば不在)</summary>
     private readonly string? obstacle;
 
     /// <summary>手書きの source でも参照する assembly でもない入力の絶対 path</summary>
     private readonly HashSet<string> auxiliary;
 
-    /// <summary>開いた compilation と応答。まだ開いていなければ不在</summary>
+    /// <summary>開いた compilation と応答(まだ開いていなければ不在)</summary>
     private (ProbeSession? Session, ProbeResponse Response)? opened;
 
     /// <summary>引数の解釈</summary>
@@ -59,24 +59,30 @@ internal sealed class ProbeCompile
     /// <summary>手書きの source の絶対 path</summary>
     internal IReadOnlySet<string> Sources { get; }
 
-    /// <summary>手書きの source のほかの全ての入力。同じ file を二つの役で読むなら役ごとに並べる</summary>
+    /// <summary>
+    /// 手書きの source のほかの全ての入力
+    /// 同じ file を二つの役で読むなら役ごとの列挙
+    /// </summary>
     internal IReadOnlyList<ProbeInput> Inputs { get; }
 
-    /// <summary>csc が書いた assembly の絶対 path。引数が出力の名前を持たなければ不在</summary>
+    /// <summary>csc が書いた assembly の絶対 path(引数が出力の名前を持たなければ不在)</summary>
     internal string? Output =>
         Parsed.OutputFileName is { } name ? Path.Combine(Parsed.OutputDirectory, name) : null;
 
-    /// <summary>csc が書いた参照 assembly の絶対 path。書かなければ不在</summary>
+    /// <summary>csc が書いた参照 assembly の絶対 path(書かなければ不在)</summary>
     internal string? Reference => Parsed.OutputRefFilePath;
 
-    /// <summary>文書を、compile する source でない入力として読むか</summary>
+    /// <summary>compile する source でない入力として文書を読むかの判定</summary>
     /// <param name="document">文書の絶対 path</param>
     /// <returns>additional file や resource として読めば真</returns>
     internal bool ReadsAside(string document) => auxiliary.Contains(document);
 
-    /// <summary>compilation を開く。二度目からは最初の結果を返す</summary>
+    /// <summary>
+    /// compilation を開く処理
+    /// 二度目から返すのは最初の結果
+    /// </summary>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>開いた compilation と応答。開けなければ応答が理由を持つ</returns>
+    /// <returns>開いた compilation と応答(開けなければ理由を持つ応答)</returns>
     internal async Task<(ProbeSession? Session, ProbeResponse Response)> SessionAsync(
         CancellationToken cancellation
     )
@@ -89,7 +95,7 @@ internal sealed class ProbeCompile
     /// <param name="session">開いた compilation</param>
     /// <param name="revised">入力を変えて受け入れた compilation</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>出力か、build と同じ出力を作れない理由</returns>
+    /// <returns>出力か build と同じ出力を作れない理由</returns>
     internal (ProbeEmission? Emission, string? Failure) Emit(
         ProbeSession session,
         CSharpCompilation revised,
@@ -97,7 +103,10 @@ internal sealed class ProbeCompile
     ) => obstacle is null ? session.Emit(revised, cancellation) : (null, obstacle);
 }
 
-/// <summary>csc の、手書きの source のほかの入力一つ</summary>
+/// <summary>手書きの source のほかに csc が受け取る入力一つ</summary>
 /// <param name="Path">file の絶対 path</param>
-/// <param name="IsReference">参照する assembly か。偽なら analyzer、additional file、resource など</param>
+/// <param name="IsReference">
+/// 参照する assembly かを示す値
+/// 偽なら analyzer・additional file・resource など
+/// </param>
 internal readonly record struct ProbeInput(string Path, bool IsReference);

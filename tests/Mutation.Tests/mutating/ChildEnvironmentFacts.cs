@@ -9,12 +9,12 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>子 process へ渡す環境変数の調整と、判定の再利用の同一性との整合の検査</summary>
+/// <summary>子 process へ渡す環境変数の調整が判定の再利用の同一性と整合するかの検査</summary>
 public sealed class ChildEnvironmentFacts
 {
-    /// <summary>起動ごとに変わる識別子は子へ渡らず、値が変わっても同一性を変えないこと</summary>
-    /// <remarks>同一性から除くのに子へ渡せば、テストの読む入力が変わっても前回の判定を継承してしまう</remarks>
-    /// <param name="name">systemd、SSH、端末、shell が起動ごとに決める変数の名前</param>
+    /// <summary>起動ごとに変わる識別子は子へ渡らず値が変わっても同一性を変えないこと</summary>
+    /// <remarks>同一性から除くのに子へ渡せばテストの読む入力が変わっても前回の判定を継承してしまう問題</remarks>
+    /// <param name="name">systemd・SSH・端末・shell が起動ごとに決める変数の名前</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("INVOCATION_ID")]
@@ -31,7 +31,7 @@ public sealed class ChildEnvironmentFacts
         await Assert.That(IdentityWith(name, "second")).IsEqualTo(IdentityWith(name, "first"));
     }
 
-    /// <summary>働きを持つ変数は子へそのまま渡り、値の違いで同一性が変わること</summary>
+    /// <summary>働きを持つ変数は子へそのまま渡り値の違いで同一性が変わること</summary>
     /// <param name="name">利用者か親の環境が決める変数の名前</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -47,7 +47,7 @@ public sealed class ChildEnvironmentFacts
         await Assert.That(IdentityWith(name, "second")).IsNotEqualTo(IdentityWith(name, "first"));
     }
 
-    /// <summary>親の環境が決めていなければ、.NET の子に診断の socket と debugger の pipe を作らせないこと</summary>
+    /// <summary>親の環境が決めていなければ .NET の子に診断の socket と debugger の pipe を作らせないこと</summary>
     /// <param name="name">.NET の runtime が読む変数の名前</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -63,8 +63,8 @@ public sealed class ChildEnvironmentFacts
         await Assert.That(start.Environment[name]).IsEqualTo("0");
     }
 
-    /// <summary>build の子と worker の起動情報が、起動ごとに変わる識別子を受け継がず、その子だけの変数を足すこと</summary>
-    /// <remarks>この process の環境に置く識別子は、同時に走る他の検査の子にも渡らない</remarks>
+    /// <summary>build の子と worker の起動情報が起動ごとに変わる識別子を受け継がずその子だけの変数を足すこと</summary>
+    /// <remarks>この process の環境に置く識別子は同時に走る他の検査の子にも渡らないこと</remarks>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Every_launch_starts_from_the_adjusted_environment()

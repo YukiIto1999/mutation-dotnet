@@ -4,13 +4,13 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>配備済みのテスト出力の写しが、実行のたびに元の内容へ戻ることの検査</summary>
+/// <summary>配備済みのテスト出力の写しが実行のたびに元の内容へ戻ることの検査</summary>
 public sealed partial class SwapLaneFacts : IDisposable
 {
-    /// <summary>配備と写しと実行の結果を置く、検査ごとの一時 directory</summary>
+    /// <summary>配備と写しと実行の結果を置く検査ごとの一時 directory</summary>
     private readonly string root = Directory.CreateTempSubdirectory("swap-lane-facts-").FullName;
 
-    /// <summary>テストが内容を変えずに更新時刻か権限だけを変えた file も、配備と同じ状態に戻ること</summary>
+    /// <summary>テストが内容を変えずに更新時刻か権限だけを変えた file も配備と同じ状態に戻ること</summary>
     [Test]
     public async Task The_time_and_the_mode_of_an_unchanged_file_are_restored()
     {
@@ -68,7 +68,7 @@ public sealed partial class SwapLaneFacts : IDisposable
             .IsEqualTo(File.GetUnixFileMode(Path.Combine(deployed, "data")));
     }
 
-    /// <summary>テストが実行の結果の directory をどう変えても、復元で消え、link の先は残ること</summary>
+    /// <summary>実行の結果の directory はテストがどう変えても復元で消え link の先は残ること</summary>
     /// <param name="left">実行が結果の directory の場所に残したもの</param>
     [Test]
     [Arguments("directory")]
@@ -112,7 +112,7 @@ public sealed partial class SwapLaneFacts : IDisposable
         await Assert.That(Tree(outside)).IsEqualTo("input.txt=kept");
     }
 
-    /// <summary>pdb は build が assembly の隣に配備した場所でだけ置き換わり、復元で両方が元に戻ること</summary>
+    /// <summary>pdb は build が assembly の隣に配備した場所でだけ置き換わり復元で両方が元に戻ること</summary>
     [Test]
     public async Task Symbols_replace_only_those_the_build_deployed()
     {
@@ -147,7 +147,7 @@ public sealed partial class SwapLaneFacts : IDisposable
     /// <summary>一時 directory の除去</summary>
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    /// <summary>対象の assembly を二か所に、pdb を一か所に置いた配備</summary>
+    /// <summary>対象の assembly を二か所に pdb を一か所に置いた配備</summary>
     private string Deploy()
     {
         var deployed = Path.Combine(root, "deployed");
@@ -158,14 +158,18 @@ public sealed partial class SwapLaneFacts : IDisposable
         File.WriteAllText(Path.Combine(deployed, "data", "input.txt"), "input");
         foreach (var file in Directory.EnumerateFiles(deployed, "*", SearchOption.AllDirectories))
         {
-            // 配備は走行より前の build が書いた。写しの直後の書き換えと、時計の刻みより近い時刻にしない
+            // 走行より前の build が書いた配備
+            // 写しの直後の書き換えとの間隔が時計の刻みより短くならない時刻
             File.SetLastWriteTimeUtc(file, DateTime.UnixEpoch.AddYears(50));
         }
 
         return deployed;
     }
 
-    /// <summary>directory の中の全 directory と file の中身を、相対 path の順に並べた記述。link は link と記す</summary>
+    /// <summary>
+    /// directory の中の全 directory と file の中身を相対 path の順に並べた記述
+    /// link は link と記す形式
+    /// </summary>
     private static string Tree(string directory) =>
         string.Join(
             '\n',

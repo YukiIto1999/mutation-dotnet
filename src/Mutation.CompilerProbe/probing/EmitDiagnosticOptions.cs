@@ -3,10 +3,13 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>警告を Error に上げない診断の設定。抑止器を走らせない出力で、抑止された警告を csc と同じく Error にしないための設定</summary>
+/// <summary>
+/// 警告を Error に上げない診断の設定
+/// 抑止された警告を csc と同じく Error にしないための設定(抑止器を走らせない出力用)
+/// </summary>
 internal static class EmitDiagnosticOptions
 {
-    /// <summary>警告を Error に上げる設定を、全体の設定と診断ごとの設定と文書ごとの設定から外した compilation</summary>
+    /// <summary>警告を Error に上げる設定を全体の設定と診断ごとの設定と文書ごとの設定から外した compilation</summary>
     internal static CSharpCompilation Unescalated(CSharpCompilation compilation)
     {
         var options = compilation.Options;
@@ -34,7 +37,10 @@ internal static class EmitDiagnosticOptions
     private static ReportDiagnostic Unescalated(ReportDiagnostic report) =>
         report == ReportDiagnostic.Error ? ReportDiagnostic.Warn : report;
 
-    /// <summary>文書ごとの診断の設定から Error を Warning に下げた設定。生成された code かの判定はそのまま使う</summary>
+    /// <summary>
+    /// 文書ごとの診断の設定で Error を Warning に下げた設定
+    /// 生成された code かの判定はそのまま使用
+    /// </summary>
     /// <param name="inner">元の文書ごとの設定</param>
     private sealed class UnescalatedTreeOptions(SyntaxTreeOptionsProvider inner)
         : SyntaxTreeOptionsProvider

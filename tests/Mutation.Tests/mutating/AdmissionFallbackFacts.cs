@@ -4,8 +4,8 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>読めない analyzer 参照があると build の拒否を言えないので、全候補を schemata でなく単体の build へ回すこと</summary>
-    /// <param name="content">analyzer として渡す file の中身。不在なら file を置かない</param>
+    /// <summary>読めない analyzer 参照があると build の拒否を言えないので全候補を schemata でなく単体の build へ回すこと</summary>
+    /// <param name="content">analyzer として渡す file の中身(不在なら file を置かない扱い)</param>
     [Test]
     [Arguments("not an assembly")]
     [Arguments(null)]
@@ -43,7 +43,7 @@ public sealed partial class GeneratorExecutionFacts
         }
     }
 
-    /// <summary>診断の設定を読めなければ、候補の受け入れを確定せず SDK に回すこと</summary>
+    /// <summary>診断の設定を読めなければ候補の受け入れを確定せず SDK に回すこと</summary>
     [Test]
     public async Task Missing_analyzer_configuration_sends_the_candidate_to_the_build()
     {
@@ -58,7 +58,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants).IsEmpty();
     }
 
-    /// <summary>他の宣言の評価を変え得る field の初期化子の編集も一件ずつ検査し、analyzer の Error を生む編集だけを build へ回すこと</summary>
+    /// <summary>他の宣言の評価を変え得る field の初期化子の編集も一件ずつ検査し analyzer の Error を生む編集だけを build へ回すこと</summary>
     [Test]
     public async Task Field_initializer_edits_are_checked_one_by_one()
     {
@@ -78,9 +78,9 @@ public sealed partial class GeneratorExecutionFacts
             .Contains("System.Environment.ProcessorCount * 2");
     }
 
-    /// <summary>参照を消す編集をまとめて全体検査しても、別々の型で Error を生む編集を一件残らず build へ回し、巻き込まれた編集と、Error にならない警告のある型の編集を残すこと</summary>
+    /// <summary>参照を消す編集をまとめて全体検査しても別々の型で Error を生む編集を一件残らず build へ回し巻き込まれた編集と Error にならない警告のある型の編集を残すこと</summary>
     /// <param name="second">二つ目の Error を生む編集のある型</param>
-    /// <param name="noted">警告のある型の、二つ目の型から指される宣言</param>
+    /// <param name="noted">警告のある型に属し二つ目の型から指される宣言</param>
     /// <param name="guilty">二つ目の Error を生む編集の元の文</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -123,7 +123,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["xs.Add(1);"]);
     }
 
-    /// <summary>参照を消すと別の overload に結び付く編集は、呼ばれなくなった宣言の Error で build へ回し、結び付きの変わらない編集は残すこと</summary>
+    /// <summary>参照を消すと別の overload に結び付く編集は呼ばれなくなった宣言の Error で build へ回し結び付きの変わらない編集は残すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_removal_that_binds_to_another_overload_is_checked_alone()

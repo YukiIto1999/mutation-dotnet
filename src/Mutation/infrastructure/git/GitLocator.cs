@@ -6,8 +6,9 @@ namespace Mutation.Infrastructure.Git;
 public static class GitLocator
 {
     /// <summary>
-    /// repository の位置を決める環境変数(`git rev-parse --local-env-vars`)。git の hook の中では呼び出し元の
-    /// repository を指して export されており、残すと作業 directory でなくその repository を読む
+    /// repository の位置を決める環境変数(`git rev-parse --local-env-vars`)
+    /// git の hook の中では呼び出し元の repository を指して export されている環境変数
+    /// 環境変数を残すと作業 directory でなく呼び出し元の repository が読み取りの対象
     /// </summary>
     private static readonly string[] RepositoryLocalVariables =
     [
@@ -28,10 +29,10 @@ public static class GitLocator
         "GIT_COMMON_DIR",
     ];
 
-    /// <summary>PATH が示す git 実行 file の絶対 path。無ければ不在</summary>
+    /// <summary>PATH が示す git 実行 file の絶対 path(無ければ不在)</summary>
     public static string? Executable { get; } = Resolve();
 
-    /// <summary>作業 directory を含む repository を読む git の、標準出力と標準エラーを呼び出し側が読む起動情報</summary>
+    /// <summary>作業 directory を含む repository を読む git の標準出力と標準エラーを呼び出し側が読むための起動情報</summary>
     /// <param name="executable">git 実行 file の絶対 path</param>
     /// <param name="workingDirectory">git を起動する directory</param>
     /// <returns>repository の位置を決める環境変数を外した起動情報</returns>
@@ -45,7 +46,7 @@ public static class GitLocator
             }
         );
 
-    /// <summary>起動情報の環境からの、repository の位置を決める環境変数の除去</summary>
+    /// <summary>起動情報の環境からの環境変数の除去(対象は repository の位置を決めるもの)</summary>
     /// <param name="startInfo">git の起動情報</param>
     /// <returns>環境変数を除いた同じ起動情報</returns>
     public static ProcessStartInfo WithoutRepositoryLocation(ProcessStartInfo startInfo)

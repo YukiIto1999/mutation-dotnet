@@ -1,19 +1,22 @@
 namespace Mutation.Domain;
 
-/// <summary>build の前に、MSBuild の評価が示す Compile item から、変異を一件も作らないと決まる対象の判定</summary>
+/// <summary>変異を一件も作らないと決まる対象の判定(build の前に MSBuild の評価が示す Compile item を基に実施)</summary>
 /// <remarks>
-/// 評価は build の途中で target が足す Compile item を見ないので、判定は対象を残す側に倒す
-/// 変更行の部分集合では、対象の置き場の下の `.cs` の変更も、評価に現れなくても残す理由にする
-/// `--mutate` の照合は、変異の生成と同じ <see cref="MutationScope.Includes"/> を対象の置き場からの相対 path に掛ける
+/// 評価は build の途中で target が足す Compile item を見ないので判定は対象を残す側に倒す方針
+/// 変更行の部分集合では対象の置き場の下にある `.cs` の変更も対象を残す理由の一つ(評価に現れない場合も同様)
+/// `--mutate` の照合は変異の生成と同じ <see cref="MutationScope.Includes"/> を対象の置き場からの相対 path に掛ける方式
 /// </remarks>
 public static class BuildScope
 {
-    /// <summary>対象を build しない理由。残すなら不在</summary>
+    /// <summary>対象を build しない理由(残すなら不在)</summary>
     /// <param name="projectPath">対象 project の csproj の絶対 path</param>
-    /// <param name="compileItems">評価が示す対象の Compile item の絶対 path。評価できなかったなら不在で、不在なら残す</param>
-    /// <param name="changedLinesOnly">変更行の部分集合を求める走行の、基点から変わった file。その走行でなければ不在</param>
-    /// <param name="scope">`--mutate` の範囲。指定しなければ不在</param>
-    /// <returns>変異を一件も作らないと決まるなら、その理由</returns>
+    /// <param name="compileItems">
+    /// 評価が示す対象の Compile item の絶対 path(評価できなかったなら不在)
+    /// 不在なら対象を残す判定
+    /// </param>
+    /// <param name="changedLinesOnly">変更行の部分集合を求める走行の基点から変わった file(その走行でなければ不在)</param>
+    /// <param name="scope">`--mutate` の範囲(指定しなければ不在)</param>
+    /// <returns>変異を一件も作らないと決まるならその理由</returns>
     public static UnbuiltReason? Exclusion(
         string projectPath,
         IReadOnlyList<string>? compileItems,
@@ -43,7 +46,7 @@ public static class BuildScope
         return null;
     }
 
-    /// <summary>消えていない変更 file のどれかが、対象の Compile item か対象の置き場の下の `.cs` か</summary>
+    /// <summary>消えていない変更 file のどれかが対象の Compile item か対象の置き場の下にある `.cs` に該当するかの判定</summary>
     private static bool ChangesSource(
         ChangedLines changes,
         IReadOnlyList<string> compileItems,

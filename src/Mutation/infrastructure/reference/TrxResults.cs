@@ -4,9 +4,9 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>TRX の結果 file から読んだテストごとの結果と、走行全体の結末</summary>
+/// <summary>TRX の結果 file から読んだテストごとの結果と走行全体の結末</summary>
 /// <param name="Results">識別子ごとに一件へ畳んだテストの結果</param>
-/// <param name="SummaryOutcome">`ResultSummary` の結末。無ければ不在</param>
+/// <param name="SummaryOutcome">`ResultSummary` の結末(無ければ不在)</param>
 public sealed record TrxReport(IReadOnlyList<NativeTestResult> Results, string? SummaryOutcome)
 {
     /// <summary>結果 directory 内で TRX と一緒に保持する添付ファイルの有無</summary>
@@ -14,7 +14,7 @@ public sealed record TrxReport(IReadOnlyList<NativeTestResult> Results, string? 
 }
 
 /// <summary>VSTest と Microsoft.Testing.Platform が書く TRX の読み取り</summary>
-/// <remarks>端末出力の文字列は読まず、テスト基盤が記録した識別子と結末だけを判定の根拠にする</remarks>
+/// <remarks>端末出力の文字列は読まずテスト基盤が記録した識別子と結末だけを根拠にする判定</remarks>
 public static class TrxResults
 {
     /// <summary>値が零でないと正常に完了したとみなせない集計</summary>
@@ -30,7 +30,7 @@ public static class TrxResults
 
     /// <summary>結果 file の読み取り</summary>
     /// <param name="path">TRX の path</param>
-    /// <returns>結果か、file が無いか読めなければ不在</returns>
+    /// <returns>結果(file が無いか読めなければ不在)</returns>
     public static TrxReport? Read(string path)
     {
         if (!File.Exists(path))
@@ -97,7 +97,7 @@ public static class TrxResults
             : null;
     }
 
-    /// <summary>GUID の識別子の表記の統一。GUID でなければそのまま</summary>
+    /// <summary>GUID の識別子の表記の統一(GUID でなければそのまま)</summary>
     /// <param name="id">記録された識別子</param>
     /// <returns>GUID なら小文字の `D` 形式</returns>
     public static string NormalizeId(string id) =>

@@ -6,10 +6,10 @@ using TUnit.Core;
 namespace Mutation.Tests;
 
 /// <summary>TUnit の実行文脈から読むテストの持ち主の検査</summary>
-/// <remarks>この test project 自身が TUnit で走るため、hook と本体の中で実物の TestContext.Current を読む</remarks>
+/// <remarks>この test project 自身が TUnit で走るため hook と本体の中で読む実物の TestContext.Current</remarks>
 public sealed class TUnitOwnerFacts
 {
-    /// <summary>Before(Class) の hook の中で読んだ持ち主。hook が走らなければ印のまま</summary>
+    /// <summary>Before(Class) の hook の中で読んだ持ち主(hook が走らなければ印のまま)</summary>
     private static string? classHookOwner = NotRead;
 
     /// <summary>hook がまだ持ち主を読んでいない印</summary>
@@ -24,14 +24,14 @@ public sealed class TUnitOwnerFacts
     [Before(Class)]
     public static void ReadOwnerInClassHook() => classHookOwner = Owner()();
 
-    /// <summary>Before(Class) の hook の到達を、TestContext.Current が指す最初のテストに帰属させず、持ち主なしにすること</summary>
+    /// <summary>Before(Class) の hook の到達を TestContext.Current が指す最初のテストに帰属させず持ち主なしにすること</summary>
     [Test]
     public async Task A_class_hook_has_no_owner_even_though_the_first_test_context_is_current()
     {
         await Assert.That(classHookOwner).IsNull();
     }
 
-    /// <summary>テストの本体の中では、走っているテストの UID を持ち主にすること</summary>
+    /// <summary>テストの本体の中では走っているテストの UID を持ち主にすること</summary>
     [Test]
     public async Task A_test_body_is_owned_by_the_running_test()
     {

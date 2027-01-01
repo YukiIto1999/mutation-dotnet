@@ -11,7 +11,7 @@ namespace Mutation.Tests;
 /// <summary>織り込んだ変異が compile error になったときの巻き戻しの検査</summary>
 public sealed class SchemataRollbackFacts
 {
-    /// <summary>error を帰した変異を、隠れていた error が尽きるまで無効化し、残りの変異は assembly に残すこと</summary>
+    /// <summary>error を帰した変異を隠れていた error が尽きるまで無効化し残りの変異は assembly に残すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Culprits_are_disabled_until_the_errors_they_hid_are_gone()
@@ -66,17 +66,20 @@ public sealed class SchemataRollbackFacts
         }
     }
 
-    /// <summary>深さ分の和をそれぞれ型の合わない式へ包む変異と、最後の差を反転する変異の組。前者の error は外側の和の型が決まるまで隠れる</summary>
+    /// <summary>
+    /// 深さ分の和をそれぞれ型の合わない式へ包む変異と最後の差を反転する変異の組
+    /// 外側の和の型が決まるまで隠れる前者の error
+    /// </summary>
     /// <param name="tree">和と差を持つ対象の構文木</param>
     /// <param name="depth">和の項の数</param>
-    /// <returns>番号を振った変異と、その変異の記録</returns>
+    /// <returns>番号を振った変異とその変異の記録</returns>
     private static async Task<CollectedMutations> HidingMutationsAsync(SyntaxTree tree, int depth)
     {
         var binaries = (await tree.GetRootAsync())
             .DescendantNodes()
             .OfType<BinaryExpressionSyntax>()
             .ToArray();
-        // 型の合わない三項の型が決まらない間は、それを含む和の error が出ない
+        // 型の合わない三項の型が決まらない間はそれを含む和の error の発生なし
         (int, MutationCandidate)[] numbered =
         [
             .. binaries[..depth]

@@ -4,7 +4,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>宣言のどこかに減算がある型の、Value の位置に Error を報告する、型の symbol の動作の analyzer</summary>
+    /// <summary>型の symbol の動作の analyzer (宣言のどこかに減算がある型の Value の位置に Error を報告)</summary>
     private const string SignRule = """
         using System.Collections.Immutable;
         using System.Linq;
@@ -24,7 +24,7 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
-    /// <summary>member に閉じない初期化子の編集でも、名前空間の中の別の partial 宣言に出た Error を見落とさないこと</summary>
+    /// <summary>member に閉じない初期化子の編集でも名前空間の中の別の partial 宣言に出た Error を見落とさないこと</summary>
     [Test]
     public async Task Field_edits_are_checked_across_partial_declarations_in_a_namespace()
     {
@@ -50,7 +50,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["seed * 2"]);
     }
 
-    /// <summary>同じ型の別の member の編集が招いた Error を、その型を編集した他の変異のものとしないこと</summary>
+    /// <summary>同じ型の別の member の編集が招いた Error をその型を編集した他の変異のものとしないこと</summary>
     [Test]
     public async Task Edits_in_one_type_are_not_blamed_for_each_others_errors()
     {
@@ -70,7 +70,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["n * 2"]);
     }
 
-    /// <summary>トップレベル文の編集でも、Program の別の partial 宣言に出た Error を見落とさないこと</summary>
+    /// <summary>トップレベル文の編集でも Program の別の partial 宣言に出た Error を見落とさないこと</summary>
     [Test]
     public async Task Top_level_edits_are_checked_across_the_partial_declarations_of_the_program()
     {

@@ -7,12 +7,12 @@ namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>一文書の compiler の診断に抑止器をかけた後に Error が残るかの検査</summary>
 /// <remarks>
-/// 抑止器は警告から昇格した Error を外し得るので、文書単位の解析で compiler の診断と抑止の結果を合わせて読む
-/// 抑止器の判断は診断のある文書だけに依存するとみなす
+/// 抑止器は警告から昇格した Error を外し得るので文書単位の解析で compiler の診断と抑止の結果を合わせて読む方式
+/// 抑止器の判断は診断のある文書だけに依存するとみなす前提
 /// </remarks>
 internal static class CompilerSuppression
 {
-    /// <summary>Roslyn が文書単位の解析で compiler の診断を流す内部の analyzer。版の違いで見つからなければ不在</summary>
+    /// <summary>Roslyn が文書単位の解析で compiler の診断を流す内部の analyzer(版の違いで見つからなければ不在)</summary>
     private static readonly DiagnosticAnalyzer? Compiler =
         typeof(CSharpCompilation).Assembly.GetType(
             "Microsoft.CodeAnalysis.Diagnostics.CSharp.CSharpCompilerDiagnosticAnalyzer"
@@ -21,16 +21,19 @@ internal static class CompilerSuppression
             ? Activator.CreateInstance(type, nonPublic: true) as DiagnosticAnalyzer
             : null;
 
-    /// <summary>文書単位で検査できるか。できなければ compilation 全体で検査する</summary>
+    /// <summary>
+    /// 文書単位で検査できるかの判定
+    /// 文書単位で検査できなければ compilation 全体での検査
+    /// </summary>
     internal static bool Available => Compiler is not null;
 
-    /// <summary>編集後の文書に残る、抑止されない Error</summary>
+    /// <summary>編集後の文書に残る抑止されない Error</summary>
     /// <param name="modified">編集を反映した compilation</param>
     /// <param name="edited">編集後の文書</param>
     /// <param name="suppressors">対象の抑止器</param>
     /// <param name="options">analyzer の実行設定</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>残る最初の Error。無ければ不在</returns>
+    /// <returns>残る最初の Error(無ければ不在)</returns>
     internal static async Task<Diagnostic?> RejectionAsync(
         CSharpCompilation modified,
         SyntaxTree edited,
@@ -56,8 +59,8 @@ internal static class CompilerSuppression
 
     /// <summary>文書単位の解析で semantic model の動作を走らせられる compilation と文書</summary>
     /// <remarks>
-    /// 文書の注釈を普通の comment として読む設定の木では、Roslyn の単一文書の解析が semantic model の動作を走らせない
-    /// その場合は注釈を構文として読み、注釈の診断は出さない設定で同じ本文を読み直す
+    /// 文書の注釈を普通の comment として読む設定の木では Roslyn の単一文書の解析で semantic model の動作は未実行
+    /// その場合は注釈を構文として読み注釈の診断は出さない設定で同じ本文を読み直す処理
     /// </remarks>
     /// <param name="modified">編集を反映した compilation</param>
     /// <param name="edited">編集後の文書</param>

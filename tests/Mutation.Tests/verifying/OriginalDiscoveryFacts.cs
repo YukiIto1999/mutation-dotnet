@@ -5,8 +5,11 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>元の成果物での名簿の発見が、使える名簿だけを返す検査</summary>
-/// <remarks>台本の worker が発見に答える。発見だけで worker を閉じ、テストは走らせない</remarks>
+/// <summary>元の成果物での名簿の発見が使える名簿だけを返す検査</summary>
+/// <remarks>
+/// 発見に答える台本の worker
+/// 発見だけで worker を閉じてテストは走らせない走行
+/// </remarks>
 public sealed class OriginalDiscoveryFacts
 {
     /// <summary>発見した名簿と trait で除いた件数をそのまま返すこと</summary>
@@ -30,8 +33,8 @@ public sealed class OriginalDiscoveryFacts
         await Assert.That(roster.Excluded).IsEqualTo(2);
     }
 
-    /// <summary>空白の識別子か重複した識別子を含む発見は、テストを一意に指せないので理由付きの失敗にすること</summary>
-    /// <param name="ids">worker が返す識別子。, で区切る</param>
+    /// <summary>空白の識別子か重複した識別子を含む発見はテストを一意に指せないので理由付きの失敗にすること</summary>
+    /// <param name="ids">worker が返す識別子(, で区切った値)</param>
     /// <returns>worker の発見を含む非同期検査</returns>
     [Test]
     [Arguments("A,A")]

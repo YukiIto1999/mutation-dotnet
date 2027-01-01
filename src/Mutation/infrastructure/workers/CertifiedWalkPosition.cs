@@ -4,7 +4,7 @@ namespace Mutation.Infrastructure.Workers;
 
 internal sealed partial class CertifiedWalk
 {
-    /// <summary>この位置のテストを不活性で流し、状態の変化に応じて未決の変異の扱いを決める。成功しなければその理由</summary>
+    /// <summary>この位置のテストを不活性で流して状態の変化に応じて未決の変異の扱いを決める処理(成功しなければその理由)</summary>
     private async Task<string?> AdvanceAsync(int position, CancellationToken cancellation)
     {
         var pending = ledger.Pending(position);
@@ -43,14 +43,14 @@ internal sealed partial class CertifiedWalk
         return null;
     }
 
-    /// <summary>変異に触れられていない状態からの不活性の一歩で分かる、省ける位置と、変異によらず変わる library の根の記録</summary>
+    /// <summary>変異に触れられていない状態からの不活性の一歩で分かることの記録(省ける位置と変異によらず変わる library の根)</summary>
     private void Learn(int position, WorkerResponse.Stepped stepped)
     {
         replay.Learn(position, stepped);
         shifting.UnionWith(stepped.LibraryChanges);
     }
 
-    /// <summary>この位置の単位が通る未決の変異を一つずつ走らせる。worker を作り直すなら偽</summary>
+    /// <summary>この位置の単位が通る未決の変異を一つずつ走らせる処理(worker を作り直すなら偽)</summary>
     private async Task<bool> MutantsAsync(int position, CancellationToken cancellation)
     {
         var pending = ledger.Pending(position);
@@ -100,7 +100,10 @@ internal sealed partial class CertifiedWalk
         return true;
     }
 
-    /// <summary>この位置で得た扱いの確定。検出があれば単位を不活性でもう一度走らせ、失敗すれば全て取り下げる</summary>
+    /// <summary>
+    /// この位置で得た扱いの確定
+    /// 検出があれば単位を不活性でもう一度走らせて失敗すれば全て取り下げる手順
+    /// </summary>
     private async Task ConfirmAsync(int position, CancellationToken cancellation)
     {
         if (

@@ -3,7 +3,7 @@ using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
-/// <summary>親 process から一行ずつ届く指示の解釈と、開いたテストホストへの委譲</summary>
+/// <summary>親 process から一行ずつ届く指示の解釈と開いたテストホストへの委譲</summary>
 /// <param name="responses">応答を書く口</param>
 /// <param name="resultsDirectory">テスト実行体が成果物を書く directory</param>
 internal sealed class WorkerSession(TextWriter responses, string resultsDirectory) : IDisposable
@@ -29,7 +29,7 @@ internal sealed class WorkerSession(TextWriter responses, string resultsDirector
     /// <summary>開いたテストホストの解放</summary>
     public void Dispose() => host?.Dispose();
 
-    /// <summary>一行の指示への応答。戻り値は次の指示を読むか</summary>
+    /// <summary>一行の指示への応答(戻り値は次の指示を読むかどうか)</summary>
     private bool Handle(string line)
     {
         if (line.Length == 0)
@@ -62,7 +62,10 @@ internal sealed class WorkerSession(TextWriter responses, string resultsDirector
         }
     }
 
-    /// <summary>終了以外の指示の実行と応答。実行の例外は失敗の応答として返す</summary>
+    /// <summary>
+    /// 終了以外の指示の実行と応答
+    /// 実行の例外を失敗の応答として返す処理
+    /// </summary>
     private void Dispatch(WorkerRequest request)
     {
         try
@@ -120,7 +123,7 @@ internal sealed class WorkerSession(TextWriter responses, string resultsDirector
         };
     }
 
-    // 元の assembly の対照には活性化する切替がないため、変異の run を生存に見せずに断る
+    // 元の assembly の対照には活性化する切替がないため変異の run を生存に見せずに断る処理
     private WorkerResponse RunMutant(WorkerRequest.Run run)
     {
         if (original)

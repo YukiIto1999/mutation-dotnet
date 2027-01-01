@@ -3,7 +3,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>無視を指定した演算子と method の変異を、受信側の変異を残して除く選別の検査</summary>
+/// <summary>無視を指定した演算子と method の変異を除きつつ受信側の変異を残す選別の検査</summary>
 public sealed class MutationPolicyIgnoredFacts
 {
     /// <summary>演算子除外が大文字小文字を区別しないこと</summary>
@@ -24,9 +24,9 @@ public sealed class MutationPolicyIgnoredFacts
         await Assert.That(candidates.Any(c => c.OperatorName == "ConditionMutator")).IsTrue();
     }
 
-    /// <summary>無視した method の呼び出しとその引数の変異だけが消え、受信側の変異が残ること</summary>
+    /// <summary>無視した method の呼び出しとその引数の変異だけが消えて受信側の変異が残ること</summary>
     /// <param name="statement">無視する <c>Skip</c> の呼び出しを含む文</param>
-    /// <param name="kept">残る変異の、変異前のコード</param>
+    /// <param name="kept">残る変異の変異前のコード</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("Skip(a + b);", new string[0])]
@@ -95,7 +95,7 @@ public sealed class MutationPolicyIgnoredFacts
         await Assert.That(ignored).IsEquivalentTo(kept);
     }
 
-    /// <summary>無視した method の入れ替えが、条件付き access の中でも受信側の変異を残して消えること</summary>
+    /// <summary>無視した method の入れ替えが条件付き access の中でも受信側の変異を残して消えること</summary>
     /// <param name="expression">LINQ の呼び出しの連なり</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -135,7 +135,7 @@ public sealed class MutationPolicyIgnoredFacts
             .IsFalse();
     }
 
-    /// <summary>指定した文の中を報告範囲とする変異の、重複を除いた変異前のコード</summary>
+    /// <summary>指定した文の中を報告範囲とする変異について重複を除いた変異前のコード</summary>
     private static string[] Within(string source, string statement, IReadOnlySet<string> methods)
     {
         var start = source.IndexOf(statement, StringComparison.Ordinal);

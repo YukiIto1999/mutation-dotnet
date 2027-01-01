@@ -22,7 +22,7 @@ public sealed class RunTally(
     /// <summary>変異ごとの実行の記録</summary>
     private readonly ConcurrentDictionary<MutantId, MutantTiming> timings = [];
 
-    /// <summary>判定に至らず別の実行に引き継いだ変異の、それまでに費やした時間とテストの数</summary>
+    /// <summary>判定に至らず別の実行に引き継いだ変異にそれまでに費やした時間とテストの数</summary>
     private readonly ConcurrentDictionary<
         MutantId,
         (double ElapsedMs, int ExecutedTests)
@@ -78,10 +78,13 @@ public sealed class RunTally(
         }
     }
 
-    /// <summary>変異の別の実行への引き継ぎ。確定した判定があれば取り下げ、もう一度検査するまで未判定に戻す</summary>
+    /// <summary>
+    /// 変異を別の実行に引き継ぐ処理
+    /// 確定した判定があれば取り下げてもう一度検査するまで未判定に戻す処理
+    /// </summary>
     /// <param name="plan">引き継ぐ変異計画</param>
-    /// <param name="elapsedMs">ここまでにこの変異に費やした時間。次の記録に足す</param>
-    /// <param name="executedTests">ここまでにこの変異で実行を始めたテスト数。次の記録に足す</param>
+    /// <param name="elapsedMs">ここまでにこの変異に費やした時間(次の記録に加算)</param>
+    /// <param name="executedTests">ここまでにこの変異で実行を始めたテスト数(次の記録に加算)</param>
     public void Withdraw(MutantPlan plan, double elapsedMs, int executedTests)
     {
         carried[plan.MutantId] = (elapsedMs, executedTests);
@@ -95,13 +98,16 @@ public sealed class RunTally(
         Interlocked.Decrement(ref completed);
     }
 
-    /// <summary>判定を確定できなかった変異の記録。確定した件数にも、確定の通知にも数えない</summary>
+    /// <summary>
+    /// 判定を確定できなかった変異の記録
+    /// 確定した件数にも確定の通知にも数えない記録
+    /// </summary>
     /// <param name="plan">判定を確定できなかった変異計画</param>
     /// <param name="cause">確定できなかった理由</param>
     public void Abandon(MutantPlan plan, UnjudgedCause cause) =>
         verdicts[plan.MutantId] = new MutantVerdict.Unjudged(cause);
 
-    /// <summary>取りかからなかった計画の、実行に至らなかった未判定としての記録</summary>
+    /// <summary>取りかからなかった計画を実行に至らなかった未判定として残す記録</summary>
     /// <param name="plans">取りかからなかった変異計画</param>
     public void AbandonAll(IEnumerable<MutantPlan> plans)
     {

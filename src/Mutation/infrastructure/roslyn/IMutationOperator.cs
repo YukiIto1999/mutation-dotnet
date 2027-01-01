@@ -11,6 +11,6 @@ public interface IMutationOperator
     /// <summary>node に適用できる変異候補の列挙</summary>
     /// <param name="node">元の構文木上の走査中 node</param>
     /// <param name="model">対象ファイルの意味解析</param>
-    /// <returns>適用できる候補。なければ空</returns>
+    /// <returns>適用できる候補(なければ空)</returns>
     IEnumerable<MutationCandidate> Candidates(SyntaxNode node, SemanticModel model);
 }

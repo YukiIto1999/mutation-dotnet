@@ -4,14 +4,14 @@ namespace Mutation.Application;
 
 internal static partial class SourceFallback
 {
-    /// <summary>compile の検査器の、対象外でない候補ごとの結果</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <summary>対象外でない候補ごとの compile の検査器の結果</summary>
+    /// <param name="engine">基準経路(使えなければ不在)</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
     /// <param name="emitDirectory">受け入れた変異で変わる assembly を書く directory</param>
     /// <param name="record">拒否を確定した変異の判定の追記先</param>
-    /// <returns>変異の連番から検査器の結果への対応。基準経路が無いか取り消されていれば空</returns>
+    /// <returns>変異の連番から検査器の結果への対応(基準経路が無いか取り消されていれば空)</returns>
     private static async Task<IReadOnlyDictionary<MutantId, ProbeOutcome>> ProbeAsync(
         ReplayReference? engine,
         PipelineSession session,
@@ -67,7 +67,7 @@ internal static partial class SourceFallback
         return results;
     }
 
-    /// <summary>検査器が変異一件を調べ終えるたびの、進行の通知と、拒否を確定した判定の追記</summary>
+    /// <summary>検査器が変異一件を調べ終えるたびの進行の通知と拒否を確定した判定の追記</summary>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="count">検査器にかける候補の件数</param>
     /// <param name="record">拒否を確定した変異の判定の追記先</param>
@@ -93,10 +93,10 @@ internal static partial class SourceFallback
         };
     }
 
-    /// <summary>候補を compile の検査器にかけられない理由。かけられるなら不在</summary>
+    /// <summary>候補を compile の検査器にかけられない理由(かけられるなら不在)</summary>
     /// <param name="target">準備済みの対象</param>
     /// <param name="mutant">単体の source で判定する候補</param>
-    /// <returns>source の編集として表せないか、対象の csc の記録が無ければその理由</returns>
+    /// <returns>source の編集として表せないか対象の csc の記録が無ければその理由</returns>
     private static ProbeOutcome.Unavailable? Unprobeable(PreparedTarget target, Mutant mutant)
     {
         if (mutant is not { SourceEdit: not null, SourceDocumentSha256: not null })

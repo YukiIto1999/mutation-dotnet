@@ -5,7 +5,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>binlog の compile の記録から、テスト project の target framework と、テストが参照した対象の compile を選ぶことの検査</summary>
+/// <summary>binlog の compile の記録からテスト project の target framework とテストが参照した対象の compile を選ぶことの検査</summary>
 public sealed partial class TargetSelectionFacts
 {
     /// <summary>fixture の project を置く root</summary>
@@ -17,7 +17,7 @@ public sealed partial class TargetSelectionFacts
     /// <summary>テスト project</summary>
     private static readonly string Tests = Path.Combine(Root, "Calc.Tests", "Calc.Tests.csproj");
 
-    /// <summary>一つの target framework だけを持つテスト project では、指定がなくてもその compile を選び、テスト assembly は評価の TargetPath であること</summary>
+    /// <summary>一つの target framework だけを持つテスト project では指定がなくてもその compile を選びテスト assembly は評価の TargetPath であること</summary>
     [Test]
     public async Task A_single_framework_needs_no_selection_and_runs_the_evaluated_target_path()
     {
@@ -42,7 +42,7 @@ public sealed partial class TargetSelectionFacts
             .IsEqualTo(Path.Combine(Root, "artifacts", "bin", "Calc.Tests", "Calc.Tests.dll"));
     }
 
-    /// <summary>指定した target framework のテストの compile と、それが参照した対象の compile を、記録の順によらず選ぶこと</summary>
+    /// <summary>指定した target framework のテストの compile とそれが参照した対象の compile を記録の順によらず選ぶこと</summary>
     /// <param name="framework">選ぶ target framework</param>
     [Test]
     [Arguments("net9.0")]
@@ -75,7 +75,7 @@ public sealed partial class TargetSelectionFacts
         await Assert.That(pair.TestAssembly).IsEqualTo(expected.Test.TargetPath);
     }
 
-    /// <summary>対象の target framework がテストと違っても、テストが参照した参照 assembly から対象の compile を選ぶこと</summary>
+    /// <summary>対象の target framework がテストと違ってもテストが参照した参照 assembly から対象の compile を選ぶこと</summary>
     [Test]
     public async Task A_sut_with_a_different_framework_is_found_by_the_reference_of_the_test()
     {
@@ -93,7 +93,7 @@ public sealed partial class TargetSelectionFacts
         await Assert.That(pair!.Sut).IsEqualTo(sutStandard);
     }
 
-    /// <summary>テスト project 自身が対象なら、選んだテストの compile をそのまま対象の compile にすること</summary>
+    /// <summary>テスト project 自身が対象なら選んだテストの compile をそのまま対象の compile にすること</summary>
     [Test]
     public async Task A_test_project_that_is_its_own_target_uses_the_selected_compile()
     {
@@ -130,7 +130,7 @@ public sealed partial class TargetSelectionFacts
         return frameworks;
     }
 
-    /// <summary>target framework ごとの出力と参照 assembly を持つ、対象 project の compile</summary>
+    /// <summary>target framework ごとの出力と参照 assembly を持つ対象 project の compile</summary>
     private static RecordedCompilation SutCompilation(string framework)
     {
         var output = Path.Combine(Root, "Calc", "obj", "Debug", framework, "Calc.dll");
@@ -146,7 +146,7 @@ public sealed partial class TargetSelectionFacts
         );
     }
 
-    /// <summary>対象の compile の参照 assembly を参照する、テスト project の compile</summary>
+    /// <summary>対象の compile の参照 assembly を参照するテスト project の compile</summary>
     private static RecordedCompilation TestCompilation(
         string framework,
         RecordedCompilation sut,

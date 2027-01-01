@@ -10,11 +10,11 @@ namespace Mutation.Infrastructure.Roslyn;
 /// <summary>対象 project の source generator の再実行</summary>
 public static class GeneratorExecution
 {
-    /// <summary>csc 引数の analyzer 参照から読み込んだ generator による、生成コードのコンパイルへの追加</summary>
+    /// <summary>csc 引数の analyzer 参照から読み込んだ generator による生成コードのコンパイルへの追加</summary>
     /// <param name="compilation">手書きソースのみのコンパイル</param>
     /// <param name="arguments">analyzer 参照と追加 file を含む csc 引数</param>
     /// <param name="parseOptions">対象と同じ構文解析設定</param>
-    /// <returns>生成コードを追加したコンパイル。generator がなければ元のまま</returns>
+    /// <returns>生成コードを追加したコンパイル(generator がなければ元のまま)</returns>
     public static CSharpCompilation Append(
         CSharpCompilation compilation,
         CSharpCommandLineArguments arguments,
@@ -58,7 +58,7 @@ public static class GeneratorExecution
         }
     }
 
-    /// <summary>一つの analyzer 参照からの generator の読込。読めなければ空</summary>
+    /// <summary>一つの analyzer 参照からの generator の読込(読めなければ空)</summary>
     private static System.Collections.Immutable.ImmutableArray<ISourceGenerator> LoadGenerators(
         AnalyzerReference reference
     )
@@ -83,7 +83,7 @@ public static class GeneratorExecution
         /// <summary>依存 assembly を探す directory の集合</summary>
         private readonly HashSet<string> probeDirectories = [];
 
-        /// <summary>assembly の置き場の、依存解決の探索先への追加</summary>
+        /// <summary>assembly の置き場を依存解決の探索先に追加する処理</summary>
         public void Remember(string assemblyPath)
         {
             var directory = Path.GetDirectoryName(assemblyPath);
@@ -99,7 +99,7 @@ public static class GeneratorExecution
         /// <inheritdoc />
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            // Roslyn と framework はホストと型を共有しないと generator の契約型が一致しない
+            // Roslyn と framework はホストと型を共有しないと generator の契約型が不一致
             if (
                 assemblyName.Name is null
                 || assemblyName.Name is "Microsoft.CodeAnalysis" or "Microsoft.CodeAnalysis.CSharp"

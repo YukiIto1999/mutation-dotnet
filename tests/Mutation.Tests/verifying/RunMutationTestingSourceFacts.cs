@@ -5,7 +5,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>単体検査を合流した対象の、保存するテストの名簿と、単体検査の前提になる基準実行の検査</summary>
+/// <summary>単体検査を合流した対象で保存するテストの名簿と単体検査の前提になる基準実行の検査</summary>
 public sealed class RunMutationTestingSourceFacts
 {
     /// <summary>元の名簿に対応しない単体結果のテストは元の観測と分けて保存すること</summary>
@@ -39,8 +39,8 @@ public sealed class RunMutationTestingSourceFacts
             .IsEquivalentTo(["Killed", "Survived"], CollectionOrdering.Matching);
     }
 
-    /// <summary>織り込む変異が無くても schemata を組めなくても、元のテストの観測に失敗した対象では単体検査を始めず、その失敗を対象の帰結にすること</summary>
-    /// <param name="schemataFailure">schemata を組めなかった理由。組む変異が無かっただけなら不在</param>
+    /// <summary>織り込む変異が無くても schemata を組めなくても元のテストの観測に失敗した対象では単体検査を始めずその失敗を対象の帰結にすること</summary>
+    /// <param name="schemataFailure">schemata を組めなかった理由(組む変異が無かっただけなら不在)</param>
     [Test]
     [Arguments(null)]
     [Arguments("CS0101")]
@@ -73,7 +73,7 @@ public sealed class RunMutationTestingSourceFacts
         await Assert.That(fake.Saved).IsEmpty();
     }
 
-    /// <summary>schemata を組めなかった対象は、元のテストの成功を確かめてから単体検査だけで判定し、織り込んだ変異の計画も被覆も、求めていない継承も伝えないこと</summary>
+    /// <summary>schemata を組めなかった対象は元のテストの成功を確かめてから単体検査だけで判定し織り込んだ変異の計画も被覆も伝えず求めていない継承も伝えないこと</summary>
     [Test]
     public async Task A_target_without_schemata_is_judged_by_source_builds_after_the_baseline()
     {

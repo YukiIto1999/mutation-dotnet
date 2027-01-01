@@ -8,10 +8,13 @@ internal sealed partial class ScriptedBehavior
     /// <summary>step のキーの接頭辞</summary>
     private const string StepKeyPrefix = "step";
 
-    /// <summary>名簿の順の直列の対照に答える台本のキー。所要時間の順を求めた要求では、その所要時間を後ろに添える</summary>
+    /// <summary>
+    /// 名簿の順で行う直列の対照に答える台本のキー
+    /// 所要時間の順を求めた要求ではその所要時間を後ろに添えたキー
+    /// </summary>
     private const string SerialControlKey = "serial-control";
 
-    /// <summary>先に走らせていない単位を続ける、step のキーの印</summary>
+    /// <summary>先に走らせていない単位を後ろに続ける step のキーの印</summary>
     private const string SkippedMark = "|without:";
 
     /// <summary>この process が step で活性化した変異の連番</summary>
@@ -22,7 +25,10 @@ internal sealed partial class ScriptedBehavior
 
     /// <summary>台本に沿った一単位の実行の応答</summary>
     /// <param name="step">単位と変異と照合の指定</param>
-    /// <returns>台本の応答。台本にない不活性の実行は状態を変えない成功</returns>
+    /// <returns>
+    /// 台本の応答
+    /// 台本にない不活性の実行は状態を変えない成功
+    /// </returns>
     private async Task<WorkerResponse> StepAsync(WorkerRequest.Step step)
     {
         await JournalAsync(
@@ -71,8 +77,11 @@ internal sealed partial class ScriptedBehavior
     }
 
     /// <summary>台本に沿った直列の対照の応答</summary>
-    /// <param name="serial">走らせる名簿と、あれば所要時間の順の指定</param>
-    /// <returns>台本の応答。台本に無ければ失敗</returns>
+    /// <param name="serial">
+    /// 走らせる名簿
+    /// 所要時間の順の指定(指定がある場合のみ)
+    /// </param>
+    /// <returns>台本の応答(台本に無ければ失敗)</returns>
     private async Task<WorkerResponse> SerialControlAsync(WorkerRequest.SerialControl serial)
     {
         await JournalAsync(

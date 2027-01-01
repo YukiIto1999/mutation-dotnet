@@ -6,9 +6,15 @@ namespace Mutation.Infrastructure.Roslyn;
 public static partial class MutationNumbering
 {
     /// <summary>一文書の識別済みの候補</summary>
-    /// <param name="Document">元の文書。候補がなければ不在</param>
-    /// <param name="Rows">候補の識別。schemata に注入可能な候補の後に、構文の制約から単体ビルドする候補が並ぶ</param>
-    /// <param name="Edited">検査する候補ごとの、単体編集を適用した構文木。元のバイト列を照合できないか検査しなければ不在</param>
+    /// <param name="Document">元の文書(候補がなければ不在)</param>
+    /// <param name="Rows">
+    /// 候補の識別
+    /// schemata に注入可能な候補の後に構文の制約から単体ビルドする候補が並ぶ順序
+    /// </param>
+    /// <param name="Edited">
+    /// 検査する候補ごとに単体編集を適用した構文木
+    /// 元のバイト列を照合できないか検査しなければ不在
+    /// </param>
     /// <param name="Fast">候補ごとの schemata で実行してよいか</param>
     private sealed record IdentifiedDocument(
         SourceDocument? Document,
@@ -29,7 +35,7 @@ public static partial class MutationNumbering
         SyntaxTree Edited
     )
     {
-        /// <summary>同じ振る舞いの別の書き方の編集。無ければ不在</summary>
+        /// <summary>同じ振る舞いの別の書き方の編集(無ければ不在)</summary>
         public CheckedEdit? Rephrased() =>
             SourceEdits.Rephrase(Identified.Candidate, out var edited) is { } patch
                 ? this with
@@ -40,14 +46,21 @@ public static partial class MutationNumbering
                 : null;
     }
 
-    /// <summary>全文書の候補の実行経路の選別。単体編集の検査はまとめられるものをまとめ、結果の順は候補の順に保つ</summary>
+    /// <summary>
+    /// 全文書の候補の実行経路の選別
+    /// 単体編集の検査はまとめられるものをまとめて実施
+    /// 結果の順は候補の順を維持
+    /// </summary>
     /// <remarks>
-    /// 演算子の編集を build が拒否したら、同じ振る舞いの別の書き方を候補の単体編集にして検査し直す。
-    /// 別の書き方も拒否されれば、単体の source の検査が残骸の警告でなく変異の中身への拒否を報告できるよう、別の書き方のまま渡す。
-    /// schemata の織り込みは書き方によらないので、実行経路が変わっても観測する振る舞いは同じである
+    /// 演算子の編集を build が拒否したら同じ振る舞いの別の書き方を候補の単体編集にして再検査
+    /// 別の書き方も拒否されれば単体の source の検査が残骸の警告でなく変異の中身への拒否を報告できるよう別の書き方のまま引き渡し
+    /// schemata の織り込みは書き方によらないので実行経路が変わっても観測するのは同じ振る舞い
     /// </remarks>
-    /// <param name="gathered">文書ごとの schemata に注入可能な候補と、構文の制約から単体ビルドする候補</param>
-    /// <param name="admission">対象 project のコンパイラと analyzer による実行経路の選別。検査が要るときに一度だけ開く</param>
+    /// <param name="gathered">文書ごとの schemata に注入可能な候補と構文の制約から単体ビルドする候補</param>
+    /// <param name="admission">
+    /// 対象 project のコンパイラと analyzer による実行経路の選別
+    /// 開くのは検査が要るときに一度だけ
+    /// </param>
     /// <param name="baseDirectory">文書を識別する相対パスの基点</param>
     /// <param name="cancellation">診断を中断する要求</param>
     /// <returns>文書ごとの実行経路別の候補と単体編集の鍵</returns>
@@ -105,7 +118,7 @@ public static partial class MutationNumbering
             .ToList();
     }
 
-    /// <summary>単体編集の検査と、build が拒否しない編集の候補の実行経路の記録</summary>
+    /// <summary>単体編集の検査と build が拒否しない編集を持つ候補の実行経路の記録</summary>
     /// <returns>build が拒否する編集の列</returns>
     private static async Task<List<CheckedEdit>> SettleAsync(
         SourceAdmission admission,
@@ -137,7 +150,7 @@ public static partial class MutationNumbering
 
     /// <summary>一文書の候補の識別</summary>
     /// <param name="candidates">schemata に注入可能な候補</param>
-    /// <param name="source">構文の制約から単体ビルドする候補。別の書き方を持つものだけを検査する</param>
+    /// <param name="source">構文の制約から単体ビルドする候補(検査対象は別の書き方を持つものだけ)</param>
     /// <param name="tree">元の文書</param>
     /// <param name="baseDirectory">文書を識別する相対パスの基点</param>
     /// <returns>候補の順の識別と単体編集</returns>
@@ -176,7 +189,10 @@ public static partial class MutationNumbering
         return identified;
     }
 
-    /// <summary>検査の結果による一文書の振り分け。検査を通らなかった候補は単体ビルドの候補の後に候補の順で並ぶ</summary>
+    /// <summary>
+    /// 検査の結果による一文書の振り分け
+    /// 検査を通らなかった候補は単体ビルドの候補の後に候補の順で配置
+    /// </summary>
     /// <param name="tree">元の文書</param>
     /// <param name="candidates">schemata に注入可能な候補</param>
     /// <param name="document">候補の識別と検査の結果</param>

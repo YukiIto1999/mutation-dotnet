@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>前回の保存から得る、検出テストの手がかりの検査</summary>
+/// <summary>前回の保存から得る検出テストの手がかりの検査</summary>
 public sealed class SnapshotReusePriorKillerFacts
 {
-    /// <summary>前回の検出テストの手がかりが、入力の閉包が変わっても同じ演算子、範囲、置換の検出だけから得られること</summary>
+    /// <summary>入力の閉包が変わっても前回の検出テストの手がかりが演算子・範囲・置換が同じ検出だけから得られること</summary>
     [Test]
     public async Task Prior_killers_come_from_matching_detections_even_after_the_inputs_changed()
     {
@@ -40,7 +40,7 @@ public sealed class SnapshotReusePriorKillerFacts
         await Assert.That(killers[new MutantId(0)]).IsEqualTo("test-1");
     }
 
-    /// <summary>同じファイルで二件以上の保存に当たる変異と、保存が無い場合は手がかりにしないこと</summary>
+    /// <summary>同じファイルで二件以上の保存に当たる変異は手がかりにせず保存が無い場合も手がかりにしないこと</summary>
     [Test]
     public async Task Ambiguous_or_missing_prior_detections_give_no_hint()
     {

@@ -6,10 +6,10 @@ using static Mutation.Tests.ChangedLinesJudgeScene;
 
 namespace Mutation.Tests;
 
-/// <summary>報告と差分の port を制御した、変わった行の判定の use-case の検査</summary>
+/// <summary>変わった行を判定する use-case の検査(報告と差分の port を制御)</summary>
 public sealed partial class JudgeChangedLinesFacts
 {
-    /// <summary>報告に記録された、10 行目で生存と 20 行目で生存の二件</summary>
+    /// <summary>報告に記録された二件(10 行目での生存と 20 行目での生存)</summary>
     private static readonly RecordedReport Report = new(
         "/repo",
         [
@@ -32,7 +32,7 @@ public sealed partial class JudgeChangedLinesFacts
         ]
     );
 
-    /// <summary>報告の root で基点からの差分を解き、その差分に重なる変異だけを返すこと</summary>
+    /// <summary>報告の root で基点からの差分を解きその差分に重なる変異だけを返すこと</summary>
     [Test]
     public async Task Diff_is_resolved_at_the_report_root_and_selects_overlapping_mutants()
     {
@@ -55,7 +55,7 @@ public sealed partial class JudgeChangedLinesFacts
         await Assert.That(verdicts!.Undetected.Select(m => m.Id).ToArray()).IsEquivalentTo(["T:1"]);
     }
 
-    /// <summary>報告を読めなければ、差分を解かずにその失敗を返すこと</summary>
+    /// <summary>報告を読めなければ差分を解かずにその失敗を返すこと</summary>
     [Test]
     public async Task Unreadable_report_fails_without_consulting_the_diff()
     {
@@ -76,7 +76,7 @@ public sealed partial class JudgeChangedLinesFacts
         await Assert.That(changes.Requests).IsEmpty();
     }
 
-    /// <summary>差分を解けなければ、合格と区別できるようその失敗を返すこと</summary>
+    /// <summary>差分を解けなければ合格と区別できるようその失敗を返すこと</summary>
     [Test]
     public async Task Unresolvable_diff_fails_the_judgement()
     {
@@ -93,7 +93,7 @@ public sealed partial class JudgeChangedLinesFacts
             .IsTrue();
     }
 
-    /// <summary>変わった行に未判定の変異があり未検出がなければ、合格と言えず判定できない失敗になること</summary>
+    /// <summary>変わった行に未判定の変異があり未検出がなければ合格と言えず判定できない失敗になること</summary>
     [Test]
     public async Task Unjudged_mutant_on_a_changed_line_makes_the_gate_indeterminate()
     {
@@ -118,7 +118,7 @@ public sealed partial class JudgeChangedLinesFacts
             .IsTrue();
     }
 
-    /// <summary>未検出が変わった行にあれば、未判定が別にあっても未検出で合否が決まること</summary>
+    /// <summary>未検出が変わった行にあれば未判定が別にあっても未検出で合否が決まること</summary>
     [Test]
     public async Task Undetected_mutant_decides_the_gate_even_when_others_are_unjudged()
     {
@@ -148,7 +148,7 @@ public sealed partial class JudgeChangedLinesFacts
         await Assert.That(verdicts.Unjudged.Select(m => m.Id).ToArray()).IsEquivalentTo(["T:2"]);
     }
 
-    /// <summary>変わった行の変異が全て検出され未判定もなければ、失敗でなく確定結果を返すこと</summary>
+    /// <summary>変わった行の変異が全て検出され未判定もなければ失敗でなく確定結果を返すこと</summary>
     [Test]
     public async Task Detected_mutants_on_the_changed_lines_let_the_gate_pass()
     {

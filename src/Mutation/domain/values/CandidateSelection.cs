@@ -2,10 +2,10 @@ using TypeModeling.Domain;
 
 namespace Mutation.Domain;
 
-/// <summary>`--since` の実行で、対象の変異候補をどの範囲に選んだかの記録</summary>
+/// <summary>`--since` の実行で対象の変異候補をどの範囲に選んだかの記録</summary>
 /// <param name="Scope">選んだ範囲</param>
-/// <param name="Reasons">範囲を決めた、対象へ届く変更の関係とその file</param>
-/// <param name="Unanalysed">選んだ範囲の外にあり、分析していない影響の関係とその file。明示した部分集合のときだけ現れる</param>
+/// <param name="Reasons">対象へ届く変更の関係とその file のうち範囲を決めたもの</param>
+/// <param name="Unanalysed">選んだ範囲の外にあって分析していない影響の関係とその file(明示した部分集合のときだけ出現)</param>
 public sealed record CandidateSelection(
     SelectionScope Scope,
     IReadOnlyList<ImpactReason> Reasons,
@@ -22,21 +22,27 @@ public abstract record SelectionScope
     /// <summary>報告に書く範囲の名前</summary>
     public abstract string Name { get; }
 
-    /// <summary>対象の production の全範囲。変更が対象へ届き、届く先を file より細かく選べないため</summary>
+    /// <summary>
+    /// 対象の production の全範囲
+    /// 全範囲を選ぶ理由は変更が対象へ届きその届く先を file より細かく選べないため
+    /// </summary>
     public sealed record FullProduction : SelectionScope
     {
         /// <inheritdoc />
         public override string Name => "full-production";
     }
 
-    /// <summary>変更した production の変更行に重なる変異だけの、明示した部分集合。影響する範囲の分析ではない</summary>
+    /// <summary>
+    /// 変更した production の変更行に重なる変異だけからなる明示した部分集合
+    /// 影響する範囲の分析ではなく部分集合の明示
+    /// </summary>
     public sealed record ExplicitSubset : SelectionScope
     {
         /// <inheritdoc />
         public override string Name => "changed-lines";
     }
 
-    /// <summary>対象の入力に届く変更がなく、候補が空の範囲</summary>
+    /// <summary>対象の入力に届く変更がなく候補が空の範囲</summary>
     public sealed record NoImpact : SelectionScope
     {
         /// <inheritdoc />
@@ -66,14 +72,20 @@ public abstract record ImpactRelation
         public override string Name => "production-changed";
     }
 
-    /// <summary>変更したソースの未変更の呼び出し元。file より細かい関係を選べないので、対象の全範囲か未分析になる</summary>
+    /// <summary>
+    /// 変更したソースの未変更の呼び出し元
+    /// file より細かい関係を選べないので対象の全範囲か未分析
+    /// </summary>
     public sealed record CallersOfChangedProduction : ImpactRelation
     {
         /// <inheritdoc />
         public override string Name => "callers-of-changed-production";
     }
 
-    /// <summary>対にしたテスト project のソースの変更。変えたテストが検出する production は選べない</summary>
+    /// <summary>
+    /// 対にしたテスト project のソースの変更
+    /// 変えたテストが検出する production は選択不能
+    /// </summary>
     public sealed record TestChanged : ImpactRelation
     {
         /// <inheritdoc />
@@ -87,14 +99,17 @@ public abstract record ImpactRelation
         public override string Name => "dependency-changed";
     }
 
-    /// <summary>build の設定、依存の版、analyzer、additional file、resource、project file など、対象かテストの build へ届く入力の変更</summary>
+    /// <summary>build の設定・依存の版・analyzer・additional file・resource・project file など対象かテストの build へ届く入力の変更</summary>
     public sealed record ConfigChanged : ImpactRelation
     {
         /// <inheritdoc />
         public override string Name => "config-changed";
     }
 
-    /// <summary>基点にあって消えた file。変更前の参照を追えないので、届く先が確定しない</summary>
+    /// <summary>
+    /// 基点にあって消えた file
+    /// 変更前の参照を追えないので届く先は未確定
+    /// </summary>
     public sealed record FileRemoved : ImpactRelation
     {
         /// <inheritdoc />

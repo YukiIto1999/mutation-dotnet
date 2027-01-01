@@ -4,7 +4,7 @@ using Mutation.Infrastructure.Reports;
 
 namespace Mutation.Tests;
 
-/// <summary>三件のテストを持つ対象一件の互換 schema の報告を書いて読み戻す、報告の検査の共通の場面</summary>
+/// <summary>三件のテストを持つ対象一件について互換 schema の報告を書いて読み戻す場面(報告の検査に共通)</summary>
 internal static class StrykerReportScene
 {
     /// <summary>報告内の相対 path の基準</summary>
@@ -21,8 +21,8 @@ internal static class StrykerReportScene
     /// <summary>指定の判定と行を持つ対象一件の報告の書き出しと変異の連番順の読み戻し</summary>
     /// <param name="verdicts">変異の連番から確定結果への対応</param>
     /// <param name="detections">変異の連番から検出行列の行への対応</param>
-    /// <param name="read">報告から読む配列。不在なら変異の列</param>
-    /// <param name="shape">書き出す前の対象の結果の変え方。不在ならそのまま</param>
+    /// <param name="read">報告から読む配列(不在なら変異の列)</param>
+    /// <param name="shape">書き出す前の対象の結果の変え方(不在ならそのまま)</param>
     /// <returns>書き出した報告から読んだ配列</returns>
     public static async Task<JsonElement[]> WriteAsync(
         Dictionary<MutantId, MutantVerdict> verdicts,

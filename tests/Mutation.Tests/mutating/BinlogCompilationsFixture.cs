@@ -10,7 +10,7 @@ namespace Mutation.Tests;
 
 public sealed partial class BinlogCompilationsFacts
 {
-    /// <summary>一時 directory へ書く、手組みの build の記録</summary>
+    /// <summary>一時 directory へ書く手組みの build の記録</summary>
     private sealed class RecordedLog : IDisposable
     {
         private readonly EventArgsDispatcher source = new();
@@ -113,7 +113,7 @@ public sealed partial class BinlogCompilationsFacts
         public void Dispatch(BuildEventArgs args) => source.Dispatch(args);
 
         /// <summary>記録の終了と読み取り</summary>
-        /// <param name="succeeded">build の終わりの成否。不在なら終わりを記録しない</param>
+        /// <param name="succeeded">build の終わりの成否(不在なら終わりの記録なし)</param>
         public Result<RecordedBuild, PipelineFailure> Read(bool? succeeded)
         {
             if (succeeded is { } success)
@@ -127,7 +127,7 @@ public sealed partial class BinlogCompilationsFacts
         /// <inheritdoc />
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
-        /// <summary>node ごとに異なる評価を、同じ project context 番号で build する文脈</summary>
+        /// <summary>node ごとに異なる評価を同じ project context 番号で build する文脈</summary>
         public static BuildEventContext Context(int node, int target, int task) =>
             new(0, node, node, 1, 1, target, task);
     }

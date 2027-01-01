@@ -2,10 +2,10 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>直列の対照の観測から求める、単位ごとの値の検査</summary>
+/// <summary>直列の対照の観測から求める単位ごとの値の検査</summary>
 public sealed class WalkBasisFacts
 {
-    /// <summary>単位の所要時間は、名簿の並びでなく走らせた順の位置が指す単位の、全テストの所要時間の和であること</summary>
+    /// <summary>単位の所要時間は名簿の並びでなく走らせた順の位置が指す単位に含まれる全テストの所要時間の和であること</summary>
     [Test]
     public async Task The_cost_of_a_unit_is_the_sum_of_its_tests()
     {

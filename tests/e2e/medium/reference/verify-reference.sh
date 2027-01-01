@@ -6,10 +6,12 @@ repo=$(cd "$here/../../../.." && pwd)
 cli="$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dll"
 output=$(realpath -m "${1:-$here/.mutation-output}")
 mkdir -p "$output"
-# 子 process (build とテスト) ごとの期限の秒数。期限切れはこの検査の対象でないので、混んだ機の build も収まる上限にする
+# 子 process (build とテスト) ごとの期限の秒数
+# 期限切れはこの検査の対象でないので混んだ機の build も収まる上限に設定
 child_timeout=1800
 source "$repo/tests/e2e/medium/scratch.sh"
-# 別の作業木の中に置いた作業木で走らせる。外側の設定は、作業木の設定で探索が終わるので、元の build からも隔離した build からも読まれない
+# 別の作業木の中に置いた作業木での走行
+# 作業木の設定で探索が終わるので元の build も隔離した build も外側の設定を読まない仕組み
 outer=$(mktemp -d)
 discard_on_success "$outer"
 git -C "$outer" init -q
@@ -37,7 +39,7 @@ cat > "$fixture/Inputs/Target.props" <<'EOF'
 </Project>
 EOF
 printf '%s\n' 'public static class Operands { public const int StartingValue = 9; }' > "$fixture/Inputs/Operands.cs"
-# csc の後に中間 assembly を受け取る task があるので、run の const の編集も assembly を差し替えずに増分 build で判定する
+# csc の後に中間 assembly を受け取る task があるので run の const の編集も assembly を差し替えずに増分 build で判定
 cat > "$fixture/Target/Target.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../Inputs/Target.props" />
@@ -170,8 +172,9 @@ dotnet "$cli" run --project "$fixture/Target/Target.csproj" --test-project "$fix
   --framework net10.0 --output "$output/hybrid" --keep-work --ignore-operators MethodBodyNullifier --detection-matrix >"$output/hybrid.log" 2>&1
 status=$?
 set -e
-# Available の変異だけが exit 23 で worker を落とし、落とすテスト CrashOnMutatedInput に絞って検出にする。他の変異、とりわけ利用側に埋め込まれた const を巻き添えにしない。
-# 絞った行は他のテストを走らせないので検出行列がそろわず、行列を求めた走行は判定がそろっていても終了コード 3 になる
+# Available の変異だけが exit 23 で worker を落としその変異は落とすテスト CrashOnMutatedInput に絞って検出と判定
+# 他の変異(とりわけ利用側に埋め込まれた const)を巻き添えにしない判定
+# 絞った行は他のテストを走らせないので検出行列がそろわず行列を求めた走行は判定がそろっていても終了コード 3
 [[ $status == 3 ]] || { cat "$output/hybrid.log"; exit 1; }
 report="$output/hybrid/reports/mutation-report.json"
 jq -e --arg const "$const_key" --arg runtime "$runtime_key" --arg crash "$crash_key" '
@@ -184,7 +187,7 @@ jq -e --arg const "$const_key" --arg runtime "$runtime_key" --arg crash "$crash_
     length == 1 and (.[0].killedBy[0] as $id | $tests | any(.id == $id and (.name | endswith("ConsumerUsesInlinedConst")))))
 ' "$report" >/dev/null
 target=$(jq -er '.testFiles | keys | select(length == 1) | .[0]' "$report")
-# 演算子を絞った走行の保存は、指定ごとの root(selections/<鍵>)に置かれる
+# 演算子を絞った走行の保存先は指定ごとの root(selections/<鍵>)
 snapshots=("$output/hybrid"/selections/*/work/"$target"/snapshot.json)
 [[ ${#snapshots[@]} == 1 && -f "${snapshots[0]}" ]]
 snapshot=${snapshots[0]}
@@ -238,7 +241,7 @@ printf 'fixture\n' > "$fixture/Tests/Data/fixture.txt"
 invoke ignored-source 1 --mutant "$unused_key"
 grep -Fq "(inputs): Git の無視対象 'Tests/Data'" "$output/ignored-source/stderr"
 [[ ! -e "$output/ignored-source/reference/result.json" ]]
-# 宣言は確かめず利用者の申告として省くので、OptionalFixture が読む fixture を省いた写しでは Unused の変異が生存する。
+# 宣言は確かめず利用者の申告として省くので OptionalFixture が読む fixture を省いた写しでは Unused の変異が生存
 (cd "$fixture" && invoke ignored-source-declared 2 --mutant "$unused_key" --omit-ignored Tests/Data)
 jq -e --arg data "$(cd "$fixture" && pwd -P)/Tests/Data" '.verdict.status == "Survived" and .target.omittedIgnored == [$data]' \
   "$output/ignored-source-declared/reference/result.json" >/dev/null
@@ -247,7 +250,7 @@ grep -Fq -- '--omit-ignored' "$output/ignored-absolute/stderr"
 rm -- "$fixture/Tests/Data/fixture.txt"
 rmdir -- "$fixture/Tests/Data"
 
-# 生成先に手で置いた file、別の構成の生成物、テストの結果、build しない project と消した project の残り、作業木の中の道具の出力先は宣言なしで省く。
+# 生成先に手で置いた file・別の構成の生成物・テストの結果・build しない project と消した project の残り・作業木の中の道具の出力先は宣言なしで省略
 printf 'fixture\n' > "$fixture/Tests/bin/Debug/net10.0/fixture.txt"
 mkdir -p "$fixture/Tests/bin/Release/net8.0" "$fixture/Tests/TestResults" "$fixture/Unbuilt/bin/Debug" "$fixture/Removed/obj" "$fixture/.mutation-output/reports"
 touch "$fixture/Tests/bin/Release/net8.0/Stale.dll" "$fixture/Tests/TestResults/run.trx" "$fixture/Unbuilt/Unbuilt.csproj" "$fixture/Unbuilt/bin/Debug/Unbuilt.dll" \

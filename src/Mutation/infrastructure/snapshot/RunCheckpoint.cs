@@ -10,7 +10,7 @@ namespace Mutation.Infrastructure.Snapshot;
 /// <param name="token">出力先の中で走行を識別する鍵</param>
 /// <param name="directory">走行専用の作業 directory</param>
 /// <param name="invocation">再開の指定を除いた実効引数の指紋</param>
-/// <param name="previous">再開元の記録。初回は不在</param>
+/// <param name="previous">再開元の記録(初回は不在)</param>
 internal sealed class RunCheckpoint(
     string token,
     string directory,
@@ -35,7 +35,10 @@ internal sealed class RunCheckpoint(
         "対応する再開記録がないか、記録が壊れています"
     );
 
-    /// <summary>入力を確認した走行の状態。入力を確認するまでは完了の確定に使用不可</summary>
+    /// <summary>
+    /// 入力を確認した走行の状態
+    /// 入力を確認するまでは完了の確定に使用不可
+    /// </summary>
     private RunCheckpointRecord? state = previous;
 
     /// <inheritdoc />
@@ -51,11 +54,14 @@ internal sealed class RunCheckpoint(
     public string AttemptDirectory { get; } =
         Path.Combine(directory, $"attempt-{Guid.NewGuid():N}");
 
-    /// <summary>再開元の識別子と引数を検証する入口。同じ記録を二つの走行が使わないことは、呼び出し側の出力先の占有が保証する</summary>
-    /// <param name="request">対象順を含む実効引数。再開記録自体は照合から除外</param>
+    /// <summary>
+    /// 再開元の識別子と引数を検証する入口
+    /// 同じ記録を二つの走行が使わないことは呼び出し側が出力先を占有することで保証
+    /// </summary>
+    /// <param name="request">対象順を含む実効引数(再開記録自体は照合から除外)</param>
     /// <param name="scoreThresholdBits">報告の終了判定に使う閾値のビット列</param>
-    /// <param name="resume">再開元の識別子。不在なら新しい走行</param>
-    /// <returns>再開記録または開けなかった理由</returns>
+    /// <param name="resume">再開元の識別子(不在なら新しい走行)</param>
+    /// <returns>再開記録か開けなかった理由</returns>
     public static Result<IRunCheckpoint, PipelineFailure> Open(
         RunRequest request,
         long scoreThresholdBits,
@@ -131,7 +137,7 @@ internal sealed class RunCheckpoint(
 
     /// <summary>記録を置き換える原子的な確定</summary>
     /// <param name="record">入力照合と完了の新しい状態</param>
-    /// <returns>書き出しに失敗した理由。確定したなら不在</returns>
+    /// <returns>書き出しに失敗した理由(確定したなら不在)</returns>
     private PipelineFailure.ContinuationUnavailable? Save(RunCheckpointRecord record)
     {
         var path = Path.Combine(directory, StateFile);
@@ -160,7 +166,7 @@ internal sealed class RunCheckpoint(
     /// <param name="record">走行の永続記録</param>
     /// <param name="token">今回の呼び出しが指定した識別子</param>
     /// <param name="invocation">今回の実効引数の指紋</param>
-    /// <returns>記録の拒否理由。入力の照合へ進めるなら不在</returns>
+    /// <returns>記録の拒否理由(入力の照合へ進めるなら不在)</returns>
     private static PipelineFailure.ContinuationUnavailable? Reject(
         RunCheckpointRecord? record,
         string token,

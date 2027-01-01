@@ -8,20 +8,21 @@ using Mutation.Protocol;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>記録された csc の引数から組み立てた compilation と、その上での編集の検査</summary>
+/// <summary>記録された csc の引数から組み立てた compilation とその上での編集の検査</summary>
 /// <remarks>
-/// 手書きの source だけの compilation と、generator を走らせ終えた driver を持つ。
-/// 編集は手書きの source の木を置き換え、generator をかけ直してから、csc と同じ analyzer と抑止器と診断の設定で build を失敗させる診断を探す。
-/// 診断の探し方は CLI の候補の振り分けと同じ <see cref="SourceAdmission"/> で、generator の出力が変わらない編集は編集の及ぶ範囲を、
-/// 変わる編集は compilation 全体を調べる
+/// 手書きの source だけの compilation と generator を走らせ終えた driver の保持
+/// 編集時は手書きの source の木を置き換えて generator をかけ直してから csc と同じ analyzer と抑止器と診断の設定で build を失敗させる診断を探す手順
+/// 診断の探し方は CLI の候補の振り分けと同じ <see cref="SourceAdmission"/>
+/// generator の出力が変わらない編集で調べるのは編集の及ぶ範囲
+/// 出力が変わる編集で調べるのは compilation 全体
 /// </remarks>
 /// <param name="sources">手書きの source だけの compilation</param>
-/// <param name="driver">元の compilation で走らせた generator。generator が無ければ不在</param>
+/// <param name="driver">元の compilation で走らせた generator (generator が無ければ不在)</param>
 /// <param name="original">元の compilation に generator の出力を加えたもの</param>
 /// <param name="documents">source の絶対 path から文書への対応</param>
-/// <param name="admission">元の compilation の上の、csc と同じ analyzer と抑止器と診断の設定による検査</param>
-/// <param name="emitter">元の出力を再現できた出力の手順。再現できなければ不在</param>
-/// <param name="fidelity">元の出力を再現できない理由。再現できれば不在</param>
+/// <param name="admission">元の compilation 上で csc と同じ analyzer と抑止器と診断の設定で行う検査</param>
+/// <param name="emitter">元の出力を再現できた出力の手順(再現できなければ不在)</param>
+/// <param name="fidelity">元の出力を再現できない理由(再現できれば不在)</param>
 internal sealed partial class ProbeSession(
     CSharpCompilation sources,
     GeneratorDriver? driver,
@@ -37,11 +38,14 @@ internal sealed partial class ProbeSession(
         .SyntaxTrees.Where(tree => !sources.ContainsSyntaxTree(tree))
         .ToDictionary(tree => tree.FilePath, tree => tree.GetText(), StringComparer.Ordinal);
 
-    /// <summary>参照を差し替え、編集を当てた compilation の検査</summary>
-    /// <param name="edit">文書と置き換え。この compilation の source を編集しなければ不在</param>
-    /// <param name="references">参照の絶対 path から、差し替える assembly の内容への対応</param>
+    /// <summary>参照を差し替えて編集を当てた compilation の検査</summary>
+    /// <param name="edit">
+    /// 文書と置き換え
+    /// この compilation の source を編集しなければ不在
+    /// </param>
+    /// <param name="references">参照の絶対 path から差し替える assembly の内容への対応</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>受け入れた compilation か、build を失敗させる診断か、調べられない理由</returns>
+    /// <returns>受け入れた compilation・build を失敗させる診断・調べられない理由のいずれか</returns>
     internal async Task<ProbeRevision> ReviseAsync(
         ProbeEdit? edit,
         IReadOnlyDictionary<string, ImmutableArray<byte>> references,
@@ -91,15 +95,18 @@ internal sealed partial class ProbeSession(
     /// <summary>検査が受け入れた compilation の出力</summary>
     /// <param name="compilation">受け入れた compilation</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>出力か、出力できない理由</returns>
+    /// <returns>出力か出力できない理由</returns>
     internal (ProbeEmission? Emission, string? Failure) Emit(
         CSharpCompilation compilation,
         CancellationToken cancellation
     ) => emitter is null ? (null, fidelity) : emitter.Emit(compilation, cancellation);
 
     /// <summary>generator をかけ直した compilation の検査</summary>
-    /// <param name="revised">参照と source を変えた、手書きの source だけの compilation</param>
-    /// <param name="edited">一つの文書だけが違うときの、元の木と編集後の木。参照も変えたなら不在で、compilation 全体を調べる</param>
+    /// <param name="revised">手書きの source だけの compilation (参照と source を変更済み)</param>
+    /// <param name="edited">
+    /// 一つの文書だけが違うときの元の木と編集後の木
+    /// 参照も変えたなら不在で調べる範囲は compilation 全体
+    /// </param>
     /// <param name="cancellation">取り消しの要求</param>
     private async Task<ProbeRevision> JudgeAsync(
         CSharpCompilation revised,
@@ -132,7 +139,7 @@ internal sealed partial class ProbeSession(
         };
     }
 
-    /// <summary>差し替える内容があれば、同じ path と設定で内容だけを替えた参照</summary>
+    /// <summary>差し替える内容があれば同じ path と設定で内容だけを替えた参照</summary>
     private static MetadataReference Replaced(
         MetadataReference reference,
         IReadOnlyDictionary<string, ImmutableArray<byte>> images
@@ -168,7 +175,7 @@ internal sealed partial class ProbeSession(
         );
     }
 
-    /// <summary>編集を当てた compilation の generator の出力が、元の compilation と同じ文書の組と text か</summary>
+    /// <summary>編集を当てた compilation での generator の出力が元の compilation と同じ文書の組と text かどうかの判定</summary>
     private bool SameGenerated(
         CSharpCompilation edited,
         SyntaxTree editedTree,
@@ -195,10 +202,10 @@ internal sealed partial class ProbeSession(
         return count == generated.Count;
     }
 
-    /// <summary>generator を走らせた compilation と、走らせ終えた driver。generator が失敗すれば理由</summary>
-    /// <param name="driver">走らせる generator。無ければ不在</param>
+    /// <summary>generator を走らせた compilation と走らせ終えた driver (generator が失敗すれば理由)</summary>
+    /// <param name="driver">走らせる generator (無ければ不在)</param>
     /// <param name="sources">手書きの source だけの compilation</param>
-    /// <returns>走らせ終えた driver、生成した source を加えた compilation、失敗の理由</returns>
+    /// <returns>走らせ終えた driver・生成した source を加えた compilation・失敗の理由</returns>
     private static (
         GeneratorDriver? Driver,
         CSharpCompilation Compilation,
@@ -234,9 +241,9 @@ internal sealed partial class ProbeSession(
 internal sealed record ProbeDocument(SyntaxTree Tree, string Sha256);
 
 /// <summary>入力を変えた compilation の検査の結果</summary>
-/// <param name="Compilation">受け入れた、generator の出力を加えた compilation。受け入れなければ不在</param>
-/// <param name="Failure">調べられなかった理由。調べられれば不在</param>
-/// <param name="Rejection">build を失敗させる診断。無ければ不在</param>
+/// <param name="Compilation">generator の出力を加えた compilation のうち受け入れたもの(受け入れなければ不在)</param>
+/// <param name="Failure">調べられなかった理由(調べられれば不在)</param>
+/// <param name="Rejection">build を失敗させる診断(無ければ不在)</param>
 /// <param name="Scoped">編集の及ぶ範囲だけを調べたか</param>
 internal sealed record ProbeRevision(
     CSharpCompilation? Compilation,

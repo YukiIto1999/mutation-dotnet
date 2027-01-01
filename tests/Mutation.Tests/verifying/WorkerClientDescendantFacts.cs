@@ -5,10 +5,10 @@ using static Mutation.Tests.MatrixWorkerScript;
 
 namespace Mutation.Tests;
 
-/// <summary>worker の停止が、テストのコードの起動した process を残さないことの検査</summary>
+/// <summary>worker を停止するとテストのコードが起動した process が残らないことの検査</summary>
 public sealed class WorkerClientDescendantFacts
 {
-    /// <summary>応答を終えて動いている worker に子 process があれば、破棄が子 process まで止めること</summary>
+    /// <summary>応答を終えて動いている worker に子 process があれば破棄が子 process まで止めること</summary>
     /// <returns>子 process の終了の観測まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_disposed_after_answering_leaves_no_process_its_tests_started()

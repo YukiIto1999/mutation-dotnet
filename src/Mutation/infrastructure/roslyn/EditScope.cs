@@ -6,9 +6,12 @@ using Microsoft.CodeAnalysis.Text;
 namespace Mutation.Infrastructure.Roslyn;
 
 /// <summary>単体編集の診断が及ぶ範囲</summary>
-/// <param name="Member">編集を含む member の編集後の範囲。member の外に及び得る編集では不在</param>
-/// <param name="RemovesReferences">識別子か this か base が減る編集か。未使用の宣言の診断を新たに生み得る</param>
-/// <param name="Change">元の文書に対する置き換え。一か所に定まらなければ不在</param>
+/// <param name="Member">編集を含む member の編集後の範囲(member の外に及び得る編集では不在)</param>
+/// <param name="RemovesReferences">
+/// 識別子か this か base が減る編集かを示す値
+/// 該当する編集が未使用の宣言の診断を新たに生む可能性
+/// </param>
+/// <param name="Change">元の文書に対する置き換え(一か所に定まらなければ不在)</param>
 internal readonly record struct EditScope(
     TextSpan? Member,
     bool RemovesReferences,
@@ -17,10 +20,12 @@ internal readonly record struct EditScope(
 {
     /// <summary>元の木から編集後の木を作った置き換えから求めた範囲</summary>
     /// <remarks>
-    /// 置き換えは編集後の文書の text が記録している元の text からの変更を読む。構文木どうしの照合 (<see cref="SyntaxTree.GetChanges"/>) は node の同一性で比べ、
-    /// 再解析した node が元の node と同一になるかは process 全体で共有する解析器の cache の状態で変わるので、同じ編集でも走行ごとに置き換えの位置が変わり得る
-    /// 記録が元の text に届かなければ文書全体の置き換えとなり、範囲は文書全体になる
-    /// field の初期化子、属性、引数の既定値の中は他の宣言の評価を変え得るので文書全体を範囲とする
+    /// 置き換えとして読むのは編集後の文書の text が記録している元の text からの変更
+    /// 構文木どうしの照合 (<see cref="SyntaxTree.GetChanges"/>) は node の同一性による比較
+    /// 再解析した node が元の node と同一になるかは process 全体で共有する解析器の cache の状態次第
+    /// このため同じ編集でも走行ごとに置き換えの位置が変わる可能性
+    /// 記録が元の text に届かなければ文書全体の置き換えとなり範囲は文書全体
+    /// field の初期化子・属性・引数の既定値の中は他の宣言の評価を変え得るので範囲は文書全体
     /// </remarks>
     /// <param name="original">元の文書</param>
     /// <param name="edited">一か所を置き換えた文書</param>

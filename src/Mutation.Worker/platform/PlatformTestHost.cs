@@ -5,8 +5,9 @@ namespace Mutation.Worker;
 
 /// <summary>Microsoft.Testing.Platform の実行体を自 process で server mode として繰り返し起動するホスト</summary>
 /// <remarks>
-/// テストの一意識別子は server mode の node の uid。成功・失敗は終了コードでなく node ごとの実行状態から決める
-/// 実行体が自 process に残ったまま戻らなければ、以後の指示を失敗にして worker の作り直しに委ねる
+/// テストの一意識別子は server mode の node の uid
+/// 成功・失敗は終了コードでなく node ごとの実行状態から判定
+/// 実行体が自 process に残ったまま戻らなければ以後の指示を失敗にして worker の作り直しに委ねる処理
 /// </remarks>
 public sealed partial class PlatformTestHost : ITestHost
 {
@@ -28,26 +29,32 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <summary>選択前の発見名簿との照合に対応するテスト基盤</summary>
     private readonly TUnitRoster? nativeRoster;
 
-    /// <summary>選択なしの全件 session を名簿の実行に使える基盤。trait で除くテストがあれば、選択なしの session は除いたテストも走らせるため不在</summary>
+    /// <summary>
+    /// 選択なしの全件 session を名簿の実行に使える基盤
+    /// trait で除くテストがあれば選択なしの session は除いたテストも走らせるため不在
+    /// </summary>
     private readonly TUnitRoster? unfilteredRoster;
 
     /// <summary>発見した名簿から除くテストの trait の条件</summary>
     private readonly IReadOnlyList<ExcludedTrait> exclusion;
 
-    /// <summary>名簿から除く TUnit の明示テストの判別。TUnit のテストでなければ不在</summary>
+    /// <summary>名簿から除く TUnit の明示テストの判別(TUnit のテストでなければ不在)</summary>
     private readonly TUnitExplicit? explicitTests;
 
-    /// <summary>発見順の uid、uid から発見したテストへの対応、trait で除いた件数。初回の参照まで不在</summary>
+    /// <summary>発見順の uid・uid から発見したテストへの対応・trait で除いた件数(初回の参照まで不在)</summary>
     private (
         IReadOnlyList<string> Order,
         Dictionary<string, DiscoveredTest> ById,
         int Excluded
     )? index;
 
-    /// <summary>以前の session の実行体が戻らず残っているときの理由。健全なら不在</summary>
+    /// <summary>以前の session の実行体が戻らず残っているときの理由(健全なら不在)</summary>
     private string? stuck;
 
-    /// <summary>証明付き共有実行の session に付ける引数。session の中を直列にできない基盤では不在</summary>
+    /// <summary>
+    /// 証明付き共有実行の session に付ける引数
+    /// session の中を直列にできない基盤では不在
+    /// </summary>
     private readonly string[]? serialArguments;
 
     /// <summary>証明付き共有実行の単位の実行</summary>
@@ -95,7 +102,10 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="resultsDirectory">実行体が成果物を書く directory</param>
-    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
+    /// <param name="instruction">
+    /// 対象の切替クラスが起動時に従ったはずの指示
+    /// 切替コードのない元の assembly を使う対照では不在
+    /// </param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static PlatformTestHost Open(
@@ -149,7 +159,7 @@ public sealed partial class PlatformTestHost : ITestHost
         );
     }
 
-    /// <summary>実行時の全テストを UID 付きで通知し、選択なしの session の名簿が対照の名簿と一致する TUnit ホスト</summary>
+    /// <summary>実行時の全テストを UID 付きで通知し選択なしの session の名簿が対照の名簿と一致する TUnit ホストかどうかを示す値</summary>
     internal bool SupportsUnfilteredRoster => unfilteredRoster is not null;
 
     /// <inheritdoc />
@@ -161,8 +171,15 @@ public sealed partial class PlatformTestHost : ITestHost
     /// <inheritdoc />
     public void Dispose() { }
 
-    /// <summary>発見済みテストの索引。初回だけ子 process で発見し、TUnit の明示テストと trait の除外の条件に一致するテストを除く。uid の重複があれば失敗させる</summary>
-    /// <remarks>名簿は通常の起動で走るテストに揃える。明示テストと除いたテストは対照でも変異の検査でも走らせない</remarks>
+    /// <summary>
+    /// 発見済みテストの索引
+    /// 初回だけ子 process で発見し TUnit の明示テストと trait の除外の条件に一致するテストを除く処理
+    /// uid の重複があれば失敗させる処理
+    /// </summary>
+    /// <remarks>
+    /// 通常の起動で走るテストに揃えた名簿
+    /// 明示テストと除いたテストは対照でも変異の検査でも実行対象外
+    /// </remarks>
     private (
         IReadOnlyList<string> Order,
         Dictionary<string, DiscoveredTest> ById,

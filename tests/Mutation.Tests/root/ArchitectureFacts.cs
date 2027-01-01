@@ -66,7 +66,7 @@ public sealed class ArchitectureFacts
         await Assert.That(violations).IsEmpty();
     }
 
-    /// <summary>core が業務モデルを分割した shared kernel を持たず、一つの文脈の層だけを持つこと</summary>
+    /// <summary>core が業務モデルを分割した shared kernel を持たずに一つの文脈の層だけを持つこと</summary>
     [Test]
     public async Task Core_contains_one_context()
     {
@@ -128,7 +128,7 @@ public sealed class ArchitectureFacts
         await Assert.That(offending).IsEmpty();
     }
 
-    /// <summary>実際の型参照を解決するための、製品 source と実行中の参照 assembly による compilation</summary>
+    /// <summary>製品 source と実行中の参照 assembly による compilation (実際の型参照の解決用)</summary>
     private static CSharpCompilation CreateCompilation()
     {
         var trees = SourcesUnder("src/Mutation")

@@ -3,10 +3,10 @@ using static Mutation.Tests.SharedLifetimeSuite;
 
 namespace Mutation.Tests;
 
-/// <summary>単位の外で一度だけ作るものを共有しうるテストを、証明から外す検査</summary>
+/// <summary>単位の外で一度だけ作るものを共有しうるテストを証明から外す検査</summary>
 public sealed class SharedLifetimesEvidenceFacts
 {
-    /// <summary>単位の外で一度だけ作るものを共有しうるテストを、証明から外すこと</summary>
+    /// <summary>単位の外で一度だけ作るものを共有しうるテストを証明から外すこと</summary>
     /// <param name="source">テスト assembly の代役の source</param>
     /// <param name="shared">単位の外で状態を共有するテスト</param>
     [Test]
@@ -60,7 +60,7 @@ public sealed class SharedLifetimesEvidenceFacts
         await Assert.That(Describe(source)).IsEqualTo($"A1 A2 B1 B2 | {shared}");
     }
 
-    /// <summary>テスト assembly の外の型が TUnit の data source の object を共有しうるなら、data source のある class だけを証明から外すこと</summary>
+    /// <summary>テスト assembly の外の型が TUnit の data source の object を共有しうるなら data source のある class だけを証明から外すこと</summary>
     [Test]
     public async Task Sharing_declared_in_another_assembly_reaches_classes_with_data_sources()
     {
@@ -72,7 +72,7 @@ public sealed class SharedLifetimesEvidenceFacts
             .IsEqualTo("A1 A2 B1 B2 | A1 A2");
     }
 
-    /// <summary>xUnit v3 の、全テストで共有する key と value の置き場を得る呼び出しがあれば、全テストを証明から外すこと</summary>
+    /// <summary>全テストで共有する key と value の置き場を xUnit v3 から得る呼び出しがあれば全テストを証明から外すこと</summary>
     [Test]
     public async Task Obtaining_the_shared_storage_of_the_framework_reaches_every_class()
     {
@@ -94,7 +94,7 @@ public sealed class SharedLifetimesEvidenceFacts
             .IsEqualTo("A1 A2 B1 B2 | A1 A2 B1 B2");
     }
 
-    /// <summary>metadata の壊れた assembly は何を宣言しているか分からないので、全テストを証明から外すこと</summary>
+    /// <summary>metadata の壊れた assembly は何を宣言しているか分からないので全テストを証明から外すこと</summary>
     [Test]
     public async Task Unreadable_metadata_is_not_ignored()
     {

@@ -8,7 +8,7 @@ public static class FailureLines
     /// <summary>置き換わった入力の path を一つの説明に並べる件数の上限</summary>
     private const int MaxListedPaths = 3;
 
-    /// <summary>一つの失敗の、人が読む説明への変換</summary>
+    /// <summary>一つの失敗を人が読む説明に変換する処理</summary>
     /// <param name="failure">実行を中断した想定内の失敗</param>
     /// <returns>端末へ出す説明</returns>
     public static string Describe(PipelineFailure failure) =>
@@ -54,7 +54,7 @@ public static class FailureLines
                 $"{interruptedRun.ReportPath} は取り消しを受けて止まった走行の報告で、変わった行の合否の根拠にならない{Targets(interruptedRun.Targets)}。再開記録があれば同じ引数に `--resume TOKEN` を指定し、なければ `run` をやり直す",
         };
 
-    /// <summary>file の列の、先頭の数件と残りの件数での記述</summary>
+    /// <summary>file の列を先頭の数件と残りの件数で記述する処理</summary>
     /// <param name="paths">file の絶対 path</param>
     /// <returns>一行に収まる列挙</returns>
     internal static string Listed(IReadOnlyList<string> paths)
@@ -65,7 +65,10 @@ public static class FailureLines
             : $"{named} ほか {paths.Count - MaxListedPaths} 件";
     }
 
-    /// <summary>変わった行の判定を確定できなかった失敗の説明。未分析の影響範囲があれば、判定がそれを含まないことも添える</summary>
+    /// <summary>
+    /// 変わった行の判定を確定できなかった失敗の説明
+    /// 未分析の影響範囲があれば判定がその範囲を含まないことも添えた説明
+    /// </summary>
     private static string Unjudged(PipelineFailure.UnjudgedOnChangedLines unjudged)
     {
         var headline =
@@ -75,7 +78,10 @@ public static class FailureLines
             : $"{headline}\n{ChangedLineSummary.OmittedImpact(unjudged.Unanalysed)}";
     }
 
-    /// <summary>テスト project の target framework を決められなかった失敗の説明。評価した target framework と選び方を添える</summary>
+    /// <summary>
+    /// テスト project の target framework を決められなかった失敗の説明
+    /// 評価した target framework と選び方を添えた説明
+    /// </summary>
     private static string Framework(PipelineFailure.TargetFrameworkUnresolved unresolved)
     {
         var built =
@@ -87,7 +93,7 @@ public static class FailureLines
             : $"{unresolved.TestProjectPath} は複数の target framework を持つ。--framework で選ぶ({built})";
     }
 
-    /// <summary>根拠にならない報告の走行で、判定に至らなかった対象の添え書き。対象がなければ空</summary>
+    /// <summary>根拠にならない報告の走行で判定に至らなかった対象の添え書き(対象がなければ空)</summary>
     private static string Targets(IReadOnlyList<string> targets) =>
         targets.Count == 0 ? "" : $"(判定に至らなかった対象: {string.Join(", ", targets)})";
 }

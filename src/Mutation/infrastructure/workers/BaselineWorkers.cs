@@ -6,7 +6,7 @@ namespace Mutation.Infrastructure.Workers;
 
 public static partial class BaselineExecution
 {
-    /// <summary>元の worker は発見だけに使い、テストの実行前に閉じる</summary>
+    /// <summary>元の worker は発見だけに使いテストの実行前に閉じる手順</summary>
     internal static async Task<Result<DiscoveredRoster, PipelineFailure>> DiscoverAsync(
         WorkerLaunchPlan launch,
         CancellationToken cancellation
@@ -25,7 +25,7 @@ public static partial class BaselineExecution
     }
 
     /// <summary>対照の名簿を実行時に照合できないホストでの事前発見を伴う起動</summary>
-    /// <remarks>名簿を照合できるホストは trait の除外の条件を受けていないので、除いた件数は 0</remarks>
+    /// <remarks>名簿を照合できるホストは trait の除外の条件を受けていないので除いた件数は 0</remarks>
     private static async Task<
         Result<
             (WorkerClient Client, IReadOnlyList<string> Ids, bool NativeRoster, int Excluded),
@@ -91,7 +91,7 @@ public static partial class BaselineExecution
             WorkerRequests.Environment(launch, InjectionContract.CoverageInstruction)
         );
 
-    /// <summary>被覆収集モードで起動した worker の、ホストが全件対照の方式を通知する初期化</summary>
+    /// <summary>ホストが全件対照の方式を通知する初期化(対象は被覆収集モードで起動した worker)</summary>
     private static async Task<Result<WorkerResponse.Opened, PipelineFailure>> InitAsync(
         WorkerClient client,
         WorkerLaunchPlan launch,

@@ -1,5 +1,8 @@
 <Project>
-  <!-- fixture は変異検査の入力であり、root の analyzer 構成と CPM を継承しない。target framework は各 project が複数を宣言する -->
+  <!--
+    fixture は root の analyzer 構成と CPM を継承しない変異検査の入力
+    target framework は各 project が複数を宣言
+  -->
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

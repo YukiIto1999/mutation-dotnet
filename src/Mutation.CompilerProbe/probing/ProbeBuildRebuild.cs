@@ -10,9 +10,12 @@ internal sealed partial class ProbeBuild
     /// <param name="compile">作り直す csc</param>
     /// <param name="edit">編集</param>
     /// <param name="document">編集した文書の絶対 path</param>
-    /// <param name="changed">ここまでに作り直して、元と変わった出力。変わった出力を足す</param>
+    /// <param name="changed">
+    /// ここまでに作り直して元と変わった出力
+    /// 変わった出力の追加先
+    /// </param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>入力が変わらないか作り直せれば、理由も診断も無い結果</returns>
+    /// <returns>入力が変わらないか作り直せれば理由も診断も無い結果</returns>
     private async Task<ProbeRebuild> RebuildAsync(
         ProbeCompile compile,
         ProbeEdit edit,
@@ -72,7 +75,7 @@ internal sealed partial class ProbeBuild
             compile == target ? reason : $"{compile.Name}: {reason}";
     }
 
-    /// <summary>受け入れた compilation の出力か、build と同じには作れないか、続く compilation を作り直せない理由</summary>
+    /// <summary>受け入れた compilation の出力か build と同じには作れない理由か続く compilation を作り直せない理由</summary>
     private (ProbeEmission? Emission, string? Failure) Emitted(
         ProbeCompile compile,
         ProbeSession session,
@@ -93,7 +96,10 @@ internal sealed partial class ProbeBuild
     /// <summary>変わった出力を指す入力の特定</summary>
     /// <param name="consumer">入力を調べる csc</param>
     /// <param name="changed">変わった出力</param>
-    /// <returns>参照の path から差し替える内容への対応。差し替えても作り直せない入力があれば理由</returns>
+    /// <returns>
+    /// 参照の path から差し替える内容への対応
+    /// 差し替えても作り直せない入力があれば理由
+    /// </returns>
     private (Dictionary<string, ImmutableArray<byte>> References, string? Failure) Link(
         ProbeCompile consumer,
         Dictionary<ProbeCompile, ProbeEmission> changed
@@ -130,8 +136,8 @@ internal sealed partial class ProbeBuild
     }
 
     /// <summary>csc 一つを作り直した結果</summary>
-    /// <param name="Accepted">csc が編集後の入力を受け入れるか。入力が変わらないときも真</param>
-    /// <param name="Failure">受け入れるかを決められないか、受け入れた出力を build と同じには作れない理由</param>
+    /// <param name="Accepted">csc が編集後の入力を受け入れるかを示す値(入力が変わらないときも真)</param>
+    /// <param name="Failure">受け入れるかを決められない理由か受け入れた出力を build と同じには作れない理由</param>
     /// <param name="Rejection">build を失敗させる診断</param>
     /// <param name="Scoped">編集の及ぶ範囲だけを調べたか</param>
     private readonly record struct ProbeRebuild(

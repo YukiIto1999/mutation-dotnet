@@ -6,10 +6,10 @@ using static Mutation.Tests.GraphHashFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>状態の照合に使う hash が、同じ object の共有と値の等しい別の object を区別することの検査</summary>
+/// <summary>状態の照合に使う hash が同じ object を共有する場合と値の等しい別の object を使う場合を区別することの検査</summary>
 public sealed class GraphHashIdentityFacts
 {
-    /// <summary>library の object を通してだけ辿れる、対象とテストの object どうしの参照先の違いが、対象とテストの hash に現れること</summary>
+    /// <summary>library の object を通してだけ辿れる対象とテストの object どうしの参照先の違いが対象とテストの hash に現れること</summary>
     [Test]
     public async Task Program_references_reached_through_a_library_keep_their_target()
     {
@@ -27,7 +27,7 @@ public sealed class GraphHashIdentityFacts
             .IsNotEqualTo(before.Program);
     }
 
-    /// <summary>library も抱える標準の collection の中身を、対象とテストの object から辿れば対象とテストの状態として読むこと</summary>
+    /// <summary>library も抱える標準の collection の中身を対象とテストの object から辿れば対象とテストの状態として読むこと</summary>
     [Test]
     public async Task Collections_held_by_a_library_and_a_program_object_are_program_state()
     {
@@ -50,7 +50,7 @@ public sealed class GraphHashIdentityFacts
             .IsNotEqualTo(before.Program);
     }
 
-    /// <summary>同じ文字列の共有と、中身の等しい別の文字列を区別すること</summary>
+    /// <summary>同じ文字列の共有と中身の等しい別の文字列を区別すること</summary>
     [Test]
     public async Task Shared_strings_differ_from_equal_copies()
     {
@@ -67,7 +67,7 @@ public sealed class GraphHashIdentityFacts
         await Assert.That(Of(hash, texts).Program).IsEqualTo(shared.Program);
     }
 
-    /// <summary>library の根が伸びても、それと object を共有するだけの別の library の根の hash は変わらず、共有をやめれば変わること</summary>
+    /// <summary>library の根が伸びてもそれと object を共有するだけの別の library の根では hash が変わらず共有をやめれば変わること</summary>
     [Test]
     public async Task Library_roots_sharing_an_object_do_not_follow_each_others_growth()
     {
@@ -94,7 +94,7 @@ public sealed class GraphHashIdentityFacts
         await Assert.That(copied[1].Library).IsNotEqualTo(grown[1].Library);
     }
 
-    /// <summary>二つの根が同じ object を抱えることと値の等しい別の object を抱えることを区別し、一方の根が伸びても他方の根の hash は変わらないこと</summary>
+    /// <summary>二つの根が同じ object を抱えることと値の等しい別の object を抱えることを区別し一方の根が伸びても他方の根の hash は変わらないこと</summary>
     [Test]
     public async Task Roots_sharing_an_object_differ_from_roots_holding_equal_copies()
     {

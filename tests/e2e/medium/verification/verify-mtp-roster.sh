@@ -9,7 +9,8 @@ root=$(mktemp -d); discard_on_success "$root"
 out=$(realpath -m "${1:-$root/out}")
 source "$repo/tests/e2e/medium/contention.sh"
 
-# 一回の走行。走らせ直しでも痕跡を数え直せるよう、前の回の痕跡を消して始める
+# 一回の走行
+# 走らせ直しでも痕跡を数え直せるように前の回の痕跡を消して開始
 # $@: Frameworks.Target と TUnit の test project に足す引数
 roster_once() {
   rm -rf "${ROSTER_TRACE:?}"; mkdir -p "$ROSTER_TRACE"
@@ -17,9 +18,10 @@ roster_once() {
     --test-project "$root/Frameworks.Tunit.Tests/Frameworks.Tunit.Tests.csproj" "$@"
 }
 
-# 競合で未判定の変異が残る間は走らせ直す走行。終了コードを rc に置く
-# 照合する走行は判定を継承しないので、全体を走らせ直す
-# $1: 出力 directory、$2 以降: roster_once へ渡す引数
+# 競合で未判定の変異が残る間は走らせ直す走行(終了コードの置き場は rc)
+# 照合する走行は判定を継承しないので走らせ直す対象は全体
+# $1: 出力 directory
+# $2 以降: roster_once へ渡す引数
 roster_run() {
   local output=$1; shift
   rc=0; roster_once "$@" --output "$output" || rc=$?

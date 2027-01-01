@@ -4,10 +4,10 @@ using Mutation.Protocol;
 
 namespace Mutation.Tests;
 
-/// <summary>run の応答を判定に渡す、二件を要求した run の条件と応答の組み立て</summary>
+/// <summary>二件を要求した run の条件と応答の組み立て(判定に渡すのは run の応答)</summary>
 internal static class RunEvidenceInputs
 {
-    /// <summary>二件を要求した、最初の失敗で打ち切る run の条件</summary>
+    /// <summary>二件を要求して最初の失敗で打ち切る run の条件</summary>
     internal static RunExpectation Expect() =>
         new(["a", "b"], AllFailures: false, NoCoverageIfUnreached: false);
 

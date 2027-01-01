@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>compile error から無効化する変異を選ぶ解析の検査</summary>
 public sealed class RollbackAnalysisFacts
 {
-    /// <summary>error を囲む最も内側の変異だけを選び、囲む変異が無ければ同じ member の変異を全て、member にも変異が無ければ何も選ばないこと</summary>
+    /// <summary>error を囲む最も内側の変異だけを選び囲む変異が無ければ同じ member の変異を全て選び member にも変異が無ければ何も選ばないこと</summary>
     /// <param name="at">error の位置のソース</param>
     /// <param name="expected">無効化する変異の連番</param>
     /// <returns>検査の完了</returns>
@@ -79,7 +79,7 @@ public sealed class RollbackAnalysisFacts
             .IsEqualTo(expected);
     }
 
-    /// <summary>ソースの無い診断は、どの変異にも帰さないこと</summary>
+    /// <summary>ソースの無い診断はどの変異にも帰さないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_error_without_a_source_names_nothing()

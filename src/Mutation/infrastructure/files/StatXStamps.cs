@@ -15,13 +15,13 @@ internal static class StatXStamps
     /// <summary>link 自身を調べる指定</summary>
     private const int NoFollow = 0x100;
 
-    /// <summary>長さ、日時、inode を含む基本の項目を求める指定</summary>
+    /// <summary>長さ・日時・inode を含む基本の項目を求める指定</summary>
     private const uint BasicFields = 0x7ff;
 
     /// <summary>kernel が書く構造体の大きさ</summary>
     private const int RecordSize = 256;
 
-    /// <summary>mode のうち、file の種類を表す bit</summary>
+    /// <summary>mode のうち file の種類を表す bit</summary>
     private const int KindBits = 0xF000;
 
     /// <summary>statx を呼べるか</summary>
@@ -58,7 +58,7 @@ internal static class StatXStamps
     /// <summary>file の状態の取得</summary>
     /// <param name="path">file の絶対 path</param>
     /// <param name="link">link の扱いの指定</param>
-    /// <returns>link の指す先を持たない状態。読めなければ Missing</returns>
+    /// <returns>link の指す先を持たない状態(読めなければ Missing)</returns>
     private static FileStamp Read(string path, int link)
     {
         Span<byte> record = stackalloc byte[RecordSize];

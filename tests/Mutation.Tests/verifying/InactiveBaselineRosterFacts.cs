@@ -5,8 +5,8 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>全変異が不活性な成果物の基準観測が、元の成果物で成功した名簿の連番に揃うかの検査</summary>
-/// <remarks>連番は変異ごとの被覆テストと判定の照合に使うので、元と違う連番の観測は誤った判定に繋がる</remarks>
+/// <summary>全変異が不活性な成果物の基準観測が元の成果物で成功した名簿の連番に揃うかの検査</summary>
+/// <remarks>連番は変異ごとの被覆テストと判定の照合に使うので元と違う連番での観測は誤った判定のもと</remarks>
 public sealed class InactiveBaselineRosterFacts
 {
     /// <summary>元の成果物で成功した名簿の順</summary>
@@ -15,8 +15,8 @@ public sealed class InactiveBaselineRosterFacts
     /// <summary>テスト A だけが被覆する変異</summary>
     private const int Covered = 5;
 
-    /// <summary>発見した名簿が元と同じ集合なら元の順の連番で観測し、違う集合なら観測を失敗にすること</summary>
-    /// <param name="discovered">不活性な成果物で発見する名簿。コンマ区切り</param>
+    /// <summary>発見した名簿が元と同じ集合なら元の順の連番で観測し違う集合なら観測を失敗にすること</summary>
+    /// <param name="discovered">不活性な成果物で発見する名簿(コンマ区切り)</param>
     /// <param name="accepted">観測が成功するか</param>
     /// <returns>worker の基準観測を含む非同期検査</returns>
     [Test]
@@ -56,7 +56,7 @@ public sealed class InactiveBaselineRosterFacts
         }
     }
 
-    /// <summary>元の名簿を照合できるホストでは、テストごとの被覆を一回で集め、元の順から外れた応答を観測として採らないこと</summary>
+    /// <summary>元の名簿を照合できるホストではテストごとの被覆を一回で集め元の順から外れた応答を観測として採らないこと</summary>
     /// <param name="reordered">ホストが元と違う順で結果を返すか</param>
     /// <returns>worker の基準観測を含む非同期検査</returns>
     [Test]
@@ -96,7 +96,7 @@ public sealed class InactiveBaselineRosterFacts
         }
     }
 
-    /// <summary>求めたのと違う種類の対照や、観測でない応答を理由付きで拒むこと</summary>
+    /// <summary>求めたのと違う種類の対照や観測でない応答を理由付きで拒むこと</summary>
     [Test]
     [Arguments(false, "batch control")]
     [Arguments(true, "per-test coverage")]
@@ -127,13 +127,16 @@ public sealed class InactiveBaselineRosterFacts
         await Assert.That(((PipelineFailure.WorkerFailed)failure.Failure).Reason).Contains(reason);
     }
 
-    /// <summary>テストごとの観測の台本。A だけが変異 Covered を被覆する</summary>
+    /// <summary>
+    /// テストごとの観測の台本
+    /// 変異 Covered を被覆するテストは A だけ
+    /// </summary>
     /// <param name="ids">台本を書くテストの識別子</param>
     /// <returns>台本の列</returns>
     private static (string, WorkerResponse)[] Answers(params string[] ids) =>
         [.. ids.Select(id => Answer(id, id == "A" ? Observed(id, Covered) : Observed(id)))];
 
-    /// <summary>一テストの baseline に返す、観測の列の台本の一件</summary>
+    /// <summary>一テストの baseline に返す観測の列を定めた台本の一件</summary>
     /// <param name="id">台本のキーに使うテストの識別子</param>
     /// <param name="tests">返す観測の列</param>
     /// <returns>台本の一件</returns>

@@ -5,7 +5,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>配備先に重ねる対象と、CLR が読み込む引数の順の検査</summary>
+/// <summary>配備先に重ねる対象と CLR が読み込む引数の順の検査</summary>
 public sealed class WorkerProcessStartFacts
 {
     private static readonly WorkerLaunchPlan Launch = new(
@@ -21,7 +21,7 @@ public sealed class WorkerProcessStartFacts
         TestRunner = NativeRunner.TestingPlatformApplication,
     };
 
-    /// <summary>配備先には DLL と、両方にある場合だけ PDB を重ね、テストの依存関係と CLR 設定で worker を起動すること</summary>
+    /// <summary>配備先には DLL に加えて両方にある場合だけ PDB も重ねてテストの依存関係と CLR 設定で worker を起動すること</summary>
     [Test]
     [Arguments(true, true, true)]
     [Arguments(true, false, false)]
@@ -102,7 +102,7 @@ public sealed class WorkerProcessStartFacts
             );
     }
 
-    /// <summary>相対 path の bwrap は PATH から実行せず、直す環境変数と絶対 path の条件を伝えること</summary>
+    /// <summary>相対 path の bwrap は PATH から実行せず直す環境変数と絶対 path の条件を伝えること</summary>
     [Test]
     public async Task A_relative_mount_is_rejected_before_starting_the_worker()
     {

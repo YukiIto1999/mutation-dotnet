@@ -9,8 +9,10 @@ namespace Mutation.Tests;
 public sealed class RunMutationTestingProgressFacts
 {
     /// <summary>
-    /// build の完了の後に、対象ごとの開始を 1 からの番号と総数で伝え、前回の保存を再利用した対象だけに一致を伝え、
-    /// 生成した対象には単体ソースの候補を含む変異の件数と、元のテストの件数と、継承した件数と、織り込んだ変異の実行の件数と、その後に残る単体ソースの候補の件数を伝えること
+    /// build の完了の後に対象ごとに伝える内容とその順序の検査
+    /// 1 からの番号と総数で開始を伝えること
+    /// 前回の保存を再利用した対象だけに一致を伝えること
+    /// 生成した対象には単体ソースの候補を含む変異の件数と元のテストの件数と継承した件数と織り込んだ変異の実行の件数とその後に残る単体ソースの候補の件数を伝えること
     /// </summary>
     [Test]
     public async Task Progress_reports_the_stages_of_each_target_in_order()
@@ -58,7 +60,7 @@ public sealed class RunMutationTestingProgressFacts
             );
     }
 
-    /// <summary>この検査が見る段階の通知の一行の要約。他の通知は不在</summary>
+    /// <summary>この検査が見る段階の通知の一行の要約(他の通知は不在)</summary>
     /// <param name="progress">走行の通知</param>
     /// <returns>段階と件数の要約</returns>
     private static string? Describe(RunProgress progress) =>

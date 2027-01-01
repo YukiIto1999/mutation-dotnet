@@ -3,10 +3,10 @@ using static Mutation.Tests.ReplayReferenceFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>単独の reference が元の build の失敗と元のテストの後の取り消しで、変異の build に進まないことの検査</summary>
+/// <summary>単独の reference が元の build の失敗と元のテストの後の取り消しで変異の build に進まないことの検査</summary>
 public sealed class ReplayReferenceOriginalFacts
 {
-    /// <summary>元の build の失敗は、取り消しでなければ複写しなかった無視対象を案内すること</summary>
+    /// <summary>元の build の失敗は取り消しでなければ複写しなかった無視対象を案内すること</summary>
     [Test]
     [Arguments(false, true, true)]
     [Arguments(false, false, false)]
@@ -39,7 +39,7 @@ public sealed class ReplayReferenceOriginalFacts
         await Assert.That(scene.Builds.Count).IsEqualTo(cancelled ? 0 : 1);
     }
 
-    /// <summary>元のテストの後に取り消された変異は、build せずに未判定にすること</summary>
+    /// <summary>元のテストの後に取り消された変異は build せずに未判定にすること</summary>
     [Test]
     public async Task Cancellation_after_the_original_tests_leaves_the_mutant_unbuilt_and_unjudged()
     {

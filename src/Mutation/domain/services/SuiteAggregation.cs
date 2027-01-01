@@ -1,20 +1,26 @@
 namespace Mutation.Domain;
 
-/// <summary>同じ対象の compile を複数のテスト suite で検査した結果の、suite をまたいだ一つの結果への束ね</summary>
+/// <summary>同じ対象の compile を複数のテスト suite で検査した結果を suite をまたいで一つの結果に束ねる処理</summary>
 /// <remarks>
-/// suite をまたいで同じ変異は一つの欠陥として数え、suite ごとの判定の平均や件数の和にしない。変異の同一性は file、範囲、演算子、元と置換の断片で決め、suite ごとの連番に頼らない
-/// どれかの suite が検出すれば、その suite と検出したテストを証拠に検出とする
-/// 生存は、組の全 suite がその変異の判定を確定し、どれも検出しなかったときだけにする。被覆なしは全 suite が被覆なしのときだけにする
-/// 判定に至らなかった suite が残り、どの suite も検出していなければ、判定を確定できなかったものとして残し、どの suite が欠けたかを示す
-/// 対象の compile が違う suite は同じ変異を検査していないので束ねない。compile が分からない失敗した suite は、組の全ての束ねで欠けた suite に数える
+/// suite をまたいで同じ変異は suite ごとの判定の平均や件数の和にせず一つの欠陥として集計
+/// 変異の同一性は suite ごとの連番に頼らず file・範囲・演算子・元と置換の断片で決定
+/// どれかの suite が検出すればその suite と検出したテストを証拠に検出
+/// 生存とするのは組の全 suite がその変異の判定を確定しどれも検出しなかったときだけ
+/// 被覆なしとするのは全 suite が被覆なしのときだけ
+/// 判定に至らなかった suite が残りどの suite も検出していなければ判定を確定できなかったものとして残しどの suite が欠けたかを明示
+/// 対象の compile が違う suite は同じ変異を検査していないので束ねの対象外
+/// compile が分からない失敗した suite は組の全ての束ねで欠けた suite として集計
 /// </remarks>
 public static class SuiteAggregation
 {
-    /// <summary>走行の帰結の、suite の組ごとに束ねた帰結への置き換え</summary>
-    /// <remarks>組に入らない対象の帰結はそのまま残す。束ねた帰結は組の先頭の位置に置き、判定に至らなかった suite の帰結はその後ろに残す</remarks>
-    /// <param name="result">対象ごとの帰結を持つ確定結果。帰結は走行の対象の列と同じ順</param>
+    /// <summary>走行の帰結を suite の組ごとに束ねた帰結に置き換える処理</summary>
+    /// <remarks>
+    /// 組に入らない対象の帰結はそのまま保持
+    /// 束ねた帰結は組の先頭の位置に置き判定に至らなかった suite の帰結はその後ろに保持
+    /// </remarks>
+    /// <param name="result">対象ごとの帰結を持つ確定結果(帰結は走行の対象の列と同じ順)</param>
     /// <param name="groups">束ねる対象の組</param>
-    /// <returns>組ごとに束ねた確定結果。組がなければ元の結果</returns>
+    /// <returns>組ごとに束ねた確定結果(組がなければ元の結果)</returns>
     public static MutationRunResult Merge(
         MutationRunResult result,
         IReadOnlyList<SuiteGroup> groups
@@ -53,7 +59,7 @@ public static class SuiteAggregation
         };
     }
 
-    /// <summary>組一つの帰結の、対象の compile ごとの束ねた結果と、判定に至らなかった suite の帰結への置き換え</summary>
+    /// <summary>組一つの帰結を対象の compile ごとに束ねた結果と判定に至らなかった suite の帰結に置き換える処理</summary>
     private static TargetOutcome[] Combine(
         SuiteGroup group,
         TargetOutcome[] members,
@@ -78,7 +84,7 @@ public static class SuiteAggregation
         return [.. combined, .. failed, .. unknown];
     }
 
-    /// <summary>同じ compile の帰結の集約または単独の帰結の保持</summary>
+    /// <summary>同じ compile の帰結の集約か単独の帰結の保持</summary>
     private static TargetOutcome.Completed CombineSubject(
         string groupName,
         int subjectCount,
@@ -95,7 +101,7 @@ public static class SuiteAggregation
         );
     }
 
-    /// <summary>同じ対象の compile を検査した suite の結果の、変異ごとに suite をまたいだ判定を持つ一つの結果への束ね</summary>
+    /// <summary>同じ対象の compile を検査した suite の結果を変異ごとに suite をまたいだ判定を持つ一つの結果に束ねる処理</summary>
     private static TargetResult Combined(
         string name,
         TargetResult[] suites,
@@ -138,9 +144,12 @@ public static class SuiteAggregation
         };
     }
 
-    /// <summary>一意の変異一件への、suite の名前とその suite の判定の組。suite がこの変異を一意に生成していなければ判定は不在</summary>
+    /// <summary>
+    /// 一意の変異一件に対する suite の名前とその suite の判定の組
+    /// suite がこの変異を一意に生成していなければ判定は不在
+    /// </summary>
     /// <param name="suites">同じ compile を検査した suite の結果</param>
-    /// <param name="ids">suite ごとの、この変異の suite 内の連番</param>
+    /// <param name="ids">suite ごとに見たこの変異の suite 内の連番</param>
     /// <returns>suite の順の組</returns>
     private static (string Suite, MutantVerdict? Verdict)[] Entries(
         TargetResult[] suites,

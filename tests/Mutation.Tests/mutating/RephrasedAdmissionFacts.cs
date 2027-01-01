@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>警告を Error にする project でも、別の書き方で build を通る変異は切替 DLL で実行し、単体の編集にその書き方を記録すること</summary>
+    /// <summary>警告を Error にする project でも別の書き方で build を通る変異は切替 DLL で実行し単体の編集にその書き方を記録すること</summary>
     [Test]
     public async Task Edits_rejected_for_leftover_code_are_admitted_in_another_form()
     {
@@ -48,7 +48,7 @@ public sealed partial class GeneratorExecutionFacts
             .IsEqualTo(4);
     }
 
-    /// <summary>通常の条件に続けて採番する stackalloc を含む条件にも、到達しないコードを残さない編集を記録すること</summary>
+    /// <summary>通常の条件に続けて採番する stackalloc を含む条件についても到達しないコードを残さない編集を記録すること</summary>
     [Test]
     public async Task Source_only_conditions_keep_their_own_rephrased_edits_after_fast_rows()
     {
@@ -93,7 +93,7 @@ public sealed partial class GeneratorExecutionFacts
             .DoesNotContain("return 3;");
     }
 
-    /// <summary>別の書き方も拒否される変異は、残骸の警告でない拒否の理由を得られるよう、別の書き方の編集を単体の source で検査すること</summary>
+    /// <summary>別の書き方も拒否される変異では残骸の警告ではない拒否の理由を得られるように別の書き方の編集を単体の source で検査すること</summary>
     [Test]
     public async Task Edits_rejected_in_both_forms_are_checked_in_the_form_without_leftover_code()
     {

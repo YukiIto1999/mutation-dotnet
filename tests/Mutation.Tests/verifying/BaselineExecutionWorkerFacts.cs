@@ -4,11 +4,11 @@ using static Mutation.Tests.ShardedBaselineScript;
 
 namespace Mutation.Tests;
 
-/// <summary>基準観測の収集が起こす worker の数と、収集の終わりや取り消しで worker を止めることの検査</summary>
+/// <summary>基準観測の収集が起こす worker の数と収集の終わりや取り消しで worker を止めることの検査</summary>
 /// <remarks>台本に基づく実 process の worker による観測</remarks>
 public sealed class BaselineExecutionWorkerFacts
 {
-    /// <summary>baseline の途中で取り消すと、worker を止め、完了した基準観測を返さないことの検査</summary>
+    /// <summary>baseline の途中で取り消すと worker を止めて完了した基準観測を返さないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Cancelling_the_baseline_stops_the_workers_without_reporting_a_finished_observation()
@@ -31,7 +31,7 @@ public sealed class BaselineExecutionWorkerFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>被覆の収集を終えた worker のそれぞれへ、終了の指示を最後に送ることの検査</summary>
+    /// <summary>被覆の収集を終えた worker のそれぞれへ終了の指示を最後に送ることの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Every_worker_that_collected_a_shard_is_asked_to_exit_last()
@@ -52,7 +52,7 @@ public sealed class BaselineExecutionWorkerFacts
             .IsEquivalentTo([WorkerCall.ShutdownRequest, WorkerCall.ShutdownRequest]);
     }
 
-    /// <summary>worker が一本のとき、テストを発見した worker が被覆の収集も担い、別の worker を起こさないことの検査</summary>
+    /// <summary>worker が一本のときはテストを発見した worker が被覆の収集も担い別の worker を起こさないことの検査</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task With_one_lane_the_worker_that_discovered_the_tests_collects_the_baseline_too()

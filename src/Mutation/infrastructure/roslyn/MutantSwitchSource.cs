@@ -15,7 +15,7 @@ public static class MutantSwitchSource
     /// <summary>schemata から呼ぶ活性判定の完全修飾名</summary>
     public const string IsActiveInvocation = Namespace + "." + ClassName + ".IsActive";
 
-    /// <summary>static 初期化子の値の評価の前に呼ぶ、初期化文脈へ入る呼び出しの完全修飾名</summary>
+    /// <summary>初期化文脈へ入るための呼び出しの完全修飾名(static 初期化子の値の評価前に実行)</summary>
     public const string OpenStaticInvocation = Namespace + "." + ClassName + ".OpenStatic";
 
     /// <summary>static 初期化子の値を受け取って初期化文脈から出る method の名前</summary>
@@ -29,7 +29,10 @@ public static class MutantSwitchSource
 
     /// <summary>変異数に合わせた切替クラスのソースの生成</summary>
     /// <param name="mutantCount">被覆記録表の大きさを決める変異の総数</param>
-    /// <param name="address">この変異 assembly だけの宛先。起動時の指示がこれを宛先にしたときだけ従う</param>
+    /// <param name="address">
+    /// この変異 assembly だけの宛先
+    /// 起動時の指示に従うのはその指示がこの宛先を指定したときだけ
+    /// </param>
     /// <param name="aggregateCoverageOnly">テスト別の通過回数と初期化区間を区別しない到達観測の指定</param>
     /// <returns>対象コンパイルへ追加する C# ソース</returns>
     public static string Render(

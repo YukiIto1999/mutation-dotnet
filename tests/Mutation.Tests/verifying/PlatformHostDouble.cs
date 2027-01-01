@@ -7,8 +7,11 @@ using Mutation.Platform;
 
 namespace Mutation.Tests;
 
-/// <summary>loopback で接続してくる server mode のテスト実行体の代役と、それを受理した接続</summary>
-/// <remarks>送る message は先に書いて接続の buffer に溜め、受けた message は接続の操作の後で読む。一つの thread で順に進める</remarks>
+/// <summary>loopback で接続してくる server mode のテスト実行体の代役とそれを受理した接続</summary>
+/// <remarks>
+/// 送る message は先に書いて接続の buffer に溜めておき受けた message は接続の操作の後で読む手順
+/// 一つの thread で順に進める処理
+/// </remarks>
 internal sealed class PlatformHostDouble : IDisposable
 {
     /// <summary>実行体に教える待ち受け</summary>
@@ -20,10 +23,10 @@ internal sealed class PlatformHostDouble : IDisposable
     /// <summary>実行体の側の読み書きの流れ</summary>
     private readonly NetworkStream stream;
 
-    /// <summary>実行体が終わった様子。動いていれば不在</summary>
+    /// <summary>実行体が終わった様子(動いていれば不在)</summary>
     private string? gone;
 
-    /// <summary>待ち受けを開き、実行体の側から接続して受理する</summary>
+    /// <summary>待ち受けを開いて実行体の側から接続し受理する手順</summary>
     public PlatformHostDouble()
     {
         listener = new TcpListener(IPAddress.Loopback, 0);
@@ -37,7 +40,10 @@ internal sealed class PlatformHostDouble : IDisposable
     /// <summary>実行体からの接続を受理した通信路</summary>
     public PlatformChannel Channel { get; }
 
-    /// <summary>実行体の終了の記録。以後の終了の問い合わせはこの様子を返す</summary>
+    /// <summary>
+    /// 実行体の終了の記録
+    /// 以後の終了の問い合わせに返すのは記録した終了の様子
+    /// </summary>
     /// <param name="how">終わった様子</param>
     public void End(string how) => gone = how;
 
@@ -56,7 +62,10 @@ internal sealed class PlatformHostDouble : IDisposable
     /// <param name="text">そのまま送る文字列</param>
     public void WriteRaw(string text) => stream.Write(Encoding.UTF8.GetBytes(text));
 
-    /// <summary>実行体の側からの送信の終了。通信路からは接続が閉じたように見える</summary>
+    /// <summary>
+    /// 実行体の側からの送信の終了
+    /// 通信路からは接続が閉じたように見える状態
+    /// </summary>
     public void CloseSending() => host.Client.Shutdown(SocketShutdown.Send);
 
     /// <summary>通信路が送った message 一件の受信</summary>

@@ -11,7 +11,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Mutation/Mutation.csproj" />
-    <!-- worker の内部は alias で直接検査する。既定の起動経路は下の import が置く CLI と同じ worker/ の配置で検査する -->
+    <!--
+      worker の内部は alias で直接検査
+      既定の起動経路は下の import が置く CLI と同じ worker/ の配置で検査
+    -->
     <ProjectReference
       Include="../../src/Mutation.Worker/Mutation.Worker.csproj"
       Aliases="mutationWorker"
@@ -20,7 +23,10 @@
       Include="../Mutation.ScriptedWorker/Mutation.ScriptedWorker.csproj"
       Aliases="scriptedWorker"
     />
-    <!-- compiler の検査器の内部は alias で同じ process から検査する。Roslyn はこの project が Mutation から受け取るものを使う -->
+    <!--
+      compiler の検査器の内部は alias で同じ process から検査
+      Roslyn はこの project が Mutation から受け取るものを使用
+    -->
     <ProjectReference
       Include="../../src/Mutation.CompilerProbe/Mutation.CompilerProbe.csproj"
       Aliases="compilerProbe"

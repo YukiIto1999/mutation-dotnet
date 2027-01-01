@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>変異に帰せない compile error と書き出せない出力での、単体の経路への退避と診断材料の保存の検査</summary>
+/// <summary>変異に帰せない compile error と書き出せない出力で単体の経路へ退避し診断材料を保存することの検査</summary>
 public sealed class SchemataCompilerFailureFacts
 {
-    /// <summary>変異に帰せない compile error では、どの変異もコンパイルできないとは判定せず、全て単体のソースでの判定へ回すことの検査</summary>
+    /// <summary>変異に帰せない compile error ではどの変異もコンパイルできないとは判定せず全て単体のソースでの判定へ回すことの検査</summary>
     /// <returns>変異の行き先と理由の検査</returns>
     [Test]
     public async Task An_error_no_mutant_causes_leaves_every_mutant_to_its_own_source()
@@ -47,7 +47,7 @@ public sealed class SchemataCompilerFailureFacts
         }
     }
 
-    /// <summary>DLL を書けないときは単体の経路へ回し、名前のない生成文書も一つずつ診断用に保存すること</summary>
+    /// <summary>DLL を書けないときは単体の経路へ回し名前のない生成文書も一つずつ診断用に保存すること</summary>
     [Test]
     public async Task An_output_collision_preserves_every_generated_source_for_diagnosis()
     {

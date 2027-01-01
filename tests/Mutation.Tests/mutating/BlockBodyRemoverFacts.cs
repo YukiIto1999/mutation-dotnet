@@ -95,7 +95,7 @@ public sealed class BlockBodyRemoverFacts
         await Assert.That(Run(assembly, witness)).IsEqualTo(mutated);
     }
 
-    /// <summary>終わらないループになりやすい本体、単独の文、compile できない編集、未到達や iterator の本体の除外</summary>
+    /// <summary>終わらないループになりやすい本体・単独の文・compile できない編集・未到達の本体・iterator の本体の除外</summary>
     /// <param name="member">対象外の本体を含むメソッド</param>
     [Test]
     [Arguments("void M(bool b) { while (b) { Log(); b = Next(); } }")]

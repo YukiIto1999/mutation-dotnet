@@ -3,14 +3,20 @@ using Mutation.Protocol;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>テストの観測を得られなかった worker とのやり取りの、判定を確かめられなかった理由への変換</summary>
-/// <remarks>テストの観測を伴う応答からの判定は RunEvidence だけが行う</remarks>
+/// <summary>テストの観測を得られなかった worker とのやり取りから判定を確かめられなかった理由への変換</summary>
+/// <remarks>テストの観測を伴う応答からの判定を行うのは RunEvidence だけ</remarks>
 public static class VerdictInterpretation
 {
-    /// <summary>テストの観測を得られなかった run の結末。worker の終了や端末出力だけでは検出に数えない</summary>
+    /// <summary>
+    /// テストの観測を得られなかった run の結末
+    /// worker の終了や端末出力だけでは検出に数えない扱い
+    /// </summary>
     /// <param name="exchange">run 指示の応答と worker の出力</param>
     /// <param name="workerExited">worker process が終了していたか</param>
-    /// <returns>期限か常駐メモリの上限を超えて止めたなら timeout の候補、それ以外は応答の欠けた理由を伴う未判定</returns>
+    /// <returns>
+    /// 期限か常駐メモリの上限を超えて止めたなら timeout の候補
+    /// それ以外は応答の欠けた理由を伴う未判定
+    /// </returns>
     public static MutantVerdict Unobserved(WorkerExchange exchange, bool workerExited) =>
         exchange switch
         {
@@ -50,7 +56,10 @@ public static class VerdictInterpretation
     private static MutantVerdict.Unjudged RunnerFailed(string detail) =>
         new MutantVerdict.Unjudged(new UnjudgedCause.RunnerFailure(detail));
 
-    /// <summary>run または init への想定外の応答の記述。失敗の応答は worker が示した理由を使う</summary>
+    /// <summary>
+    /// run か init への想定外の応答の記述
+    /// 失敗の応答には worker が示した理由を使用
+    /// </summary>
     private static string Describe(WorkerResponse response) =>
         response is WorkerResponse.Failed failed
             ? $"a failure: {failed.Error}"

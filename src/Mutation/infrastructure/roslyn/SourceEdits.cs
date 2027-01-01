@@ -16,21 +16,22 @@ public abstract record SourceRendering
     /// <param name="Patch">元の文書への最小の置換</param>
     public sealed record Rendered(SourcePatch Patch) : SourceRendering;
 
-    /// <summary>候補と同じ構文木になる text を作れなかった</summary>
+    /// <summary>候補と同じ構文木になる text を作れなかった場合</summary>
     /// <param name="Reason">作れなかった理由</param>
     public sealed record Unrepresentable(string Reason) : SourceRendering;
 }
 
-/// <summary>Roslyn の変異候補から、同じ置換を元の文書へ当てる source 編集の導出</summary>
+/// <summary>Roslyn の変異候補から同じ置換を元の文書へ当てる source 編集の導出</summary>
 /// <remarks>
-/// 単体置換を適用した構文木と text を再解析した木を照合する。文リストからの削除は schemata の空分岐と区別し、
-/// 式は schemata と同じ括弧を補った形も試す
+/// 単体置換を適用した構文木と text を再解析した木の照合
+/// 文リストからの削除と schemata の空分岐の区別
+/// 式では schemata と同じ括弧を補った形も試行
 /// </remarks>
 public static class SourceEdits
 {
-    /// <summary>候補一件の、単体変異として元の文書へ当てる編集の導出</summary>
-    /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
-    /// <returns>候補の属する文書への編集か、表せなかった理由</returns>
+    /// <summary>候補一件を単体変異として元の文書へ当てる編集の導出</summary>
+    /// <param name="candidate">演算子が生成した候補(文脈への正規化前)</param>
+    /// <returns>候補の属する文書への編集か表せなかった理由</returns>
     public static SourceRendering Render(MutationCandidate candidate) => Render(candidate, out _);
 
     /// <summary>単体編集とその編集を再解析した構文木の取得</summary>
@@ -58,10 +59,13 @@ public static class SourceEdits
         return new SourceRendering.Unrepresentable("no-source-form-reparses-to-the-replacement");
     }
 
-    /// <summary>同じ振る舞いの別の書き方の編集と、それを当てた構文木の取得</summary>
+    /// <summary>同じ振る舞いを別の書き方で表す編集とそれを当てた構文木の取得</summary>
     /// <param name="candidate">正規化前の候補</param>
     /// <param name="edited">編集を当てた構文木</param>
-    /// <returns>候補の属する文書への編集。別の書き方が無いか、構文の誤りを生めば不在</returns>
+    /// <returns>
+    /// 候補の属する文書への編集
+    /// 別の書き方が無いか構文の誤りを生めば不在
+    /// </returns>
     internal static SourcePatch? Rephrase(MutationCandidate candidate, out SyntaxTree? edited)
     {
         edited = null;
@@ -82,11 +86,14 @@ public static class SourceEdits
         return Minimal(text, change.Span, insert);
     }
 
-    /// <summary>再解析した構文木が期待する構文木と等価で、構文の誤りが無いかの判定</summary>
+    /// <summary>再解析した構文木が期待する構文木と等価で構文の誤りが無いかの判定</summary>
     private static bool Faithful(SyntaxNode reparsed, SyntaxNode expected) =>
         SourceSyntax.Matches(reparsed, expected) && Parses(reparsed);
 
-    /// <summary>再解析した構文木に構文の誤りが無いかの判定。元の文書はビルドを通っているので、誤りは編集が生んだものになる</summary>
+    /// <summary>
+    /// 再解析した構文木に構文の誤りが無いかの判定
+    /// 元の文書はビルドを通っているので誤りは編集が生んだもの
+    /// </summary>
     private static bool Parses(SyntaxNode reparsed) =>
         !reparsed.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error);
 

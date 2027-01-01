@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SwapLaneFacts
 {
-    /// <summary>前のテストが配備に残した socket と名前付き pipe は長さ 0 の file として写り、指す先の無い link と循環する link は写らず、写しへの変更も戻ること</summary>
+    /// <summary>前のテストが配備に残した socket と名前付き pipe は長さ 0 の file として写り指す先の無い link と循環する link は写らず写しへの変更も戻ること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Entries_without_content_in_the_deployed_output_do_not_stop_the_copy()
@@ -38,7 +38,7 @@ public sealed partial class SwapLaneFacts
 
         await Assert.That(Tree(lane.Output)).IsEqualTo(expected);
 
-        // 写しが配備のままでも、内容の照合のために socket や名前付き pipe を開かない
+        // 写しが配備のままでも内容の照合のために socket や名前付き pipe を開かない処理
         await Bounded(() =>
         {
             lane.Restore();
@@ -46,7 +46,7 @@ public sealed partial class SwapLaneFacts
         });
     }
 
-    /// <summary>長さ 0 の通常の file も、配備の更新時刻と権限で写ること</summary>
+    /// <summary>長さ 0 の通常の file も配備の更新時刻と権限で写ること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_empty_file_keeps_its_time_and_its_mode()
@@ -71,7 +71,7 @@ public sealed partial class SwapLaneFacts
         await Assert.That(copied.UnixFileMode).IsEqualTo(new FileInfo(marker).UnixFileMode);
     }
 
-    /// <summary>配備の link は、指す先の内容を持つ file として写り、写しの書き換えが指す先に届かないこと</summary>
+    /// <summary>配備の link は指す先の内容を持つ file として写り写しの書き換えが指す先に届かないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_link_in_the_deployed_output_is_copied_as_the_file_it_points_to()
@@ -95,7 +95,7 @@ public sealed partial class SwapLaneFacts
         await Assert.That(await File.ReadAllTextAsync(copied)).IsEqualTo("shared");
     }
 
-    /// <summary>名前付き pipe の書き手を待って止まる誤りを、検査の停止でなく失敗にする実行</summary>
+    /// <summary>名前付き pipe の書き手を待って止まる誤りを検査の停止でなく失敗にする実行</summary>
     /// <param name="work">写しの作成か復元</param>
     /// <returns>写し</returns>
     private static Task<SwapLane> Bounded(Func<SwapLane> work) =>

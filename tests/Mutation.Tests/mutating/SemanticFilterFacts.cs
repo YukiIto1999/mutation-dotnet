@@ -24,7 +24,7 @@ public sealed class SemanticFilterFacts
         await Assert.That(candidates.Count).IsEqualTo(0);
     }
 
-    /// <summary>pattern 内の定数に対する既存変異の抑止と、pattern 演算子だけの生成</summary>
+    /// <summary>pattern 内の定数に対する既存変異の抑止と pattern 演算子だけの生成</summary>
     [Test]
     public async Task Patterns_yield_only_pattern_operator_candidates()
     {
@@ -83,7 +83,7 @@ public sealed class SemanticFilterFacts
             .IsFalse();
     }
 
-    /// <summary>外側の if の直下にある、変数を宣言する条件も否定できること</summary>
+    /// <summary>変数を宣言する条件が外側の if の直下にある場合もその条件を否定できること</summary>
     [Test]
     public async Task An_embedded_pattern_condition_can_be_negated()
     {

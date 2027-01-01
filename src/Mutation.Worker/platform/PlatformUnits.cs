@@ -3,10 +3,13 @@ using Mutation.Protocol;
 
 namespace Mutation.Worker;
 
-/// <summary>Microsoft.Testing.Platform での証明付き共有実行の単位と、単位の外で状態を共有するテストの判別</summary>
+/// <summary>Microsoft.Testing.Platform での証明付き共有実行の単位と単位の外で状態を共有するテストの判別</summary>
 /// <remarks>
-/// 単位は、fixture か hook を共有する test class か collection、共有するものが無ければテスト一件で、一つの単位を一つの session で走らせる。session の中を直列にできる基盤では、test class の短いテストを一つの単位に束ねる
-/// 利用者が順を宣言した範囲 (TUnit の Order を指定した NotInParallel と ParallelGroup、xUnit の orderer、NUnit の Order、MSTest の DependsOn) は、さらに一つの単位にまとめる
+/// 単位は fixture か hook を共有する test class か collection(共有するものが無ければテスト一件)
+/// 一つの単位を一つの session で走らせる方式
+/// session の中を直列にできる基盤では test class の短いテストを一つの単位に束ねる方式
+/// 利用者が順を宣言した範囲はさらに一つの単位にまとめる対象
+/// 利用者による順の宣言 (TUnit の Order を指定した NotInParallel と ParallelGroup・xUnit の orderer・NUnit の Order・MSTest の DependsOn)
 /// </remarks>
 public sealed partial class PlatformTestHost
 {
@@ -23,10 +26,10 @@ public sealed partial class PlatformTestHost
         return units.SerialControl(request, keys, id => byId[id].DisplayName, shared);
     }
 
-    /// <summary>テストの属する単位と、単位の外で状態を共有するテスト</summary>
+    /// <summary>テストの属する単位と単位の外で状態を共有するテスト</summary>
     /// <remarks>
-    /// テスト assembly を調べられないか、順の宣言がある assembly で test class を引けないテストがあれば、全テストを一つの単位にする。
-    /// 調べられないテストは単位の外を共有するとみなす
+    /// テスト assembly を調べられない場合か順の宣言がある assembly で test class を引けないテストがある場合は全テストを一つの単位にする扱い
+    /// 調べられないテストは単位の外を共有するとみなす扱い
     /// </remarks>
     private (UnitKeys Keys, IReadOnlyList<string> Shared) Units(
         IReadOnlyList<string> ids,
@@ -58,7 +61,8 @@ public sealed partial class PlatformTestHost
             return (UnitKeys.Fixed(_ => WalkOrder.Whole), shared);
         }
 
-        // session の中を直列にできる TUnit はテストを並列に走らせ、どの順でも起こる。ほかの基盤は session の中の並列を止められないので束ねない
+        // session の中を直列にできる TUnit でのテストの並列走行(どの順でも起こる可能性)
+        // ほかの基盤は session の中の並列を止められないのでテストを束ねない扱い
         return (
             serialArguments is null
                 ? UnitKeys.Merged(
@@ -82,12 +86,15 @@ public sealed partial class PlatformTestHost
             [.. resolved[id].Order, .. lanes[id], .. resolved[id].Lifetime];
     }
 
-    /// <summary>test class を一度ずつ引いた、一意識別子ごとの class の素性。class を引けないテストは型が不在で単位の外を共有する</summary>
+    /// <summary>
+    /// test class を一度ずつ引いて得た一意識別子ごとの class の素性
+    /// class を引けないテストは型が不在で単位の外を共有
+    /// </summary>
     /// <param name="ids">単位に分けるテストの一意識別子</param>
     /// <param name="byId">一意識別子から発見したテストへの対応</param>
     /// <param name="assembly">テスト assembly</param>
     /// <param name="lifetimes">テスト assembly の共有する寿命の判別</param>
-    /// <param name="ordered">型が属する、利用者が順を宣言した範囲</param>
+    /// <param name="ordered">利用者が順を宣言した範囲のうち型が属する範囲</param>
     private static Dictionary<string, ResolvedClass> Resolve(
         IReadOnlyList<string> ids,
         Dictionary<string, DiscoveredTest> byId,
@@ -124,7 +131,7 @@ public sealed partial class PlatformTestHost
             );
     }
 
-    /// <summary>test class を引けたテストごとの、TUnit の順の宣言を探す属性</summary>
+    /// <summary>test class を引けたテストごとの属性(TUnit の順の宣言の探索用)</summary>
     private static Dictionary<string, CustomAttributeData[]> Declarations(
         Dictionary<string, ResolvedClass> resolved,
         Dictionary<string, DiscoveredTest> byId,
@@ -139,10 +146,13 @@ public sealed partial class PlatformTestHost
             );
 
     /// <summary>位置の class 名からの test class の完全名</summary>
-    /// <remarks>TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付ける。引数の違う class も同じ型の fixture と hook を共有するので、引数を除いて一つの class とみなす</remarks>
+    /// <remarks>
+    /// TUnit は constructor の引数を取る class の名前に <c>(引数)</c> を付ける方式
+    /// 引数の違う class も同じ型の fixture と hook を共有するので引数を除いて一つの class とみなす扱い
+    /// </remarks>
     private static string? ClassOf(DiscoveredTest test) => test.Type?.Split('(')[0];
 
-    /// <summary>テストの method (名前が不在なら class の全 method)、class とその基底、assembly の属性</summary>
+    /// <summary>テストの method (名前が不在なら class の全 method)・class とその基底・assembly の属性</summary>
     private static CustomAttributeData[] Attributes(
         Type type,
         string? method,
@@ -187,11 +197,11 @@ public sealed partial class PlatformTestHost
     }
 
     /// <summary>
-    /// どのテストにも当たらない UID だけを選ぶ session。TUnit が初回の session で行う console の差し替えや trace の listener の追加を、
-    /// 最初の状態の採取より前に済ませる
+    /// どのテストにも当たらない UID だけを選ぶ session
+    /// TUnit が初回の session で行う console の差し替えや trace の listener の追加を最初の状態の採取より前に済ませる処理
     /// </summary>
-    /// <remarks>どの class にも当たらない UID を一つ選ぶので、どの test class の発見も data source の列挙もしない</remarks>
-    /// <returns>テストを一件も走らせず、異常なく終わったか</returns>
+    /// <remarks>どの class にも当たらない UID を一つ選ぶのでどの test class の発見も data source の列挙もしない処理</remarks>
+    /// <returns>テストを一件も走らせず異常なく終わったかを示す真偽値</returns>
     private bool Prime()
     {
         var run = Session(
@@ -202,7 +212,7 @@ public sealed partial class PlatformTestHost
         return run is { Stuck: false, Faults.Count: 0, Events.Count: 0 };
     }
 
-    /// <summary>テスト assembly の型。一部でも読み込めなければ不在</summary>
+    /// <summary>テスト assembly の型(一部でも読み込めなければ不在)</summary>
     /// <param name="assembly">テスト assembly</param>
     /// <returns>入れ子と非公開を含む全ての型</returns>
     internal static Type[]? Types(Assembly assembly)
@@ -217,8 +227,8 @@ public sealed partial class PlatformTestHost
         }
     }
 
-    /// <summary>テストの test class の型と、それが属する順と寿命の範囲と、単位の外で状態を共有するか</summary>
-    /// <param name="Type">test class の型。引けなければ不在</param>
+    /// <summary>テストの test class の型・その型が属する順と寿命の範囲・単位の外で状態を共有するかどうかをまとめた情報</summary>
+    /// <param name="Type">test class の型(引けなければ不在)</param>
     /// <param name="Order">利用者が順を宣言した範囲</param>
     /// <param name="Lifetime">fixture や hook を共有する寿命の範囲</param>
     /// <param name="Shared">単位の外で状態を共有するか</param>

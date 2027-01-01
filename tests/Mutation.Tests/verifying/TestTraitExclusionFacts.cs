@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>`--exclude-test-trait` の条件の構文と正規化の検査</summary>
 public sealed class TestTraitExclusionFacts
 {
-    /// <summary>key が空の条件を、どの条件かを示して拒むこと</summary>
+    /// <summary>key が空の条件をどの条件かを示して拒むこと</summary>
     /// <param name="pattern">利用者が渡す条件一つ</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -29,7 +29,7 @@ public sealed class TestTraitExclusionFacts
         await Assert.That(TestTraitExclusion.From(["Medium"]).IsEmpty).IsFalse();
     }
 
-    /// <summary>条件の重複を除いて並べ、最初の `=` で key と value に分け、`=` の無い条件は key だけで一致させること</summary>
+    /// <summary>条件の重複を除いて並べて最初の `=` で key と value に分けて `=` の無い条件は key だけで一致させること</summary>
     [Test]
     public async Task Conditions_are_deduplicated_ordered_and_split_at_the_first_equals_sign()
     {

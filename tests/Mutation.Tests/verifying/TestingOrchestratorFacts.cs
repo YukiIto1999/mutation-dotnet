@@ -90,9 +90,9 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>到達を観測した結末は共有 worker で確定し、到達観測の欠けた結末は採らずに新規 process で確かめ直すこと</summary>
+    /// <summary>到達を観測した結末は共有 worker で確定し到達観測の欠けた結末は採らずに新規 process で確かめ直すこと</summary>
     /// <param name="outcome">共有 worker の結末</param>
-    /// <param name="reachability">到達または未観測の識別子</param>
+    /// <param name="reachability">到達か未観測の識別子</param>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     [Arguments(WorkerContract.OutcomeSurvived, ReachedLabel)]
@@ -129,8 +129,8 @@ public sealed class TestingOrchestratorFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>判定が確定するたびに通知され、再判定に回した途中の結果は通知しないことの検査</summary>
-    /// <remarks>未到達の生存を隔離で検出に直した変異と、共有側で生存を確定した変異の対比</remarks>
+    /// <summary>判定が確定するたびに通知され再判定に回した途中の結果は通知しないことの検査</summary>
+    /// <remarks>未到達の生存を隔離で検出に直した変異と共有側で生存を確定した変異の対比</remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Settled_verdicts_are_reported_once_each_and_only_in_their_final_form()

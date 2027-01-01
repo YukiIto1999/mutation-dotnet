@@ -3,7 +3,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>最後に build した変異ごとのテストの実行と、UID から結果の識別子への対応を演じる port</summary>
+/// <summary>最後に build した変異ごとのテストの実行と UID から結果の識別子への対応を演じる port</summary>
 internal sealed partial class ReferenceScene
 {
     /// <summary>全件成功の実行</summary>

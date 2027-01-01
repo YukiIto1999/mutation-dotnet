@@ -7,12 +7,18 @@ namespace Mutation.Infrastructure.Snapshot;
 internal static class OutputOwnership
 {
     /// <summary>占有する file の名前</summary>
-    /// <remarks>終わった後も消さない。消すと、待たずに開いた二つの走行が別々の file を占有できる</remarks>
+    /// <remarks>
+    /// 終わった後も消さずに残す方針
+    /// 消すと待たずに開いた二つの走行が別々の file を占有可能
+    /// </remarks>
     private const string LockFile = "run.lock";
 
-    /// <summary>出力先の占有。process が強制終了しても OS が手放すので、残った file は次の走行を妨げない</summary>
-    /// <param name="directory">占有する directory。無ければ作る</param>
-    /// <returns>破棄すると手放す占有か、占有できない理由</returns>
+    /// <summary>
+    /// 出力先の占有
+    /// process が強制終了しても OS が占有を手放すため file が残っても次の走行に支障なし
+    /// </summary>
+    /// <param name="directory">占有する directory(無ければ作成)</param>
+    /// <returns>破棄すると手放す占有か占有できない理由</returns>
     public static Result<IDisposable, PipelineFailure> Acquire(string directory)
     {
         try

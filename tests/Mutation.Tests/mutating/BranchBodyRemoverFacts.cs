@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>複合分岐の削除が条件式の置換や反対側の枝の実行にならないことの検査</summary>
 public sealed class BranchBodyRemoverFacts
 {
-    /// <summary>条件の評価回数と、削除されなかった枝の作用を含む戻り値</summary>
+    /// <summary>条件の評価回数と戻り値(削除されなかった枝の作用を含む値)</summary>
     /// <param name="flag">条件式の戻り値</param>
     /// <param name="withoutThen">真の枝を除いた結果</param>
     /// <param name="withoutElse">偽の枝を除いた結果</param>

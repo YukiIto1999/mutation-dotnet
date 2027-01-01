@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>compile の検査器が判定できなかった単体ソースの候補の、報告への記述の検査</summary>
+/// <summary>compile の検査器が判定できなかった単体ソースの候補を報告にどう記述するかの検査</summary>
 public sealed class StrykerReportProbeFacts
 {
-    /// <summary>検査器が判定できなかった理由は、SDK の build による判定にも未判定の理由にも残る</summary>
+    /// <summary>検査器が判定できなかった理由が SDK の build による判定にも未判定の理由にも残ること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_probe_unavailable_reason_survives_in_the_status_reason()

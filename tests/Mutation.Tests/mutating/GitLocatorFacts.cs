@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>git の起動情報が、git の hook の中で export された呼び出し元の repository を子へ渡さないことの検査</summary>
+/// <summary>git の起動情報が git の hook の中で export された呼び出し元の repository を子へ渡さないことの検査</summary>
 public sealed class GitLocatorFacts
 {
-    /// <summary>git 自身が repository の位置を決めるとする全ての環境変数が外れ、それ以外の環境変数は残ること</summary>
+    /// <summary>git 自身が repository の位置を決めるとする全ての環境変数が外れてそれ以外の環境変数は残ること</summary>
     [Test]
     public async Task Repository_location_variables_are_removed_and_others_are_kept()
     {
@@ -29,7 +29,7 @@ public sealed class GitLocatorFacts
         await Assert.That(startInfo.Environment["GIT_AUTHOR_NAME"]).IsEqualTo("fixture");
     }
 
-    /// <summary>`git rev-parse --local-env-vars` が並べる、repository の位置を決める環境変数の名前</summary>
+    /// <summary>repository の位置を決める環境変数の名前(`git rev-parse --local-env-vars` が並べるもの)</summary>
     private static string[] LocalEnvironmentVariables() =>
         FixtureGit
             .Run(Path.GetTempPath(), "rev-parse", "--local-env-vars")

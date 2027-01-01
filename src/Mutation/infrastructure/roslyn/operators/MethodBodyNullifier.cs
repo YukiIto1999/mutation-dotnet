@@ -52,7 +52,7 @@ public sealed class MethodBodyNullifier : IMutationOperator
         };
     }
 
-    /// <summary>戻り値の型に応じた先頭 return の生成。作れなければ不在</summary>
+    /// <summary>戻り値の型に応じた先頭 return の生成(作れなければ不在)</summary>
     private static StatementSyntax? GuardFor(
         IMethodSymbol symbol,
         BlockSyntax body,
@@ -82,8 +82,8 @@ public sealed class MethodBodyNullifier : IMutationOperator
         return EmptyReturn(symbol, body, model) ?? SyntaxFactory.ParseStatement("return default;");
     }
 
-    /// <summary>null を返せない文字列か collection を返す member の、空の値を返す return。当たらなければ不在</summary>
-    /// <remarks>null を許さないと宣言した戻り値に null を返す変異は、型の検査が既に咎めるので、テストの不足を示さない</remarks>
+    /// <summary>null を返せない文字列か collection を返す member で空の値を返す return(当たらなければ不在)</summary>
+    /// <remarks>null を許さないと宣言した戻り値に null を返す変異がテストの不足を示さない理由は型の検査が既に咎めること</remarks>
     private static StatementSyntax? EmptyReturn(
         IMethodSymbol symbol,
         BlockSyntax body,
@@ -104,7 +104,7 @@ public sealed class MethodBodyNullifier : IMutationOperator
             return SyntaxFactory.ParseStatement("return \"\";");
         }
 
-        // 後の検査は member を束縛し直すので、collection でない型を先に除く
+        // 後の検査は member を束縛し直すので先に除くのは collection でない型
         if (
             returned.SpecialType != SpecialType.System_Collections_IEnumerable
             && !returned.AllInterfaces.Any(static type =>
@@ -119,13 +119,13 @@ public sealed class MethodBodyNullifier : IMutationOperator
         return InPlaceBinding.IsValid(model, body, SyntaxFactory.Block(empty)) ? empty : null;
     }
 
-    /// <summary>return 文が返す値の型。async の member では task の結果の型</summary>
+    /// <summary>return 文が返す値の型(async の member では task の結果の型)</summary>
     private static ITypeSymbol Returned(IMethodSymbol symbol) =>
         symbol is { IsAsync: true, ReturnType: INamedTypeSymbol { TypeArguments: [var result] } }
             ? result
             : symbol.ReturnType;
 
-    /// <summary>本体が、挿す return と同じ値を返すだけで、挿しても振る舞いが変わらないかの判定</summary>
+    /// <summary>挿す return と同じ値を本体が返すだけで挿しても振る舞いが変わらないかの判定</summary>
     private static bool AlreadyReturns(
         IMethodSymbol symbol,
         BlockSyntax body,

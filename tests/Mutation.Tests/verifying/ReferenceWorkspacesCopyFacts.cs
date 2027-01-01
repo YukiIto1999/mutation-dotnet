@@ -4,10 +4,13 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>Git の作業木から原本を写すときの root と symbolic link と、root の中の別の作業木の規則の検査</summary>
+/// <summary>Git の作業木から原本を写すときに root と symbolic link と root の中にある別の作業木に適用する規則の検査</summary>
 public sealed partial class ReferenceWorkspacesCopyFacts
 {
-    /// <summary>同じ root の中を相対で指す link だけを link として写し、root の外か絶対 path を指す link、link の directory を通る file、列挙できない submodule を拒むこと</summary>
+    /// <summary>
+    /// 同じ root の中を相対で指す link だけを link として写すこと
+    /// root の外か絶対 path を指す link と link の directory を通る file と列挙できない submodule を拒むこと
+    /// </summary>
     /// <param name="shape">作業木に足す entry の形</param>
     /// <param name="copied">原本を作れるか</param>
     /// <returns>検査の完了</returns>
@@ -45,7 +48,10 @@ public sealed partial class ReferenceWorkspacesCopyFacts
         await Assert.That(target).IsEqualTo("Real.cs");
     }
 
-    /// <summary>root の中の追跡していない作業木と submodule は、それぞれの Git が示す file を写し、その無視対象も照合に残すこと。取得していない submodule は何も写さないこと</summary>
+    /// <summary>
+    /// root の中の追跡していない作業木と submodule はそれぞれの Git が示す file を写してその無視対象も照合に残すこと
+    /// 取得していない submodule は何も写さないこと
+    /// </summary>
     /// <param name="shape">root の中に置く作業木の形</param>
     /// <param name="copied">その作業木の file を写すか</param>
     /// <returns>検査の完了</returns>
@@ -88,7 +94,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
             .IsEqualTo(copied);
     }
 
-    /// <summary>利用者が省略を宣言した無視対象だけを、照合に残さないこと</summary>
+    /// <summary>利用者が省略を宣言した無視対象だけを照合に残さないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Ignored_paths_declared_as_omitted_are_not_kept_for_the_check()
@@ -121,7 +127,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
             .IsEquivalentTo([Path.Combine(repository.Root, "secret.txt")]);
     }
 
-    /// <summary>root を渡さなければ project を含む作業木の root を使い、作業木で消した追跡中の file は写さないこと</summary>
+    /// <summary>root を渡さなければ project を含む作業木の root を使い作業木で消した追跡中の file は写さないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Without_roots_the_worktree_of_the_project_is_copied_as_it_is_now()
@@ -153,7 +159,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
             ]);
     }
 
-    /// <summary>作業 directory を指定しなければ、source の写しは一時 directory の中の、利用者だけが開ける directory に置くこと</summary>
+    /// <summary>作業 directory を指定しなければ source の写しを置く directory は一時 directory の中にあり利用者だけが開けること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_default_scratch_directory_opens_only_to_its_owner()
@@ -186,7 +192,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
             .IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    /// <summary>root を渡さず project が Git の作業木の外にあれば、Git が示した理由を添えて root を決められないと失敗すること</summary>
+    /// <summary>root を渡さず project が Git の作業木の外にあれば Git が示した理由を添えて root を決められないと失敗すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_project_outside_any_worktree_has_no_default_root()

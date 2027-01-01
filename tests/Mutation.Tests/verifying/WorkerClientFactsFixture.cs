@@ -35,7 +35,10 @@ public sealed partial class WorkerClientFacts
         /// <summary>worker の TMPDIR</summary>
         private readonly string temporary;
 
-        /// <summary>台本の書き込み。discover には応えず、init には開設済みと答える</summary>
+        /// <summary>
+        /// 台本の書き込み
+        /// discover には応えず init には開設済みと答える台本
+        /// </summary>
         public Fixture()
         {
             temporary = Path.Combine(directory, "tmp");
@@ -57,10 +60,10 @@ public sealed partial class WorkerClientFacts
         public string ExitMarker => Path.Combine(directory, "exited");
 
         /// <summary>台本の worker の起動</summary>
-        /// <param name="exitMarker">正常に終わった印を書かせる path。不在なら書かせない</param>
+        /// <param name="exitMarker">正常に終わった印を書かせる path(不在なら印の書き込みなし)</param>
         /// <param name="assembly">起動する worker の assembly 名</param>
-        /// <param name="configure">検査に固有の起動条件。不在なら既定のまま起動する</param>
-        /// <param name="noise">応える前に stdout と stderr へ書かせる文字数。不在なら書かせない</param>
+        /// <param name="configure">検査に固有の起動条件(不在なら既定のまま起動)</param>
+        /// <param name="noise">応える前に stdout と stderr へ書かせる文字数(不在なら書き込みなし)</param>
         /// <returns>起動済みの worker</returns>
         public async Task<WorkerClient> StartAsync(
             string? exitMarker = null,
@@ -97,7 +100,7 @@ public sealed partial class WorkerClientFacts
             return await WorkerClient.StartAsync(configure?.Invoke(launch) ?? launch, environment);
         }
 
-        /// <summary>init への応答を待つことで、worker の runtime が起動し終えたことの確定</summary>
+        /// <summary>init への応答を待って worker の runtime が起動し終えたことを確定</summary>
         /// <param name="client">起動済みの worker</param>
         /// <returns>応答を確かめるまでの非同期処理</returns>
         public static async Task OpenAsync(WorkerClient client)
@@ -106,7 +109,10 @@ public sealed partial class WorkerClientFacts
             await Assert.That(opened.Response).IsTypeOf<WorkerResponse.Opened>();
         }
 
-        /// <summary>正常に終わった印を、読み手のいない FIFO にする。印を書く worker は終わりかけで止まる</summary>
+        /// <summary>
+        /// 正常に終わった印を読み手のいない FIFO にする設定
+        /// 印を書く worker は終わりかけで停止
+        /// </summary>
         /// <returns>FIFO を作り終えるまでの非同期処理</returns>
         public async Task HoldExitAsync()
         {
@@ -114,7 +120,7 @@ public sealed partial class WorkerClientFacts
             await fifo.WaitForExitAsync();
         }
 
-        /// <summary>worker の代わりに、接続も終了もせず止まったままの process を起動する条件</summary>
+        /// <summary>worker の代わりに接続も終了もせず止まったままの process を起動する条件</summary>
         /// <param name="launch">元の起動条件</param>
         /// <returns>起動する実行体だけを替えた条件</returns>
         public WorkerLaunchPlan NeverConnects(WorkerLaunchPlan launch)

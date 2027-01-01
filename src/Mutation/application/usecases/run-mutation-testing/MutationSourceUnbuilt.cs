@@ -7,16 +7,20 @@ namespace Mutation.Application;
 
 public sealed partial class MutationSource
 {
-    /// <summary>build の前に、差分を解決できない失敗か、変異を一件も作らないことが決まった対象の準備結果。build する対象の位置は不在</summary>
+    /// <summary>
+    /// 差分を解決できないことによる失敗か変異を一件も作らないことが build の前に決まった対象の準備結果
+    /// build する対象の位置は不在
+    /// </summary>
     /// <remarks>
-    /// 差分運用の基点を解けない対象は、build しても結果が変わらないので、ここで失敗にする
-    /// 変更行の部分集合か `--mutate` の走行だけが評価を使い、それ以外の走行では差分を解けた全対象を build する
-    /// 評価に失敗した対象は外さず build する
+    /// 差分運用の基点を解けない対象は build しても結果が変わらないのでここで失敗扱い
+    /// 評価を使うのは変更行の部分集合か `--mutate` の走行だけ
+    /// それ以外の走行では差分を解けた全対象の build
+    /// 評価に失敗した対象も外さずに行う build
     /// </remarks>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="cancellation">評価を中断する要求</param>
-    /// <returns>入力と同じ順の、build しない対象の準備結果か、build する対象の不在</returns>
+    /// <returns>入力と同じ順の列(build しない対象の位置は準備結果で build する対象の位置は不在)</returns>
     private async Task<Result<PreparedTarget, PipelineFailure>?[]> UnbuiltAsync(
         IReadOnlyList<TargetProjects> targets,
         MutationSelection selection,
@@ -80,11 +84,17 @@ public sealed partial class MutationSource
         return unbuilt;
     }
 
-    /// <summary>対象ごとの差分の解決。解決できない対象は、その失敗を準備結果に置く</summary>
+    /// <summary>
+    /// 対象ごとの差分の解決
+    /// 差分を解決できない対象の準備結果に置くのはその失敗
+    /// </summary>
     /// <param name="targets">対象とテストの project の指定の列</param>
     /// <param name="selection">変異候補を選ぶ指定</param>
-    /// <param name="unbuilt">失敗を置く、対象と同じ順の準備結果</param>
-    /// <returns>対象と同じ順の差分。差分運用でないか解決できない対象の位置は不在</returns>
+    /// <param name="unbuilt">対象と同じ順に並ぶ準備結果(失敗の置き先)</param>
+    /// <returns>
+    /// 対象と同じ順の差分
+    /// 差分運用でないか解決できない対象の位置は不在
+    /// </returns>
     private ChangedLines?[] ResolveEach(
         IReadOnlyList<TargetProjects> targets,
         MutationSelection selection,
@@ -107,7 +117,7 @@ public sealed partial class MutationSource
         return changes;
     }
 
-    /// <summary>重なりを除いた project の評価の、project の path から Compile item への対応</summary>
+    /// <summary>重なりを除いた project の評価による project の path から Compile item への対応</summary>
     private async Task<Dictionary<string, IReadOnlyList<string>?>> EvaluateAsync(
         IEnumerable<string> projects,
         string configuration,
@@ -123,10 +133,12 @@ public sealed partial class MutationSource
             .ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
     }
 
-    /// <summary>build しない対象一件の、候補の範囲の記録と同一性を持つ準備結果</summary>
+    /// <summary>build しない対象一件について候補の範囲の記録と同一性を持つ準備結果</summary>
     /// <remarks>
-    /// 候補の範囲は、評価が示す対象とテストの Compile item だけの graph から選ぶ。参照する project の入力は build しないと読めないので、その変更は既知の入力にない file になる
-    /// 同一性は再開記録の照合に使い、build しなかった理由と変わった file の並びから作る。生成も検査もしないので、再利用の保存とは照合しない
+    /// 候補の範囲の選択元は評価が示す対象とテストの Compile item だけの graph
+    /// 参照する project の入力は build しないと読めないのでその変更は既知の入力にない file
+    /// 再開記録の照合に使う同一性は build しなかった理由と変わった file の並びから作る値
+    /// 生成も検査もしないので再利用の保存との照合はなし
     /// </remarks>
     private static Result<PreparedTarget, PipelineFailure> Unbuilt(
         TargetProjects target,
@@ -158,7 +170,10 @@ public sealed partial class MutationSource
         );
     }
 
-    /// <summary>build しない対象の同一性。理由と、変わった file と消えた file の並びの hash</summary>
+    /// <summary>
+    /// build しない対象の同一性
+    /// 理由に加えて変わった file と消えた file の並びを使って求める hash
+    /// </summary>
     private static ReuseIdentity UnbuiltIdentity(UnbuiltReason reason, ChangedLines? changes)
     {
         var described = changes is null
@@ -178,7 +193,7 @@ public sealed partial class MutationSource
         return new ReuseIdentity(digest, digest, Result.Succeeded(digest));
     }
 
-    /// <summary>build しなかった対象。生成も検査もしない</summary>
+    /// <summary>build しなかった対象(生成も検査もなし)</summary>
     /// <param name="Request">元の対象指定</param>
     /// <param name="TestAssemblyPath">build しないので空</param>
     /// <param name="TargetAssemblyName">対象 project の名前</param>

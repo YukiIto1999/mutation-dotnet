@@ -6,9 +6,9 @@ namespace Mutation.Infrastructure.Msbuild;
 
 internal static partial class BinlogCompilations
 {
-    /// <summary>project の評価一件の、対象の特定に使う値</summary>
+    /// <summary>対象の特定に使う値(project の評価一件分)</summary>
     /// <param name="File">評価した project の絶対 path</param>
-    /// <param name="Properties">対象の特定に使う property。名前の大小を区別しない</param>
+    /// <param name="Properties">対象の特定に使う property(名前の大小は区別なし)</param>
     /// <param name="References">ProjectReference に並べた project の絶対 path</param>
     private sealed record Evaluation(
         string File,
@@ -32,10 +32,17 @@ internal static partial class BinlogCompilations
             "SkipCompilerExecution",
         };
 
-        /// <summary>この評価の Csc task が compiler を起動するか。design-time の評価は引数だけを記録し、assembly を書かない</summary>
+        /// <summary>
+        /// この評価の Csc task が compiler を起動するかどうかを示す値
+        /// design-time の評価では引数だけを記録し assembly の書き出しはなし
+        /// </summary>
         public bool RunsCompiler => !IsTrue("DesignTimeBuild") && !IsTrue("SkipCompilerExecution");
 
-        /// <summary>この評価が示す target framework の列。内側の評価は一つ、外側の評価は TargetFrameworks の全て</summary>
+        /// <summary>
+        /// この評価が示す target framework の列
+        /// 内側の評価は一つ
+        /// 外側の評価は TargetFrameworks の全て
+        /// </summary>
         public string[] DeclaredFrameworks =>
             (
                 Value("TargetFramework")
@@ -44,7 +51,7 @@ internal static partial class BinlogCompilations
                 ?? ""
             ).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        /// <summary>この評価の project がテストなら、そのテストを走らせる runner</summary>
+        /// <summary>この評価の project がテストならそのテストを走らせる runner</summary>
         private NativeRunner? TestRunner
         {
             get
@@ -57,7 +64,7 @@ internal static partial class BinlogCompilations
             }
         }
 
-        /// <summary>評価の終わりの event から、対象の特定に使う property と参照だけを残した評価</summary>
+        /// <summary>評価の終わりの event から対象の特定に使う property と参照だけを残した評価</summary>
         /// <param name="file">評価した project の完全修飾の path</param>
         /// <param name="evaluated">評価の終わりの event</param>
         /// <returns>project の絶対 path を持つ評価</returns>
@@ -83,7 +90,7 @@ internal static partial class BinlogCompilations
             );
         }
 
-        /// <summary>この評価の compile と、評価が示す出力の記録</summary>
+        /// <summary>この評価の compile と評価が示す出力をまとめた記録</summary>
         /// <param name="invocation">CoreCompile が起動した csc</param>
         /// <returns>target framework と配備先を添えた compile の記録</returns>
         public RecordedCompilation Compiled(CscInvocation invocation) =>
@@ -124,7 +131,7 @@ internal static partial class BinlogCompilations
             ];
         }
 
-        /// <summary>空でない property の値。無ければ不在</summary>
+        /// <summary>空でない property の値(無ければ不在)</summary>
         private string? Value(string name) =>
             Properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value)
                 ? value.Trim()
@@ -134,7 +141,7 @@ internal static partial class BinlogCompilations
         private bool IsTrue(string name) =>
             string.Equals(Value(name), "true", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>path を表す property の、project directory を基準にした絶対 path。無ければ不在</summary>
+        /// <summary>path を表す property の値を project directory を基準にした絶対 path に変換したもの(無ければ不在)</summary>
         private string? PathOf(string name) =>
             Value(name) is { } value ? Path.GetFullPath(value, Path.GetDirectoryName(File)!) : null;
     }

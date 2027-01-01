@@ -8,8 +8,12 @@ using Target = Microsoft.Build.Logging.StructuredLogger.Target;
 
 namespace Mutation.Tests;
 
-/// <summary>一つの project の CoreCompile で Csc が error を記録した build を、binlog を読んだ形で組む足場</summary>
-/// <remarks>MSBuild が binlog に残す形に合わせ、位置の無い compiler の診断は task 名 CSC の位置、task の位置の無い error は task 要素の位置で記録する</remarks>
+/// <summary>一つの project の CoreCompile で Csc が error を記録した build を binlog を読んだ形で組む足場</summary>
+/// <remarks>
+/// MSBuild が binlog に残す形に合わせた記録位置
+/// 位置の無い compiler の診断は task 名 CSC の位置
+/// task の位置の無い error は task 要素の位置
+/// </remarks>
 internal static class RecordedCscBuild
 {
     /// <summary>compile した project の file</summary>
@@ -51,7 +55,10 @@ internal static class RecordedCscBuild
     /// <param name="succeeded">build の成否</param>
     /// <param name="commandLine">Csc の command line</param>
     /// <param name="errors">Csc が記録した error</param>
-    /// <returns>binlog を読んだ形の build。失敗なら StructuredLogger が足す失敗の要約も持つ</returns>
+    /// <returns>
+    /// binlog を読んだ形の build
+    /// 失敗なら StructuredLogger が足す失敗の要約も持つ戻り値
+    /// </returns>
     internal static Build Recorded(bool succeeded, string commandLine, params Error[] errors)
     {
         var build = new Build { Succeeded = succeeded };

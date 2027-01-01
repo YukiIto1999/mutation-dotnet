@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>`git diff -U0` の出力からの変わった行の読み取りの検査</summary>
 public sealed class UnifiedDiffFacts
 {
-    /// <summary>新しい側の行だけが変わった行になり、削除だけの hunk と削除されたファイルは範囲を持たないこと</summary>
+    /// <summary>新しい側の行だけが変わった行になり削除だけの hunk と削除されたファイルは範囲を持たないこと</summary>
     [Test]
     public async Task New_side_of_each_hunk_becomes_the_changed_lines()
     {
@@ -47,7 +47,7 @@ public sealed class UnifiedDiffFacts
         await Assert.That(changes.Overlaps("/repo/src/B.cs", 1, 3)).IsFalse();
     }
 
-    /// <summary>`++` で始まる行を足した内容行が、ファイルの見出しとして読まれないこと</summary>
+    /// <summary>`++` で始まる行を足したときにその内容行がファイルの見出しとして読まれないこと</summary>
     [Test]
     public async Task Added_content_that_looks_like_a_header_stays_content()
     {
@@ -67,7 +67,7 @@ public sealed class UnifiedDiffFacts
         await Assert.That(changes.Overlaps("/repo/C.cs", 1, 2)).IsTrue();
     }
 
-    /// <summary>`diff --git` の見出しより前に来た見出しに似た行が、ファイルとして読まれないこと</summary>
+    /// <summary>`diff --git` の見出しより前に来た見出しに似た行がファイルとして読まれないこと</summary>
     [Test]
     public async Task Header_like_lines_before_the_first_diff_header_are_ignored()
     {
@@ -78,7 +78,7 @@ public sealed class UnifiedDiffFacts
         await Assert.That(changes.Files).IsEmpty();
     }
 
-    /// <summary>git が引用した path が、escape と 8 進数の byte を解いた元の path として読まれること</summary>
+    /// <summary>git が引用した path が escape と 8 進数の byte を解いた元の path として読まれること</summary>
     [Test]
     public async Task Quoted_paths_are_read_as_the_original_path()
     {

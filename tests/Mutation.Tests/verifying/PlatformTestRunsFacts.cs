@@ -6,7 +6,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>TRX 拡張を参照しない MTP のテスト実行体の、server mode の子 process による native 実行の検査</summary>
+/// <summary>TRX 拡張を参照しない MTP のテスト実行体を server mode の子 process として native 実行する検査</summary>
 public sealed class PlatformTestRunsFacts
 {
     /// <summary>TRX 拡張を持たない TUnit.Engine だけのテスト project</summary>
@@ -39,7 +39,7 @@ public sealed class PlatformTestRunsFacts
         }
         """;
 
-    /// <summary>TRX 拡張が無くても、全件の実行と UID を選んだ実行の結果を UID で受け、失敗したテストを失敗と分類すること</summary>
+    /// <summary>TRX 拡張が無くても全件の実行と UID を選んだ実行の結果を UID で受け失敗したテストを失敗と分類すること</summary>
     [Test, Category(Tiers.Medium)]
     public async Task Server_mode_reports_results_by_uid_without_trx_extension()
     {

@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>複数の suite の判定の組から決まる一つの判定と、判定に至らない理由の検査</summary>
+/// <summary>複数の suite の判定の組から決まる一つの判定と判定に至らない理由の検査</summary>
 public sealed class SuiteVerdictFacts
 {
-    /// <summary>候補外の判定は全 suite で揃ったときだけ採り、揃わなければ候補外とした suite を示して未判定に残すこと</summary>
+    /// <summary>候補外の判定は全 suite で揃ったときだけ採り揃わなければ候補外とした suite を示して未判定に残すこと</summary>
     [Test]
     public async Task An_exclusion_is_a_verdict_only_when_every_suite_agrees()
     {
@@ -37,7 +37,7 @@ public sealed class SuiteVerdictFacts
             .IsEqualTo("SuitesIncomplete Unit,Integration");
     }
 
-    /// <summary>一つの suite の時間超過は、他の suite が検出しなくても、超えた上限の記述ごと検出に数えること</summary>
+    /// <summary>一つの suite の時間超過は他の suite が検出しなくても超えた上限の記述ごと検出に数えること</summary>
     [Test]
     public async Task One_suites_timeout_outweighs_survival_and_missing_coverage()
     {
@@ -51,7 +51,7 @@ public sealed class SuiteVerdictFacts
         await Assert.That(Merged(new MutantVerdict.Survived(), bloated)).IsEqualTo(bloated);
     }
 
-    /// <summary>判定に至らない理由は、走行の中断、未実行の順に優先し、欠けた suite が一つならその理由、それ以外は欠けた suite の名前になること</summary>
+    /// <summary>判定に至らない理由は走行の中断・未実行の順に優先し欠けた suite が一つならその理由になりそれ以外は欠けた suite の名前になること</summary>
     [Test]
     public async Task The_cause_of_an_open_verdict_is_the_most_specific_one_known()
     {
@@ -70,7 +70,7 @@ public sealed class SuiteVerdictFacts
             .IsEqualTo("SuitesIncomplete Integration");
     }
 
-    /// <summary>テストを走らせずに決まる判定は、検出行列の行が無くても行列を不完全にしないこと</summary>
+    /// <summary>テストを走らせずに決まる判定は検出行列の行が無くても行列を不完全にしないこと</summary>
     [Test]
     public async Task Verdicts_settled_without_running_tests_need_no_matrix_row()
     {
@@ -95,9 +95,12 @@ public sealed class SuiteVerdictFacts
         }
     }
 
-    /// <summary>二件の suite の判定から決まる判定の名前。判定に至らなければその理由と、欠けた suite の名前</summary>
+    /// <summary>
+    /// 二件の suite の判定から決まる判定の名前
+    /// 判定に至らないときの理由と欠けた suite の名前
+    /// </summary>
     /// <param name="unit">先の suite の判定</param>
-    /// <param name="integration">後の suite の判定。その suite が変異を生成していなければ不在</param>
+    /// <param name="integration">後の suite の判定(その suite が変異を生成していなければ不在)</param>
     private static string Decide(MutantVerdict unit, MutantVerdict? integration)
     {
         var second = SuiteAggregationFacts.Suite(
@@ -123,7 +126,7 @@ public sealed class SuiteVerdictFacts
         };
     }
 
-    /// <summary>両方の suite が生成した変異の、二件の判定から決まる判定</summary>
+    /// <summary>両方の suite が生成した変異について二件の判定から決まる判定</summary>
     private static MutantVerdict Merged(MutantVerdict unit, MutantVerdict integration) =>
         Verdict(
             SuiteAggregationFacts.Suite("Unit", 4, unit),

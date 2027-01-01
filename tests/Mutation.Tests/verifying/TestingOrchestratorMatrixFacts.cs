@@ -20,7 +20,7 @@ public sealed class TestingOrchestratorMatrixFacts
     private static readonly TestRoster Roster = new([AddTest, SubTest], [10, 10]);
 
     /// <summary>検出行列の実行が全失敗の記録を求め失敗したテストと未実行のテストを変異ごとに残すことの検査</summary>
-    /// <remarks>二件のテストが検出する変異と一件だけが検出する変異と、共有でも新規 process でも失敗を応えた変異の対比</remarks>
+    /// <remarks>二件のテストが検出する変異と一件だけが検出する変異と共有でも新規 process でも失敗を応えた変異の対比</remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Detection_matrix_runs_ask_for_every_failure_and_record_failed_and_unrun_tests()
@@ -66,7 +66,7 @@ public sealed class TestingOrchestratorMatrixFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>初期化前に活性化した実行だけで、テストごとの検出を確定すること</summary>
+    /// <summary>初期化前に活性化した実行だけでテストごとの検出を確定すること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task An_initialization_matrix_attributes_only_failures_observed_in_the_fresh_run()

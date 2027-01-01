@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# solution を pack して一つの .NET tool package になることと、その中身を確かめる
-# 一時 directory の local tool manifest へ導入し、worker の path を渡さずに検証フィクスチャへ実行して既知の判定と照合する
+# solution を pack して一つの .NET tool package になることとその中身を確認
+# 一時 directory の local tool manifest へ導入し worker の path を渡さずに検証フィクスチャへ実行して既知の判定と照合
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +22,7 @@ check() {
   fi
 }
 
-# solution 全体を pack し、tool の package だけが出ることを確かめる
+# solution 全体を pack して tool の package だけが出ることを確認
 dotnet pack "$repo_root/Mutation.slnx" -c Release -o "$work/feed"
 packages=()
 for candidate in "$work"/feed/*.nupkg; do
@@ -38,8 +38,9 @@ version="${package_name#mutation-dotnet.}"
 release="$(sed -n 's/^## \[\([0-9]*\.[0-9]*\.[0-9]*\)\].*/\1/p' "$repo_root/CHANGELOG.md" | head -n 1)"
 check "package version" "$release" "$version"
 
-# 共有の package cache に同じ版が残っていると、今回の pack ではない中身を導入しかねない。導入と実行は空の cache に閉じる
-# フィクスチャの restore だけは共有の cache を読み取り専用の fallback として使い、download を避ける
+# 共有の package cache に同じ版が残っていると今回の pack ではない中身を導入するおそれ
+# 導入と実行は空の cache 内に限定
+# フィクスチャの restore だけは共有の cache を読み取り専用の fallback として使って download を回避
 shared_packages="$(dotnet nuget locals global-packages --list | sed -n 's/^global-packages: //p')"
 test -d "$shared_packages"
 mkdir -p "$work/fixture"
@@ -59,8 +60,9 @@ export DOTNET_CLI_HOME="$work/home"
 # README が利用者に案内する導入の手順
 (cd "$work" && dotnet new tool-manifest && dotnet tool install --local mutation-dotnet --source "$work/feed")
 
-# 導入した tool の中身。CLI と worker が別の directory で、それぞれ自分の依存だけを持つ
-# NuGet は package の展開先の版を小文字で置く
+# 導入した tool の中身
+# CLI と worker は別の directory でそれぞれ自分の依存だけを保持
+# NuGet は package の展開先の版を小文字で配置
 tool_root="$work/packages/mutation-dotnet/$(printf '%s' "$version" | tr '[:upper:]' '[:lower:]')/tools/net10.0/any"
 present() { if [ -e "$tool_root/$1" ]; then echo present; else echo absent; fi; }
 check "tool settings"              present "$(present DotnetToolSettings.xml)"
@@ -88,9 +90,9 @@ check "test assemblies"            0 "$(find "$tool_root" \( -name 'Mutation.Tes
 tool_version="$(cd "$work" && dotnet mutation --version)"
 check "tool version" "$release" "${tool_version%%+*}"
 
-# 導入した tool の実行。worker の path も host も渡さない
+# 導入した tool の実行(worker の path も host も受け渡しなし)
 output_dir="$work/output"
-# shellcheck disable=SC2120 # 走らせ直しで settle_contended が引数を渡す
+# shellcheck disable=SC2120 # 走らせ直しで settle_contended が引数を渡すため
 run_tool() {
   (cd "$work" && dotnet mutation run \
     --project "$work/fixture/Fixture.Target/Fixture.Target.csproj" \
@@ -100,7 +102,7 @@ run_tool() {
 status=0
 run_tool || status=$?
 [ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
-# 走らせ直しは確定した判定を継承し、競合で未判定の変異だけを判定する
+# 走らせ直しは確定した判定を継承して競合で未判定の変異だけを判定
 settle_contended "$output_dir" run_tool --with-baseline
 
 timings="$output_dir/reports/timings.json"

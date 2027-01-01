@@ -5,10 +5,10 @@ using static Mutation.Tests.InputsChangedVerdicts;
 
 namespace Mutation.Tests;
 
-/// <summary>入力の置き換わりが、build の入力を読み直す単体の source の変異の判定だけを止めることの検査</summary>
+/// <summary>入力の置き換わりが build の入力を読み直す単体の source の変異の判定だけを止めることの検査</summary>
 public sealed class InputsChangedSourceFacts
 {
-    /// <summary>変異の生成の後に source だけが置き換わると、織り込んだ変異の判定は残り、build の入力を読み直す単体の source の変異だけが未判定になること</summary>
+    /// <summary>変異の生成の後に source だけが置き換わると織り込んだ変異の判定は残り build の入力を読み直す単体の source の変異だけが未判定になること</summary>
     [Test]
     public async Task An_edited_source_only_stops_the_mutants_that_are_built_from_source()
     {
@@ -33,7 +33,7 @@ public sealed class InputsChangedSourceFacts
         await Assert.That(Replaced(result)).IsEquivalentTo([(1, "/work/Target.cs")]);
     }
 
-    /// <summary>単体の source の検査が file の失敗で終わったとき、入力が置き換わっていれば未判定の理由になり、置き換わっていなければ失敗のまま伝わること</summary>
+    /// <summary>単体の source の検査が file の失敗で終わったときに入力が置き換わっていれば未判定の理由になり置き換わっていなければ失敗のまま伝わること</summary>
     /// <param name="replaced">入力も置き換わったか</param>
     [Test]
     [Arguments(true)]
@@ -71,10 +71,10 @@ public sealed class InputsChangedSourceFacts
         }
     }
 
-    /// <summary>織り込んだ変異 0 と、単体の source で判定する変異 1 を持つ一対象</summary>
+    /// <summary>織り込んだ変異 0 と単体の source で判定する変異 1 を持つ一対象</summary>
     /// <param name="scene">基準経路の代役</param>
     /// <param name="inputs">入力の見張り</param>
-    /// <param name="observe">基準実行の結果。不在なら成功</param>
+    /// <param name="observe">基準実行の結果(不在なら成功)</param>
     private static FakePipeline Replaying(
         ReferenceScene scene,
         IInputWatch inputs,

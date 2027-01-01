@@ -7,16 +7,19 @@ namespace Mutation.Worker;
 /// <param name="DisplayName">テストの表示名</param>
 public sealed record DiscoveredTest(string Uid, string DisplayName)
 {
-    /// <summary>テストを宣言した class の完全名。実行体が位置を報告しなければ不在</summary>
+    /// <summary>テストを宣言した class の完全名(実行体が位置を報告しなければ不在)</summary>
     public string? Type { get; init; }
 
-    /// <summary>テストの method の名前。実行体が位置を報告しなければ不在</summary>
+    /// <summary>テストの method の名前(実行体が位置を報告しなければ不在)</summary>
     public string? Method { get; init; }
 
     /// <summary>実行体が報告したテストの trait の key と value の組</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Traits { get; init; } = [];
 
-    /// <summary>発見の通知のテスト node 一件からの素性。uid と表示名を報告しない node では空文字列</summary>
+    /// <summary>
+    /// 発見の通知のテスト node 一件からの素性
+    /// uid と表示名を報告しない node では空文字列
+    /// </summary>
     /// <param name="node">group でないテストの node</param>
     internal static DiscoveredTest Read(JsonElement node)
     {
@@ -34,7 +37,7 @@ public sealed record DiscoveredTest(string Uid, string DisplayName)
         };
     }
 
-    /// <summary>node の test class の完全名。実行体が位置を報告しなければ不在</summary>
+    /// <summary>node の test class の完全名(実行体が位置を報告しなければ不在)</summary>
     private static string? TypeOf(JsonElement node)
     {
         if (
@@ -54,7 +57,11 @@ public sealed record DiscoveredTest(string Uid, string DisplayName)
             : name;
     }
 
-    /// <summary>node の trait の key と value の組。実行体は `traits` を key 一つの object の配列で報告し、value のない trait の value は空文字列になる</summary>
+    /// <summary>
+    /// node の trait の key と value の組
+    /// 実行体が `traits` を報告する形式は key 一つの object の配列
+    /// value のない trait の value は空文字列
+    /// </summary>
     private static KeyValuePair<string, string>[] TraitsOf(JsonElement node)
     {
         if (
@@ -80,7 +87,7 @@ public sealed record DiscoveredTest(string Uid, string DisplayName)
             .ToArray();
     }
 
-    /// <summary>node の test method の名前。引数の型の並びは除く。実行体が位置を報告しなければ不在</summary>
+    /// <summary>node の test method の名前(引数の型の並びは除外)(実行体が位置を報告しなければ不在)</summary>
     private static string? MethodOf(JsonElement node)
     {
         if (

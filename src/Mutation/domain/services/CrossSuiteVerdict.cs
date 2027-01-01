@@ -1,10 +1,13 @@
 namespace Mutation.Domain;
 
-/// <summary>同じ変異への suite ごとの判定から決まる、suite をまたいだ一つの判定の規則</summary>
+/// <summary>同じ変異への suite ごとの判定から決まる suite をまたいだ一つの判定の規則</summary>
 internal static class CrossSuiteVerdict
 {
-    /// <summary>suite ごとの判定からの、suite をまたいだ一つの判定</summary>
-    /// <param name="entries">suite の名前と、その suite の判定。その suite がこの変異を生成していなければ不在</param>
+    /// <summary>suite ごとの判定から決まる suite をまたいだ一つの判定</summary>
+    /// <param name="entries">
+    /// suite の名前とその suite の判定
+    /// その suite がこの変異を生成していなければ不在
+    /// </param>
     /// <param name="missing">判定に至らなかった suite の名前</param>
     internal static MutantVerdict Decide(
         (string Suite, MutantVerdict? Verdict)[] entries,
@@ -62,7 +65,11 @@ internal static class CrossSuiteVerdict
             : new MutantVerdict.Survived();
     }
 
-    /// <summary>判定を確定できなかった理由。走行の中断を他の理由より優先し、欠けた suite が一つでその理由が分かれば、その理由</summary>
+    /// <summary>
+    /// 判定を確定できなかった理由
+    /// 走行の中断を他の理由より優先
+    /// 欠けた suite が一つでその理由が分かればその理由
+    /// </summary>
     private static UnjudgedCause Cause(
         (string Suite, MutantVerdict? Verdict)[] entries,
         string[] unknown

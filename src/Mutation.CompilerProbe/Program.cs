@@ -5,16 +5,19 @@ using System.Runtime.Loader;
 
 namespace Mutation.CompilerProbe;
 
-/// <summary>記録された csc と同じ Roslyn と analyzer で、編集を当てた compilation の error を答え、受け入れた編集の出力を書く検査器の入口</summary>
+/// <summary>
+/// 記録された csc と同じ Roslyn と analyzer を使う検査器の入口
+/// 編集を当てた compilation の error を答えて受け入れた編集の出力を書く処理
+/// </summary>
 internal static class Program
 {
-    /// <summary>引数の directory の Roslyn を読む設定と、標準入出力での要求への応答の繰り返し</summary>
+    /// <summary>引数の directory の Roslyn を読む設定と標準入出力での要求への応答の繰り返し</summary>
     /// <remarks>
-    /// Roslyn は deps に無いので、既定の読込文脈が見つけられない名前を引数の directory から読む。
-    /// generator や analyzer が標準出力へ書いても応答と混ざらないよう、応答には元の標準出力を使い、Console の出力は標準エラーへ向ける
+    /// Roslyn は deps に無いので既定の読込文脈が見つけられない名前を引数の directory から読む設定
+    /// generator や analyzer が標準出力へ書いても応答と混ざらないよう応答には元の標準出力を使い Console の出力は標準エラーへ向ける設定
     /// </remarks>
     /// <param name="args">記録された csc の dll を置いた directory</param>
-    /// <returns>入力の終わりで 0、引数の誤りで 2</returns>
+    /// <returns>入力の終わりで 0(引数の誤りで 2)</returns>
     private static async Task<int> Main(string[] args)
     {
         if (args is not [var compilerDirectory] || !Directory.Exists(compilerDirectory))

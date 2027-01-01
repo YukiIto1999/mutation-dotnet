@@ -22,7 +22,7 @@ public sealed class CheckedMutatorFacts
         }
         """;
 
-    /// <summary>外側が検査しない文脈で、検査する演算を持つ checked だけの除去</summary>
+    /// <summary>外側が検査しない文脈で検査する演算を持つ checked だけの除去</summary>
     [Test]
     public async Task Checked_expressions_are_unwrapped_only_where_checking_changes()
     {

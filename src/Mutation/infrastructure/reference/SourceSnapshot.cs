@@ -5,20 +5,21 @@ namespace Mutation.Infrastructure.Reference;
 
 /// <summary>root 群から原本の directory への一度だけの複写</summary>
 /// <remarks>
-/// 元の作業木が走行中に変わっても、元と変異の build が同じ入力を写すよう、原本は一度だけ作る。
-/// root の中の別の作業木と submodule は、build が読む file を持つので、その作業木の Git に列挙させて同じ規則で写す。
-/// root の中の directory が link の場合は辿らずに拒み、link の file は同じ root の中を指す相対の link だけを写す。
-/// 無視対象は複写せず、入力でありうるかを build の後に確かめるための path だけを保持
+/// 元の作業木が走行中に変わっても元と変異の build が同じ入力を写すように原本を一度だけ作成
+/// root の中の別の作業木と submodule は build が読む file を持つのでその作業木の Git に列挙させて同じ規則で複写
+/// root の中の directory が link の場合は辿らずに拒否
+/// link の file で写すのは同じ root の中を指す相対の link だけ
+/// 無視対象は複写せず入力でありうるかを build の後に確かめるための path だけを保持
 /// </remarks>
 internal sealed class SourceSnapshot
 {
     /// <summary>file の列が空の作業領域の配置</summary>
     private readonly ReferenceLayout layout;
 
-    /// <summary>複写した file の、配置の基点からの相対 path</summary>
+    /// <summary>複写した file を配置の基点から示す相対 path</summary>
     private readonly List<string> files = [];
 
-    /// <summary>作る link の、配置の基点からの相対 path と指す先</summary>
+    /// <summary>作る link の相対 path (起点は配置の基点) と指す先</summary>
     private readonly List<(string Relative, string Target)> links = [];
 
     /// <summary>照合する無視対象の絶対 path</summary>
@@ -72,7 +73,7 @@ internal sealed class SourceSnapshot
 
     /// <summary>一つの作業木の file の複写と無視対象の収集</summary>
     /// <param name="root">作業木を含む複写元の root</param>
-    /// <param name="worktree">root か、root の中の作業木の絶対 path</param>
+    /// <param name="worktree">root か root の中の作業木の絶対 path</param>
     /// <returns>写せない理由か不在</returns>
     private ReferenceFailure? Gather(string root, string worktree)
     {
@@ -121,7 +122,7 @@ internal sealed class SourceSnapshot
         return null;
     }
 
-    /// <summary>git が示した一件の検査と、通常の file の複写、link の記録、別の作業木の収集</summary>
+    /// <summary>git が示した一件の検査と通常の file の複写・link の記録・別の作業木の収集</summary>
     /// <param name="root">一件を含む複写元の root</param>
     /// <param name="source">git が示した一件の絶対 path</param>
     /// <returns>写せない理由か不在</returns>
@@ -154,7 +155,7 @@ internal sealed class SourceSnapshot
             return GatherNested(root, source);
         }
 
-        // 作業木から消した追跡中の file は、作業木の内容どおり写さない
+        // 作業木から消した追跡中の file は作業木の内容どおり複写の対象外
         if (info.Exists)
         {
             var relative = Path.GetRelativePath(layout.Base, source);
@@ -165,7 +166,10 @@ internal sealed class SourceSnapshot
         return null;
     }
 
-    /// <summary>root の中の別の作業木か submodule の収集。取得していない submodule は空なので何も写さない</summary>
+    /// <summary>
+    /// root の中の別の作業木か submodule の収集
+    /// 取得していない submodule は空なので複写なし
+    /// </summary>
     private ReferenceFailure? GatherNested(string root, string directory)
     {
         if (Path.Exists(Path.Combine(directory, ".git")))
@@ -180,7 +184,7 @@ internal sealed class SourceSnapshot
             : null;
     }
 
-    /// <summary>原本の中の path。置く directory も作る</summary>
+    /// <summary>原本の中の path(置く directory も作成)</summary>
     private string Place(string relative)
     {
         var destination = Path.Combine(layout.Source, relative);
@@ -188,7 +192,10 @@ internal sealed class SourceSnapshot
         return destination;
     }
 
-    /// <summary>root から directory までの全ての directory が link でないか。確かめた directory を覚える</summary>
+    /// <summary>
+    /// root から directory までの全ての directory が link でないかの確認
+    /// 確かめた directory の記憶
+    /// </summary>
     private bool IsPlain(string root, string directory)
     {
         if (plain.Contains(directory))

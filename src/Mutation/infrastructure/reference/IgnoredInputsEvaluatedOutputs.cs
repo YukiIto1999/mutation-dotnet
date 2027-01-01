@@ -19,7 +19,7 @@ internal static partial class IgnoredInputs
     };
 
     /// <summary>隔離した build が評価した領域内の生成先</summary>
-    /// <remarks>評価した project を含む directory は生成物だけの置き場でないので、生成先に数えない</remarks>
+    /// <remarks>評価した project を含む directory は生成物だけの置き場でないので生成先から除外</remarks>
     /// <param name="workspace">隔離した build の元となる directory</param>
     /// <param name="binlog">隔離した build の評価を持つ binlog</param>
     /// <returns>作業領域内の生成先の絶対 path の集合</returns>

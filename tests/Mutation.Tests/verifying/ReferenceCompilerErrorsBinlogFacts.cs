@@ -7,10 +7,10 @@ using Project = Microsoft.Build.Logging.StructuredLogger.Project;
 
 namespace Mutation.Tests;
 
-/// <summary>変異の build の binlog を読めないときと、並べて読むときの検査</summary>
+/// <summary>変異の build の binlog を読めないときと並べて読むときの検査</summary>
 public sealed class ReferenceCompilerErrorsBinlogFacts
 {
-    /// <summary>読めない binlog は source の拒否にしない</summary>
+    /// <summary>読めない binlog を source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_missing_binlog_is_infrastructure()
@@ -20,8 +20,8 @@ public sealed class ReferenceCompilerErrorsBinlogFacts
         await Assert.That(ReferenceCompilerErrors.Unattributable(missing, null)).IsNotNull();
     }
 
-    /// <summary>並べて判定する変異の build の binlog を同時に読んでも、別の binlog の project が混ざらないこと</summary>
-    /// <remarks>読み取りの重なりは小さい binlog を多く読むほど起きるので、大きい binlog を少なく読む形にしない</remarks>
+    /// <summary>並べて判定する変異の build の binlog を同時に読んでも別の binlog の project が混ざらないこと</summary>
+    /// <remarks>読み取りの重なりは小さい binlog を多く読むほど起きるので大きい binlog を少なく読む形を取らない検査</remarks>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Binlogs_read_in_parallel_keep_their_own_projects()
@@ -67,7 +67,7 @@ public sealed class ReferenceCompilerErrorsBinlogFacts
         }
     }
 
-    /// <summary>番号ごとに異なる、binlog に記録する project の file</summary>
+    /// <summary>binlog に記録する project の file(番号ごとに別のもの)</summary>
     /// <param name="log">binlog の番号</param>
     /// <returns>番号を directory 名に持つ project の path</returns>
     private static string ProjectOf(int log) => $"/{log}/p.csproj";

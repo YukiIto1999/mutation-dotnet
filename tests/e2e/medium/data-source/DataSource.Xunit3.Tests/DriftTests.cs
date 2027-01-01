@@ -10,7 +10,7 @@ public sealed class Drift
     public int Total { get; set; }
 }
 
-/// <summary>Xunit3 で前のテストが class の fixture に残した値の、後のテストでの検査</summary>
+/// <summary>Xunit3 で前のテストが class の fixture に残した値を後のテストで検査するテストクラス</summary>
 public sealed class DriftTests(Drift drift) : IClassFixture<Drift>
 {
     [Theory, InlineData(1), InlineData(2)]

@@ -90,7 +90,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
             }
         }
 
-        /// <summary>追跡中の file を持つ `linked/deep` を、`shared` を指す directory の link へ置き換えた作業木</summary>
+        /// <summary>追跡中の file を持つ `linked/deep` を `shared` を指す directory の link へ置き換えた作業木</summary>
         private async Task LinkDirectoryAsync()
         {
             Directory.CreateDirectory(Path.Combine(Root, "linked", "deep"));
@@ -99,7 +99,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
                 "class Shared { }"
             );
             FixtureGit.Run(Root, "add", "-A");
-            // 置き換えた link 自身を写す対象に含めず、link を通る追跡中の file だけで拒ませる
+            // 置き換えた link 自身を写す対象に含めず link を通る追跡中の file だけで拒ませるための設定
             await File.WriteAllTextAsync(Path.Combine(Root, ".git", "info", "exclude"), "linked");
             Directory.Move(Path.Combine(Root, "linked"), Path.Combine(Root, "shared"));
             Directory.CreateSymbolicLink(Path.Combine(Root, "linked"), "shared");
@@ -115,7 +115,7 @@ public sealed partial class ReferenceWorkspacesCopyFacts
                 $"160000,{new string('b', 40)},module"
             );
 
-        /// <summary>`Library.cs` を追跡し `Secret.cs` を無視する作業木の、`module` への作成</summary>
+        /// <summary>`Library.cs` を追跡し `Secret.cs` を無視する作業木の作成(作成先は `module`)</summary>
         private async Task NestAsync()
         {
             var module = Path.Combine(Root, "module");

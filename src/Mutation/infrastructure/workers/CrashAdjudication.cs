@@ -2,14 +2,17 @@ using Mutation.Domain;
 
 namespace Mutation.Infrastructure.Workers;
 
-/// <summary>変異の下で run の応答を返さず終了した worker の、変異による検出かの確かめ</summary>
+/// <summary>変異の下で worker が run の応答を返さず終了したときの変異による検出かどうかの確かめ</summary>
 /// <remarks>
-/// 無限再帰による stack overflow のように、変異が test host の process ごと落とすと、失敗したテストの識別子が返らない
-/// まず変異のない同じテスト列を新規 process で走らせ、全テストが成功しなければ環境の失敗として runner の失敗の未判定に、終わらなければ競合の未判定にする
-/// 成功すれば、変異の下でテスト列を半分ずつ新規 process で走らせ、異常終了する側へ絞る。一件まで絞れたら、そのテストの検出とする
-/// 部分の実行が失敗したテストを識別子で示せば、その検出を採る。対照から作り直した上限を超えれば、timeout の検出とする
-/// 両半分のどちらも異常終了しなければ、テストの組み合わせや実行ごとに変わる原因なので、runner の失敗の未判定にする
-/// 最初から一件のテスト列は、もう一度走らせて異常終了が再現したときだけ検出とする
+/// 無限再帰による stack overflow のように変異が test host の process ごと落とすと失敗したテストの識別子が返らない状況
+/// まず変異のない同じテスト列を新規 process で走らせて全テストが成功しなければ環境の失敗として runner の失敗の未判定
+/// 変異のないテスト列の実行が終わらなければ競合の未判定
+/// 変異のない実行が成功すれば変異の下でテスト列を半分ずつ新規 process で走らせて異常終了する側へ絞り込み
+/// 一件まで絞れたらそのテストの検出
+/// 部分の実行が失敗したテストを識別子で示せばその検出を採用
+/// 対照から作り直した上限を超えれば timeout の検出
+/// 両半分のどちらも異常終了しなければテストの組み合わせや実行ごとに変わる原因なので runner の失敗の未判定
+/// 最初から一件のテスト列はもう一度走らせて異常終了が再現したときだけ検出
 /// </remarks>
 /// <param name="isolationRuns">隔離 process での実行係</param>
 /// <param name="roster">連番順のテストの名簿</param>
@@ -21,9 +24,16 @@ internal sealed class CrashAdjudication(
 )
 {
     /// <summary>異常終了した変異の確かめ</summary>
-    /// <param name="plan">隔離 process で異常終了した変異計画。その隔離側のテスト列と予算で確かめる</param>
-    /// <param name="cancellation">取り消しの要求。受けたら結果は採られない</param>
-    /// <returns>異常終了を一件のテストに帰せたならそのテストの検出、部分の実行の検出か timeout ならその判定、それ以外は runner の失敗の未判定</returns>
+    /// <param name="plan">
+    /// 隔離 process で異常終了した変異計画
+    /// その隔離側のテスト列と予算での確かめ
+    /// </param>
+    /// <param name="cancellation">取り消しの要求(受けたら結果は不採用)</param>
+    /// <returns>
+    /// 異常終了を一件のテストに帰せたならそのテストの検出
+    /// 部分の実行の検出か timeout ならその判定
+    /// それ以外は runner の失敗の未判定
+    /// </returns>
     public async Task<IsolationOutcome> AdjudicateAsync(
         MutantPlan plan,
         CancellationToken cancellation
@@ -74,7 +84,7 @@ internal sealed class CrashAdjudication(
             suspects = crashing;
         }
 
-        // 一件のテスト列は絞り込みで再現を確かめていないので、もう一度走らせる
+        // 一件のテスト列は絞り込みで再現を確かめていないのでもう一度走行
         if (
             suspects.Count == order.Count
             && await ReproduceAsync(plan, suspects, allowance, tally, cancellation)
@@ -89,13 +99,17 @@ internal sealed class CrashAdjudication(
         return tally.Judged(new MutantVerdict.Killed(witness), Row(order, witness));
     }
 
-    /// <summary>最初から一件のテスト列を変異の下でもう一度走らせ、異常終了が再現しなければ確かめを終える結果</summary>
+    /// <summary>最初から一件のテスト列を変異の下でもう一度走らせて異常終了が再現しなければ確かめを終える結果</summary>
     /// <param name="plan">異常終了した変異計画</param>
     /// <param name="suspects">隔離側のテスト列そのものである一件のテスト列</param>
-    /// <param name="allowance">対照の実測から決めた、部分の実行に許す資源</param>
+    /// <param name="allowance">部分の実行に許す資源(対照の実測から決定)</param>
     /// <param name="tally">所要時間と実行テスト数の合計先</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>再実行が確かめを終えればその確定結果、異常終了が再現しなければ runner の失敗の未判定、再現すれば不在</returns>
+    /// <returns>
+    /// 再実行が確かめを終えればその確定結果
+    /// 異常終了が再現しなければ runner の失敗の未判定
+    /// 異常終了が再現すれば不在
+    /// </returns>
     private async Task<IsolationOutcome?> ReproduceAsync(
         MutantPlan plan,
         IReadOnlyList<TestIndex> suspects,
@@ -125,13 +139,16 @@ internal sealed class CrashAdjudication(
             );
     }
 
-    /// <summary>疑わしいテスト列の前半と後半を、変異の下で順に新規 process で走らせる</summary>
+    /// <summary>疑わしいテスト列の前半と後半を変異の下で順に新規 process で走らせる処理</summary>
     /// <param name="plan">異常終了した変異計画</param>
-    /// <param name="suspects">二件以上の、異常終了を引き起こすテストを含むテスト列</param>
-    /// <param name="allowance">対照の実測から決めた、部分の実行に許す資源</param>
+    /// <param name="suspects">異常終了を引き起こすテストを含む二件以上のテスト列</param>
+    /// <param name="allowance">部分の実行に許す資源(対照の実測から決定)</param>
     /// <param name="tally">所要時間と実行テスト数の合計先</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>確かめを終える結果があればその確定結果、無ければ異常終了した側。どちらの半分も異常終了しなければ両方とも不在</returns>
+    /// <returns>
+    /// 確かめを終える結果があればその確定結果(無ければ異常終了した側)
+    /// どちらの半分も異常終了しなければ両方とも不在
+    /// </returns>
     private async Task<(IsolationOutcome? Settled, IReadOnlyList<TestIndex>? Crashing)> HalveAsync(
         MutantPlan plan,
         IReadOnlyList<TestIndex> suspects,
@@ -168,7 +185,12 @@ internal sealed class CrashAdjudication(
     /// <param name="order">隔離側のテスト列</param>
     /// <param name="tally">所要時間と実行テスト数の合計</param>
     /// <param name="cancellation">取り消しの要求</param>
-    /// <returns>取り消しを受けていれば中断の未判定、テストの失敗を示していればその検出、全テストの対照から作り直した上限を超えていれば timeout、それ以外は不在</returns>
+    /// <returns>
+    /// 取り消しを受けていれば中断の未判定
+    /// テストの失敗を示していればその検出
+    /// 全テストの対照から作り直した上限を超えていれば timeout
+    /// それ以外は不在
+    /// </returns>
     private IsolationOutcome? Settled(
         IsolationOutcome probe,
         IReadOnlyList<TestIndex> order,
@@ -186,7 +208,10 @@ internal sealed class CrashAdjudication(
             _ => null,
         };
 
-    /// <summary>検出を一件のテストに帰した行。そのテストだけが失敗し、他のテストの結果は観測していない</summary>
+    /// <summary>
+    /// 検出を一件のテストに帰した行
+    /// そのテストだけが失敗し他のテストの結果は未観測
+    /// </summary>
     private DetectionRow? Row(IReadOnlyList<TestIndex> order, string witness) =>
         detectionMatrix
             ? new DetectionRow(
@@ -196,7 +221,7 @@ internal sealed class CrashAdjudication(
             )
             : null;
 
-    /// <summary>判定できなかった変異の、全テストを未実行とする行</summary>
+    /// <summary>判定できなかった変異について全テストを未実行とする行</summary>
     private DetectionRow? Unobserved(IReadOnlyList<TestIndex> order) =>
         detectionMatrix ? DetectionRows.From(order, roster, null) : null;
 

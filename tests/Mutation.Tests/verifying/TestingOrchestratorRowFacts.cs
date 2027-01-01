@@ -4,7 +4,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>隔離 process の実行が 検出行列の行を残す条件の検査</summary>
+/// <summary>隔離 process の実行が検出行列の行を残す条件の検査</summary>
 public sealed class TestingOrchestratorRowFacts
 {
     /// <summary>名簿の先頭のテスト名</summary>
@@ -19,7 +19,7 @@ public sealed class TestingOrchestratorRowFacts
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, SubTest], [10, 10]);
 
-    /// <summary>隔離 process の実行が 検出行列の行を残すのは 行列を求めた走行だけであること</summary>
+    /// <summary>隔離 process の実行が検出行列の行を残すのは行列を求めた走行だけであること</summary>
     /// <param name="matrix">検出行列を求める走行か</param>
     /// <param name="rows">残る行の数</param>
     /// <returns>worker の終了まで含む非同期検査</returns>
@@ -57,7 +57,7 @@ public sealed class TestingOrchestratorRowFacts
         await Assert.That(execution.Result.Detections.Count).IsEqualTo(rows);
     }
 
-    /// <summary>裏付けの欠けた応答で未判定にした変異の行は、その応答が挙げたテストの結果も観測に数えないこと</summary>
+    /// <summary>裏付けの欠けた応答で未判定にした変異の行はその応答が挙げたテストの結果も観測に数えないこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task An_unwitnessed_answer_leaves_every_test_of_the_row_unobserved()

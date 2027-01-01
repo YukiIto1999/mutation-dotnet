@@ -7,7 +7,7 @@ using TUnit.Core;
 namespace Mutation.Tests;
 
 /// <summary>テストメソッドの名前だけに絞った CA1707 の抑止の検査</summary>
-/// <remarks>SDK の CA1707 に抑止が効くことの確認は、スネークケースのテストを持つこの project の警告 0 の build</remarks>
+/// <remarks>SDK の CA1707 に抑止が効くことの確認はスネークケースのテストを持つこの project の警告 0 の build</remarks>
 public sealed class TestNameSuppressionFacts
 {
     /// <summary>TUnit のテスト属性と名前だけ同じ属性とヘルパーのメソッドを持つ source</summary>
@@ -29,7 +29,7 @@ public sealed class TestNameSuppressionFacts
         }
         """;
 
-    /// <summary>SDK の CA1707 と同じ番号と位置で、下線を含む型とメソッドと引数の名前を報告する analyzer</summary>
+    /// <summary>SDK の CA1707 と同じ番号と位置で下線を含む型とメソッドと引数の名前を報告する analyzer</summary>
     private const string UnderscoreRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;

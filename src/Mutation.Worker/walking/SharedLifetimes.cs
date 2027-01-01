@@ -4,9 +4,9 @@ namespace Mutation.Worker;
 
 /// <summary>テストをまたいで状態を持ち越す fixture と hook の寿命</summary>
 /// <remarks>
-/// test class か collection の中で一度だけ作る fixture と hook は、それを共有するテストを一つの単位にまとめれば、単位ごとの実行でも寿命が揃う。
-/// 単位を分けると、変異が fixture の object に残した状態で後のテストが失敗する検出を見逃す。
-/// 単位の外で一度だけ作るものは単位ごとの実行で作り直されるので、共有するテストを証明に使わない
+/// test class か collection の中で一度だけ作る fixture と hook は共有するテストを一つの単位にまとめれば単位ごとの実行でも寿命が一致
+/// 単位を分けると見逃すのは変異が fixture の object に残した状態で後のテストが失敗することによる検出
+/// 単位の外で一度だけ作るものは単位ごとの実行で作り直されるのでそれを共有するテストは証明に使わない扱い
 /// </remarks>
 public sealed partial class SharedLifetimes
 {
@@ -27,16 +27,16 @@ public sealed partial class SharedLifetimes
         "TUnit.Core.AfterAttribute",
     ];
 
-    /// <summary>ほかのテストの後に走らせ、その結果を読みうる TUnit の属性の完全名</summary>
+    /// <summary>ほかのテストの後に走らせてその結果を読みうる TUnit の属性の完全名</summary>
     private const string TUnitDependsOn = "TUnit.Core.DependsOnAttribute";
 
     /// <summary>object をテストの間で共有しうる TUnit の data source の属性の完全名の先頭</summary>
     private const string TUnitClassDataSource = "TUnit.Core.ClassDataSourceAttribute";
 
-    /// <summary>object を test class の全テストで共有する、TUnit の data source の共有の名前</summary>
+    /// <summary>object を test class の全テストで共有する TUnit の data source の共有の名前</summary>
     private const string PerClass = "PerClass";
 
-    /// <summary>object を共有しない、TUnit の data source の共有の名前</summary>
+    /// <summary>object を共有しない TUnit の data source の共有の名前</summary>
     private const string Unshared = "None";
 
     /// <summary>テストの method を宣言する TUnit の属性の基底の完全名</summary>
@@ -69,13 +69,16 @@ public sealed partial class SharedLifetimes
     /// <summary>collection の各 class の全テストが共有する fixture を持つ collection の定義があるか</summary>
     private readonly bool classFixtureDefinitions;
 
-    /// <summary>collection の名前と定義を自ら決める独自の属性があるので、宣言した collection と fixture を見分けられないか</summary>
+    /// <summary>collection の名前と定義を自ら決める独自の属性があるので宣言した collection と fixture を見分けられないかを示す値</summary>
     private readonly bool customCollections;
 
     /// <summary>assembly の全テストが共有する fixture があるか</summary>
     private readonly bool assemblyFixtures;
 
-    /// <summary>test class でない型が宣言した、TUnit の data source の object の共有の名前。data source が作る object に及ぶ</summary>
+    /// <summary>
+    /// TUnit の data source の object について test class でない型が宣言した共有の名前
+    /// data source が作る object に及ぶ共有
+    /// </summary>
     private readonly HashSet<string> injected;
 
     /// <summary>テスト assembly の宣言の読み取り</summary>
@@ -138,9 +141,12 @@ public sealed partial class SharedLifetimes
     }
 
     /// <summary>fixture か hook を共有するので一つの単位にまとめる範囲</summary>
-    /// <param name="type">テストの class。名前から引けなければ不在で、class の全テストが共有するとみなす</param>
+    /// <param name="type">
+    /// テストの class
+    /// 名前から引けなければ不在で class の全テストが共有するとみなす扱い
+    /// </param>
     /// <param name="name">テストの class の名前</param>
-    /// <returns>テストの属する範囲の名前。共有するものが無ければ空</returns>
+    /// <returns>テストの属する範囲の名前(共有するものが無ければ空)</returns>
     public IEnumerable<string> Scopes(Type? type, string name)
     {
         if (type is null)
@@ -170,8 +176,11 @@ public sealed partial class SharedLifetimes
         }
     }
 
-    /// <summary>単位の外で一度だけ作る fixture か hook を、ほかの単位のテストと共有しうるか</summary>
-    /// <param name="type">テストの class。名前から引けなければ不在で、class の宣言は調べない</param>
+    /// <summary>単位の外で一度だけ作る fixture か hook をほかの単位のテストと共有しうるかの判定</summary>
+    /// <param name="type">
+    /// テストの class
+    /// 名前から引けなければ不在で class の宣言は調べない扱い
+    /// </param>
     /// <param name="name">テストの class の名前</param>
     /// <returns>共有しうるなら真</returns>
     public bool Outlive(Type? type, string name) =>
@@ -199,10 +208,11 @@ public sealed partial class SharedLifetimes
                 )
         );
 
-    /// <summary>テストの class と、その data source が作る object の、TUnit の data source の共有の名前</summary>
+    /// <summary>テストの class とその data source が作る object の双方における TUnit の data source の共有の名前</summary>
     /// <remarks>
-    /// TUnit は data source の object の property にも data source の object を注入する。object の型は data source の method の中で決まるので宣言からは追えない。
-    /// 定数でない data source のある class では、test class でない型のどの宣言も及ぶとみなす
+    /// TUnit は data source の object の property にも data source の object を注入
+    /// object の型は data source の method の中で決まるため宣言からは追跡不能
+    /// 定数でない data source のある class では test class でない型のどの宣言も及ぶとみなす扱い
     /// </remarks>
     private IEnumerable<string> Sharings(Type type)
     {

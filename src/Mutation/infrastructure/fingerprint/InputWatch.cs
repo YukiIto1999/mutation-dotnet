@@ -5,14 +5,16 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
-/// <summary>対象一件の入力の、捕捉したときの内容との照合</summary>
+/// <summary>対象一件の入力と捕捉したときの内容との照合</summary>
 /// <remarks>
-/// 判定一件ごとに照合するので、状態 (<see cref="FileStamp"/>) が捕捉したときと同じ file は読まない。違うときだけ内容の hash を求め、同じ内容なら次から新しい状態と比べる。
-/// 配備済みの file は、テスト assembly の deps.json が挙げるものに限る。テストが書く file と、deps.json に現れない設定や test data は見ない
+/// 判定一件ごとに照合するので状態 (<see cref="FileStamp"/>) が捕捉したときと同じ file は読み取りの対象外
+/// 状態が違うときだけ内容の hash を求めて同じ内容なら次から新しい状態と比較
+/// 配備済みの file のうち対象はテスト assembly の deps.json が挙げるものだけ
+/// テストが書く file と deps.json に現れない設定や test data は照合の対象外
 /// </remarks>
 internal sealed class InputWatch : IInputWatch
 {
-    /// <summary>deps.json の library の項目のうち、配備する file を挙げるもの</summary>
+    /// <summary>deps.json の library の項目のうち配備する file を挙げるもの</summary>
     private static readonly string[] AssetKinds =
     [
         "runtime",
@@ -21,7 +23,7 @@ internal sealed class InputWatch : IInputWatch
         "runtimeTargets",
     ];
 
-    /// <summary>テスト assembly と、その実行が読み込む配備済みの file</summary>
+    /// <summary>テスト assembly とその実行が読み込む配備済みの file</summary>
     private readonly WatchedFile[] deployed;
 
     /// <summary>build の入力</summary>
@@ -34,8 +36,8 @@ internal sealed class InputWatch : IInputWatch
         this.built = built;
     }
 
-    /// <summary>対象の入力の、今の内容の捕捉</summary>
-    /// <param name="graph">対象とテストと、それらが参照する project の入力</param>
+    /// <summary>対象となる入力の今の内容の捕捉</summary>
+    /// <param name="graph">対象とテストとそれらが参照する project の入力</param>
     /// <param name="testAssemblyPath">テスト assembly の絶対 path</param>
     /// <returns>今の内容を基準にした見張り</returns>
     public static InputWatch Capture(TargetGraph graph, string testAssemblyPath)
@@ -47,8 +49,11 @@ internal sealed class InputWatch : IInputWatch
         );
     }
 
-    /// <summary>捕捉した内容からの、file の内容の hash の求め方</summary>
-    /// <returns>file の絶対 path から内容の hash への対応。見張っていない file は今の内容を読む</returns>
+    /// <summary>捕捉した内容に基づく file の内容の hash の求め方</summary>
+    /// <returns>
+    /// file の絶対 path から内容の hash への対応
+    /// 見張っていない file は今の内容を読み取り
+    /// </returns>
     public Func<string, Result<string, UnverifiedInput>> Hashes()
     {
         var captured = deployed
@@ -70,7 +75,10 @@ internal sealed class InputWatch : IInputWatch
     private static WatchedFile[] Observed(IEnumerable<string> paths) =>
         [.. paths.AsParallel().AsOrdered().Select(path => new WatchedFile(path))];
 
-    /// <summary>テスト assembly、その deps.json と runtimeconfig.json、deps.json が挙げて実際に配備されている file</summary>
+    /// <summary>
+    /// テスト assembly とその deps.json・runtimeconfig.json
+    /// deps.json が挙げて実際に配備されている file
+    /// </summary>
     private static IEnumerable<string> Deployed(string testAssemblyPath)
     {
         var deps = Path.ChangeExtension(testAssemblyPath, ".deps.json");
@@ -101,7 +109,10 @@ internal sealed class InputWatch : IInputWatch
         }
     }
 
-    /// <summary>deps.json が挙げる、配備する file の名前。配備先では package の中の directory が落ちるので、名前だけで照らす</summary>
+    /// <summary>
+    /// deps.json が挙げる配備対象の file の名前
+    /// 配備先では package の中の directory が落ちるので名前だけでの照合
+    /// </summary>
     private static HashSet<string> AssetNames(string depsPath)
     {
         using var stream = File.OpenRead(depsPath);
@@ -127,10 +138,16 @@ internal sealed class InputWatch : IInputWatch
     private sealed class WatchedFile(string path)
     {
         /// <summary>内容が捕捉したときと同じだと最後に確かめたときの状態</summary>
-        /// <remarks>内容の hash より先に求める。後に求めると、二つの間に置き換わった file の状態を、前の内容のものと取り違える</remarks>
+        /// <remarks>
+        /// 状態の取得は内容の hash より先
+        /// 状態を後に求めると二つの間に置き換わった file の状態を前の内容のものと誤認
+        /// </remarks>
         private volatile FileStamp known = FileStamps.Of(path);
 
-        /// <summary>捕捉したときの内容の hash か、確かめられなかった理由</summary>
+        /// <summary>
+        /// 捕捉したときの内容の hash
+        /// 確かめられなかった場合はその理由
+        /// </summary>
         public Result<string, UnverifiedInput> Content { get; } = InputClosure.HashOf(path);
 
         /// <summary>file の絶対 path</summary>

@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>制御フローを壊すか観測できる継続のない文の除去を候補にしない検査</summary>
 public sealed class StatementRemoverSuppressionFacts
 {
-    /// <summary>do の末尾の return は、落とすと条件を再評価して繰り返し得る場合だけ取り除くこと</summary>
+    /// <summary>do の末尾の return は落とすと条件を再評価して繰り返し得る場合だけ取り除くこと</summary>
     [Test]
     public async Task Only_a_repeating_do_loop_has_work_after_its_final_return()
     {

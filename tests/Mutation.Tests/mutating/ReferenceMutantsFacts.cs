@@ -8,13 +8,13 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>Roslyn の候補を、報告に載せる位置と断片を持つ基準経路の候補へ写す規則の検査</summary>
+/// <summary>報告に載せる位置と断片を持つ基準経路の候補へ Roslyn の候補を写す規則の検査</summary>
 public sealed class ReferenceMutantsFacts
 {
     /// <summary>三行目の `1 + 2` を変異させる文書</summary>
     private const string Source = "class C\n{\n    int F() => 1 + 2;\n}\n";
 
-    /// <summary>定数と型名を省いた生成式は、注入しない理由と単体編集の両方を報告すること</summary>
+    /// <summary>定数と型名を省いた生成式は注入しない理由と単体編集の両方を報告すること</summary>
     [Test]
     public async Task Reference_preserves_source_only_edits_and_their_exclusions()
     {
@@ -49,7 +49,7 @@ public sealed class ReferenceMutantsFacts
             .IsEqualTo(source.Replace("A = other.A, ", "", StringComparison.Ordinal));
     }
 
-    /// <summary>条件を置換すると対応する #if だけが消える場合、適用できない編集の代わりに理由を報告すること</summary>
+    /// <summary>条件を置換すると対応する #if だけが消える場合は適用できない編集の代わりに理由を報告すること</summary>
     [Test]
     public async Task Reference_does_not_offer_a_patch_that_orphans_a_directive()
     {
@@ -99,7 +99,7 @@ public sealed class ReferenceMutantsFacts
         }
     }
 
-    /// <summary>置換の位置を元の文書の 1 始まりの行と桁で、挿入した text の範囲を変異後の文書の行と桁で示すこと</summary>
+    /// <summary>置換の位置は元の文書の 1 始まりの行と桁で示し挿入した text の範囲は変異後の文書の行と桁で示すこと</summary>
     /// <param name="inserted">`1 + 2` に替えて挿入する text</param>
     /// <param name="endLine">変異後の文書で挿入した text が終わる行</param>
     /// <param name="endColumn">変異後の文書で挿入した text の直後の桁</param>
@@ -133,7 +133,10 @@ public sealed class ReferenceMutantsFacts
             .IsEqualTo(new SourceSpan(3, 16, endLine, endColumn));
     }
 
-    /// <summary>報告に載せる変異後の断片を 200 文字で切り、表せない候補は理由だけを持つこと</summary>
+    /// <summary>
+    /// 報告に載せる変異後の断片を 200 文字で切ること
+    /// 表せない候補は理由だけを持つこと
+    /// </summary>
     /// <param name="length">変異後の断片の文字数</param>
     /// <param name="reported">報告に載る文字数</param>
     /// <returns>検査の完了</returns>
@@ -153,9 +156,9 @@ public sealed class ReferenceMutantsFacts
         await Assert.That(mutant.Edit).IsEqualTo(new ReferenceEdit(null, "trivia"));
     }
 
-    /// <summary>`1 + 2` を報告の対象にした候補と、その式の text</summary>
+    /// <summary>`1 + 2` を報告の対象にした候補とその式の text</summary>
     /// <param name="replacement">報告に載せる変異後の断片</param>
-    /// <param name="rendering">式の開始位置からの、単体の source 編集</param>
+    /// <param name="rendering">式の開始位置からの単体の source 編集</param>
     /// <returns>候補と式の text</returns>
     private static (ReferenceCandidate Candidate, string Expression) Candidate(
         string replacement,

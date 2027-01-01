@@ -4,28 +4,34 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Msbuild;
 
-/// <summary>対象一件に使う、テスト project と対象 project の compile の組</summary>
+/// <summary>対象一件に使うテスト project と対象 project の compile の組</summary>
 /// <param name="Sut">テストの compile が参照する対象 project の compile</param>
 /// <param name="Test">選んだ target framework のテスト project の compile</param>
-/// <param name="TestAssembly">テストの compile の評価が示す、実行するテスト assembly の絶対 path</param>
+/// <param name="TestAssembly">実行するテスト assembly の絶対 path(テストの compile の評価が示す値)</param>
 public sealed record SelectedCompilations(
     RecordedCompilation Sut,
     RecordedCompilation Test,
     string TestAssembly
 );
 
-/// <summary>binlog の compile の記録からの、対象一件に使う compile の選択</summary>
+/// <summary>binlog の compile の記録から対象一件に使う compile を選ぶクラス</summary>
 /// <remarks>
-/// project の file 名や記録の順序で一つを選ばない。テスト project は target framework で選び、対象 project はテストの compile が参照した出力で選ぶ
-/// 一つに決められない記録は失敗にする。build は全 project の compile を必ず走らせるので、compile の記録が一つも無い project は build に含まれていない
+/// project の file 名や記録の順序で一つを選ばない方針
+/// テスト project の選択基準は target framework
+/// 対象 project の選択基準はテストの compile が参照した出力
+/// 一つに決められない記録は失敗扱い
+/// build は全 project の compile を必ず走らせるので compile の記録が一つも無い project は build の対象外
 /// </remarks>
 public static class TargetSelection
 {
-    /// <summary>対象の指定に合う、テスト project と対象 project の compile の選択</summary>
+    /// <summary>対象の指定に合うテスト project と対象 project の compile の選択</summary>
     /// <param name="compilations">binlog に記録された評価ごとの compile</param>
-    /// <param name="frameworks">project の絶対 path ごとの、build が評価した target framework の集合</param>
+    /// <param name="frameworks">build が評価した target framework を project の絶対 path ごとにまとめた集合</param>
     /// <param name="projects">対象とテストの project の特定</param>
-    /// <returns>成功なら選んだ compile の組とテスト assembly、失敗なら一つに決められなかった理由</returns>
+    /// <returns>
+    /// 成功なら選んだ compile の組とテスト assembly
+    /// 失敗なら一つに決められなかった理由
+    /// </returns>
     public static Result<SelectedCompilations, PipelineFailure> Select(
         IReadOnlyList<RecordedCompilation> compilations,
         IReadOnlyDictionary<string, IReadOnlySet<string>> frameworks,
@@ -91,7 +97,11 @@ public static class TargetSelection
         );
     }
 
-    /// <summary>テスト project の target framework の決定。指定があればそれを build が評価したか、なければ評価が一つだけか</summary>
+    /// <summary>
+    /// テスト project の target framework の決定
+    /// 指定があればそれを build が評価したかの判定
+    /// 指定がなければ評価が一つだけかの判定
+    /// </summary>
     private static Result<string, PipelineFailure> TestFramework(
         IReadOnlyDictionary<string, IReadOnlySet<string>> frameworks,
         string testPath,
@@ -121,7 +131,7 @@ public static class TargetSelection
             );
     }
 
-    /// <summary>テストの compile が参照した出力を持つ、対象 project の compile の選択。テスト自身が対象ならその compile</summary>
+    /// <summary>テストの compile が参照した出力を持つ対象 project の compile の選択(テスト自身が対象ならその compile)</summary>
     private static Result<RecordedCompilation, PipelineFailure> Sut(
         IReadOnlyList<RecordedCompilation> compilations,
         string sutPath,
@@ -146,9 +156,12 @@ public static class TargetSelection
             : Single(sutPath, $"{test.TargetFramework} のテストが参照する出力", referenced);
     }
 
-    /// <summary>候補の compile がただ一つか。同じ引数と出力の重複は一つに数える</summary>
+    /// <summary>
+    /// 候補の compile がただ一つかの判定
+    /// 同じ引数と出力の重複は一つと数える扱い
+    /// </summary>
     /// <param name="projectPath">候補の project の絶対 path</param>
-    /// <param name="scope">失敗の説明に添える、候補を絞った条件</param>
+    /// <param name="scope">候補を絞った条件(失敗の説明に添えるもの)</param>
     /// <param name="candidates">候補の compile</param>
     private static Result<RecordedCompilation, PipelineFailure> Single(
         string projectPath,
@@ -192,7 +205,10 @@ public static class TargetSelection
             )
         );
 
-    /// <summary>compile の出力として参照されうる path。実行時の出力、参照 assembly、csc の /out</summary>
+    /// <summary>
+    /// compile の出力として参照されうる path
+    /// 実行時の出力と参照 assembly と csc の /out
+    /// </summary>
     private static IEnumerable<string> Outputs(RecordedCompilation compilation)
     {
         if (compilation.TargetPath is { } targetPath)

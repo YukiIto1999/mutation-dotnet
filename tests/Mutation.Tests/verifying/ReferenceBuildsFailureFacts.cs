@@ -5,10 +5,10 @@ using Mutation.Infrastructure.Reference;
 
 namespace Mutation.Tests;
 
-/// <summary>build の子 process の終わり方から、変異による compile の失敗と確かめ直す失敗を分けることの検査</summary>
+/// <summary>build の子 process の終わり方から変異による compile の失敗と確かめ直す失敗を分けることの検査</summary>
 public sealed class ReferenceBuildsFailureFacts
 {
-    /// <summary>終了コード 1 で全ての error を source の行に帰属できたときだけ、compile の失敗の段階にすること</summary>
+    /// <summary>終了コード 1 で全ての error を source の行に帰属できたときだけ compile の失敗の段階にすること</summary>
     /// <param name="exitCode">build の終了コード</param>
     /// <param name="unattributed">error を source の行に帰属できなかった理由</param>
     /// <param name="stage">期待する段階</param>
@@ -31,7 +31,7 @@ public sealed class ReferenceBuildsFailureFacts
             .And.EndsWith($"{exitCode}: tail");
     }
 
-    /// <summary>期限を超えて止めた build は、終了コードが無くても、結果に載る名前で他の失敗と区別できること</summary>
+    /// <summary>期限を超えて止めた build は終了コードが無くても結果に載る名前で他の失敗と区別できること</summary>
     [Test]
     public async Task An_overrun_build_is_a_timeout()
     {

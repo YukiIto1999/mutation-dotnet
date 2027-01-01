@@ -2,7 +2,7 @@ using DataSource.Target;
 
 namespace DataSource.Tunit.Tests;
 
-/// <summary>Tunit で class と assembly の hook だけが通る値の、最初でないテストでの検査</summary>
+/// <summary>Tunit で class と assembly の hook だけが通る値を最初でないテストで検査するテストクラス</summary>
 public sealed class HookTests
 {
     private static int gate;

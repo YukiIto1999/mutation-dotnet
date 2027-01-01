@@ -5,8 +5,8 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>worker を開けなかった変異の記録と 取り消しを受けた隔離の要求の帰結の検査</summary>
-/// <remarks>台本の worker が init に失敗で応えるか 応えない状況を作り 変異ごとの判定と記録を見る</remarks>
+/// <summary>worker を開けなかった変異の記録と取り消しを受けた隔離の要求の帰結の検査</summary>
+/// <remarks>台本の worker が init に失敗で応えるか応えない状況を作って変異ごとの判定と記録を確認</remarks>
 public sealed class TestingOrchestratorStartFailureFacts
 {
     /// <summary>名簿の先頭のテスト名</summary>
@@ -18,7 +18,7 @@ public sealed class TestingOrchestratorStartFailureFacts
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, "Calc.Sub"], [10, 10]);
 
-    /// <summary>共有の worker を開けないとき 計画した変異ごとに 一件も実行しなかった共有の実行として記録され 判定は検出に数えない runner の失敗の未判定になること</summary>
+    /// <summary>共有の worker を開けないときは計画した変異ごとに一件も実行しなかった共有の実行として記録され判定は検出に数えない runner の失敗の未判定になること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_shared_worker_that_cannot_be_opened_leaves_each_planned_mutant_unjudged_as_a_runner_failure()
@@ -58,7 +58,7 @@ public sealed class TestingOrchestratorStartFailureFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>検出行列を求める走行では 共有の worker を開けなかった変異の行が 求めた全テストを未実行として残すこと</summary>
+    /// <summary>検出行列を求める走行では共有の worker を開けなかった変異の行が求めた全テストを未実行として残すこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task In_a_detection_matrix_run_a_shared_worker_that_cannot_be_opened_leaves_every_planned_test_not_run()
@@ -73,7 +73,7 @@ public sealed class TestingOrchestratorStartFailureFacts
             .IsEqualTo("0,1");
     }
 
-    /// <summary>共有の worker を開く間に取り消すと その変異は途中の未判定になり 残りは実行に至らなかった未判定になること</summary>
+    /// <summary>共有の worker を開く間に取り消すとその変異は途中の未判定になり残りは実行に至らなかった未判定になること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_cancellation_while_the_shared_worker_opens_leaves_the_mutant_interrupted_and_the_rest_not_run()
@@ -104,7 +104,7 @@ public sealed class TestingOrchestratorStartFailureFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>隔離 process を開けなかった変異が 実行を始めずに 検出ではなく runner の失敗の未判定として残ること</summary>
+    /// <summary>隔離 process を開けなかった変異が実行を始めずに検出ではなく runner の失敗の未判定として残ること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task An_isolated_process_that_cannot_be_opened_leaves_the_mutant_unjudged_as_a_runner_failure()
@@ -132,7 +132,7 @@ public sealed class TestingOrchestratorStartFailureFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>隔離 process が run に失敗で応えた変異が 検出にも時間超過にも数えられず runner の失敗の未判定になり 期限切れの確かめにも回らないこと</summary>
+    /// <summary>隔離 process が run に失敗で応えた変異が検出にも時間超過にも数えられず runner の失敗の未判定になり期限切れの確かめにも回らないこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task An_isolated_run_answered_with_a_failure_is_unjudged_without_a_timeout_examination()
@@ -157,7 +157,7 @@ public sealed class TestingOrchestratorStartFailureFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>runner の失敗の未判定が、検出にも未検出にも数えられず、走行を完了としないこと</summary>
+    /// <summary>runner の失敗による未判定を検出にも未検出にも数えず走行を完了としないこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_runner_failure_is_neither_detected_nor_undetected_and_the_run_is_not_complete()
@@ -188,7 +188,7 @@ public sealed class TestingOrchestratorStartFailureFacts
         await Assert.That(result.State).IsEqualTo("unjudged");
     }
 
-    /// <summary>取り消し済みの要求で隔離を頼むと process を起こさず 途中の未判定で返すこと</summary>
+    /// <summary>取り消し済みの要求で隔離を頼むと process を起こさず途中の未判定で返すこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_cancelled_isolation_request_is_interrupted_without_starting_a_process()
@@ -218,7 +218,7 @@ public sealed class TestingOrchestratorStartFailureFacts
     private static bool IsRunnerFailure(MutantVerdict verdict) =>
         verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure };
 
-    /// <summary>runner の失敗の未判定が持つ理由。失敗でなければ空</summary>
+    /// <summary>runner の失敗の未判定が持つ理由(失敗でなければ空)</summary>
     private static string RunnerFailureDetail(MutantVerdict verdict) =>
         verdict is MutantVerdict.Unjudged { Cause: UnjudgedCause.RunnerFailure failure }
             ? failure.Detail

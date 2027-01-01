@@ -6,16 +6,16 @@ namespace Mutation.Application;
 
 internal static partial class SourceFallback
 {
-    /// <summary>検査器の拒否、差し替えの判定、増分 build の判定の合流</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <summary>検査器の拒否・差し替えの判定・増分 build の判定の合流</summary>
+    /// <param name="engine">基準経路(使えなければ不在)</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="state">これまでの判定を持つ対象結果</param>
     /// <param name="candidates">単体の source で判定する候補</param>
-    /// <param name="observed">元の名簿。観測が無ければ空</param>
+    /// <param name="observed">元の名簿(観測が無ければ空)</param>
     /// <param name="probed">検査器の結果</param>
-    /// <param name="swapped">差し替えで判定した変異の判定、報告、検出の行</param>
-    /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
+    /// <param name="swapped">差し替えで判定した変異の判定・報告・検出の行</param>
+    /// <param name="batch">報告の置き場の中でこの対象の単体検査を指す相対 path</param>
     /// <param name="record">確定した判定の追記先</param>
     /// <returns>単体検査を合流した対象結果</returns>
     private static async Task<TargetResult> JoinAsync(
@@ -73,7 +73,7 @@ internal static partial class SourceFallback
         return Joined(state, join, probed);
     }
 
-    /// <summary>集めた判定、検出の行、根拠、時間と、検査器にかけられなかった理由を足した対象結果</summary>
+    /// <summary>集めた判定・検出の行・根拠・時間と検査器にかけられなかった理由を足した対象結果</summary>
     /// <param name="state">これまでの判定を持つ対象結果</param>
     /// <param name="join">この回の単体検査の集まり</param>
     /// <param name="probed">検査器の結果</param>
@@ -107,14 +107,20 @@ internal static partial class SourceFallback
             SourceEvidence = join.Reports,
         };
 
-    /// <summary>対象外でない鍵付きの候補が共有する元の build の遅延の持ち主。該当する候補が無ければ元の build を開かない</summary>
-    /// <param name="engine">基準経路。使えなければ不在</param>
+    /// <summary>
+    /// 対象外でない鍵付きの候補が共有する元の build の遅延の持ち主
+    /// 該当する候補が無ければ元の build を開かない仕組み
+    /// </summary>
+    /// <param name="engine">基準経路(使えなければ不在)</param>
     /// <param name="session">実行で共有する文脈</param>
     /// <param name="target">準備済みの対象</param>
     /// <param name="candidates">単体の source で判定する候補</param>
-    /// <param name="batch">報告の置き場の中の、この対象の単体検査の相対 path</param>
-    /// <param name="observed">元の名簿。worker の観測か配備済みのテストの native 実行</param>
-    /// <returns>候補群か、基準経路なしで不在</returns>
+    /// <param name="batch">報告の置き場の中でこの対象の単体検査を指す相対 path</param>
+    /// <param name="observed">
+    /// 元の名簿
+    /// worker の観測か配備済みのテストの native 実行
+    /// </param>
+    /// <returns>候補群(基準経路が無ければ不在)</returns>
     private static SourceCohort? Share(
         ReplayReference? engine,
         PipelineSession session,
@@ -170,7 +176,10 @@ internal static partial class SourceFallback
         return new SourceCohort(engine, request, members, positions);
     }
 
-    /// <summary>trait で除いたテストがあるときに、単体の実行を元の名簿に絞る識別子。除外が無ければ不在で全件を走らせる</summary>
+    /// <summary>
+    /// trait で除いたテストがあるときに単体の実行を元の名簿に絞る識別子
+    /// 除外が無ければ識別子は不在で全件の走行
+    /// </summary>
     private static string[]? RosterSelection(
         PipelineSession session,
         IReadOnlyList<TestCaseInfo> observed
@@ -179,7 +188,10 @@ internal static partial class SourceFallback
             ? null
             : [.. observed.Select(test => test.Id).OfType<string>()];
 
-    /// <summary>確定した判定の追記。未判定は次の走行で判定し直すので追記しない</summary>
+    /// <summary>
+    /// 確定した判定の追記
+    /// 未判定は次の走行で判定し直すので追記なし
+    /// </summary>
     private static void RecordSettled(
         Action<MutantId, MutantVerdict> record,
         MutantId id,

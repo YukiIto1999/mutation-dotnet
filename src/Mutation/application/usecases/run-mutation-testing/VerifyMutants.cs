@@ -2,13 +2,16 @@ using Mutation.Domain;
 
 namespace Mutation.Application;
 
-/// <summary>一括で織り込んだ変異の計画の実行と、求められた再検証と判定し直し</summary>
+/// <summary>一括で織り込んだ変異の計画の実行と求められた再検証と判定し直し</summary>
 /// <param name="workerRuns">worker 実行の port</param>
 internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
 {
-    /// <summary>計画した変異の判定の確定と、確定ごとの追記</summary>
-    /// <remarks>判定し直しを求められた走行では、一回目の検出と未検出はまだ確定していないので追記しない。止まった走行の記録に残すと、確かめていない判定を次の走行が継承する</remarks>
-    /// <param name="request">実行する計画と、その実行に要る入力一式</param>
+    /// <summary>計画した変異の判定の確定と確定ごとの追記</summary>
+    /// <remarks>
+    /// 判定し直しを求められた走行では一回目の検出と未検出はまだ確定していないので追記の対象外
+    /// 止まった走行の記録に一回目の検出と未検出を残すと確かめていない判定を次の走行が継承
+    /// </remarks>
+    /// <param name="request">実行する計画とその実行に要る入力一式</param>
     /// <returns>計画した全変異の判定と実行の記録</returns>
     public async Task<OrchestrationResult> ExecuteAsync(VerificationRequest request)
     {
@@ -32,7 +35,7 @@ internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
             .ConfigureAwait(false);
     }
 
-    /// <summary>計画の実行と、求められた場合の生存の再検証</summary>
+    /// <summary>計画の実行と求められた場合の生存の再検証</summary>
     private async Task<OrchestrationResult> RunAsync(VerificationRequest request)
     {
         var toValidate = request.Execution.ValidateSurvivors
@@ -63,7 +66,12 @@ internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
             : executed;
     }
 
-    /// <summary>生存の再確認は重ねない。strict は利用者が上げない限り、同じファイルやサービスを使う可能性のある変異の検査を重ねない。テストランナー自身の並列設定には触れない</summary>
+    /// <summary>
+    /// 同時実行数の上限
+    /// 生存の再確認は重ねずに実行
+    /// strict では利用者が上限を上げない限り同じファイルやサービスを使う可能性のある変異の検査を重ねずに実行
+    /// テストランナー自身の並列設定は変更の対象外
+    /// </summary>
     private static int WorkerLimit(VerificationRequest request, bool confirmingSurvival = false) =>
         (confirmingSurvival, request.Execution.Mode) switch
         {
@@ -77,7 +85,7 @@ internal sealed partial class VerifyMutants(IWorkerRuns workerRuns)
         plan.Execution is not MutantExecution.Isolated;
 
     /// <summary>被覆外のテストによる間接的な検出を含む生存の再検証</summary>
-    /// <remarks>新規 process で結果を確定できなければ元の生存を採らない</remarks>
+    /// <remarks>新規 process で結果を確定できなければ元の生存は不採用</remarks>
     private async Task<OrchestrationResult> RevalidateSurvivorsAsync(
         VerificationRequest request,
         OrchestrationResult executed

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# run の単体ソース経路で、元の build の csc と同じ Roslyn と analyzer を読み込んだ検査器が analyzer の error を CompileError と確定し、
-# csc より前の task が文書を読む場合は検査器を使わず通常の SDK の build に戻すことを、実 SDK で確かめる。
-# Mixed.cs の `[value]` を消すと、csc より前に Mixed.cs を読む task の後で compiler の外の error が出る
+# run の単体ソース経路で検査器が読み込むのは元の build の csc と同じ Roslyn と analyzer
+# 検査器が analyzer の error を CompileError と確定することを実 SDK で確認
+# csc より前の task が文書を読む場合は検査器を使わず通常の SDK の build に戻すことも確認
+# Mixed.cs の `[value]` を消すと csc より前に Mixed.cs を読む task の後で compiler の外の error が発生
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -10,7 +11,7 @@ cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dl
 source "$repo/tests/e2e/medium/scratch.sh"
 scratch=$(mktemp -d)
 discard_on_success "$scratch"
-# 単体ソース経路は作業木の中の未追跡の出力を入力として扱えないので、既定の出力先は fixture の外に置く
+# 単体ソース経路は作業木の中の未追跡の出力を入力として扱えないので既定の出力先は fixture の外
 fixture=$scratch/fixture
 output=$(realpath -m "${1:-$scratch/out}")
 mkdir -p "$fixture"/{Target,Tests}

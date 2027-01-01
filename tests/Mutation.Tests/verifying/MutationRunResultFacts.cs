@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>対象ごとの帰結から数える走行全体の失敗の検査</summary>
 public sealed class MutationRunResultFacts
 {
-    /// <summary>test runner の失敗で判定できなかった変異を、全対象で合計すること</summary>
+    /// <summary>test runner の失敗で判定できなかった変異を全対象で合計すること</summary>
     [Test]
     public async Task Runner_failures_are_summed_over_all_targets()
     {

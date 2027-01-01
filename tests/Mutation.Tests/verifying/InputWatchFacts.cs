@@ -3,10 +3,13 @@ using Mutation.Infrastructure;
 
 namespace Mutation.Tests;
 
-/// <summary>捕捉した入力の、更新日時でなく内容での照合と、配備済みの file と build の入力の範囲の検査</summary>
+/// <summary>捕捉した入力を更新日時でなく内容で照合することと配備済みの file と build の入力の範囲の検査</summary>
 public sealed class InputWatchFacts
 {
-    /// <summary>内容を書き換えた配備済みの file はどちらの範囲でも、source と project file は全体の範囲でだけ、置き換わった入力になること</summary>
+    /// <summary>
+    /// 内容を書き換えた配備済みの file はどちらの範囲でも置き換わった入力になること
+    /// source と project file は全体の範囲でだけ置き換わった入力になること
+    /// </summary>
     /// <param name="name">書き換える file</param>
     /// <param name="deployed">配備済みの範囲でも置き換わりになるか</param>
     [Test]
@@ -36,7 +39,7 @@ public sealed class InputWatchFacts
             .IsEquivalentTo(deployed ? [scene.At(name)] : Array.Empty<string>());
     }
 
-    /// <summary>同じ長さの別の内容も置き換わりになり、更新日時だけの変化と、元の内容へ戻した書き直しは置き換わりにならないこと</summary>
+    /// <summary>同じ長さの別の内容も置き換わりになり更新日時だけの変化と元の内容へ戻した書き直しは置き換わりにならないこと</summary>
     [Test]
     public async Task The_content_decides_and_not_the_time_stamp()
     {
@@ -57,7 +60,7 @@ public sealed class InputWatchFacts
         await Assert.That(watch.Changed(InputScope.Everything)).IsEmpty();
     }
 
-    /// <summary>同じ長さの内容へ書き換えて更新日時を戻した入力も、更新日時の同じ別の file へ付け替えた link も、置き換わりになること</summary>
+    /// <summary>同じ長さの内容へ書き換えて更新日時を戻した入力も更新日時の同じ別の file へ付け替えた link も置き換わりになること</summary>
     /// <param name="link">入力が symbolic link か</param>
     [Test]
     [Arguments(false)]
@@ -107,7 +110,7 @@ public sealed class InputWatchFacts
         await Assert.That(watch.Changed(InputScope.Everything)).IsEquivalentTo([source]);
     }
 
-    /// <summary>消えた入力も置き換わりになり、捕捉したときに無かった入力が現れても置き換わりになること</summary>
+    /// <summary>消えた入力も置き換わりになり捕捉したときに無かった入力が現れても置き換わりになること</summary>
     [Test]
     public async Task A_removed_input_and_an_input_that_appears_are_reported()
     {
@@ -123,7 +126,10 @@ public sealed class InputWatchFacts
             .IsEquivalentTo([scene.At("bin/Target.dll"), scene.At("src/Upstream.cs")]);
     }
 
-    /// <summary>内容の hash は、見張る file では捕捉したときの内容から、見張らない file では今の内容から求め、読めない file では、その path を返すこと</summary>
+    /// <summary>
+    /// 内容の hash は見張る file なら捕捉したときの内容を使い見張らない file なら今の内容を使って求めること
+    /// 読めない file ではその path を返すこと
+    /// </summary>
     /// <param name="name">捕捉の後に書き換える file</param>
     /// <param name="captured">捕捉したときの内容の hash になるか</param>
     [Test]
@@ -147,7 +153,7 @@ public sealed class InputWatchFacts
             .IsEqualTo(scene.At("src/absent.cs"));
     }
 
-    /// <summary>deps.json が挙げない配備先の file は、テストが書いても置き換わりにならないこと</summary>
+    /// <summary>deps.json が挙げない配備先の file はテストが書いても置き換わりにならないこと</summary>
     [Test]
     public async Task Files_the_tests_write_next_to_the_assembly_are_not_inputs()
     {
@@ -160,8 +166,8 @@ public sealed class InputWatchFacts
         await Assert.That(watch.Changed(InputScope.Everything)).IsEmpty();
     }
 
-    /// <summary>deps.json を読めない配備でも、テスト assembly とその設定は見張ること</summary>
-    /// <param name="deps">deps.json の内容。不在なら file が無い</param>
+    /// <summary>deps.json を読めない配備でもテスト assembly とその設定は見張ること</summary>
+    /// <param name="deps">deps.json の内容(不在なら file なし)</param>
     [Test]
     [Arguments(null)]
     [Arguments("{ torn")]

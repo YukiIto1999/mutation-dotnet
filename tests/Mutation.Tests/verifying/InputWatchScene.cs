@@ -3,7 +3,7 @@ using Mutation.Infrastructure;
 
 namespace Mutation.Tests;
 
-/// <summary>配備済みのテストと、対象と参照先の project を置いた一時 directory</summary>
+/// <summary>配備済みのテストと対象・参照先の project を置いた一時 directory</summary>
 internal sealed class InputWatchScene : IDisposable
 {
     /// <summary>この環境の根</summary>

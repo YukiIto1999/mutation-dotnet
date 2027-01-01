@@ -6,13 +6,16 @@ using static Mutation.Tests.BatchSuiteScript;
 
 namespace Mutation.Tests;
 
-/// <summary>差し替えた成果物の一括実行が、テストの結果を揃えずに終わったときの終わり方の検査</summary>
-/// <remarks>台本の worker が発見と一括実行に答える。結末は差し替えの判定がそのまま読む</remarks>
+/// <summary>差し替えた成果物の一括実行がテストの結果を揃えずに終わったときの終わり方の検査</summary>
+/// <remarks>
+/// 発見と一括実行に答える台本の worker
+/// 差し替えの判定がそのまま読む結末
+/// </remarks>
 public sealed class BaselineSuiteEndingFacts
 {
-    /// <summary>テストを発見できない、一括実行が失敗を返す、発見した各テストを一度ずつ記録しない応答は、テストの結果と見なさず理由付きの異常な終わり方にすること</summary>
+    /// <summary>テストを発見できない応答・一括実行が失敗を返す応答・発見した各テストを一度ずつ記録しない応答はテストの結果と見なさず理由付きの異常な終わり方にすること</summary>
     /// <param name="answer">台本の worker の答え方</param>
-    /// <param name="reason">理由に含まれるべき worker の言葉。問わなければ空</param>
+    /// <param name="reason">理由に含まれるべき worker の言葉(問わなければ空)</param>
     /// <returns>worker の一括実行を含む非同期検査</returns>
     [Test]
     [Arguments("discover-failed", "no test host")]
@@ -58,7 +61,7 @@ public sealed class BaselineSuiteEndingFacts
         await Assert.That(suite.Results).IsEmpty();
     }
 
-    /// <summary>期限までに一括実行が答えなければ、異常でなく時間切れとして終わること</summary>
+    /// <summary>期限までに一括実行が答えなければ異常でなく時間切れとして終わること</summary>
     /// <returns>台本の時計で期限を尽くす非同期検査</returns>
     [Test]
     public async Task A_suite_that_never_answers_ends_as_timed_out()
@@ -83,7 +86,7 @@ public sealed class BaselineSuiteEndingFacts
         await Assert.That(suite.Results).IsEmpty();
     }
 
-    /// <summary>完走した一括実行は常駐メモリの最大を伴い、起動情報の上限を超えた一括実行は、異常でなくその上限の超過として終わること</summary>
+    /// <summary>完走した一括実行は常駐メモリの最大を伴い起動情報の上限を超えた一括実行は異常でなくその上限の超過として終わること</summary>
     /// <param name="bloated">一括実行の間に上限を超えるか</param>
     [Test]
     [Arguments(true)]

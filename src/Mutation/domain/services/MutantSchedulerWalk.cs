@@ -4,16 +4,17 @@ public static partial class MutantScheduler
 {
     /// <summary>直列の対照の順をたどる証明付き共有実行の計画</summary>
     /// <remarks>
-    /// 並列の一括対照と直列の対照のどちらでも通らなかった変異は、活性化しても実行が変わらないので検査せず被覆なしにする
-    /// static 初期化中かテストの外で通った変異、二つの対照で到達が食い違う変異、fixture を共有するテストが通る変異は、新規 process で全件を検査する
-    /// 新規 process での検査は、検出しそうなテストを先に別の process で試す。証明付き共有実行から回ってきた変異も同じ
+    /// 並列の一括対照と直列の対照のどちらでも通らなかった変異は活性化しても実行が変わらないので検査せず被覆なし
+    /// static 初期化中かテストの外で通った変異・二つの対照で到達が食い違う変異・fixture を共有するテストが通る変異は新規 process での全件検査の対象
+    /// 新規 process での検査では検出しそうなテストを先に別の process で試す手順
+    /// 証明付き共有実行から回ってきた変異も同じ手順
     /// </remarks>
     /// <param name="candidates">static 除外の後の変異</param>
     /// <param name="baseline">並列の一括対照の観測</param>
     /// <param name="walk">直列の対照の観測</param>
     /// <param name="isolation">新規 process での全件検査</param>
     /// <param name="excluded">static 除外で外した変異</param>
-    /// <returns>証明付き共有実行か新規 process での全件検査の計画と、被覆なしの変異</returns>
+    /// <returns>証明付き共有実行か新規 process での全件検査の計画と被覆なしの変異</returns>
     private static SchedulingOutcome Walked(
         IReadOnlyList<Mutant> candidates,
         BaselineProfile baseline,

@@ -3,7 +3,7 @@ using System.Reflection;
 namespace Mutation.Worker;
 
 /// <summary>基準からの状態の変化</summary>
-/// <param name="Program">対象とテストの状態、大域設定、書き込み先のうち変わったものの名前</param>
+/// <param name="Program">対象とテストの状態・大域設定・書き込み先のうち変わったものの名前</param>
 /// <param name="Library">第三者の library の object の中身だけが変わった根の名前</param>
 internal sealed record StateDelta(IReadOnlyList<string> Program, IReadOnlyList<string> Library)
 {
@@ -13,8 +13,8 @@ internal sealed record StateDelta(IReadOnlyList<string> Program, IReadOnlyList<s
 
 /// <summary>テストから到達し得る process 全体の状態の指紋</summary>
 /// <remarks>
-/// 根は、テスト assembly の directory から読み込んだ assembly と変異 assembly の全ての static field と、process の大域設定と、見張る書き込み先である
-/// 根を持つ型の初期化子を指紋を採る時点で走らせることは、元の実行と同じとみなす
+/// 根はテスト assembly の directory から読み込んだ assembly と変異 assembly の全ての static field と process の大域設定と見張る書き込み先
+/// 指紋を採る時点で根を持つ型の初期化子を走らせるのは元の実行と同じ扱い
 /// </remarks>
 /// <param name="testAssembly">テスト assembly の絶対 path</param>
 /// <param name="targetAssemblyName">変異 assembly の単純名</param>
@@ -26,10 +26,14 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     /// <summary>static field の外の観測</summary>
     private readonly IReadOnlyList<ProcessProbe> probes = ProcessState.Probes(testAssembly);
 
-    /// <summary>根から辿る graph の hash。最初の採取で作る</summary>
+    /// <summary>根から辿る graph の hash(最初の採取で作成)</summary>
     private GraphHash? graph;
 
-    /// <summary>今の状態の指紋。大域設定、見張る書き込み先、static field の順で、前に採った指紋と同じ位置は同じ根を指す</summary>
+    /// <summary>
+    /// 今の状態の指紋
+    /// 大域設定・見張る書き込み先・static field の順
+    /// 前に採った指紋と同じ位置が指すのは同じ根
+    /// </summary>
     /// <returns>根ごとの hash</returns>
     internal RootHash[] Take()
     {
@@ -44,7 +48,10 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     }
 
     /// <summary>二つの指紋の違い</summary>
-    /// <remarks>library の新しい根は、対象とテストの状態を抱えていなかったとみなして比べる。それ以外の新しい根は変化とみなす</remarks>
+    /// <remarks>
+    /// library の新しい根は対象とテストの状態を抱えていなかったとみなして比較
+    /// それ以外の新しい根は変化としての扱い
+    /// </remarks>
     /// <param name="before">先に採った指紋</param>
     /// <param name="after">後に採った指紋</param>
     /// <returns>変わった根の名前</returns>
@@ -81,7 +88,10 @@ internal sealed class StateFingerprint(string testAssembly, string targetAssembl
     private string Name(int index) =>
         index < probes.Count ? probes[index].Name : roots.Current()[index - probes.Count].Name;
 
-    /// <summary>static field の値。型の初期化が失敗した field は失敗の型で表す</summary>
+    /// <summary>
+    /// static field の値
+    /// 型の初期化が失敗した field は失敗の型で表現
+    /// </summary>
     private static object? Read(FieldInfo field)
     {
         try

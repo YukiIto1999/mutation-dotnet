@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>単体編集で generator の出力が変わるなら、元版の生成コードを持つ切替 DLL にその編集を載せない</summary>
+/// <summary>generator の出力を変える単体編集を元版の生成コードを持つ切替 DLL から除外する処理</summary>
 internal sealed class EditedGeneratorInputs
 {
     private readonly CSharpCompilation inputs;

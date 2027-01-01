@@ -5,10 +5,14 @@ namespace Mutation.Tests;
 
 public sealed partial class MutantSchedulerFacts
 {
-    /// <summary>直列の対照があれば、到達した変異を対照の順に並べた被覆テストの証明付き計画にし、証明できない変異を新規 process に回すこと</summary>
+    /// <summary>直列の対照があれば到達した変異は被覆テストを対照の順に並べた証明付き計画にし証明できない変異は新規 process に回すこと</summary>
     /// <remarks>
-    /// 連番 0 はどちらの対照でも不到達、1 はテスト 0 と 2 が被覆、2 は source 上の static 文脈、3 は fixture を共有するテストだけが被覆、
-    /// 4 は並列の一括対照でだけ到達、5 は static 初期化を引き起こしたテストを持つ
+    /// 連番 0 はどちらの対照でも不到達
+    /// 連番 1 はテスト 0 と 2 が被覆
+    /// 連番 2 は source 上の static 文脈
+    /// 連番 3 は fixture を共有するテストだけが被覆
+    /// 連番 4 は並列の一括対照でだけ到達
+    /// 連番 5 は static 初期化を引き起こしたテストを持つ変異
     /// </remarks>
     [Test]
     public async Task Strict_with_a_walk_certifies_covered_mutants_and_isolates_the_unprovable()
@@ -52,8 +56,12 @@ public sealed partial class MutantSchedulerFacts
             .IsTrue();
     }
 
-    /// <summary>新規 process での検査に、変異を通るテストを短い順に全テストの所要時間の半分まで添え、static 初期化で効く変異には同じ file の変異を通るテストを添えること</summary>
-    /// <remarks>連番 0 は全テストが被覆、1 は source 上の static 文脈でどのテストにも帰属しない到達、2 は最も長いテストだけが被覆</remarks>
+    /// <summary>新規 process での検査に変異を通るテストを短い順に全テストの所要時間の半分まで添え static 初期化で効く変異には同じ file の変異を通るテストを添えること</summary>
+    /// <remarks>
+    /// 連番 0 は全テストが被覆
+    /// 連番 1 は source 上の static 文脈でどのテストにも帰属しない到達
+    /// 連番 2 は最も長いテストだけが被覆
+    /// </remarks>
     [Test]
     public async Task Strict_with_a_walk_tries_the_shortest_reaching_tests_first()
     {
@@ -86,8 +94,11 @@ public sealed partial class MutantSchedulerFacts
             .IsTrue();
     }
 
-    /// <summary>先に試すテストを単位ごとに選び、変異を通る一件だけを単位から抜き出さず、合計が上限を超える単位は選ばないこと</summary>
-    /// <remarks>連番 0 は短い単位の二件目と最も長い単位の一件が被覆、1 は最も長い単位の短い一件だけが被覆</remarks>
+    /// <summary>先に試すテストを単位ごとに選び変異を通る一件だけを単位から抜き出さず合計が上限を超える単位は選ばないこと</summary>
+    /// <remarks>
+    /// 連番 0 は短い単位の二件目と最も長い単位の一件が被覆
+    /// 連番 1 は最も長い単位の短い一件だけが被覆
+    /// </remarks>
     [Test]
     public async Task Strict_with_a_walk_tries_whole_units_first()
     {
@@ -127,7 +138,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(likely[1]).IsNull();
     }
 
-    /// <summary>process の起動に比べて短い名簿では、先に試すテストを添えないこと</summary>
+    /// <summary>process の起動に比べて短い名簿では先に試すテストを添えないこと</summary>
     [Test]
     public async Task Strict_with_a_walk_runs_a_short_roster_whole()
     {
@@ -140,7 +151,7 @@ public sealed partial class MutantSchedulerFacts
         await Assert.That(outcome.Plans.Single().Execution.ToIsolated().Likely).IsNull();
     }
 
-    /// <summary>並列の一括対照では連番 1 から 5 が到達し、直列の対照がテストを 2、0、1 の順に走らせ、テスト 1 が fixture を共有する基準観測</summary>
+    /// <summary>並列の一括対照では連番 1 から 5 が到達し直列の対照がテストを 2・0・1 の順に走らせてテスト 1 が fixture を共有する基準観測</summary>
     private static BaselineProfile ReorderedWalk()
     {
         var batch = new CoverageMap(
@@ -175,7 +186,7 @@ public sealed partial class MutantSchedulerFacts
         };
     }
 
-    /// <summary>テスト一件ずつの単位で、二つの対照の被覆が一致する基準観測</summary>
+    /// <summary>テスト一件ずつの単位で二つの対照の被覆が一致する基準観測</summary>
     private static BaselineProfile Walked(IReadOnlyList<TestCaseInfo> tests, CoverageMap coverage)
     {
         var profile = Profile(tests, coverage);

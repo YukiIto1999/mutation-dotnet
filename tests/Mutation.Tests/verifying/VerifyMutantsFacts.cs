@@ -5,11 +5,17 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>一対象の workflow が 実行前に決まる判定と実行の判定を合わせることと 生存の再検証と 検査の方式の違いの検査</summary>
+/// <summary>一対象の workflow が実行前に決まる判定と実行の判定を合わせること・生存の再検証・検査の方式の違いの検査</summary>
 public sealed partial class VerifyMutantsFacts
 {
-    /// <summary>review で 即時の未被覆と static 除外の判定が 実行した変異の判定と並び 一括の compile で無効化した変異は単体の source での判定に回すこと</summary>
-    /// <remarks>連番 0 は static で除外 1 は無効化 2 は被覆されて検出 3 は被覆されない。この環境に基準経路は無いので 1 は未判定に留まる</remarks>
+    /// <summary>review で即時の未被覆と static 除外の判定が実行した変異の判定と並び一括の compile で無効化した変異は単体の source での判定に回すこと</summary>
+    /// <remarks>
+    /// 連番 0 は static で除外
+    /// 連番 1 は無効化
+    /// 連番 2 は被覆されて検出
+    /// 連番 3 は被覆されない変異
+    /// この環境に基準経路は無いので 1 は未判定のまま
+    /// </remarks>
     [Test]
     public async Task Mutants_settled_before_execution_keep_their_verdicts_beside_the_executed_ones_in_review()
     {
@@ -43,7 +49,7 @@ public sealed partial class VerifyMutantsFacts
             .IsEquivalentTo([2]);
     }
 
-    /// <summary>前回の検出テストを先に回す review の指定が 前回の記録を読んで実行の順序へ渡すこと</summary>
+    /// <summary>前回の検出テストを先に回す review の指定が前回の記録を読んで実行の順序へ渡すこと</summary>
     [Test]
     public async Task Review_with_prior_killers_first_reads_the_prior_killers()
     {
@@ -68,7 +74,7 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(pipeline.PriorKillersRead).IsEqualTo(1);
     }
 
-    /// <summary>review の生存の再検証を求めた走行が 生存した変異だけを新規 process の実行形で実行し直すこと</summary>
+    /// <summary>review の生存の再検証を求めた走行が生存した変異だけを新規 process の実行形で実行し直すこと</summary>
     /// <remarks>連番 0 は検出 1 と 2 は共有の実行で生存</remarks>
     [Test]
     public async Task Survivors_alone_are_run_again_in_fresh_processes_when_validation_is_requested()
@@ -86,8 +92,12 @@ public sealed partial class VerifyMutantsFacts
             .IsTrue();
     }
 
-    /// <summary>新規 process の実行で検出された生存が検出になり 他の変異の判定は変わらないこと</summary>
-    /// <remarks>連番 1 は再検証で検出 連番 2 は再検証でも生存 連番 0 は再検証の対象でない</remarks>
+    /// <summary>新規 process の実行で検出された生存が検出になり他の変異の判定は変わらないこと</summary>
+    /// <remarks>
+    /// 連番 1 は再検証で検出
+    /// 連番 2 は再検証でも生存
+    /// 連番 0 は再検証の対象外
+    /// </remarks>
     [Test]
     public async Task A_survivor_detected_by_the_fresh_process_becomes_detected_and_the_other_verdicts_stay()
     {
@@ -132,7 +142,7 @@ public sealed partial class VerifyMutantsFacts
         await Assert.That(result.Verdicts[mutant.Id]).IsEqualTo(new MutantVerdict.Killed("reader"));
     }
 
-    /// <summary>被覆外の検査で、共有値を書くテストと共有値を読むテストを計画の順に辿った判定</summary>
+    /// <summary>被覆外の検査で共有値を書くテストと共有値を読むテストを計画の順に辿った判定</summary>
     private static MutantVerdict RunStatefulTests(MutantPlan plan)
     {
         var written = false;
@@ -157,7 +167,7 @@ public sealed partial class VerifyMutantsFacts
             ValidateSurvivors = true,
         };
 
-    /// <summary>三件の変異を持ち 共有の実行では連番 0 だけが検出され 新規 process では連番 1 だけが検出される環境</summary>
+    /// <summary>三件の変異を持ち共有の実行では連番 0 だけが検出され新規 process では連番 1 だけが検出される環境</summary>
     private static FakePipeline SurvivorsPipeline()
     {
         var mutants = new[]
@@ -182,7 +192,7 @@ public sealed partial class VerifyMutantsFacts
             _ => new MutantVerdict.Survived(),
         };
 
-    /// <summary>基準経路の無い環境で、単体の source に回した変異が留まる未判定</summary>
+    /// <summary>基準経路の無い環境で単体の source に回した変異が留まる未判定</summary>
     private static MutantVerdict NotReplayable { get; } =
         new MutantVerdict.Unjudged(
             new UnjudgedCause.RunnerFailure("単体の source でこの変異を再現できない")

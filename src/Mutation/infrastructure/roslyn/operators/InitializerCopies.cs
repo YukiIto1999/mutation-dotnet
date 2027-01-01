@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>オブジェクト初期化子の中の、変数のメンバーを同名のメンバーへそのまま写す代入の検出</summary>
+/// <summary>オブジェクト初期化子の中で変数のメンバーを同名のメンバーへそのまま写す代入の検出</summary>
 internal static class InitializerCopies
 {
     /// <summary>変換を挟まず同名の格納先へ直接転記する初期化子の要素</summary>
@@ -85,7 +85,7 @@ internal static class InitializerCopies
 
     /// <summary>転記で実行するアクセサーがソース上の非仮想の自動実装であることの判定</summary>
     /// <param name="property">転記元か転記先のプロパティ</param>
-    /// <param name="accessor">転記で実行する読み取りまたは書き込みのメソッド</param>
+    /// <param name="accessor">転記で実行する読み取りか書き込みのメソッド</param>
     /// <returns>ユーザー定義の処理を呼び出さない場合に真</returns>
     private static bool AutoAccessor(IPropertySymbol property, IMethodSymbol? accessor) =>
         property

@@ -7,23 +7,27 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure;
 
-/// <summary>mutant の判定を決める入力の閉包の、内容 hash での記述</summary>
+/// <summary>mutant の判定を決める入力の閉包を内容 hash で表した記述</summary>
 /// <remarks>
-/// 確かめられない入力が一つでもあれば、閉包の同一性は示せないので、記述でなくその入力を返す。呼び出し側は、その結果を再利用の根拠にしない
-/// 内容を持たない socket、名前付き pipe、指す先の無い link は、名指しした入力なら確かめられないものとし、directory の中にあるだけなら種類か指す先を記述に入れる
-/// test project の外の file、network、時刻は閉包に入れない
+/// 確かめられない入力が一つでもあれば閉包の同一性を示せないので返すのは記述でなくその入力
+/// その結果は呼び出し側での再利用の根拠から除外
+/// 内容を持たない socket・名前付き pipe・指す先の無い link は名指しした入力なら確かめられないもの
+/// これらが directory の中にあるだけなら記述に入れるのは種類か指す先
+/// 閉包に入れない test project の外の file・network・時刻
 /// </remarks>
 internal static class InputClosure
 {
-    /// <summary>test assembly の directory に置かれた全 file の、内容 hash での記述</summary>
+    /// <summary>test assembly の directory に置かれた全 file を内容 hash で表した記述</summary>
     /// <remarks>
-    /// test assembly、依存する assembly、deps と runtimeconfig、設定と test data の file を含む。directory を名前では除かない
-    /// 除くのは、engine 自身が成果物を書く directory だけである。その内容は test の実行が決めるものでなく、走行のたびに変わる
+    /// 対象に含めるのは test assembly・依存する assembly・deps と runtimeconfig・設定と test data の file
+    /// directory は名前による除外なし
+    /// 除外対象は engine 自身が成果物を書く directory に限定
+    /// その内容は test の実行が決めるものではなく走行のたびに変化
     /// </remarks>
     /// <param name="testAssemblyPath">test assembly の絶対 path</param>
     /// <param name="ownedDirectory">engine 自身が成果物を書く directory の絶対 path</param>
     /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
-    /// <returns>path と内容 hash の列の記述か、確かめられなかった directory か file</returns>
+    /// <returns>path と内容 hash の列の記述か確かめられなかった directory か file</returns>
     public static Result<string, UnverifiedInput> TestClosure(
         string testAssemblyPath,
         string ownedDirectory,
@@ -49,14 +53,18 @@ internal static class InputClosure
             );
     }
 
-    /// <summary>engine と compiler と binlog の解釈の assembly、worker の実体、runtime の版の記述</summary>
+    /// <summary>engine と compiler と binlog の解釈の assembly・worker の実体・runtime の版の記述</summary>
     /// <remarks>
-    /// worker は host 実行体が worker assembly を開いて起動する。host は worker assembly の directory にある runtimeconfig と deps と依存 assembly から実行環境を決めるので、
-    /// host 実行体と、その directory の全 file を worker の実体として含める。deployed output の持ち主である directory を使い、依存の一覧は組み直さない
-    /// 既定の worker は engine と別の worker/ に置くので、worker の directory は engine の依存を含まない。compile の入力を binlog から読む StructuredLogger と、engine が結果の型に使う TypeModeling は engine 側の assembly として名指しで含める
+    /// host 実行体が worker assembly を開くことで worker が起動
+    /// host は worker assembly の directory にある runtimeconfig と deps と依存 assembly から実行環境を決定
+    /// そのためこの directory の全 file と host 実行体を worker の実体として収録
+    /// deployed output の持ち主である directory を使い依存の一覧は組み直さない方式
+    /// 既定の worker は engine と別の worker/ に置くので worker の directory は engine の依存を含まない構成
+    /// engine 側の assembly として名指しで含めるのは compile の入力を binlog から読む StructuredLogger
+    /// 同じく名指しで含めるのは engine が結果の型に使う TypeModeling
     /// </remarks>
     /// <param name="worker">worker を起動する host 実行体と worker assembly の所在</param>
-    /// <returns>runtime の版と、実体の path と内容 hash の列の記述か、確かめられなかった実体</returns>
+    /// <returns>runtime の版に実体の path と内容 hash の列を添えた記述か確かめられなかった実体</returns>
     public static Result<string, UnverifiedInput> DescribeToolchain(WorkerHost worker)
     {
         string[] assemblies =
@@ -100,7 +108,7 @@ internal static class InputClosure
     /// <summary>file の path と内容 hash の一行ずつの記述</summary>
     /// <param name="paths">記述する file の絶対 path</param>
     /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
-    /// <returns>記述か、最初に確かめられなかった file</returns>
+    /// <returns>記述か最初に確かめられなかった file</returns>
     public static Result<string, UnverifiedInput> Describe(
         IEnumerable<string> paths,
         Func<string, Result<string, UnverifiedInput>> hashOf
@@ -128,7 +136,7 @@ internal static class InputClosure
 
     /// <summary>directory の下の全 file の絶対 path</summary>
     /// <param name="directory">列挙する directory の絶対 path</param>
-    /// <returns>順不同の絶対 path の列か、列挙できなかった directory</returns>
+    /// <returns>順不同の絶対 path の列か列挙できなかった directory</returns>
     private static Result<string[], UnverifiedInput> FilesUnder(string directory)
     {
         try
@@ -143,11 +151,14 @@ internal static class InputClosure
         }
     }
 
-    /// <summary>directory の中にあるだけの file の、内容の hash か、内容を持たないものの種類か指す先</summary>
-    /// <remarks>テストが残した socket や指す先の無い link は、どの test から見ても読める内容を持たない。それを理由に、他の全ての入力が同じ対象の同一性を失わせない</remarks>
+    /// <summary>directory の中にあるだけの file について求める内容の hash か内容を持たない場合の種類か指す先</summary>
+    /// <remarks>
+    /// テストが残した socket や指す先の無い link はどの test から見ても読める内容を持たないもの
+    /// 他の全ての入力が同じ対象ではそれを理由に同一性を失わせない扱い
+    /// </remarks>
     /// <param name="path">列挙した file の絶対 path</param>
     /// <param name="hashOf">file の絶対 path から内容の hash への対応</param>
-    /// <returns>内容を見分ける記述か、内容があるのに確かめられなかった file</returns>
+    /// <returns>内容を見分ける記述か内容があるのに確かめられなかった file</returns>
     private static Result<string, UnverifiedInput> ContentOf(
         string path,
         Func<string, Result<string, UnverifiedInput>> hashOf
@@ -170,7 +181,10 @@ internal static class InputClosure
             : content;
     }
 
-    /// <summary>path が directory の下にあるか。directory 自身や、名前の似た別の directory は含めない</summary>
+    /// <summary>
+    /// path が directory の下にあるかの判定
+    /// directory 自身や名前の似た別の directory は対象外
+    /// </summary>
     private static bool IsUnder(string directory, string path)
     {
         var relative = Path.GetRelativePath(directory, path);
@@ -181,7 +195,10 @@ internal static class InputClosure
 
     /// <summary>file 内容の SHA-256</summary>
     /// <param name="path">file の path</param>
-    /// <returns>16 進の hash か、読めなかった理由。通常の file でないものは、開くと止まり得るので開かずに失敗とする</returns>
+    /// <returns>
+    /// 16 進の hash か読めなかった理由
+    /// 通常の file でないものは開くと止まり得るので開かずに失敗
+    /// </returns>
     internal static Result<string, UnverifiedInput> HashOf(string path)
     {
         if (FileStamps.SpecialKind(path) is { } kind)

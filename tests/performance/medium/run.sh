@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 合成ターゲットへ本ツールと Stryker.NET を実行し、実測を比較する
+# 合成ターゲットへ本ツールと Stryker.NET を実行して実測を比較
 set -euo pipefail
 
 modules=40

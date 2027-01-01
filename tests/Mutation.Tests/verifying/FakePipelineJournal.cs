@@ -3,10 +3,10 @@ using Mutation.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>判定の記録の開始、追記、確定を記録する port の代役</summary>
+/// <summary>判定の記録の開始・追記・確定を記録する port の代役</summary>
 internal sealed partial class FakePipeline
 {
-    /// <summary>判定の記録を始めるか始め直したときの、その時点で分かっている判定の保存の内容。呼び出しごとに一つ</summary>
+    /// <summary>判定の記録を始めるか始め直した時点で分かっている判定の保存の内容(呼び出しごとに一つ)</summary>
     public List<SnapshotSaveRequest> Begun { get; } = [];
 
     /// <inheritdoc />
@@ -16,13 +16,13 @@ internal sealed partial class FakePipeline
         return new Journal(this);
     }
 
-    /// <summary>記録に追記した判定。追記した順に一つずつ</summary>
+    /// <summary>記録に追記した判定(追記した順に一つずつ)</summary>
     public List<(MutantId Id, MutantVerdict Verdict)> Appended { get; } = [];
 
-    /// <summary>記録を確定した保存の内容。確定ごとに一つ</summary>
+    /// <summary>記録を確定した保存の内容(確定ごとに一つ)</summary>
     public List<SnapshotSaveRequest> Saved { get; } = [];
 
-    /// <summary>追記と確定をこの環境に記録する、判定の記録</summary>
+    /// <summary>追記と確定をこの環境に記録する判定の記録</summary>
     /// <param name="owner">検査環境</param>
     private sealed class Journal(FakePipeline owner) : IVerdictJournal
     {

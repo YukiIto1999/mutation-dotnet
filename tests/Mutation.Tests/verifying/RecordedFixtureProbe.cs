@@ -9,10 +9,10 @@ namespace Mutation.Tests;
 
 internal sealed partial class RecordedFixture
 {
-    /// <summary>検査器を開き、出力を求めて一か所の編集を調べた応答</summary>
-    /// <param name="find">置き換える text。最初の出現を置き換える</param>
+    /// <summary>検査器を開いて出力を求めて一か所の編集を調べた応答</summary>
+    /// <param name="find">置き換える text(置き換えるのは最初の出現)</param>
     /// <param name="replacement">挿入する text</param>
-    /// <param name="document">編集する文書の、root からの相対 path。省略時は対象の source</param>
+    /// <param name="document">編集する文書を示す root からの相対 path(省略時は対象の source)</param>
     public async Task<ProbeResponse> ProbeAsync(
         string find,
         string replacement,
@@ -58,7 +58,7 @@ internal sealed partial class RecordedFixture
             : responses[1];
     }
 
-    /// <summary>記録した全ての compile と、対象と、記録の無い利用側で検査器を開く要求</summary>
+    /// <summary>記録した全ての compile・対象・記録の無い利用側で検査器を開く要求</summary>
     /// <returns>開く要求</returns>
     private ProbeRequest OpenRequest() =>
         new(

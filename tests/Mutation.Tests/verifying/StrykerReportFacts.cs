@@ -87,7 +87,7 @@ public sealed class StrykerReportFacts
         await Assert.That(mutants[0].GetProperty("testsCompleted").GetInt32()).IsEqualTo(0);
     }
 
-    /// <summary>最終応答の前に止まった隔離実行が観測した失敗を、単一 suite の対象の検出テストに混ぜないこと</summary>
+    /// <summary>最終応答の前に止まった隔離実行が観測した失敗を単一 suite の対象の検出テストに混ぜないこと</summary>
     [Test]
     public async Task Failures_seen_by_a_matrix_run_without_a_final_response_are_not_killers()
     {
@@ -109,7 +109,7 @@ public sealed class StrykerReportFacts
         await Assert.That(mutants[0].GetProperty("matrixComplete").GetBoolean()).IsFalse();
     }
 
-    /// <summary>suite を束ねた対象だけが、行の失敗に別 suite が証明した検出テストを足し、engine を per-suite と書くこと</summary>
+    /// <summary>suite を束ねた対象だけが行の失敗に別 suite が証明した検出テストを足して engine を per-suite と書くこと</summary>
     /// <param name="merged">suite を束ねた対象か</param>
     /// <param name="killers">killedBy に書くテストのコンマ区切り</param>
     /// <param name="engine">engine に書く判定経路</param>
@@ -162,7 +162,7 @@ public sealed class StrykerReportFacts
             .IsEmpty();
     }
 
-    /// <summary>変異で増えたテストの検出が、報告の testFiles にそのテストを一件だけ足し、killedBy の参照先が必ずあること</summary>
+    /// <summary>変異で増えたテストの検出が報告の testFiles にそのテストを一件だけ足して killedBy の参照先が必ずあること</summary>
     [Test]
     public async Task A_killer_outside_the_original_roster_is_listed_once_by_its_name()
     {

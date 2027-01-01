@@ -6,10 +6,10 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行が、一歩の失敗や取り消しで途中から外れたときの扱いの検査</summary>
+/// <summary>証明付き共有実行が一歩の失敗や取り消しで途中から外れたときの扱いの検査</summary>
 public sealed class TestingOrchestratorWalkInterruptionFacts
 {
-    /// <summary>順を裏付ける対照の無い証明付き計画は、検査の代わりに不足している前提を伝えること</summary>
+    /// <summary>順を裏付ける対照の無い証明付き計画は検査の代わりに不足している前提を伝えること</summary>
     [Test]
     public async Task A_certified_plan_requires_a_serial_control()
     {
@@ -22,7 +22,7 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
         await Assert.That(error?.Message).Contains("直列の対照");
     }
 
-    /// <summary>開設できない worker と期限を超えた一歩は理由を分けて報告し、新規 process の検査結果だけを採ること</summary>
+    /// <summary>開設できない worker と期限を超えた一歩は理由を分けて報告し新規 process の検査結果だけを採ること</summary>
     [Test]
     [Arguments(true, "could not open a worker")]
     [Arguments(false, "exceeded its time budget")]
@@ -61,7 +61,7 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
         await Assert.That(execution.SurvivingProcesses).IsEmpty();
     }
 
-    /// <summary>順をたどれなくしたテストを、単位の先頭でなくても名前で伝えること</summary>
+    /// <summary>順をたどれなくしたテストを単位の先頭でなくても名前で伝えること</summary>
     [Test]
     public async Task A_stopped_walk_names_the_failing_member_of_the_unit()
     {
@@ -89,7 +89,7 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
             .Contains("the unmutated run of W.B failed");
     }
 
-    /// <summary>新規 process に回した理由を、件数の多い順に、同数なら理由の順にまとめること</summary>
+    /// <summary>新規 process に回した理由を件数の多い順にまとめること(同数なら理由の順)</summary>
     [Test]
     public async Task Reasons_are_listed_from_the_most_common()
     {
@@ -141,8 +141,12 @@ public sealed class TestingOrchestratorWalkInterruptionFacts
             );
     }
 
-    /// <summary>活性化した一歩に応答が得られない変異は新規 process での検査に回し、同じ位置の残りと後の位置を作り直した worker で確定すること</summary>
-    /// <remarks>変異 1 の一歩は台本になく失敗で返る。変異 3 は同じ W.A、変異 2 は W.B で確かめる</remarks>
+    /// <summary>活性化した一歩に応答が得られない変異は新規 process での検査に回し同じ位置の残りと後の位置を作り直した worker で確定すること</summary>
+    /// <remarks>
+    /// 変異 1 の一歩は台本になく返る結果は失敗
+    /// 変異 3 は同じ W.A での確認
+    /// 変異 2 は W.B での確認
+    /// </remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_mutant_whose_step_fails_is_isolated_and_the_rest_are_walked_on_a_fresh_worker()

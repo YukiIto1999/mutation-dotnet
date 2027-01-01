@@ -6,20 +6,20 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>worker 一つ分のメモリしか無い機で、どの実行形の worker も重ねずに全ての変異を確定することの検査</summary>
+/// <summary>worker 一つ分のメモリしか無い機でどの実行形の worker も重ねずに全ての変異を確定することの検査</summary>
 [NotInParallel]
 public sealed class TestingOrchestratorAdmissionFacts
 {
     /// <summary>台本の worker 一つ分の必要量</summary>
     private const long PeakBytes = 100;
 
-    /// <summary>worker 一つには足り、二つには足りない空き</summary>
+    /// <summary>worker 一つには足りても二つには足りない空き</summary>
     private const long RoomForOne = 150;
 
-    /// <summary>先の worker が走る間に、待たされない worker なら起動し終える長さ</summary>
+    /// <summary>待たされない worker なら先の worker が走る間に起動し終える長さ</summary>
     private const int LongRunMs = 1_000;
 
-    /// <summary>二つの lane があっても共有 worker を一つだけ起動し、その worker が全ての計画を確定すること</summary>
+    /// <summary>二つの lane があっても共有 worker を一つだけ起動しその worker が全ての計画を確定すること</summary>
     [Test]
     public async Task Shared_lanes_do_not_start_a_worker_that_memory_cannot_hold()
     {
@@ -50,7 +50,7 @@ public sealed class TestingOrchestratorAdmissionFacts
         await Assert.That(execution.Calls.Select(call => call.Pid).Distinct().Count()).IsEqualTo(1);
     }
 
-    /// <summary>上限を超えた共有実行の確かめが、共有 worker の返した枠で始まり、待ち続けないこと</summary>
+    /// <summary>上限を超えた共有実行の確かめが共有 worker の返した枠で始まり待ち続けないこと</summary>
     [Test]
     public async Task An_exceeded_shared_run_returns_its_room_to_its_own_adjudication()
     {
@@ -74,7 +74,7 @@ public sealed class TestingOrchestratorAdmissionFacts
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>先に起動した隔離の worker が枠を占めていても、共有 worker が待ち続けず、どちらの変異も確定すること</summary>
+    /// <summary>先に起動した隔離の worker が枠を占めていても共有 worker が待ち続けずどちらの変異も確定すること</summary>
     [Test]
     public async Task A_shared_run_takes_the_room_of_an_isolated_worker_started_ahead()
     {
@@ -99,7 +99,7 @@ public sealed class TestingOrchestratorAdmissionFacts
         await Assert.That(execution.Verdict(2)).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>順をたどる worker を二つ望んでも一つだけ起動し、その worker が全ての変異を確定すること</summary>
+    /// <summary>順をたどる worker を二つ望んでも一つだけ起動しその worker が全ての変異を確定すること</summary>
     [Test]
     public async Task Walkers_are_no_more_than_memory_can_hold()
     {
@@ -126,7 +126,7 @@ public sealed class TestingOrchestratorAdmissionFacts
         await Assert.That(execution.Calls.Select(call => call.Pid).Distinct().Count()).IsEqualTo(1);
     }
 
-    /// <summary>順をたどる worker の間は、次の隔離の worker を先に起動しないこと</summary>
+    /// <summary>順をたどる worker の間は次の隔離の worker を先に起動しないこと</summary>
     [Test]
     public async Task The_next_isolated_worker_is_not_started_beside_a_walker_without_room()
     {

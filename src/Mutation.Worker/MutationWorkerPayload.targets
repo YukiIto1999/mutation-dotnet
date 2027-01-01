@@ -1,10 +1,12 @@
 <Project>
   <!--
-    worker を参照側の出力の worker/ へ、自分の deps と runtimeconfig と依存 assembly ごと置く配置
-    参照側はこの file を import するだけでよく、worker への ProjectReference はここで足す
-    build の出力と publish の出力(tool package の中身)は同じ file の組を同じ相対 path に置くので、in-tree の実行と導入した tool の実行で worker の実体が一致する
-    CLI の deps と worker の deps を一つの directory で混ぜないため、worker は参照側の依存の解決にも compile にも加わらない
-    file の組は worker の GetMutationWorkerPayload が publish と同じ計算で返し、出力 directory の glob に頼らないので古い build の残りを拾わない
+    worker を参照側の出力の worker/ へ自分の deps と runtimeconfig と依存 assembly ごと置く配置
+    参照側はこの file を import するだけでよく worker への ProjectReference はここで追加
+    build の出力と publish の出力(tool package の中身)は同じ file の組を同じ相対 path に配置
+    この配置により in-tree の実行と導入した tool の実行で worker の実体が一致
+    CLI の deps と worker の deps を一つの directory で混ぜないため worker は参照側の依存の解決にも compile にも加わらない構成
+    file の組は worker の GetMutationWorkerPayload が publish と同じ計算で返すもの
+    出力 directory の glob に頼らないので古い build の残りを拾わない仕組み
   -->
   <PropertyGroup>
     <!-- DefaultWorkerHost.DirectoryName と同じ値 -->
@@ -12,8 +14,9 @@
   </PropertyGroup>
 
   <!--
-    worker の build と file の組の取得。ProjectReference の Targets と OutputItemType で、参照の build と同じ呼び出しから受け取る
-    worker の内部を alias で compile に使う参照側も、この参照とは別の ProjectReference を持てる
+    worker の build と file の組の取得
+    ProjectReference の Targets と OutputItemType で参照の build と同じ呼び出しから受け取る仕組み
+    worker の内部を alias で compile に使う参照側もこの参照とは別の ProjectReference を持つことが可能
   -->
   <ItemGroup>
     <ProjectReference
@@ -25,7 +28,10 @@
     />
   </ItemGroup>
 
-  <!-- worker の起動に要る file の組。Build の戻り値など組の外の item は除き、欠けた配置は起動できないので build を止める -->
+  <!--
+    worker の起動に要る file の組
+    Build の戻り値など組の外の item は除き欠けた配置は起動できないので build を停止
+  -->
   <Target
     Name="ResolveMutationWorkerPayload"
     DependsOnTargets="ResolveProjectReferences"
@@ -53,7 +59,10 @@
     />
   </Target>
 
-  <!-- build の出力への配置。FileWrites に載せ、worker から消えた file は IncrementalClean が出力から消す -->
+  <!--
+    build の出力への配置と FileWrites への登録
+    worker から消えた file は IncrementalClean が出力から削除
+  -->
   <Target
     Name="CopyMutationWorkerToOutputDirectory"
     AfterTargets="CopyFilesToOutputDirectory"
@@ -71,7 +80,10 @@
     </Copy>
   </Target>
 
-  <!-- publish の出力への配置。PackAsTool は publish の出力を tool package に入れるので、package にも同じ worker/ が入る -->
+  <!--
+    publish の出力への配置
+    PackAsTool は publish の出力を tool package に入れるので package にも同じ worker/ を収録
+  -->
   <Target
     Name="AddMutationWorkerToPublish"
     AfterTargets="ComputeResolvedFilesToPublishList"

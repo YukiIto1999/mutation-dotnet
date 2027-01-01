@@ -59,7 +59,7 @@ public class StaticCacheTests
 
 public class StaticCacheConsumerTests
 {
-    // 別クラスから同じ key を読む。memo 済みなら Compute を通らない
+    // 別クラスから同じ key を読む処理(memo 済みなら Compute を通らない経路)
     [Fact]
     public void Sum_of_cached_values() => Assert.Equal(27, StaticCache.Get(3) + StaticCache.Get(4));
 }

@@ -4,10 +4,10 @@ using static Mutation.Tests.JudgedNativeRuns;
 
 namespace Mutation.Tests;
 
-/// <summary>新規 process での変異の実行が、検出か生存かを記録したテストの結果から決めることの検査</summary>
+/// <summary>新規 process での変異の実行がテストの結果の記録から検出か生存かを決めることの検査</summary>
 public sealed class ReferenceJudgementMutantFacts
 {
-    /// <summary>失敗したテストの記録がある変異だけを検出にし、元の名簿にあるテストを検出したテストとして優先すること</summary>
+    /// <summary>失敗したテストの記録がある変異だけを検出にし元の名簿にあるテストを検出したテストとして優先すること</summary>
     [Test]
     public async Task Failures_kill_only_when_a_failed_test_is_recorded()
     {
@@ -42,7 +42,7 @@ public sealed class ReferenceJudgementMutantFacts
         );
     }
 
-    /// <summary>正常に終わった変異の実行でも、成功しなかったテストがあるかテストが無ければ生存にせず、該当するテストを示すこと</summary>
+    /// <summary>正常に終わった変異の実行でも成功しなかったテストがあるかテストが無ければ生存にせず該当するテストを示すこと</summary>
     [Test]
     public async Task Survival_requires_tests_that_all_pass()
     {

@@ -35,7 +35,7 @@ public sealed partial class VstestTestHost : ITestHost
     /// <summary>証明付き共有実行の単位の実行</summary>
     private readonly UnitWalk units;
 
-    // adapter の executor は Cancel 後に再利用できないため、実行のたびに作り直す
+    // adapter の executor は Cancel 後に再利用できないため実行のたびに作り直し
     private VstestTestHost(
         SwitchAccessor accessor,
         Func<ITestExecutor> executorFactory,
@@ -58,7 +58,7 @@ public sealed partial class VstestTestHost : ITestHost
     /// <returns>TestCase.Id の文字列表現</returns>
     public static string Id(TestCase testCase) => testCase.Id.ToString();
 
-    /// <summary>directory に置かれた対応 adapter の path。なければ不在</summary>
+    /// <summary>directory に置かれた対応 adapter の path(なければ不在)</summary>
     /// <param name="directory">テスト assembly の directory</param>
     /// <returns>読み込める adapter assembly の絶対 path</returns>
     public static string? AdapterPath(string directory) =>
@@ -69,7 +69,10 @@ public sealed partial class VstestTestHost : ITestHost
     /// <param name="mutatedDirectory">変異 assembly の置き場</param>
     /// <param name="targetAssemblyName">差し替え対象 assembly の単純名</param>
     /// <param name="adapterPath">adapter assembly の絶対 path</param>
-    /// <param name="instruction">対象の切替クラスが起動時に従ったはずの指示。切替コードのない元の assembly を使う対照では不在</param>
+    /// <param name="instruction">
+    /// 対象の切替クラスが起動時に従ったはずの指示
+    /// 切替コードのない元の assembly を使う対照では不在
+    /// </param>
     /// <param name="exclusion">発見した名簿から除くテストの trait の条件</param>
     /// <returns>実行準備の整ったホスト</returns>
     public static VstestTestHost Open(

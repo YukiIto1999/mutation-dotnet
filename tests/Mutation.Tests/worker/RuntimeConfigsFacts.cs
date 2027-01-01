@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>検査器を起動する共有 framework の設定の選択の検査</summary>
 public sealed class RuntimeConfigsFacts
 {
-    /// <summary>読み込む側の設定が 自身より新しい major の基本の framework を求めるときだけ それが選ばれること</summary>
+    /// <summary>読み込む側の設定が自身より新しい major の基本の framework を求めるときだけそれが選ばれること</summary>
     /// <param name="loaded">読み込む側の設定の中身</param>
     /// <param name="expected">選ばれる設定の file 名</param>
     [Test]

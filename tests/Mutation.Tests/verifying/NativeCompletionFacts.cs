@@ -6,13 +6,13 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>新規 process で走らせたテストの終わり方の、終了コードとテスト基盤の記録からの分類の検査</summary>
+/// <summary>新規 process で走らせたテストの終わり方を終了コードとテスト基盤の記録から分類する処理の検査</summary>
 public sealed class NativeCompletionFacts
 {
     /// <summary>期限</summary>
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
-    /// <summary>VSTest の走行は終了コードと TRX の要約と結果が揃って成功か失敗を示すときだけ成功か失敗とし、それ以外を異常とすること</summary>
+    /// <summary>VSTest の走行は終了コードと TRX の要約と結果が揃って成功か失敗を示すときだけ成功か失敗としそれ以外を異常とすること</summary>
     [Test]
     [Arguments(0, "Completed", "Passed,Skipped", nameof(NativeTestCompletion.Passed))]
     [Arguments(0, "Passed", "Passed", nameof(NativeTestCompletion.Passed))]
@@ -51,7 +51,7 @@ public sealed class NativeCompletionFacts
         await Assert.That(completion.GetType().Name).IsEqualTo(expected);
     }
 
-    /// <summary>取り消し・期限切れ・常駐メモリの超過・起動の失敗・記録の欠落は、テストの記録がどうであれ成功にも失敗にもしないこと</summary>
+    /// <summary>取り消し・期限切れ・常駐メモリの超過・起動の失敗・記録の欠落はテストの記録がどうであれ成功にも失敗にもしないこと</summary>
     [Test]
     public async Task Interrupted_or_unrecorded_runs_are_neither_passes_nor_failures()
     {
@@ -111,7 +111,7 @@ public sealed class NativeCompletionFacts
             .IsTypeOf<NativeTestCompletion.Abnormal>();
     }
 
-    /// <summary>server mode の走行は進行中の状態を結果にせず、テスト単位の時間切れや取り消しを失敗より先に異常とし、例外は失敗とすること</summary>
+    /// <summary>server mode の走行は進行中の状態を結果にせずテスト単位の時間切れや取り消しを失敗より先に異常とし例外は失敗とすること</summary>
     [Test]
     [Arguments("in-progress,passed,skipped", 2, nameof(NativeTestCompletion.Passed))]
     [Arguments("passed,failed", 2, nameof(NativeTestCompletion.TestsFailed))]
@@ -141,7 +141,7 @@ public sealed class NativeCompletionFacts
         await Assert.That(completion.GetType().Name).IsEqualTo(expected);
     }
 
-    /// <summary>UID で選ぶ実行体は UID を要求の位置へ一対一に対応させ、重なる UID と UID で選べない VSTest の選択を断ること</summary>
+    /// <summary>UID で選ぶ実行体は UID を要求の位置へ一対一に対応させて重なる UID と UID で選べない VSTest の選択を断ること</summary>
     [Test]
     public async Task Only_distinct_uids_of_a_platform_runner_are_expected()
     {
@@ -169,7 +169,7 @@ public sealed class NativeCompletionFacts
         await Assert.That(unselectable).IsEqualTo("select");
     }
 
-    /// <summary>VSTest へのテスト識別子による選択は、全件を走らせずに process を起こさないまま異常で終えること</summary>
+    /// <summary>VSTest へのテスト識別子による選択は全件を走らせずに process を起こさないまま異常で終えること</summary>
     [Test]
     public async Task A_vstest_run_asked_to_select_tests_starts_nothing()
     {
@@ -203,7 +203,7 @@ public sealed class NativeCompletionFacts
     /// <summary>起動できなかった子 process</summary>
     private static ChildExit Unstarted() => Exit(null) with { StartFailure = "no dotnet" };
 
-    /// <summary>接続の異常がなく、指定のテストの結果を記録した server mode の走行の分類</summary>
+    /// <summary>接続の異常がなく指定のテストの結果を記録した server mode の走行の分類</summary>
     /// <param name="exit">子 process の終わり方</param>
     /// <param name="cancelled">走行の取り消しを受けたか</param>
     /// <param name="results">最終状態に達したテストの結果</param>

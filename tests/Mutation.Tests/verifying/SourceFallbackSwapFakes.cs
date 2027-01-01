@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class SourceFallbackSwapFacts
 {
-    /// <summary>候補群の作業領域を開かせず、開こうとした回数を記録する代役</summary>
+    /// <summary>候補群の作業領域を開かせずに開こうとした回数を記録する代役</summary>
     private sealed class Workspaces : IReferenceWorkspaces
     {
         public const string Stage = "input";

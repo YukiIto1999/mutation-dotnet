@@ -12,7 +12,7 @@
     <PackageVersion Include="MSBuild.StructuredLogger" Version="2.3.285" />
     <PackageVersion Include="Microsoft.TestPlatform.ObjectModel" Version="17.13.0" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.30.0.144632" />
-    <!-- metapackage の TUnit は Microsoft の code coverage の拡張も入れ、coverlet.MTP と引数の名前がぶつかるので、使う部品だけを参照する -->
+    <!-- metapackage の TUnit は Microsoft の code coverage の拡張も入れて coverlet.MTP と引数の名前がぶつかるので使う部品だけを参照 -->
     <PackageVersion Include="TUnit.Assertions" Version="1.53.0" />
     <PackageVersion Include="TUnit.Engine" Version="1.53.0" />
     <PackageVersion Include="xunit.runner.utility" Version="2.9.3" />

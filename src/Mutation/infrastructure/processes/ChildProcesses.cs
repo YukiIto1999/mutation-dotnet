@@ -8,10 +8,10 @@ using Mutation.Infrastructure.Dotnet;
 
 namespace Mutation.Infrastructure.Processes;
 
-/// <summary>対象の code を動かす子 process の起動と、終了時の隔離範囲の停止</summary>
+/// <summary>対象の code を動かす子 process の起動とその終了時に行う隔離範囲の停止</summary>
 internal static class ChildProcesses
 {
-    /// <summary>残す出力の末尾の文字数。出力がこの長さに達したら先頭は失われている</summary>
+    /// <summary>残す出力の末尾の文字数(出力がこの長さに達した時点で先頭は既に消失)</summary>
     internal const int TailLength = 8000;
 
     /// <summary>process の終了後に出力の吸い上げを待つ時間</summary>
@@ -55,7 +55,7 @@ internal static class ChildProcesses
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
     /// <param name="cancellation">走行の取り消し要求</param>
     /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
-    /// <param name="clock">期限と出力の吸い上げの待ちを計る時計。不在なら実時間</param>
+    /// <param name="clock">期限と出力の吸い上げの待ちを計る時計(不在なら実時間)</param>
     /// <returns>終わり方と出力</returns>
     internal static async Task<ChildExit> RunAsync(
         IReadOnlyList<string> command,
@@ -74,8 +74,9 @@ internal static class ChildProcesses
             return new ChildExit(null, null, true, null, "", watch.Elapsed.TotalMilliseconds);
         }
 
-        // Linux では監視が root の終了コードを file へ書く。出力の吸い上げが遅れても失われない。
-        // 監視の引数は他の利用者にも見えるので、file を差し替えられないよう利用者だけが開ける directory に置く
+        // Linux では監視が root の終了コードを file へ記録
+        // 出力の吸い上げが遅れても終了コードは保持
+        // 監視の引数は他の利用者にも見えるので file を差し替えられないよう利用者だけが開ける directory に配置
         string? exits = null;
         if (OperatingSystem.IsLinux())
         {
@@ -104,7 +105,7 @@ internal static class ChildProcesses
         {
             if (exits is not null)
             {
-                // 同じ一時 directory を使うテストが、先に消すことも権限を外すこともある
+                // 同じ一時 directory を使うテストが先に消す可能性と権限を外す可能性
                 TestLeftovers.TryDiscard(exits);
             }
         }
@@ -114,13 +115,16 @@ internal static class ChildProcesses
     private static ChildExit NotStarted(string reason, Stopwatch watch) =>
         new(null, null, false, reason, "", watch.Elapsed.TotalMilliseconds);
 
-    /// <summary>子 process の起動。起動できない理由だけを失敗として返し、それ以外の例外は通す</summary>
+    /// <summary>
+    /// 子 process の起動
+    /// 起動できない理由だけを失敗として返しそれ以外の例外は通す処理
+    /// </summary>
     /// <param name="process">起動する未起動の process</param>
     /// <param name="command">実行 file と引数</param>
     /// <param name="workingDirectory">子の作業 directory</param>
     /// <param name="environmentEntry">子だけに渡す追加の環境変数</param>
-    /// <param name="exitFile">Linux 起動で監視が root の終了コードを書く file。それ以外は不在</param>
-    /// <returns>起動できなかった理由。起動すれば不在</returns>
+    /// <param name="exitFile">Linux 起動で監視が root の終了コードを書く file(それ以外は不在)</param>
+    /// <returns>起動できなかった理由(起動すれば不在)</returns>
     private static string? StartFailure(
         Process process,
         IReadOnlyList<string> command,
@@ -153,9 +157,9 @@ internal static class ChildProcesses
         }
     }
 
-    /// <summary>起動した子の、出力の吸い上げと終わりまでの監視と終わり方の確定</summary>
+    /// <summary>起動した子の出力の吸い上げと終わりまでの監視と終わり方の確定</summary>
     /// <param name="process">起動済みの監視 process か直接起動した root</param>
-    /// <param name="exitFile">Linux 起動で監視が root の終了コードを書く file。それ以外は不在</param>
+    /// <param name="exitFile">Linux 起動で監視が root の終了コードを書く file(それ以外は不在)</param>
     /// <param name="limits">子を止める上限</param>
     /// <param name="waits">期限と出力の吸い上げの待ちを計る時計</param>
     /// <param name="keep">末尾と別に全てを集める出力の行の条件</param>
@@ -211,7 +215,7 @@ internal static class ChildProcesses
 
     /// <summary>監視が止まった後の root の終了コードの確定</summary>
     /// <param name="processExitCode">監視 process か直接起動した root の終了コード</param>
-    /// <param name="exitFile">Linux 起動で監視が root の終了コードを書いた file。それ以外は不在</param>
+    /// <param name="exitFile">Linux 起動で監視が root の終了コードを書いた file(それ以外は不在)</param>
     /// <returns>root の終了コードか専用 group の確認失敗</returns>
     private static (int? ExitCode, string? Failure) ReadExit(int processExitCode, string? exitFile)
     {
@@ -236,11 +240,12 @@ internal static class ChildProcesses
     /// <summary>子 process の出力の上限付きの吸い上げ</summary>
     /// <param name="reader">出力を受け取る口</param>
     /// <param name="sink">両方の出力を混ぜた末尾の記録</param>
-    /// <param name="kept">末尾と別に全てを集める行の記録。求めていなければ不在</param>
+    /// <param name="kept">末尾と別に全てを集める行の記録(求めていなければ不在)</param>
     /// <returns>出力の終わりまでの吸い上げ</returns>
     /// <remarks>
-    /// 専用の thread で同期に読む。thread pool の継続で読むと、負荷の高い機械で pool が詰まったとき、子の終了後の猶予のうちに
-    /// 出力の終わりまで読み切れず末尾を失う。group の外へ移った子孫が出力を持ち続ける場合、thread はその子孫が終わるか process の破棄で読み口が閉じるまで残る
+    /// 専用の thread での同期読み取り
+    /// thread pool の継続で読むと負荷の高い機械で pool が詰まったときに子の終了後の猶予のうちに出力の終わりまで読み切れず末尾が消失
+    /// group の外へ移った子孫が出力を持ち続ける場合はその子孫が終わるか process の破棄で読み口が閉じるまで thread が残存
     /// </remarks>
     private static Task Drain(TextReader reader, OutputTail sink, ChildOutputLines? kept) =>
         Task.Factory.StartNew(

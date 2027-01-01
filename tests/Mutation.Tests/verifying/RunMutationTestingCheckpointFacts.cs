@@ -5,11 +5,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>再開記録を開いた走行が、全対象の入力指紋をそろえたときだけ記録を受理し、中断せず終えた走行だけを確定することの検査</summary>
+/// <summary>再開記録を開いた走行が全対象の入力指紋をそろえたときだけ記録を受理し中断せず終えた走行だけを確定することの検査</summary>
 public sealed partial class RunMutationTestingCheckpointFacts
 {
-    /// <summary>準備に失敗した対象か、build し直す全 project の入力を確かめられない対象があれば、記録に指紋を渡さず、どの対象も検査せず、確かめられない入力を挙げて走行を拒むこと</summary>
-    /// <param name="unverifiable">確かめられない理由。prepare は準備の失敗、identity は対象の入力、replay は参照先の入力</param>
+    /// <summary>準備に失敗した対象か build し直す全 project の入力を確かめられない対象があれば記録に指紋を渡さずどの対象も検査せず確かめられない入力を挙げて走行を拒むこと</summary>
+    /// <param name="unverifiable">
+    /// 確かめられない理由
+    /// prepare は準備の失敗・identity は対象の入力・replay は参照先の入力
+    /// </param>
     [Test]
     [Arguments("prepare")]
     [Arguments("identity")]
@@ -58,7 +61,7 @@ public sealed partial class RunMutationTestingCheckpointFacts
         await Assert.That(checkpoint.Finished).IsEqualTo(0);
     }
 
-    /// <summary>記録は対象順の指紋で受理し、受理を拒めば検査せずに失敗し、確定に失敗した走行は失敗として返すこと</summary>
+    /// <summary>記録は対象順の指紋で受理し受理を拒めば検査せずに失敗し確定に失敗した走行は失敗として返すこと</summary>
     [Test]
     [Arguments("accepted")]
     [Arguments("refused")]
@@ -107,9 +110,12 @@ public sealed partial class RunMutationTestingCheckpointFacts
         await Assert.That(failure).IsEqualTo(expected);
     }
 
-    /// <summary>対象の指定の矛盾か準備の失敗で走れない走行は、全対象の失敗を報告に書くが、再開した試行だけは前の試行の報告を残すこと</summary>
-    /// <param name="conflict">対象の指定の矛盾で走れないか。偽なら準備の失敗</param>
-    /// <param name="checkpoint">再開記録の状態。none、fresh、resume のどれか</param>
+    /// <summary>対象の指定の矛盾か準備の失敗で走れない走行は全対象の失敗を報告に書くが再開した試行だけは前の試行の報告を残すこと</summary>
+    /// <param name="conflict">対象の指定の矛盾で走れない場合は真(偽なら準備の失敗)</param>
+    /// <param name="checkpoint">
+    /// 再開記録の状態
+    /// none・fresh・resume のどれか
+    /// </param>
     [Test]
     [Arguments(true, "none")]
     [Arguments(true, "fresh")]
@@ -142,13 +148,13 @@ public sealed partial class RunMutationTestingCheckpointFacts
     }
 
     /// <summary>
-    /// 再開記録を持つ走行は、今回専用の置き場の指定を無視して記録の置き場を使い、
-    /// 記録の無い走行は、中間物だけを今回専用の置き場に置き、判定は次の走行が読む出力先に保存すること
+    /// 再開記録を持つ走行は今回専用の置き場の指定を無視して記録の置き場を使うこと
+    /// 記録の無い走行は中間物だけを今回専用の置き場に置き判定は次の走行が読む出力先に保存すること
     /// </summary>
     /// <param name="withCheckpoint">再開記録を持つか</param>
     /// <param name="work">対象間で共有する build の中間物の置き場</param>
     /// <param name="mutated">対象の変異 assembly の置き場</param>
-    /// <param name="saved">判定の保存先。出力先からの相対か絶対の path</param>
+    /// <param name="saved">判定の保存先(出力先からの相対か絶対の path)</param>
     [Test]
     [Arguments(
         true,
@@ -185,7 +191,7 @@ public sealed partial class RunMutationTestingCheckpointFacts
     /// <summary>確定に失敗した場合だけの失敗</summary>
     /// <param name="outcome">走行の結末の名前</param>
     /// <param name="unfinished">確定の失敗</param>
-    /// <returns>確定に失敗した走行なら、その失敗</returns>
+    /// <returns>確定に失敗した走行ならその失敗</returns>
     private static PipelineFailure? FinishedFailure(string outcome, PipelineFailure unfinished) =>
         outcome == "unfinished" ? unfinished : null;
 }

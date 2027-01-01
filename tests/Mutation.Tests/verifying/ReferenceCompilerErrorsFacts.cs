@@ -8,10 +8,10 @@ using Project = Microsoft.Build.Logging.StructuredLogger.Project;
 
 namespace Mutation.Tests;
 
-/// <summary>非零終了の build を、project の compile 方針による source の拒否に帰属させる条件の検査</summary>
+/// <summary>非零終了の build を project の compile 方針による source の拒否に帰属させる条件の検査</summary>
 public sealed class ReferenceCompilerErrorsFacts
 {
-    /// <summary>方針で error にした analyzer の診断と通常の compiler の診断は、code を問わず source の拒否である</summary>
+    /// <summary>方針で error にした analyzer の診断と通常の compiler の診断を code を問わず source の拒否とする判定</summary>
     /// <param name="code">source の行を指す診断の code</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -27,7 +27,7 @@ public sealed class ReferenceCompilerErrorsFacts
             .IsNull();
     }
 
-    /// <summary>位置の無い compiler の診断と task が補った位置の error は、CS で始まっても source の拒否にしない</summary>
+    /// <summary>位置の無い compiler の診断と task が補った位置の error は CS で始まっても source の拒否にしない判定</summary>
     /// <param name="code">error の code</param>
     /// <param name="file">MSBuild が記録した位置の file</param>
     /// <param name="line">MSBuild が記録した位置の行</param>
@@ -63,7 +63,7 @@ public sealed class ReferenceCompilerErrorsFacts
             .Contains(code);
     }
 
-    /// <summary>source の行の診断に位置の無い診断が一つでも混ざれば、source の拒否にしない</summary>
+    /// <summary>source の行の診断に位置の無い診断が一つでも混ざれば source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task One_unlocated_error_beside_located_policy_errors_is_infrastructure()
@@ -85,7 +85,7 @@ public sealed class ReferenceCompilerErrorsFacts
             .Contains("CS0006");
     }
 
-    /// <summary>compiler の外の task が error 要素の位置で出した error は、source の拒否にしない</summary>
+    /// <summary>compiler の外の task が error 要素の位置で出した error を source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Errors_outside_the_compiler_are_infrastructure()
@@ -110,7 +110,7 @@ public sealed class ReferenceCompilerErrorsFacts
             .Contains("FIXTURE1");
     }
 
-    /// <summary>どの task の下にも無い error は、source の行を指していても source の拒否にしない</summary>
+    /// <summary>どの task の下にも無い error は source の行を指していても source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Errors_outside_any_task_are_infrastructure()
@@ -123,7 +123,7 @@ public sealed class ReferenceCompilerErrorsFacts
             .Contains("NETSDK1045");
     }
 
-    /// <summary>MSBuild の error が無く、StructuredLogger の失敗の要約だけがある build は source の拒否にしない</summary>
+    /// <summary>MSBuild の error が無く StructuredLogger の失敗の要約だけがある build を source の拒否にしない判定</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_failed_build_without_recorded_errors_is_infrastructure() =>

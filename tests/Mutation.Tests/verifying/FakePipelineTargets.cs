@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 /// <summary>対象ごとの準備と変異の生成を記録する port の代役</summary>
 internal sealed partial class FakePipeline
 {
-    /// <summary>準備が受けた実行の制御と worker の host と置き場。呼び出しごとに一つ</summary>
+    /// <summary>準備が受けた実行の制御と worker の host と置き場(呼び出しごとに一つ)</summary>
     public List<(
         ExecutionSettings Execution,
         WorkerHost Host,
@@ -38,7 +38,10 @@ internal sealed partial class FakePipeline
         return Task.FromResult(succeeded);
     }
 
-    /// <summary>準備に成功した対象一件。再利用の同一性は対象の名前から決まる値</summary>
+    /// <summary>
+    /// 準備に成功した対象一件
+    /// 再利用の同一性は対象の名前から決まる値
+    /// </summary>
     private Result<PreparedTarget, PipelineFailure> PreparedOf(
         TargetProjects request,
         string name

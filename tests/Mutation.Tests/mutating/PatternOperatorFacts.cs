@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 /// <summary>is 式の根の否定と pattern の and と or の入れ替えの生成条件の検査</summary>
 public sealed class PatternOperatorFacts
 {
-    /// <summary>根の pattern を not で包み、not を外し、and と or を括弧で保つ置換</summary>
+    /// <summary>根の pattern を not で包む・not を外す・and と or を括弧で保つ置換</summary>
     [Test]
     public async Task Root_patterns_are_negated_with_exact_replacements()
     {
@@ -54,7 +54,7 @@ public sealed class PatternOperatorFacts
             .IsEmpty();
     }
 
-    /// <summary>宣言変数を持つ pattern と、否定すると決して一致しない pattern の否定の抑止</summary>
+    /// <summary>宣言変数を持つ pattern と否定すると決して一致しない pattern に対する否定の抑止</summary>
     [Test]
     public async Task Negation_is_dropped_for_declarations_and_impossible_results()
     {
@@ -74,7 +74,7 @@ public sealed class PatternOperatorFacts
         await Assert.That(candidates.Any(c => c.OperatorName == "BinaryPatternMutator")).IsFalse();
     }
 
-    /// <summary>and と or の入れ替えで、再解析しても同じ結合になる括弧の補い</summary>
+    /// <summary>and と or の入れ替えで再解析しても同じ結合になるように括弧を補うこと</summary>
     [Test]
     public async Task Binary_patterns_swap_and_keep_their_grouping()
     {
@@ -119,7 +119,7 @@ public sealed class PatternOperatorFacts
         await Assert.That(CandidatePatch.ReparsesIdentically(swap)).IsTrue();
     }
 
-    /// <summary>決して一致しない and への入れ替えの抑止と、同じ式の否定の生成</summary>
+    /// <summary>決して一致しない and への入れ替えを抑止し同じ式の否定を生成すること</summary>
     [Test]
     public async Task Impossible_and_swap_is_dropped()
     {

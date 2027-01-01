@@ -3,12 +3,15 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>ジャンプ文を除いた後に制御が進む先の、字句と一定値の条件による解析</summary>
+/// <summary>ジャンプ文を除いた後に制御が進む先を字句と一定値の条件から求める解析</summary>
 internal static class JumpContinuation
 {
-    /// <summary>ジャンプを除いた後に、ジャンプ先と異なる継続へ進むかの判定</summary>
-    /// <remarks>構造上そのままジャンプ先へ抜ける末尾のジャンプと、同じ脱出が続くジャンプは等価として除外</remarks>
-    /// <param name="statement">除去対象の値なしの return、continue、yield break 文</param>
+    /// <summary>ジャンプを除いた後にジャンプ先と異なる継続へ進むかの判定</summary>
+    /// <remarks>
+    /// 構造上そのままジャンプ先へ抜ける末尾のジャンプは等価として除外
+    /// 同じ脱出が続くジャンプも等価として除外
+    /// </remarks>
+    /// <param name="statement">除去対象の値なしの return 文・continue 文・yield break 文</param>
     /// <param name="model">一定値の条件を判定する意味解析</param>
     /// <returns>次に実行する文かループの繰り返しを確認できる場合に真</returns>
     internal static bool HasContinuation(StatementSyntax statement, SemanticModel model)
@@ -51,7 +54,10 @@ internal static class JumpContinuation
 
     /// <summary>ジャンプが制御を移す先の構文 node</summary>
     /// <param name="statement">除去対象のジャンプ文</param>
-    /// <returns>continue なら最も内側のループ、それ以外は最も内側の関数本体の持ち主か最上位ステートメントの文書</returns>
+    /// <returns>
+    /// continue なら最も内側のループ
+    /// それ以外なら最も内側の関数本体の持ち主か最上位ステートメントの文書
+    /// </returns>
     private static SyntaxNode? JumpTarget(StatementSyntax statement) =>
         statement is ContinueStatementSyntax
             ? statement
@@ -74,8 +80,8 @@ internal static class JumpContinuation
                             or CompilationUnitSyntax
                 );
 
-    /// <summary>同じ文の列で後に続く、実行し得る最初の文</summary>
-    /// <param name="parent">文の列を持つ block、switch の節、最上位ステートメント</param>
+    /// <summary>同じ文の列で後に続く文のうち実行し得る最初の文</summary>
+    /// <param name="parent">文の列を持つ block・switch の節・最上位ステートメント</param>
     /// <param name="current">列の中の現在の文</param>
     /// <param name="model">条件分岐の一定値を判定する意味解析</param>
     /// <returns>実行し得る後続の文があればその文</returns>

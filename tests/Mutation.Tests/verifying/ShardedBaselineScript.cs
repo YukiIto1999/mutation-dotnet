@@ -2,7 +2,7 @@ using Mutation.Protocol;
 
 namespace Mutation.Tests;
 
-/// <summary>連番ごとに異なる状態と所要時間を持ち、複数 shard に分かれる 16 件のテストの基準観測の台本</summary>
+/// <summary>連番ごとに状態と所要時間が異なり複数 shard に分かれる 16 件のテストの基準観測の台本</summary>
 internal static class ShardedBaselineScript
 {
     /// <summary>複数 shard の収集に使うテストの件数</summary>

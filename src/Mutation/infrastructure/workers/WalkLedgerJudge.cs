@@ -5,12 +5,15 @@ namespace Mutation.Infrastructure.Workers;
 
 public sealed partial class WalkLedger
 {
-    /// <summary>被覆する一つの単位を変異を活性化して走らせた一歩からの扱い。証明できない扱いだけを直ちに決め、残りは位置の対照まで留める</summary>
+    /// <summary>
+    /// 被覆する一つの単位を変異を活性化して走らせた一歩からの扱い
+    /// 証明できない扱いだけを直ちに決めて残りは位置の対照まで保留
+    /// </summary>
     /// <param name="plan">変異の計画</param>
     /// <param name="position">走らせた単位のたどる順の位置</param>
     /// <param name="testIds">走らせた単位のテストの一意識別子</param>
     /// <param name="step">worker が返した一歩の結果</param>
-    /// <returns>得た扱い。残りの被覆する単位を待つなら途中</returns>
+    /// <returns>得た扱い(残りの被覆する単位を待つなら途中)</returns>
     public WalkDecision Observe(
         MutantPlan plan,
         int position,
@@ -64,7 +67,10 @@ public sealed partial class WalkLedger
         return decision;
     }
 
-    /// <summary>一歩の結果と、残りの被覆する単位と、結果を確定できない理由から決まる扱い。失敗を確定できるかは呼び出し側が決める</summary>
+    /// <summary>
+    /// 一歩の結果と残りの被覆する単位と結果を確定できない理由から決まる扱い
+    /// 失敗を確定できるかは呼び出し側の判断
+    /// </summary>
     private WalkDecision Judge(
         MutantId mutant,
         IReadOnlyList<string> testIds,

@@ -4,11 +4,11 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>変異の判定が始まる前に入力の内容が置き換わった対象を、変異を実行せずに、置き換わった file を理由とする失敗にすることの検査</summary>
+/// <summary>変異の判定が始まる前に入力の内容が置き換わった対象は変異を実行せず置き換わった file を理由に失敗とすることの検査</summary>
 public sealed class InputsReplacedEarlyFacts
 {
-    /// <summary>変異の生成の間に source が置き換わった対象は、生成が file の失敗で終わっても成功しても、元のテストを実行せずに失敗となり、残りの対象の検査は続くこと</summary>
-    /// <param name="thrown">生成が、消えた file の例外で終わったか</param>
+    /// <summary>変異の生成の間に source が置き換わった対象は生成が file の失敗で終わっても成功しても元のテストを実行せずに失敗となり残りの対象の検査は続くこと</summary>
+    /// <param name="thrown">消えた file の例外で生成が終わったかを示す値</param>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -36,7 +36,7 @@ public sealed class InputsReplacedEarlyFacts
         await Assert.That(pipeline.Observed).IsEmpty();
     }
 
-    /// <summary>判定の前に配備済みの file が置き換わった対象は、変異を実行せずに失敗となり、基準実行の失敗より先に置き換わりを伝えること</summary>
+    /// <summary>判定の前に配備済みの file が置き換わった対象は変異を実行せずに失敗となり基準実行の失敗より先に置き換わりを伝えること</summary>
     /// <param name="passed">置き換わった file での基準実行が成功したか</param>
     [Test]
     [Arguments(true)]
@@ -65,7 +65,7 @@ public sealed class InputsReplacedEarlyFacts
         await Assert.That(run.IsFailed(out _, out var result) || result.IsComplete).IsFalse();
     }
 
-    /// <summary>前回の保存と完全に一致した対象も、照合の後に source が置き換わっていれば、前回の結果を報告せずに失敗となること</summary>
+    /// <summary>前回の保存と完全に一致した対象も照合の後に source が置き換わっていれば前回の結果を報告せずに失敗となること</summary>
     [Test]
     public async Task A_reused_result_fails_when_a_source_was_replaced_after_the_match()
     {
@@ -90,7 +90,7 @@ public sealed class InputsReplacedEarlyFacts
         await Assert.That(pipeline.Generated).IsEmpty();
     }
 
-    /// <summary>報告した全ての失敗が理由とする、置き換わった file。失敗した対象の順</summary>
+    /// <summary>報告した全ての失敗が理由とする置き換わった file(失敗した対象の順)</summary>
     private static IEnumerable<string> Replaced(FakePipeline pipeline) =>
         pipeline
             .Written.Single()

@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>複数 suite を束ねた結果の位置、欠けた suite、所要、検出行列の証拠の検査</summary>
+/// <summary>複数 suite を束ねた結果の位置・欠けた suite・所要・検出行列の証拠の検査</summary>
 public sealed class SuiteAggregationEvidenceFacts
 {
-    /// <summary>束ねた結果を組の先頭の suite の位置に置き、組の間にある対象の前に並べること</summary>
+    /// <summary>束ねた結果を組の先頭の suite の位置に置き組の間にある対象の前に並べること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_merged_result_takes_the_place_of_the_first_member()
@@ -34,7 +34,7 @@ public sealed class SuiteAggregationEvidenceFacts
             .IsTrue();
     }
 
-    /// <summary>compile の分からない suite が組にあれば、残る一つの suite の生存を確定せず、欠けた suite として名指すこと</summary>
+    /// <summary>compile の分からない suite が組にあれば残る一つの suite の生存を確定せず前者を欠けた suite として名指すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_suite_with_an_unknown_compile_keeps_the_other_suite_from_settling()
@@ -59,7 +59,7 @@ public sealed class SuiteAggregationEvidenceFacts
         await Assert.That(cause.Suites.Single()).IsEqualTo("Integration");
     }
 
-    /// <summary>束ねた結果が、suite の所要と worker の再起動を足し、どれかの suite で static 文脈にある変異を static 文脈とすること</summary>
+    /// <summary>束ねた結果が suite の所要と worker の再起動を足しどれかの suite で static 文脈にある変異を static 文脈とすること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_merged_result_sums_the_costs_and_keeps_a_static_context()
@@ -87,7 +87,7 @@ public sealed class SuiteAggregationEvidenceFacts
         await Assert.That(merged.Mutants.Single().InStaticContext).IsTrue();
     }
 
-    /// <summary>束ねた行が、各 suite の未実行のテストを通し番号で持ち、行の欠けた suite と最終応答の欠けを引き継ぎ、テストを suite の名前で修飾した通し番号で並べること</summary>
+    /// <summary>束ねた行が各 suite の未実行のテストを通し番号で持ち行の欠けた suite と最終応答の欠けを引き継ぎテストを suite の名前で修飾した通し番号で並べること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task The_merged_row_carries_every_gap_of_the_suite_rows()

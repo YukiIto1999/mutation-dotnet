@@ -3,11 +3,11 @@ using static Mutation.Tests.RecordedFixture;
 
 namespace Mutation.Tests;
 
-/// <summary>編集で出力が変わる全ての csc を、検査器が build と同じ出力で作り直すことの検査</summary>
-/// <remarks>期待する出力は、編集した source から同じ引数で全てを compile し直した出力そのものにする</remarks>
+/// <summary>編集で出力が変わる全ての csc を検査器が build と同じ出力で作り直すことの検査</summary>
+/// <remarks>期待する出力は編集した source から同じ引数で全てを compile し直した出力そのもの</remarks>
 public sealed class CompilerProbeCascadeFacts
 {
-    /// <summary>method の本体の編集は対象だけを作り直し、既定値の編集は、それを写した利用側も build と同じ出力で作り直すこと</summary>
+    /// <summary>method の本体の編集では対象だけを作り直し既定値の編集ではそれを写した利用側も build と同じ出力で作り直すこと</summary>
     /// <param name="find">置き換える text</param>
     /// <param name="replacement">挿入する text</param>
     /// <param name="changed">編集後の build で出力が変わる assembly</param>
@@ -50,7 +50,7 @@ public sealed class CompilerProbeCascadeFacts
         }
     }
 
-    /// <summary>対象が参照する csc も同じ文書を source に持てば、変わった参照の上で対象を判定し、両方を作り直すこと</summary>
+    /// <summary>対象が参照する csc も同じ文書を source に持てば変わった参照の上で対象を判定し両方を作り直すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_compile_below_the_target_that_owns_the_document_is_rebuilt_first()
@@ -98,7 +98,7 @@ public sealed class CompilerProbeCascadeFacts
         }
     }
 
-    /// <summary>対象と利用側の両方が source に持つ文書の編集は、本体の中でも両方を作り直すこと</summary>
+    /// <summary>対象と利用側の両方が source に持つ文書の編集では本体の中でも両方を作り直すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_edit_to_a_shared_document_rebuilds_every_compile_that_owns_it()

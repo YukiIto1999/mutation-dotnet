@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
-// schemata の切替プローブ 1 回あたりの費用を、実装方式ごとに測る PoC。
-// 被検コードは 1 反復に 8 箇所の mutant 位置を持つ整数演算ループ(典型的な純粋ロジックの代理)。
-// 単一 thread と 4 thread(並列テストの代理)で測る。
+// schemata の切替プローブ 1 回あたりの費用を実装方式ごとに測る PoC
+// 被検コードは 1 反復に 8 箇所の mutant 位置を持つ整数演算ループ(典型的な純粋ロジックの代理)
+// 単一 thread と 4 thread(並列テストの代理)での測定
 static class Current // mutation-dotnet の MutantSwitch と同じ形(非 readonly の static と全プローブの hitCount++)
 {
     static bool coverage = false;
@@ -33,7 +33,7 @@ static class Current // mutation-dotnet の MutantSwitch と同じ形(非 readon
     }
 }
 
-static class ThreadLocalCount // hit 数を thread 局所に持ち、共有 cache line への書き込みを無くす
+static class ThreadLocalCount // hit 数を thread 局所に持つことで共有 cache line への書き込みを無くす方式
 {
     static int active = -1;
 
@@ -74,7 +74,7 @@ static class ActiveOnly // 活性 mutant の枝に入ったときだけ数える
     public static bool IsActive(int id) => active == id;
 }
 
-static class ReadonlyFold // process 起動時に固定した mutant id。tier-1 JIT が定数として畳み込む
+static class ReadonlyFold // process 起動時に固定し tier-1 JIT が定数として畳み込む mutant id
 {
     static readonly int active = int.Parse(
         Environment.GetEnvironmentVariable("PROBE_ACTIVE") ?? "-1"

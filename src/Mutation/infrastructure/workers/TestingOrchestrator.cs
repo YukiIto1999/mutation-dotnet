@@ -17,7 +17,7 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>進行を伝える通知先</summary>
     private readonly Action<RunProgress> progress;
 
-    /// <summary>共有 worker、順をたどる worker、隔離 process に共通の、メモリによる入場の管理</summary>
+    /// <summary>メモリによる入場の管理(共有 worker と順をたどる worker と隔離 process に共通)</summary>
     private readonly MemoryAdmission admission;
 
     /// <summary>隔離 process での実行係</summary>
@@ -29,10 +29,10 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <summary>run 応答を待つ上限の決め方</summary>
     private readonly RunDeadlines deadlines;
 
-    /// <summary>実行時間の期限か常駐メモリの上限を超えた変異の、変異による超過かの確かめ</summary>
+    /// <summary>実行時間の期限か常駐メモリの上限を超えた変異について変異による超過かの確かめ</summary>
     private readonly TimeoutAdjudication adjudication;
 
-    /// <summary>run の応答を返さず終了した変異の、検出かの確かめ</summary>
+    /// <summary>run の応答を返さず終了した変異について検出かの確かめ</summary>
     private readonly CrashAdjudication crashes;
 
     /// <summary>同時に走らせる worker 数</summary>
@@ -44,8 +44,8 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <param name="progress">進行を伝える通知先</param>
     /// <param name="detectionMatrix">変異ごとに全テストを実行し検出行列の行を残すか</param>
     /// <param name="deadlines">run 応答を待つ上限の決め方</param>
-    /// <param name="concurrency">同時に走らせる worker 数。1 未満は 1 にする</param>
-    /// <param name="admission">実測したメモリによる起動の待たせ。この分配が破棄する</param>
+    /// <param name="concurrency">同時に走らせる worker 数(1 未満は 1 に設定)</param>
+    /// <param name="admission">実測したメモリによる起動の待たせ(この分配が破棄)</param>
     public TestingOrchestrator(
         WorkerLaunchPlan launch,
         TestRoster roster,
@@ -78,11 +78,14 @@ public sealed partial class TestingOrchestrator : IDisposable
     /// <inheritdoc />
     public void Dispose() => isolationRuns.Dispose();
 
-    /// <summary>全計画の実行と、この呼び出し分に閉じた判定の集計</summary>
-    /// <remarks>取り消しの要求を受けたら、実行中の変異は結果を採らず、残りの変異には取りかからない</remarks>
+    /// <summary>全計画の実行とこの呼び出し分に閉じた判定の集計</summary>
+    /// <remarks>取り消しの要求を受けたら実行中の変異の結果を採らず残りの変異には取りかからない処理</remarks>
     /// <param name="plans">実行する変異計画の列</param>
     /// <param name="control">判定が確定するたびの通知先と取り消しの要求</param>
-    /// <returns>変異ごとの判定と実行の記録。判定を確定できなかった変異は未判定</returns>
+    /// <returns>
+    /// 変異ごとの判定と実行の記録
+    /// 判定を確定できなかった変異は未判定
+    /// </returns>
     public async Task<OrchestrationResult> ExecuteAsync(
         IReadOnlyList<MutantPlan> plans,
         ExecutionControl control
@@ -125,7 +128,7 @@ public sealed partial class TestingOrchestrator : IDisposable
         return tally.Result();
     }
 
-    /// <summary>待たずに入場できた、順をたどる worker の数。計画があれば一つは入場できる</summary>
+    /// <summary>順をたどる worker のうち待たずに入場できた数(計画があれば一つは入場可能)</summary>
     /// <param name="wanted">望む数</param>
     private int Admitted(int wanted)
     {
@@ -138,7 +141,10 @@ public sealed partial class TestingOrchestrator : IDisposable
         return admitted;
     }
 
-    /// <summary>一 lane の実行。共有実行の計画を出し切ってからの隔離の計画の消化</summary>
+    /// <summary>
+    /// 一 lane の実行
+    /// 共有実行の計画を出し切ってからの隔離の計画の消化
+    /// </summary>
     private async Task LaneAsync(
         ConcurrentQueue<MutantPlan> shared,
         ConcurrentQueue<MutantPlan> isolated,

@@ -63,7 +63,7 @@ public sealed partial class TargetSelectionFacts
         }
     }
 
-    /// <summary>テストへの配備で置き換わった実装 DLL と、配備の無いテスト assembly の判定拒否</summary>
+    /// <summary>テストへの配備で置き換わった実装 DLL と配備の無いテスト assembly の判定拒否</summary>
     [Test]
     public async Task A_compile_reference_does_not_prove_that_the_same_implementation_was_deployed()
     {

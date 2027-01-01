@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 再設計調査の比較計測一式: workload の準備、cold 反復、高並列、MTP 実 project、増分、依存変更、メモリ制約
+# 再設計調査の比較計測一式: workload の準備・cold 反復・高並列・MTP 実 project・増分・依存変更・メモリ制約
 # usage: scenarios.sh [prepare|cold|incremental|all]
-# 前提: Mutation.slnx を build 済み、dotnet-stryker を tool manifest で restore 済み、cgroup v1 が書込み可能
+# 前提: Mutation.slnx を build 済み・dotnet-stryker を tool manifest で restore 済み・cgroup v1 が書込み可能
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 base="$(cd "$here/.." && pwd)"
@@ -20,7 +20,7 @@ prepare() {
   python3 "$here/make-slow-tests.py" "$W/synthslow"
   cp -r "$W/synth40" "$W/synth40git"
   for g in synth40git stale; do
-    # bin/obj を未追跡の変更と見なすツールがあるため、通常の repository と同じく無視する
+    # bin/obj を未追跡の変更と見なすツールがあるため通常の repository と同じく無視
     printf 'bin/\nobj/\nStrykerOutput/\n' > "$W/$g/.gitignore"
     (cd "$W/$g" && git init -q -b main && git add -A && git -c user.name=bench -c user.email=bench@example.invalid commit -q -m v1)
   done

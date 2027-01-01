@@ -8,7 +8,7 @@ namespace Mutation.Tests;
 /// <summary>証明付き共有実行の途中で取り消す台本の実行</summary>
 internal sealed partial class ScriptedWorkerRun
 {
-    /// <summary>証明付きの計画を終えるまでの、判定と隔離の理由と process の残存</summary>
+    /// <summary>証明付きの計画を終えるまでの判定と隔離の理由と process の残存</summary>
     public async Task<(
         ScriptedExecution Execution,
         IReadOnlyList<RunProgress> Progress
@@ -35,12 +35,15 @@ internal sealed partial class ScriptedWorkerRun
         );
     }
 
-    /// <summary>worker が指示を受けた時点で取り消す、一本の walker での証明付き共有実行と進捗と worker の終了の観測</summary>
+    /// <summary>
+    /// 一本の walker での証明付き共有実行(worker が指示を受けた時点で取り消し)
+    /// 進捗と worker の終了の観測
+    /// </summary>
     /// <param name="roster">連番順のテストの名簿</param>
     /// <param name="walk">直列の対照の観測</param>
-    /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>
+    /// <param name="reached">受信した指示の記録から取り消す時点に至ったかを決める条件</param>
     /// <param name="plans">変異計画</param>
-    /// <returns>判定と操作の記録および終了後の process の状態と、受けた進捗の列</returns>
+    /// <returns>判定と操作の記録と終了後の process の状態と受けた進捗の列</returns>
     public async Task<(
         ScriptedExecution Execution,
         IReadOnlyList<RunProgress> Progress

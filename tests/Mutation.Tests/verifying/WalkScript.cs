@@ -3,7 +3,7 @@ using Mutation.Protocol;
 
 namespace Mutation.Tests;
 
-/// <summary>三件のテストを持つ証明付き共有実行の台本と、受けた一歩の記述</summary>
+/// <summary>三件のテストを持つ証明付き共有実行の台本と受けた一歩の記述</summary>
 internal static class WalkScript
 {
     /// <summary>台本 worker の即時応答に対する実行時間予算</summary>
@@ -57,7 +57,7 @@ internal static class WalkScript
             )
         );
 
-    /// <summary>新規 process に回したとき被覆テストを先に試す、名簿の連番で被覆テストを指す証明付きの計画</summary>
+    /// <summary>名簿の連番で被覆テストを指し新規 process に回したときに被覆テストを先に試す証明付きの計画</summary>
     internal static MutantPlan TryingObserversFirst(int mutantId, params int[] observers)
     {
         var plan = Certified(mutantId, observers);
@@ -69,7 +69,7 @@ internal static class WalkScript
         };
     }
 
-    /// <summary>名簿の連番で順を指す、テスト一件ずつの単位の直列の対照の観測</summary>
+    /// <summary>名簿の連番で順を指しテスト一件ずつを単位とする直列の対照の観測</summary>
     internal static WalkBasis Walk(params int[] order) =>
         Units([.. order.Select(i => new[] { i })]);
 

@@ -6,8 +6,8 @@ using System.Reflection.PortableExecutable;
 
 namespace Mutation.Worker;
 
-/// <summary>assembly の型と metadata の閉じた generic 型から採る、状態を持ち得る static field</summary>
-/// <remarks>読めない型と、意味を持たない compiler の cache は根にしない</remarks>
+/// <summary>assembly の型と metadata の閉じた generic 型から採る static field (状態を持ち得るもの)</summary>
+/// <remarks>読めない型と意味を持たない compiler の cache は根から除外</remarks>
 internal static class StaticRootFields
 {
     /// <summary>一つの閉じた型の根</summary>
@@ -38,8 +38,11 @@ internal static class StaticRootFields
                 ));
     }
 
-    /// <summary>module の metadata が型の指定として持つ、閉じた generic 型</summary>
-    /// <remarks>型引数が generic の文脈の変数である指定は、文脈が無いので解決できない。読み込めない assembly の型を含む指定も飛ばす</remarks>
+    /// <summary>module の metadata が型の指定として持つ閉じた generic 型</summary>
+    /// <remarks>
+    /// 型引数が generic の文脈の変数である指定は文脈が無いので解決不能
+    /// 読み込めない assembly の型を含む指定も飛ばす対象
+    /// </remarks>
     /// <param name="module">metadata を読む module</param>
     /// <returns>解決できた閉じた generic 型</returns>
     internal static IEnumerable<Type> ClosedTypes(Module module)
@@ -66,7 +69,7 @@ internal static class StaticRootFields
         }
     }
 
-    /// <summary>読める型の全体。読めない型は飛ばす</summary>
+    /// <summary>読める型の全体(読めない型は飛ばす対象)</summary>
     /// <param name="assembly">型を読む assembly</param>
     /// <returns>読み込めた型</returns>
     internal static IEnumerable<Type> Types(Assembly assembly)
@@ -81,7 +84,7 @@ internal static class StaticRootFields
         }
     }
 
-    /// <summary>型の指定の解決。閉じていないか読み込めなければ不在</summary>
+    /// <summary>型の指定の解決(閉じていないか読み込めなければ不在)</summary>
     private static Type? Resolve(Module module, int token)
     {
         try
@@ -100,7 +103,7 @@ internal static class StaticRootFields
         }
     }
 
-    /// <summary>意味を持たず遅延で埋まるだけの compiler の cache、変異の切替そのもの、TUnit がテスト assembly に生成したテストの登録の型か</summary>
+    /// <summary>意味を持たず遅延で埋まるだけの compiler の cache か変異の切替そのものか TUnit がテスト assembly に生成したテストの登録の型かの判定</summary>
     private static bool CompilerCache(Type type) =>
         type.FullName == "MutationInjected.MutantSwitch"
         || type.Namespace?.StartsWith("TUnit.Generated", StringComparison.Ordinal) == true
@@ -109,7 +112,10 @@ internal static class StaticRootFields
         || type.Name.StartsWith("<>o__", StringComparison.Ordinal)
         || type.Name.StartsWith("<PrivateImplementationDetails>", StringComparison.Ordinal);
 
-    /// <summary>状態を持ち得る static field か。定数、thread ごとの field、lambda の cache、値を読めない pointer は外す</summary>
+    /// <summary>
+    /// 状態を持ち得る static field かの判定
+    /// 定数・thread ごとの field・lambda の cache・値を読めない pointer は対象外
+    /// </summary>
     private static bool Stateful(FieldInfo field) =>
         !field.IsLiteral
         && GraphReaders.TypeOf(field) is { IsPointer: false, IsFunctionPointer: false }

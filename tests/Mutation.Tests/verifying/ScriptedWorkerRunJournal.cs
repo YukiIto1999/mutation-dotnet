@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Mutation.Tests;
 
-/// <summary>worker 群が残した受信記録の読み込みと、それに基づく取り消しと process の残存の観測</summary>
+/// <summary>worker 群が残した受信記録の読み込みとその記録に基づく取り消しと process の残存の観測</summary>
 internal sealed partial class ScriptedWorkerRun
 {
     /// <summary>Mutation.ScriptedWorker と共有する受信記録の file 名</summary>
@@ -26,13 +26,13 @@ internal sealed partial class ScriptedWorkerRun
     }
 
     /// <summary>init を受けた worker の数</summary>
-    /// <returns>記録にある、開くよう指示された process の数</returns>
+    /// <returns>記録にある process のうち開くよう指示されたものの数</returns>
     public async Task<int> OpenedAsync() =>
         (await ReadJournalAsync()).Count(call => call.Request == WorkerCall.InitRequest);
 
     /// <summary>worker が受けた指示が条件に至るまで待ってからの取り消し</summary>
     /// <param name="cancellation">取り消しを発する元</param>
-    /// <param name="reached">受信した指示の記録から、取り消す時点に至ったかを決める条件</param>
+    /// <param name="reached">受信した指示の記録から取り消す時点に至ったかを決める条件</param>
     /// <returns>取り消しを発したことを表す task</returns>
     /// <exception cref="TimeoutException">条件に至らないまま待ちの上限を過ぎた状態</exception>
     private async Task CancelWhenAsync(

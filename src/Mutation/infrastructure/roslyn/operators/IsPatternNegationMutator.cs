@@ -6,7 +6,7 @@ using Mutation.Infrastructure.Roslyn;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>is 式の根の pattern を not で包み、根が not なら外す変異の生成</summary>
+/// <summary>is 式の根の pattern を not で包み根が not なら外す変異の生成</summary>
 public sealed class IsPatternNegationMutator : IMutationOperator
 {
     /// <inheritdoc />
@@ -80,8 +80,9 @@ public sealed class IsPatternNegationMutator : IMutationOperator
 
     /// <summary>根の pattern の反転</summary>
     /// <remarks>
-    /// 型名と定数の参照は同じ綴りになり、解析器は is に直接続く型名を is 型構文に、not に続く修飾名を定数 pattern にする。
-    /// 組み立てた構文木はこの解析と形が分かれるため、単体 source と同じ形に揃える再解析
+    /// 型名と定数の参照は同じ綴り
+    /// 解析器が is に直接続く型名を is 型構文にし not に続く修飾名を定数 pattern にする解析
+    /// 組み立てた構文木はこの解析と形が分かれるため単体 source と同じ形に揃える再解析
     /// </remarks>
     private static ExpressionSyntax? Reverse(
         IsPatternExpressionSyntax expression,
@@ -112,7 +113,10 @@ public sealed class IsPatternNegationMutator : IMutationOperator
         return SyntaxFactory.ParseExpression(reversed.ToFullString(), options: options);
     }
 
-    /// <summary>pattern の not による否定。and と or は not より弱く結合するため括弧で包む形</summary>
+    /// <summary>
+    /// pattern の not による否定
+    /// and と or は not より弱く結合するため括弧で包む形
+    /// </summary>
     private static UnaryPatternSyntax Negate(PatternSyntax pattern)
     {
         var operand = pattern.WithoutTrivia();

@@ -43,7 +43,7 @@ public static class CandidateCollector
 
     /// <summary>指定した名前に対応する演算子の登録順の列挙</summary>
     /// <param name="names">明示した演算子の名前の列</param>
-    /// <returns>選ばれた演算子の集合または未指定時の既定の集合</returns>
+    /// <returns>選ばれた演算子の集合か未指定時の既定の集合</returns>
     internal static IReadOnlyList<IMutationOperator> OperatorsFor(IReadOnlyList<string>? names) =>
         names is null
             ? DefaultOperators
@@ -51,12 +51,12 @@ public static class CandidateCollector
                 .Where(op => names.Contains(op.Name, StringComparer.OrdinalIgnoreCase))
                 .ToArray();
 
-    /// <summary>構文木を一度走査して、選別方針が許す候補を文書順で列挙</summary>
+    /// <summary>構文木を一度走査して選別方針が許す候補を文書順で列挙</summary>
     /// <param name="root">対象ファイルの構文木の根</param>
     /// <param name="model">対象ファイルの意味解析</param>
     /// <param name="operators">適用する演算子の列</param>
     /// <param name="policy">演算子と呼出名の選別方針</param>
-    /// <param name="sourceOnly">その場では注入できず、単体ソースと利用側の再ビルドを必要とする候補の収集先</param>
+    /// <param name="sourceOnly">その場では注入できず単体ソースと利用側の再ビルドを必要とする候補の収集先</param>
     /// <returns>注入可能と判定された候補の列</returns>
     public static IReadOnlyList<MutationCandidate> Collect(
         SyntaxNode root,
@@ -82,7 +82,7 @@ public static class CandidateCollector
         return candidates;
     }
 
-    /// <summary>範囲内の候補を高速経路か単体ソース経路のどちらか一方に割り当てる</summary>
+    /// <summary>範囲内の候補を高速経路か単体ソース経路のどちらか一方に割り当てる処理</summary>
     private static void Select(
         MutationCandidate candidate,
         SemanticModel model,
@@ -130,11 +130,14 @@ public static class CandidateCollector
         );
     }
 
-    /// <summary>schemata が演算子の候補を注入しない理由。注入するなら不在</summary>
-    /// <remarks>選別方針と compile 後の rollback は含まない。理由を持つ候補も単体の source 編集では実行できる</remarks>
-    /// <param name="candidate">演算子が生成した、文脈への正規化の前の候補</param>
+    /// <summary>schemata が演算子の候補を注入しない理由(注入するなら不在)</summary>
+    /// <remarks>
+    /// 選別方針と compile 後の rollback は対象外
+    /// 理由を持つ候補も単体の source 編集では実行可能
+    /// </remarks>
+    /// <param name="candidate">演算子が生成した候補(文脈への正規化の前)</param>
     /// <param name="model">対象ファイルの意味解析</param>
-    /// <returns>高速経路から外す理由。注入するなら不在</returns>
+    /// <returns>高速経路から外す理由(注入するなら不在)</returns>
     public static string? SchemataExclusion(MutationCandidate candidate, SemanticModel model) =>
         candidate switch
         {

@@ -4,7 +4,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>条件付きアクセスの連鎖の中の LINQ の入れ替えの単体編集と、schemata での受信側と引数の評価の検査</summary>
+/// <summary>条件付きアクセスの連鎖の中で LINQ を入れ替える単体編集と schemata での受信側と引数の評価の検査</summary>
 public sealed class LinqMethodMutatorConditionalAccessFacts
 {
     /// <summary>条件付きアクセスの連鎖内で選んだ呼び出しだけの単体編集</summary>
@@ -109,9 +109,9 @@ public sealed class LinqMethodMutatorConditionalAccessFacts
         }
     }
 
-    /// <summary>名前への LINQ の入れ替えを活性化する変異の番号。空の名前なら元の動作の -1</summary>
+    /// <summary>名前への LINQ の入れ替えを活性化する変異の番号(空の名前なら元の動作の -1)</summary>
     /// <param name="candidates">断片から集めた変異候補の列</param>
-    /// <param name="name">入れ替え先の表示。空なら変異なし</param>
+    /// <param name="name">入れ替え先の表示(空なら変異なし)</param>
     /// <returns>MutantSwitch に渡す変異の番号</returns>
     private static int SwitchIdOf(IReadOnlyList<MutationCandidate> candidates, string name) =>
         name.Length == 0
@@ -121,10 +121,10 @@ public sealed class LinqMethodMutatorConditionalAccessFacts
                 .Single(p => p.c.OperatorName == "LinqMethodMutator" && p.c.ReplacementText == name)
                 .i;
 
-    /// <summary>一回の読み取りの結果と例外の有無と、受信側と引数を評価した回数</summary>
+    /// <summary>一回の読み取りの結果・例外の有無・受信側と引数を評価した回数</summary>
     /// <param name="read">schemata 込みで生成した Query.Read</param>
     /// <param name="items">受信側が返す配列の配列</param>
-    /// <returns>読み取った値、InvalidOperationException の有無、受信側と引数の評価回数</returns>
+    /// <returns>読み取った値・InvalidOperationException の有無・受信側と引数の評価回数</returns>
     private static (int? Value, bool Threw, int Receivers, int Arguments) Observe(
         Func<Func<int[]?[]?>, Func<Func<int, bool>>, int?> read,
         int[]?[]? items

@@ -21,14 +21,14 @@ from pathlib import Path, PurePosixPath
 TOOLS = ('product', 'stryker')
 REFERENCE_KEY = re.compile(r'(.*)@([0-9a-f]{64}):(\d+)-(\d+):([^:]+):([0-9a-f]{64})')
 GLOB_CHARACTERS = set('*?[]{}!,')
-# 両製品で同じ値に揃える Stryker の設定。外部の設定は同じ値の時だけ受け入れる
+# 両製品で同じ値に揃える Stryker の設定(外部の設定は同じ値の時だけ受け入れ)
 FIXED_STRYKER = ('project', 'configuration', 'target-framework', 'mutate', 'reporters', 'concurrency')
-# 判定の継承、別の名簿、別の出力先を持ち込む Stryker の設定
+# 判定の継承・別の名簿・別の出力先を持ち込む Stryker の設定
 FORBIDDEN_STRYKER = ('since', 'baseline', 'with-baseline', 'test-projects', 'solution', 'output')
-# harness が両製品に揃えて渡す option と、判定を継承する option
+# harness が両製品に揃えて渡す option と判定を継承する option
 FORBIDDEN_PRODUCT = ('-p', '--project', '-t', '--test-project', '-m', '--mutate', '-f', '--framework', '--configuration',
                      '--concurrency', '--output', '--since', '--changed-lines', '--with-baseline', '--resume')
-# 走行をまたいで常駐する build server を起こさない。両製品に同じ値を渡す
+# 走行をまたいで常駐する build server を起こさない設定(両製品に渡す値は同一)
 CONTROL_ENVIRONMENT = {'UseSharedCompilation': 'false', 'MSBUILDDISABLENODEREUSE': '1', 'DOTNET_CLI_USE_MSBUILD_SERVER': '0'}
 RECORDED_ENVIRONMENT = {'DOTNET_PROCESSOR_COUNT', 'DOTNET_ROOT', 'MSBUILDDISABLENODEREUSE', 'MUTATION_MTP_BWRAP'}
 RATIOS = ('wall', 'cpuCgroup', 'cpuWait4', 'memoryPeak', 'rssSumPeakKiB')
@@ -270,7 +270,8 @@ def product_edits(document, name, entry, candidates):
                         edited = other
                         break
         if edited is None:
-            # どの Stryker の編集とも同じ文書にならないことは上の照合で確かめた。鍵は製品自身の referenceKey
+            # どの Stryker の編集とも同じ文書にならないことは上の照合で確認済み
+            # 鍵は製品自身の referenceKey
             unresolved.append((m, {'start': start, 'end': end, 'insertedSha256': match[6]}))
         else:
             keyed.append((m, edited))
@@ -344,7 +345,7 @@ def compare(scope, sources, product, stryker):
                'onlyProduct': sorted(map(str, sets['product'] - sets['stryker'])),
                'onlyStryker': sorted(map(str, sets['stryker'] - sets['product']))}
     statuses = {tool: dict(collections.Counter(m.get('status') for _, e in tool_documents[tool].values() for m in e.get('mutants', []))) for tool in TOOLS}
-    # mutation-dotnet は変異の無い文書を報告に載せないので、missing は不一致とせず別に残す
+    # mutation-dotnet は変異の無い文書を報告に載せないので missing は不一致とせず別に残す扱い
     sources_ok = all(not v['sourceDiffers'] for v in verified.values())
     return {
         'revision': scope.revision,
@@ -631,7 +632,7 @@ def command_for(tool, args, scope, cli, stryker, config_path, tree, output, extr
     return base + ['--config-file', str(config_path), '--skip-version-check', '--output', str(output)], tree / posixpath.dirname(scope.test_project)
 
 
-# 最初に見つかったものだけが効き、clone の中に無ければ外の祖先から及ぶ設定
+# 最初に見つかったものだけが効き clone の中に無ければ外の祖先から及ぶ設定
 FIRST_FOUND_SETTINGS = ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'global.json')
 EDITORCONFIG_ROOT = re.compile(r'^\s*root\s*=\s*true\s*$', re.IGNORECASE | re.MULTILINE)
 
@@ -744,7 +745,7 @@ def run(args):
     plan['environment'] = {'overrides': overrides, 'inherited': {k: v for k, v in sorted(os.environ.items())
                                                                  if k in RECORDED_ENVIRONMENT and k not in overrides}}
     plan['sdk'] = subprocess.check_output(['dotnet', '--version'], text=True, cwd=scope.repo, env=environment).strip()
-    # cgroup は監督器の起動ごとに変わるので plan に入れず、各走行の記録に残す
+    # cgroup は監督器の起動ごとに変わるので plan に入れず各走行の記録に残す項目
     cg = cgroup_dir()
     cgroup = {'path': str(cg), 'cpu.max': read(cg / 'cpu.max').strip(), 'memory.max': read(cg / 'memory.max').strip(),
               'cpuset.cpus.effective': read(cg / 'cpuset.cpus.effective').strip()}

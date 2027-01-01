@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>状態の照合に使う、object graph の hash の検査</summary>
+/// <summary>状態の照合に使う object graph の hash の検査</summary>
 public sealed class GraphHashFacts
 {
-    /// <summary>対象とテストの object の中身と library の object の中身を、どちらがどちらを抱えていても別の hash に分けること</summary>
+    /// <summary>対象とテストの object の中身と library の object の中身をどちらがどちらを抱えていても別の hash に分けること</summary>
     [Test]
     public async Task Contents_belong_to_the_side_that_defined_the_object()
     {

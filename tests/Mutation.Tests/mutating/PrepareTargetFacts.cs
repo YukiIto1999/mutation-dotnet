@@ -5,7 +5,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>一度の build からの、対象ごとの準備の検査</summary>
+/// <summary>一度の build から対象ごとに行う準備の検査</summary>
 public sealed class PrepareTargetFacts
 {
     /// <summary>build の記録から特定できる対象</summary>
@@ -22,7 +22,7 @@ public sealed class PrepareTargetFacts
         "Debug"
     );
 
-    /// <summary>一件の特定の失敗を他の対象へ及ぼさず、結果を入力の順で返すこと</summary>
+    /// <summary>一件の特定の失敗を他の対象へ及ぼさずに結果を入力の順で返すこと</summary>
     [Test]
     public async Task An_unresolved_target_keeps_its_place_and_leaves_the_others_prepared()
     {
@@ -49,7 +49,7 @@ public sealed class PrepareTargetFacts
         await Assert.That(ready.BinlogPath).IsEqualTo("build.binlog");
     }
 
-    /// <summary>build の失敗を、特定へ進まずに全対象の失敗にすること</summary>
+    /// <summary>build の失敗を特定へ進まずに全対象の失敗にすること</summary>
     [Test]
     public async Task A_failed_build_fails_every_target()
     {
@@ -68,7 +68,7 @@ public sealed class PrepareTargetFacts
             .IsTrue();
     }
 
-    /// <summary>読めない build の記録を、対象ごとの特定の失敗と取り違えずに全対象の失敗にすること</summary>
+    /// <summary>読めない build の記録を対象ごとの特定の失敗と取り違えずに全対象の失敗にすること</summary>
     [Test]
     public async Task An_unreadable_record_fails_every_target()
     {
@@ -120,7 +120,7 @@ public sealed class PrepareTargetFacts
                     )
                 );
 
-        /// <summary>空の入力を持つ対象か、compile の記録が無い失敗</summary>
+        /// <summary>空の入力を持つ対象か compile の記録が無い失敗</summary>
         private static Result<LocatedTarget, PipelineFailure> Locate(TargetProjects projects) =>
             projects == Ready
                 ? Result.Succeeded(

@@ -117,7 +117,7 @@ public sealed class SuiteAggregationFacts
         await Assert.That(run.Score).IsEqualTo(0.5);
     }
 
-    /// <summary>組に入らない対象の帰結を、束ねた結果の後にもそのまま残すこと</summary>
+    /// <summary>組に入らない対象の帰結を束ねた結果の後にもそのまま残すこと</summary>
     [Test]
     public async Task A_target_outside_every_group_keeps_its_outcome()
     {
@@ -144,7 +144,7 @@ public sealed class SuiteAggregationFacts
         await Assert.That(run.Outcomes[1]).IsEqualTo(alone);
     }
 
-    /// <summary>一つの suite の中で見分けられない二件の変異は、片方の判定を採らずその suite を未判定に数えること</summary>
+    /// <summary>一つの suite の中で見分けられない二件の変異は片方の判定を採らずその suite を未判定に数えること</summary>
     [Test]
     public async Task Indistinguishable_mutants_in_a_suite_leave_the_verdict_open()
     {

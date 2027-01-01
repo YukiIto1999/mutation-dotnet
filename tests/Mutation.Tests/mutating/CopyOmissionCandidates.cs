@@ -5,7 +5,7 @@ using Mutation.Infrastructure.Roslyn.Operators;
 
 namespace Mutation.Tests;
 
-/// <summary>構築時の転記漏れの検査で共有する、断片からの候補の生成</summary>
+/// <summary>断片から候補を生成する処理(構築時の転記漏れの検査で共有)</summary>
 internal static class CopyOmissionCandidates
 {
     /// <summary>断片から転記漏れ演算子が生成する全候補</summary>

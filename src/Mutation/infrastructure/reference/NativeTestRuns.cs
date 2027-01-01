@@ -6,11 +6,12 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>テスト基盤の通常の起動による、新規 process でのテストの実行</summary>
+/// <summary>テスト基盤の通常の起動による新規 process でのテストの実行</summary>
 /// <remarks>
-/// Microsoft.Testing.Platform のテスト実行体は server mode の子 process で起動し、実行体が送るテストごとの状態を受ける (<see cref="PlatformTestRuns"/>)。
-/// VSTest のテスト project は `dotnet test --no-build` で実行し、TRX logger に結果を書かせる。
-/// 判定の根拠は終了コードとテスト基盤の記録だけで、端末出力の文字列を読まない
+/// Microsoft.Testing.Platform のテスト実行体を server mode の子 process で起動
+/// 実行体が送るテストごとの状態の受信 (<see cref="PlatformTestRuns"/>)
+/// VSTest のテスト project を `dotnet test --no-build` で実行して TRX logger に結果を書かせる処理
+/// 終了コードとテスト基盤の記録だけを根拠とし端末出力の文字列を読まない判定
 /// </remarks>
 public sealed class NativeTestRuns : INativeTestRuns
 {
@@ -95,7 +96,7 @@ public sealed class NativeTestRuns : INativeTestRuns
 
     /// <summary>終了コードと TRX の記録からの VSTest の終わり方の分類</summary>
     /// <param name="exit">子 process の終わり方</param>
-    /// <param name="trx">読めた TRX。無ければ不在</param>
+    /// <param name="trx">読めた TRX(無ければ不在)</param>
     /// <param name="timeout">期限</param>
     /// <returns>終わり方</returns>
     internal static NativeTestCompletion Completion(
@@ -132,10 +133,10 @@ public sealed class NativeTestRuns : INativeTestRuns
             ),
         };
 
-    /// <summary>MTP の結果が記録する UID から、入力の UID の位置への対応</summary>
-    /// <remarks>server mode の結果は UID そのものを識別子に持つので、UID が相互に異なることだけを確かめる</remarks>
+    /// <summary>MTP の結果が記録する UID から入力の UID の位置への対応</summary>
+    /// <remarks>server mode の結果は UID そのものを識別子に持つので UID が相互に異なることだけを確認</remarks>
     /// <param name="uids">テスト基盤の識別子</param>
-    /// <returns>UID から位置への一対一対応か、同じ UID が重なる失敗</returns>
+    /// <returns>UID から位置への一対一対応か同じ UID が重なる失敗</returns>
     private static Result<Dictionary<string, int>, ReferenceFailure> UidPositions(
         IReadOnlyList<string> uids
     )

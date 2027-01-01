@@ -4,11 +4,11 @@ using static Mutation.Tests.RunStateReports;
 
 namespace Mutation.Tests;
 
-/// <summary>判定を確定できなかった変異と走行の状態が、二つの報告にどう残るかの検査</summary>
+/// <summary>判定を確定できなかった変異と走行の状態が二つの報告にどう残るかの検査</summary>
 public sealed class RunStateReportFacts
 {
-    /// <summary>取り消された走行が、Pending の変異に理由を添え、走行の状態を二つの報告へ残すこと</summary>
-    /// <remarks>検出と、実行に至らなかったものと、途中だったものと、競合で遅れた未判定の対比</remarks>
+    /// <summary>取り消された走行が Pending の変異に理由を添え走行の状態を二つの報告へ残すこと</summary>
+    /// <remarks>検出されたもの・実行に至らなかったもの・途中だったもの・競合で遅れた未判定の対比</remarks>
     [Test]
     public async Task Interrupted_run_marks_unjudged_mutants_pending_and_records_its_state()
     {
@@ -73,7 +73,7 @@ public sealed class RunStateReportFacts
             .IsEqualTo(1.0);
     }
 
-    /// <summary>全件を判定した走行が completed と書かれ、未判定の内訳が零であること</summary>
+    /// <summary>全件を判定した走行が completed と書かれ未判定の内訳が零であること</summary>
     [Test]
     public async Task Completed_run_records_a_complete_state_without_pending_mutants()
     {
@@ -108,7 +108,7 @@ public sealed class RunStateReportFacts
             .IsFalse();
     }
 
-    /// <summary>test runner の失敗が、Pending と理由つきで報告に残り、検出に数えられず、score の母数に入らず、走行を unjudged にすること</summary>
+    /// <summary>test runner の失敗が Pending と理由つきで報告に残り検出に数えられず score の母数に入らず走行を unjudged にすること</summary>
     [Test]
     public async Task Runner_failure_is_reported_pending_with_its_reason_and_stays_out_of_the_score()
     {

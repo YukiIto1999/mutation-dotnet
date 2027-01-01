@@ -9,8 +9,8 @@ namespace Mutation.Tests;
 public sealed class StaticContextTrackingFacts
 {
     /// <summary>
-    /// 宣言の形と型の書き方によらず、static 初期化の中の到達を static の被覆として記録し、初期化の後の到達と分けること。
-    /// 漏れた形は、最初に型へ触れたテストだけの到達として記録される
+    /// 宣言の形と型の書き方によらず static 初期化の中の到達を static の被覆として記録して初期化の後の到達と分けること
+    /// 漏れた形は最初に型へ触れたテストだけの到達として記録
     /// </summary>
     /// <param name="declaration">Field を初期化する宣言</param>
     /// <returns>検査の完了</returns>
@@ -82,8 +82,8 @@ public sealed class StaticContextTrackingFacts
         await Assert.That(observed.After).IsEqualTo((1, 0));
     }
 
-    /// <summary>実行を伴わない定数の初期化子には元に無い型初期化子を足さず、static 初期化の外で走る本体も包まないこと</summary>
-    /// <param name="declaration">定数で初期化する宣言か、static 初期化の間に走らない宣言</param>
+    /// <summary>実行を伴わない定数の初期化子には元に無い型初期化子を足さず static 初期化の外で走る本体も包まないこと</summary>
+    /// <param name="declaration">定数で初期化する宣言か static 初期化の間に走らない宣言</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("static int Field = 1;")]
@@ -106,7 +106,7 @@ public sealed class StaticContextTrackingFacts
             .IsTrue();
     }
 
-    /// <summary>計装した Sample の初期化の間と、その後の Reader.Read の呼び出しの、通常と static の到達の数</summary>
+    /// <summary>計装した Sample の初期化の間とその後の Reader.Read 呼び出し時における通常と static の到達の数</summary>
     private static ((int Regular, int Static) During, (int Regular, int Static) After) Observe(
         string source
     )
@@ -151,7 +151,7 @@ public sealed class StaticContextTrackingFacts
                 }
                 catch (TypeInitializationException)
                 {
-                    // 初期化が例外で終わる形も、到達の記録だけを見る
+                    // 初期化が例外で終わる形でも到達の記録だけを確認
                 }
 
                 var during = Drained();

@@ -60,7 +60,7 @@ public sealed partial class BinaryOperatorMutator
     /// <summary>対象の言語版で区別可能なシフトへの置換</summary>
     /// <param name="binary">元の二項式</param>
     /// <param name="replacementKind">置換先の構文 kind</param>
-    /// <param name="builtInLeft">組み込みの左被演算子の型。組み込みでなければ不在</param>
+    /// <param name="builtInLeft">組み込みの左被演算子の型(組み込みでなければ不在)</param>
     /// <returns>組み込みの等価な右シフトを重複させない置換なら真</returns>
     private static bool SupportsShiftSwap(
         BinaryExpressionSyntax binary,
@@ -100,7 +100,7 @@ public sealed partial class BinaryOperatorMutator
     /// <summary>排他的論理和を同型の論理否定に変異させる構文 kind の選択</summary>
     /// <param name="binary">元の排他的論理和</param>
     /// <param name="model">元の文脈での意味解析</param>
-    /// <returns>組み込みの反転先と式の型の維持可否。反転先がなければ不在</returns>
+    /// <returns>組み込みの反転先と式の型の維持可否(反転先がなければ不在)</returns>
     private static (SyntaxKind Kind, bool TypeInvariant)? XorInversion(
         BinaryExpressionSyntax binary,
         SemanticModel model

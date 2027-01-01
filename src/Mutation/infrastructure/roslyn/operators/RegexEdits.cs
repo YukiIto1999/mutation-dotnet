@@ -6,7 +6,7 @@ namespace Mutation.Infrastructure.Roslyn.Operators;
 /// <param name="Start">量指定子の先頭の位置</param>
 /// <param name="Length">遅延化の ? を含む長さ</param>
 /// <param name="Minimum">最小の回数</param>
-/// <param name="Maximum">最大の回数。上限がなければ不在</param>
+/// <param name="Maximum">最大の回数(上限がなければ不在)</param>
 /// <param name="Exact">{n} の形か</param>
 /// <param name="Lazy">遅延化の ? を持つか</param>
 internal readonly record struct RegexQuantifier(
@@ -33,10 +33,13 @@ internal readonly record struct RegexClass(
 /// <summary>文字クラスの一要素</summary>
 /// <param name="Start">要素の先頭の位置</param>
 /// <param name="Length">要素の長さ</param>
-/// <param name="RangeEnd">両端が通常の文字の範囲なら上端の位置、それ以外は -1</param>
+/// <param name="RangeEnd">両端が通常の文字の範囲なら上端の位置(それ以外は -1)</param>
 internal readonly record struct RegexClassItem(int Start, int Length, int RangeEnd);
 
-/// <summary>pattern の構成要素ごとの書き換え。置換の形は Stryker.NET 5.1 の regex 変異に倣う</summary>
+/// <summary>
+/// pattern の構成要素ごとの書き換え
+/// 置換の形は Stryker.NET 5.1 の regex 変異に倣ったもの
+/// </summary>
 internal static class RegexEdits
 {
     /// <summary>範囲を除いた pattern</summary>
@@ -51,7 +54,7 @@ internal static class RegexEdits
     internal static string Replace(string pattern, int start, int length, string text) =>
         string.Concat(pattern.AsSpan(0, start), text, pattern.AsSpan(start + length));
 
-    /// <summary>文字種の略記の否定、\ の除去、文字クラスの外なら略記とその否定の和</summary>
+    /// <summary>文字種の略記の否定・\ の除去・文字クラスの外なら略記とその否定の和</summary>
     internal static IEnumerable<string> Shorthand(string pattern, int start, bool inClass)
     {
         var letter = pattern[start + 1];
@@ -71,8 +74,8 @@ internal static class RegexEdits
         }
     }
 
-    /// <summary>量指定子の除去、遅延化、回数の一つ増減</summary>
-    /// <remarks>回数が一つに決まる量指定子の遅延化は同じ一致になるため作らない</remarks>
+    /// <summary>量指定子の除去・遅延化・回数の一つ増減</summary>
+    /// <remarks>回数が一つに決まる量指定子の遅延化は同じ一致になるため作成対象外</remarks>
     internal static IEnumerable<string> Quantifier(string pattern, RegexQuantifier quantifier)
     {
         var countLength = quantifier.Length - (quantifier.Lazy ? 1 : 0);
@@ -91,7 +94,7 @@ internal static class RegexEdits
             );
     }
 
-    /// <summary>文字クラスの否定の反転、任意の一文字への置換、要素の除去、範囲の端の一つ増減</summary>
+    /// <summary>文字クラスの否定の反転・任意の一文字への置換・要素の除去・範囲の端の一つ増減</summary>
     internal static IEnumerable<string> CharacterClass(string pattern, RegexClass characterClass)
     {
         var negation = NegateClass(pattern, characterClass);
@@ -109,7 +112,7 @@ internal static class RegexEdits
             );
     }
 
-    /// <summary>回数の一つ増減の組。下限は 0 以上、上限は下限以上</summary>
+    /// <summary>回数の一つ増減の組(下限は 0 以上で上限は下限以上)</summary>
     private static IEnumerable<(int Minimum, int? Maximum)> Counts(RegexQuantifier quantifier)
     {
         var minimum = quantifier.Minimum;
@@ -160,7 +163,10 @@ internal static class RegexEdits
         )
         && pattern[items[0].Start + 1] != pattern[items[1].Start + 1];
 
-    /// <summary>要素が二つ以上のときの各要素の除去。先頭を除くと次の ^ が否定に変わる場合は作らない</summary>
+    /// <summary>
+    /// 要素が二つ以上のときの各要素の除去
+    /// 先頭を除くと次の ^ が否定に変わる場合は先頭の除去が作成対象外
+    /// </summary>
     private static IEnumerable<string> ItemRemovals(
         string pattern,
         IReadOnlyList<RegexClassItem> items
@@ -171,7 +177,10 @@ internal static class RegexEdits
                 .Where((item, index) => index > 0 || pattern[items[1].Start] != '^')
                 .Select(item => Remove(pattern, item.Start, item.Length));
 
-    /// <summary>範囲の下端と上端の一つ増減。英数字に留まり下端が上端を超えないものに限る</summary>
+    /// <summary>
+    /// 範囲の下端と上端の一つ増減
+    /// 増減は英数字に留まり下端が上端を超えないものだけ
+    /// </summary>
     private static IEnumerable<string> RangeEnds(string pattern, RegexClassItem item)
     {
         int low = pattern[item.Start];

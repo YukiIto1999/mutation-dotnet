@@ -62,7 +62,7 @@ public sealed class SchemataRoundtripFacts
         await Assert.That(Invoke<int>(math, "Add", 2, 3)).IsEqualTo(5);
     }
 
-    /// <summary>活性の変異の枝へ入ったことだけを到達として記録し、取り出しで消去する規約</summary>
+    /// <summary>活性の変異の枝へ入ったことだけを到達として記録し取り出しで消去する規約</summary>
     [Test]
     public async Task Reached_reports_only_execution_of_the_active_branch()
     {
@@ -95,7 +95,7 @@ public sealed class SchemataRoundtripFacts
         await Assert.That(control.DrainHits().Length).IsEqualTo(0);
     }
 
-    /// <summary>並列の probe は bit 31 と次の word を含む全件と実際の通過数を失わない</summary>
+    /// <summary>並列の probe が bit 31 と次の word を含む全件と実際の通過数を失わないこと</summary>
     [Test]
     public async Task Concurrent_coverage_retains_bits_across_words_and_counts_every_visit()
     {

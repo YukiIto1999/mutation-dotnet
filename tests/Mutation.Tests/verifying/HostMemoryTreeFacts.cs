@@ -4,20 +4,29 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>worker の常駐メモリの最大を、worker が起こした子孫の process まで含めて数える検査</summary>
-/// <remarks>MTP の worker はテスト host を子孫に持つ。子孫を数え落とすと、空きメモリに対して worker を入れすぎる</remarks>
+/// <summary>worker の常駐メモリの最大を worker が起こした子孫の process まで含めて数える検査</summary>
+/// <remarks>
+/// MTP の worker が子孫に持つテスト host
+/// 子孫を数え落としたときの結果は空きメモリに対する worker の入れすぎ
+/// </remarks>
 public sealed class HostMemoryTreeFacts
 {
-    /// <summary>孫の確保を含めたと言える下限。孫は 32 MB を確保し、子と根の shell は数 MB しか持たない</summary>
+    /// <summary>
+    /// 孫の確保を含めたと言える下限
+    /// 孫は 32 MB を確保し子と根の shell が持つのは数 MB だけ
+    /// </summary>
     private const long CountedBytes = 24_000_000;
 
-    /// <summary>大きな文字列を抱えた孫を起こす子を、根が起こす shell の台本</summary>
+    /// <summary>子を起こす根の shell の台本(子が起こすのは大きな文字列を抱えた孫)</summary>
     private const string Root = """sh -c "$1" sh "$2" & wait""";
 
     /// <summary>孫を起こして待つ子の台本</summary>
     private const string Child = """sh -c "$1" & wait""";
 
-    /// <summary>32 MB の文字列を抱えたまま眠る孫の台本。末尾の : で sleep への置き換えを避け、抱えた文字列を残す</summary>
+    /// <summary>
+    /// 32 MB の文字列を抱えたまま眠る孫の台本
+    /// 末尾の : は sleep への置き換えを避けて抱えた文字列を残すためのもの
+    /// </summary>
     private const string Holding =
         """x=$(head -c 32000000 /dev/zero | tr '\000' a); echo ready; sleep 600; :""";
 
@@ -25,11 +34,14 @@ public sealed class HostMemoryTreeFacts
     private const string Released =
         """x=$(head -c 32000000 /dev/zero | tr '\000' a); x=; echo ready; sleep 600; :""";
 
-    /// <summary>32 MB の文字列を抱えたまま、exec しない subshell を起こして待つ根の台本</summary>
+    /// <summary>32 MB の文字列を抱えたまま子を起こして待つ根の台本(子は exec しない subshell)</summary>
     private const string Forking =
         """x=$(head -c 32000000 /dev/zero | tr '\000' a); (echo ready; sleep 600; :) & wait""";
 
-    /// <summary>別の thread にも現れる子を一度だけ数え、読めない子と消えた task は他の観測を失わせないこと</summary>
+    /// <summary>
+    /// 別の thread にも現れる子を一度だけ数えること
+    /// 読めない子と消えた task が他の観測を失わせないこと
+    /// </summary>
     [Test]
     public async Task An_incomplete_process_tree_counts_each_readable_process_once()
     {
@@ -58,7 +70,7 @@ public sealed class HostMemoryTreeFacts
         }
     }
 
-    /// <summary>exec していない子は直接の親の最大を超えた分だけを足し、exec を済ませた子は全て足すこと</summary>
+    /// <summary>exec していない子は直接の親の最大を超えた分だけを足し exec を済ませた子は全て足すこと</summary>
     [Test]
     public async Task A_child_before_exec_adds_only_what_exceeds_its_direct_parent()
     {
@@ -93,7 +105,7 @@ public sealed class HostMemoryTreeFacts
         }
     }
 
-    /// <summary>根が fork で写した分を、exec していない子の分として二重に数えないこと</summary>
+    /// <summary>根が fork で写した分を exec していない子の分として二重に数えないこと</summary>
     /// <returns>process 木を起こして測る非同期検査</returns>
     [Test]
     public async Task The_peak_of_a_tree_counts_what_a_fork_copied_only_once()
@@ -125,11 +137,11 @@ public sealed class HostMemoryTreeFacts
         }
     }
 
-    /// <summary>/proc の status の、最大と今の値を含む一部。今の値は最大より小さい</summary>
+    /// <summary>最大と今の値を含む /proc の status の一部(今の値は最大未満)</summary>
     private static string Status(int peakKib) =>
         $"Name:\tsh\nVmPeak:\t    900 kB\nVmHWM:\t      {peakKib} kB\nVmRSS:\t      1 kB\nThreads:\t2\n";
 
-    /// <summary>根の常駐メモリの最大に、子の先の孫が確保した分まで足し、測る前に手放した分も数えること</summary>
+    /// <summary>根の常駐メモリの最大に子の先の孫が確保した分まで足し測る前に手放した分も数えること</summary>
     /// <param name="grandchild">確保して合図してから眠る孫の台本</param>
     /// <returns>process 木を起こして測る非同期検査</returns>
     [Test]

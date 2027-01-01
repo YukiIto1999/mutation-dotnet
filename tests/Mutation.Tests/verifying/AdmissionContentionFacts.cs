@@ -3,10 +3,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>入場の判定を、同時に触れる相手がいるときにも正しく保つかの検査</summary>
+/// <summary>同時に触れる相手がいるときにも入場の判定を正しく保つかの検査</summary>
 public sealed class AdmissionContentionFacts
 {
-    /// <summary>取り消し済みで入場を求めると入場せず、枠を数えないので、後の入場が一つ目として認められること</summary>
+    /// <summary>取り消し済みで入場を求めると入場せず枠を数えないので後の入場が一つ目として認められること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_cancelled_entrant_is_not_admitted_and_takes_no_slot()
@@ -20,8 +20,8 @@ public sealed class AdmissionContentionFacts
         await Assert.That(admission.TryEnter()).IsFalse();
     }
 
-    /// <summary>別の入場が判定の途中にある間は、待たない入場を認めないこと</summary>
-    /// <remarks>使えるメモリの測定を止めて、先の入場を判定の途中に留める</remarks>
+    /// <summary>別の入場が判定の途中にある間は待たない入場を認めないこと</summary>
+    /// <remarks>使えるメモリの測定を止めて先の入場を判定の途中に留める操作</remarks>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Waitless_entry_is_refused_while_another_entrant_is_being_judged()

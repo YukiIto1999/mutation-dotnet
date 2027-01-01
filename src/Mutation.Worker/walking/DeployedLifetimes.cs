@@ -3,24 +3,30 @@ using System.Reflection.PortableExecutable;
 
 namespace Mutation.Worker;
 
-/// <summary>配置した assembly のどこかにあれば全ての test class に及ぶ、テストをまたぐ hook と通知の受け手と基盤の object の有無</summary>
+/// <summary>テストをまたぐ hook と通知の受け手と基盤の object のうち配置した assembly のどこかにあれば全ての test class に及ぶものの有無</summary>
 /// <remarks>
-/// TUnit の hook と event receiver、MSTest の assembly の hook は、テスト assembly の参照する library に宣言しても走る。
-/// TUnit と xUnit v3 の基盤は、class か session の全テストで共有する object を宣言なしに渡すので、それを得る呼び出しがあれば共有するとみなす。
-/// 読み込みは process の状態を変えるので、assembly を読み込まずに metadata だけを読む
+/// TUnit の hook と event receiver と MSTest の assembly の hook はテスト assembly が参照する library に宣言しても走るもの
+/// TUnit と xUnit v3 の基盤は class か session の全テストで共有する object を宣言なしに渡すのでそれを得る呼び出しがあれば共有するとみなす判定
+/// 読み込みは process の状態を変えるので assembly を読み込まずに読むのは metadata だけ
 /// </remarks>
-/// <param name="BeyondClasses">test class をまたいで一度だけ走るものか、test class をまたいで共有する object があるか</param>
-/// <param name="EveryClass">どの test class でも、class に一度だけ走るものか class の全テストが共有する object があるか</param>
-/// <param name="SharedData">テスト assembly の外の型が、TUnit の data source の object を共有しうるか</param>
+/// <param name="BeyondClasses">test class をまたいで一度だけ走るものか test class をまたいで共有する object の有無</param>
+/// <param name="EveryClass">どの test class でも class に一度だけ走るものか class の全テストが共有する object の有無</param>
+/// <param name="SharedData">テスト assembly の外の型が TUnit の data source の object を共有する可能性の有無</param>
 public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool SharedData)
 {
     /// <summary>fixture の instance を class の全テストで共有する基盤の file 名</summary>
     private const string SharedInstanceFramework = "nunit.framework.dll";
 
-    /// <summary>TUnit の HookType.Class の値。より大きい値は assembly か test session か発見の範囲を指す</summary>
+    /// <summary>
+    /// TUnit の HookType.Class の値
+    /// より大きい値が指す範囲は assembly か test session か発見
+    /// </summary>
     private const int ClassHook = 1;
 
-    /// <summary>TUnit の hook の属性。値は、どの test class にも及ぶ宣言か</summary>
+    /// <summary>
+    /// TUnit の hook の属性
+    /// 値はどの test class にも及ぶ宣言かどうか
+    /// </summary>
     private static readonly Dictionary<string, bool> TUnitHooks = new(StringComparer.Ordinal)
     {
         ["BeforeAttribute"] = false,
@@ -29,7 +35,10 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
         ["AfterEveryAttribute"] = true,
     };
 
-    /// <summary>基盤が共有する object を得る呼び出し。値は、class の全テストで共有するものか。false は test class をまたぐ</summary>
+    /// <summary>
+    /// 基盤が共有する object を得る呼び出し
+    /// 値は class の全テストで共有するものかどうか(false は test class をまたぐもの)
+    /// </summary>
     private static readonly Dictionary<(string Type, string Member), bool> SharedObjects = new()
     {
         [("TUnit.Core.TestContext", "get_ClassContext")] = true,
@@ -43,10 +52,10 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
         [("Xunit.ITestContext", "get_KeyValueStorage")] = false,
     };
 
-    /// <summary>基盤自身の、共有する object を扱う assembly の file 名</summary>
+    /// <summary>基盤自身の assembly のうち共有する object を扱うものの file 名</summary>
     private static readonly string[] Frameworks = ["TUnit.Core.dll", "TUnit.Engine.dll"];
 
-    /// <summary>テスト assembly と、その隣に配置した managed assembly の宣言の読み取り</summary>
+    /// <summary>テスト assembly とその隣に配置した managed assembly の宣言の読み取り</summary>
     /// <param name="testAssembly">テスト assembly の path</param>
     /// <returns>全ての assembly の宣言を合わせた有無</returns>
     public static DeployedLifetimes Read(string testAssembly)
@@ -83,7 +92,10 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
         return found;
     }
 
-    /// <summary>一つの file の宣言の有無。読めない file は、何でも共有するとみなす</summary>
+    /// <summary>
+    /// 一つの file の宣言の有無
+    /// 読めない file は何でも共有するとみなす扱い
+    /// </summary>
     private static DeployedLifetimes ReadFile(string path)
     {
         try
@@ -101,7 +113,7 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
         }
     }
 
-    /// <summary>managed の metadata を持つ file か。PE でない file は持たない</summary>
+    /// <summary>managed の metadata を持つ file かどうかの判定(PE でない file は非該当)</summary>
     private static bool Managed(PEReader image)
     {
         try
@@ -166,7 +178,10 @@ public sealed record DeployedLifetimes(bool BeyondClasses, bool EveryClass, bool
         );
     }
 
-    /// <summary>assembly の呼び出す、基盤が共有する object を得る member。値は、class の全テストで共有するものか</summary>
+    /// <summary>
+    /// 基盤が共有する object を得るために assembly が呼び出す member
+    /// 値は class の全テストで共有するものかどうか
+    /// </summary>
     private static HashSet<bool> Obtained(MetadataReader reader)
     {
         var obtained = new HashSet<bool>();

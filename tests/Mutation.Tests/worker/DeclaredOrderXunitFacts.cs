@@ -6,10 +6,10 @@ using static Mutation.Tests.DeclaredOrderFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>xUnit の TestCaseOrderer と TestCollectionOrderer の宣言が共有する順を、一つの単位にまとめる検査</summary>
+/// <summary>xUnit の TestCaseOrderer と TestCollectionOrderer の宣言が共有する順を一つの単位にまとめる検査</summary>
 public sealed class DeclaredOrderXunitFacts
 {
-    /// <summary>xUnit の TestCaseOrderer を、基底から継承したものと method のものを含めて test class に宣言すれば、class の全テストを一つの単位にすること</summary>
+    /// <summary>基底から継承したものと method のものを含めて xUnit の TestCaseOrderer を test class に宣言すれば class の全テストを一つの単位にすること</summary>
     [Test]
     [Arguments(typeof(CaseOrdered), true)]
     [Arguments(typeof(DerivedCaseOrdered), true)]
@@ -24,7 +24,7 @@ public sealed class DeclaredOrderXunitFacts
             .IsEqualTo(string.Join(joined ? ',' : ' ', ids));
     }
 
-    /// <summary>collection の定義か assembly の TestCaseOrderer は、順を宣言しない test class も一つの単位にすること</summary>
+    /// <summary>collection の定義か assembly の TestCaseOrderer は順を宣言しない test class も一つの単位にすること</summary>
     [Test]
     public async Task Xunit_case_orderer_on_the_collection_or_assembly_joins_the_class()
     {
@@ -52,7 +52,7 @@ public sealed class DeclaredOrderXunitFacts
             .IsEqualTo("Unordered.A,Unordered.B");
     }
 
-    /// <summary>assembly の TestCollectionOrderer は全テストを一つの単位にし、宣言が無ければ class の違うテストを分けたままにすること</summary>
+    /// <summary>assembly の TestCollectionOrderer は全テストを一つの単位にし宣言が無ければ class の違うテストを分けたままにすること</summary>
     [Test]
     public async Task Xunit_collection_orderer_joins_every_test()
     {
@@ -123,7 +123,7 @@ public sealed class DeclaredOrderXunitFacts
         public void A() => Runs++;
     }
 
-    /// <summary>test class の中の順を宣言した collection の定義。assembly の属性の代役にも使う</summary>
+    /// <summary>test class の中の順を宣言した collection の定義(assembly の属性の代役にも使用)</summary>
     [Xunit.TestCaseOrderer]
     public sealed class OrderedDefinition
     {

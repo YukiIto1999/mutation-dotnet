@@ -5,10 +5,10 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>証明付き共有実行での、状態の変化に応じた変異の扱いの検査</summary>
+/// <summary>証明付き共有実行での状態の変化に応じた変異の扱いの検査</summary>
 public sealed class TestingOrchestratorWalkStateFacts
 {
-    /// <summary>不活性の実行で状態を変える被覆テストの変異を、事前状態を揃えられないので新規 process で検査すること</summary>
+    /// <summary>不活性の実行で状態を変える被覆テストの変異は事前状態を揃えられないので新規 process で検査すること</summary>
     [Test]
     public async Task A_covering_test_that_changes_state_sends_its_mutants_to_a_fresh_process()
     {
@@ -36,7 +36,7 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution)).DoesNotContain("observe:3:W.B");
     }
 
-    /// <summary>新規 process に回した理由に、被覆テストが変えた状態の名前を先頭の三つまで挙げること</summary>
+    /// <summary>新規 process に回した理由に被覆テストが変えた状態の名前を先頭の三つまで挙げること</summary>
     [Test]
     public async Task The_reason_names_the_first_three_states_the_covering_test_changed()
     {
@@ -69,7 +69,10 @@ public sealed class TestingOrchestratorWalkStateFacts
             );
     }
 
-    /// <summary>状態を変える被覆テストでは変異を走らせず、後の被覆テストが失敗すればその単位だけを、失敗しなければ走らせていないテストを、新規 process で先に試すこと</summary>
+    /// <summary>
+    /// 状態を変える被覆テストでは変異を走らせないこと
+    /// 後の被覆テストが失敗すればその単位だけを対象にし失敗しなければ走らせていないテストを対象にして新規 process で先に試すこと
+    /// </summary>
     [Test]
     public async Task A_covering_test_that_changes_state_makes_a_fresh_process_confirm_a_later_failure()
     {
@@ -130,10 +133,10 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(Steps(execution)).DoesNotContain("observe:2:W.B");
     }
 
-    /// <summary>単位の結果が変異の判定を証明しない一歩では、その場で判定せず、変異を新規 process で検査し、後の変異は順をたどって判定すること</summary>
+    /// <summary>単位の結果が変異の判定を証明しない一歩ではその場で判定せず変異を新規 process で検査し後の変異は順をたどって判定すること</summary>
     /// <param name="outcome">一歩の結末</param>
     /// <param name="reached">単位が変異へ到達したか</param>
-    /// <param name="failed">失敗したテスト。無ければ不在</param>
+    /// <param name="failed">失敗したテスト(無ければ不在)</param>
     [Test]
     [Arguments(WorkerContract.OutcomeHitLimit, true, null)]
     [Arguments(WorkerContract.OutcomeSurvived, false, null)]
@@ -169,7 +172,7 @@ public sealed class TestingOrchestratorWalkStateFacts
         await Assert.That(execution.IsolatedMutants()).IsEquivalentTo([1]);
     }
 
-    /// <summary>順をたどる間に変異の下で成功したテストを、新規 process で先に試すテストから外すこと</summary>
+    /// <summary>順をたどる間に変異の下で成功したテストを新規 process で先に試すテストから外すこと</summary>
     [Test]
     public async Task Tests_that_already_passed_under_the_mutant_are_not_tried_first()
     {

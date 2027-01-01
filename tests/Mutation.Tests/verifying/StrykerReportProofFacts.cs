@@ -7,10 +7,12 @@ namespace Mutation.Tests;
 /// <summary>報告の変異ごとの proof の検査</summary>
 public sealed class StrykerReportProofFacts
 {
-    /// <summary>判定と最初の実行の記録から、判定を確かめた方法と経路が決まること</summary>
+    /// <summary>判定を確かめた方法と経路が判定と最初の実行の記録から決まること</summary>
     /// <remarks>
-    /// 隔離の記録を持たない実行は strict では証明付き共有実行、review では事前状態を確かめない共有 worker。
-    /// 継承した変異は、判定の種類によらず継承、実行の記録の無い未被覆は対照で決まった判定、判定し直しの後の記録は方法を変えない
+    /// 隔離の記録を持たない実行は strict では証明付き共有実行で review では事前状態を確かめない共有 worker
+    /// 継承した変異は判定の種類によらず継承
+    /// 実行の記録の無い未被覆は対照で決まった判定
+    /// 判定し直しの後の記録による方法の変更は無し
     /// </remarks>
     /// <param name="policy">走行の判定方針</param>
     /// <param name="shared">隔離でない実行で判定した変異の proof</param>
@@ -57,7 +59,10 @@ public sealed class StrykerReportProofFacts
             .IsEqualTo("schemata,schemata,schemata,schemata,schemata,source");
     }
 
-    /// <summary>build が拒否した変異の理由に拒否した診断が、常駐メモリの上限を超えた変異の理由にその上限が残ること。説明の無い判定では理由を書かない</summary>
+    /// <summary>
+    /// build が拒否した変異の理由に拒否した診断が残り常駐メモリの上限を超えた変異の理由にその上限が残ること
+    /// 説明の無い判定では理由を書かないこと
+    /// </summary>
     /// <returns>書き出しと読み戻しまで含む非同期検査</returns>
     [Test]
     public async Task A_verdict_with_an_explanation_carries_it_as_the_status_reason()
@@ -82,7 +87,7 @@ public sealed class StrykerReportProofFacts
         await Assert.That(mutants[3].TryGetProperty("statusReason", out _)).IsFalse();
     }
 
-    /// <summary>指定の判定と実行の記録を持つ対象一件の、報告の変異の連番順の列</summary>
+    /// <summary>指定の判定と実行の記録を持つ対象一件の報告から変異を連番順に並べた列</summary>
     /// <param name="verdicts">連番順の判定</param>
     /// <param name="timings">変異ごとの実行の記録</param>
     /// <param name="policy">走行の判定方針</param>

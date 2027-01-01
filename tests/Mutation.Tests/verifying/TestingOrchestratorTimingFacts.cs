@@ -6,8 +6,8 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>変異ごとの実行の記録が 数えたテストと所要時間と実行形を何から取るかの検査</summary>
-/// <remarks>台本の worker が返す実行数と 応答の前の待ちで 記録の値が決まる状況を作る</remarks>
+/// <summary>数えたテストと所要時間と実行形を変異ごとの実行の記録が何から取るかの検査</summary>
+/// <remarks>台本の worker が返す実行数と応答の前の待ちで記録の値が決まる状況の作成</remarks>
 public sealed class TestingOrchestratorTimingFacts
 {
     /// <summary>名簿の先頭のテスト名</summary>
@@ -25,8 +25,12 @@ public sealed class TestingOrchestratorTimingFacts
     /// <summary>二件のテストの名簿</summary>
     private static readonly TestRoster Roster = new([AddTest, SubTest], [10, 10]);
 
-    /// <summary>共有の実行の記録が worker の数えた実行数を使い 数えられない worker では計画したテスト数を使うこと</summary>
-    /// <remarks>どちらも二件のテストを計画し 一件目の変異は一件で打ち切り 二件目の変異の応答は実行数を持たない</remarks>
+    /// <summary>共有の実行の記録が worker の数えた実行数を使い数えられない worker では計画したテスト数を使うこと</summary>
+    /// <remarks>
+    /// どちらの変異も計画したテストは二件
+    /// 一件目の変異は一件で打ち切り
+    /// 二件目の変異の応答は実行数を持たない応答
+    /// </remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_shared_run_counts_the_tests_the_worker_started_or_the_planned_tests_when_it_cannot_count()
@@ -49,7 +53,7 @@ public sealed class TestingOrchestratorTimingFacts
             .IsEquivalentTo([1, 2], CollectionOrdering.Matching);
     }
 
-    /// <summary>隔離の実行の記録が worker の数えた実行数を使い 数えられない worker では計画したテスト数を使うこと</summary>
+    /// <summary>隔離の実行の記録が worker の数えた実行数を使い数えられない worker では計画したテスト数を使うこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task An_isolated_run_counts_the_tests_the_worker_started_or_the_planned_tests_when_it_cannot_count()
@@ -72,7 +76,7 @@ public sealed class TestingOrchestratorTimingFacts
             .IsEquivalentTo([1, 2], CollectionOrdering.Matching);
     }
 
-    /// <summary>最初の失敗で打ち切った隔離の実行では、終わりを観測していないテストも、始めていれば実行数に数えること</summary>
+    /// <summary>最初の失敗で打ち切った隔離の実行では終わりを観測していないテストも始めていれば実行数に数えること</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task An_isolated_run_counts_a_started_test_that_did_not_finish()
@@ -97,7 +101,7 @@ public sealed class TestingOrchestratorTimingFacts
         await Assert.That(ExecutedTests(execution).Single()).IsEqualTo(2);
     }
 
-    /// <summary>隔離して全失敗を調べた変異の時間に、実際のテスト応答の待ちを含むこと</summary>
+    /// <summary>隔離して全失敗を調べた変異の時間に実際のテスト応答の待ちを含むこと</summary>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task Isolated_matrix_time_includes_the_run_to_completion()
@@ -116,8 +120,11 @@ public sealed class TestingOrchestratorTimingFacts
         await Assert.That(execution.Result.Timings.Single().ElapsedMs).IsEqualTo(IsolatedElapsedMs);
     }
 
-    /// <summary>失敗を応えた共有の実行が 確定せずに新規 process で確かめ直され、その実行が記録されること</summary>
-    /// <remarks>活性化の下で data source の列挙が変わり、共有 worker が要求したテストの結果を返せなかった状況。隔離側は変異の下で名簿を発見し直す</remarks>
+    /// <summary>失敗を応えた共有の実行が確定せずに新規 process で確かめ直されてその実行が記録されること</summary>
+    /// <remarks>
+    /// 活性化の下で data source の列挙が変わり共有 worker が要求したテストの結果を返せなかった状況
+    /// 隔離側では変異の下で名簿を再発見
+    /// </remarks>
     /// <returns>worker の終了まで含む非同期検査</returns>
     [Test]
     public async Task A_shared_run_answered_with_a_failure_is_judged_again_in_a_fresh_process()

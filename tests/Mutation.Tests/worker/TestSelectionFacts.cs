@@ -28,7 +28,7 @@ public sealed class TestSelectionFacts
         await Assert.That(byId.Count).IsEqualTo(3);
     }
 
-    /// <summary>trait の条件のどれかに key だけ、または key と value の両方で大文字と小文字まで一致するテストを名簿から除き、件数を数えること</summary>
+    /// <summary>trait の条件のどれかに key だけか key と value の両方で大文字と小文字まで一致するテストを名簿から除いて件数を数えること</summary>
     [Test]
     public async Task Tests_matching_an_excluded_trait_leave_the_roster_and_are_counted()
     {
@@ -54,7 +54,7 @@ public sealed class TestSelectionFacts
         await Assert.That(excluded).IsEqualTo(2);
     }
 
-    /// <summary>同じ識別子を持つテストがあれば、どれかを黙って捨てずに発見を失敗させること</summary>
+    /// <summary>同じ識別子を持つテストがあればどれかを黙って捨てずに発見を失敗させること</summary>
     [Test]
     public async Task Duplicate_discovered_ids_fail_discovery()
     {
@@ -72,7 +72,7 @@ public sealed class TestSelectionFacts
         await Assert.That(Capture(() => TestSelection.Index(BlankIds, id => id))).IsNotNull();
     }
 
-    /// <summary>空・重複・未知の要求に理由が付き、正しい要求には付かないこと</summary>
+    /// <summary>空・重複・未知の要求には理由が付いて正しい要求には付かないこと</summary>
     [Test]
     public async Task Empty_duplicate_and_unknown_requests_are_refused()
     {
@@ -84,7 +84,7 @@ public sealed class TestSelectionFacts
         await Assert.That(TestSelection.Problem(["b", "a"], known.Contains)).IsNull();
     }
 
-    /// <summary>例外の捕捉。投げなければ不在</summary>
+    /// <summary>例外の捕捉(投げなければ不在)</summary>
     private static InvalidOperationException? Capture(Action action)
     {
         try

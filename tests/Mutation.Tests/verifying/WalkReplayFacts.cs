@@ -6,7 +6,7 @@ using static Mutation.Tests.WalkScript;
 
 namespace Mutation.Tests;
 
-/// <summary>作り直した worker でのたどり直しで、省く位置の決め方の検査</summary>
+/// <summary>作り直した worker でたどり直すときに省く位置の決め方の検査</summary>
 public sealed class WalkReplayFacts
 {
     /// <summary>状態を何も変えないと最後に確かめた位置だけを省くこと</summary>
@@ -30,7 +30,7 @@ public sealed class WalkReplayFacts
         await Assert.That(replay.Before(4)).IsEquivalentTo([0, 1, 3], CollectionOrdering.Matching);
     }
 
-    /// <summary>位置を省いた worker の失敗でだけ、それから省かないたどり直しに切り替えること</summary>
+    /// <summary>位置を省いた worker が失敗したときだけ以後は位置を省かないたどり直しに切り替えること</summary>
     [Test]
     public async Task Skipping_stops_only_after_a_worker_that_skipped_fails()
     {

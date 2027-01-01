@@ -5,25 +5,34 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>strict の基準観測が、直列の対照を証明付き共有実行の根拠として採るか、採れない理由を残すかの検査</summary>
-/// <remarks>台本の worker が発見、一括の対照、直列の対照に答える。根拠の単位は対照の名簿の連番で返る</remarks>
+/// <summary>strict の基準観測が直列の対照を証明付き共有実行の根拠として採るか採れない理由を残すかの検査</summary>
+/// <remarks>
+/// 発見・一括の対照・直列の対照に答える台本の worker
+/// 根拠の単位は対照の名簿の連番で返却
+/// </remarks>
 public sealed class BaselineWalkFacts
 {
     /// <summary>台本の worker が発見する名簿</summary>
     private static readonly string[] Roster = ["A", "B", "C"];
 
-    /// <summary>名簿を一度ずつ覆う、名簿と違う順の単位</summary>
+    /// <summary>名簿と違う順で名簿を一度ずつ覆う単位</summary>
     private const string ValidUnits = "B;C,A";
 
     /// <summary>名簿を一度ずつ記録した直列の結果</summary>
     private const string AllTests = "C,A,B";
 
-    /// <summary>一括の対照で測った所要時間を名簿の順に添えた、直列の対照に答える台本のキー</summary>
+    /// <summary>直列の対照に答える台本のキー(一括の対照で測った所要時間を名簿の順に添えたもの)</summary>
     private const string CostedKey = "serial-control:3,1,2";
 
-    /// <summary>一括の対照の所要時間を添えて一度だけ直列の対照を採り、その単位を名簿の連番へ写し、単位の外と共有するテストを保つこと。直列を求めなければ根拠も理由も残さないこと</summary>
+    /// <summary>
+    /// 一括の対照の所要時間を添えて一度だけ直列の対照を採りその単位を名簿の連番へ写して単位の外と共有するテストを保つこと
+    /// 直列を求めなければ根拠も理由も残さないこと
+    /// </summary>
     /// <param name="walk">直列の対照を求めるか</param>
-    /// <param name="units">期待する単位の連番。単位を ; で区切る。根拠が無ければ空</param>
+    /// <param name="units">
+    /// 期待する単位の連番(単位を ; で区切る形式)
+    /// 根拠が無ければ空
+    /// </param>
     /// <returns>worker の基準観測を含む非同期検査</returns>
     [Test]
     [Arguments(true, "1;2,0")]
@@ -44,9 +53,12 @@ public sealed class BaselineWalkFacts
         await Assert.That(profile.WalkAbsence).IsNull();
     }
 
-    /// <summary>名簿と一対一に対応しない結果か、名簿をちょうど一度ずつ覆わない単位は、根拠にせず理由を残すこと</summary>
+    /// <summary>名簿と一対一に対応しない結果か名簿をちょうど一度ずつ覆わない単位は根拠にせず理由を残すこと</summary>
     /// <param name="tests">直列の結果に並べるテスト</param>
-    /// <param name="units">単位。単位を ; で区切り、空の単位も書ける</param>
+    /// <param name="units">
+    /// 単位
+    /// 単位を ; で区切り空の単位も書ける形式
+    /// </param>
     /// <returns>worker の基準観測を含む非同期検査</returns>
     [Test]
     [Arguments("A,B", "A;B")]
@@ -72,7 +84,7 @@ public sealed class BaselineWalkFacts
         await Assert.That(profile.WalkAbsence).IsNotNullOrEmpty();
     }
 
-    /// <summary>直列の対照の全件成功と共有範囲を確認できなければ、証明付き実行を使わず理由を残すこと</summary>
+    /// <summary>直列の対照の全件成功と共有範囲を確認できなければ証明付き実行を使わず理由を残すこと</summary>
     [Test]
     [Arguments("wrong-response", "直列の対照に応答がない")]
     [Arguments("failure", "成功")]
@@ -109,7 +121,7 @@ public sealed class BaselineWalkFacts
         await Assert.That(profile.WalkAbsence).Contains(reason);
     }
 
-    /// <summary>所要時間の順で成功しなければ名簿の順でもう一度だけ採り、それも成功しなければ理由を残すこと</summary>
+    /// <summary>所要時間の順で成功しなければ名簿の順でもう一度だけ採りそれも成功しなければ理由を残すこと</summary>
     /// <param name="rosterOrderPasses">名簿の順の直列の対照が全テストの成功を返すか</param>
     /// <returns>worker の基準観測を含む非同期検査</returns>
     [Test]
@@ -134,7 +146,7 @@ public sealed class BaselineWalkFacts
         await Assert.That(profile.WalkAbsence is null).IsEqualTo(rosterOrderPasses);
     }
 
-    /// <summary>発見と、全テストが成功する一括の対照の台本</summary>
+    /// <summary>発見と一括の対照の台本(一括の対照では全テストが成功)</summary>
     private static (string Key, WorkerResponse Answer)[] Baseline =>
         [
             ScriptedWorkerRun.DiscoverAnswer(new WorkerResponse.Discovered(Roster)),
@@ -165,7 +177,7 @@ public sealed class BaselineWalkFacts
     /// <summary>直列の対照の答え</summary>
     /// <param name="key">台本のキー</param>
     /// <param name="tests">結果に並べるテスト</param>
-    /// <param name="units">単位。単位を ; で区切る</param>
+    /// <param name="units">単位(単位を ; で区切る形式)</param>
     /// <returns>単位の外と C を共有する直列の対照の台本の一件</returns>
     private static (string Key, WorkerResponse Answer) Serial(
         string key,
@@ -190,8 +202,8 @@ public sealed class BaselineWalkFacts
         );
 
     /// <summary>根拠の単位を連番で書いた文字列</summary>
-    /// <param name="walk">根拠。無ければ空</param>
-    /// <returns>単位を ; で、単位の中を , で区切った連番</returns>
+    /// <param name="walk">根拠(無ければ空)</param>
+    /// <returns>単位を ; で区切り単位の中を , で区切った連番</returns>
     private static string Units(WalkBasis? walk) =>
         walk is null
             ? ""

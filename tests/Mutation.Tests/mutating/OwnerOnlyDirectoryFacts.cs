@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 /// <summary>他の利用者に読ませない directory の作成の検査</summary>
 public sealed class OwnerOnlyDirectoryFacts
 {
-    /// <summary>Linux と macOS では、作った directory を利用者だけが開けること</summary>
+    /// <summary>Linux と macOS では作った directory を利用者だけが開けること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Only_the_owner_can_open_the_created_directory()

@@ -4,11 +4,15 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>判定の確定ごとの追記と、止まった走行からの復元の検査</summary>
+/// <summary>判定の確定ごとの追記と止まった走行からの復元の検査</summary>
 public sealed class SnapshotJournalFacts
 {
-    /// <summary>追記した判定が、保存の前に process が殺されても、次の継承で使えること</summary>
-    /// <remarks>連番 0 は走行の前から検出、1 は追記で生存、2 は追記のない未判定</remarks>
+    /// <summary>追記した判定が保存の前に process が殺されても次の継承で使えること</summary>
+    /// <remarks>
+    /// 連番 0 は走行の前から検出
+    /// 連番 1 は追記で生存
+    /// 連番 2 は追記のない未判定
+    /// </remarks>
     [Test]
     public async Task Verdicts_appended_before_the_run_died_are_inherited_by_the_next_run()
     {
@@ -35,7 +39,7 @@ public sealed class SnapshotJournalFacts
         await Assert.That(inherited[new MutantId(1)]).IsEqualTo(new MutantVerdict.Survived());
     }
 
-    /// <summary>保存対象にない連番の追記を捨て、前後の判定は元の変異に帰属させて復元すること</summary>
+    /// <summary>保存対象にない連番の追記を捨てて前後の判定は元の変異に帰属させて復元すること</summary>
     [Test]
     public async Task A_verdict_outside_the_snapshot_does_not_corrupt_the_journal()
     {
@@ -64,8 +68,8 @@ public sealed class SnapshotJournalFacts
             .DoesNotContain("outside");
     }
 
-    /// <summary>変異で増えたテストによる検出が、追記からも保存からも、そのテストの表示名を保って戻ること</summary>
-    /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
+    /// <summary>変異で増えたテストによる検出が追記からも保存からもそのテストの表示名を保って戻ること</summary>
+    /// <param name="committed">走行が保存に畳み終えたか(偽なら追記の途中で停止)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(false)]
@@ -101,9 +105,9 @@ public sealed class SnapshotJournalFacts
         await Assert.That(fixture.Inherit(snapshots)[new MutantId(1)]).IsEqualTo(added);
     }
 
-    /// <summary>単体の source で compile できなかった変異と、常駐メモリの上限を超えた変異の判定が、追記からも保存からも、その診断と上限を保って戻ること</summary>
-    /// <param name="committed">走行が保存に畳み終えたか。偽なら追記の途中で止まった</param>
-    /// <param name="bloated">常駐メモリの上限を超えた変異か。偽なら compile できなかった変異</param>
+    /// <summary>単体の source で compile できなかった変異と常駐メモリの上限を超えた変異の判定が追記からも保存からもその診断と上限を保って戻ること</summary>
+    /// <param name="committed">走行が保存に畳み終えたか(偽なら追記の途中で停止)</param>
+    /// <param name="bloated">常駐メモリの上限を超えた変異か(偽なら compile できなかった変異)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments(false, false)]
@@ -158,7 +162,7 @@ public sealed class SnapshotJournalFacts
             );
     }
 
-    /// <summary>書き終える前に殺された最後の行を、捨てて残りを使うこと</summary>
+    /// <summary>最後の行を書き終える前に殺された場合はその行を捨てて残りを使うこと</summary>
     [Test]
     public async Task A_torn_last_line_is_ignored_and_the_complete_lines_are_kept()
     {
@@ -183,7 +187,7 @@ public sealed class SnapshotJournalFacts
         await Assert.That(inherited.Keys.Select(id => id.Value).ToArray()).IsEquivalentTo([0]);
     }
 
-    /// <summary>ファイル内の変異の数を超える順番を指す行を、読めない行と同じく捨てること</summary>
+    /// <summary>ファイル内の変異の数を超える順番を指す行を読めない行と同じく捨てること</summary>
     [Test]
     public async Task An_entry_pointing_past_the_last_mutant_of_its_file_is_ignored()
     {

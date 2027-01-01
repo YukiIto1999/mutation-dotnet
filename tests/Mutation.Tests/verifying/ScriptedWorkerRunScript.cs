@@ -6,11 +6,14 @@ namespace Mutation.Tests;
 /// <summary>台本 worker に渡す台本のキーと応答の組み立て</summary>
 internal sealed partial class ScriptedWorkerRun
 {
-    /// <summary>Mutation.ScriptedWorker と共有する、応答せずに process を終える run の台本の file 名</summary>
+    /// <summary>応答せずに process を終える run の台本の file 名(Mutation.ScriptedWorker と共有)</summary>
     private const string CrashFileName = "crashes.json";
 
-    /// <summary>テストが test host ごと落とすように、run の応答を返さず process を終える台本</summary>
-    /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
+    /// <summary>テストが test host ごと落とすように run の応答を返さず process を終える台本</summary>
+    /// <param name="crashes">
+    /// run のキーからテスト識別子の列への対応
+    /// 列の全ての識別子が要求したテストに含まれれば process を終了(空の列なら常に終了)
+    /// </param>
     /// <param name="script">指示のキーに対する応答の台本</param>
     /// <returns>異常終了の台本を書いた検査環境</returns>
     public static ScriptedWorkerRun WithCrashes(
@@ -23,8 +26,11 @@ internal sealed partial class ScriptedWorkerRun
         return run;
     }
 
-    /// <summary>この台本への、run の応答を返さず process を終える指定の追加</summary>
-    /// <param name="crashes">run のキーから、要求したテストに全て含まれれば process を終えるテスト識別子の列への対応。空の列なら常に終える</param>
+    /// <summary>この台本への指定の追加(run の応答を返さず process を終了)</summary>
+    /// <param name="crashes">
+    /// run のキーからテスト識別子の列への対応
+    /// 列の全ての識別子が要求したテストに含まれれば process を終了(空の列なら常に終了)
+    /// </param>
     public void AddCrashes(IReadOnlyDictionary<string, string[]> crashes) =>
         File.WriteAllText(
             Path.Combine(directory, CrashFileName),
@@ -36,18 +42,24 @@ internal sealed partial class ScriptedWorkerRun
     /// <returns>台本のキー</returns>
     public static string SharedKey(int mutantId) => $"{WorkerCall.SharedMode}:{mutantId}";
 
-    /// <summary>隔離 process が変異の run に答える台本のキー。連番に負を渡すと、変異のない対照の run を指す</summary>
+    /// <summary>
+    /// 隔離 process が変異の run に答える台本のキー
+    /// 連番に負を渡したときに指すのは変異のない対照の run
+    /// </summary>
     /// <param name="mutantId">変異の連番</param>
     /// <returns>台本のキー</returns>
     public static string IsolatedKey(int mutantId) => $"{WorkerCall.IsolatedMode}:{mutantId}";
 
-    /// <summary>同じキーの run のうち n 回目だけを指す、台本の時計の所要時間のキー。応えない指定には使えない</summary>
+    /// <summary>同じキーの run のうち n 回目だけを指す台本の時計の所要時間のキー(応えない指定には使用不可)</summary>
     /// <param name="key">SharedKey か IsolatedKey で作ったキー</param>
     /// <param name="occurrence">1 から数えた回数</param>
     /// <returns>台本の時計のキー</returns>
     public static string Nth(string key, int occurrence) => $"{key}#{occurrence}";
 
-    /// <summary>被覆の帰属を求めない一括の baseline に答える台本のキー。待ちと所要時間の台本も同じキーで引く</summary>
+    /// <summary>
+    /// 被覆の帰属を求めない一括の baseline に答える台本のキー
+    /// 待ちと所要時間の台本を引くのも同じキー
+    /// </summary>
     public const string BatchBaselineKey = "batch-baseline";
 
     /// <summary>共有の worker が変異の run に返す応答の台本の一件</summary>
@@ -68,8 +80,8 @@ internal sealed partial class ScriptedWorkerRun
         WorkerResponse answer
     ) => ($"{WorkerCall.IsolatedMode}:{mutantId}", answer);
 
-    /// <summary>隔離 process が、この列のテストだけを求めた run に返す応答の台本の一件。列を問わない応答より優先する</summary>
-    /// <param name="mutantId">変異の連番。負なら変異のない対照</param>
+    /// <summary>この列のテストだけを求めた run に隔離 process が返す応答の台本の一件(列を問わない応答より優先)</summary>
+    /// <param name="mutantId">変異の連番(負なら変異のない対照)</param>
     /// <param name="testIds">求められるテストの識別子をコンマで繋いだ列</param>
     /// <param name="answer">返す応答</param>
     /// <returns>台本の一件</returns>

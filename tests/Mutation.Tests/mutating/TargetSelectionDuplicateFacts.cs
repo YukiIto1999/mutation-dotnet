@@ -6,7 +6,7 @@ namespace Mutation.Tests;
 
 public sealed partial class TargetSelectionFacts
 {
-    /// <summary>同じ target framework のテストの compile が、出力、引数、評価のどれか一つだけでも違って二通り記録されていれば、どちらかに決めず失敗にすること</summary>
+    /// <summary>同じ target framework のテストの compile が出力・引数・評価のどれか一つだけでも違って二通り記録されていればどちらかに決めず失敗にすること</summary>
     /// <param name="difference">二通り目の compile で変えるもの</param>
     [Test]
     [Arguments("output")]

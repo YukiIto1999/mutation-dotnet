@@ -12,9 +12,12 @@ public static partial class MutantScheduler
     /// <summary>全変異の実行計画と即時確定する結果の算出</summary>
     /// <param name="mutants">検査対象の変異の列</param>
     /// <param name="baseline">基準実行で観測したテストの素性と名簿と被覆</param>
-    /// <param name="execution">検査の方式、static 除外、テストの順序の指定</param>
-    /// <param name="priorKillers">前回の保存が記す、変異の連番から検出テストの表示名への対応。review でテストの順序を変える指定のときだけ読む</param>
-    /// <returns>実行が要る変異の計画と、即時確定した変異の組</returns>
+    /// <param name="execution">検査の方式・static 除外・テストの順序の指定</param>
+    /// <param name="priorKillers">
+    /// 変異の連番から検出テストの表示名への対応(前回の保存に記載)
+    /// review でテストの順序を変える指定のときだけ読む対応
+    /// </param>
+    /// <returns>実行が要る変異の計画と即時確定した変異の組</returns>
     public static SchedulingOutcome Plan(
         IReadOnlyList<Mutant> mutants,
         BaselineProfile baseline,
@@ -33,10 +36,15 @@ public static partial class MutantScheduler
         return Review(mutants, baseline, execution.ExcludeStatic, history);
     }
 
-    /// <summary>strict の計画。直列の対照があれば証明付き共有実行、なければ新規プロセスで全件を検査する</summary>
+    /// <summary>
+    /// strict の計画
+    /// 直列の対照があれば証明付き共有実行
+    /// なければ新規プロセスでの全件検査
+    /// </summary>
     /// <remarks>
-    /// 直列の対照で観測した被覆だけが、実行するテストを選ぶ根拠
-    /// static 除外は source 上の static 初期化文脈にある変異にだけ効かせ、被覆の観測では対象外にしない。利用者が source から範囲を確かめられるようにするため
+    /// 実行するテストを選ぶ唯一の根拠は直列の対照で観測した被覆
+    /// static 除外は source 上の static 初期化文脈にある変異にだけ効かせて被覆の観測では対象外にしない方式
+    /// 理由は利用者が source から範囲を確かめられるようにするため
     /// </remarks>
     private static SchedulingOutcome Strict(
         IReadOnlyList<Mutant> mutants,
@@ -71,7 +79,7 @@ public static partial class MutantScheduler
     internal static MutantExecution.Isolated FullSuite(BaselineProfile baseline) =>
         new([.. baseline.Tests.Select(t => t.Index)], TimeBudget(baseline.SuiteMs));
 
-    /// <summary>無変異の所要時間からの実行時間予算。これを超えたら無限走行を疑う</summary>
+    /// <summary>無変異の所要時間から決める実行時間予算(超えたら無限走行の疑い)</summary>
     /// <param name="baselineMs">無変異での所要時間</param>
     /// <returns>実行時間予算</returns>
     public static double TimeBudget(double baselineMs) => baselineMs * BudgetFactor + BudgetFloorMs;
@@ -82,7 +90,10 @@ public static partial class MutantScheduler
         && coverage.TriggeringTests(id).Count == 0
         && !coverage.IsAmbient(id);
 
-    /// <summary>review の計画。基準実行の被覆で実行するテストを選び、常駐 host で検査する</summary>
+    /// <summary>
+    /// review の計画
+    /// 基準実行の被覆で実行するテストを選んで常駐 host で行う検査
+    /// </summary>
     private static SchedulingOutcome Review(
         IReadOnlyList<Mutant> mutants,
         BaselineProfile baseline,

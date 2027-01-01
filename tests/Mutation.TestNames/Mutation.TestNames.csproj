@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- engine の Roslyn の版の更新によらない、SDK のコンパイラが読める版への固定 -->
+    <!-- engine の Roslyn の版の更新によらず SDK のコンパイラが読める版に固定 -->
     <PackageReference
       Include="Microsoft.CodeAnalysis.CSharp"
       VersionOverride="4.14.0"

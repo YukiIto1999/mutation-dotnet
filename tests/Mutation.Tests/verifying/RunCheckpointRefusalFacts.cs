@@ -6,7 +6,7 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>壊れていない再開記録でも、完了、引数、入力のどれかが合わなければ再開を断ることの検査</summary>
+/// <summary>壊れていない再開記録でも完了・引数・入力のどれかが合わなければ再開を断ることの検査</summary>
 public sealed class RunCheckpointRefusalFacts : IDisposable
 {
     /// <summary>この検査の走行の出力先</summary>
@@ -25,7 +25,7 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         await Assert.That(Reason(Open(finished.Token))).Contains("終了済み");
     }
 
-    /// <summary>完了を書けなければ失敗を伝え、最後に確定した入力で再開できること</summary>
+    /// <summary>完了を書けなければ失敗を伝え最後に確定した入力で再開できること</summary>
     [Test]
     public async Task A_failed_finish_keeps_the_last_durable_checkpoint_resumable()
     {
@@ -45,7 +45,7 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
             .Contains("入力の指紋");
     }
 
-    /// <summary>走行の作業 directory を作れなければ、例外にせず、開けない理由を伝えること</summary>
+    /// <summary>走行の作業 directory を作れなければ例外にせず開けない理由を伝えること</summary>
     [Test]
     public async Task An_unusable_output_reports_why_the_run_cannot_begin()
     {
@@ -91,8 +91,8 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         await Assert.That(resumed.Token).IsEqualTo(token);
     }
 
-    /// <summary>再開した試行は、入力の指紋の内容、順、件数のどれが違っても受理しないこと</summary>
-    /// <param name="inputs">再開した試行が読んだ入力の指紋。空白区切り</param>
+    /// <summary>再開した試行は入力の指紋の内容・順・件数のどれが違っても受理しないこと</summary>
+    /// <param name="inputs">再開した試行が読んだ入力の指紋(空白区切り)</param>
     /// <param name="accepted">受理するべきか</param>
     [Test]
     [Arguments("sha-a sha-b", true)]
@@ -112,7 +112,7 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
         await Assert.That(resumed.AcceptInputs(inputs.Split(' ')) is null).IsEqualTo(accepted);
     }
 
-    /// <summary>試行ごとの判定の記録は、同じ作業 directory の下で前の試行と別の directory に置かれること</summary>
+    /// <summary>試行ごとの判定の記録は同じ作業 directory の下で前の試行と別の directory に置かれること</summary>
     [Test]
     public async Task Attempts_share_the_work_directory_and_never_the_records()
     {
@@ -143,7 +143,7 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
     }
 
     /// <summary>開けるはずの記録の準備</summary>
-    /// <param name="token">再開する token。新しい走行なら不在</param>
+    /// <param name="token">再開する token(新しい走行なら不在)</param>
     /// <returns>開いた記録</returns>
     private IRunCheckpoint Opened(string? token) =>
         Open(token).IsFailed(out var failure, out var checkpoint)
@@ -152,15 +152,15 @@ public sealed class RunCheckpointRefusalFacts : IDisposable
 
     /// <summary>記録を開けなかった理由の文言</summary>
     /// <param name="opened">開いた結果</param>
-    /// <returns>理由。開けたか別の失敗なら不在</returns>
+    /// <returns>理由(開けたか別の失敗なら不在)</returns>
     private static string? Reason(Result<IRunCheckpoint, PipelineFailure> opened) =>
         opened.IsFailed(out var failure, out _)
             ? (failure.Failure as PipelineFailure.ContinuationUnavailable)?.Reason
             : null;
 
     /// <summary>同じ引数で記録を開く呼び出し</summary>
-    /// <param name="token">再開する token。新しい走行なら不在</param>
-    /// <param name="request">今回の引数。省けば同じ引数</param>
+    /// <param name="token">再開する token(新しい走行なら不在)</param>
+    /// <param name="request">今回の引数(省けば同じ引数)</param>
     /// <param name="threshold">終了の判定に使う閾値のビット列</param>
     /// <returns>開いた結果</returns>
     private Result<IRunCheckpoint, PipelineFailure> Open(

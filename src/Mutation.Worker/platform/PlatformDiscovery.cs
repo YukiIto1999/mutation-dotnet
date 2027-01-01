@@ -11,15 +11,18 @@ namespace Mutation.Worker;
 /// <summary>Microsoft.Testing.Platform の server mode によるテスト一覧の取得</summary>
 public static class PlatformDiscovery
 {
-    /// <summary>exit の通知の後、実行体が自分で終わるのを待つ上限。過ぎたら殺す</summary>
+    /// <summary>exit の通知の後に実行体が自分で終わるのを待つ上限(過ぎたら実行体を殺す処理)</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
 
     /// <summary>実行体を server mode の子 process で起動しての uid 付き一覧の取得</summary>
-    /// <remarks>発見に対応しない実行体や、発見の要求が失敗した実行体は、一覧を空と見せずに失敗させる</remarks>
+    /// <remarks>発見に対応しない実行体や発見の要求が失敗した実行体の場合は一覧を空と見せずに失敗させる処理</remarks>
     /// <param name="testAssembly">テスト assembly の絶対 path</param>
     /// <param name="targetPath">実行する worker が読み込んだ対象 DLL の絶対 path</param>
-    /// <param name="arguments">発見にも適用する実行体の引数。結果は走行専用の出力先に置く</param>
-    /// <returns>発見したテストの uid と表示名の発見順の列。group の node は含まない</returns>
+    /// <param name="arguments">
+    /// 発見にも適用する実行体の引数
+    /// 結果を置くのは走行専用の出力先
+    /// </param>
+    /// <returns>発見したテストの uid と表示名を発見順に並べた列(group の node は除外)</returns>
     public static IReadOnlyList<DiscoveredTest> List(
         string testAssembly,
         string targetPath,
@@ -49,7 +52,7 @@ public static class PlatformDiscovery
                     () => process.HasExited ? $"exit code {process.ExitCode}" : null
                 );
                 var tests = Discover(channel);
-                // SIGKILL で止めた実行体では、テストのコードが ProcessExit などに置いた後始末が走らないため、exit の通知で自分で終わらせる
+                // SIGKILL で止めた実行体ではテストのコードが ProcessExit などに置いた後始末が走らないため exit の通知で実行体が自分で終わるようにする処理
                 exited = process.WaitForExit(ExitGrace);
                 return tests;
             }
@@ -67,7 +70,7 @@ public static class PlatformDiscovery
         }
     }
 
-    /// <summary>実行体を子孫ごと殺す</summary>
+    /// <summary>実行体を子孫ごと殺す処理</summary>
     private static void Kill(Process process)
     {
         try
@@ -80,7 +83,10 @@ public static class PlatformDiscovery
         }
     }
 
-    /// <summary>発見の子 process の起動の設定。テストの配備先ではテスト実行体を、そうでなければ worker の発見専用の入口を起動する</summary>
+    /// <summary>
+    /// 発見の子 process の起動の設定
+    /// 起動するのはテストの配備先ではテスト実行体(そうでなければ worker の発見専用の入口)
+    /// </summary>
     private static ProcessStartInfo Server(string testAssembly, string targetPath, int port)
     {
         var start = new ProcessStartInfo(
@@ -160,7 +166,7 @@ public static class PlatformDiscovery
         return tests;
     }
 
-    /// <summary>testUpdates 通知一件からのテスト node の取り込み。group の node は除く</summary>
+    /// <summary>testUpdates 通知一件からのテスト node の取り込み(group の node は除外)</summary>
     private static void Collect(JsonElement notification, List<DiscoveredTest> tests)
     {
         foreach (var node in PlatformNodes.Of(notification))

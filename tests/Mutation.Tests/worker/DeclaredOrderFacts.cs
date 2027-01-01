@@ -12,7 +12,7 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>NUnit の Order と MSTest の DependsOn で利用者が宣言した順を共有するテストを、一つの単位にまとめる検査</summary>
+/// <summary>NUnit の Order と MSTest の DependsOn で利用者が宣言した順を共有するテストを一つの単位にまとめる検査</summary>
 public sealed class DeclaredOrderFacts
 {
     /// <summary>NUnit と MSTest の fixture の代役の全て</summary>
@@ -31,7 +31,7 @@ public sealed class DeclaredOrderFacts
         typeof(SiblingFixture),
     ];
 
-    /// <summary>NUnit の class の Order は、名前空間の suite の fixture と入れ子の名前空間の fixture を一つの単位にし、ほかの名前空間の単位は変えないこと</summary>
+    /// <summary>NUnit の class の Order は名前空間の suite の fixture と入れ子の名前空間の fixture を一つの単位にしほかの名前空間の単位は変えないこと</summary>
     [Test]
     public async Task NUnit_class_order_joins_the_namespace_suite()
     {
@@ -52,7 +52,7 @@ public sealed class DeclaredOrderFacts
             .IsEqualTo($"{ids[0]} {ids[1]},{ids[4]} {ids[2]} {ids[3]}");
     }
 
-    /// <summary>SetUpFixture の Order は一つ上の名前空間を一つの単位にし、名前の先頭だけが同じ名前空間を含めないこと</summary>
+    /// <summary>SetUpFixture の Order は一つ上の名前空間を一つの単位にし名前の先頭だけが同じ名前空間を含めないこと</summary>
     [Test]
     public async Task NUnit_set_up_fixture_order_joins_the_parent_namespace()
     {
@@ -66,7 +66,7 @@ public sealed class DeclaredOrderFacts
         await Assert.That(VstestUnits(ids, Fixtures)).IsEqualTo($"{ids[0]},{ids[2]} {ids[1]}");
     }
 
-    /// <summary>NUnit の method の Order は、テスト一件が単位の基盤でも fixture を一つの単位にすること</summary>
+    /// <summary>NUnit の method の Order はテスト一件が単位の基盤でも fixture を一つの単位にすること</summary>
     [Test]
     public async Task NUnit_method_order_joins_the_fixture_even_for_single_test_units()
     {
@@ -84,7 +84,7 @@ public sealed class DeclaredOrderFacts
             .IsEqualTo($"{ids[0]},{ids[2]} {ids[1]} {ids[3]}");
     }
 
-    /// <summary>MSTest の別の class への DependsOn は、依存する class と依存される class を一つの単位にすること</summary>
+    /// <summary>MSTest の別の class への DependsOn は依存する class と依存される class を一つの単位にすること</summary>
     [Test]
     public async Task MSTest_dependency_on_another_class_joins_both_classes()
     {
@@ -98,21 +98,21 @@ public sealed class DeclaredOrderFacts
         await Assert.That(VstestUnits(ids, Fixtures)).IsEqualTo($"{ids[0]},{ids[2]} {ids[1]}");
     }
 
-    /// <summary>test class の名前と method の名前からの、VSTest の完全名の代役</summary>
+    /// <summary>test class の名前と method の名前から作る VSTest の完全名の代役</summary>
     private static string Qualified(Type testClass, string method) =>
         $"{testClass.FullName}.{method}";
 
     /// <summary>完全名から test class の部分</summary>
     private static string ClassOf(string id) => id[..id.LastIndexOf('.')];
 
-    /// <summary>VSTest adapter と同じく test class を単位とし、NUnit と MSTest の宣言した順で併合した単位</summary>
+    /// <summary>VSTest adapter と同じく test class を単位とし NUnit と MSTest の宣言した順で併合した単位</summary>
     private static string VstestUnits(string[] ids, Type[] types)
     {
         var ordered = VstestTestHost.OrderScopes(types);
         return Units(ids, ClassOf, id => ordered(ClassOf(id)));
     }
 
-    /// <summary>併合した単位を走らせる順に、単位を空白で、単位の中のテストを読点で区切った並び</summary>
+    /// <summary>併合した単位を走らせる順に並べて単位を空白で区切り単位の中のテストを読点で区切った並び</summary>
     internal static string Units(
         string[] ids,
         Func<string, string> key,

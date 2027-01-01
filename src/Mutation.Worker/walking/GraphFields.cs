@@ -4,11 +4,14 @@ using System.Reflection;
 
 namespace Mutation.Worker;
 
-/// <summary>object の状態として読む instance field と、標準の collection の列挙子が無効になったかの判定</summary>
-/// <remarks>標準の collection が変更のたびに進める番号は、中身でなく列挙子の側の状態として扱う</remarks>
+/// <summary>
+/// object の状態として読む instance field
+/// 標準の collection の列挙子が無効になったかの判定
+/// </summary>
+/// <remarks>標準の collection が変更のたびに進める番号は中身でなく列挙子の側の状態として扱う値</remarks>
 internal static class GraphFields
 {
-    /// <summary>標準の collection が変更のたびに進める番号の field の、読まない名前</summary>
+    /// <summary>標準の collection が変更のたびに進める番号を持つ field のうち読まないものの名前</summary>
     private const string ChangeCount = "_version";
 
     /// <summary>一つの型が宣言する instance field の探し方</summary>
@@ -23,13 +26,14 @@ internal static class GraphFields
         | BindingFlags.NonPublic
         | BindingFlags.DeclaredOnly;
 
-    /// <summary>標準の collection の列挙子が持つ、列挙する collection と、作ったときの変更の番号。列挙子でなければ不在</summary>
+    /// <summary>標準の collection の列挙子が持つ列挙対象の collection と列挙子を作ったときの変更の番号(列挙子でなければ不在)</summary>
     /// <remarks>
-    /// 作った後に collection が変わった列挙子は次の移動で例外を投げるので、collection が同じ中身に戻っても同じ状態ではない
-    /// collection は、列挙子を入れ子に持つ型の field を選ぶ。SortedSet の列挙子は、番号を持つ Stack も抱えるからである
+    /// 作った後に collection が変わった列挙子は次の移動で例外を投げるので collection が同じ中身に戻っても元とは異なる状態
+    /// collection として選ぶのは列挙子を入れ子に持つ型の field
+    /// この選択の理由は SortedSet の列挙子が番号を持つ Stack も抱えること
     /// </remarks>
     /// <param name="type">field を持つ型</param>
-    /// <returns>列挙する collection の field と、変更の番号の field</returns>
+    /// <returns>列挙する collection の field と変更の番号の field</returns>
     internal static (FieldInfo Collection, FieldInfo Version)? Cursor(Type type)
     {
         if (!Standard(type) || !typeof(IEnumerator).IsAssignableFrom(type))
@@ -59,7 +63,7 @@ internal static class GraphFields
             : null;
     }
 
-    /// <summary>入れ子の型を、外側の型が中に宣言しているか</summary>
+    /// <summary>入れ子の型を外側の型が中に宣言しているかどうかの判定</summary>
     private static bool Encloses(Type outer, Type inner) =>
         inner.DeclaringType is { } declaring
         && (
@@ -67,8 +71,11 @@ internal static class GraphFields
             || Encloses(outer, declaring)
         );
 
-    /// <summary>標準の collection が変更のたびに進める番号の field。番号を持たない型では不在</summary>
-    /// <remarks>派生した型は基底の番号を使う。名前は型によって下線の有無が違う</remarks>
+    /// <summary>標準の collection が変更のたびに進める番号の field(番号を持たない型では不在)</summary>
+    /// <remarks>
+    /// 派生した型が使うのは基底の番号
+    /// 名前に下線があるかどうかは型次第
+    /// </remarks>
     private static FieldInfo? VersionOf(Type? type)
     {
         for (; type is not null; type = type.BaseType)
@@ -94,8 +101,8 @@ internal static class GraphFields
     private static bool Standard(Type type) =>
         type.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) == true;
 
-    /// <summary>列挙子が無効になったかの混ぜ合わせ。生成した読み取りから呼ぶ</summary>
-    /// <param name="collection">列挙する collection。既定値の列挙子では不在</param>
+    /// <summary>列挙子が無効になったかの混ぜ合わせ(生成した読み取りからの呼び出し)</summary>
+    /// <param name="collection">列挙する collection(既定値の列挙子では不在)</param>
     /// <param name="version">列挙子を作ったときの変更の番号</param>
     /// <param name="graph">混ぜる先</param>
     internal static void MixStale(object? collection, int version, GraphHash graph) =>
@@ -110,8 +117,10 @@ internal static class GraphFields
 
     /// <summary>基底まで含めた instance field とその型</summary>
     /// <remarks>
-    /// 標準の collection が変更のたびに進める番号は、作ってある列挙子を無効にするためだけの値なので、同じ中身に戻った collection を同じとみなすために外す。無効になったかは列挙子の側で読む
-    /// 下線の無い名前の番号は外さない。SortedSet の部分集合の view は、元の集合の番号を次に触れるまで写さないからである
+    /// 標準の collection が変更のたびに進める番号は作ってある列挙子を無効にするためだけの値なので同じ中身に戻った collection を同じとみなすために外すもの
+    /// 無効になったかは列挙子の側で読む情報
+    /// 下線の無い名前の番号は外さずに残すもの
+    /// 番号を外さない理由は SortedSet の部分集合の view が元の集合の番号を次に触れるまで写さないこと
     /// </remarks>
     /// <param name="type">field を持つ型</param>
     /// <returns>型を読み込めた field とその型</returns>

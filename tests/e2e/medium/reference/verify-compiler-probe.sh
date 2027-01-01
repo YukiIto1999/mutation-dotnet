@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# run の単体ソース経路で、元の build の csc と同じ Roslyn を読み込んだ検査器が、警告から昇格した compiler の error を
-# 作業領域も SDK の build も使わずに CompileError と確定することを、実 SDK で確かめる。
-# `text != null` を `text == null` にすると、真の側の `text.Length` が CS8602 になり TreatWarningsAsErrors で error になる
+# run の単体ソース経路で検査器が読み込むのは元の build の csc と同じ Roslyn
+# 検査器が警告から昇格した compiler の error を作業領域も SDK の build も使わずに CompileError と確定することを実 SDK で確認
+# `text != null` を `text == null` にすると真の側の `text.Length` が CS8602 になり TreatWarningsAsErrors で error に昇格
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -10,7 +10,7 @@ cli=${MUTATION_CLI_DLL:-$repo/src/Mutation.Cli/bin/Debug/net10.0/Mutation.Cli.dl
 source "$repo/tests/e2e/medium/scratch.sh"
 scratch=$(mktemp -d)
 discard_on_success "$scratch"
-# 単体ソース経路は作業木の中の未追跡の出力を入力として扱えないので、既定の出力先は fixture の外に置く
+# 単体ソース経路は作業木の中の未追跡の出力を入力として扱えないので既定の出力先は fixture の外
 fixture=$scratch/fixture
 output=$(realpath -m "${1:-$scratch/out}")
 mkdir -p "$fixture"/{Target,Tests}
@@ -56,7 +56,7 @@ jq -e '[.files[].mutants[] | select(.original == "text != null" and .replacement
 evidence=$(jq -r '.files[].mutants[] | select(.original == "text != null") | .sourceEvidence' "$reports/mutation-report.json")
 jq -e '.schema == "mutation-compiler-probe/1" and .verdict.status == "CompileError" and
   .verdict.stage == "compiler-probe" and (.verdict.detail | test("Lookup\\.cs\\([0-9]+,[0-9]+\\): error CS8602"))' "$reports/$evidence" >/dev/null
-# 検査器が確定した候補だけなら、単体ソースの作業領域を作らず、元の build も変異の build も行わない
+# 検査器が確定した候補だけなら単体ソースの作業領域を作らず元の build も変異の build も実行なし
 if find "$output" -name '*.binlog' -path '*source*' | grep -q .; then
   echo 'the probe-certified mutant still started a source build' >&2
   exit 1

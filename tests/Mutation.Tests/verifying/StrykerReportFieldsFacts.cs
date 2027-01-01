@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>互換レポートの、対象をまたぐ識別子と、変異ごとの欄を書く条件の検査</summary>
+/// <summary>互換レポートで対象をまたぐ識別子の検査と変異ごとの欄を書く条件の検査</summary>
 public sealed class StrykerReportFieldsFacts
 {
-    /// <summary>対象が複数ある走行では、同じ runner の識別子を持つテストを、対象の名前で区別して参照すること</summary>
+    /// <summary>対象が複数ある走行では同じ runner の識別子を持つテストを対象の名前で区別して参照すること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Tests_of_several_targets_are_told_apart_by_the_target_name()
@@ -42,7 +42,7 @@ public sealed class StrykerReportFieldsFacts
             .IsEqualTo("Other/add-uid");
     }
 
-    /// <summary>互換の表示が読む欄として、schema の版、言語、変異した file の本文を持ち、読めない file の本文は空にすること</summary>
+    /// <summary>互換の表示が読む欄として schema の版・言語・変異した file の本文を持ち読めない file の本文は空にすること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Files_carry_their_language_and_source_for_the_viewer()
@@ -84,7 +84,7 @@ public sealed class StrykerReportFieldsFacts
         }
     }
 
-    /// <summary>テストの runtimeId が、報告用に名前空間を付ける前の runner の識別子であること</summary>
+    /// <summary>テストの runtimeId が報告用に名前空間を付ける前の runner の識別子であること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Tests_keep_the_identifier_the_runner_gave_them()
@@ -110,7 +110,7 @@ public sealed class StrykerReportFieldsFacts
             .IsEquivalentTo(["add-uid=native-uid", "sub-uid=sub-uid"]);
     }
 
-    /// <summary>schemata の対照で観測した被覆は、単体ソースで判定した変異には書かず、検査器が拒否した変異の proof は probe になること</summary>
+    /// <summary>schemata の対照で観測した被覆は単体ソースで判定した変異には書かず検査器が拒否した変異の proof は probe になること</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Schemata_coverage_is_not_attributed_to_source_mutants()
@@ -142,7 +142,7 @@ public sealed class StrykerReportFieldsFacts
         await Assert.That(mutants[2].GetProperty("proof").GetString()).IsEqualTo("probe");
     }
 
-    /// <summary>検出行列の行が欠けた理由を、欠けた suite、最終応答の不在の順に書き、該当しない欄は書かないこと</summary>
+    /// <summary>検出行列の行が欠けた理由を欠けた suite と最終応答の不在の順に書いて該当しない欄は書かないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Incomplete_matrix_rows_say_what_is_missing()
@@ -182,7 +182,7 @@ public sealed class StrykerReportFieldsFacts
             .IsEqualTo("add-uid/sub-uid");
     }
 
-    /// <summary>検出と判定しなかった変異は、行に失敗が残っていても検出したテストを持たないこと</summary>
+    /// <summary>検出と判定しなかった変異は行に失敗が残っていても検出したテストを持たないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Only_a_killed_mutant_names_killing_tests()
@@ -205,7 +205,7 @@ public sealed class StrykerReportFieldsFacts
             .IsEqualTo("add-uid");
     }
 
-    /// <summary>同じ判定の変異が、連番順に指定の行を持つ対象の、報告の変異の列</summary>
+    /// <summary>同じ判定の変異が連番順に指定の行を持つ対象について報告に並ぶ変異の列</summary>
     private static JsonElement[] Rows(MutantVerdict verdict, params DetectionRow[] rows) =>
         WrittenReports.Mutants(
             WrittenReports.Target("T", [.. rows.Select(_ => verdict)]) with

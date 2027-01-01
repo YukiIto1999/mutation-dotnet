@@ -7,11 +7,14 @@ namespace Mutation.Infrastructure.Reference;
 
 internal static partial class PlatformTestRuns
 {
-    /// <summary>実行体の接続を受け、選んだテストを一回実行させて exit を通知する</summary>
+    /// <summary>実行体の接続を受けた後に選択済みのテストを一回実行させてから exit を通知する処理</summary>
     /// <param name="listener">実行体に --client-port で教えた待ち受け</param>
-    /// <param name="uids">実行するテストの UID。空なら全件</param>
-    /// <param name="gone">実行体が終わっていればその様子、動いていれば不在を返す問い合わせ</param>
-    /// <returns>受けた状態と、結果の外の異常</returns>
+    /// <param name="uids">実行するテストの UID(空なら全件)</param>
+    /// <param name="gone">実行体が終わっていればその様子を返し動いていれば不在を返す問い合わせ</param>
+    /// <returns>
+    /// 受けた状態
+    /// 結果の外の異常
+    /// </returns>
     private static (IReadOnlyList<PlatformEvent> Events, string? Fault) Session(
         TcpListener listener,
         IReadOnlyList<string> uids,
@@ -28,7 +31,7 @@ internal static partial class PlatformTestRuns
             var parameters = new JsonObject { ["runId"] = runId };
             if (uids.Count > 0)
             {
-                // 実行体は UID で選び、表示名は照合に使わない
+                // 実行体が UID でテストを選択(表示名は照合に不使用)
                 parameters["tests"] = new JsonArray([
                     .. uids.Select(uid =>
                         (JsonNode)new JsonObject { ["uid"] = uid, ["display-name"] = uid }

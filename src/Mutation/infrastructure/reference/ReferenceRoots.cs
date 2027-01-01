@@ -3,11 +3,14 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>写す root の決定と、root と project と作業 directory が隔離に使える配置かの検査</summary>
+/// <summary>写す root の決定と root と project と作業 directory が隔離に使える配置かの検査</summary>
 internal static class ReferenceRoots
 {
-    /// <summary>root の既定値の解決と、root と project の path の検査</summary>
-    /// <remarks>既定の root は各 project を含む git の作業木の root で、別の root の中にある作業木は外側の root に含める</remarks>
+    /// <summary>root の既定値の解決と root と project の path の検査</summary>
+    /// <remarks>
+    /// 既定の root は各 project を含む git の作業木の root
+    /// 別の root の中にある作業木は外側の root に含める対象
+    /// </remarks>
     public static Result<string[], ReferenceFailure> ResolveRoots(
         IReadOnlyList<string> roots,
         IReadOnlyList<string> projects
@@ -47,7 +50,7 @@ internal static class ReferenceRoots
             : Result.Succeeded(plain);
     }
 
-    /// <summary>作業 directory が使えない理由。使えれば不在</summary>
+    /// <summary>作業 directory が使えない理由(使えれば不在)</summary>
     public static ReferenceFailure? ScratchProblem(string directory, IReadOnlyList<string> roots)
     {
         if (Directory.Exists(directory) || File.Exists(directory))
@@ -69,7 +72,7 @@ internal static class ReferenceRoots
             : AncestorInputs.Mismatch(roots, directory);
     }
 
-    /// <summary>root 群に共通する最も深い祖先 directory。root が一つならその root</summary>
+    /// <summary>root 群に共通する最も深い祖先 directory(root が一つならその root)</summary>
     public static string CommonAncestor(string[] roots)
     {
         var common = roots[0];
@@ -84,7 +87,7 @@ internal static class ReferenceRoots
         return common;
     }
 
-    /// <summary>root と project の path が使えない理由。使えれば不在</summary>
+    /// <summary>root と project の path が使えない理由(使えれば不在)</summary>
     private static string? RootProblem(IReadOnlyList<string> roots, IReadOnlyList<string> projects)
     {
         if (

@@ -7,11 +7,11 @@ using static Mutation.Tests.WorkerClientFacts;
 
 namespace Mutation.Tests;
 
-/// <summary>worker に課した常駐メモリの上限が、終わりかけの worker を止め、上限の前に得た応答を残すことの検査</summary>
-/// <remarks>台本の worker を本物の WorkerClient で起動し、TMPDIR を検査ごとの directory へ向ける</remarks>
+/// <summary>worker に課した常駐メモリの上限が終わりかけの worker を止めて上限の前に得た応答を残すことの検査</summary>
+/// <remarks>台本の worker を本物の WorkerClient で起動して TMPDIR を検査ごとの directory へ向ける手順</remarks>
 public sealed class WorkerClientMemoryLimitFacts
 {
-    /// <summary>自分で終わるのを待つ間に際限なく確保し始めた worker も、猶予を使い切る前に上限で止めること</summary>
+    /// <summary>自分で終わるのを待つ間に際限なく確保し始めた worker も猶予を使い切る前に上限で止めること</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task A_worker_that_outgrows_its_memory_limit_while_it_exits_is_stopped()
@@ -42,7 +42,7 @@ public sealed class WorkerClientMemoryLimitFacts
         await Assert.That(timing.Waits).IsEqualTo(1);
     }
 
-    /// <summary>応答を書き終えた後に常駐メモリの上限を超えて止めた worker の応答は、上限の超過に置き換えずに採ること</summary>
+    /// <summary>応答を書き終えた後に常駐メモリの上限を超えて止めた worker の応答は上限の超過に置き換えずに採ること</summary>
     /// <returns>worker の停止まで含む非同期検査</returns>
     [Test]
     public async Task An_answer_given_before_the_memory_limit_was_exceeded_is_kept()
@@ -66,7 +66,10 @@ public sealed class WorkerClientMemoryLimitFacts
         await Assert.That(exchange.Overrun).IsNull();
     }
 
-    /// <summary>worker が自分で終わるのを待ち始めた回数を数える時計。猶予を使い切って殺した後にも待つので、そのときは 2 になる</summary>
+    /// <summary>
+    /// worker が自分で終わるのを待ち始めた回数を数える時計
+    /// 猶予を使い切って殺した後にも待つのでそのときの回数は 2
+    /// </summary>
     private sealed class ExitWatch : WorkerTiming
     {
         private int waits;
@@ -85,7 +88,7 @@ public sealed class WorkerClientMemoryLimitFacts
         }
     }
 
-    /// <summary>応答を受けた後、上限の見張りが worker を止め終えるまで、応答を渡さない時計</summary>
+    /// <summary>応答を受けた後に上限の見張りが worker を止め終えるまで応答を渡さない時計</summary>
     private sealed class OutgrownAfterAnswer : WorkerTiming
     {
         private volatile bool answered;

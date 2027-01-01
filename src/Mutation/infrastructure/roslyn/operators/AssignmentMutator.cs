@@ -105,7 +105,7 @@ public sealed class AssignmentMutator : IMutationOperator
         }
     }
 
-    /// <summary>訪問済みの代入式の、演算子だけを替えた再構築</summary>
+    /// <summary>訪問済みの代入式の演算子だけを替えた再構築</summary>
     /// <param name="visited">訪問済みの元の代入式</param>
     /// <param name="kind">代入の置換先の構文 kind</param>
     /// <returns>代入先も値も複製しない式</returns>

@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Mutation.Infrastructure.Roslyn;
 
-/// <summary>手で組んだ置換と再解析したソースの構文、トークン、コンパイラ指示の照合</summary>
+/// <summary>手で組んだ置換と再解析したソースの構文・トークン・コンパイラ指示の照合</summary>
 internal static class SourceSyntax
 {
     internal static bool Matches(SyntaxNodeOrToken left, SyntaxNodeOrToken right)

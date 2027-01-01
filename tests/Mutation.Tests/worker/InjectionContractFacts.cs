@@ -7,14 +7,14 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>起動時の指示が、名指しした変異 assembly だけに効くことの検査</summary>
+/// <summary>起動時の指示が名指しした変異 assembly だけに効くことの検査</summary>
 public sealed class InjectionContractFacts
 {
-    /// <summary>注入先の、変異を一つ持つソース</summary>
+    /// <summary>注入先のソース(変異は一つ)</summary>
     private const string Source =
         "public static class Sample { public static bool Below(int a, int b) => a < b; }";
 
-    /// <summary>活性化の指示だけを、活性化した変異として読むこと</summary>
+    /// <summary>活性化した変異として活性化の指示だけを読むこと</summary>
     /// <param name="instruction">起動時の指示</param>
     /// <param name="expected">活性化した変異の連番</param>
     [Test]
@@ -26,7 +26,7 @@ public sealed class InjectionContractFacts
     public async Task Only_an_activation_names_a_mutant(string? instruction, int? expected) =>
         await Assert.That(InjectionContract.Activated(instruction)).IsEqualTo(expected);
 
-    /// <summary>注入した切替クラスが、自分を宛先とする指示だけに起動時から従うこと</summary>
+    /// <summary>注入した切替クラスが自分を宛先とする指示だけに起動時から従うこと</summary>
     [Test]
     [NotInParallel]
     public async Task An_instrumented_assembly_ignores_an_instruction_for_another_assembly()
@@ -40,7 +40,7 @@ public sealed class InjectionContractFacts
         await Assert.That(StartupSwitch.Ask<int[]>(uncovered, "DrainHits")).IsEmpty();
     }
 
-    /// <summary>worker が、渡されたはずの指示に従っていない切替クラスを受け入れないこと</summary>
+    /// <summary>渡されたはずの指示に従っていない切替クラスを worker が受け入れないこと</summary>
     [Test]
     [NotInParallel]
     public async Task A_worker_refuses_a_switch_that_did_not_follow_its_instruction()
@@ -57,14 +57,14 @@ public sealed class InjectionContractFacts
             .Throws<InvalidOperationException>();
     }
 
-    /// <summary>同じソースを埋めた二つの assembly を、片方だけを宛先とする指示の下で使った結果</summary>
+    /// <summary>同じソースを埋めた二つの assembly を片方だけを宛先とする指示の下で使った結果</summary>
     /// <param name="instruction">起動時の指示</param>
-    /// <returns>宛先の assembly と、宛先でない assembly</returns>
+    /// <returns>宛先の assembly と宛先でない assembly</returns>
     private static (Assembly Addressed, Assembly Bystander) Pair(string instruction)
     {
         var addressed = Snippet.EmitWithSchemata(Source).Assembly;
         var bystander = Snippet.EmitWithSchemata(Source).Assembly;
-        // Snippet は、その都度変わる assembly の名前をそのまま宛先にする
+        // Snippet がそのまま宛先にするのはその都度変わる assembly の名前
         StartupSwitch.Under(
             addressed.GetName().Name!,
             instruction,

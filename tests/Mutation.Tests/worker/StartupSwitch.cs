@@ -4,10 +4,10 @@ using Mutation.Infrastructure.Workers;
 
 namespace Mutation.Tests;
 
-/// <summary>worker と同じ環境変数の下で最初に使う、変異 assembly の切替クラス</summary>
+/// <summary>変異 assembly の切替クラス (worker と同じ環境変数の下で最初に使用)</summary>
 internal static class StartupSwitch
 {
-    /// <summary>起動時の指示を環境変数に置いた、変異 assembly の最初の使用</summary>
+    /// <summary>起動時の指示を環境変数に置いた状態での変異 assembly の最初の使用</summary>
     /// <param name="address">指示の宛先</param>
     /// <param name="instruction">切替クラスへの指示</param>
     /// <param name="use">切替クラスの初期化を起こす使用</param>

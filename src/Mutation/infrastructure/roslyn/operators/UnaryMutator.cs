@@ -152,7 +152,7 @@ public sealed class UnaryMutator : IMutationOperator
     }
 
     /// <summary>増減演算子を入れ替える候補の列挙</summary>
-    /// <param name="step">元の前置または後置の更新式</param>
+    /// <param name="step">元の前置か後置の更新式</param>
     /// <param name="replacementKind">位置を保った逆の更新演算子</param>
     /// <param name="model">元の文脈での意味解析</param>
     /// <returns>同じ文脈で束縛できる更新演算子の置換</returns>
@@ -206,7 +206,7 @@ public sealed class UnaryMutator : IMutationOperator
 
     /// <summary>訪問済みの単項式に対する演算子の交換</summary>
     /// <param name="visited">元の演算子を含む単項式</param>
-    /// <param name="replacementKind">交換後の前置または後置の構文 kind</param>
+    /// <param name="replacementKind">交換後の前置か後置の構文 kind</param>
     /// <returns>被演算子と演算子の位置を保った置換</returns>
     private static ExpressionSyntax Rebuild(ExpressionSyntax visited, SyntaxKind replacementKind) =>
         visited switch

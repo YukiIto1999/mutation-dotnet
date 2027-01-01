@@ -6,13 +6,13 @@ namespace Mutation.Application;
 
 internal sealed partial class TargetRun
 {
-    /// <summary>元のテストの観測を終えた対象一件の、判定に要る入力一式</summary>
+    /// <summary>元のテストの観測を終えた対象一件の判定に要る入力一式</summary>
     /// <param name="Session">実行で共有する文脈</param>
     /// <param name="Layout">対象名に対応する保存先</param>
     /// <param name="Target">準備済みの対象</param>
     /// <param name="Artifact">変異の生成成果</param>
     /// <param name="Baseline">全件が成功した元の全テストの観測</param>
-    /// <param name="Launch">一括で織り込んだ変異 assembly を実行する worker の起動情報。織り込んだ assembly が無ければ不在</param>
+    /// <param name="Launch">一括で織り込んだ変異 assembly を実行する worker の起動情報(織り込んだ assembly が無ければ不在)</param>
     private sealed record Judging(
         PipelineSession Session,
         TargetLayout Layout,
@@ -37,10 +37,10 @@ internal sealed partial class TargetRun
         ];
     }
 
-    /// <summary>前回の判定の継承、残りの判定、継承の抜き取りの照合と保存</summary>
+    /// <summary>前回の判定の継承・残りの判定・継承の抜き取りの照合と保存</summary>
     /// <remarks>
-    /// 今回の観測だけで決まる分類 (未被覆と除外) は、前回の判定より優先する。
-    /// 照合が食い違えば、継承した残りの変異も実行し、継承した判定を一件も残さない
+    /// 今回の観測だけで決まる分類 (未被覆と除外) は前回の判定より優先
+    /// 照合が食い違えば継承した残りの変異も実行して継承した判定を一件も残さない処理
     /// </remarks>
     /// <param name="judging">判定に要る入力一式</param>
     /// <returns>全変異の判定を持つ対象の確定結果</returns>
@@ -95,7 +95,7 @@ internal sealed partial class TargetRun
             return Timed(started, WithInherited(judged, audit.Inherited, stopped));
         }
 
-        // 継承した判定を信用できないので、確かめた判定だけを持つ記録に置き換えてから残りを実行する
+        // 継承した判定を信用できないので確かめた判定だけを持つ記録に置き換えてから残りを実行
         journal.Restart(Saved(judging, judged, none));
         judged = await RoundAsync(judging, schedule, judged, audit.Keeps, journal.Append)
             .ConfigureAwait(false);
@@ -103,7 +103,7 @@ internal sealed partial class TargetRun
         return Timed(started, judged);
     }
 
-    /// <summary>織り込んだ変異の実行計画。織り込んだ変異が無ければ空の計画</summary>
+    /// <summary>織り込んだ変異の実行計画(織り込んだ変異が無ければ空の計画)</summary>
     private SchedulingOutcome Schedule(Judging judging)
     {
         var execution = judging.Session.Request.Execution;
@@ -113,7 +113,7 @@ internal sealed partial class TargetRun
         return MutantScheduler.Plan(judging.Woven, judging.Baseline, execution, killers);
     }
 
-    /// <summary>実行の前の対象結果。計画の算出だけで決まった判定を持つ</summary>
+    /// <summary>実行の前の対象結果(計画の算出だけで決まった判定を保持)</summary>
     private static TargetResult Start(Judging judging, SchedulingOutcome schedule)
     {
         var artifact = judging.Artifact;

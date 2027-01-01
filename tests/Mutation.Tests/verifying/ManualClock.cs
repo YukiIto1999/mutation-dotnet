@@ -2,10 +2,10 @@ using System.Collections.Concurrent;
 
 namespace Mutation.Tests;
 
-/// <summary>待ちの期限を、実時間ではなく検査の指示で来させる時計</summary>
+/// <summary>待ちの期限を実時間ではなく検査の指示で来させる時計</summary>
 internal sealed class ManualClock : TimeProvider
 {
-    /// <summary>待ちの長さから、その期限を来させる操作への対応。待ちが始まるまで未完了</summary>
+    /// <summary>待ちの長さからその期限を来させる操作への対応(待ちが始まるまで未完了)</summary>
     private readonly ConcurrentDictionary<TimeSpan, TaskCompletionSource<Action>> waits = [];
 
     /// <inheritdoc />
@@ -20,7 +20,7 @@ internal sealed class ManualClock : TimeProvider
         return new PendingTimer();
     }
 
-    /// <summary>この長さの最初の待ちが始まるのを待ち、その期限を来させる</summary>
+    /// <summary>この長さの最初の待ちが始まるのを待ってその期限を来させる操作</summary>
     /// <param name="dueTime">待ちの長さ</param>
     internal async Task ExpireAsync(TimeSpan dueTime) => (await Wait(dueTime).Task)();
 
@@ -48,7 +48,7 @@ internal sealed class ManualClock : TimeProvider
         /// <inheritdoc />
         public void Dispose()
         {
-            // 解放するものを持たない
+            // 解放するものは無し
         }
 
         /// <inheritdoc />

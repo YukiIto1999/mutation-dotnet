@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class CompilationFingerprintFacts
 {
-    /// <summary>変異の集合と判定を左右する設定のどれが変わっても、閉包の同一性と全体の指紋が変わること</summary>
+    /// <summary>変異の集合と判定を左右する設定のどれが変わっても閉包の同一性と全体の指紋が変わること</summary>
     /// <param name="setting">変える設定の名前</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -33,8 +33,8 @@ public sealed partial class CompilationFingerprintFacts
         await Assert.That(after.Fingerprint).IsNotEqualTo(before.Fingerprint);
     }
 
-    /// <summary>列の設定で、一つの要素が区切りの文字を含む形と、二つの要素に分けた形が、別の同一性になること</summary>
-    /// <remarks>列を `,` で連結して記述すると、`["a,b"]` と `["a","b"]` が同じ記述になり、選別が違うのに同じ保存を使ってしまう</remarks>
+    /// <summary>列の設定で一つの要素が区切りの文字を含む形と二つの要素に分けた形が別の同一性になること</summary>
+    /// <remarks>列を `,` で連結して記述すると `["a,b"]` と `["a","b"]` が同じ記述になり選別が違うのに同じ保存を使ってしまう問題</remarks>
     /// <param name="list">値を入れる列の設定の名前</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -65,7 +65,7 @@ public sealed partial class CompilationFingerprintFacts
         Policy: new ExecutionSettings(1, false, false, false).Policy
     );
 
-    /// <summary>基準の設定から、指定の設定だけを変えた設定</summary>
+    /// <summary>基準の設定から指定の設定だけを変えた設定</summary>
     private static ReuseSettings Changed(string setting) =>
         setting switch
         {
@@ -95,7 +95,7 @@ public sealed partial class CompilationFingerprintFacts
             _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "未知の設定"),
         };
 
-    /// <summary>基準の設定から、列の設定一つへ値を入れた設定</summary>
+    /// <summary>基準の設定から列の設定一つへ値を入れた設定</summary>
     private static ReuseSettings Listing(string list, string[] values) =>
         list switch
         {

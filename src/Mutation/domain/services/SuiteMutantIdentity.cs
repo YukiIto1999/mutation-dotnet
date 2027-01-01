@@ -1,12 +1,22 @@
 namespace Mutation.Domain;
 
-/// <summary>suite ごとの連番に頼らず、suite をまたいで同じ変異を一つに数える同一性</summary>
+/// <summary>suite ごとの連番に頼らず suite をまたいで同じ変異を一つに数える同一性</summary>
 internal static class SuiteMutantIdentity
 {
-    /// <summary>suite をまたいで一意な変異の列と、同一性から列の位置への対応</summary>
-    /// <remarks>同じ変異は最初に現れた suite の内容を採り、どれかの suite で静的文脈にあれば静的文脈とする。連番は列の位置で振り直す</remarks>
+    /// <summary>
+    /// suite をまたいで一意な変異の列
+    /// 同一性から列の位置への対応
+    /// </summary>
+    /// <remarks>
+    /// 同じ変異には最初に現れた suite の内容を採用
+    /// どれかの suite で静的文脈にある変異は静的文脈扱い
+    /// 列の位置による連番の振り直し
+    /// </remarks>
     /// <param name="suites">同じ compile を検査した suite の結果</param>
-    /// <returns>同一性から列の位置への対応と、振り直した連番を持つ変異の列</returns>
+    /// <returns>
+    /// 同一性から列の位置への対応
+    /// 振り直した連番を持つ変異の列
+    /// </returns>
     internal static (Dictionary<MutantKey, int> Positions, List<Mutant> Mutants) UniqueMutants(
         TargetResult[] suites
     )

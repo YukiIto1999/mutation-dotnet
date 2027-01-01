@@ -7,7 +7,7 @@ namespace Mutation.Tests;
 
 public sealed partial class TargetSelectionFacts
 {
-    /// <summary>複数の target framework を持つテスト project を、指定なしで最初や最後の記録に決めず、build が評価した全てを添えて失敗にすること</summary>
+    /// <summary>複数の target framework を持つテスト project を指定なしで最初や最後の記録に決めずに build が評価した全てを添えて失敗にすること</summary>
     [Test]
     public async Task Several_frameworks_without_a_selection_are_rejected_with_the_built_frameworks()
     {
@@ -38,7 +38,7 @@ public sealed partial class TargetSelectionFacts
             .IsTrue();
     }
 
-    /// <summary>build が評価していない target framework の指定を、評価した target framework を添えて失敗にすること</summary>
+    /// <summary>build が評価していない target framework が指定された場合に評価した target framework を添えて失敗にすること</summary>
     [Test]
     public async Task A_framework_the_build_did_not_evaluate_is_rejected()
     {
@@ -60,7 +60,7 @@ public sealed partial class TargetSelectionFacts
             .IsTrue();
     }
 
-    /// <summary>評価を読み取れなかったテスト project を、一つの target framework と見なさずに失敗にすること</summary>
+    /// <summary>評価を読み取れなかったテスト project を一つの target framework と見なさずに失敗にすること</summary>
     [Test]
     public async Task A_test_project_without_evaluated_frameworks_is_rejected()
     {
@@ -78,7 +78,7 @@ public sealed partial class TargetSelectionFacts
             .IsTrue();
     }
 
-    /// <summary>選んだ target framework のテストの compile か、対象 project の compile が一つも記録に無ければ、その project を build していない失敗にすること</summary>
+    /// <summary>選んだ target framework のテストの compile か対象 project の compile が記録に一つも無ければその project を build していない失敗にすること</summary>
     [Test]
     public async Task A_project_without_any_compile_is_reported_as_not_built()
     {
@@ -115,7 +115,7 @@ public sealed partial class TargetSelectionFacts
             .IsTrue();
     }
 
-    /// <summary>対象を compile した記録があっても、テストがその出力を参照していなければ、build していない失敗と区別して一つに決められない失敗にすること</summary>
+    /// <summary>対象を compile した記録があってもテストがその出力を参照していなければ build していない失敗と区別して一つに決められない失敗にすること</summary>
     [Test]
     public async Task A_test_that_references_no_output_of_the_sut_is_unresolved()
     {
@@ -139,7 +139,7 @@ public sealed partial class TargetSelectionFacts
             .IsTrue();
     }
 
-    /// <summary>評価に TargetPath の記録が無いテストを、obj の出力から bin を推測せずに失敗にすること</summary>
+    /// <summary>評価に TargetPath の記録が無いテストを obj の出力から bin を推測せずに失敗にすること</summary>
     [Test]
     public async Task A_test_compile_without_a_target_path_is_unresolved()
     {

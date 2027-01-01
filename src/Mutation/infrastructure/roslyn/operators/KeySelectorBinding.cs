@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Mutation.Infrastructure.Roslyn.Operators;
 
-/// <summary>keySelector の lambda が Key と同じ型の Value のメンバーを変換なしで返すかの、束縛による判定</summary>
+/// <summary>keySelector の lambda が Key と同じ型の Value のメンバーを変換なしで返すかどうかの束縛による判定</summary>
 internal static class KeySelectorBinding
 {
     /// <summary>keySelector を取る対象の Enumerable のメソッド名</summary>
@@ -69,7 +69,7 @@ internal static class KeySelectorBinding
         };
     }
 
-    /// <summary>対象の Enumerable のメソッドへ keySelector として明示的に渡した lambda の、KeyValuePair 型の唯一の引数。該当しなければ不在</summary>
+    /// <summary>対象の Enumerable のメソッドへ keySelector として明示的に渡した lambda が持つ KeyValuePair 型の唯一の引数(該当しなければ不在)</summary>
     /// <param name="lambda">keySelector として渡した lambda</param>
     /// <param name="argument">lambda を渡した引数</param>
     /// <param name="invocation">引数を含む呼び出し</param>
@@ -139,7 +139,7 @@ internal static class KeySelectorBinding
 
     /// <summary>lambda の戻り値として暗黙の恒等変換だけを経る参照</summary>
     /// <param name="member">lambda の本体の操作</param>
-    /// <returns>キャスト、ユーザー定義変換、dynamic、型の変わる暗黙変換を伴わない場合に真</returns>
+    /// <returns>キャスト・ユーザー定義変換・dynamic・型の変わる暗黙変換を伴わない場合に真</returns>
     private static bool ReturnedUnconverted(IOperation member) =>
         member.Parent switch
         {
@@ -180,7 +180,7 @@ internal static class KeySelectorBinding
         }
     }
 
-    /// <summary>選んだメンバーと Key の、nullable 注釈まで含めた同じ型の判定</summary>
+    /// <summary>選んだメンバーと Key が nullable 注釈まで含めて同じ型かの判定</summary>
     /// <param name="selectedType">Value のメンバーの型</param>
     /// <param name="keyType">lambda の引数の Key の型</param>
     /// <returns>置換で lambda の戻り値の型と nullable 状態が変わらない場合に真</returns>

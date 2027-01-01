@@ -6,10 +6,10 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>build の前に外した対象の、再開記録の同一性と候補の範囲</summary>
+/// <summary>build の前に外した対象に関する再開記録の同一性と候補の範囲</summary>
 public sealed class MutationSourceUnbuiltFacts
 {
-    /// <summary>変異を作らないと決まった、変わった source を持たない対象</summary>
+    /// <summary>変異を作らないと決まっていて変わった source を持たない対象</summary>
     private static readonly TargetProjects Target = new(
         Path.GetFullPath("/repo/B/B.csproj"),
         Path.GetFullPath("/repo/B.Tests/B.Tests.csproj"),
@@ -22,8 +22,8 @@ public sealed class MutationSourceUnbuiltFacts
     /// <summary>対象の置き場の外の source</summary>
     private static readonly string Shared = Path.GetFullPath("/repo/docs/Shared.cs");
 
-    /// <summary>外した対象の同一性は、変わった file の集合と消えたかどうかで変わり、差分の並びでは変わらないこと</summary>
-    /// <remarks>再開記録は同一性で照合するので、差分が変わったのに同じ同一性なら前の走行の続きを誤って受け入れる</remarks>
+    /// <summary>外した対象の同一性は変わった file の集合と消えたかどうかで変わり差分の並びでは変わらないこと</summary>
+    /// <remarks>再開記録は同一性で照合するので差分が変わったのに同一性が同じなら前の走行の続きを誤って受け入れるという問題</remarks>
     [Test]
     public async Task Identity_of_an_unbuilt_target_follows_the_changed_and_deleted_files()
     {
@@ -39,7 +39,7 @@ public sealed class MutationSourceUnbuiltFacts
         await Assert.That(deleted).IsNotEqualTo(original);
     }
 
-    /// <summary>`--mutate` の範囲の外の対象も、`--since` の差分を解いて候補の範囲を記録し、差分を解けなければ外した理由でなく差分の失敗を返すこと</summary>
+    /// <summary>`--mutate` の範囲の外の対象も `--since` の差分を解いて候補の範囲を記録し差分を解けなければ外した理由でなく差分の失敗を返すこと</summary>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -69,7 +69,7 @@ public sealed class MutationSourceUnbuiltFacts
         await Assert.That(target?.Selection is not null).IsEqualTo(resolvable);
     }
 
-    /// <summary>`--since` の基点を解けない対象は、対象を外す判定を使わない走行でも、build せずに差分の失敗を返すこと</summary>
+    /// <summary>`--since` の基点を解けない対象は対象を外す判定を使わない走行でも build せずに差分の失敗を返すこと</summary>
     /// <param name="changedLinesOnly">変更行の部分集合だけを求めるか</param>
     [Test]
     [Arguments(true)]
@@ -88,7 +88,7 @@ public sealed class MutationSourceUnbuiltFacts
         await Assert.That(scene.Built).IsEqualTo(0);
     }
 
-    /// <summary>決めた差分で準備した、外した対象の同一性</summary>
+    /// <summary>外した対象の同一性(決めた差分で準備)</summary>
     /// <param name="selection">変異候補を選ぶ指定</param>
     /// <param name="changes">差分の解決の結果</param>
     /// <returns>準備した対象の同一性</returns>
@@ -122,7 +122,7 @@ public sealed class MutationSourceUnbuiltFacts
             )
         );
 
-    /// <summary>評価と差分を置き換え、build と指紋の計算を数えるだけの準備の入力</summary>
+    /// <summary>評価と差分を置き換えて build と指紋の計算を数えるだけの準備の入力</summary>
     /// <param name="changes">差分の解決の結果</param>
     private sealed class Scene(Result<ChangedLines, PipelineFailure> changes)
         : IBinlogBuilds,

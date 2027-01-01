@@ -22,7 +22,7 @@ public sealed class MethodBodyNullifierFacts
         await Assert.That(guard).IsEqualTo("return default;");
     }
 
-    /// <summary>null を返せないと宣言した文字列と collection に対する、空の値を返す return の生成</summary>
+    /// <summary>null を返せないと宣言した文字列と collection に対して空の値を返す return の生成</summary>
     /// <param name="signature">本体を持つ member の宣言</param>
     /// <param name="expected">先頭に挿す return</param>
     /// <returns>候補の形の非同期検査</returns>
@@ -46,7 +46,7 @@ public sealed class MethodBodyNullifierFacts
         await Assert.That(guard).IsEqualTo(expected);
     }
 
-    /// <summary>挿す return と同じ値を返すだけの本体では、振る舞いの変わらない変異を作らないこと</summary>
+    /// <summary>挿す return と同じ値を返すだけの本体では振る舞いの変わらない変異を作らないこと</summary>
     /// <param name="member">本体を持つ member</param>
     /// <param name="expected">候補の数</param>
     /// <returns>候補の数の非同期検査</returns>

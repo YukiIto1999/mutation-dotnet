@@ -4,10 +4,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>検出行列の途中結果を受理する条件と、最終応答との照合の検査</summary>
+/// <summary>検出行列の途中結果を受理する条件の検査と最終応答との照合の検査</summary>
 public sealed class MatrixReceiptRefusalFacts
 {
-    /// <summary>別の実行の通知、実行の ID を持たない要求、UID の重なる要求では、最初の通知から欠陥とすること</summary>
+    /// <summary>別の実行の通知・実行の ID を持たない要求・UID の重なる要求では最初の通知から欠陥とすること</summary>
     /// <param name="kind">受理できない要求か通知の種類</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -35,8 +35,8 @@ public sealed class MatrixReceiptRefusalFacts
         await Assert.That(receipts.Count).IsEqualTo(0);
     }
 
-    /// <summary>失敗だけの通知は受理し、成功も失敗も持たない通知は欠陥とすること</summary>
-    /// <param name="failure">成功を持たない通知の、失敗の UID。空なら失敗も持たない</param>
+    /// <summary>失敗だけの通知は受理し成功も失敗も持たない通知は欠陥とすること</summary>
+    /// <param name="failure">成功を持たない通知での失敗の UID(空なら失敗も無し)</param>
     /// <param name="accepted">受理するか</param>
     /// <returns>検査の完了</returns>
     [Test]
@@ -54,7 +54,7 @@ public sealed class MatrixReceiptRefusalFacts
         await Assert.That(receipts.Count).IsEqualTo(failed.Length);
     }
 
-    /// <summary>受けた成功のセルを最終応答が失敗と伝えれば、他のセルが合っていても一致としないこと</summary>
+    /// <summary>受けた成功のセルを最終応答が失敗と伝えれば他のセルが合っていても一致としないこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task A_final_that_fails_a_received_passing_cell_disagrees()

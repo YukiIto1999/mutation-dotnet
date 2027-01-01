@@ -6,11 +6,11 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>変異 assembly を作らない対象の、配備済みのテスト実行体の native 実行を元の基準とする検査</summary>
+/// <summary>変異 assembly を作らない対象について配備済みのテスト実行体の native 実行を元の基準とする検査</summary>
 public sealed class DeployedOriginalFacts
 {
-    /// <summary>発見した元の UID の全件が native 実行で成功すれば、worker の基準実行をせずに、その名簿を元の名簿として単体検査すること</summary>
-    /// <param name="excluded">除くテストの trait。無ければ空</param>
+    /// <summary>発見した元の UID の全件が native 実行で成功すれば worker の基準実行をせずにその名簿を元の名簿として単体検査すること</summary>
+    /// <param name="excluded">除くテストの trait(無ければ空)</param>
     /// <param name="selection">native 実行に渡す UID</param>
     [Test]
     [Arguments("", "")]
@@ -55,7 +55,7 @@ public sealed class DeployedOriginalFacts
             .IsEqualTo((1, excluded.Length == 0 ? 0 : 2));
     }
 
-    /// <summary>元の名簿の根拠が得られなければ、単体検査を始めず、判定も保存もせずに、その理由を対象の失敗にすること</summary>
+    /// <summary>元の名簿の根拠が得られなければ単体検査を始めず判定も保存もせずにその理由を対象の失敗にすること</summary>
     /// <param name="cause">根拠が得られない原因</param>
     /// <param name="reason">失敗の理由の始まり</param>
     /// <param name="ran">native 実行までの回数</param>
@@ -102,7 +102,7 @@ public sealed class DeployedOriginalFacts
         await Assert.That(scene.Builds).IsEmpty();
     }
 
-    /// <summary>元の基準で失敗した対象の所要時間が、発見と native 実行にかかった時間を含むこと</summary>
+    /// <summary>元の基準で失敗した対象の所要時間が発見と native 実行にかかった時間を含むこと</summary>
     [Test]
     public async Task The_time_spent_on_a_failed_original_is_recorded()
     {
@@ -134,7 +134,7 @@ public sealed class DeployedOriginalFacts
             .IsGreaterThanOrEqualTo(spent.TotalMilliseconds);
     }
 
-    /// <summary>発見か native 実行の最中に取り消されたら、失敗した基準とせずに対象を中断とすること</summary>
+    /// <summary>発見か native 実行の最中に取り消されたら失敗した基準とせずに対象を中断とすること</summary>
     /// <param name="duringDiscovery">発見の最中の取り消しか</param>
     [Test]
     [Arguments(true)]
@@ -168,7 +168,7 @@ public sealed class DeployedOriginalFacts
         await Assert.That(scene.Runs.Count).IsEqualTo(duringDiscovery ? 0 : 1);
     }
 
-    /// <summary>単体の source で判定する候補を一つ列挙でき、単体の build でも元の UID を検証できる基準経路</summary>
+    /// <summary>単体の source で判定する候補を一つ列挙できて単体の build でも元の UID を検証できる基準経路</summary>
     private static ReferenceScene Scene()
     {
         var scene = new ReferenceScene
@@ -179,7 +179,10 @@ public sealed class DeployedOriginalFacts
         return scene;
     }
 
-    /// <summary>単体ソースの候補だけを持ち、変異 assembly を作らない MTP の対象。連番 2 の変異は static 初期化文脈にある</summary>
+    /// <summary>
+    /// 単体ソースの候補だけを持ち変異 assembly を作らない MTP の対象
+    /// 連番 2 の変異があるのは static 初期化文脈
+    /// </summary>
     private static FakePipeline Pipeline(
         ReferenceScene scene,
         Func<Result<DiscoveredRoster, PipelineFailure>> discover

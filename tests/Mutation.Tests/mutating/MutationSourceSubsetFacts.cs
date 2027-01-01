@@ -7,10 +7,10 @@ using TypeModeling.Domain;
 
 namespace Mutation.Tests;
 
-/// <summary>変更行の部分集合で、変わったソースを持たない対象を build から外す準備の検査</summary>
+/// <summary>変更行の部分集合を使う場合に変わったソースを持たない対象を build から外す準備の検査</summary>
 public sealed class MutationSourceSubsetFacts
 {
-    /// <summary>変更行の部分集合で、変わったソースを持たない対象を build せず、build しなかった理由と未分析の関係を持たせること</summary>
+    /// <summary>変更行の部分集合を使う場合に変わったソースを持たない対象を build せず build しなかった理由と未分析の関係を持たせること</summary>
     [Test]
     public async Task A_target_without_a_changed_source_is_left_out_of_the_build_and_keeps_its_unanalysed_relations()
     {
@@ -44,8 +44,8 @@ public sealed class MutationSourceSubsetFacts
             .IsEquivalentTo(["test-changed", "unknown-input"]);
     }
 
-    /// <summary>build と評価と差分だけを置き換えた、二つの対象の入力</summary>
-    /// <remarks>一方の対象の production と、もう一方の対象のテストだけが変わっている</remarks>
+    /// <summary>build と評価と差分だけを置き換えた二つの対象の入力</summary>
+    /// <remarks>変わっているのは一方の対象の production ともう一方の対象のテストだけ</remarks>
     private sealed class TwoTargetFixture
         : IBinlogBuilds,
             ILocateTargets,

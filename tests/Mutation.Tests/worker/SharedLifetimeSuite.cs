@@ -8,15 +8,15 @@ using mutationWorker::Mutation.Worker;
 
 namespace Mutation.Tests;
 
-/// <summary>fixture と hook の共有の検査が使う、テスト assembly の代役と、その単位の並び</summary>
-/// <remarks>テスト assembly の代役の A と B に二件ずつのテストがあるとみなし、単位の並びと、単位の外で状態を共有するテストを求める</remarks>
+/// <summary>fixture と hook の共有の検査が使うテスト assembly の代役とその単位の並び</summary>
+/// <remarks>テスト assembly の代役の A と B に二件ずつのテストがあるとみなして単位の並びと単位の外で状態を共有するテストを求める処理</remarks>
 internal static class SharedLifetimeSuite
 {
-    /// <summary>TUnit が data source の object を class の全テストで共有して注入する、test class でない型の代役の source</summary>
+    /// <summary>test class ではない型の代役の source (TUnit が data source の object を class の全テストで共有して注入)</summary>
     internal const string Wrapper =
         "public class Data {} public class Wrapper { [ClassDataSource<Data>(Shared = SharedType.PerClass)] public required Data Data { get; init; } } ";
 
-    /// <summary>テスト assembly の代役の source に続ける、fixture の代役と、xUnit v3 の宣言と同じ完全名の型</summary>
+    /// <summary>テスト assembly の代役の source に続けるもの (fixture の代役・xUnit v3 の宣言と同じ完全名の型)</summary>
     internal const string Shared = """
         public class F {}
         namespace Xunit
@@ -35,7 +35,7 @@ internal static class SharedLifetimeSuite
         }
         """;
 
-    /// <summary>単位を空白で、単位の中のテストを読点で区切った並びと、単位の外で状態を共有するテスト</summary>
+    /// <summary>単位を空白で区切り単位の中のテストを読点で区切った並びと単位の外で状態を共有するテスト</summary>
     internal static string Describe(string source, params (string Name, byte[] Content)[] files)
     {
         var directory = Directory.CreateTempSubdirectory("shared-lifetimes");

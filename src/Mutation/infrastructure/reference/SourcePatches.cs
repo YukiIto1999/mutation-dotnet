@@ -5,14 +5,17 @@ using TypeModeling.Domain;
 
 namespace Mutation.Infrastructure.Reference;
 
-/// <summary>作業領域の文書への単体変異の編集の適用。元の符号化と BOM を保つ</summary>
+/// <summary>
+/// 作業領域の文書に対する単体変異の編集の適用
+/// 元の符号化と BOM の保持
+/// </summary>
 public static class SourcePatches
 {
     /// <summary>文書の byte 列への編集の適用</summary>
     /// <param name="bytes">文書の現在の byte 列</param>
     /// <param name="expectedSha256">候補の列挙時の文書の SHA-256</param>
     /// <param name="patch">同じ文書から作った最小の置換</param>
-    /// <returns>編集後の byte 列か、適用できない理由</returns>
+    /// <returns>編集後の byte 列か適用できない理由</returns>
     public static Result<byte[], ReferenceFailure> Apply(
         byte[] bytes,
         string expectedSha256,

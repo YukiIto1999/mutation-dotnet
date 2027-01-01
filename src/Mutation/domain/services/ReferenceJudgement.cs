@@ -2,21 +2,22 @@ using System.Globalization;
 
 namespace Mutation.Domain;
 
-/// <summary>元の build と単体変異の build の、新規 process での実行結果の突き合わせ</summary>
+/// <summary>元の build と単体変異の build を新規 process で実行した結果の突き合わせ</summary>
 /// <remarks>
-/// 検出の根拠は、元のテストが全て成功し、変異の下で実行したテストの一件以上が失敗したこと。
-/// 未検出は、変異の下で実行したテストが全て成功して正常に終わったときだけ確定する。
-/// data source の列挙を通る変異は、テストの識別子を変えるか、テストを増減させる。名簿の変化そのものは検出に数えず、変異後の名簿の結末で判定する。
-/// それ以外(元の失敗、テストの無い実行、成功でも失敗でもない結末、異常な終了、期限と常駐メモリの上限の超過、取り消し)は理由付きで未判定にする
+/// 検出の根拠は元のテストが全て成功し変異の下で実行したテストの一件以上が失敗したこと
+/// 未検出が確定するのは変異の下で実行したテストが全て成功して正常に終わったときだけ
+/// data source の列挙を通る変異によるテストの識別子の変更かテストの増減
+/// 名簿の変化そのものは検出に数えず変異後の名簿の結末で判定
+/// それ以外(元の失敗・テストの無い実行・成功でも失敗でもない結末・異常な終了・期限と常駐メモリの上限の超過・取り消し)は理由付きで未判定
 /// </remarks>
 public static class ReferenceJudgement
 {
     /// <summary>名前を並べるときの上限</summary>
     private const int NamesShown = 10;
 
-    /// <summary>元の実行が判定の基準に使えない理由。使えるなら不在</summary>
+    /// <summary>元の実行が判定の基準に使えない理由(使えるなら不在)</summary>
     /// <param name="baseline">元の build の実行</param>
-    /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
+    /// <param name="expected">テスト識別子を指定した実行で記録されるべき識別子の集合(全件の実行なら不在)</param>
     /// <returns>未判定の理由か不在</returns>
     public static ReferenceVerdict.Unjudged? BaselineProblem(
         NativeTestRun baseline,
@@ -76,7 +77,7 @@ public static class ReferenceJudgement
     /// <summary>元と変異の実行からの判定</summary>
     /// <param name="baseline">元の build の実行</param>
     /// <param name="mutant">変異の build の実行</param>
-    /// <param name="expected">テスト識別子を指定した実行で、記録されるべき識別子の集合。全件の実行なら不在</param>
+    /// <param name="expected">テスト識別子を指定した実行で記録されるべき識別子の集合(全件の実行なら不在)</param>
     /// <returns>判定</returns>
     public static ReferenceVerdict Judge(
         NativeTestRun baseline,
@@ -126,7 +127,7 @@ public static class ReferenceJudgement
             );
     }
 
-    /// <summary>失敗の無い変異の実行の、未検出の確定か未判定</summary>
+    /// <summary>失敗の無い変異の実行に対する未検出の確定か未判定</summary>
     private static ReferenceVerdict Survival(NativeTestRun mutant)
     {
         if (mutant.Results.Count == 0)
@@ -140,11 +141,14 @@ public static class ReferenceJudgement
             : new ReferenceVerdict.Survived(mutant.Results.Count);
     }
 
-    /// <summary>失敗した変異の実行の、検出したテストとして記すテスト</summary>
+    /// <summary>失敗した変異の実行で検出したテストとして記すテスト</summary>
     /// <param name="baseline">元の build の実行</param>
     /// <param name="mutant">変異の build の実行</param>
     /// <param name="failed">変異の下で失敗したテスト</param>
-    /// <returns>失敗したテストのうち元の名簿にあるもの。無ければ元の名簿から消えた最初のテスト、それも無ければ失敗したテスト</returns>
+    /// <returns>
+    /// 失敗したテストのうち元の名簿にあるもの
+    /// 無ければ元の名簿から消えた最初のテスト(それも無ければ失敗したテスト)
+    /// </returns>
     private static NativeTestResult[] Witnesses(
         NativeTestRun baseline,
         NativeTestRun mutant,
@@ -164,7 +168,7 @@ public static class ReferenceJudgement
             : failed;
     }
 
-    /// <summary>止めたか異常に終わった実行と、識別子が重複した記録の未判定。正常に終わっていれば不在</summary>
+    /// <summary>止めたか異常に終わった実行・識別子が重複した記録に対する未判定(正常に終わっていれば不在)</summary>
     private static ReferenceVerdict.Unjudged? Interrupted(NativeTestRun run, string phase) =>
         run.Completion switch
         {

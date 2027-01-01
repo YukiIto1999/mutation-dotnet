@@ -5,10 +5,10 @@ using TUnit.Core;
 
 namespace Mutation.Tests;
 
-/// <summary>候補群が共有する作業領域で、テストの実行が残した状態を次の変異へ渡さない片付けの検査</summary>
+/// <summary>候補群が共有する作業領域でテストの実行が残した状態を次の変異へ渡さない片付けの検査</summary>
 public sealed class ReferenceWorkspacesSettleFacts
 {
-    /// <summary>実行が足した file と directory は消え、元からあった file はそのまま残ること</summary>
+    /// <summary>実行が足した file と directory は消えて元からあった file はそのまま残ること</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Files_and_directories_added_by_a_test_run_are_removed()
@@ -40,7 +40,11 @@ public sealed class ReferenceWorkspacesSettleFacts
             ]);
     }
 
-    /// <summary>実行が足した directory の権限を外したままでも消え、足した link は指す先を残して消え、中身の無い directory を消していれば戻ること</summary>
+    /// <summary>
+    /// 実行が足した directory は権限を外したままでも消えること
+    /// 足した link は指す先を残して消えること
+    /// 中身の無い directory を消していれば戻ること
+    /// </summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task Locked_and_linked_leftovers_and_removed_empty_directories_are_settled()
@@ -76,7 +80,7 @@ public sealed class ReferenceWorkspacesSettleFacts
         await Assert.That(File.Exists(Path.Combine(outside, "kept.txt"))).IsTrue();
     }
 
-    /// <summary>元からある link の中へは入らず、link の先の中身が増えても link を残すこと</summary>
+    /// <summary>元からある link の中へは入らず link の先の中身が増えても link を残すこと</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task A_directory_behind_an_existing_link_is_left_alone()
@@ -97,7 +101,7 @@ public sealed class ReferenceWorkspacesSettleFacts
         await Assert.That(File.Exists(Path.Combine(link.FullName, "added.txt"))).IsTrue();
     }
 
-    /// <summary>実行が元からあった file か link を書き換えるか消すか、元からあった directory を読めなくすれば、足した分を消すだけでは戻らないと報告すること</summary>
+    /// <summary>実行が元からあった file か link を書き換えるか消すか元からあった directory を読めなくした場合に足した分を消すだけでは戻らないと報告すること</summary>
     /// <param name="change">実行による元の file か link か directory の変更</param>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
@@ -160,7 +164,7 @@ public sealed class ReferenceWorkspacesSettleFacts
         await Assert.That(workspaces.Settle(layout, mark)?.Stage).IsEqualTo("settle");
     }
 
-    /// <summary>テストが権限を外したまま残した directory があっても、作業領域を写し直せて、最後に作業先ごと消えること</summary>
+    /// <summary>テストが権限を外したまま残した directory があっても作業領域を写し直せて最後に作業先ごと消えること</summary>
     /// <returns>判定を待つ非同期検査</returns>
     [Test]
     public async Task A_directory_a_test_locked_does_not_block_a_new_copy_or_the_removal()
@@ -178,7 +182,7 @@ public sealed class ReferenceWorkspacesSettleFacts
         await Assert.That(Directory.Exists(layout.Scratch)).IsFalse();
     }
 
-    /// <summary>作業領域の中に、file を持ち全ての権限を外した directory を残す</summary>
+    /// <summary>file を持ち全ての権限を外した directory を作業領域の中に残す処理</summary>
     private static void Lock(ReferenceLayout layout)
     {
         var locked = Directory

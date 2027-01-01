@@ -4,7 +4,7 @@ using static Mutation.Tests.CopyOmissionCandidates;
 
 namespace Mutation.Tests;
 
-/// <summary>転記に似ても省略候補にしない初期化子と、省略で消さない要素の検査</summary>
+/// <summary>転記に似ても省略候補にしない初期化子と省略で消さない要素の検査</summary>
 public sealed class CopyOmissionMutatorExclusionFacts
 {
     /// <summary>同じ転記元から複数の同名プロパティをコピーしない初期化子の排除</summary>
@@ -30,7 +30,7 @@ public sealed class CopyOmissionMutatorExclusionFacts
         await Assert.That(Candidates(tree, model)).IsEmpty();
     }
 
-    /// <summary>転記の中にあるコメントは残し、同じグループの他の転記だけを省くこと</summary>
+    /// <summary>転記の中にあるコメントは残して同じグループの他の転記だけを省くこと</summary>
     [Test]
     public async Task An_omission_never_erases_a_comment_inside_the_assignment()
     {

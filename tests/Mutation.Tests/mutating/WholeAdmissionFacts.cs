@@ -5,7 +5,7 @@ namespace Mutation.Tests;
 
 public sealed partial class GeneratorExecutionFacts
 {
-    /// <summary>減算のある型の宣言の全体に、その型の method を見るたびに Error を報告する analyzer</summary>
+    /// <summary>減算のある型の method を見るたびにその型の宣言全体に Error を報告する analyzer</summary>
     private const string GlanceRule = """
         using System.Collections.Immutable;
         using Microsoft.CodeAnalysis;
@@ -27,7 +27,7 @@ public sealed partial class GeneratorExecutionFacts
         }
         """;
 
-    /// <summary>参照を消した編集と、参照先の型の中の編集をまとめて検査しても、使われなくなった宣言の Error を参照を消した編集のものとすること</summary>
+    /// <summary>参照を消した編集と参照先の型の中の編集をまとめて検査しても使われなくなった宣言の Error を参照を消した編集のものとすること</summary>
     /// <param name="declared">参照先の型</param>
     /// <param name="call">参照を消す文</param>
     [Test]
@@ -56,8 +56,8 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants.Select(m => m.Original)).IsEquivalentTo(["xs.Add(1);"]);
     }
 
-    /// <summary>参照を消して初めて出る昇格警告を抑止器が外すなら受け入れ、外さなければ拒否すること</summary>
-    /// <param name="note">抑止器の判断を変える、文書の中の comment</param>
+    /// <summary>参照を消して初めて出る昇格警告を抑止器が外すなら受け入れとし外さなければ拒否すること</summary>
+    /// <param name="note">文書の中の comment (抑止器の判断を変えるもの)</param>
     /// <param name="rejected">拒否されるか</param>
     [Test]
     [Arguments("", false)]
@@ -79,7 +79,7 @@ public sealed partial class GeneratorExecutionFacts
             .IsEquivalentTo([rejected ? SourceRoute.Rejected : SourceRoute.Schemata]);
     }
 
-    /// <summary>Error にならない未使用の警告が元からあっても、別の未使用の警告を Error にする設定で、参照を消す編集を拒否しないこと</summary>
+    /// <summary>Error にならない未使用の警告が元からあっても別の未使用の警告を Error にする設定で参照を消す編集を拒否しないこと</summary>
     [Test]
     public async Task Unpromoted_whole_compilation_warnings_do_not_reject_edits()
     {
@@ -93,7 +93,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(routes).IsEquivalentTo([SourceRoute.Schemata]);
     }
 
-    /// <summary>入れ子の型の編集でも、外側の型に出た Error を見落とさないこと</summary>
+    /// <summary>入れ子の型の編集でも外側の型に出た Error を見落とさないこと</summary>
     [Test]
     public async Task Edits_in_a_nested_type_are_checked_in_the_enclosing_type()
     {
@@ -108,7 +108,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants).IsEmpty();
     }
 
-    /// <summary>入れ子の型に出た Error では、外側の型に触れない編集を検査し直さないこと</summary>
+    /// <summary>入れ子の型に出た Error では外側の型に触れない編集を検査し直さないこと</summary>
     [Test]
     public async Task An_error_in_a_nested_type_does_not_recheck_edits_of_other_types()
     {
@@ -135,7 +135,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(AppDomain.CurrentDomain.GetData(checks)).IsEqualTo("|");
     }
 
-    /// <summary>参照を消す編集が、触れていない型に出す Error も、その編集のものとすること</summary>
+    /// <summary>参照を消す編集が原因でその編集が触れていない型に出た Error もその編集のものとすること</summary>
     [Test]
     public async Task An_error_reported_in_an_untouched_type_is_blamed_on_the_edit()
     {
@@ -154,7 +154,7 @@ public sealed partial class GeneratorExecutionFacts
         await Assert.That(result.Mutants).IsEmpty();
     }
 
-    /// <summary>まとめて検査した編集の Error が別の編集の範囲の検査にも現れるとき、Error を生む編集だけを拒否すること</summary>
+    /// <summary>まとめて検査した編集の Error が別の編集の範囲の検査にも現れるときは Error を生む編集だけを拒否すること</summary>
     [Test]
     public async Task An_error_caused_by_another_edit_is_not_blamed_on_the_member_that_sees_it()
     {

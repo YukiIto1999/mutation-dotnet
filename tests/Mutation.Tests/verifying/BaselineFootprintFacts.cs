@@ -9,7 +9,7 @@ public sealed class BaselineFootprintFacts
     /// <summary>worker を二つに分ける最小の件数</summary>
     private const int TestCount = 16;
 
-    /// <summary>分担した worker の合計でも最後の値でもなく、一つの worker の最大であること</summary>
+    /// <summary>分担した worker の合計でも最後の値でもなく一つの worker の最大であること</summary>
     /// <param name="first">一つ目の分担を担う worker の常駐メモリ</param>
     /// <param name="second">二つ目の分担を担う worker の常駐メモリ</param>
     [Test]

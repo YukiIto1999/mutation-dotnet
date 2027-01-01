@@ -9,7 +9,7 @@ namespace Mutation.Tests;
 /// <summary>引数から下流に渡す取消通知だけを失わせる単体編集の検査</summary>
 public sealed class CancellationForwardingMutatorFacts
 {
-    /// <summary>同名の独自型、参照引数、評価に副作用のある getter を残し、名前付き引数の転送だけを止める検査</summary>
+    /// <summary>同名の独自型・参照引数・評価に副作用のある getter を残して名前付き引数の転送だけを止める検査</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Patch_drops_the_forwarded_signal_without_changing_overload_or_other_arguments()

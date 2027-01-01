@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# FluentResults 695e9189 の本体全 20 文書を、mutation-dotnet と Stryker.NET で交互に cold 実行して突き合わせる
-# usage: fluentresults.sh RESULTS --cli CLI --stryker STRYKER [--mode strict|review] [--pairs N] [--cpus LIST]
-#                         [--concurrency N] [--first product|stryker] [--product-args 'ARGS']
-# 対象は net8.0 なので、DOTNET_ROOT が .NET 8 の runtime を持つこと。資源の上限は呼び出し側が systemd-run などで与える
+# FluentResults 695e9189 の本体全 20 文書を mutation-dotnet と Stryker.NET で交互に cold 実行して突き合わせ
+# usage: fluentresults.sh RESULTS --cli CLI --stryker STRYKER [--mode strict|review]
+# [--pairs N] [--cpus LIST] [--concurrency N] [--first product|stryker] [--product-args 'ARGS']
+# 対象は net8.0 なので DOTNET_ROOT が .NET 8 の runtime を持つことが前提
+# 資源の上限は呼び出し側が systemd-run などで指定
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

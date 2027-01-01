@@ -31,7 +31,10 @@ internal sealed partial class RegexPatternScanner
         return AdvanceTo(cursor + 1);
     }
 
-    /// <summary>文字クラスの一要素。両端が通常の文字の範囲なら上端の位置を持つ</summary>
+    /// <summary>
+    /// 文字クラスの一要素
+    /// 両端が通常の文字の範囲なら上端の位置を持つ要素
+    /// </summary>
     private RegexClassItem? ClassItem(int start)
     {
         if (ClassAtomLength(start) is not { } low)
@@ -53,7 +56,10 @@ internal sealed partial class RegexPatternScanner
         return new RegexClassItem(start, low + 1 + high, low == 1 && high == 1 ? dash + 1 : -1);
     }
 
-    /// <summary>文字クラスの中の一文字か escape の長さ。- に続く [ の減算と [: は扱わない</summary>
+    /// <summary>
+    /// 文字クラスの中の一文字か escape の長さ
+    /// - に続く [ の減算と [: は対象外
+    /// </summary>
     private int? ClassAtomLength(int start)
     {
         var character = pattern[start];
@@ -73,7 +79,11 @@ internal sealed partial class RegexPatternScanner
         return length;
     }
 
-    /// <summary>括弧の種類ごとの読み取り。名前のない括弧は捕捉しない括弧へ、先読みと後読みは肯否を反転</summary>
+    /// <summary>
+    /// 括弧の種類ごとの読み取り
+    /// 名前のない括弧は捕捉しない括弧への書き換え
+    /// 先読みと後読みは肯否の反転
+    /// </summary>
     private bool ScanGroup()
     {
         if (pattern[position + 1] != '?')
@@ -107,7 +117,10 @@ internal sealed partial class RegexPatternScanner
     /// <summary>名前付きの括弧の名前の読み飛ばし</summary>
     private bool SkipTo(char close, int from) => AdvanceTo(pattern.IndexOf(close, from) + 1);
 
-    /// <summary>i、m、s の inline option。x と n は pattern の読み方を変えるため扱わない</summary>
+    /// <summary>
+    /// i・m・s の inline option
+    /// x と n は pattern の読み方を変えるため対象外
+    /// </summary>
     private bool ScanInlineOptions(int start)
     {
         var end = start;

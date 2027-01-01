@@ -6,9 +6,9 @@ namespace Mutation.Tests;
 
 public sealed partial class IgnoredInputsFacts
 {
-    /// <summary>build の生成先と道具の出力先にある無視対象を宣言なしで省き、それ以外の無視対象を全て診断に挙げること</summary>
-    /// <param name="added">生成物だけの作業木に足す無視対象。空なら足さない</param>
-    /// <param name="refused">診断が挙げる path。空なら省く</param>
+    /// <summary>build の生成先と道具の出力先にある無視対象を宣言なしで省きそれ以外の無視対象を全て診断に挙げること</summary>
+    /// <param name="added">生成物だけの作業木に足す無視対象(空なら追加なし)</param>
+    /// <param name="refused">診断が挙げる path(空なら省略)</param>
     /// <returns>検査の完了</returns>
     [Test]
     [Arguments("", "")]
@@ -60,7 +60,7 @@ public sealed partial class IgnoredInputsFacts
         }
     }
 
-    /// <summary>道具の出力先の追跡していない file を写さず、追跡している file は写すこと</summary>
+    /// <summary>道具の出力先の追跡していない file を写さず追跡している file は写すこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task Untracked_files_of_the_tool_output_are_not_copied()
@@ -83,7 +83,7 @@ public sealed partial class IgnoredInputsFacts
             .IsFalse();
     }
 
-    /// <summary>project を含む directory を出力先にしても、その中の入力を写し、無視対象を拒むこと</summary>
+    /// <summary>project を含む directory を出力先にしてもその中の入力を写し無視対象を拒むこと</summary>
     /// <returns>検査の完了</returns>
     [Test]
     public async Task An_output_directory_that_holds_a_project_keeps_its_inputs()
