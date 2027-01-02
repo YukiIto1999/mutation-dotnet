@@ -70,6 +70,7 @@ let
   # 隣の live checkout では作業中の版が結果を左右し別の作業の build と clean が走行の途中で参照先の assembly を削除
   # 版を固定した場合に現れないのは隣で進んだ版との食い違い
   # どちらの clone も走行をまたいで使い回して build の続きを使い追跡外で無視されない file は走行の前に削除
+  # 強制終了された走行が clone に残した git の錠も次の checkout を落とすので走行の前に削除
   # 二つの走行が同じ clone を同時に使わないよう用途ごとに repository の錠を取得
   # 走行が残す build の server が錠を持ち続けないよう錠は子へ渡さない構成
   runApart = pkgs.writeShellScript "run-apart" ''
@@ -90,11 +91,13 @@ let
       mkdir -p "$(dirname "$upstream")"
       git clone --quiet --branch main --single-branch "$(git -C "$DEVENV_ROOT/../typemodeling-dotnet" remote get-url origin)" "$upstream"
     fi
+    find "$upstream/.git" -name '*.lock' -type f -delete
     git -C "$upstream" fetch --quiet origin main
     release=$(git -C "$upstream" rev-parse --verify 'FETCH_HEAD^{commit}')
     git -C "$upstream" checkout --quiet --detach --force "$release"
     git -C "$upstream" clean -ffdq
     [ -d "$tree/.git" ] || git clone --quiet --no-checkout "$DEVENV_ROOT" "$tree"
+    find "$tree/.git" -name '*.lock' -type f -delete
     git -C "$tree" fetch --quiet --force --prune --update-head-ok "$DEVENV_ROOT" '+refs/*:refs/*' "$candidate"
     git -C "$tree" checkout --quiet --detach --force "$candidate"
     git -C "$tree" clean -ffdq
