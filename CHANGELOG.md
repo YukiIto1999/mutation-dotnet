@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A worker that ends before it connects to the tool, for example because it crashes while starting, no longer ends the whole run at random with `ArgumentException: Invalid UnixFileMode value`. Its connection directory is cleaned up from two places at once, and the one that came second failed on the directory that was already gone. What another process removes while the tool is cleaning up now counts as removed.
+
 ## [0.17.0] - 2026-12-30
 
 ### Changed

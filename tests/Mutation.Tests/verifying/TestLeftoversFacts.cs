@@ -68,4 +68,21 @@ public sealed class TestLeftoversFacts : IDisposable
         await Assert.That(Directory.EnumerateFileSystemEntries(root)).IsEmpty();
         await Assert.That(TestLeftovers.TryDiscard(link)).IsNull();
     }
+
+    /// <summary>見つけた後に並行する片付けが先に消したものも消えたものとして扱うこと</summary>
+    /// <param name="inside">見つけたものが先に消えた directory の中の file か</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task What_another_cleanup_removed_first_is_accepted(bool inside)
+    {
+        var outer = Directory.CreateDirectory(Path.Combine(root, "outer"));
+        await File.WriteAllTextAsync(Path.Combine(outer.FullName, "entry.bin"), "kept");
+        FileSystemInfo found = inside ? outer.EnumerateFiles().Single() : outer;
+        Directory.Delete(outer.FullName, recursive: true);
+
+        TestLeftovers.Discard(found);
+
+        await Assert.That(Directory.EnumerateFileSystemEntries(root)).IsEmpty();
+    }
 }

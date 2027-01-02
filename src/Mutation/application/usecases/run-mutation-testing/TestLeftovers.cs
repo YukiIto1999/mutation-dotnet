@@ -37,25 +37,33 @@ public static class TestLeftovers
         }
     }
 
-    /// <summary>一つのものの除去(種類は不問)</summary>
+    /// <summary>一つのものの除去(種類は不問で先に消されたものは除去済みの扱い)</summary>
     /// <param name="entry">消すもの</param>
     internal static void Discard(FileSystemInfo entry)
     {
-        if (entry is DirectoryInfo { LinkTarget: null } directory)
+        try
         {
-            if (!OperatingSystem.IsWindows())
+            if (entry is DirectoryInfo { LinkTarget: null } directory)
             {
-                directory.UnixFileMode |=
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                if (!OperatingSystem.IsWindows())
+                {
+                    // 今の権限を読まない設定(先に消された directory の権限として返るのは設定できない値)
+                    directory.UnixFileMode =
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                }
+
+                foreach (var inner in directory.EnumerateFileSystemInfos())
+                {
+                    Discard(inner);
+                }
             }
 
-            foreach (var inner in directory.EnumerateFileSystemInfos())
-            {
-                Discard(inner);
-            }
+            entry.Delete();
         }
-
-        entry.Delete();
+        catch (Exception gone) when (gone is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // 並行する片付けかテストの残した process が先に消したもの
+        }
     }
 
     /// <summary>path にあるもの(指す先の無い link も検出)</summary>
